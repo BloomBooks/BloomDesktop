@@ -226,9 +226,12 @@ interface IBloomTestFixtures {
  * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
  * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
  * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running.
+ * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
  */
-const BLOOM_LOG_PATH = Path.join(os.tmpdir(), "SIL", "Bloom", "Log.txt");
+function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
+    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
+    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
+}
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
 // The first navigation after launch is slow: WebView2 starts, the bundle loads, and React mounts.
@@ -711,9 +714,10 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
             try {
-                if (fs.existsSync(BLOOM_LOG_PATH))
+                const logPath = bloomLogPath(_launchedApp);
+                if (fs.existsSync(logPath))
                     await testInfo.attach("bloom-log", {
-                        body: fs.readFileSync(BLOOM_LOG_PATH),
+                        body: fs.readFileSync(logPath),
                         contentType: "text/plain",
                     });
             } catch (error) {

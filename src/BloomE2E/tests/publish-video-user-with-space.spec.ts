@@ -143,17 +143,26 @@ test("Bloom records a narrated book as a video when its temp folder's path has a
         `Bloom has no video to play. The progress box said:\n${messages.join("\n")}`,
     ).toBeEnabled();
 
-    // The finished video is in the temp folder with the space, with the narration mixed in:
-    // larger than nothing, and new since Record was pressed.
+    // The finished video is in the temp folder with the space, with the narration mixed in. The
+    // screen recording that Bloom starts from has no sound, so a video with a sound track is one
+    // that went through the merge.
     const newVideos = filesUnder(tempDir).filter(
         (f) => f.endsWith(".mp4") && !videoFilesBefore.has(f),
     );
     expect(
-        newVideos.length,
-        `Bloom made no video in its temp folder ${tempDir}.`,
-    ).toBeGreaterThan(0);
-    for (const video of newVideos)
-        expect(fs.statSync(video).size, `${video} is empty`).toBeGreaterThan(
-            1000,
-        );
+        newVideos.filter(hasSoundTrack),
+        `Bloom made no video with the narration in it in its temp folder ${tempDir}. ` +
+            `New videos there: ${JSON.stringify(newVideos)}`,
+    ).not.toEqual([]);
 });
+
+/**
+ * Whether an MP4 file has a sound track: one of its tracks has a handler ("hdlr") box whose
+ * handler type is "soun". The box is the four bytes "hdlr", four of version and flags, four
+ * unused, then the type.
+ */
+function hasSoundTrack(mp4Path: string): boolean {
+    return /hdlr[\s\S]{8}soun/.test(
+        fs.readFileSync(mp4Path).toString("latin1"),
+    );
+}
