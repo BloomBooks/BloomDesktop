@@ -1114,19 +1114,29 @@ export async function getEpubModeChoices(
     // its label comes back as it stands, and the caller's expectation names it.
     const isKnownMode = (choice: EpubModeChoice) =>
         choice.mode === "fixed" || choice.mode === "flowable";
+    // A read that fails is not a label still waiting for its translation: its error is thrown.
     let choices: EpubModeChoice[] = [];
+    let readError: unknown;
     try {
         await expect
             .poll(
                 async () => {
-                    choices = await readChoices();
+                    try {
+                        choices = await readChoices();
+                        readError = undefined;
+                    } catch (error) {
+                        readError = error;
+                        return false;
+                    }
                     return choices.length > 0 && choices.every(isKnownMode);
                 },
                 { timeout: 10000 },
             )
             .toBe(true);
-    } catch {
-        // The last read stands; see above.
+    } catch (pollError) {
+        if (readError) throw readError;
+        // Otherwise a label never matched, and the last read stands; see above.
+        if (!choices.length) throw pollError;
     }
     await page.keyboard.press("Escape");
     await expect(
