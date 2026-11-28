@@ -17,7 +17,7 @@ import {
     reloadPageBeingEdited,
 } from "../helpers/bookMaking";
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
-import { moveCaretToEnd } from "../helpers/keys";
+import { moveCaretToEnd, pressKey } from "../helpers/keys";
 import { switchTab } from "../helpers/workspace";
 
 test.use({
@@ -34,8 +34,8 @@ const SEVERAL_LINES = [
     '<li><a href="/language:en">English</a></li>',
     "</ul>",
 ];
-/** Elements that the pasted text names, which the box must not come to hold. */
-const PASTED_ELEMENTS = "notdiv, .bloom-editable p div, ul, li, a";
+/** Elements that the pasted text names, which the box must not come to hold anywhere in it. */
+const PASTED_ELEMENTS = "div, notdiv, ul, li, a";
 
 test("text that looks like HTML pastes as the characters themselves [Test Case ID 680]", async ({
     page,
@@ -59,17 +59,22 @@ test("text that looks like HTML pastes as the characters themselves [Test Case I
             "the box should show the markup that was pasted, not just its text",
         ).toContainText(ONE_LINE, { timeout: 15000, useInnerText: true });
         expect(await countPastedElements(box)).toBe(0);
+        expect(await paragraphTexts(box)).toEqual([ONE_LINE]);
     });
 
     await step("Paste several lines of markup", async () => {
+        // Start a new paragraph, so that each pasted line should become a paragraph of its own.
         await moveCaretToEnd(box);
+        await pressKey(page, "Enter");
         await copyToClipboard(page, { text: SEVERAL_LINES.join("\n") });
         await pasteFromClipboard(page);
-        for (const line of SEVERAL_LINES)
-            await expect(
-                box,
-                `the box should show the pasted line ${line} as it is`,
-            ).toContainText(line, { timeout: 15000, useInnerText: true });
+        await expect
+            .poll(() => paragraphTexts(box), {
+                message:
+                    "each pasted line should show as it is, in its own paragraph, in order",
+                timeout: 15000,
+            })
+            .toEqual([ONE_LINE, ...SEVERAL_LINES]);
         expect(await countPastedElements(box)).toBe(0);
     });
 
@@ -78,10 +83,10 @@ test("text that looks like HTML pastes as the characters themselves [Test Case I
         async () => {
             await reloadPageBeingEdited(page);
             const shownAgain = await clickInGroup(page, GROUP, L1);
-            for (const text of [ONE_LINE, ...SEVERAL_LINES])
-                await expect(shownAgain).toContainText(text, {
-                    useInnerText: true,
-                });
+            expect(await paragraphTexts(shownAgain)).toEqual([
+                ONE_LINE,
+                ...SEVERAL_LINES,
+            ]);
             expect(await countPastedElements(shownAgain)).toBe(0);
 
             await switchTab(page, "collection");
@@ -104,5 +109,14 @@ async function countPastedElements(box: Locator): Promise<number> {
     return box.evaluate(
         (element, selector) => element.querySelectorAll(selector).length,
         PASTED_ELEMENTS,
+    );
+}
+
+/** The text of each paragraph of the box, in order. */
+async function paragraphTexts(box: Locator): Promise<string[]> {
+    return box.evaluate((element) =>
+        Array.from(element.querySelectorAll("p")).map(
+            (p) => p.textContent ?? "",
+        ),
     );
 }
