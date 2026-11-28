@@ -70,6 +70,8 @@ export interface IBloomApp extends IBloomAppBase {
      * starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
      */
     userSettingsDir: string;
+    /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */
+    tempDir: string | undefined;
     /**
      * Quit Bloom and start it again on the same collection folder, and return the new shell page.
      *
@@ -174,6 +176,12 @@ interface IBloomWorkerFixtures {
      * a video. See ILaunchBloomOptions.fakeCamera. Honoured only for a Bloom launched on a collection.
      */
     fakeCamera: boolean;
+    /**
+     * Set with test.use() to give this Bloom a temp folder of its own by this name, such as one
+     * with a space in it. See ILaunchBloomOptions.tempFolderName. Honoured only for a Bloom
+     * launched on a collection.
+     */
+    tempFolderName: string | undefined;
     /**
      * Set with test.use() to launch Bloom with NO collection, at the Choose Collection dialog;
      * the test then uses the chooserApp fixture instead of bloomApp. collectionSpec still names
@@ -418,6 +426,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     collectionSpec: [undefined, { scope: "worker", option: true }],
     experimentalFeatures: [undefined, { scope: "worker", option: true }],
     fakeCamera: [false, { scope: "worker", option: true }],
+    tempFolderName: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
     _launchedApp: [
@@ -427,6 +436,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 collectionSpec,
                 experimentalFeatures,
                 fakeCamera,
+                tempFolderName,
                 startAtChooser,
             },
             use,
@@ -502,6 +512,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     collectionSpec,
                     experimentalFeatures,
                     fakeCamera,
+                    tempFolderName,
                 });
                 const app: IBloomApp = {
                     mode: "collection",
@@ -513,6 +524,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     bloomPid: launched.bloomPid,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
+                    tempDir: launched.tempDir,
                     takeNonFatalProblems: () =>
                         launched!.takeNonFatalProblems(),
                     restart: async (betweenStopAndStart, changes) => {
