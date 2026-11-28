@@ -51,6 +51,8 @@ export interface ILaunchedBloom {
      * restart keeps it, so what one launch saved the next one reads, as on a real machine.
      */
     userSettingsDir: string;
+    /** The folder this Bloom has as TEMP and TMP (ILaunchBloomOptions.tempFolderName), if any. */
+    tempDir?: string;
     /** Kill the process tree, confirm the HTTP port went dark, and delete the temp copy. */
     stop: () => Promise<void>;
     /**
@@ -190,6 +192,14 @@ export interface ILaunchBloomOptions {
      * under --e2e.
      */
     fakeCamera?: boolean;
+    /**
+     * A name for a folder of this Bloom's own, beside the collection in the temp folder, that it
+     * gets as its TEMP and TMP, so every temporary file it makes (Path.GetTempPath) goes there.
+     * A name with a space in it puts Bloom where a person whose Windows user name has a space is:
+     * their temp folder is C:\Users\<user name>\AppData\Local\Temp. Left out, Bloom uses the test
+     * runner's temp folder.
+     */
+    tempFolderName?: string;
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
 }
@@ -1042,6 +1052,7 @@ async function startBloomOn(
     experimentalFeatures?: string[],
     fakeCamera?: boolean,
     proxy?: string,
+    tempDir?: string,
 ): Promise<IRunningBloom> {
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
@@ -1094,6 +1105,11 @@ async function startBloomOn(
         env.HTTPS_PROXY = proxy;
         env.ALL_PROXY = proxy;
         env.NO_PROXY = "localhost,127.0.0.1,::1";
+    }
+    // Bloom's own temp folder (ILaunchBloomOptions.tempFolderName).
+    if (tempDir) {
+        env.TEMP = tempDir;
+        env.TMP = tempDir;
     }
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
@@ -1388,11 +1404,16 @@ export async function launchBloom(
     let collectionDir: string;
     // Empty, so this Bloom starts from default settings (point 4 at the top). Deleted with tempRoot.
     const userSettingsDir = Path.join(tempRoot, "user-settings");
+    // Deleted with tempRoot.
+    const tempDir = options.tempFolderName
+        ? Path.join(tempRoot, options.tempFolderName)
+        : undefined;
     try {
         collectionDir = options.collectionSpec
             ? writeNewCollection(tempRoot, options.collectionSpec)
             : copyPreparedCollection(tempRoot, options.collectionName!);
         fs.mkdirSync(userSettingsDir);
+        if (tempDir) fs.mkdirSync(tempDir);
     } catch (error) {
         removeTempRoot(tempRoot);
         throw error;
@@ -1425,6 +1446,8 @@ export async function launchBloom(
             readyTimeoutMs,
             experimentalFeatures,
             options.fakeCamera,
+            undefined,
+            tempDir,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -1438,6 +1461,7 @@ export async function launchBloom(
         bloomPid: running.servingPid,
         collectionDir,
         userSettingsDir,
+        tempDir,
 
         takeNonFatalProblems: () => running!.takeNonFatalProblems(),
 
@@ -1457,6 +1481,7 @@ export async function launchBloom(
                 experimentalFeatures,
                 options.fakeCamera,
                 proxy,
+                tempDir,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -1487,6 +1512,7 @@ export async function launchBloom(
                 experimentalFeatures,
                 options.fakeCamera,
                 proxy,
+                tempDir,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
