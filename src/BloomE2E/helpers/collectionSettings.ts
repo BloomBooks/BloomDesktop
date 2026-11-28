@@ -575,6 +575,47 @@ export async function setCollectionSettingsText(
     await expect(box).toHaveValue(text);
 }
 
+/**
+ * Click the text setting with this label and type `text`, as a person does, without expecting the
+ * box to take it: for checking that a box which should refuse typing does. Clicks with the mouse
+ * where the box is, since Playwright's own click and fill refuse a disabled box.
+ */
+export async function tryTypingInCollectionSettingsText(
+    page: Page,
+    label: string,
+    text: string,
+): Promise<void> {
+    const box = collectionSettingsTextBox(page, label);
+    const where = await box.boundingBox();
+    if (!where) {
+        throw new Error(`the text box labelled "${label}" is not showing`);
+    }
+    await page.mouse.click(
+        where.x + where.width / 2,
+        where.y + where.height / 2,
+    );
+    await page.keyboard.type(text);
+}
+
+/**
+ * The explanation that the dialog shows under the text setting with this label, or undefined when
+ * it shows none (an explanation that is there but hidden counts as none).
+ */
+export async function getCollectionSettingsTextDescription(
+    page: Page,
+    label: string,
+): Promise<string | undefined> {
+    // Config-R puts the explanation under the row as an MUI caption, after the label and control
+    // (a validation message would be a second caption).
+    const description = collectionSettingsDialog(page)
+        .locator("li")
+        .filter({ has: page.locator("h4").getByText(label, { exact: true }) })
+        .locator(".MuiTypography-caption")
+        .first();
+    if (!(await description.isVisible())) return undefined;
+    return (await description.innerText()).trim();
+}
+
 /** The drop-down list of the setting with this label on the showing page of the dialog. */
 function collectionSettingsList(page: Page, label: string): Locator {
     // Config-R puts the label in an h4 in the setting's row, as for a text box; the list itself
