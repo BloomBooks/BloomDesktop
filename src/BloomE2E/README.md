@@ -276,6 +276,9 @@ real bug in the code under test; read the message and fix it rather than working
   (`readNewCollectionWizard`, `getNameCheckLine`) and cancel (`cancelNewCollectionWizard`). The
   wizard makes and checks collections only in the real Documents\Bloom
   (`newCollectionParentFolder`), so a test that puts a collection there deletes it.
+- `helpers/winformsJpegWarning.ts` — the WinForms "JPEG Warning" box that Bloom shows for a JPEG
+  that looks like line art, over UI Automation: `answerJpegWarning` waits for it, reads it, takes
+  "Use the JPEG file" or "Cancel this import" and presses OK, or returns null when no box came.
 
 Two things a test must never do: trigger a native OS dialog (file pickers, the WinForms Image
 Toolbox, video capture), because Playwright cannot dismiss one and the run hangs; and wait on a
