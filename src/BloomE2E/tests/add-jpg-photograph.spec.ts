@@ -314,23 +314,23 @@ test("a photograph saved as a JPEG goes into the book as it is, with no JPEG war
             // Were the box to open, it would be modal, and Bloom shows it while handling the
             // paste, so watch for it from before the menu command is chosen. Answering it "Cancel
             // this import" keeps the picture out, so the test fails rather than hangs. The picture
-            // showing first proves that no box opened; the watch then runs out on its own.
-            const watch = answerJpegWarning(
+            // showing first proves that no box opened; the watch then runs out on its own. The
+            // race is awaited together with the click, so that a failure of either is this step's.
+            const boxOpened = answerJpegWarning(
                 bloomApp.bloomPid,
                 PASTE_WAIT_MS,
                 "cancelImport",
-            );
-            watch.catch(() => undefined);
-            const boxOpened = watch.then((warning) =>
+            ).then((warning) =>
                 warning ? warning : new Promise<never>(() => undefined),
             );
-            await clickCanvasElementMenuItem(page, PASTE_IMAGE_COMMAND);
-            const outcome = await Promise.race([
-                boxOpened.then((warning) => ({ warning, fileName: "" })),
-                waitForPictureShown(page, "Paste image").then((fileName) => ({
-                    warning: null,
-                    fileName,
-                })),
+            const [outcome] = await Promise.all([
+                Promise.race([
+                    boxOpened.then((warning) => ({ warning, fileName: "" })),
+                    waitForPictureShown(page, "Paste image").then(
+                        (fileName) => ({ warning: null, fileName }),
+                    ),
+                ]),
+                clickCanvasElementMenuItem(page, PASTE_IMAGE_COMMAND),
             ]);
             expect(
                 outcome.warning,
