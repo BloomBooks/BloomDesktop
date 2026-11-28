@@ -19,6 +19,7 @@ import {
     tryTypingInCollectionSettingsText,
 } from "../helpers/collectionSettings";
 import { createTeamCollection } from "../helpers/teamCollection";
+import { setUiStateViaApi } from "../helpers/uiLanguage";
 
 const kCollectionName = "team-collection-advanced";
 
@@ -33,9 +34,12 @@ test.use({
 });
 
 test("the Advanced page will not let a Team Collection be renamed, and says why [Test Case ID 839]", async ({
-    page,
     bloomApp,
 }) => {
+    // The Collection Settings helpers find pages, settings and buttons by their English names.
+    await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
+
     // Before it is a Team Collection, the name can be changed and nothing explains otherwise.
     await openCollectionSettings(page);
     await showCollectionSettingsPage(page, "Advanced");

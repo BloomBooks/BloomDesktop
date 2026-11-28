@@ -599,7 +599,7 @@ export async function tryTypingInCollectionSettingsText(
 
 /**
  * The explanation that the dialog shows under the text setting with this label, or undefined when
- * it shows none.
+ * it shows none (an explanation that is there but hidden counts as none).
  */
 export async function getCollectionSettingsTextDescription(
     page: Page,
@@ -612,7 +612,7 @@ export async function getCollectionSettingsTextDescription(
         .filter({ has: page.locator("h4").getByText(label, { exact: true }) })
         .locator(".MuiTypography-caption")
         .first();
-    if ((await description.count()) === 0) return undefined;
+    if (!(await description.isVisible())) return undefined;
     return (await description.innerText()).trim();
 }
 
