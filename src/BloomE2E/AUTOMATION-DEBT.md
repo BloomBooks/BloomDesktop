@@ -113,6 +113,15 @@ subject is something else still sets the collection up with `restartWithCollecti
 an `e2e/*` hook, which is quicker. No spec yet changes which languages the collection has
 through the dialog. What stays on this entry is the other `WireUpForWinforms` modals.
 
+seen again 2026-11-28 (Test Case ID 654, `collection-duplicate-name.spec.ts`): the New
+Collection wizard is WinForms. Its buttons and its name page are driven over UI Automation
+(`helpers/newCollectionWizard.ts`), but its language page is a language chooser in a WebView2 that
+CDP does not reach, so the helper gives the language through `newCollection/selectLanguage`, the
+call that chooser makes, and no test picks a language in the wizard. The wizard also has no folder
+of its own under `--e2e`: it makes and checks collections in the real Documents\Bloom, so a test
+of it puts a collection there and deletes it. Fix direction: move the wizard to the web UI, or
+let `--e2e` give it a parent folder.
+
 ## Native OS dialogs hang automation
 
 File pickers and video capture open native windows that Playwright cannot see or dismiss; a
