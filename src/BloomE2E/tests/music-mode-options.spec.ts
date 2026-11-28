@@ -38,6 +38,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     chooseMusicFile,
     chooseMusicOption,
+    getEditedPageMusic,
     getMusicToolState,
     getPreviewMusic,
     type IPreviewMusic,
@@ -119,15 +120,26 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
     const { bookFolder, pages } = book;
 
     await step("Choose the music for each page", async () => {
+        // The first choice on pages 2 and 4 must really reach the page, or switching back to
+        // Continue undoes nothing.
+        const expectPageMusic = (expected: string, pageNumber: number) =>
+            expect
+                .poll(() => getEditedPageMusic(page), {
+                    timeout: 15000,
+                    message: `Page ${pageNumber} should have taken its first music choice before going back to Continue.`,
+                })
+                .toBe(expected);
         const choose: (() => Promise<void>)[] = [
             () => chooseMusicFile(page, firstSong),
             async () => {
                 await chooseMusicOption(page, "noMusic");
+                await expectPageMusic("none", 2);
                 await chooseMusicOption(page, "continueMusic");
             },
             () => chooseMusicOption(page, "noMusic"),
             async () => {
                 await chooseMusicFile(page, droppedSong);
+                await expectPageMusic(DROPPED_SONG, 4);
                 await chooseMusicOption(page, "continueMusic");
             },
             () => chooseMusicFile(page, secondSong),

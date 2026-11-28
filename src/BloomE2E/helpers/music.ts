@@ -17,6 +17,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
+import { editablePageFrame } from "./bookMaking";
 import { expandTool } from "./toolbox";
 
 /** The three choices of the Music tool, by the value its radio buttons carry. */
@@ -36,7 +37,9 @@ export async function chooseMusicOption(
     choice: MusicChoice,
 ): Promise<void> {
     const frame = await openMusicTool(page);
-    await frame.locator(`input[type="radio"][value="${choice}"]`).check();
+    await frame
+        .locator(`.musicBody input[type="radio"][value="${choice}"]`)
+        .check();
 }
 
 /**
@@ -64,6 +67,17 @@ export async function chooseMusicFile(
     ).toHaveText(Path.parse(filePath).name, { timeout: 30000 });
 }
 
+/**
+ * The data-backgroundaudio attribute of the page being edited, as the Music tool has just set it:
+ * null when the page has none.
+ */
+export async function getEditedPageMusic(page: Page): Promise<string | null> {
+    return editablePageFrame(page)
+        .locator(".bloom-page")
+        .first()
+        .getAttribute("data-backgroundaudio");
+}
+
 /** What the Music tool shows for the page being edited. */
 export interface IMusicToolState {
     choice: string;
@@ -77,7 +91,7 @@ export async function getMusicToolState(page: Page): Promise<IMusicToolState> {
     return {
         choice:
             (await frame
-                .locator('input[type="radio"]:checked')
+                .locator('.musicBody input[type="radio"]:checked')
                 .getAttribute("value")) ?? "",
         fileName: (await frame.locator("#musicFilename").innerText()).trim(),
     };
