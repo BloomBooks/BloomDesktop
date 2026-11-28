@@ -112,11 +112,15 @@ async function countPastedElements(box: Locator): Promise<number> {
     );
 }
 
-/** The text of each paragraph of the box, in order. */
+/**
+ * The text of each paragraph of the box, in order, as it shows on screen: innerText gives a line
+ * break inside a paragraph as a newline, so a pasted line that is shown split does not match.
+ * The editor may end a paragraph with a filler line break, which adds one newline at its end.
+ */
 async function paragraphTexts(box: Locator): Promise<string[]> {
     return box.evaluate((element) =>
-        Array.from(element.querySelectorAll("p")).map(
-            (p) => p.textContent ?? "",
+        Array.from(element.querySelectorAll("p")).map((p) =>
+            p.innerText.replace(/\n$/, ""),
         ),
     );
 }
