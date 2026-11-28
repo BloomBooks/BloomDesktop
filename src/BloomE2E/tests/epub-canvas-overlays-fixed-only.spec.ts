@@ -13,6 +13,7 @@
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Frame } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
@@ -148,6 +149,16 @@ test("a book with canvas overlays publishes only as a fixed-mode ePUB that shows
     );
     if (!layoutInEdit) throw new Error("The page's layout was not read.");
 
+    const picturesInEdit = await getCanvasPictureFiles(
+        editablePageFrame(page),
+        comicPage.id,
+    );
+    expect(
+        new Set(picturesInEdit).size,
+        "test setup: the page in Edit should show two different pictures, " +
+            `but shows ${JSON.stringify(picturesInEdit)}`,
+    ).toBe(2);
+
     await step(
         "Open Publish, ePUB, and see that only Fixed mode is offered",
         async () => {
@@ -188,6 +199,47 @@ test("a book with canvas overlays publishes only as a fixed-mode ePUB that shows
                 "The fixed-mode ePUB",
                 "the Edit tab",
             );
+            // The layout knows where each picture is but not which picture it is.
+            expect(
+                await getCanvasPictureFiles(
+                    previewPage.frame,
+                    previewPage.pageId,
+                ),
+                "the ePUB page should show the same pictures as Edit, in the same order",
+            ).toEqual(picturesInEdit);
         },
     );
 });
+
+/**
+ * The file name of each picture drawn in a canvas of the page, in the order getPageLayout lists
+ * the pictures: the picture behind the canvas, then each picture over it.
+ */
+async function getCanvasPictureFiles(
+    frame: Frame,
+    pageId: string,
+): Promise<string[]> {
+    return frame.evaluate((id) => {
+        const bookPage = document.getElementById(id);
+        if (!bookPage) return [];
+        return [...bookPage.querySelectorAll(".bloom-canvas")].flatMap(
+            (canvas) =>
+                [
+                    ...canvas.querySelectorAll<HTMLImageElement>(
+                        ":scope > img, .bloom-imageContainer > img",
+                    ),
+                ]
+                    .filter((picture) =>
+                        picture.checkVisibility({ visibilityProperty: true }),
+                    )
+                    .map((picture) =>
+                        decodeURIComponent(
+                            (picture.getAttribute("src") ?? "")
+                                .split("?")[0]
+                                .split("/")
+                                .pop() ?? "",
+                        ),
+                    ),
+        );
+    }, pageId);
+}

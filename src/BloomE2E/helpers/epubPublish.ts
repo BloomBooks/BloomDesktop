@@ -1092,21 +1092,42 @@ export async function getEpubModeChoices(
     // MUI draws the list's choices in a popup outside the screen's own element.
     const listbox = page.getByRole("listbox");
     await listbox.waitFor({ state: "visible", timeout: 15000 });
-    const rows = await listbox.locator("li").evaluateAll((items) =>
-        items.map((item) => ({
-            label: (item as HTMLElement).innerText.trim(),
-            disabled:
-                item.getAttribute("aria-disabled") === "true" ||
-                item.classList.contains("Mui-disabled"),
-        })),
-    );
-    const choices = rows.map((row) => ({
-        mode:
-            (Object.keys(labels) as EpubMode[]).find(
-                (mode) => labels[mode] === row.label,
-            ) ?? row.label,
-        disabled: row.disabled,
-    }));
+    const readChoices = async (): Promise<EpubModeChoice[]> =>
+        (
+            await listbox.locator("li").evaluateAll((items) =>
+                items.map((item) => ({
+                    label: (item as HTMLElement).innerText.trim(),
+                    disabled:
+                        item.getAttribute("aria-disabled") === "true" ||
+                        item.classList.contains("Mui-disabled"),
+                })),
+            )
+        ).map((row) => ({
+            mode:
+                (Object.keys(labels) as EpubMode[]).find(
+                    (mode) => labels[mode] === row.label,
+                ) ?? row.label,
+            disabled: row.disabled,
+        }));
+    // Each label is drawn in English first and gets its translation once the list has mounted, so
+    // wait until every row shows one of the modes' labels in the UI language. When one never does,
+    // its label comes back as it stands, and the caller's expectation names it.
+    const isKnownMode = (choice: EpubModeChoice) =>
+        choice.mode === "fixed" || choice.mode === "flowable";
+    let choices: EpubModeChoice[] = [];
+    try {
+        await expect
+            .poll(
+                async () => {
+                    choices = await readChoices();
+                    return choices.length > 0 && choices.every(isKnownMode);
+                },
+                { timeout: 10000 },
+            )
+            .toBe(true);
+    } catch {
+        // The last read stands; see above.
+    }
     await page.keyboard.press("Escape");
     await expect(
         listbox,
