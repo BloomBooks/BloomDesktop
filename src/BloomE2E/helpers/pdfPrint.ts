@@ -618,6 +618,17 @@ export interface IPdfPicture extends IPixelSize {
     inForm: boolean;
 }
 
+/** A shape a PDF page fills with colour, such as a page background or a bar. */
+export interface IPdfFill {
+    /** The part of the shape that shows: its bounding box, cut to the clipping region. */
+    box: IPdfBox;
+    /**
+     * How many of the page's pictures (in the order of `pictures`) were painted before it. A fill
+     * painted after a picture lies on top of it wherever the two overlap.
+     */
+    picturesPaintedBefore: number;
+}
+
 /** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
 export interface IPdfTextRun {
     text: string;
@@ -631,13 +642,15 @@ export interface IPdfTextRun {
 
 /**
  * What one page of the PDF that the PDF & Print screen is previewing draws, read from the PDF file
- * itself: each picture with where it lands, and each piece of text with where it starts and its
- * words. `pageIndex` counts the PDF's pages from 0, in their order. Call it after choosePdfMode().
+ * itself: each picture with where it lands, each piece of text with where it starts and its words,
+ * and each shape it fills with colour, with where it lands and which pictures it was painted over.
+ * `pageIndex` counts the PDF's pages from 0, in their order. Call it after choosePdfMode().
  *
  * This follows the page's drawing instructions the way a PDF reader does, as far as Bloom's PDF
  * maker (Chromium's) uses them: the q/Q/cm operators that place things, the path and W/W*
  * operators that clip (each clipping path is taken as its bounding box, and a form's BBox clips
- * too), the Do operator that paints a picture, and the BT/Tf/Tm/Td/Tj/TJ operators that draw text. The words come from each
+ * too), the operators that fill a path (each filled path is taken as its bounding box), the Do
+ * operator that paints a picture, and the BT/Tf/Tm/Td/Tj/TJ operators that draw text. The words come from each
  * font's ToUnicode map, which is how a PDF reader copies text. A form the page paints is followed
  * into, so what it draws is listed too, marked as drawn in a form. Instructions that draw in a way
  * this does not follow throw, rather than report a page as drawing less than it does.
@@ -645,7 +658,11 @@ export interface IPdfTextRun {
 export async function getPdfPreviewPageDrawing(
     page: Page,
     pageIndex: number,
-): Promise<{ pictures: IPdfPicture[]; texts: IPdfTextRun[] }> {
+): Promise<{
+    pictures: IPdfPicture[];
+    texts: IPdfTextRun[];
+    fills: IPdfFill[];
+}> {
     const pdf = await readPreviewedPdf(page);
     const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
     if (!pageObject)
@@ -657,6 +674,7 @@ export async function getPdfPreviewPageDrawing(
         );
     const pictures: IPdfPicture[] = [];
     const texts: IPdfTextRun[] = [];
+    const fills: IPdfFill[] = [];
     followPdfInstructions(
         pdf,
         readPdfReferences(contents[1])
@@ -668,8 +686,9 @@ export async function getPdfPreviewPageDrawing(
         false,
         pictures,
         texts,
+        fills,
     );
-    return { pictures, texts };
+    return { pictures, texts, fills };
 }
 
 type PdfMatrix = [number, number, number, number, number, number];
@@ -688,7 +707,7 @@ function multiplyPdfMatrices(m: PdfMatrix, n: PdfMatrix): PdfMatrix {
 
 /**
  * Follow one stream of drawing instructions of a page or a form (getPdfPreviewPageDrawing), adding
- * what it draws to `pictures` and `texts`. `drawer` is the text of the page or form object, which
+ * what it draws to `pictures`, `texts` and `fills`. `drawer` is the text of the page or form object, which
  * holds or refers to the resources the instructions name, `startMatrix` places what they draw on
  * the page, and `startClip` is the region, in millimetres, outside which nothing they draw shows
  * (undefined for none). A form painted from here is followed in turn, and what it draws is marked
@@ -703,6 +722,7 @@ function followPdfInstructions(
     inForm: boolean,
     pictures: IPdfPicture[],
     texts: IPdfTextRun[],
+    fills: IPdfFill[],
 ): void {
     const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
     const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
@@ -830,6 +850,16 @@ function followPdfInstructions(
             case "B*":
             case "b":
             case "b*":
+                // Every one of these but n, S and s fills the path, inside the clip as it stood
+                // before the path.
+                if (!["n", "S", "s"].includes(token) && path.length > 0) {
+                    const filled = intersect(clip, boundingBox(path));
+                    if (!isEmpty(filled))
+                        fills.push({
+                            box: filled,
+                            picturesPaintedBefore: pictures.length,
+                        });
+                }
                 // A path ends with the operator that paints it (n paints nothing), and it is
                 // only then that a W or W* before it takes effect.
                 if (clipToPath && path.length > 0)
@@ -935,6 +965,7 @@ function followPdfInstructions(
                         true,
                         pictures,
                         texts,
+                        fills,
                     );
                     break;
                 }

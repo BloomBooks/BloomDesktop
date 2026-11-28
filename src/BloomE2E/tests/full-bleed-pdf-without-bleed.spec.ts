@@ -13,9 +13,9 @@
 //
 // The manual case pages through the PDF and looks. This reads, from the PDF file the screen
 // previews, where each page draws the picture and what part of it shows. A picture page passes
-// when the part that shows covers the whole paper (no bar on any side), and the picture is centred
-// on the paper and runs at least the 3mm of bleed past every edge of it (so the bleed is cut off
-// evenly, not shown).
+// when the part that shows covers the whole paper (no bar on any side), nothing is filled over it
+// afterwards, and the picture is centred on the paper and runs at least the 3mm of bleed past every
+// edge of it (so the bleed is cut off evenly, not shown).
 //
 // Full bleed needs an Enterprise subscription, so the collection has one.
 //
@@ -50,6 +50,10 @@ import {
     setExcludePrintBleed,
     type IPdfBox,
 } from "../helpers/pdfPrint";
+import {
+    getCurrentUiLanguageTag,
+    setUiStateViaApi,
+} from "../helpers/uiLanguage";
 
 test.use({
     collectionSpec: {
@@ -81,12 +85,18 @@ const kPicture = Path.resolve(
 );
 
 test("the PDF of a full bleed book made without its bleed shows each full-page picture cut at the trim, with no bar on any side [Test Case ID 717]", async ({
-    page,
+    bloomApp,
     step,
 }) => {
     test.setTimeout(420000);
 
     const pictureSize = readImageFileSize(kPicture);
+
+    // The helpers for Book and Page Settings and the PDF & Print screen find their controls by
+    // their English labels, and a fresh Bloom takes the operating system's UI language.
+    if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
+        await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
 
     await step(
         "Make an A5 book from the Paper Comic Book template, with full-page comic pages that each hold a picture",
@@ -129,29 +139,36 @@ test("the PDF of a full bleed book made without its bleed shows each full-page p
         await choosePdfMode(page, "Simple");
     });
 
+    // Every page's paper, which is the same box on every page. (getPdfPreviewPageBoxes lists the
+    // pages in the order the file holds them, which need not be the order of the book's pages, so
+    // the test reads one box for them all rather than pairing a page's paper with its drawing.)
+    let paper: IPdfBox = { left: 0, bottom: 0, right: 0, top: 0 };
     await step(
-        "Check that the PDF is on paper the size of the page, with one page for each page of the book",
+        "Check that the PDF is on paper the size of the page, the same on every page, with one page for each page of the book",
         async () => {
             expect(
                 await getPdfPreviewPageCount(page),
                 "The PDF should have one page for each page of the book, with none added or missing.",
             ).toBe(bookPages.length);
-            for (const [index, boxes] of (
-                await getPdfPreviewPageBoxes(page)
-            ).entries()) {
-                const paper = boxes.paper;
-                const which = `page object ${index + 1} of the PDF`;
-                expectMm(
-                    paper.right - paper.left,
-                    kA5PortraitMm.width,
-                    `the paper width of ${which}`,
-                );
-                expectMm(
-                    paper.top - paper.bottom,
-                    kA5PortraitMm.height,
-                    `the paper height of ${which}`,
-                );
-            }
+            const papers = (await getPdfPreviewPageBoxes(page)).map(
+                (boxes) => boxes.paper,
+            );
+            paper = papers[0];
+            expectMm(
+                paper.right - paper.left,
+                kA5PortraitMm.width,
+                "the paper width of the PDF's first page object",
+            );
+            expectMm(
+                paper.top - paper.bottom,
+                kA5PortraitMm.height,
+                "the paper height of the PDF's first page object",
+            );
+            for (const [index, other] of papers.entries())
+                expect(
+                    other,
+                    `Page object ${index + 1} of the PDF should have the same paper as the first: ${describeBox(other)} against ${describeBox(paper)}.`,
+                ).toEqual(paper);
         },
     );
 
@@ -161,9 +178,7 @@ test("the PDF of a full bleed book made without its bleed shows each full-page p
         await step(
             `Check that ${which} shows the picture cut at the trim, with no bar on any side`,
             async () => {
-                const paper = (await getPdfPreviewPageBoxes(page))[pageIndex]
-                    .paper;
-                const { pictures } = await getPdfPreviewPageDrawing(
+                const { pictures, fills } = await getPdfPreviewPageDrawing(
                     page,
                     pageIndex,
                 );
@@ -208,6 +223,17 @@ test("the PDF of a full bleed book made without its bleed shows each full-page p
                     `the left of the part of the picture that ${which} shows, against the left of the paper`,
                     shown,
                 );
+                // Nor is a bar filled over the picture once it is painted.
+                const ourPaintOrder = pictures.indexOf(ours[0]);
+                const over = fills.filter(
+                    (fill) =>
+                        fill.picturesPaintedBefore > ourPaintOrder &&
+                        overlapArea(fill.box, shown) > 0,
+                );
+                expect(
+                    over.map((fill) => describeBox(fill.box)),
+                    `${which} should fill nothing over the picture.`,
+                ).toEqual([]);
 
                 // What belongs in the bleed is cut off evenly: the picture is centred on the
                 // paper, up and down and across. A page drawn from the top of its bleed rather
@@ -240,6 +266,13 @@ test("the PDF of a full bleed book made without its bleed shows each full-page p
         );
     }
 });
+
+/** The area, in square millimetres, that two boxes share; 0 when they do not meet. */
+function overlapArea(a: IPdfBox, b: IPdfBox): number {
+    const width = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const height = Math.min(a.top, b.top) - Math.max(a.bottom, b.bottom);
+    return width > 0 && height > 0 ? width * height : 0;
+}
 
 /** A box's edges, for a failure message. */
 function describeBox(box: IPdfBox): string {
