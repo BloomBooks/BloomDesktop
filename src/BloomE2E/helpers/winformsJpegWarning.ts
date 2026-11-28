@@ -13,7 +13,9 @@ export type JpegWarningChoice = "useJpeg" | "cancelImport";
 
 /** What the JPEG Warning box showed, read before it was answered. */
 export interface IJpegWarning {
-    /** The box's warning text. */
+    /** The box's title. */
+    title: string;
+    /** The box's warning text, with Windows line ends. */
     message: string;
     /** The labels of its two choices, "use the JPEG" first. */
     choices: [string, string];
@@ -84,6 +86,7 @@ do {
     $cancelWasSelected = $cancel.GetCurrentPattern($Sel).Current.IsSelected
     # Read before OK is pressed: the box is gone once it has been.
     $choices = @($useJpeg.Current.Name, $cancel.Current.Name)
+    $title = $box.Current.Name
     $target = if ($env:BLOOM_E2E_CHOICE -eq 'useJpeg') { $useJpeg } else { $cancel }
     $target.GetCurrentPattern($Sel).Select()
     $before = [Fg]::GetForegroundWindow()
@@ -95,7 +98,7 @@ do {
     do { GiveBack } while ($watch.ElapsedMilliseconds -lt 30000 -and (FindBox))
     GiveBack
     if (FindBox) { throw 'The JPEG Warning box was still open 30 seconds after its OK button was pressed.' }
-    @{ message = $message; choices = $choices; cancelWasSelected = $cancelWasSelected } | ConvertTo-Json -Compress
+    @{ title = $title; message = $message; choices = $choices; cancelWasSelected = $cancelWasSelected } | ConvertTo-Json -Compress
     exit 0
   }
   # The pause between scans of a wait that ends as soon as the box appears or the deadline

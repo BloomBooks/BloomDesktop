@@ -14,6 +14,7 @@
 import * as fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { getUiString } from "../helpers/api";
 import {
     addPage,
     getPages,
@@ -91,6 +92,29 @@ async function pasteAndAnswerJpegWarning(
         warning,
         "Bloom should show the JPEG Warning box when a line drawing saved as a JPEG is pasted",
     ).not.toBeNull();
+    // It is the JPEG warning: the box shows Bloom's strings for it, in the UI language.
+    const [title, text] = await Promise.all([
+        getUiString(page, "EditTab.JpegWarningDialog.WindowTitle", ""),
+        getUiString(page, "EditTab.JpegWarningDialog.WarningText", ""),
+    ]);
+    expect(
+        text.length,
+        "test setup: Bloom should have a JPEG warning text",
+    ).toBeGreaterThan(0);
+    expect(warning!.title, "the box's title").toBe(title);
+    expect(
+        normalizeLineEnds(warning!.message),
+        "the box should show the JPEG warning",
+    ).toBe(normalizeLineEnds(text));
+    // A person who presses OK without reading gets the safe answer.
+    expect(
+        warning!.cancelWasSelected,
+        '"Cancel this import" should be the choice selected when the box opens',
+    ).toBe(true);
+}
+
+function normalizeLineEnds(s: string): string {
+    return s.replace(/\r\n/g, "\n").trim();
 }
 
 test("pasting a black-and-white line drawing saved as a JPEG shows the JPEG Warning, whose Cancel leaves the picture out and whose Use puts it in [Test Case ID 264]", async ({
