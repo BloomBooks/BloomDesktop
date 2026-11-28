@@ -1,6 +1,6 @@
 // Pasting plain text that looks like broken markup into a text box shows exactly the text that was
-// pasted. Nothing in it is taken for a tag: no element appears, the "&" stays, and the page still
-// saves and loads with that text in it.
+// pasted. Nothing in it is taken for a tag: no element appears, the "&" stays, the page saves with
+// that text in it, and a Bloom started again shows it from the saved book.
 // Automates the manual test "Paste Invalid XML" (Test Case ID 681).
 //
 // The text arrives as a person's would who copied it in another program: as plain text on Bloom's
@@ -11,6 +11,7 @@ import { readBook } from "../helpers/bookHtml";
 import {
     addPage,
     clickInGroup,
+    editBook,
     getContentPages,
     goToPage,
     makeBookFromTemplate,
@@ -28,6 +29,7 @@ const INVALID_XML = "<div>blah&</notdiv>";
 
 test("pasting invalid XML into a text box shows just the raw text that was pasted [Test Case ID 681]", async ({
     page,
+    bloomApp,
     step,
 }) => {
     let bookFolder = "";
@@ -87,6 +89,20 @@ test("pasting invalid XML into a text box shows just the raw text that was paste
         async () => {
             await goToPage(page, pastePage.id);
             const box = await clickInGroup(page, GROUP, L1);
+            await expect(box).toHaveText(INVALID_XML, { useInnerText: true });
+            await expect(box.locator("div, notdiv")).toHaveCount(0);
+        },
+    );
+
+    await step(
+        "Start Bloom again, open the book, and check that the page still shows the raw text",
+        async () => {
+            // The file already holds the text (checked above), so stopping Bloom loses nothing.
+            // The new Bloom reads the book from that file, through its own book loader.
+            const shell = await bloomApp.restart();
+            await editBook(shell, bookFolder);
+            await goToPage(shell, pastePage.id);
+            const box = await clickInGroup(shell, GROUP, L1);
             await expect(box).toHaveText(INVALID_XML, { useInnerText: true });
             await expect(box.locator("div, notdiv")).toHaveCount(0);
         },
