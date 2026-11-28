@@ -1057,6 +1057,95 @@ export async function playEpubPreviewReadAlong(
     return readLog();
 }
 
+/** One choice in the ePUB screen's "ePUB mode" list, as the open list shows it. */
+export interface EpubModeChoice {
+    mode: string;
+    disabled: boolean;
+}
+
+/**
+ * The choices the ePUB screen's "ePUB mode" list offers, in order, each with whether it can be
+ * chosen: open the list the way a person does, read its choices, and close it again with Escape,
+ * which leaves the mode as it was. The ePUB screen must be showing (openEpubPublishScreen).
+ *
+ * A choice is known by the label a person reads on it, in Bloom's UI language. A disabled choice
+ * sits inside a tooltip of its own (ePUBSettingsGroup.tsx), so it is not marked as an option and
+ * carries no data-value; every row of the list is read, whatever its role. A row whose label is
+ * neither mode's comes back with that label as its mode.
+ */
+export async function getEpubModeChoices(
+    page: Page,
+): Promise<EpubModeChoice[]> {
+    const labels: Record<EpubMode, string> = {
+        fixed: await getUiString(
+            page,
+            "PublishTab.Epub.Fixed",
+            "Fixed – ePUB 3",
+        ),
+        flowable: await getUiString(
+            page,
+            "PublishTab.Epub.Flowable",
+            "Flowable",
+        ),
+    };
+    await page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`).click();
+    // MUI draws the list's choices in a popup outside the screen's own element.
+    const listbox = page.getByRole("listbox");
+    await listbox.waitFor({ state: "visible", timeout: 15000 });
+    const readChoices = async (): Promise<EpubModeChoice[]> =>
+        (
+            await listbox.locator("li").evaluateAll((items) =>
+                items.map((item) => ({
+                    label: (item as HTMLElement).innerText.trim(),
+                    disabled:
+                        item.getAttribute("aria-disabled") === "true" ||
+                        item.classList.contains("Mui-disabled"),
+                })),
+            )
+        ).map((row) => ({
+            mode:
+                (Object.keys(labels) as EpubMode[]).find(
+                    (mode) => labels[mode] === row.label,
+                ) ?? row.label,
+            disabled: row.disabled,
+        }));
+    // Each label is drawn in English first and gets its translation once the list has mounted, so
+    // wait until every row shows one of the modes' labels in the UI language. When one never does,
+    // its label comes back as it stands, and the caller's expectation names it.
+    const isKnownMode = (choice: EpubModeChoice) =>
+        choice.mode === "fixed" || choice.mode === "flowable";
+    // A read that fails is not a label still waiting for its translation: its error is thrown.
+    let choices: EpubModeChoice[] = [];
+    let readError: unknown;
+    try {
+        await expect
+            .poll(
+                async () => {
+                    try {
+                        choices = await readChoices();
+                        readError = undefined;
+                    } catch (error) {
+                        readError = error;
+                        return false;
+                    }
+                    return choices.length > 0 && choices.every(isKnownMode);
+                },
+                { timeout: 10000 },
+            )
+            .toBe(true);
+    } catch (pollError) {
+        if (readError) throw readError;
+        // Otherwise a label never matched, and the last read stands; see above.
+        if (!choices.length) throw pollError;
+    }
+    await page.keyboard.press("Escape");
+    await expect(
+        listbox,
+        'the "ePUB mode" list stayed open after Escape',
+    ).toBeHidden({ timeout: 15000 });
+    return choices;
+}
+
 /** Whether the ePUB screen's "ePUB mode" list can be changed. */
 export async function isEpubModeListEnabled(page: Page): Promise<boolean> {
     const list = page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`);
