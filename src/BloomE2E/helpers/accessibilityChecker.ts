@@ -137,18 +137,22 @@ export async function waitForAceByDaisyLog(
     timeoutMs = 60000,
 ): Promise<IAceLogLine[]> {
     let lines: IAceLogLine[] = [];
-    await expect
-        .poll(
-            async () => {
-                lines = await getAceByDaisyLog(checker);
-                return lines.some(isLast);
-            },
-            {
-                timeout: timeoutMs,
-                message: `The Ace by DAISY tab never showed the line it was waited for. It showed: ${JSON.stringify(lines)}`,
-            },
-        )
-        .toBe(true);
+    try {
+        await expect
+            .poll(
+                async () => {
+                    lines = await getAceByDaisyLog(checker);
+                    return lines.some(isLast);
+                },
+                { timeout: timeoutMs },
+            )
+            .toBe(true);
+    } catch (error) {
+        throw new Error(
+            `The Ace by DAISY tab never showed the line it was waited for. It showed: ${JSON.stringify(lines)}`,
+            { cause: error },
+        );
+    }
     return lines;
 }
 

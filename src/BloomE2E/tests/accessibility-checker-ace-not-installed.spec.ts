@@ -119,6 +119,14 @@ test("the Ace by DAISY tab says how to install Ace when it is not installed [Tes
                 log.indexOf(instructions[0]),
                 "The instructions should come after the error that says why they are needed.",
             ).toBeGreaterThan(log.indexOf(notFound!));
+            // The tab adds the raw error of a failed request to the log once Bloom has answered,
+            // which it has by now (openAceByDaisyTab waited for the answer).
+            expect(
+                log.filter((line) =>
+                    line.text.includes("The API call to Ace By Daisy failed"),
+                ),
+                "The tab should not show the raw error of a failed request (BL-11696).",
+            ).toEqual([]);
         },
     );
 });
