@@ -269,6 +269,13 @@ real bug in the code under test; read the message and fix it rather than working
   `getCurrentUiLanguageTag`), change the language through it (`chooseUiLanguage`,
   `chooseUiLanguageInChooser`), toggle unapproved translations (`setShowUnapprovedTranslations`),
   and check one string per localization pathway (`expectUiStrings`, `expectChooserStrings`).
+- `helpers/newCollectionWizard.ts` — the WinForms New Collection wizard, over UI Automation:
+  open it from the Choose Collection dialog (`startNewCollectionFromChooser`), get to its name
+  page (`goToNewCollectionNamePage`, which gives the language through the call the wizard's own
+  language chooser makes), type a name (`typeNewCollectionName`), read the name page
+  (`readNewCollectionWizard`, `getNameCheckLine`) and cancel (`cancelNewCollectionWizard`). The
+  wizard makes and checks collections only in the real Documents\Bloom
+  (`newCollectionParentFolder`), so a test that puts a collection there deletes it.
 
 Two things a test must never do: trigger a native OS dialog (file pickers, the WinForms Image
 Toolbox, video capture), because Playwright cannot dismiss one and the run hangs; and wait on a
