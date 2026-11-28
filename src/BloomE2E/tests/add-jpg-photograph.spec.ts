@@ -9,12 +9,12 @@
 //
 // Automates the manual test "Add JPG Photograph" (Test Case ID 265).
 //
-// The manual case adds a photograph from the team's drive; the test makes its own, a bright one
-// with a white sky over half of each row and a colourful scene beside it, so that only its colours
-// tell Bloom it is not line art. It adds the photo once with the Image Chooser and once with Paste
-// image, and checks each time that the page shows it, that no JPEG Warning box opens, and that the
-// book's folder holds a JPEG with the photo's pixels. Bloom showing a problem fails the test on its
-// own: the suite fails any test during which Bloom reports one.
+// The manual case adds a photograph from the team's drive; the test makes its own, bright ones
+// with a white sky over half of each row and a colourful scene beside it, so that only their
+// colours tell Bloom they are not line art. It adds one photo with the Image Chooser and another
+// with Paste image, and checks each time that the page shows it, that no JPEG Warning box opens,
+// and that the book's folder holds a JPEG with that photo's pixels. Bloom showing a problem fails
+// the test on its own: the suite fails any test during which Bloom reports one.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -51,62 +51,79 @@ const PLACEHOLDER = "placeHolder.png";
 const PASTE_IMAGE_COMMAND = "EditTab.Image.PasteImage";
 // Small enough that Bloom shrinks it nowhere, so the book keeps it at its own size.
 const PHOTO_SIZE = { width: 640, height: 480 };
-// How long to watch for a JPEG Warning box after Paste image. Bloom shows the box, when it shows
-// one, while it handles the paste, before the picture reaches the page.
-const JPEG_WARNING_WATCH_MS = 20000;
+// How long to watch for a JPEG Warning box after Paste image: as long as the test waits for the
+// pasted picture. Bloom shows the box, when it shows one, while it handles the paste, before the
+// picture reaches the page (EditingView's paste handler), so the picture showing ends the watch.
+const PASTE_WAIT_MS = 60000;
 const JPEG_SIGNATURE = "ffd8ff";
 
 /**
  * Write a bright photograph to `filePath` as a JPEG: a white sky across the left 55% of every row,
- * and a scene of colour gradients and soft blobs beside it. Drawn by the browser in `page`, since
- * Node has no JPEG encoder.
+ * and a scene of colour gradients and soft blobs beside it. Each `variant` colours the blobs
+ * differently, so that two photos can be told apart. Drawn by the browser in `page`, since Node
+ * has no JPEG encoder.
  */
 async function writeBrightPhotoJpeg(
     page: Page,
     filePath: string,
+    variant: number,
 ): Promise<void> {
-    const base64 = await page.evaluate(async ({ width, height }) => {
-        const canvas = new OffscreenCanvas(width, height);
-        const g = canvas.getContext("2d")!;
-        g.fillStyle = "#ffffff";
-        g.fillRect(0, 0, width, height);
-        const sceneLeft = Math.round(width * 0.55);
-        const sceneWidth = width - sceneLeft;
-        const gradient = g.createLinearGradient(sceneLeft, 0, width, height);
-        gradient.addColorStop(0, "#2a6f97");
-        gradient.addColorStop(0.5, "#f4a259");
-        gradient.addColorStop(1, "#5b8e7d");
-        g.fillStyle = gradient;
-        g.fillRect(sceneLeft, 0, sceneWidth, height);
-        const blobSize = sceneWidth / 5;
-        for (let i = 0; i < 80; i++) {
-            const x = sceneLeft + ((i * 7919) % sceneWidth);
-            const y = (i * 104729) % height;
-            const blob = g.createRadialGradient(x, y, 0, x, y, blobSize);
-            blob.addColorStop(
+    const base64 = await page.evaluate(
+        async ({ width, height, variant }) => {
+            const canvas = new OffscreenCanvas(width, height);
+            const g = canvas.getContext("2d")!;
+            g.fillStyle = "#ffffff";
+            g.fillRect(0, 0, width, height);
+            const sceneLeft = Math.round(width * 0.55);
+            const sceneWidth = width - sceneLeft;
+            const gradient = g.createLinearGradient(
+                sceneLeft,
                 0,
-                `rgba(${(i * 37) % 256},${(i * 91) % 256},${(i * 53) % 256},0.6)`,
+                width,
+                height,
             );
-            blob.addColorStop(1, "rgba(0,0,0,0)");
-            g.fillStyle = blob;
-            // Keep the sky white: the scene's blobs stay on its own side.
-            g.save();
-            g.beginPath();
-            g.rect(sceneLeft, 0, sceneWidth, height);
-            g.clip();
-            g.fillRect(x - blobSize, y - blobSize, 2 * blobSize, 2 * blobSize);
-            g.restore();
-        }
-        const jpeg = await canvas.convertToBlob({
-            type: "image/jpeg",
-            quality: 0.92,
-        });
-        const bytes = new Uint8Array(await jpeg.arrayBuffer());
-        let binary = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-            binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return btoa(binary);
-    }, PHOTO_SIZE);
+            gradient.addColorStop(0, "#2a6f97");
+            gradient.addColorStop(0.5, "#f4a259");
+            gradient.addColorStop(1, "#5b8e7d");
+            g.fillStyle = gradient;
+            g.fillRect(sceneLeft, 0, sceneWidth, height);
+            const blobSize = sceneWidth / 5;
+            for (let i = 0; i < 80; i++) {
+                const x = sceneLeft + ((i * 7919) % sceneWidth);
+                const y = (i * 104729) % height;
+                const blob = g.createRadialGradient(x, y, 0, x, y, blobSize);
+                const c = i + variant * 101;
+                blob.addColorStop(
+                    0,
+                    `rgba(${(c * 37) % 256},${(c * 91) % 256},${(c * 53) % 256},0.6)`,
+                );
+                blob.addColorStop(1, "rgba(0,0,0,0)");
+                g.fillStyle = blob;
+                // Keep the sky white: the scene's blobs stay on its own side.
+                g.save();
+                g.beginPath();
+                g.rect(sceneLeft, 0, sceneWidth, height);
+                g.clip();
+                g.fillRect(
+                    x - blobSize,
+                    y - blobSize,
+                    2 * blobSize,
+                    2 * blobSize,
+                );
+                g.restore();
+            }
+            const jpeg = await canvas.convertToBlob({
+                type: "image/jpeg",
+                quality: 0.92,
+            });
+            const bytes = new Uint8Array(await jpeg.arrayBuffer());
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 0x8000)
+                binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            return btoa(binary);
+        },
+        { ...PHOTO_SIZE, variant },
+    );
     fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
 }
 
@@ -155,7 +172,7 @@ async function waitForPictureShown(page: Page, how: string): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 60000,
+                timeout: PASTE_WAIT_MS,
                 message: `the page never showed the photograph added with ${how}`,
             },
         )
@@ -219,24 +236,36 @@ test("a photograph saved as a JPEG goes into the book as it is, with no JPEG war
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
 
-    // Two copies under different names, so that the second is not taken for the first.
+    // Two different photos, so that the book holding the second shows that it got the one pasted.
     const chosenPath = testInfo.outputPath("tc265 photo chosen.jpg");
     const pastedPath = testInfo.outputPath("tc265 photo pasted.jpg");
-    await writeBrightPhotoJpeg(page, chosenPath);
-    fs.copyFileSync(chosenPath, pastedPath);
-    const photo = fs.readFileSync(chosenPath);
+    await writeBrightPhotoJpeg(page, chosenPath, 0);
+    await writeBrightPhotoJpeg(page, pastedPath, 1);
+    const chosenPhoto = fs.readFileSync(chosenPath);
+    const pastedPhoto = fs.readFileSync(pastedPath);
+    const betweenPhotos = await compareEncodedPictures(
+        page,
+        chosenPhoto,
+        pastedPhoto,
+    );
+    expect(
+        betweenPhotos.meanColorDifference,
+        "test setup: the two photos should differ",
+    ).toBeGreaterThan(1);
 
-    // The photo must be one that Bloom would take for line art if it judged whiteness alone, so
+    // Each photo must be one that Bloom would take for line art if it judged whiteness alone, so
     // that the missing warning shows Bloom told it from a line drawing by its colours.
-    const rows = await describeSampledRows(page, photo);
-    expect(
-        rows.some((r) => r.whiteShare > 0.5),
-        `test setup: some row Bloom samples should be more than half white: ${JSON.stringify(rows)}`,
-    ).toBe(true);
-    expect(
-        rows.every((r) => r.colors > 200),
-        `test setup: every row Bloom samples should have well over 100 colours: ${JSON.stringify(rows)}`,
-    ).toBe(true);
+    for (const photo of [chosenPhoto, pastedPhoto]) {
+        const rows = await describeSampledRows(page, photo);
+        expect(
+            rows.some((r) => r.whiteShare > 0.5),
+            `test setup: some row Bloom samples should be more than half white: ${JSON.stringify(rows)}`,
+        ).toBe(true);
+        expect(
+            rows.every((r) => r.colors > 200),
+            `test setup: every row Bloom samples should have well over 100 colours: ${JSON.stringify(rows)}`,
+        ).toBe(true);
+    }
 
     let contentPageIds: string[] = [];
     await step(
@@ -265,7 +294,7 @@ test("a photograph saved as a JPEG goes into the book as it is, with no JPEG war
             const fileName = await chooseImageFileInChooser(page, chosenPath);
             await expectBookKeepsPhoto(
                 page,
-                photo,
+                chosenPhoto,
                 fileName,
                 "the Image Chooser",
             );
@@ -283,22 +312,36 @@ test("a photograph saved as a JPEG goes into the book as it is, with no JPEG war
             await copyToClipboard(page, { picture: pastedPath });
             await selectFirstPictureBox(page);
             // Were the box to open, it would be modal, and Bloom shows it while handling the
-            // paste, so watch for it while the menu command is chosen. Answering it "Cancel this
-            // import" leaves the box empty, so the test fails rather than hangs.
-            const [warning] = await Promise.all([
-                answerJpegWarning(
-                    bloomApp.bloomPid,
-                    JPEG_WARNING_WATCH_MS,
-                    "cancelImport",
-                ),
-                clickCanvasElementMenuItem(page, PASTE_IMAGE_COMMAND),
+            // paste, so watch for it from before the menu command is chosen. Answering it "Cancel
+            // this import" keeps the picture out, so the test fails rather than hangs. The picture
+            // showing first proves that no box opened; the watch then runs out on its own.
+            const watch = answerJpegWarning(
+                bloomApp.bloomPid,
+                PASTE_WAIT_MS,
+                "cancelImport",
+            );
+            watch.catch(() => undefined);
+            const boxOpened = watch.then((warning) =>
+                warning ? warning : new Promise<never>(() => undefined),
+            );
+            await clickCanvasElementMenuItem(page, PASTE_IMAGE_COMMAND);
+            const outcome = await Promise.race([
+                boxOpened.then((warning) => ({ warning, fileName: "" })),
+                waitForPictureShown(page, "Paste image").then((fileName) => ({
+                    warning: null,
+                    fileName,
+                })),
             ]);
             expect(
-                warning,
+                outcome.warning,
                 "Bloom should not show the JPEG Warning box for a photograph saved as a JPEG",
             ).toBeNull();
-            const fileName = await waitForPictureShown(page, "Paste image");
-            await expectBookKeepsPhoto(page, photo, fileName, "Paste image");
+            await expectBookKeepsPhoto(
+                page,
+                pastedPhoto,
+                outcome.fileName,
+                "Paste image",
+            );
         },
     );
 });
