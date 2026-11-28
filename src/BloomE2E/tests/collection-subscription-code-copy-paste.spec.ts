@@ -15,6 +15,7 @@ import {
     showCollectionSettingsPage,
     typeSubscriptionCode,
 } from "../helpers/collectionSettings";
+import { setUiStateViaApi } from "../helpers/uiLanguage";
 
 // BL-9793 crashed only once Bloom had restarted on a saved code, so the collection starts on one.
 test.use({
@@ -27,8 +28,12 @@ test.use({
 
 test("the Subscription page's Copy and Paste buttons copy and paste an enterprise code [Test Case ID 124]", async ({
     page,
+    bloomApp,
     step,
 }) => {
+    // The page's tab and tier are found by their English names, and a fresh Bloom's UI language
+    // follows the operating system's.
+    await setUiStateViaApi(bloomApp, "en", false);
     await openCollectionSettings(page);
     await showCollectionSettingsPage(page, "Subscription");
     await expect
@@ -58,10 +63,13 @@ test("the Subscription page's Copy and Paste buttons copy and paste an enterpris
         "Paste puts a code from the clipboard into the box, trimmed",
         async () => {
             await typeSubscriptionCode(page, "");
-            expect(
-                (await getSubscriptionPage(page)).tier,
-                "Sanity check: with the box empty, the page should show no tier",
-            ).toBeUndefined();
+            // The page keeps describing the old code until Bloom answers about the new one.
+            await expect
+                .poll(async () => (await getSubscriptionPage(page)).tier, {
+                    message:
+                        "Sanity check: with the box empty, the page should show no tier",
+                })
+                .toBeUndefined();
             // As a code copied out of an email arrives: with spaces around it and a line break.
             await copyToClipboard(page, {
                 text: `  ${kEnterpriseSubscriptionCode}\r\n`,
