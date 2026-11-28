@@ -327,6 +327,32 @@ export async function typeSubscriptionCode(
 }
 
 /**
+ * Click the Copy or the Paste button beside the Subscription Code box on the Subscription page of
+ * the Collection Settings dialog, which must be showing. Copy puts the box's code on Bloom's
+ * clipboard; Paste replaces the box's code with the clipboard's text, trimmed (Editor in
+ * subscriptionCodeControl.tsx). Both go through Bloom's C# (common/clipboardText), so under --e2e
+ * they use the clipboard that helpers/clipboard.ts reads and fills. Returns once the click landed;
+ * what it should do is the caller's question.
+ */
+export async function clickSubscriptionCodeButton(
+    page: Page,
+    button: "Copy" | "Paste",
+): Promise<void> {
+    await expect(
+        subscriptionCodeBox(page),
+        "the Collection Settings dialog is not showing its Subscription page",
+    ).toHaveCount(1);
+    const label = await getUiString(
+        page,
+        button === "Copy" ? "EditTab.CopyButton" : "EditTab.PasteButton",
+        button,
+    );
+    await collectionSettingsDialog(page)
+        .getByRole("button", { name: label, exact: true })
+        .click();
+}
+
+/**
  * The drawn labels that the Subscription page of the Collection Settings dialog, which must be
  * showing, gives under the Subscription Code box about the code typed there (StatusText in
  * subscriptionCodeControl.tsx): a message such as "That code has expired.", or for a good code the
