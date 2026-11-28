@@ -52,8 +52,8 @@ test("the New Collection wizard refuses the name of a collection that exists [Te
         name: existingName,
         languages: ["en"],
     });
-    const existingBefore = fingerprintFolder(existingFolder);
     try {
+        const existingBefore = fingerprintFolder(existingFolder);
         expect(
             fs.existsSync(unusedFolder),
             `${unusedFolder} must not exist before the test`,
