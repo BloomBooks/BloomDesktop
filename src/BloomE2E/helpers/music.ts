@@ -112,17 +112,20 @@ export interface IPreviewMusic {
      */
     src: string;
     playing: boolean;
+    /** How far into the music the player is, in seconds. */
+    currentTime: number;
 }
 
 /** Read what Bloom Player's background music player is playing, if anything. */
 export async function getPreviewMusic(player: Frame): Promise<IPreviewMusic> {
-    const { src, paused } = await player.evaluate(() => {
+    const { src, paused, currentTime } = await player.evaluate(() => {
         const audio = document.getElementById(
             "music-player",
         ) as HTMLAudioElement | null;
         return {
             src: audio?.getAttribute("src") ?? "",
             paused: audio ? audio.paused : true,
+            currentTime: audio ? audio.currentTime : 0,
         };
     });
     return {
@@ -131,5 +134,6 @@ export async function getPreviewMusic(player: Frame): Promise<IPreviewMusic> {
             : "",
         src,
         playing: !paused,
+        currentTime,
     };
 }

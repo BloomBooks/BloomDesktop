@@ -7,10 +7,13 @@
 //
 // The book has five text pages:
 //   1. Start new music, with the first song
-//   2. Continue music from the previous page
+//   2. Continue music from the previous page (switched to from No Music)
 //   3. No Music
-//   4. Continue music from the previous page, which after No Music means silence
+//   4. Continue music from the previous page (switched to from new music), which after No Music
+//      means silence
 //   5. Start new music, with a second song
+// A fresh page already continues the music, so pages 2 and 4 get another choice first; switching
+// back to Continue is what has to undo it.
 // It checks that the tool keeps each page's choice (No Music did not persist before BL-14846),
 // what Bloom saves for each page, and what plays as a reader turns the pages, forward and back.
 
@@ -18,7 +21,10 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
-import { goToPreviewPage } from "../helpers/bloomPlayer";
+import {
+    goToPreviewPage,
+    waitForPreviewTurnToFinish,
+} from "../helpers/bloomPlayer";
 import {
     addPage,
     findBookFolder,
@@ -66,25 +72,35 @@ const SAMPLE_MP3 = Path.join(
 );
 const FIRST_SONG = "tc562-first-song.mp3";
 const SECOND_SONG = "tc562-second-song.mp3";
+const DROPPED_SONG = "tc562-dropped-song.mp3";
 
 test("No Music, Continue Music and Start New Music each do what they say in Bloom Player [Test Case ID 562]", async ({
     bloomApp,
     step,
 }, testInfo) => {
     test.setTimeout(600000);
-    const page = bloomApp.page;
     // The Publish tab's destinations are found by their English names, and a fresh Bloom takes
-    // the operating system's UI language.
-    if ((await getCurrentUiLanguageTag(page)) !== "en")
+    // the operating system's UI language. Switching it replaces the page, so read bloomApp.page
+    // only afterwards.
+    if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
 
-    // Two songs with names of their own, so what plays says which page started it.
+    // Songs with names of their own, so what plays says which page started it. The sample
+    // lasts about a second, and Bloom Player starts music over when it ends, so each song is the
+    // sample 40 times over (MP3 frames stand alone, so the copies play as one long song): long
+    // enough to tell music that goes on from music that starts over.
     const songsFolder = testInfo.outputPath("songs");
     fs.mkdirSync(songsFolder, { recursive: true });
     const firstSong = Path.join(songsFolder, FIRST_SONG);
     const secondSong = Path.join(songsFolder, SECOND_SONG);
-    fs.copyFileSync(SAMPLE_MP3, firstSong);
-    fs.copyFileSync(SAMPLE_MP3, secondSong);
+    // Page 4 starts this song and then goes back to Continue. A file of its own, because choosing
+    // a name the book already has makes a " - Copy" of it.
+    const droppedSong = Path.join(songsFolder, DROPPED_SONG);
+    const longSong = Buffer.concat(Array(40).fill(fs.readFileSync(SAMPLE_MP3)));
+    fs.writeFileSync(firstSong, longSong);
+    fs.writeFileSync(secondSong, longSong);
+    fs.writeFileSync(droppedSong, longSong);
 
     const book = await step(
         "Make a book with five text pages and the Music tool",
@@ -105,9 +121,15 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
     await step("Choose the music for each page", async () => {
         const choose: (() => Promise<void>)[] = [
             () => chooseMusicFile(page, firstSong),
-            () => chooseMusicOption(page, "continueMusic"),
+            async () => {
+                await chooseMusicOption(page, "noMusic");
+                await chooseMusicOption(page, "continueMusic");
+            },
             () => chooseMusicOption(page, "noMusic"),
-            () => chooseMusicOption(page, "continueMusic"),
+            async () => {
+                await chooseMusicFile(page, droppedSong);
+                await chooseMusicOption(page, "continueMusic");
+            },
             () => chooseMusicFile(page, secondSong),
         ];
         for (let i = 0; i < pages.length; i++) {
@@ -171,6 +193,8 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
         file: string | undefined,
     ): Promise<IPreviewMusic> => {
         await goToPreviewPage(page, player, pages[pageNumber - 1]);
+        // A turn asked for while the last one is still sliding can land on an empty slide.
+        await waitForPreviewTurnToFinish(player);
         let music: IPreviewMusic | undefined;
         await expect
             .poll(
@@ -193,11 +217,29 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
 
     await step("Turning the pages forward in Bloom Player", async () => {
         const onPage1 = await expectMusicOnPage(1, FIRST_SONG);
+        // Let the song get well under way, so that starting over would show.
+        let reachedOnPage1 = 0;
+        await expect
+            .poll(
+                async () =>
+                    (reachedOnPage1 = (await getPreviewMusic(player))
+                        .currentTime),
+                {
+                    timeout: 15000,
+                    message:
+                        "On page 1 the first song never got two seconds in.",
+                },
+            )
+            .toBeGreaterThan(2);
         const onPage2 = await expectMusicOnPage(2, FIRST_SONG);
         expect(
             onPage2.src,
-            "On page 2 the first song should go on from page 1, not start over.",
+            "On page 2 the first song should go on from page 1, not be loaded again.",
         ).toBe(onPage1.src);
+        expect(
+            onPage2.currentTime,
+            "On page 2 the first song should go on from where page 1 left it, not start over.",
+        ).toBeGreaterThanOrEqual(reachedOnPage1);
         await expectMusicOnPage(3, undefined);
         await expectMusicOnPage(4, undefined);
         await expectMusicOnPage(5, SECOND_SONG);
