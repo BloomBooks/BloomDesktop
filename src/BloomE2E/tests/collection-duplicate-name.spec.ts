@@ -17,6 +17,7 @@ import * as Path from "node:path";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "../fixtures/bloomTest";
 import { writeNewCollection } from "../fixtures/launchBloom";
+import { fingerprintFolder } from "../helpers/files";
 import {
     cancelNewCollectionWizard,
     getNameCheckLine,
@@ -51,6 +52,7 @@ test("the New Collection wizard refuses the name of a collection that exists [Te
         name: existingName,
         languages: ["en"],
     });
+    const existingBefore = fingerprintFolder(existingFolder);
     try {
         expect(
             fs.existsSync(unusedFolder),
@@ -106,9 +108,9 @@ test("the New Collection wizard refuses the name of a collection that exists [Te
             cancelNewCollectionWizard(chooserApp),
         );
         expect(
-            fs.readdirSync(existingFolder),
-            "the collection that was there should be as it was",
-        ).toEqual([`${existingName}.bloomCollection`]);
+            fingerprintFolder(existingFolder),
+            "the collection that was there should be as it was, file for file",
+        ).toEqual(existingBefore);
         expect(
             fs.existsSync(unusedFolder),
             "cancelling should make no collection",

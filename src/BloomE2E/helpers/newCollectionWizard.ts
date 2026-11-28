@@ -102,7 +102,9 @@ async function getButtonNames(
     page: Page,
 ): Promise<{ next: string; cancel: string }> {
     return {
-        next: await getUiString(page, "Common.NextButton", "Next"),
+        // The wizard's own key (NewCollectionWizard.SetLocalizedStrings), not the
+        // Common.NextButton that WizardControl starts with: the two can be translated differently.
+        next: await getUiString(page, "Common.Next", "&Next"),
         cancel: await getUiString(page, "Common.CancelButton", "Cancel"),
     };
 }
