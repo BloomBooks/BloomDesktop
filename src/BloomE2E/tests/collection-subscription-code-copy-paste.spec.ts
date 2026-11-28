@@ -27,13 +27,14 @@ test.use({
 });
 
 test("the Subscription page's Copy and Paste buttons copy and paste an enterprise code [Test Case ID 124]", async ({
-    page,
     bloomApp,
     step,
 }) => {
     // The page's tab and tier are found by their English names, and a fresh Bloom's UI language
-    // follows the operating system's.
+    // follows the operating system's. Changing it reopens the project, which replaces the shell
+    // page, so the page is read from bloomApp afterwards.
     await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
     await openCollectionSettings(page);
     await showCollectionSettingsPage(page, "Subscription");
     await expect
