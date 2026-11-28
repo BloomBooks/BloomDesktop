@@ -488,6 +488,21 @@ export async function getActiveCanvasElementRect(page: Page): Promise<IRect> {
     return requireBox(activeCanvasElement(page), "the selected canvas element");
 }
 
+/**
+ * Where on the page the selected canvas element's control frame is drawn: the outline that carries
+ * its handles. Bloom gives it the element's own size and place (alignControlFrameWithActiveElement
+ * in CanvasElementSelectionUi.ts), so the two rects match whenever the handles are where a person
+ * sees the element.
+ */
+export async function getCanvasElementControlFrameRect(
+    page: Page,
+): Promise<IRect> {
+    return requireBox(
+        editablePageFrame(page).locator("#canvas-element-control-frame"),
+        "the selected canvas element's control frame",
+    );
+}
+
 /** Where on the page the selected canvas element's floating toolbar is drawn. */
 export async function getCanvasElementToolbarRect(page: Page): Promise<IRect> {
     // Measure the row of buttons, not the container: the container is a full-width layer with
