@@ -23,7 +23,6 @@ import {
     editablePageFrame,
     goToPage,
     makeBookFromTemplate,
-    waitForPageToSettle,
 } from "../helpers/bookMaking";
 import {
     canvasElement,
@@ -46,6 +45,7 @@ import {
 } from "../helpers/pageLayout";
 import { getPageSize } from "../helpers/pageSize";
 import {
+    isPublishedNameOf,
     selectPublishDestination,
     showBloomPubPreview,
     showPreviewPage,
@@ -72,16 +72,34 @@ const IMAGES = Path.resolve(
 /** The canvas of a "Just an Image" page is its picture box, an ordinary bloom-canvas. */
 const PICTURE_BOX = ".bloom-canvas";
 
+/** A place on a canvas, as fractions of its width and height from its top left corner. */
+interface IPlace {
+    xFraction: number;
+    yFraction: number;
+}
+
 /**
- * Where the picture element and its three duplicates end up, as the centre of each, in fractions
- * of the canvas: one in each quarter, so that no two overlap and a misplaced one is plain.
+ * Where the picture element and its three duplicates end up on the "Just an Image" page, as the
+ * centre of each: one in each quarter of the canvas, so that no two overlap and a misplaced one is
+ * plain.
  */
-const PLACES = [
+const IMAGE_PAGE_PLACES: IPlace[] = [
     { xFraction: 0.27, yFraction: 0.25 },
     { xFraction: 0.73, yFraction: 0.25 },
     { xFraction: 0.27, yFraction: 0.75 },
     { xFraction: 0.73, yFraction: 0.75 },
 ];
+
+/** The same on the Canvas page, which the case wants in other places: a diamond. */
+const CANVAS_PAGE_PLACES: IPlace[] = [
+    { xFraction: 0.5, yFraction: 0.2 },
+    { xFraction: 0.2, yFraction: 0.5 },
+    { xFraction: 0.8, yFraction: 0.5 },
+    { xFraction: 0.5, yFraction: 0.8 },
+];
+
+/** How many pictures go over each page's background picture: one and its three duplicates. */
+const PICTURES_OVER_BACKGROUND = 4;
 
 /** "Expand image to fill space", in the background picture's menu. */
 const FILL_SPACE = "EditTab.Toolbox.ComicTool.Options.FillSpace";
@@ -123,19 +141,22 @@ test("pictures placed over a page's picture are where the author put them in the
             await addPictureAndThreeMovedDuplicates(
                 page,
                 Path.join(IMAGES, "bird.png"),
+                IMAGE_PAGE_PLACES,
                 PICTURE_BOX,
             );
         },
     );
 
     await step(
-        "On the Canvas page, do the same with different pictures",
+        "On the Canvas page, do the same with different pictures in different places",
         async () => {
             await goToPage(page, book.canvasPageId);
             await chooseImageFile(page, Path.join(IMAGES, "blue-square.png"));
+            await expandBackgroundPictureToFillSpace(page);
             await addPictureAndThreeMovedDuplicates(
                 page,
                 Path.join(IMAGES, "house-landscape.png"),
+                CANVAS_PAGE_PLACES,
             );
         },
     );
@@ -224,17 +245,19 @@ async function expandBackgroundPictureToFillSpace(page: Page): Promise<void> {
 
 /**
  * Put a picture element on the canvas of the page being edited (the Canvas page's own, or the one
- * `onto` selects), choose `picture` for it, duplicate it three times, and move the four to PLACES.
+ * `onto` selects), choose `picture` for it, duplicate it three times, and move the four to
+ * `places`.
  */
 async function addPictureAndThreeMovedDuplicates(
     page: Page,
     picture: string,
+    places: IPlace[],
     onto?: string,
 ): Promise<void> {
     const first = await dragPaletteItemOntoCanvas(
         page,
         "image",
-        PLACES[0],
+        places[0],
         onto,
     );
     await chooseImageFile(page, picture, canvasElement(page, first));
@@ -245,7 +268,7 @@ async function addPictureAndThreeMovedDuplicates(
     if (!canvasBox) throw new Error("The page's canvas has no on-screen box.");
     // Each duplicate lands on or near the element it copies, so it is moved away before the
     // next one is made.
-    for (let copy = 1; copy < PLACES.length; copy++) {
+    for (let copy = 1; copy < places.length; copy++) {
         await selectCanvasElement(page, first);
         const added = await duplicateCanvasElement(page);
         expect(
@@ -257,10 +280,10 @@ async function addPictureAndThreeMovedDuplicates(
         await dragCanvasElementBy(
             page,
             canvasBox.x +
-                canvasBox.width * PLACES[copy].xFraction -
+                canvasBox.width * places[copy].xFraction -
                 (now.x + now.width / 2),
             canvasBox.y +
-                canvasBox.height * PLACES[copy].yFraction -
+                canvasBox.height * places[copy].yFraction -
                 (now.y + now.height / 2),
         );
     }
@@ -281,15 +304,29 @@ async function readPicturesInEdit(
     pageId: string,
 ): Promise<IPicturesOnPage> {
     await goToPage(page, pageId);
-    await waitForPageToSettle(page);
     const frame = editablePageFrame(page);
     await waitForPicturesToLoad(frame, pageId);
-    const layout = await getPageLayout(frame, pageId);
+    // Bloom fits the background picture to its canvas once the picture has loaded, so read the
+    // layout until two readings in a row agree.
+    let layout = await getPageLayout(frame, pageId);
+    await expect
+        .poll(
+            async () => {
+                const previous = JSON.stringify(layout);
+                layout = await getPageLayout(frame, pageId);
+                return JSON.stringify(layout) === previous;
+            },
+            {
+                timeout: 30000,
+                message: "The page's layout in Edit never stopped changing.",
+            },
+        )
+        .toBe(true);
     const pictures = layout.items.filter((item) => item.isPicture);
     expect(
         pictures,
         "test setup: the page in Edit should hold its background picture and four pictures over it",
-    ).toHaveLength(1 + PLACES.length);
+    ).toHaveLength(1 + PICTURES_OVER_BACKGROUND);
     // Leaving out the background picture, which every other picture is on.
     expectNoOverlap(
         pictures.slice(1).map((item) => ({ name: item.name, rect: item.rect })),
@@ -321,10 +358,15 @@ async function expectPicturesAsInEdit(
         `The BloomPUB preview of ${what}`,
         "the Edit tab",
     );
+    // A BloomPUB may carry a picture under a new name, once Bloom has cropped, resized or
+    // converted it for the device.
+    const shown = await getCanvasPictureFiles(player, pageId);
     expect(
-        await getCanvasPictureFiles(player, pageId),
-        `The BloomPUB preview of ${what} should show the same pictures as Edit, in the same order.`,
-    ).toEqual(inEdit.files);
+        shown.length === inEdit.files.length &&
+            shown.every((name, i) => isPublishedNameOf(name, inEdit.files[i])),
+        `The BloomPUB preview of ${what} should show the same pictures as Edit, in the same ` +
+            `order: it shows ${JSON.stringify(shown)}, and Edit ${JSON.stringify(inEdit.files)}.`,
+    ).toBe(true);
 }
 
 /**

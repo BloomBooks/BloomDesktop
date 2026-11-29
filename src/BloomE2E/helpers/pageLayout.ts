@@ -103,7 +103,14 @@ export async function getPageLayout(
             if (!url) continue;
             const picture = new Image();
             picture.src = url;
-            await picture.decode().catch(() => undefined);
+            // A picture that will not load shows nothing, so measuring its box would place a
+            // picture where none is drawn.
+            const loaded = await picture.decode().then(
+                () => true,
+                () => false,
+            );
+            if (!loaded || picture.naturalWidth === 0)
+                return { brokenPicture: url };
             naturalSizes.set(box, {
                 width: picture.naturalWidth,
                 height: picture.naturalHeight,
@@ -333,6 +340,10 @@ export async function getPageLayout(
     if (!layout)
         throw new Error(
             `The document at ${frame.url()} is not showing a page with id "${pageId}".`,
+        );
+    if ("brokenPicture" in layout)
+        throw new Error(
+            `The page "${pageId}" at ${frame.url()} shows a picture that does not load: ${layout.brokenPicture}`,
         );
     return layout;
 }
