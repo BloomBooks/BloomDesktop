@@ -233,8 +233,11 @@ export async function getEpubPreviewPageItems(
  * Bloom closes that dialog by itself only when making the ePUB had nothing to tell the user. It
  * usually has, such as which fonts it embedded, and then the dialog stays, over the whole screen,
  * until the user clicks its Close button.
+ *
+ * Returns what that dialog said, with its spaces collapsed, read just before closing it: its
+ * warnings, such as the pages Bloom left out of the ePUB. Empty when Bloom closed it by itself.
  */
-export async function showEpubPreview(page: Page): Promise<void> {
+export async function showEpubPreview(page: Page): Promise<string> {
     await page.locator(PREVIEW_BUTTON).click();
     await expect
         .poll(async () => (await getIdOfEpubPreviewPage(page)) !== undefined, {
@@ -257,11 +260,16 @@ export async function showEpubPreview(page: Page): Promise<void> {
             },
         )
         .toBe(true);
-    if ((await dialog.count()) > 0) await close.click();
+    let said = "";
+    if ((await dialog.count()) > 0) {
+        said = (await dialog.innerText()).replace(/\s+/g, " ").trim();
+        await close.click();
+    }
     await expect(
         dialog,
         'The "Creating ePUB" dialog should be gone.',
     ).toHaveCount(0, { timeout: 30000 });
+    return said;
 }
 
 /**
