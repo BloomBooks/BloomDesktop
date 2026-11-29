@@ -262,6 +262,8 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
 interface IPlayCounts {
     tc735Plays: number;
     tc735PlaysStarted: number;
+    // Why the last play() that failed did not start playback, or "".
+    tc735PlayError: string;
 }
 
 /**
@@ -277,14 +279,20 @@ async function startCountingVideoPlays(
         const w = window as unknown as IPlayCounts;
         w.tc735Plays = 0;
         w.tc735PlaysStarted = 0;
+        w.tc735PlayError = "";
         const proto = HTMLMediaElement.prototype;
         const play = proto.play;
         proto.play = function (this: HTMLMediaElement) {
             w.tc735Plays++;
             const result = play.call(this);
-            void result.then(() => {
-                w.tc735PlaysStarted++;
-            });
+            result.then(
+                () => {
+                    w.tc735PlaysStarted++;
+                },
+                (error: unknown) => {
+                    w.tc735PlayError = String(error);
+                },
+            );
             return result;
         };
     });
@@ -329,15 +337,22 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
             const name = await getVideoFileName(videoBox(page));
             return name === before ? "" : name;
         };
+        // Keep the name the poll saw: asking again could catch the page mid-reload, with no video.
+        let chosen = "";
         await expect
-            .poll(newVideo, {
-                timeout: 120000,
-                message:
-                    "Choosing a video from the computer never replaced the element's video. Bloom " +
-                    "re-encodes the file with ffmpeg, so this is slow, but not this slow.",
-            })
+            .poll(
+                async () => {
+                    chosen = await newVideo();
+                    return chosen;
+                },
+                {
+                    timeout: 120000,
+                    message:
+                        "Choosing a video from the computer never replaced the element's video. " +
+                        "Bloom re-encodes the file with ffmpeg, so this is slow, but not this slow.",
+                },
+            )
             .not.toBe("");
-        const chosen = await newVideo();
         await waitForEditablePageReload(page, canvasPage.id);
         expect(
             await getVideoFileName(videoBox(page)),
@@ -417,6 +432,7 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
                         return {
                             plays: w.tc735Plays,
                             started: w.tc735PlaysStarted,
+                            error: w.tc735PlayError,
                         };
                     }),
                 {
@@ -426,6 +442,6 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
                         "tell whether selecting the element plays it.",
                 },
             )
-            .toEqual({ plays: 1, started: 1 });
+            .toEqual({ plays: 1, started: 1, error: "" });
     });
 });
