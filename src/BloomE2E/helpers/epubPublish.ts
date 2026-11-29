@@ -502,6 +502,87 @@ export function isEpubPreviewReaderRightToLeft(page: Page): boolean {
     return /\/Readium\/indexRtl\.html/.test(readerFrame(page).url());
 }
 
+/** Where the words of one text box on a page of the ePUB preview sit across the box. */
+export interface IEpubPreviewTextPlacement {
+    /** The box's words. */
+    text: string;
+    /** The direction the page lays the box's text out in: "rtl" or "ltr". */
+    direction: string;
+    /** CSS pixels from the left edge of the box's content area to where its words begin. */
+    leftGap: number;
+    /** CSS pixels from where its words end to the right edge of the box's content area. */
+    rightGap: number;
+}
+
+/**
+ * The page of the book that the ePUB preview is showing: its id there (see showEpubPreviewPage,
+ * which says why that can differ from the book's), and where the words of each of its text boxes
+ * that is showing and has words in it sit across the box, in the order of the page's document.
+ * Picture descriptions are left out. Meant for a box whose words fit on one line: the gaps are
+ * measured from the leftmost and rightmost of its words.
+ */
+export async function getEpubPreviewTextPlacements(
+    page: Page,
+): Promise<{ pageId: string; boxes: IEpubPreviewTextPlacement[] }> {
+    const pageId = await getIdOfEpubPreviewPage(page);
+    const frame = getEpubPreviewPageFrame(page);
+    if (pageId === undefined || !frame)
+        throw new Error(
+            "The ePUB preview is not showing a page. Click Preview first (showEpubPreview).",
+        );
+    const boxes = await frame.evaluate(() => {
+        const placements: {
+            text: string;
+            direction: string;
+            leftGap: number;
+            rightGap: number;
+        }[] = [];
+        for (const box of document.querySelectorAll<HTMLElement>(
+            ".bloom-page .bloom-editable",
+        )) {
+            if (box.closest("aside.imageDescription")) continue;
+            const style = getComputedStyle(box);
+            if (
+                box.getClientRects().length === 0 ||
+                style.visibility === "hidden"
+            )
+                continue;
+            const text = (box.innerText ?? "").trim();
+            if (!text) continue;
+            let left = Infinity;
+            let right = -Infinity;
+            const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!node.textContent?.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const rect of range.getClientRects()) {
+                    if (rect.width === 0) continue;
+                    left = Math.min(left, rect.left);
+                    right = Math.max(right, rect.right);
+                }
+            }
+            const rect = box.getBoundingClientRect();
+            const contentLeft =
+                rect.left +
+                parseFloat(style.borderLeftWidth) +
+                parseFloat(style.paddingLeft);
+            const contentRight =
+                rect.right -
+                parseFloat(style.borderRightWidth) -
+                parseFloat(style.paddingRight);
+            placements.push({
+                text,
+                direction: style.direction,
+                leftGap: left - contentLeft,
+                rightGap: contentRight - right,
+            });
+        }
+        return placements;
+    });
+    return { pageId, boxes };
+}
+
 /**
  * The id of the book page the preview is showing, or undefined while it shows none: before the
  * reader has loaded the book, and between one page and the next.
