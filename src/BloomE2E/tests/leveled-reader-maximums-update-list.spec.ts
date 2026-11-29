@@ -12,6 +12,10 @@
 // changed maximum to show its new state, every other maximum of the level to be as it was, and
 // the first level's row not to change. While the dialog is still open, Bloom's saved settings
 // must not have changed, so the list is showing the dialog's own changes, not a save.
+//
+// Each cell is read whole, as it shows: the main maximum ("-" for none) and the one beside it in
+// parentheses only when that is set. Until BL-17238 is fixed, unticking a maximum shown in
+// parentheses leaves "(-)" in its cell, and this test fails there.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
@@ -19,6 +23,7 @@ import {
     changeSavedReaderSettings,
     closeLeveledReaderSetup,
     enableLeveledReaderTool,
+    getLevelListCellTexts,
     getLevelListMaximums,
     getSavedReaderSettings,
     getShownLevelMaximums,
@@ -103,6 +108,31 @@ function listed(level: IReaderLevel): Record<LevelMaximum, string> {
     return shown;
 }
 
+/** Each cell of the level list: the maximum it leads with, and the one it shows in parentheses. */
+const CELLS: [LevelMaximum, LevelMaximum][] = [
+    ["glyphs-per-word", "average-glyphs-per-word"],
+    ["words-per-sentence", "average-words-per-sentence"],
+    ["words-per-page", "average-words-per-page"],
+    ["words-per-book", "unique-words-per-book"],
+    ["sentences-per-page", "average-sentences-per-page"],
+];
+
+/**
+ * The text each cell of a level's row should show for these maximums: the main one, or "-" for
+ * none, then the other in parentheses only when it is set.
+ */
+function cellTexts(
+    maximums: Record<LevelMaximum, string>,
+): Partial<Record<LevelMaximum, string>> {
+    const cells: Partial<Record<LevelMaximum, string>> = {};
+    for (const [main, beside] of CELLS) {
+        cells[main] =
+            (maximums[main] || "-") +
+            (maximums[beside] ? ` (${maximums[beside]})` : "");
+    }
+    return cells;
+}
+
 test("ticking and unticking a level's maximums updates the level list at once (Test Case ID 467)", async ({
     page,
 }) => {
@@ -138,20 +168,30 @@ test("ticking and unticking a level's maximums updates the level list at once (T
         ).toBe(expected[maximum] !== "");
     }
 
+    expect(
+        await getLevelListCellTexts(page, 1),
+        "Before any change, the cells of level 2's row should show its maximums as saved.",
+    ).toEqual(cellTexts(expected));
+
     /**
-     * Read the list once, without waiting: the dialog changes it in the same event that changes
-     * the check box or the text box, so "at once" means it has already changed when the step
-     * returns.
+     * Read the list once, without waiting, each row in one snapshot: the dialog changes it in the
+     * same event that changes the check box or the text box, so "at once" means it has already
+     * changed when the step returns. Then check that nothing was saved, so the list is showing
+     * the dialog's own change, not a save.
      */
     async function expectListAfter(step: string): Promise<void> {
         expect(
-            await getLevelListMaximums(page, 1),
-            `After ${step}, the list's row for level 2 did not show it.`,
-        ).toEqual(expected);
+            await getLevelListCellTexts(page, 1),
+            `After ${step}, the cells of level 2's row did not show it.`,
+        ).toEqual(cellTexts(expected));
         expect(
-            await getLevelListMaximums(page, 0),
-            `After ${step}, the list's row for level 1 changed, though level 1 is not selected.`,
-        ).toEqual(firstLevelListed);
+            await getLevelListCellTexts(page, 0),
+            `After ${step}, level 1's row changed, though level 1 is not selected.`,
+        ).toEqual(cellTexts(firstLevelListed));
+        expect(
+            (await getSavedReaderSettings(page)).levels,
+            `After ${step}, Bloom had saved the levels while the setup dialog was still open.`,
+        ).toEqual(savedBefore);
     }
 
     for (const maximum of LEVEL_MAXIMUMS) {
@@ -182,12 +222,6 @@ test("ticking and unticking a level's maximums updates the level list at once (T
             await expectListAfter(`unticking "${maximum}"`);
         }
     }
-
-    // The list changed while nothing was saved: it shows the dialog's own changes.
-    expect(
-        (await getSavedReaderSettings(page)).levels,
-        "Bloom saved the levels while the setup dialog was still open.",
-    ).toEqual(savedBefore);
 
     await closeLeveledReaderSetup(page);
 });

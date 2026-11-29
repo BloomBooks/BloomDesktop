@@ -943,6 +943,34 @@ export async function getLevelListMaximums(
 }
 
 /**
+ * The text of each maximum's cell in one level's row (the first is 0) of the level list down the
+ * left of the Reader Levels tab, keyed by the maximum the cell leads with, read all at once, with
+ * runs of white space made one space. A cell shows its main maximum ("-" for none) and, when set,
+ * the one beside it in parentheses: "7 (5)", "7", "- (5)" or "-".
+ */
+export async function getLevelListCellTexts(
+    page: Page,
+    levelIndex: number,
+): Promise<Partial<Record<LevelMaximum, string>>> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    return row.evaluate((tr: HTMLTableRowElement) => {
+        const cells: Record<string, string> = {};
+        for (const td of Array.from(tr.cells)) {
+            const main = td.querySelector("span");
+            if (main) {
+                cells[main.className] = (td.textContent ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim();
+            }
+        }
+        return cells;
+    });
+}
+
+/**
  * Click one level (the first is 0) in the level list down the left of the Reader Levels tab, and
  * wait until it is the selected one, whose maximums the check boxes and text boxes show.
  */
