@@ -102,6 +102,35 @@ async function getGroupAndBubble(
 }
 
 /**
+ * Scroll the page frame as a person would to look at the group's source bubble, and say whether
+ * the whole bubble then lies within the frame's view. A bubble that lies beyond the edge of the
+ * frame at a small window size is still one a person can see by scrolling to it.
+ */
+async function scrollBubbleIntoView(
+    page: Page,
+    groupIndex: number,
+): Promise<boolean> {
+    return editablePageFrame(page).evaluate((groupIndex) => {
+        const group = document.querySelectorAll(".bloom-translationGroup")[
+            groupIndex
+        ];
+        const bubbleId = group?.getAttribute("aria-describedby");
+        const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+        if (!bubble) return false;
+        bubble.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const r = bubble.getBoundingClientRect();
+        return (
+            r.width > 0 &&
+            r.height > 0 &&
+            r.left >= -1 &&
+            r.top >= -1 &&
+            r.right <= window.innerWidth + 1 &&
+            r.bottom <= window.innerHeight + 1
+        );
+    }, groupIndex);
+}
+
+/**
  * Check that the text box's source bubble shows in full (not cut down, as Bloom cuts the bubble of a
  * group without the focus when bubbles might overlap) and, when `toTheRight`, that it lies to the
  * right of the text box, level with it. `when` says what the focus is, for the failure message.
@@ -118,6 +147,10 @@ async function expectBubbleShows(
             message: `${when}, the text box's source bubble does not show in full.`,
         })
         .toBe("full");
+    expect(
+        await scrollBubbleIntoView(page, groupIndex),
+        `${when}, the source bubble cannot be brought into the Edit tab's view, even by scrolling.`,
+    ).toBe(true);
     if (!toTheRight) return;
     const where = await getGroupAndBubble(page, groupIndex);
     expect(where, `${when}, the text box has no source bubble.`).not.toBeNull();
@@ -161,6 +194,9 @@ async function expectBubbleShowsWhateverHasFocus(
         `At ${size}, with the picture selected`,
     );
 
+    // Put the insertion point back in the text box first, so that it is the click outside the page
+    // that takes the focus from the box.
+    await clickIntoGroup(page, groupIndex, kVernacular);
     await clickOutsidePage(page);
     await expect
         .poll(() => getFocusedGroupIndex(page), {
