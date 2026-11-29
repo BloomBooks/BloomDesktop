@@ -25,6 +25,7 @@ import {
     type IElementSize,
 } from "../helpers/canvasResize";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { waitForClickToSettle } from "../helpers/realClick";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 
 test.use({
@@ -124,7 +125,17 @@ async function bringEdgeIntoView(page: Page, edge: Edge): Promise<void> {
     }, edge);
 }
 
-/** Move the pointer, with the button held, to (x, y) in small steps, as a person's drag does. */
+/**
+ * Move the pointer, with the button held, to (x, y) in small steps, as a person's drag does, and
+ * let Bloom act on where it ended before the caller releases the button.
+ *
+ * Bloom moves a dragged element once per animation frame, for the first pointer move of that frame,
+ * and ignores the moves that come while that frame is pending (handleMouseMoveDragCanvasElement in
+ * CanvasElementPointerInteractions.ts). Steps sent faster than frames can therefore leave the
+ * element where an earlier step put it. So once the steps are done, this waits for a frame to pass
+ * and moves the pointer a pixel further, which Bloom then handles on its own, and waits for that
+ * frame as well, as a person's hand coming to rest does.
+ */
 async function dragPointerTo(
     page: Page,
     from: { x: number; y: number },
@@ -134,6 +145,13 @@ async function dragPointerTo(
     await page.mouse.move(to.x, to.y, {
         steps: Math.max(1, Math.ceil(distance / kStep)),
     });
+    const pageFrame = editablePageFrame(page);
+    await waitForClickToSettle(pageFrame);
+    await page.mouse.move(
+        to.x + Math.sign(to.x - from.x),
+        to.y + Math.sign(to.y - from.y),
+    );
+    await waitForClickToSettle(pageFrame);
 }
 
 /** Where on the screen a locator is drawn; throws naming it when it has none. */
@@ -266,24 +284,27 @@ async function pushOffAndRecover(
     const elementIndex =
         index ?? (await dragPaletteItemOntoCanvas(page, item, kDropNear[edge]));
     const element = canvasElement(page, elementIndex);
+    // Bloom selects an element it has just added, and for a picture it may do so a moment after
+    // the element appears. Wait for that, so that it cannot come after dragOffEdge has cleared
+    // the selection and turn its press into a click on a selected element.
+    await expectCanvasElementSelected(
+        element,
+        `Bloom did not select the ${what} it had just added.`,
+    );
     const canvasSize = await getCanvasSize(page);
 
     await dragOffEdge(page, elementIndex, edge);
     let size = await getElementSize(element);
     const left = visibleAcross(edge, size, canvasSize);
+    // Exactly Bloom's minimum: fewer would mean Bloom let it go further than it should, and more
+    // would mean the drag stopped short of Bloom's limit, so that the check would not be about
+    // the limit at all. The pointer went well past the edge, so only the limit can stop it.
     expect(
-        left,
+        Math.abs(left - kMinVisible),
         `After the ${what} was dragged past the canvas's ${edge} edge, Bloom should have kept ` +
-            `${kMinVisible} pixels of it on the canvas; ${left} are (its place is ` +
+            `exactly ${kMinVisible} pixels of it on the canvas; ${left} are (its place is ` +
             `${JSON.stringify(size)}, the canvas is ${canvasSize.width}x${canvasSize.height}).`,
-    ).toBeGreaterThanOrEqual(kMinVisible - 1);
-    // And the drag did take it as far as Bloom lets it go, so that the check above is about
-    // Bloom's limit and not about a drag that stopped short.
-    expect(
-        left,
-        `Dragging the ${what} past the canvas's ${edge} edge should have taken it as far as ` +
-            `Bloom allows, with only ${kMinVisible} pixels on the canvas; ${left} are.`,
-    ).toBeLessThanOrEqual(kMinVisible + kGrid);
+    ).toBeLessThanOrEqual(0.5);
     await expect(
         element,
         `The ${what} dragged past the canvas's ${edge} edge should still be on the page.`,
