@@ -1464,6 +1464,7 @@ export async function launchBloom(
             experimentalFeatures,
             options.fakeCamera,
             undefined,
+            undefined,
             tempDir,
         );
     } catch (error) {

@@ -21,6 +21,7 @@ import { getUiString } from "../helpers/api";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { openEpubPublishScreen } from "../helpers/epubPublish";
+import { setUiStateViaApi } from "../helpers/uiLanguage";
 
 test.use({
     collectionSpec: {
@@ -40,6 +41,12 @@ test("the Ace by DAISY tab says how to install Ace when it is not installed [Tes
     step,
 }) => {
     test.setTimeout(300000);
+
+    // The publish helpers and the log lines this test reads are in English. The UI language is
+    // a user setting, so it lasts through the restart below.
+    await step("Show Bloom in English", () =>
+        setUiStateViaApi(bloomApp, "en", false),
+    );
 
     const page = (await step(
         "Start Bloom on a computer without Node.js, and so without Ace by DAISY",
