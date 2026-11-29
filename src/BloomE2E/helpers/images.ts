@@ -364,11 +364,12 @@ export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
  * book.
  *
  * This is for a test whose subject is choosing the file. One that only needs a picture in place
- * calls chooseImageFile, which is quicker.
+ * calls chooseImageFile, which is quicker. `beforeUse` is passed on to chooseFileInImageChooser.
  */
 export async function chooseImageFileInChooser(
     page: Page,
     filePath: string,
+    beforeUse?: (chooser: Locator) => Promise<void>,
 ): Promise<string> {
     const before = await getImagePlacement(page);
     expect(
@@ -377,7 +378,7 @@ export async function chooseImageFileInChooser(
     ).toBe(PLACEHOLDER);
     await selectFirstPictureBox(page);
     await clickCanvasElementMenuItem(page, CHOOSE_IMAGE_COMMAND);
-    await chooseFileInImageChooser(page, filePath);
+    await chooseFileInImageChooser(page, filePath, beforeUse);
     await expect
         .poll(
             async () => {
