@@ -609,6 +609,213 @@ export async function getBookMetadataValue(
     return String(answer.metadata[key].value ?? "");
 }
 
+/** The codes of the Thema subjects the book's metadata holds, in the order Bloom keeps them. */
+export async function getBookMetadataSubjectCodes(
+    page: Page,
+): Promise<string[]> {
+    const answer = await apiGetJson<{
+        metadata: { subjects: { value: { value: string }[] | null } };
+    }>(page, "book/metadata");
+    return (answer.metadata.subjects.value ?? []).map(
+        (subject) => subject.value,
+    );
+}
+
+/**
+ * The labels Bloom gives the Book Metadata dialog's hazard and accessibility-feature check boxes,
+ * in the UI language, by the name each puts in the book's metadata ("flashingHazard",
+ * "signLanguage" and so on).
+ */
+export async function getBookMetadataCheckboxLabels(
+    page: Page,
+): Promise<Record<string, string>> {
+    const answer = await apiGetJson<{
+        translatedStringPairs: Record<string, string>;
+    }>(page, "book/metadata");
+    return answer.translatedStringPairs;
+}
+
+/**
+ * One of the Book Metadata dialog's hazard or accessibility-feature check boxes, by its label
+ * (getBookMetadataCheckboxLabels).
+ */
+export function bookMetadataCheckbox(page: Page, label: string): Locator {
+    return page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".bloom-checkbox-form-control-label")
+        .filter({ hasText: label })
+        .locator('input[type="checkbox"]');
+}
+
+/**
+ * The levels of the Book Metadata dialog's Accessibility level list, in the order it offers them
+ * (levelOptions in A11yLevelChooser.tsx), by the value Bloom saves, with the l10n id and English
+ * label of each.
+ */
+export const kBookMetadataA11yLevels = [
+    { value: "none", l10nId: "BookMetadata.a11yLevelNone", english: "None" },
+    {
+        value: "wcag-a",
+        l10nId: "BookMetadata.a11yLevelA",
+        english: "Level A conformance",
+    },
+    {
+        value: "wcag-aa",
+        l10nId: "BookMetadata.a11yLevelAA",
+        english: "Level AA conformance",
+    },
+    {
+        value: "wcag-aaa",
+        l10nId: "BookMetadata.a11yLevelAAA",
+        english: "Level AAA conformance",
+    },
+] as const;
+
+export type BookMetadataA11yLevel =
+    (typeof kBookMetadataA11yLevels)[number]["value"];
+
+/** The Book Metadata dialog's Accessibility level list. */
+export function bookMetadataA11yLevelChooser(page: Page): Locator {
+    return page.locator(BOOK_METADATA_DIALOG).locator(".a11y-level-chooser");
+}
+
+/**
+ * Choose the Book Metadata dialog's Accessibility level. The option is found by its place in the
+ * list, not its label: some translations give two levels the same label.
+ */
+export async function chooseBookMetadataA11yLevel(
+    page: Page,
+    level: BookMetadataA11yLevel,
+): Promise<void> {
+    const chooser = bookMetadataA11yLevelChooser(page);
+    await chooser.click();
+    // This react-select gives its options no role; its open menu is the only "-menu" element.
+    const options = chooser.locator('[class*="-menu"] [class*="-option"]');
+    await expect(
+        options,
+        "The Accessibility level list should offer its four levels.",
+    ).toHaveCount(kBookMetadataA11yLevels.length);
+    await options
+        .nth(kBookMetadataA11yLevels.findIndex((l) => l.value === level))
+        .click();
+    await expect(
+        chooser.locator('[class*="-menu"]'),
+        "The Accessibility level list should close once a level is chosen.",
+    ).toHaveCount(0);
+}
+
+/**
+ * Tick a top-level Thema subject in the Book Metadata dialog's Subjects chooser, by its label in
+ * ThemaData.json, the way a person does: open the chooser's tree and tick the subject. The chooser
+ * then shows the subject as a tag. Only the top of the tree can be reached: the chooser hides its
+ * search box (SubjectChooser.less), and its toggles that expand a subject are not drawn (BL-17241).
+ */
+export async function chooseBookMetadataSubject(
+    page: Page,
+    label: string,
+): Promise<void> {
+    const chooser = page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".subjectChooser");
+    const content = chooser.locator(".dropdown-content");
+    if (!(await content.isVisible()))
+        await chooser.locator(".dropdown-trigger").click();
+    await expect(
+        content,
+        "The Subjects chooser should open its tree of subjects.",
+    ).toBeVisible();
+    await content
+        .locator('li.node[aria-level="1"]')
+        .filter({
+            has: page.locator(".node-label").getByText(label, { exact: true }),
+        })
+        .locator("input.checkbox-item")
+        .check();
+    await expect(
+        chooser.locator(".tag-list").getByLabel(label, { exact: true }),
+        `The Subjects chooser should show "${label}" as chosen.`,
+    ).toHaveCount(1);
+}
+
+/**
+ * The labels of the subjects the Book Metadata dialog's Subjects chooser shows as chosen, in the
+ * order it shows them.
+ */
+export async function getBookMetadataChosenSubjects(
+    page: Page,
+): Promise<string[]> {
+    return page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".subjectChooser .tag-list .tag-item .tag")
+        .evaluateAll((tags) =>
+            tags.map((tag) => tag.getAttribute("aria-label") ?? ""),
+        );
+}
+
+/** An entry of an ePUB package document's <metadata>, as getEpubPackageMetadataEntries gives it. */
+export interface IEpubMetadataEntry {
+    /**
+     * "dc:creator", "dc:subject", "meta", "link" (OPF's) and so on; an entry in any other
+     * namespace is "{<namespace>}<name>".
+     */
+    name: string;
+    id: string | null;
+    property: string | null;
+    refines: string | null;
+    rel: string | null;
+    href: string | null;
+    text: string;
+}
+
+/**
+ * Every entry of an ePUB package document's metadata (readEpubPreviewPackage), in document order:
+ * the children of the package's <metadata>, which is where a reader app looks for them.
+ */
+export async function getEpubPackageMetadataEntries(
+    page: Page,
+    packageText: string,
+): Promise<IEpubMetadataEntry[]> {
+    return page.evaluate((text) => {
+        const doc = new DOMParser().parseFromString(text, "application/xml");
+        const error = doc.querySelector("parsererror");
+        if (error)
+            throw new Error(
+                `The ePUB package is not well-formed XML: ${error.textContent}`,
+            );
+        const opf = "http://www.idpf.org/2007/opf";
+        const dc = "http://purl.org/dc/elements/1.1/";
+        const root = doc.documentElement;
+        if (root.namespaceURI !== opf || root.localName !== "package")
+            throw new Error(
+                `The ePUB package's root is <${root.tagName}>, not an OPF <package>.`,
+            );
+        const metadata = [...root.children].filter(
+            (child) =>
+                child.namespaceURI === opf && child.localName === "metadata",
+        );
+        if (metadata.length !== 1)
+            throw new Error(
+                `The ePUB package has ${metadata.length} <metadata> elements, not one.`,
+            );
+        // An entry outside the OPF and Dublin Core namespaces keeps its namespace in its name, so
+        // that a <meta> or <link> a reader app would not take for OPF's is not counted as one.
+        const nameOf = (child: Element) => {
+            if (child.namespaceURI === opf) return child.localName;
+            if (child.namespaceURI === dc) return `dc:${child.localName}`;
+            return `{${child.namespaceURI ?? ""}}${child.localName}`;
+        };
+        return [...metadata[0].children].map((child) => ({
+            name: nameOf(child),
+            id: child.getAttribute("id"),
+            property: child.getAttribute("property"),
+            refines: child.getAttribute("refines"),
+            rel: child.getAttribute("rel"),
+            href: child.getAttribute("href"),
+            text: (child.textContent ?? "").trim(),
+        }));
+    }, packageText);
+}
+
 /**
  * The package document (content/content.opf) of the ePUB the preview is showing, as text: the
  * file that Save... zips with the rest of the staged ePUB, and that holds the ePUB's metadata.
