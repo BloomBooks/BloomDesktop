@@ -397,7 +397,7 @@ export async function chooseImageFileInChooser(
  * Select the box of the first picture on the page being edited. An empty picture shows no image
  * to click, so this clicks the box itself.
  */
-async function selectFirstPictureBox(page: Page): Promise<void> {
+export async function selectFirstPictureBox(page: Page): Promise<void> {
     await selectCanvasElementAt(
         editablePageFrame(page)
             .locator(
