@@ -648,26 +648,60 @@ export function bookMetadataCheckbox(page: Page, label: string): Locator {
 }
 
 /**
- * Choose the Book Metadata dialog's Accessibility level: `optionLabel` is the label of the level
- * in the UI language, such as getUiString(page, "BookMetadata.a11yLevelAA", "Level AA conformance").
+ * The levels of the Book Metadata dialog's Accessibility level list, in the order it offers them
+ * (levelOptions in A11yLevelChooser.tsx), by the value Bloom saves, with the l10n id and English
+ * label of each.
+ */
+export const kBookMetadataA11yLevels = [
+    { value: "none", l10nId: "BookMetadata.a11yLevelNone", english: "None" },
+    {
+        value: "wcag-a",
+        l10nId: "BookMetadata.a11yLevelA",
+        english: "Level A conformance",
+    },
+    {
+        value: "wcag-aa",
+        l10nId: "BookMetadata.a11yLevelAA",
+        english: "Level AA conformance",
+    },
+    {
+        value: "wcag-aaa",
+        l10nId: "BookMetadata.a11yLevelAAA",
+        english: "Level AAA conformance",
+    },
+] as const;
+
+export type BookMetadataA11yLevel =
+    (typeof kBookMetadataA11yLevels)[number]["value"];
+
+/** The Book Metadata dialog's Accessibility level list. */
+export function bookMetadataA11yLevelChooser(page: Page): Locator {
+    return page.locator(BOOK_METADATA_DIALOG).locator(".a11y-level-chooser");
+}
+
+/**
+ * Choose the Book Metadata dialog's Accessibility level. The option is found by its place in the
+ * list, not its label: some translations give two levels the same label.
  */
 export async function chooseBookMetadataA11yLevel(
     page: Page,
-    optionLabel: string,
+    level: BookMetadataA11yLevel,
 ): Promise<void> {
-    const chooser = page
-        .locator(BOOK_METADATA_DIALOG)
-        .locator(".a11y-level-chooser");
+    const chooser = bookMetadataA11yLevelChooser(page);
     await chooser.click();
     // This react-select gives its options no role; its open menu is the only "-menu" element.
-    await chooser
-        .locator('[class*="-menu"]')
-        .getByText(optionLabel, { exact: true })
+    const options = chooser.locator('[class*="-menu"] [class*="-option"]');
+    await expect(
+        options,
+        "The Accessibility level list should offer its four levels.",
+    ).toHaveCount(kBookMetadataA11yLevels.length);
+    await options
+        .nth(kBookMetadataA11yLevels.findIndex((l) => l.value === level))
         .click();
     await expect(
-        chooser,
-        `The Accessibility level should show "${optionLabel}" once it is chosen.`,
-    ).toContainText(optionLabel);
+        chooser.locator('[class*="-menu"]'),
+        "The Accessibility level list should close once a level is chosen.",
+    ).toHaveCount(0);
 }
 
 /**
@@ -703,9 +737,27 @@ export async function chooseBookMetadataSubject(
     ).toHaveCount(1);
 }
 
+/**
+ * The labels of the subjects the Book Metadata dialog's Subjects chooser shows as chosen, in the
+ * order it shows them.
+ */
+export async function getBookMetadataChosenSubjects(
+    page: Page,
+): Promise<string[]> {
+    return page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".subjectChooser .tag-list .tag-item .tag")
+        .evaluateAll((tags) =>
+            tags.map((tag) => tag.getAttribute("aria-label") ?? ""),
+        );
+}
+
 /** An entry of an ePUB package document's <metadata>, as getEpubPackageMetadataEntries gives it. */
 export interface IEpubMetadataEntry {
-    /** "dc:creator", "dc:subject", "meta", "link" and so on. */
+    /**
+     * "dc:creator", "dc:subject", "meta", "link" (OPF's) and so on; an entry in any other
+     * namespace is "{<namespace>}<name>".
+     */
     name: string;
     id: string | null;
     property: string | null;
@@ -745,11 +797,16 @@ export async function getEpubPackageMetadataEntries(
             throw new Error(
                 `The ePUB package has ${metadata.length} <metadata> elements, not one.`,
             );
+        // An entry outside the OPF and Dublin Core namespaces keeps its namespace in its name, so
+        // that a <meta> or <link> a reader app would not take for OPF's is not counted as one.
+        const nameOf = (child: Element) =>
+            child.namespaceURI === opf
+                ? child.localName
+                : child.namespaceURI === dc
+                  ? `dc:${child.localName}`
+                  : `{${child.namespaceURI ?? ""}}${child.localName}`;
         return [...metadata[0].children].map((child) => ({
-            name:
-                child.namespaceURI === dc
-                    ? `dc:${child.localName}`
-                    : child.localName,
+            name: nameOf(child),
             id: child.getAttribute("id"),
             property: child.getAttribute("property"),
             refines: child.getAttribute("refines"),

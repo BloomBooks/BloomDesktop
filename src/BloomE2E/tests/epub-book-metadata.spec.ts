@@ -7,11 +7,16 @@
 // Automates the manual test "Book Metadata In ePUB" (Test Case ID 254): fill in every blank of the
 // dialog and check that each value is in the ePUB's content.opf.
 //
-// The ePUB is read from the ePUB screen's preview, which stages the very files that Save... zips.
-// Save... itself opens the operating system's save dialog, which no test can answer.
+// The test saves the ePUB with the screen's Save... button, as the case does, and reads content.opf
+// from the saved file. Save... opens Windows' Save As dialog, which takes the foreground, so the test
+// runs only where Bloom may take it: on CI, or with BLOOM_E2E_DONT_DISTURB=0. Checking the ePUB in a
+// reader app (Simply Reading, Readium, eKitabu) is left to people; the test checks dc:creator, which
+// is where those apps find the author.
 
+import * as fs from "node:fs";
 import { type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { getUiString } from "../helpers/api";
 import {
     addPage,
@@ -21,23 +26,31 @@ import {
     makeBookFromTemplate,
     typeInGroup,
 } from "../helpers/bookMaking";
+import { readZip } from "../helpers/bulkBloomPub";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
+    bookMetadataA11yLevelChooser,
     bookMetadataCheckbox,
     bookMetadataField,
     chooseBookMetadataA11yLevel,
     chooseBookMetadataSubject,
     clickBookMetadataOk,
     getBookMetadataCheckboxLabels,
+    getBookMetadataChosenSubjects,
     getBookMetadataSubjectCodes,
     getBookMetadataValue,
     getEpubPackageMetadataEntries,
     type IEpubMetadataEntry,
+    kBookMetadataA11yLevels,
     openBookMetadataDialog,
     openEpubPublishScreen,
-    readEpubPreviewPackage,
     showEpubPreview,
 } from "../helpers/epubPublish";
+import {
+    answerSaveAsDialog,
+    getForegroundWindow,
+} from "../helpers/nativeDialogs";
+import { closePublishProgressDialog } from "../helpers/publish";
 
 test.use({
     collectionSpec: {
@@ -72,8 +85,14 @@ const SUBJECTS = [
 
 test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test Case ID 254]", async ({
     page,
+    bloomApp,
     step,
-}) => {
+}, testInfo) => {
+    test.skip(
+        launchWithDontDisturb(),
+        "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
+            "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
+    );
     test.setTimeout(300000);
     let contentPageCount = 0;
 
@@ -112,10 +131,13 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
     );
 
     const checkboxLabels = await getBookMetadataCheckboxLabels(page);
-    const levelAA = await getUiString(
+    const levelAA = kBookMetadataA11yLevels.find(
+        (level) => level.value === "wcag-aa",
+    )!;
+    const levelAALabel = await getUiString(
         page,
-        "BookMetadata.a11yLevelAA",
-        "Level AA conformance",
+        levelAA.l10nId,
+        levelAA.english,
     );
 
     await step(
@@ -142,7 +164,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                 ),
                 "The tree of subjects should close on a click outside it.",
             ).toHaveCount(0);
-            await chooseBookMetadataA11yLevel(page, levelAA);
+            await chooseBookMetadataA11yLevel(page, levelAA.value);
             // A hazard box goes from "not said" to "no hazard" to "hazard" to "not said".
             const flashing = bookMetadataCheckbox(
                 page,
@@ -203,7 +225,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
     });
 
     await step(
-        "The ePUB's content.opf carries every value of Book Metadata",
+        "Save the ePUB: its content.opf carries every value of Book Metadata",
         async () => {
             const shown = {
                 name: await getBookMetadataValue(page, "name"),
@@ -214,10 +236,58 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                 shown.name,
                 "Book Metadata should show the title typed on the cover as the book's name.",
             ).toBe(TITLE);
+            // Preview has Bloom make the ePUB again with the metadata just saved; Save... zips it.
             await showEpubPreview(page);
+            const epubPath = testInfo.outputPath("TC-254.epub");
+            const save = page.getByTestId("PublishTab.Save");
+            await expect(
+                save,
+                "The ePUB screen's Save... button should be enabled.",
+            ).toBeEnabled({ timeout: 180000 });
+            const foregroundBefore = await getForegroundWindow();
+            const saved = page.waitForResponse(
+                (response) =>
+                    response.request().method() === "POST" &&
+                    new URL(response.url()).pathname.endsWith(
+                        "/publish/epub/save",
+                    ),
+                { timeout: 180000 },
+            );
+            await save.click();
+            await answerSaveAsDialog(
+                bloomApp.bloomPid,
+                epubPath,
+                60000,
+                foregroundBefore,
+            );
+            expect(
+                (await saved).ok(),
+                "Bloom should have finished saving the ePUB.",
+            ).toBe(true);
+            await expect
+                .poll(
+                    () =>
+                        fs.existsSync(epubPath)
+                            ? fs.statSync(epubPath).size
+                            : 0,
+                    {
+                        timeout: 60000,
+                        message: `Bloom should have saved the ePUB to ${epubPath}`,
+                    },
+                )
+                .toBeGreaterThan(0);
+            await closePublishProgressDialog(page, "ePUB");
+            const opf = readZip(fs.readFileSync(epubPath)).filter(
+                (entry) =>
+                    entry.name.replace(/\\/g, "/") === "content/content.opf",
+            );
+            expect(
+                opf,
+                "The saved ePUB should hold content/content.opf.",
+            ).toHaveLength(1);
             const entries = await getEpubPackageMetadataEntries(
                 page,
-                await readEpubPreviewPackage(page),
+                opf[0].content.toString("utf8"),
             );
 
             // What the dialog only shows.
@@ -308,6 +378,14 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                 bookMetadataField(page, key),
                 `Book Metadata should show the ${key} typed before.`,
             ).toHaveValue(text);
+        expect(
+            (await getBookMetadataChosenSubjects(page)).sort(),
+            "Book Metadata should show the subjects chosen before.",
+        ).toEqual(SUBJECTS.map((subject) => subject.label).sort());
+        await expect(
+            bookMetadataA11yLevelChooser(page),
+            "Book Metadata should show the accessibility level chosen before.",
+        ).toContainText(levelAALabel);
         await expectChecked(page, checkboxLabels.flashingHazard, true);
         await expectChecked(page, checkboxLabels.motionSimulationHazard, false);
         await expectChecked(page, checkboxLabels.alternativeText, true);
@@ -344,6 +422,7 @@ function subjectsOf(
             const refining = (property: string) =>
                 entries.find(
                     (entry) =>
+                        entry.name === "meta" &&
                         entry.refines === `#${subject.id}` &&
                         entry.property === property,
                 )?.text;
