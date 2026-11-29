@@ -46,6 +46,7 @@ import {
 } from "../helpers/libraryPublish";
 import {
     expectSignLanguageFeature,
+    getCollectionSignLanguage,
     getSignLanguageLabel,
 } from "../helpers/publish";
 import {
@@ -56,7 +57,6 @@ import {
 } from "../helpers/videos";
 
 const kSignLanguage = "ase";
-const kSignLanguageName = "American Sign Language";
 
 test.use({
     collectionSpec: {
@@ -115,10 +115,17 @@ test.describe("the Sign Language feature when uploading to dev.bloomlibrary.org"
         await acceptAllAgreements(page);
 
         // ---- Uploaded with the box checked: a sign language book -----------------------------------
+        // The row's tooltip names the sign language by the name the collection gives it.
+        const signLanguage = await getCollectionSignLanguage(page);
+        expect(
+            signLanguage.tag,
+            "sanity check: the collection's sign language is the one the test set",
+        ).toBe(kSignLanguage);
+        const tooltip = `The videos in this book contain ${signLanguage.name}`;
         await expectSignLanguageFeature(page, {
             enabled: true,
             checked: true,
-            tooltip: `The videos in this book contain ${kSignLanguageName}`,
+            tooltip,
         });
         const firstSent = await uploadBookForReal(page);
         expect(
@@ -145,7 +152,7 @@ test.describe("the Sign Language feature when uploading to dev.bloomlibrary.org"
         await expectSignLanguageFeature(page, {
             enabled: true,
             checked: false,
-            tooltip: `The videos in this book contain ${kSignLanguageName}`,
+            tooltip,
         });
         await uploadBookForReal(page);
         const [book] = await findBooksUploadedBy(login, BOOK_TITLE);
