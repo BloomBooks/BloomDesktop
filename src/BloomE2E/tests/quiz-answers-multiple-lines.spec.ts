@@ -2,10 +2,18 @@
 // the Edit tab and in the BloomPUB preview, and pushes the answers below it down (BL-9952: such an
 // answer used to keep the height of one line, so the BloomPUB preview chopped its lines off).
 //
-// The test types a short answer and then, last, one long enough to take several lines above it,
-// and checks the long answer in the Edit tab and in the preview, which is Bloom Player itself:
-// every line of it is in sight, from the first to the last, it has no scroll bar, the answer after
-// it starts below its last line, and, in the Edit tab, Bloom does not mark it as overflowing.
+// The test types a short answer and then one long enough to take several lines above it, and
+// checks the long answer in the Edit tab and in the preview, which is Bloom Player itself: every
+// line of it is in sight, from the first to the last, it has no scroll bar, the answer after it
+// starts below its last line, and, in the Edit tab, Bloom's overflow check finds nothing on the
+// page.
+//
+// Neither place says when it has finished deciding about a scroll bar, so the test checks what
+// each decides by. The Edit tab gives a box a scroll bar from the same measurement that marks it
+// as overflowing (OverflowChecker.AdjustSizeAndMarkSelfOverflow), so a check that finds nothing
+// overflowing gives it none. Bloom Player gives a box one when its first or last paragraph is not
+// wholly inside it (Q1 in bloom-player's scrolling code, an IntersectionObserver on the box), so a
+// box whose every line is in sight gets none. The scroll bar is still looked for, once.
 //
 // Automates the manual test "Quiz Answers Multiple Lines" (Test Case ID 532).
 
@@ -57,14 +65,6 @@ const LONG_ANSWER_START = "She found a small wooden house";
 const SHORT_ANSWER = "Nothing at all";
 /** The fewest lines the long answer must take for the test to say anything about several lines. */
 const kMinLines = 3;
-/**
- * How long the long answer is watched for a scroll bar or an overflow mark after it was typed or
- * shown. The Edit tab checks a box 100 ms after a key is released in it and rebuilds the page's
- * scroll bars 200 ms after a check that changed something; Bloom Player gives a box its scroll
- * bar when it shows the page. This is several times as long as either.
- */
-const kWatchMs = 2000;
-const kWatchEveryMs = 100;
 
 /** What the test reads of the long answer, on the screen, at one moment. */
 interface IAnswerLayout {
@@ -145,42 +145,84 @@ async function getAnswerLayout(
 }
 
 /**
- * Watch the long answer, `answer`, for kWatchMs, and expect it, at every look, to show every one
- * of its lines with no scroll bar beside it, and the short answer, `next`, to start below its last
- * line. In the Edit tab (`page` given), expect Bloom not to mark it as overflowing either. `where`
- * names the place, for the messages.
+ * Expect the long answer, `answer`, to show every one of its lines with no scroll bar beside it,
+ * and the short answer, `next`, to start below its last line. `where` names the place, for the
+ * messages.
  */
 async function expectLongAnswerShowsAll(
     answer: Locator,
     next: Locator,
     where: string,
-    page?: Page,
 ): Promise<void> {
-    for (let watched = 0; watched <= kWatchMs; watched += kWatchEveryMs) {
-        const layout = await getAnswerLayout(answer, next);
-        expect(
-            layout.lines,
-            `test setup: in ${where}, the long answer should run to at least ${kMinLines} lines`,
-        ).toBeGreaterThanOrEqual(kMinLines);
-        expect(
-            layout.linesInSight,
-            `In ${where}, all ${layout.lines} lines of the long answer should be in sight (BL-9952), ${watched} ms after it was shown`,
-        ).toBe(layout.lines);
-        expect(
-            layout.nextTop,
-            `In ${where}, the answer after the long one should start below the long answer's last line`,
-        ).toBeGreaterThanOrEqual(layout.textBottom - 1);
-        expect(
-            (await getScrollBarOf(answer)).showing,
-            `In ${where}, the long answer should have no scroll bar, ${watched} ms after it was shown`,
-        ).toBe(false);
-        if (page)
-            expect(
-                await answer.getAttribute("class"),
-                `The Edit tab should not mark the long answer as overflowing (BL-9952), ${watched} ms after it was typed`,
-            ).not.toMatch(/\b(overflow|thisOverflowingParent)\b/);
-        await (page ?? answer.page()).waitForTimeout(kWatchEveryMs);
-    }
+    const layout = await getAnswerLayout(answer, next);
+    expect(
+        layout.lines,
+        `test setup: in ${where}, the long answer should run to at least ${kMinLines} lines`,
+    ).toBeGreaterThanOrEqual(kMinLines);
+    expect(
+        layout.linesInSight,
+        `In ${where}, all ${layout.lines} lines of the long answer should be in sight (BL-9952)`,
+    ).toBe(layout.lines);
+    expect(
+        layout.nextTop,
+        `In ${where}, the answer after the long one should start below the long answer's last line`,
+    ).toBeGreaterThanOrEqual(layout.textBottom - 1);
+    expect(
+        (await getScrollBarOf(answer)).showing,
+        `In ${where}, the long answer should have no scroll bar`,
+    ).toBe(false);
+}
+
+/**
+ * Have Bloom check the quiz page for overflow from the long answer, `answer`, and wait until a
+ * check of the whole page has run and found nothing overflowing. Fails, naming the boxes Bloom
+ * marked, if the page stays marked as overflowing.
+ *
+ * Bloom checks a box 100 ms after a key other than an arrow or a paging key comes up in it, then
+ * checks every box on the page, and marks the page `pageOverflows` or takes that mark off
+ * (OverflowChecker.AdjustSizeOrMarkOverflow, CheckPageAncestorOverflow, UpdatePageOverflow). So
+ * this puts the mark on the page and presses Shift, which types nothing, in the long answer. Only
+ * that check takes the mark off, and only when no box on the page is marked, so its going says
+ * both that a check ran after the answers were typed and what it found. (helpers/arithmeticPages.ts
+ * expectBloomFindsNoOverflowOnPage does the same from an Arithmetic page's heading.)
+ */
+async function expectBloomFindsNoOverflow(
+    page: Page,
+    answer: Locator,
+): Promise<void> {
+    const kMark = "pageOverflows";
+    await answer.click();
+    await expect(
+        answer,
+        "The long answer does not have the focus, so Shift would go elsewhere.",
+    ).toBeFocused({ timeout: 15000 });
+    await page.keyboard.down("Shift");
+    await answer.evaluate(
+        (a, mark) => a.closest(".bloom-page")!.classList.add(mark),
+        kMark,
+    );
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(
+            () =>
+                answer.evaluate((a, mark) => {
+                    const p = a.closest(".bloom-page")!;
+                    return {
+                        pageMarkedOverflowing: p.classList.contains(mark),
+                        boxesMarkedOverflowing: Array.from(
+                            p.querySelectorAll(
+                                ".overflow, .thisOverflowingParent",
+                            ),
+                        ).map((box) => box.className),
+                    };
+                }, kMark),
+            {
+                timeout: 15000,
+                message:
+                    "Bloom never found the quiz page free of overflow after Shift was pressed in the long answer (BL-9952).",
+            },
+        )
+        .toEqual({ pageMarkedOverflowing: false, boxesMarkedOverflowing: [] });
 }
 
 test("A quiz answer of several lines shows all of them, in the Edit tab and the BloomPUB preview [Test Case ID 532]", async ({
@@ -201,15 +243,13 @@ test("A quiz answer of several lines shows all of them, in the Edit tab and the 
             await goToPage(page, quizPageId);
             await typeInGroup(page, kQuestionGroup, LANG, QUESTION);
             await typeInGroup(page, kAnswerGroup, LANG, SHORT_ANSWER, 1);
-            // Typed last, and with real key presses: Bloom checks a box for overflow when a
-            // key other than an arrow or a paging key is released in it, so its last check of the
-            // long answer is with all of its text and the short answer below it.
+            // With real key presses, as a person types, so the box grows as Bloom sees it grow.
             await retypeGroupWithKeys(page, kAnswerGroup, LANG, LONG_ANSWER, 0);
         },
     );
 
     await step(
-        "In the Edit tab, the long answer grows to show all its lines, and is not marked as overflowing",
+        "In the Edit tab, the long answer grows to show all its lines, and nothing is marked as overflowing",
         async () => {
             const answers = editablePageFrame(page)
                 .locator(kAnswerGroup)
@@ -217,11 +257,11 @@ test("A quiz answer of several lines shows all of them, in the Edit tab and the 
             await expect(answers.nth(1)).toHaveText(SHORT_ANSWER, {
                 useInnerText: true,
             });
+            await expectBloomFindsNoOverflow(page, answers.nth(0));
             await expectLongAnswerShowsAll(
                 answers.nth(0),
                 answers.nth(1),
                 "the Edit tab",
-                page,
             );
         },
     );
