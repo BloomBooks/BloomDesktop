@@ -117,11 +117,22 @@ test("custom collection and book stylesheets style the pages Bloom shows [Test C
     if (!books) throw new Error("The books were not made.");
     const { styledBook, otherBook } = books;
 
-    await step("Check the text is not yet italic, green or blue", async () => {
-        const look = await readContentPageText(page, styledBook);
-        expect(look.fontStyle).toBe("normal");
-        expect([kCollectionColor, kBookColor]).not.toContain(look.color);
-    });
+    await step(
+        "Check neither book's text is yet italic, green or blue",
+        async () => {
+            for (const bookFolder of [styledBook, otherBook]) {
+                const look = await readContentPageText(page, bookFolder);
+                expect(
+                    look.fontStyle,
+                    `the font-style of ${Path.basename(bookFolder)} before any custom stylesheet`,
+                ).toBe("normal");
+                expect(
+                    [kCollectionColor, kBookColor],
+                    `the color of ${Path.basename(bookFolder)} before any custom stylesheet`,
+                ).not.toContain(look.color);
+            }
+        },
+    );
 
     const shell = await step(
         "Add a collection stylesheet and a stylesheet for the first book, and restart Bloom",
