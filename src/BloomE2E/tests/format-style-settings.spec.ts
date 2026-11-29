@@ -90,7 +90,7 @@ interface IStyleLook {
  * starts further in. Anything else (paragraphs that differ, a negative, hanging indent) comes back
  * as the paragraphs' CSS values, which match neither name.
  */
-const indentOfEveryParagraph = async (page: Page): Promise<string> => {
+async function indentOfEveryParagraph(page: Page): Promise<string> {
     const indents = await editablePageFrame(page).evaluate(
         (groupSelector) =>
             Array.from(
@@ -107,25 +107,27 @@ const indentOfEveryParagraph = async (page: Page): Promise<string> => {
     if (values.length > 0 && values.every((v) => v === 0)) return "none";
     if (values.length > 0 && values.every((v) => v > 0)) return "indented";
     return `[${indents.join(", ")}]`;
-};
+}
 
 /** A box in `style` with Bloom's defaults, except for what `look` says. */
-const plain = (
+function plain(
     style: string,
     fontSizePt: number,
     color: string,
     look: Partial<IStyleLook> = {},
-): IStyleLook => ({
-    style,
-    fontSizePt,
-    color,
-    bold: false,
-    italic: false,
-    underline: false,
-    alignment: "left",
-    indent: "none",
-    ...look,
-});
+): IStyleLook {
+    return {
+        style,
+        fontSizePt,
+        color,
+        bold: false,
+        italic: false,
+        underline: false,
+        alignment: "left",
+        indent: "none",
+        ...look,
+    };
+}
 
 /** The one content page's box in Heading 1, which the test never changes. */
 const HEADING_1_LOOK = plain(HEADING_1, 16, BLACK);
@@ -143,7 +145,7 @@ let firstPageId: string;
 let secondPageId: string;
 
 /** How the one box on the page being shown is formatted, as drawn. */
-const boxLook = async (page: Page): Promise<IStyleLook> => {
+async function boxLook(page: Page): Promise<IStyleLook> {
     const boxes = await getTextBoxFormatting(page);
     // Sanity check: a "Just Text" page in a one-language book shows one box.
     expect(boxes.map((b) => b.lang)).toEqual([L1]);
@@ -158,20 +160,25 @@ const boxLook = async (page: Page): Promise<IStyleLook> => {
         alignment: box.alignment,
         indent: await indentOfEveryParagraph(page),
     };
-};
+}
 
 /** Wait until the one box on the page being shown is formatted as `look` says. */
-const expectBoxToLook = async (page: Page, look: IStyleLook, what: string) =>
-    expect
-        .poll(() => boxLook(page), { timeout: 15000, message: what })
-        .toEqual(look);
-
-/** expectBoxToLook, leaving the font size out of the comparison. */
-const expectBoxToLookApartFromSize = async (
+async function expectBoxToLook(
     page: Page,
     look: IStyleLook,
     what: string,
-) => {
+): Promise<void> {
+    await expect
+        .poll(() => boxLook(page), { timeout: 15000, message: what })
+        .toEqual(look);
+}
+
+/** expectBoxToLook, leaving the font size out of the comparison. */
+async function expectBoxToLookApartFromSize(
+    page: Page,
+    look: IStyleLook,
+    what: string,
+): Promise<void> {
     const { fontSizePt: _wanted, ...rest } = look;
     await expect
         .poll(
@@ -182,32 +189,35 @@ const expectBoxToLookApartFromSize = async (
             { timeout: 15000, message: what },
         )
         .toEqual(rest);
-};
+}
 
 /** Open the Format dialog on the box of the page being shown, on the tab wanted. */
-const openFormatDialogOnBox = async (page: Page, tab: FormatDialogTab) => {
+async function openFormatDialogOnBox(
+    page: Page,
+    tab: FormatDialogTab,
+): Promise<void> {
     await clickInGroup(page, GROUP, L1);
     await scrollFormatGearIntoView(page);
     await openFormatDialog(page);
     await showFormatDialogTab(page, tab);
-};
+}
 
 /** Move the box of the page being shown to another existing style, and close the dialog. */
-const switchBoxTo = async (page: Page, styleId: string) => {
+async function switchBoxTo(page: Page, styleId: string): Promise<void> {
     await openFormatDialogOnBox(page, "styleName");
     await applyStyleById(page, styleId);
     await closeFormatDialog(page);
-};
+}
 
 /**
  * For each line of text in the one box on the page being shown, the room the line leaves on its
  * left and on its right inside its paragraph, in CSS pixels of the page frame. A centered line
  * leaves the same room on both sides.
  */
-const roomBesideEachLine = (
+function roomBesideEachLine(
     page: Page,
-): Promise<{ text: string; left: number; right: number }[]> =>
-    editablePageFrame(page).evaluate((groupSelector) => {
+): Promise<{ text: string; left: number; right: number }[]> {
+    return editablePageFrame(page).evaluate((groupSelector) => {
         const box = Array.from(
             document.querySelectorAll(
                 `.bloom-page ${groupSelector} .bloom-editable`,
@@ -242,6 +252,7 @@ const roomBesideEachLine = (
         }
         return lines;
     }, GROUP);
+}
 
 test.describe("Test Format Style Settings", () => {
     test("Normal's underline and red do not reach a box switched to Heading 1 [Test Case ID 359]", async ({
