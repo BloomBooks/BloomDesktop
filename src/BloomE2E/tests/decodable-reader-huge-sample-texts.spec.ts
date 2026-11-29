@@ -1,0 +1,182 @@
+// Leaving a page while the Decodable Reader tool is still reading a huge Sample Texts folder.
+// Automates the manual test "Huge Decodable Sample Texts" (Test Case ID 678).
+//
+// The manual case installs a large French decodable-reader Bloom Pack, opens one of its books and
+// clicks another page while the tool is still loading its sample words, and checks that no error
+// box appears. Installing a Bloom Pack cannot run under --e2e ("installed collections folder
+// private to an e2e Bloom"), so this test makes the collection's Sample Texts folder huge itself,
+// which is what makes the pack's books slow to load.
+//
+// To be sure the page change lands while the words are still loading, however fast the machine,
+// the test holds back Bloom's answer to the tool's request for one sample file until the new page
+// is showing. The tool waits for every file before it builds its word lists, so it is still loading
+// for as long as that one answer is held.
+
+import { expect, test } from "../fixtures/bloomTest";
+import { addPage, getContentPages, getPages } from "../helpers/bookMaking";
+import { holdNextRequest } from "../helpers/heldRequest";
+import { selectPage } from "../helpers/pageThumbnails";
+import {
+    getSavedReaderSettings,
+    makeDecodableBookWithKnownStages,
+    setSampleTexts,
+} from "../helpers/readerSetup";
+import {
+    expandReaderTool,
+    getDecodableStageWords,
+    getReaderPhase,
+    getReaderPhaseCount,
+} from "../helpers/readerTools";
+import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { switchTab } from "../helpers/workspace";
+
+test.use({
+    collectionSpec: { name: "reader-huge-sample-texts", languages: ["en"] },
+});
+
+/** Words that need only stage 1's letters (a, e, r). Every sample text holds them. */
+const kStageOneWords = ["rare", "area", "ear", "era"];
+
+/** How many sample text files, and how many words in each. About 2.5 MB of text in all. */
+const kFileCount = 8;
+const kWordsPerFile = 50000;
+
+/**
+ * A large, varied vocabulary: syllables of the letters that useKnownReaderStages teaches, and a few
+ * that it never does, so that some words are decodable at each stage and some never are. A
+ * fixed-seed generator makes it the same on every run.
+ */
+function makeHugeSampleTexts(): { [name: string]: string } {
+    let seed = 678;
+    const next = (n: number) => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed % n;
+    };
+    const consonants = ["r", "n", "t", "l", "s", "d", "m", "p", "ch", "g"];
+    const vowels = ["a", "e", "i", "o"];
+    const vocabulary: string[] = [];
+    for (let i = 0; i < 30000; i++) {
+        let word = "";
+        const syllables = 2 + next(3);
+        for (let s = 0; s < syllables; s++)
+            word += consonants[next(consonants.length)] + vowels[next(4)];
+        vocabulary.push(word);
+    }
+    const files: { [name: string]: string } = {};
+    for (let f = 0; f < kFileCount; f++) {
+        const words: string[] = [...kStageOneWords];
+        for (let w = 0; w < kWordsPerFile; w++)
+            words.push(vocabulary[next(vocabulary.length)]);
+        // Sentences of ten words, so the text looks like text and not one endless line.
+        const sentences: string[] = [];
+        for (let i = 0; i < words.length; i += 10)
+            sentences.push(words.slice(i, i + 10).join(" ") + ".");
+        files[`story ${f + 1}.txt`] = sentences.join(" ");
+    }
+    return files;
+}
+
+test("clicking another page while the Decodable Reader is still loading huge sample texts shows no error [Test Case ID 678]", async ({
+    page,
+    bloomApp,
+}) => {
+    await makeDecodableBookWithKnownStages(page);
+    // sanity check: the stage 1 words above are chosen around the first stage's letters.
+    // useKnownReaderStages sets them; if it changes, this is what to update.
+    expect(
+        (await getSavedReaderSettings(page)).stages[0].letters
+            .split(" ")
+            .sort(),
+    ).toEqual(["a", "e", "r"]);
+    await addPage(page, "Just Text");
+    const [textPage] = await getContentPages(page);
+    const creditsPage = (await getPages(page)).find((p) =>
+        /credits/i.test(p.caption),
+    );
+    expect(
+        creditsPage,
+        "The book has no page captioned Credits to click while the words load.",
+    ).toBeDefined();
+    await selectPage(page, textPage.id);
+
+    await test.step("fill the Sample Texts folder with huge texts, and let the tool read them once", async () => {
+        setSampleTexts(bloomApp.collectionDir, makeHugeSampleTexts());
+        await expandReaderTool(page, "decodableReader");
+        // The tool notices the change to the folder and reads it all again. Wait for that, so that
+        // the load the test interrupts below is the one that opening the book starts.
+        await expect
+            .poll(async () => getDecodableStageWords(page), {
+                timeout: 180000,
+                message:
+                    "The Decodable Reader never listed the stage 1 words of the huge sample texts.",
+            })
+            .toEqual(expect.arrayContaining(kStageOneWords));
+    });
+
+    const scriptErrors = watchForScriptErrors(page);
+    const held = await holdNextRequest(
+        page,
+        "**/bloom/api/readers/io/sampleFileContents*",
+    );
+    try {
+        await test.step("open the book for editing again, which starts reading the sample texts", async () => {
+            await switchTab(page, "collection");
+            await switchTab(page, "edit");
+            await Promise.race([
+                held.requested,
+                new Promise((_, reject) =>
+                    setTimeout(
+                        () =>
+                            reject(
+                                new Error(
+                                    "Opening the book in the Edit tab never made the Decodable Reader ask for a sample text.",
+                                ),
+                            ),
+                        120000,
+                    ),
+                ),
+            ]);
+        });
+
+        await test.step("the tool shows its stage stepper while it is still loading", async () => {
+            await expandReaderTool(page, "decodableReader");
+            await expect
+                .poll(
+                    async () => getReaderPhaseCount(page, "decodableReader"),
+                    {
+                        timeout: 30000,
+                        message:
+                            "The Decodable Reader should say 'Stage 1 of 4': the collection has four stages.",
+                    },
+                )
+                .toBe(4);
+            expect(await getReaderPhase(page, "decodableReader")).toBe(1);
+        });
+
+        await test.step("click the Credits page before the words have loaded", async () => {
+            await selectPage(page, creditsPage!.id);
+        });
+    } finally {
+        await held.stop();
+    }
+
+    await test.step("the words finish loading, and the tool works on a text page", async () => {
+        await selectPage(page, textPage.id);
+        await expandReaderTool(page, "decodableReader");
+        await expect
+            .poll(async () => getDecodableStageWords(page), {
+                timeout: 180000,
+                message:
+                    "After the page change, the Decodable Reader never finished loading the huge sample texts' stage 1 words.",
+            })
+            .toEqual(expect.arrayContaining(kStageOneWords));
+    });
+
+    // A "Bloom had a problem" dialog fails the test through the fixture; an uncaught script error
+    // shows only a toast, so the test watches for those itself.
+    scriptErrors.stop();
+    expect(
+        scriptErrors.errors(),
+        "Bloom reported script errors while the huge sample texts were loading.",
+    ).toEqual([]);
+});
