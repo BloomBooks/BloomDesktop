@@ -112,6 +112,18 @@ export async function getReaderPhase(
 }
 
 /**
+ * How many stages (Decodable Reader) or levels (Leveled Reader) the tool's stepper says the
+ * collection has: the second number of its "Stage 2 of 4". The panel has to be showing; see
+ * expandReaderTool.
+ */
+export async function getReaderPhaseCount(
+    page: Page,
+    tool: ReaderTool,
+): Promise<number> {
+    return getPhaseCount(toolboxFrame(page), tool);
+}
+
+/**
  * Move a reader tool to this stage or level with its arrow buttons, the way a person does, one
  * click at a time, waiting after each click until the stepper shows the next number, and then
  * until Bloom has saved the choice. Expands the tool first. Throws, naming how many there are, when
