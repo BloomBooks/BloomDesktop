@@ -9,7 +9,7 @@
 // The book has a text page, a comprehension quiz page, a "Drag Images to Targets" game page and
 // another text page. The test makes the ePUB preview, which stages exactly the files Save... zips,
 // reads what the "Creating ePUB" dialog said, and then reads the staged ePUB: its reading order
-// (the package's spine) has the two text pages, in order, and no XHTML or HTML file in the staged
+// (the package's spine) has the two text pages, in order, and no XHTML, HTML or XML file in the staged
 // ePUB's folder, which Save... zips whole, is the quiz or the game page or has a quiz or a game on
 // it, whether the package lists that file or not.
 
@@ -80,7 +80,7 @@ function filesUnder(folder: string): string[] {
 
 /**
  * The pages of the ePUB the preview staged: those its package's spine lists, in that order, and
- * every XHTML or HTML file in the staged ePUB's folder on disk, whether its package lists it or
+ * every XHTML, HTML or XML file in the staged ePUB's folder on disk, whether its package lists it or
  * not, since Save... zips the whole folder (EpubMaker.ZipAndSaveEpub).
  */
 async function readEpubPages(
@@ -102,8 +102,9 @@ async function readEpubPages(
     // The content folder holds content.opf; the folder above it, which holds mimetype and
     // META-INF too, is the one Save... zips.
     const contentFolder = getEpubPreviewContentFolder(page);
+    // ".xml" too: EpubMaker.GetMediaType declares an .xml file XHTML, so a reader could show one.
     const stagedFiles = filesUnder(Path.dirname(contentFolder)).filter((f) =>
-        /\.x?html?$/i.test(f),
+        /\.(x?html?|xml)$/i.test(f),
     );
     expect(
         stagedFiles.length,
