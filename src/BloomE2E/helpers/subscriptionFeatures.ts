@@ -287,26 +287,29 @@ export async function expectCoveredBySubscriptionNotice(
 
 /**
  * Check that the wrapper for this feature leaves its controls open: no notice over them, and a
- * click on them reaches them. The wrapper shows no notice until its own features/status request
- * answers, so a single look could come before that: the state must hold for three seconds. A
- * caller should also have asked Bloom that the feature is enabled (getFeatureStatus), so that a
- * failure says whether the tier or the wrapper is at fault.
+ * click on them reaches them. Until its own features/status request answers, the wrapper looks
+ * the same as when the feature is enabled, so this first waits for the wrapper to say it has the
+ * answer (data-feature-status). A caller should also have asked Bloom that the feature is enabled
+ * (getFeatureStatus), so that a failure says whether the tier or the wrapper is at fault.
  */
 export async function expectNotCoveredBySubscriptionNotice(
     frame: Frame | Page,
     featureName: string,
     what: string,
 ): Promise<void> {
-    await expectToStay(
-        () => getSubscriptionCover(frame, featureName),
-        {
-            noticeShowing: false,
-            clickLandsOnNotice: false,
-            clickLandsOnControls: true,
-            noticeText: "",
-        },
+    await expect(
+        frame.locator(overlayWrapperSelector(featureName)).first(),
+        `${what} never heard from Bloom that its feature is enabled.`,
+    ).toHaveAttribute("data-feature-status", "enabled", { timeout: 30000 });
+    expect(
+        await getSubscriptionCover(frame, featureName),
         `${what} should have no subscription notice over it, and a click on it should reach its controls.`,
-    );
+    ).toEqual({
+        noticeShowing: false,
+        clickLandsOnNotice: false,
+        clickLandsOnControls: true,
+        noticeText: "",
+    });
 }
 
 /** The frame among Bloom's that holds a subscription wrapper for this feature. */
@@ -340,16 +343,18 @@ export async function frameWithOverlayWrapper(
 }
 
 /**
- * Check that `read` gives `expected` every half second for three seconds. For a state that is
- * also the state a control starts in before Bloom has answered, one look could be too early.
+ * Check that `read` gives `expected` now and on each of six more looks over the next three
+ * seconds. For a state that is also the state a control starts in before Bloom has answered, and
+ * that gives no other sign of the answer, one look could be too early.
  */
 export async function expectToStay<T>(
     read: () => Promise<T>,
     expected: T,
     message: string,
 ): Promise<void> {
+    expect((await read()) as unknown, message).toEqual(expected);
     for (let i = 0; i < 6; i++) {
-        expect((await read()) as unknown, message).toEqual(expected);
         await new Promise((resolve) => setTimeout(resolve, 500));
+        expect((await read()) as unknown, message).toEqual(expected);
     }
 }

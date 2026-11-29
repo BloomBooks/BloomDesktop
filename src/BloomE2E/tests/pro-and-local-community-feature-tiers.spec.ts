@@ -126,13 +126,29 @@ const kTools: { id: ToolId; name: string; use: string }[] = [
 async function useTool(page: Page, tool: ToolId): Promise<void> {
     switch (tool) {
         case "motion": {
+            const box = toolboxFrame(page).locator(kMotionCheckbox);
+            const picture = editablePageFrame(page)
+                .locator(".bloom-canvas")
+                .first();
             await expect(
-                toolboxFrame(page).locator(kMotionCheckbox),
+                box,
                 "The Motion tool did not turn motion on for the picture page.",
             ).toBeChecked({ timeout: 30000 });
             await expect(
-                editablePageFrame(page).locator(".bloom-canvas").first(),
+                picture,
                 "The Motion tool did not give the picture a start rectangle.",
+            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            // Motion comes on by itself for a picture, so the check box is also clicked: off
+            // takes the picture's motion away, and on brings it back.
+            await box.click();
+            await expect(
+                picture,
+                "Unticking Enable Motion did not take the picture's motion away.",
+            ).not.toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            await box.click();
+            await expect(
+                picture,
+                "Ticking Enable Motion again did not give the picture its motion back.",
             ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
             return;
         }
@@ -417,9 +433,10 @@ async function checkWhatTheTierAllows(
 
     await step("Publishing to PDF & Print is allowed", async () => {
         await selectPublishDestination(page, "PDF & Print");
+        // Found by its test id: its label is in the UI language.
         await expect(
-            publishScreenBannerTitle(page),
-            "The PDF & Print screen did not open.",
+            page.getByTestId("PublishTab.PrintButton"),
+            "The PDF & Print screen did not show its Print button.",
         ).toBeVisible({ timeout: 30000 });
     });
 
