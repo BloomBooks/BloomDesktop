@@ -102,32 +102,66 @@ async function getGroupAndBubble(
 }
 
 /**
- * Scroll the page frame as a person would to look at the group's source bubble, and say whether
- * the whole bubble then lies within the frame's view. A bubble that lies beyond the edge of the
- * frame at a small window size is still one a person can see by scrolling to it.
+ * Scroll the page frame as a person would to look at the group's source bubble, wait for the
+ * bubble to hold still, and say whether the whole bubble then lies within the frame's view. A
+ * bubble that lies beyond the edge of the frame at a small window size is still one a person can
+ * see by scrolling to it.
  */
 async function scrollBubbleIntoView(
     page: Page,
     groupIndex: number,
 ): Promise<boolean> {
-    return editablePageFrame(page).evaluate((groupIndex) => {
+    const frame = editablePageFrame(page);
+    // Where the bubble lies in the frame's view, and whether all of it is in the view.
+    const read = () =>
+        frame.evaluate((groupIndex) => {
+            const group = document.querySelectorAll(".bloom-translationGroup")[
+                groupIndex
+            ];
+            const bubbleId = group?.getAttribute("aria-describedby");
+            const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+            if (!bubble) return { at: "none", inView: false };
+            const r = bubble.getBoundingClientRect();
+            return {
+                at: [r.left, r.top, r.width, r.height].join(","),
+                inView:
+                    r.width > 0 &&
+                    r.height > 0 &&
+                    r.left >= -1 &&
+                    r.top >= -1 &&
+                    r.right <= document.documentElement.clientWidth + 1 &&
+                    r.bottom <= document.documentElement.clientHeight + 1,
+            };
+        }, groupIndex);
+    await frame.evaluate((groupIndex) => {
         const group = document.querySelectorAll(".bloom-translationGroup")[
             groupIndex
         ];
         const bubbleId = group?.getAttribute("aria-describedby");
         const bubble = bubbleId ? document.getElementById(bubbleId) : null;
-        if (!bubble) return false;
-        bubble.scrollIntoView({ block: "nearest", inline: "nearest" });
-        const r = bubble.getBoundingClientRect();
-        return (
-            r.width > 0 &&
-            r.height > 0 &&
-            r.left >= -1 &&
-            r.top >= -1 &&
-            r.right <= window.innerWidth + 1 &&
-            r.bottom <= window.innerHeight + 1
-        );
+        bubble?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }, groupIndex);
+    // qTip slides a bubble to its new place over 200 ms after a scroll (the effect in
+    // jquery.qtip.js's position defaults), so wait until the bubble holds still.
+    let last = "";
+    let inView = false;
+    await expect
+        .poll(
+            async () => {
+                const now = await read();
+                const steady = now.at === last;
+                last = now.at;
+                inView = now.inView;
+                return steady;
+            },
+            {
+                timeout: 15000,
+                intervals: [100],
+                message: "The source bubble never held still after the scroll.",
+            },
+        )
+        .toBe(true);
+    return inView;
 }
 
 /**
