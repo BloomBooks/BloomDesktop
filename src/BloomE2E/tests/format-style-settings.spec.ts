@@ -87,8 +87,8 @@ interface IStyleLook {
 /**
  * The Paragraph tab's name for the first-line indent of every paragraph in the one box on the
  * page being shown: "none" when every paragraph starts at the margin, "indented" when every one
- * starts further in. Anything else (paragraphs that differ, a negative, hanging indent) comes back
- * as the paragraphs' CSS values, which match neither name.
+ * starts more than a pixel further in. Anything else (paragraphs that differ, a negative, hanging
+ * indent) comes back as the paragraphs' CSS values, which match neither name.
  */
 async function indentOfEveryParagraph(page: Page): Promise<string> {
     const indents = await editablePageFrame(page).evaluate(
@@ -105,7 +105,9 @@ async function indentOfEveryParagraph(page: Page): Promise<string> {
     );
     const values = indents.map((i) => parseFloat(i));
     if (values.length > 0 && values.every((v) => v === 0)) return "none";
-    if (values.length > 0 && values.every((v) => v > 0)) return "indented";
+    // The Paragraph tab shows "indented" only for more than a pixel (StyleEditor.getFormatValues).
+    if (values.length > 0 && values.every((v) => Math.trunc(v) > 1))
+        return "indented";
     return `[${indents.join(", ")}]`;
 }
 
