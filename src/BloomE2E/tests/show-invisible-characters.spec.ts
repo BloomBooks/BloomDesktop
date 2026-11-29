@@ -64,11 +64,7 @@ test("holding Ctrl+Shift+Space shows the invisible characters in a text box [Tes
 
     await step("Hold down Ctrl+Shift+Space", async () => {
         await holdShowInvisibles(page, box);
-        const shown = await getShownInvisibles(box);
-        expect(
-            shown.map(({ name, symbol }) => ({ name, symbol })),
-            "each invisible character should show as its own symbol",
-        ).toEqual(EXPECTED_INVISIBLES);
+        // The bubbles close two seconds after they open, so read them before anything else.
         await expect
             .poll(() => getShownInvisibleNames(page), {
                 message:
@@ -78,6 +74,11 @@ test("holding Ctrl+Shift+Space shows the invisible characters in a text box [Tes
             .toEqual(
                 expect.arrayContaining(EXPECTED_INVISIBLES.map((i) => i.name)),
             );
+        const shown = await getShownInvisibles(box);
+        expect(
+            shown.map(({ name, symbol }) => ({ name, symbol })),
+            "each invisible character should show as its own symbol",
+        ).toEqual(EXPECTED_INVISIBLES);
         for (const invisible of shown) {
             expect(
                 invisible.fontFamily,

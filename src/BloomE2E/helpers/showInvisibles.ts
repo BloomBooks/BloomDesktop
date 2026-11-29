@@ -44,7 +44,9 @@ export async function holdShowInvisibles(
 }
 
 /**
- * Let go of the keys that holdShowInvisibles holds down. Returns once the box shows no symbol for
+ * Let go of the Space key that holdShowInvisibles holds down, with Ctrl and Shift still held, and
+ * then of Ctrl and Shift. Letting go of any one key is meant to hide the symbols, so this checks
+ * that they are gone before it lets go of the other two. Returns once the box shows no symbol for
  * an invisible character any more.
  */
 export async function releaseShowInvisibles(
@@ -52,12 +54,15 @@ export async function releaseShowInvisibles(
     box: Locator,
 ): Promise<void> {
     await page.keyboard.up("Space");
-    await page.keyboard.up("Shift");
-    await page.keyboard.up("Control");
-    await expect(
-        invisiblesIn(box),
-        "Letting go of Ctrl+Shift+Space left the symbols for invisible characters in the box.",
-    ).toHaveCount(0, { timeout: 15000 });
+    try {
+        await expect(
+            invisiblesIn(box),
+            "Letting go of Space, with Ctrl and Shift still held, left the symbols for invisible characters in the box.",
+        ).toHaveCount(0, { timeout: 15000 });
+    } finally {
+        await page.keyboard.up("Shift");
+        await page.keyboard.up("Control");
+    }
 }
 
 /** The symbols for invisible characters that a text box shows now, in document order. */
