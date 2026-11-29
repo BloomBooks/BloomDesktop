@@ -16,7 +16,7 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { getUiString } from "../helpers/api";
+import { apiGetJson, getUiString } from "../helpers/api";
 import {
     deleteBooksUploadedBy,
     findBooksUploadedBy,
@@ -195,6 +195,12 @@ test.describe("the Accessible feature on Publish: Web", () => {
             },
             `With a picture but no image description, the Accessible row should name ${L1_NAME}, be disabled and unchecked, and say why.`,
         );
+        // The row is also disabled while the screen is still asking Bloom whether the book has an
+        // image description. Bloom's own answer shows the disabled row is the settled one.
+        expect(
+            await apiGetJson<boolean>(page, "publish/visuallyImpairedEnabled"),
+            "Bloom should say the Accessible feature is unavailable for a book with no image description.",
+        ).toBe(false);
 
         await switchTab(page, "edit");
         await goToPage(page, contentPage.id);
