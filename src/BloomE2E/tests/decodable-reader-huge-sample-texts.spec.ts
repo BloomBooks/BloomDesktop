@@ -34,22 +34,30 @@ test.use({
     collectionSpec: { name: "reader-huge-sample-texts", languages: ["en"] },
 });
 
-/** Words that need only stage 1's letters (a, e, r). Every sample text holds them. */
-const kStageOneWords = ["rare", "area", "ear", "era"];
-
 /** How many sample text files, and how many words in each. About 2.5 MB of text in all. */
 const kFileCount = 8;
 const kWordsPerFile = 50000;
 
 /**
+ * One word for each sample text that only that file holds and that needs only stage 1's letters
+ * (a, e, r): "rear", "reaar", "reaaar" and so on. They are made-up words, but the tool counts them
+ * as decodable all the same. Stage 1 lists all of them only once the tool has read every file.
+ */
+const kFileMarkerWords = Array.from(
+    { length: kFileCount },
+    (_, f) => `re${"a".repeat(f + 1)}r`,
+);
+
+/**
  * A large, varied vocabulary: syllables of the letters that useKnownReaderStages teaches, and a few
  * that it never does, so that some words are decodable at each stage and some never are. A
- * fixed-seed generator makes it the same on every run.
+ * fixed-seed generator (Park and Miller's, whose products stay well inside a double's exact
+ * integers) makes it the same on every run.
  */
 function makeHugeSampleTexts(): { [name: string]: string } {
     let seed = 678;
     const next = (n: number) => {
-        seed = (seed * 1103515245 + 12345) % 2147483648;
+        seed = (seed * 48271) % 2147483647;
         return seed % n;
     };
     const consonants = ["r", "n", "t", "l", "s", "d", "m", "p", "ch", "g"];
@@ -64,7 +72,7 @@ function makeHugeSampleTexts(): { [name: string]: string } {
     }
     const files: { [name: string]: string } = {};
     for (let f = 0; f < kFileCount; f++) {
-        const words: string[] = [...kStageOneWords];
+        const words: string[] = [kFileMarkerWords[f]];
         for (let w = 0; w < kWordsPerFile; w++)
             words.push(vocabulary[next(vocabulary.length)]);
         // Sentences of ten words, so the text looks like text and not one endless line.
@@ -81,7 +89,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
     bloomApp,
 }) => {
     await makeDecodableBookWithKnownStages(page);
-    // sanity check: the stage 1 words above are chosen around the first stage's letters.
+    // sanity check: the marker words above are chosen around the first stage's letters.
     // useKnownReaderStages sets them; if it changes, this is what to update.
     expect(
         (await getSavedReaderSettings(page)).stages[0].letters
@@ -108,9 +116,9 @@ test("clicking another page while the Decodable Reader is still loading huge sam
             .poll(async () => getDecodableStageWords(page), {
                 timeout: 180000,
                 message:
-                    "The Decodable Reader never listed the stage 1 words of the huge sample texts.",
+                    "The Decodable Reader never listed the stage 1 word of every one of the huge sample texts.",
             })
-            .toEqual(expect.arrayContaining(kStageOneWords));
+            .toEqual(expect.arrayContaining(kFileMarkerWords));
     });
 
     const scriptErrors = watchForScriptErrors(page);
@@ -156,20 +164,33 @@ test("clicking another page while the Decodable Reader is still loading huge sam
         await test.step("click the Credits page before the words have loaded", async () => {
             await selectPage(page, creditsPage!.id);
         });
+
+        await test.step("the words finish loading while the Credits page is showing", async () => {
+            // The last thing the tool does when it has built its word lists and marked up the
+            // page is to send Bloom the language data it built. Nothing can have finished yet,
+            // since one sample file is still held.
+            const finished = page.waitForRequest(
+                (request) =>
+                    request.url().includes("/readers/io/synphonyLanguageData"),
+                { timeout: 180000 },
+            );
+            await held.release();
+            await finished;
+        });
     } finally {
         await held.stop();
     }
 
-    await test.step("the words finish loading, and the tool works on a text page", async () => {
+    await test.step("back on a text page, the tool lists the words of every sample text", async () => {
         await selectPage(page, textPage.id);
         await expandReaderTool(page, "decodableReader");
         await expect
             .poll(async () => getDecodableStageWords(page), {
                 timeout: 180000,
                 message:
-                    "After the page change, the Decodable Reader never finished loading the huge sample texts' stage 1 words.",
+                    "After the page change, the Decodable Reader never listed the stage 1 word of every one of the huge sample texts.",
             })
-            .toEqual(expect.arrayContaining(kStageOneWords));
+            .toEqual(expect.arrayContaining(kFileMarkerWords));
     });
 
     // A "Bloom had a problem" dialog fails the test through the fixture; an uncaught script error
