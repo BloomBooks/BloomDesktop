@@ -16,6 +16,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import {
     addPage,
     editablePageFrame,
+    getCaretOffset,
     getContentPages,
     goToPage,
     waitForBloomToHaveTyping,
@@ -1773,6 +1774,30 @@ export async function waitForHeightCheckOfSelectedElement(
             },
         )
         .toBe(false);
+}
+
+/**
+ * Wait until the caret is in the box the selected canvas element is showing its text in, and fail
+ * with `message` if it does not get there. While it is, the keys a person presses go to the text:
+ * Bloom leaves a key alone when it comes from a text box (CanvasElementKeyboardProvider.ts).
+ */
+export async function expectCaretInSelectedCanvasElement(
+    page: Page,
+    message: string,
+): Promise<void> {
+    await expect(shownTextBoxOfActiveElement(page), message).toBeFocused({
+        timeout: 15000,
+    });
+}
+
+/**
+ * How many characters of the selected canvas element's text come before the caret, or -1 when the
+ * caret is not in that text (see getCaretOffset).
+ */
+export async function getCaretOffsetInSelectedCanvasElement(
+    page: Page,
+): Promise<number> {
+    return getCaretOffset(shownTextBoxOfActiveElement(page));
 }
 
 /** The box that the selected canvas element's text is showing. */
