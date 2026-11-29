@@ -764,28 +764,21 @@ Fix direction: a small `src/BloomE2E/tools/apiTimeline.mjs` that takes a `trace.
 `keepEvidenceOnFailure` write that timeline beside the kept collection, so the artifact carries
 it and nobody unzips anything. (Found 2026-09-15.)
 
-## Nothing reproduces a loaded-runner race on a developer machine
+## Helpers' own deadlines do not stretch under load
 
-Three investigations this month — a lost cover title (BL-17022), the font-chooser pane, and BL-16873 —
-all turned on a failure that the CI runner produces and a developer box does not, and in each
-one "try it locally" was the first thing tried and the least informative. For BL-16873 the local
-attempts were worse than uninformative: of about a dozen runs, only six actually completed an
-import (all correct), because the two more interesting setups never got that far — after a page
-change the Import button was not clickable within 5s, and under CDP `Emulation.setCPUThrottlingRate`
-at 20x the *By Whole Text Box* radio stayed disabled, so the run died before the step under test.
-Throttling the renderer hard enough to widen the race also disables the controls the test needs,
-which is why six attempts at the lost cover title with the WebView renderer throttled 6x found
-nothing either.
-
-So the suite has no honest way to ask "does this fail when the machine is busy?", and a negative
-local result gets reported with more confidence than it earns.
-
-Fix direction: a suite-level slow mode that reproduces runner *contention* rather than clamping
-the renderer — background CPU load while the test runs at normal speed, plus an env var
-(`BLOOM_E2E_SLOW=1`) that the fixtures honour by raising the action timeouts to match, so the UI
-stays drivable while the app's own async work gets pushed around. Worth pairing with a way to
-run one spec N times under that load, since these failures are all intermittent.
-(Found 2026-09-15.)
+`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
+but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`, and those keep
+it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
+die at a helper's deadline: an Import button that was not clickable within 5s ended one
+investigation of BL-16873 before the step under test, and a run that ends that way says nothing
+about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
+assertions that write out the config's own default and could simply drop it. Not all: a
+`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
+govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
+those need theirs through `slowed()`. The shorter ones need their deadline taken through
+`slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
+`timeout:` would keep new ones from slipping past.
+(Found 2026-11-29.)
 
 ## A component test lost its connection to the dev server, and we cannot say why
 
