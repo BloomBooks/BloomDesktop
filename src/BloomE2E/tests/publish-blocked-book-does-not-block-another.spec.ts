@@ -29,6 +29,7 @@ import {
     getPublishingBlockedNoticeText,
     isPublishingBlockedNoticeShowing,
     openPublishTab,
+    publishingBlockedNotice,
 } from "../helpers/publish";
 import { readFeatureContent } from "../helpers/subscriptionFeatures";
 import { enableToolForBook } from "../helpers/toolbox";
@@ -102,11 +103,15 @@ test("a book that cannot be published because of its overlay does not stop anoth
             await switchTab(basic, "collection");
             await clickBookTile(basic, readBookId(overlayFolder));
             await openPublishTab(basic);
+            await expect(
+                publishingBlockedNotice(basic),
+                "The Publish tab should show a notice that the overlay book uses a feature the " +
+                    "collection's subscription does not include.",
+            ).toBeVisible();
             expect(
-                await isPublishingBlockedNoticeShowing(basic),
-                "The Publish tab should say the overlay book uses a feature the collection's " +
-                    "subscription does not include.",
-            ).toBe(true);
+                (await getPublishingBlockedNoticeText(basic)).length,
+                "The notice should say something.",
+            ).toBeGreaterThan(0);
             expect(
                 await getPublishDestinationsOffered(basic),
                 "No destination should be offered for the overlay book.",

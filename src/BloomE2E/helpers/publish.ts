@@ -209,6 +209,14 @@ export async function isPublishingBlockedNoticeShowing(
     );
 }
 
+/**
+ * The notice that says the book uses a feature the collection's subscription tier does not
+ * include, for a test that checks a person can see it (`toBeVisible`), not only that it is there.
+ */
+export function publishingBlockedNotice(page: Page): Locator {
+    return page.locator('[data-testid="publishing-blocked-notice"]');
+}
+
 /** What the notice says, for a failure message. Empty when it is not showing. */
 export async function getPublishingBlockedNoticeText(
     page: Page,
