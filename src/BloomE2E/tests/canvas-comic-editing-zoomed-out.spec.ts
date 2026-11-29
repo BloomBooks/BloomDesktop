@@ -154,6 +154,10 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
                     scale,
                     `At ${kZoom}% zoom the page should be drawn at ${kZoom / 100} of its size.`,
                 ).toBeCloseTo(kZoom / 100, 2);
+                await clearCanvasElementSelection(page);
+                await selectCanvasElement(page, index);
+                // Measured after selecting, which can scroll the page, so that the drop point and
+                // the bubble are both read at the same scroll position.
                 const canvasRect = await getCanvasRect(page);
                 const dropPoint = {
                     x: canvasRect.x + canvasRect.width * kDropAt.xFraction,
@@ -161,8 +165,6 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
                     width: 0,
                     height: 0,
                 };
-                await clearCanvasElementSelection(page);
-                await selectCanvasElement(page, index);
                 expectInside(
                     dropPoint,
                     await getActiveCanvasElementRect(page),
