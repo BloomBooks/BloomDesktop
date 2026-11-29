@@ -9,8 +9,11 @@
 // Basic Book's Normal. So the test makes a Basic Book first, to learn what Normal is there, and
 // then a book from each reader template, and compares.
 //
-// Each book gets a "Just Text" page, whose one text box is in Normal. What the box shows is read
-// twice, the second time after the page has been saved and opened again, so that a style that
+// The collection's font is not Andika, Bloom's fallback, so that a template that ignored the
+// collection's font would fail.
+//
+// Each book gets a "Just Text" page, whose one text box is in Normal. What the box shows (measured
+// on the box and on its text's paragraph) is read twice, the second time after the page has been saved and opened again, so that a style that
 // lasted only until the first save would fail. The Format dialog of the box must show the same
 // style, font, size and line spacing, since that is where a person sees "the fonts/sizes in
 // Normal".
@@ -20,11 +23,13 @@ import { expect, test } from "../fixtures/bloomTest";
 import {
     addPageAndGetId,
     clickInGroup,
+    editablePageFrame,
     getShownPageId,
     makeBookFromTemplate,
     reloadPageBeingEdited,
     typeInGroup,
 } from "../helpers/bookMaking";
+import { cssPxToPt } from "../helpers/cssValues";
 import {
     closeFormatDialog,
     getFontShown,
@@ -39,9 +44,18 @@ import {
 
 const LANG = "en";
 const GROUP = ".bloom-translationGroup";
+/**
+ * The collection's font for its language. Not Andika, which is Bloom's fallback, so that a book
+ * that ignored the collection's font would show something else.
+ */
+const COLLECTION_FONT = "ABeeZee";
 
 test.use({
-    collectionSpec: { name: "reader-template-normal-fonts", languages: [LANG] },
+    collectionSpec: {
+        name: "reader-template-normal-fonts",
+        languages: [LANG],
+        fonts: [COLLECTION_FONT],
+    },
 });
 
 /** How the Normal text of a book looks: on the page, and in the Format dialog of its box. */
@@ -60,7 +74,41 @@ const readNormalBox = async (page: Page): Promise<INormalLook> => {
         'A "Just Text" page should have one text box, in Normal.',
     ).toEqual([{ group: 0, lang: LANG, style: "normal" }]);
     const { fontFamily, fontSizePt, lineSpacing } = boxes[0];
-    return { fontFamily, fontSizePt, lineSpacing };
+    const look = { fontFamily, fontSizePt, lineSpacing };
+    // The box's computed style is what the Format dialog reads too, so also measure the text's own
+    // paragraph, which a rule of its own could draw differently from the box.
+    expect(
+        await readTextParagraphs(page),
+        "The text's paragraph should be drawn as its box's style says.",
+    ).toEqual([look]);
+    return look;
+};
+
+/** The look of each paragraph of text in the page's text box, measured on the paragraph itself. */
+const readTextParagraphs = async (page: Page): Promise<INormalLook[]> => {
+    const raw = await editablePageFrame(page).evaluate((lang) => {
+        const paragraphs = Array.from(
+            document.querySelectorAll(
+                `.bloom-page .bloom-translationGroup .bloom-editable[lang="${lang}"] p`,
+            ),
+        ).filter((p) => (p.textContent ?? "").trim() !== "");
+        return paragraphs.map((p) => {
+            const style = getComputedStyle(p);
+            return {
+                fontFamily: style.fontFamily,
+                fontSize: style.fontSize,
+                lineHeight: style.lineHeight,
+            };
+        });
+    }, LANG);
+    return raw.map((r) => ({
+        fontFamily: r.fontFamily.replace(/^["']|["']$/g, ""),
+        fontSizePt: cssPxToPt(r.fontSize),
+        lineSpacing:
+            Math.round(
+                (parseFloat(r.lineHeight) / parseFloat(r.fontSize)) * 10,
+            ) / 10,
+    }));
 };
 
 /**
@@ -121,6 +169,10 @@ test("books made from the reader templates get the Normal font and size of their
     // Sanity check: the Decodable Reader's size must differ from Basic Book's, or the check below
     // could not tell its template's Normal from Basic Book's.
     expect(basicBook.fontSizePt).not.toBe(22);
+    expect(
+        basicBook.fontFamily,
+        "Basic Book's Normal should be in the collection's font.",
+    ).toBe(COLLECTION_FONT);
 
     expect(
         await makeBookAndReadNormal(page, "Leveled Reader"),
@@ -131,7 +183,7 @@ test("books made from the reader templates get the Normal font and size of their
         await makeBookAndReadNormal(page, "Decodable Reader"),
         "The Decodable Reader template makes Normal 22pt with a line spacing of 1.5, in the collection's font.",
     ).toEqual({
-        fontFamily: basicBook.fontFamily,
+        fontFamily: COLLECTION_FONT,
         fontSizePt: 22,
         lineSpacing: 1.5,
     });
