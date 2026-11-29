@@ -42,10 +42,10 @@ const kWordsPerFile = 50000;
 const kLoadTimeout = 90000;
 
 /**
- * The test's own deadline. The waits below run one after another (four of kLoadTimeout, one a
- * little longer, and one of 30 s) and the first test of the file also pays for launching Bloom,
- * so the deadline is longer than all of them together: a step that gets stuck then fails with its
- * own message, not with a plain test timeout.
+ * The test's own deadline. The steps below wait one after another: three waits of kLoadTimeout,
+ * the Credits step's request wait and the poll that outlasts it by 15 s, and one wait of 30 s,
+ * about seven minutes at most. The deadline is longer than that and the book-making before them,
+ * so a step that gets stuck fails with its own message, not with a plain test timeout.
  */
 const kTestTimeout = 600000;
 
