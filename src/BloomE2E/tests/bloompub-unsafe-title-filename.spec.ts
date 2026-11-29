@@ -93,23 +93,51 @@ function expectSafeFileName(name: string, what: string): void {
     ).toMatch(/^[^\s.](.*[^\s.])?$/);
 }
 
-/** The English title and the cover's English title text in a book's HTML, read by the browser. */
+/**
+ * What a book's HTML, read by the browser, gives as the English title, shows as the front cover's
+ * English title, and shows as the front cover's pictures (file names, decoded). A BloomPUB shows a
+ * lone picture as its canvas's background image rather than an <img>
+ * (BloomPubMaker.ConvertImagesToBackground), so both are read.
+ */
 async function readTitlesInHtml(
     page: Page,
     html: string,
-): Promise<{ dataDivTitle: string; coverTitles: string[] }> {
+): Promise<{
+    dataDivTitle: string;
+    coverTitles: string[];
+    coverPictureFiles: string[];
+}> {
     return page.evaluate((source) => {
         const doc = new DOMParser().parseFromString(source, "text/html");
         const dataDivTitle =
             doc.querySelector(
                 "#bloomDataDiv [data-book='bookTitle'][lang='en']",
             )?.textContent ?? "";
+        const cover = doc.querySelector(
+            ".bloom-page[data-xmatter-page='frontCover']",
+        );
+        if (!cover) throw new Error("The book's HTML has no front cover.");
         const coverTitles = Array.from(
-            doc.querySelectorAll(
-                ".bloom-page.cover .bookTitle .bloom-editable[lang='en']",
-            ),
+            cover.querySelectorAll(".bookTitle .bloom-editable[lang='en']"),
         ).map((element) => element.textContent ?? "");
-        return { dataDivTitle, coverTitles };
+        const urls: string[] = [];
+        for (const element of Array.from(
+            cover.querySelectorAll<HTMLElement>(
+                ".bloom-canvas, .bloom-imageContainer",
+            ),
+        )) {
+            const background = /url\((['"]?)(.*?)\1\)/.exec(
+                element.style.backgroundImage,
+            )?.[2];
+            if (background) urls.push(background);
+            const img = element.querySelector(":scope > img");
+            const src = img?.getAttribute("src");
+            if (src) urls.push(src);
+        }
+        const coverPictureFiles = urls.map((url) =>
+            decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""),
+        );
+        return { dataDivTitle, coverTitles, coverPictureFiles };
     }, html);
 }
 
@@ -251,15 +279,11 @@ test("A BloomPUB of a book with an unsafe title gets a safe file name and keeps 
             const htmlEntries = entries.filter((entry) =>
                 entry.name.endsWith(".htm"),
             );
+            // Bloom Reader opens a BloomPUB's book from index.htm, whatever the book's title.
             expect(
                 htmlEntries.map((entry) => entry.name),
-                "The BloomPUB should hold the book's one .htm, at its root.",
-            ).toHaveLength(1);
-            expect(htmlEntries[0].name).not.toContain("/");
-            expectSafeFileName(
-                Path.posix.basename(htmlEntries[0].name, ".htm"),
-                "The BloomPUB's .htm name",
-            );
+                "The BloomPUB should hold the book's own page file, index.htm, and no other.",
+            ).toEqual(["index.htm"]);
 
             const titles = await readTitlesInHtml(
                 page,
@@ -289,6 +313,10 @@ test("A BloomPUB of a book with an unsafe title gets a safe file name and keeps 
                 `The BloomPUB should hold the cover picture ${pictureFileName}.`,
             ).toHaveLength(1);
             expect(pictureEntries[0].content.length).toBeGreaterThan(0);
+            expect(
+                titles.coverPictureFiles,
+                `The BloomPUB's cover should show ${pictureFileName}.`,
+            ).toEqual([pictureFileName]);
         },
     );
 });
