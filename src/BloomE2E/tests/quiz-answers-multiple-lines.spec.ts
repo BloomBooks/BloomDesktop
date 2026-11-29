@@ -2,19 +2,18 @@
 // the Edit tab and in the BloomPUB preview, and pushes the answers below it down (BL-9952: such an
 // answer used to keep the height of one line, so the BloomPUB preview chopped its lines off).
 //
-// The test types one answer long enough to take several lines and a short one after it, then
-// checks the long answer in the Edit tab and in the preview, which is Bloom Player itself: every
-// line of it is in sight, it has no scroll bar, the answer after it starts below its last line,
-// and, in the Edit tab, Bloom does not mark it as overflowing.
+// The test types a short answer and then, last, one long enough to take several lines above it,
+// and checks the long answer in the Edit tab and in the preview, which is Bloom Player itself:
+// every line of it is in sight, from the first to the last, it has no scroll bar, the answer after
+// it starts below its last line, and, in the Edit tab, Bloom does not mark it as overflowing.
 //
 // Automates the manual test "Quiz Answers Multiple Lines" (Test Case ID 532).
 
-import type { Frame, Locator } from "@playwright/test";
+import type { Frame, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { activePreviewPage } from "../helpers/bloomPlayer";
 import {
     addPageAndGetId,
-    clickInGroup,
     editablePageFrame,
     goToPage,
     makeBookFromTemplate,
@@ -28,9 +27,8 @@ import {
     showPreviewPage,
 } from "../helpers/publish";
 import {
-    getLinesShownOf,
+    getScrollBarOf,
     retypeGroupWithKeys,
-    waitForScrollBarOf,
 } from "../helpers/textBoxScrollBars";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 
@@ -59,63 +57,130 @@ const LONG_ANSWER_START = "She found a small wooden house";
 const SHORT_ANSWER = "Nothing at all";
 /** The fewest lines the long answer must take for the test to say anything about several lines. */
 const kMinLines = 3;
+/**
+ * How long the long answer is watched for a scroll bar or an overflow mark after it was typed or
+ * shown. The Edit tab checks a box 100 ms after a key is released in it and rebuilds the page's
+ * scroll bars 200 ms after a check that changed something; Bloom Player gives a box its scroll
+ * bar when it shows the page. This is several times as long as either.
+ */
+const kWatchMs = 2000;
+const kWatchEveryMs = 100;
+
+/** What the test reads of the long answer, on the screen, at one moment. */
+interface IAnswerLayout {
+    /** How many lines its text takes. */
+    lines: number;
+    /** How many of them are wholly in sight, neither cut off at the top nor at the bottom. */
+    linesInSight: number;
+    /** The bottom of its last line, down the screen, in pixels. */
+    textBottom: number;
+    /** The top of the next answer's box, down the screen, in pixels. */
+    nextTop: number;
+}
 
 /**
- * Where an answer's text ends and where the next answer's box starts, down the screen, in pixels:
- * the bottom of the last line of `answer`'s text, and the top of `next`'s box.
+ * Where the lines of `answer` are, and which of them are in sight: inside the box and inside each
+ * element around it, up to its page, that does not let what overflows it show. And where the
+ * next answer, `next`, starts.
  */
-async function getAnswerBottomAndNextTop(
+async function getAnswerLayout(
     answer: Locator,
     next: Locator,
-): Promise<{ textBottom: number; nextTop: number }> {
-    const textBottom = await answer.evaluate((element) => {
-        let bottom = -Infinity;
-        const walker = element.ownerDocument.createTreeWalker(
-            element,
+): Promise<IAnswerLayout> {
+    const nextTop = await next.evaluate(
+        (element) => element.getBoundingClientRect().top,
+    );
+    const layout = await answer.evaluate((element) => {
+        const e = element as HTMLElement;
+        // Lines are compared on screen, so the line height is scaled as the box is drawn.
+        const scale = e.getBoundingClientRect().height / e.offsetHeight;
+        const halfLine =
+            (parseFloat(
+                getComputedStyle(e.querySelector("p") ?? e).lineHeight,
+            ) *
+                scale) /
+            2;
+        let shownTop = e.getBoundingClientRect().top;
+        let shownBottom = e.getBoundingClientRect().bottom;
+        for (
+            let a: HTMLElement | null = e.parentElement;
+            a;
+            a = a.parentElement
+        ) {
+            if (getComputedStyle(a).overflowY !== "visible") {
+                const r = a.getBoundingClientRect();
+                shownTop = Math.max(shownTop, r.top);
+                shownBottom = Math.min(shownBottom, r.bottom);
+            }
+            if (a.classList.contains("bloom-page")) break;
+        }
+        // Each line by its middle. A text range's rectangles are the font's content area, which
+        // is not the line box: it may reach above or below the line box by however much the
+        // font's height differs from the line height. But the browser centres it on the line box,
+        // so the two share a middle, and the line box reaches half a line height either side.
+        const middles = new Set<number>();
+        const walker = e.ownerDocument.createTreeWalker(
+            e,
             NodeFilter.SHOW_TEXT,
         );
-        const range = element.ownerDocument.createRange();
+        const range = e.ownerDocument.createRange();
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
             if (!n.textContent?.trim()) continue;
             range.selectNodeContents(n);
             for (const r of Array.from(range.getClientRects()))
-                bottom = Math.max(bottom, r.bottom);
+                middles.add(Math.round(r.top + r.height / 2));
         }
-        return bottom;
+        const all = Array.from(middles);
+        return {
+            lines: all.length,
+            linesInSight: all.filter(
+                (middle) =>
+                    middle - halfLine >= shownTop - 1 &&
+                    middle + halfLine <= shownBottom + 1,
+            ).length,
+            textBottom: Math.max(...all) + halfLine,
+        };
     });
-    const nextTop = await next.evaluate(
-        (element) => element.getBoundingClientRect().top,
-    );
-    return { textBottom, nextTop };
+    return { ...layout, nextTop };
 }
 
 /**
- * Expect the long answer, `answer`, to show every one of its lines, with no scroll bar, and the
- * short answer, `next`, to start below its last line. `where` names the place, for the messages.
+ * Watch the long answer, `answer`, for kWatchMs, and expect it, at every look, to show every one
+ * of its lines with no scroll bar beside it, and the short answer, `next`, to start below its last
+ * line. In the Edit tab (`page` given), expect Bloom not to mark it as overflowing either. `where`
+ * names the place, for the messages.
  */
 async function expectLongAnswerShowsAll(
     answer: Locator,
     next: Locator,
     where: string,
+    page?: Page,
 ): Promise<void> {
-    const lines = await getLinesShownOf(answer);
-    expect(
-        lines.lines,
-        `test setup: in ${where}, the long answer should run to at least ${kMinLines} lines`,
-    ).toBeGreaterThanOrEqual(kMinLines);
-    expect(
-        lines.linesShown,
-        `In ${where}, all ${lines.lines} lines of the long answer should be in sight (BL-9952)`,
-    ).toBe(lines.lines);
-    await waitForScrollBarOf(answer, false, `In ${where}, the long answer`);
-    const { textBottom, nextTop } = await getAnswerBottomAndNextTop(
-        answer,
-        next,
-    );
-    expect(
-        nextTop,
-        `In ${where}, the answer after the long one should start below the long answer's last line`,
-    ).toBeGreaterThanOrEqual(textBottom - 1);
+    for (let watched = 0; watched <= kWatchMs; watched += kWatchEveryMs) {
+        const layout = await getAnswerLayout(answer, next);
+        expect(
+            layout.lines,
+            `test setup: in ${where}, the long answer should run to at least ${kMinLines} lines`,
+        ).toBeGreaterThanOrEqual(kMinLines);
+        expect(
+            layout.linesInSight,
+            `In ${where}, all ${layout.lines} lines of the long answer should be in sight (BL-9952), ${watched} ms after it was shown`,
+        ).toBe(layout.lines);
+        expect(
+            layout.nextTop,
+            `In ${where}, the answer after the long one should start below the long answer's last line`,
+        ).toBeGreaterThanOrEqual(layout.textBottom - 1);
+        expect(
+            (await getScrollBarOf(answer)).showing,
+            `In ${where}, the long answer should have no scroll bar, ${watched} ms after it was shown`,
+        ).toBe(false);
+        if (page)
+            expect(
+                await answer.getAttribute("class"),
+                `The Edit tab should not mark the long answer as overflowing (BL-9952), ${watched} ms after it was typed`,
+            ).not.toMatch(/\b(overflow|thisOverflowingParent)\b/);
+        await (page ?? answer.page()).waitForTimeout(kWatchEveryMs);
+    }
 }
 
 test("A quiz answer of several lines shows all of them, in the Edit tab and the BloomPUB preview [Test Case ID 532]", async ({
@@ -129,26 +194,17 @@ test("A quiz answer of several lines shows all of them, in the Edit tab and the 
     let quizPageId = "";
 
     await step(
-        "Make a book with a Comprehension Quiz page, with a long answer and a short one after it",
+        "Make a book with a Comprehension Quiz page, with a short second answer and then a long first one",
         async () => {
             await makeBookFromTemplate(page, "Basic Book");
             quizPageId = await addPageAndGetId(page, kQuizPageLabel);
             await goToPage(page, quizPageId);
             await typeInGroup(page, kQuestionGroup, LANG, QUESTION);
-            // Typed with real key presses, because Bloom checks a box for overflow when a key is
-            // released.
+            await typeInGroup(page, kAnswerGroup, LANG, SHORT_ANSWER, 1);
+            // Typed last, and with real key presses: Bloom checks a box for overflow when a
+            // key other than an arrow or a paging key is released in it, so its last check of the
+            // long answer is with all of its text and the short answer below it.
             await retypeGroupWithKeys(page, kAnswerGroup, LANG, LONG_ANSWER, 0);
-            await retypeGroupWithKeys(
-                page,
-                kAnswerGroup,
-                LANG,
-                SHORT_ANSWER,
-                1,
-            );
-            // Back in the long answer, as a person checks what they typed, so Bloom checks it
-            // again with the short answer below it.
-            await clickInGroup(page, kAnswerGroup, LANG, 0);
-            await page.keyboard.press("End");
         },
     );
 
@@ -158,21 +214,15 @@ test("A quiz answer of several lines shows all of them, in the Edit tab and the 
             const answers = editablePageFrame(page)
                 .locator(kAnswerGroup)
                 .locator(`.bloom-editable[lang="${LANG}"]`);
-            const longAnswer = answers.nth(0);
-            await expect(longAnswer).toHaveText(LONG_ANSWER, {
+            await expect(answers.nth(1)).toHaveText(SHORT_ANSWER, {
                 useInnerText: true,
             });
             await expectLongAnswerShowsAll(
-                longAnswer,
+                answers.nth(0),
                 answers.nth(1),
                 "the Edit tab",
+                page,
             );
-            // Bloom checks a box a second after a key is released; give it time to mark one.
-            await page.waitForTimeout(2000);
-            await expect(
-                longAnswer,
-                "The Edit tab should not mark the long answer as overflowing (BL-9952)",
-            ).not.toHaveClass(/\b(overflow|thisOverflowingParent)\b/);
         },
     );
 
