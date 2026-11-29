@@ -3,7 +3,8 @@
 // box to make room for the description, and each overlay shrinks with it, staying where it was on
 // the picture and out of the description's area. Closing the tool puts every overlay back where it
 // was, at its old size. In 6.1 the tool made overlays disappear, or left an overlay picture tiny
-// and without its handles (BL-13946).
+// and without its handles (BL-13946), so the test also selects the overlay picture afterwards and
+// checks its handles.
 //
 // Automates the manual test "Image Description Kills Overlay" (Test Case ID 749), as its steps were
 // updated for 6.4 on BL-13946.
@@ -21,7 +22,9 @@ import {
 } from "../helpers/bookMaking";
 import {
     canvasElement,
+    canvasElementTextBox,
     dragPaletteItemOntoCanvas,
+    getCanvasElementControlFrameRect,
     getCanvasElementText,
     getCanvasRect,
     getRect,
@@ -42,6 +45,7 @@ import {
 } from "../helpers/imageDescription";
 import { chooseImageFile } from "../helpers/images";
 import { enableToolForBook, hideToolbox } from "../helpers/toolbox";
+import { chooseVideoFileFromCanvasMenu, SHORT_VIDEO } from "../helpers/videos";
 
 test.use({
     collectionSpec: {
@@ -75,6 +79,8 @@ interface IOverlay {
     index: number;
     /** The words it shows, for the overlays that hold text. */
     text?: string;
+    /** For the overlays that hold no text, a selector for what it shows: its picture or video. */
+    content?: string;
 }
 
 /** Where the picture behind the overlays and each overlay are drawn, by overlay name. */
@@ -144,7 +150,12 @@ function scaledWithPicture(rect: IRect, from: IRect, to: IRect): IRect {
     };
 }
 
-/** Check that every overlay is showing, and each one that holds words still shows them. */
+/**
+ * Check that every overlay is showing, and so is what it holds: the box of words of a bubble or
+ * caption, with its words, and the picture or video of the others. The outer box of an overlay can
+ * stay in place while what it holds is hidden, which is how the 6.1 bug left bubbles' outlines
+ * with no words in them.
+ */
 async function expectOverlaysShowing(
     page: Page,
     overlays: IOverlay[],
@@ -155,11 +166,23 @@ async function expectOverlaysShowing(
             canvasElement(page, overlay.index),
             `${when}: the ${overlay.name} should be showing`,
         ).toBeVisible();
-        if (overlay.text)
+        if (overlay.text) {
+            await expect(
+                canvasElementTextBox(page, overlay.index),
+                `${when}: the ${overlay.name}'s words should be showing`,
+            ).toBeVisible();
             expect(
                 await getCanvasElementText(page, overlay.index),
                 `${when}: the ${overlay.name} should still show its words`,
             ).toBe(overlay.text);
+        }
+        if (overlay.content)
+            await expect(
+                canvasElement(page, overlay.index)
+                    .locator(overlay.content)
+                    .first(),
+                `${when}: what the ${overlay.name} holds should be showing`,
+            ).toBeVisible();
     }
 }
 
@@ -201,6 +224,12 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
                 "video",
                 await onPicture(page, 0.75, 0.35),
             );
+            await selectCanvasElement(page, video);
+            await chooseVideoFileFromCanvasMenu(
+                page,
+                canvasElement(page, video).locator(".bloom-videoContainer"),
+                SHORT_VIDEO,
+            );
 
             const picture = await dragPaletteItemOntoCanvas(
                 page,
@@ -216,8 +245,12 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
             const result: IOverlay[] = [
                 { name: "speech bubble", index: bubble, text: BUBBLE_TEXT },
                 { name: "caption", index: caption, text: CAPTION_TEXT },
-                { name: "video", index: video },
-                { name: "overlay picture", index: picture },
+                { name: "video", index: video, content: "video" },
+                {
+                    name: "overlay picture",
+                    index: picture,
+                    content: "img",
+                },
             ];
             return result;
         },
@@ -342,6 +375,29 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
                     before.overlays[overlay.name],
                     `After the tool closed, the ${overlay.name}`,
                 );
+        },
+    );
+
+    await step(
+        "Select the overlay picture and check that its handles are back around it",
+        async () => {
+            const picture = overlays.find(
+                (overlay) => overlay.name === "overlay picture",
+            );
+            if (!picture) throw new Error("There is no overlay picture.");
+            const element = await selectCanvasElement(page, picture.index);
+            expectSameRect(
+                await getCanvasElementControlFrameRect(page),
+                await getRect(element, "the overlay picture"),
+                "After the tool closed, the selected overlay picture's frame of handles",
+            );
+            for (const corner of ["nw", "ne", "sw", "se"])
+                await expect(
+                    editablePageFrame(page).locator(
+                        `#canvas-element-control-frame .bloom-ui-canvas-element-resize-handle-${corner}`,
+                    ),
+                    `After the tool closed, the overlay picture should show its ${corner} resize handle`,
+                ).toBeVisible();
         },
     );
 });
