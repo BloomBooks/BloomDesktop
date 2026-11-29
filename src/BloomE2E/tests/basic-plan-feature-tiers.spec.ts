@@ -527,7 +527,7 @@ function describeBookFolder(bookFolder: string): {
     return {
         motionPages: count(/data-initialrect="[^"]+"/g),
         musicPages: musicPresent
-            ? count(new RegExp(`data-backgroundaudio="${kMusicFile}"`, "g"))
+            ? html.split(`data-backgroundaudio="${kMusicFile}"`).length - 1
             : 0,
         // Game pages' draggables have data-bubble too, with the style "none".
         speechBubbles: count(/data-bubble="[^"]*`style`:`speech`/g),
