@@ -352,10 +352,13 @@ export async function dragPaletteItemOntoCanvas(
 /**
  * Add a Canvas page to the book being edited, go to it, drag the palette item `item` onto its
  * canvas and select the new element. Returns the new page's id and the element's index.
+ *
+ * `at` places the drop as dragPaletteItemOntoCanvas's own `at` does; it defaults to the middle.
  */
 export async function addCanvasPageWithElement(
     page: Page,
     item: PaletteItem,
+    at?: { xFraction: number; yFraction: number },
 ): Promise<{ pageId: string; index: number }> {
     const before = (await getContentPages(page)).map((p) => p.id);
     await addPage(page, "Canvas");
@@ -364,7 +367,7 @@ export async function addCanvasPageWithElement(
     );
     if (!added) throw new Error("Adding a Canvas page added no content page.");
     await goToPage(page, added.id);
-    const index = await dragPaletteItemOntoCanvas(page, item);
+    const index = await dragPaletteItemOntoCanvas(page, item, at);
     await selectCanvasElement(page, index);
     return { pageId: added.id, index };
 }
@@ -482,6 +485,22 @@ export async function getRect(locator: Locator, what: string): Promise<IRect> {
 /** Where on the page the canvas of the page being edited is drawn. */
 export async function getCanvasRect(page: Page): Promise<IRect> {
     return requireBox(canvas(page), "the canvas of the page being edited");
+}
+
+/**
+ * The size of the canvas of the page being edited in its own CSS pixels, unscaled by the page's
+ * zoom: the units a canvas element's inline left, top, width and height are in
+ * (getCanvasElementPlacement), and the units ComicalJS keeps a tail's tip in (readTail).
+ */
+export async function getCanvasSize(
+    page: Page,
+): Promise<{ width: number; height: number }> {
+    const target = canvas(page);
+    await target.waitFor({ state: "visible", timeout: 30000 });
+    return target.evaluate((el) => ({
+        width: (el as HTMLElement).offsetWidth,
+        height: (el as HTMLElement).offsetHeight,
+    }));
 }
 
 /** Where on the page the selected canvas element is drawn. */
