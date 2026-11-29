@@ -170,6 +170,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
             // page is to send Bloom the language data it built. Nothing can have finished yet,
             // since one sample file is still held.
             let finished = false;
+            let waitFailure: Error | undefined;
             page.waitForRequest(
                 (request) =>
                     request.url().includes("/readers/io/synphonyLanguageData"),
@@ -178,17 +179,31 @@ test("clicking another page while the Decodable Reader is still loading huge sam
                 .then(() => {
                     finished = true;
                 })
-                .catch(() => {});
+                .catch((error: Error) => {
+                    // The page closed or crashed, or the wait timed out.
+                    waitFailure = error;
+                });
             await held.release();
-            // A script error on the way means the tool will never get to that step, so stop
-            // waiting at the first one and report it, rather than time out.
+            // A script error on the way means the tool will never get to that step, and a page
+            // that closed will never send it, so stop waiting at the first of either and report
+            // it, rather than time out.
             await expect
-                .poll(() => finished || scriptErrors.errors().length > 0, {
-                    timeout: 180000,
-                    message:
-                        "On the Credits page, the Decodable Reader never finished loading the huge sample texts.",
-                })
+                .poll(
+                    () =>
+                        finished ||
+                        waitFailure !== undefined ||
+                        scriptErrors.errors().length > 0,
+                    {
+                        timeout: 180000,
+                        message:
+                            "On the Credits page, the Decodable Reader never finished loading the huge sample texts.",
+                    },
+                )
                 .toBe(true);
+            if (waitFailure)
+                throw new Error(
+                    `Waiting on the Credits page for the Decodable Reader to finish failed: ${waitFailure.message}`,
+                );
             expect(
                 scriptErrors.errors(),
                 "Bloom reported script errors while the huge sample texts finished loading on the Credits page.",
