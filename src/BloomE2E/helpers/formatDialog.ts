@@ -682,6 +682,20 @@ export async function getFontSizeShown(page: Page): Promise<number> {
     );
 }
 
+/** The font the Characters tab's font control shows, by name as the list shows it (e.g. "Andika"). */
+export async function getFontShown(page: Page): Promise<string> {
+    return (
+        await editablePageFrame(page)
+            .locator('#fontSelectComponent [role="combobox"]')
+            .innerText()
+    ).trim();
+}
+
+/** The line spacing the Characters tab's control shows, as a multiple of the font size, e.g. "1.5". */
+export async function getLineSpacingShown(page: Page): Promise<string> {
+    return editablePageFrame(page).locator("#line-height-select").inputValue();
+}
+
 /** The line spacings the Characters tab offers, as multiples of the font size. */
 export type LineSpacing =
     | "0.7"
