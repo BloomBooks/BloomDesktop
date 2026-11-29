@@ -166,20 +166,17 @@ export const RequiresSubscriptionOverlayWrapper: React.FunctionComponent<{
         [props.featureName],
     );
     const featureStatus = useGetFeatureStatus(memoizedFeatureName);
+    // For tests: until features/status answers, the wrapper looks the same as when the feature is
+    // enabled, so data-feature-status says which of the two it is.
+    let statusForTests = "loading";
+    if (featureStatus)
+        statusForTests = featureStatus.enabled ? "enabled" : "disabled";
 
     return (
         <div
             data-testid="requires-subscription-overlay-wrapper"
             data-feature-name={memoizedFeatureName} // somehow used by tests
-            // For tests: until features/status answers, the wrapper looks the same as when the
-            // feature is enabled, so this says which of the two it is.
-            data-feature-status={
-                featureStatus === undefined
-                    ? "loading"
-                    : featureStatus.enabled
-                      ? "enabled"
-                      : "disabled"
-            }
+            data-feature-status={statusForTests}
             css={css`
                 height: 100%;
                 box-sizing: border-box;
