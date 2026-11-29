@@ -414,6 +414,21 @@ export function readPageSides(
 }
 
 /**
+ * The content of the saved book's meta element with this name, such as "Generator" or
+ * "BloomFormatVersion", or undefined when it has none.
+ */
+export function readBookMeta(
+    bookFolder: string,
+    name: string,
+): string | undefined {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    const meta = new RegExp(`<meta\\b[^>]*\\bname="${name}"[^>]*>`).exec(
+        html,
+    )?.[0];
+    return meta ? /\bcontent="([^"]*)"/.exec(meta)?.[1] : undefined;
+}
+
+/**
  * Give the saved book a meta element in its head, replacing one of the same name. Only while Bloom
  * is stopped (see bloomApp.restart), since a running Bloom would write the book over this. A
  * calendar, for one, is a book with `defaultBookletLayout` set to "Calendar".

@@ -12,7 +12,7 @@ import {
     type Page,
     type Response,
 } from "@playwright/test";
-import { apiGetJson, apiPost, getUiString } from "./api";
+import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { editablePageFrame, waitForBloomToHavePageAsItIs } from "./bookMaking";
 import { pageListFrame } from "./pageList";
 import { toolboxFrame } from "./toolbox";
@@ -421,4 +421,12 @@ export async function getSizesOfUnzoomedParts(page: Page): Promise<{
             ).evaluate(sizeOnScreen),
         },
     };
+}
+
+/**
+ * The version of the Bloom being driven, as "major.minor.build" (e.g. "6.6.0"): the version of its
+ * Bloom.exe, which is also what Bloom writes into a book's Generator meta when it saves the book.
+ */
+export async function getBloomVersion(page: Page): Promise<string> {
+    return (await apiGet(page, "app/versionNumber")).body.trim();
 }

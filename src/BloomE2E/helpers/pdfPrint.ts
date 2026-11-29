@@ -17,6 +17,7 @@ import { constants as zlibConstants, inflateSync } from "node:zlib";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { apiGet } from "./api";
 import type { IPixelSize } from "./images";
+import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
@@ -301,6 +302,23 @@ function getPicturesDrawnBy(
     contentStreams: string[],
     inForms: boolean,
 ): IPixelSize[] {
+    return listPicturesDrawnBy(pdf, drawer, contentStreams, inForms).map(
+        ({ width, height }) => ({ width, height }),
+    );
+}
+
+/** A picture a PDF page or form draws: its size, and the number of the image object holding it. */
+interface IPdfImageObject extends IPixelSize {
+    number: string;
+}
+
+/** getPicturesDrawnBy, keeping the number of each picture's image object. */
+function listPicturesDrawnBy(
+    pdf: string,
+    drawer: string,
+    contentStreams: string[],
+    inForms: boolean,
+): IPdfImageObject[] {
     // What a page or form draws with is in its resources, which it holds or refers to.
     const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
     const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
@@ -315,7 +333,7 @@ function getPicturesDrawnBy(
             /\/([^\s/<>[\]()]+)\s+Do(?![a-zA-Z])/g,
         ))
             painted.add(match[1]);
-    const sizes: IPixelSize[] = [];
+    const sizes: IPdfImageObject[] = [];
     for (const [, name, number] of list.matchAll(
         /\/([^\s/<>[\]()]+)\s+(\d+)\s+\d+\s+R/g,
     )) {
@@ -327,7 +345,7 @@ function getPicturesDrawnBy(
             // A form's drawing instructions are its own stream.
             if (inForms)
                 sizes.push(
-                    ...getPicturesDrawnBy(pdf, dictionary, [number], false),
+                    ...listPicturesDrawnBy(pdf, dictionary, [number], false),
                 );
             continue;
         }
@@ -338,9 +356,153 @@ function getPicturesDrawnBy(
             throw new Error(
                 `A picture in the previewed PDF does not give its size: ${dictionary}`,
             );
-        sizes.push({ width: Number(width[1]), height: Number(height[1]) });
+        sizes.push({
+            width: Number(width[1]),
+            height: Number(height[1]),
+            number,
+        });
     }
     return sizes;
+}
+
+/**
+ * Each picture that page `pageIndex` (from 0) of the PDF the PDF & Print screen is previewing
+ * draws, with its size and its colours at each of `points` (fractions of its width and height),
+ * read from the image in the PDF file itself. Call it after choosePdfMode().
+ *
+ * Unlike getPdfPreviewPicturesByPage this tells apart two pictures of one size, so a test can see
+ * that a page draws its own picture: compare the colours with readImageFileColors of the book's
+ * file. A picture's transparency is kept in a second image (its SMask), which this does not read,
+ * so every colour comes back opaque. Throws for an image stored in a way this cannot read, rather
+ * than report colours it did not read.
+ */
+export async function getPdfPreviewPictureColors(
+    page: Page,
+    pageIndex: number,
+    points: IPicturePoint[],
+): Promise<(IPixelSize & { colors: IRgba[] })[]> {
+    const pdf = await readPreviewedPdf(page);
+    const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
+    if (!pageObject)
+        throw new Error(`The previewed PDF has no page ${pageIndex + 1}.`);
+    const contents = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(pageObject);
+    if (!contents)
+        throw new Error(
+            `A page of the previewed PDF has no content: ${pageObject}`,
+        );
+    return listPicturesDrawnBy(
+        pdf,
+        pageObject,
+        readPdfReferences(contents[1]),
+        false,
+    ).map(({ width, height, number }) => ({
+        width,
+        height,
+        colors: readPdfImageColors(pdf, number, width, height, points),
+    }));
+}
+
+/**
+ * The colours at `points` of the image object numbered `number`, which is `width` by `height`
+ * pixels: 8 bits a channel, grey or RGB (directly, or through an ICC profile), compressed with
+ * FlateDecode, its rows perhaps PNG-filtered (a Predictor of 10 or more).
+ */
+function readPdfImageColors(
+    pdf: string,
+    number: string,
+    width: number,
+    height: number,
+    points: IPicturePoint[],
+): IRgba[] {
+    const dictionary = readPdfObject(pdf, number);
+    if (!/\/BitsPerComponent\s+8(?!\d)/.test(dictionary))
+        throw new Error(
+            `A picture in the previewed PDF does not have 8 bits a channel: ${dictionary}`,
+        );
+    const iccProfile =
+        /\/ColorSpace\s*\[\s*\/ICCBased\s+(\d+)\s+\d+\s+R\s*\]/.exec(
+            dictionary,
+        );
+    let channels = NaN;
+    if (/\/ColorSpace\s*\/DeviceRGB(?![a-zA-Z])/.test(dictionary)) channels = 3;
+    else if (/\/ColorSpace\s*\/DeviceGray(?![a-zA-Z])/.test(dictionary))
+        channels = 1;
+    else if (iccProfile)
+        channels = Number(
+            /\/N\s+(\d+)/.exec(readPdfObject(pdf, iccProfile[1]))?.[1],
+        );
+    if (channels !== 1 && channels !== 3)
+        throw new Error(
+            `A picture in the previewed PDF has colours this cannot read: ${dictionary}`,
+        );
+    const data = Buffer.from(readPdfStream(pdf, number), "latin1");
+    const rowBytes = width * channels;
+    const predictor = Number(/\/Predictor\s+(\d+)/.exec(dictionary)?.[1] ?? 1);
+    let pixels: Buffer;
+    if (predictor >= 10)
+        pixels = unfilterPngRows(data, rowBytes, height, channels);
+    else if (predictor === 1) pixels = data;
+    else
+        throw new Error(
+            `A picture in the previewed PDF uses a predictor this cannot read: ${dictionary}`,
+        );
+    if (pixels.length < rowBytes * height)
+        throw new Error(
+            `A picture in the previewed PDF holds ${pixels.length} bytes, too few for ${width} by ${height}.`,
+        );
+    return points.map(({ x, y }) => {
+        const column = Math.min(width - 1, Math.floor(x * width));
+        const row = Math.min(height - 1, Math.floor(y * height));
+        const at = row * rowBytes + column * channels;
+        return channels === 1
+            ? { r: pixels[at], g: pixels[at], b: pixels[at], a: 255 }
+            : { r: pixels[at], g: pixels[at + 1], b: pixels[at + 2], a: 255 };
+    });
+}
+
+/**
+ * Undo PNG row filtering: each row of `data` starts with a byte saying how it was filtered against
+ * the pixel on its left and the row above (PNG's filter types 0 to 4).
+ */
+function unfilterPngRows(
+    data: Buffer,
+    rowBytes: number,
+    height: number,
+    channels: number,
+): Buffer {
+    const pixels = Buffer.alloc(rowBytes * height);
+    for (let row = 0; row < height; row++) {
+        const filter = data[row * (rowBytes + 1)];
+        const from = row * (rowBytes + 1) + 1;
+        const here = row * rowBytes;
+        const above = here - rowBytes;
+        for (let i = 0; i < rowBytes; i++) {
+            const left = i >= channels ? pixels[here + i - channels] : 0;
+            const up = row > 0 ? pixels[above + i] : 0;
+            const upLeft =
+                row > 0 && i >= channels ? pixels[above + i - channels] : 0;
+            let guess: number;
+            if (filter === 0) guess = 0;
+            else if (filter === 1) guess = left;
+            else if (filter === 2) guess = up;
+            else if (filter === 3) guess = (left + up) >> 1;
+            else if (filter === 4) {
+                const p = left + up - upLeft;
+                const pa = Math.abs(p - left);
+                const pb = Math.abs(p - up);
+                const pc = Math.abs(p - upLeft);
+                // PNG's Paeth rule: the neighbour nearest p, left first, then up, on a tie.
+                if (pa <= pb && pa <= pc) guess = left;
+                else if (pb <= pc) guess = up;
+                else guess = upLeft;
+            } else
+                throw new Error(
+                    `A picture in the previewed PDF has a row filtered in a way this cannot read (${filter}).`,
+                );
+            pixels[here + i] = (data[from + i] + guess) & 0xff;
+        }
+    }
+    return pixels;
 }
 
 /** A rectangle on a PDF page, in millimetres from the left and bottom edges of the paper. */
