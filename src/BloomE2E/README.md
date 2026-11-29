@@ -419,7 +419,8 @@ node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # t
 
 The script keeps every logical core busy with spinning threads (`--load` sets how many) while it
 runs the spec `--runs` times, one after another, each with its own `--output` folder under
-`%TEMP%\bloom-e2e-load` (or `--out`). It prints one line per run, with the log of each run that
+`%TEMP%\bloom-e2e-load` (or `--out`, which must be new or empty, so a second invocation cannot
+overwrite the first one's evidence). It prints one line per run, with the log of each run that
 failed, and exits 1 when any did. Arguments after `--` go to `playwright test` as they are, so
 `-- -g "a title"` picks one test and `BLOOM_E2E_VIEWPORT=nightly` in front of the command combines
 the runner's load with its window size.
@@ -446,10 +447,6 @@ one through. Which to use depends on the failure:
 so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
 do not stretch under load"). When a run fails at such a wait, read the trace before calling it
 the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
-
-Each run launches a fresh Bloom, as each nightly shard does; Playwright's `--repeat-each` would
-run every repeat against the one Bloom the first run launched.
-
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 
 Where a window goes and whether it takes the foreground are separate. On a developer's machine

@@ -10,10 +10,12 @@
 //                with no load, as a control
 //   --slow F     BLOOM_E2E_SLOW for the runs (default 1, which triples the suite's timeouts; 0 when
 //                --load is 0). See fixtures/slowMode.ts.
-//   --out DIR    where each run's output folder and log go (default: a new folder under %TEMP%)
+//   --out DIR    where each run's output folder and log go: a new or empty folder (default: a new
+//                folder under %TEMP%)
 //
 // Each run gets its own --output folder, so a run that passes does not delete the trace of one that
-// failed. The script exits 1 when any run failed. Why it loads the CPU rather than throttling the
+// failed. A run passes when at least one test passed and none failed; the script exits 1 when any
+// run did not pass. Why it loads the CPU rather than throttling the
 // renderer: "Running on a busy machine" in ../README.md.
 
 import { spawn } from "node:child_process";
@@ -49,6 +51,10 @@ function parseArguments(args) {
         const arg = args[i];
         if (arg === "--") {
             options.extra = args.slice(i + 1);
+            if (options.extra.some((a) => /^(--output|-o)(=|$)/.test(a)))
+                usage(
+                    "Each run's --output is the script's to give; use --out for where they go.",
+                );
             break;
         }
         if (arg === "--runs" || arg === "--load") {
@@ -71,6 +77,9 @@ function parseArguments(args) {
     }
     if (!options.spec) usage("Name the spec to run.");
     options.slow ??= options.load > 0 ? "1" : "0";
+    // Absolute, because the runs resolve paths from src/BloomE2E and this script from the caller's
+    // folder.
+    if (options.out) options.out = path.resolve(options.out);
     options.out ??= path.join(
         os.tmpdir(),
         "bloom-e2e-load",
@@ -138,6 +147,12 @@ const options = parseArguments(process.argv.slice(2));
 const cli = createRequire(path.join(e2eFolder, "package.json")).resolve(
     "@playwright/test/cli",
 );
+// The runs would overwrite an earlier invocation's run-1, run-2, … and with them the only trace of
+// a failure, so a folder that already holds anything is refused.
+if (fs.existsSync(options.out) && fs.readdirSync(options.out).length > 0)
+    usage(
+        `${options.out} is not empty. Give each invocation a folder of its own.`,
+    );
 fs.mkdirSync(options.out, { recursive: true });
 
 console.log(
@@ -156,11 +171,13 @@ for (let run = 1; run <= options.runs; run++) {
     const started = Date.now();
     const code = await runOnce(cli, options, outputFolder, logFile);
     const seconds = Math.round((Date.now() - started) / 1000);
-    const passed = code === 0;
+    const counts = resultLine(logFile);
+    // A spec whose tests all skipped exits 0 too, but it tested nothing.
+    const passed = code === 0 && /\b\d+ passed\b/.test(counts);
     if (!passed) failed++;
     console.log(
         `run ${run}/${options.runs}: ${passed ? "passed" : "FAILED"} in ${seconds}s` +
-            ` (${resultLine(logFile) || `exit code ${code}`})` +
+            ` (${counts || `exit code ${code}`})` +
             (passed ? "" : `; log ${logFile}`),
     );
 }
