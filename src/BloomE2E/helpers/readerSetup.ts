@@ -856,6 +856,23 @@ export async function setLevelMaximum(
 }
 
 /**
+ * Tick one unticked maximum of the selected level again without typing anything, in the Reader
+ * Levels tab of the legacy Leveled Reader setup dialog: the number left in its box when it was
+ * unticked becomes the level's maximum again.
+ */
+export async function retickLevelMaximum(
+    page: Page,
+    maximum: LevelMaximum,
+): Promise<void> {
+    const frame = page.frameLocator(LEGACY_SETUP_DIALOG);
+    await frame.locator(`#use-${maximum}`).check();
+    await expect(
+        frame.locator(`#max-${maximum}`),
+        `Ticking "${maximum}" again did not enable its box.`,
+    ).toBeEnabled();
+}
+
+/**
  * Delete the number in one ticked maximum's text box with the keyboard, leaving the box ticked, in
  * the Reader Levels tab of the legacy Leveled Reader setup dialog.
  */
@@ -923,6 +940,25 @@ export async function getLevelListMaximums(
         shown[maximum] = text === "-" ? "" : text;
     }
     return shown;
+}
+
+/**
+ * Click one level (the first is 0) in the level list down the left of the Reader Levels tab, and
+ * wait until it is the selected one, whose maximums the check boxes and text boxes show.
+ */
+export async function selectLevelInList(
+    page: Page,
+    levelIndex: number,
+): Promise<void> {
+    const row = page
+        .frameLocator(LEGACY_SETUP_DIALOG)
+        .locator("#levels-table tbody tr")
+        .nth(levelIndex);
+    await row.locator("td").first().click();
+    await expect(
+        row,
+        `Clicking level ${levelIndex + 1} in the level list did not select it.`,
+    ).toHaveClass(/\bselected\b/, { timeout: 30000 });
 }
 
 /**
