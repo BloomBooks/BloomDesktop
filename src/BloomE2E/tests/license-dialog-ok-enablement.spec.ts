@@ -82,6 +82,7 @@ async function expectOk(
 
 test("the Copyright and License dialog enables OK only while its required fields are filled [Test Case ID 650]", async ({
     bloomApp,
+    step,
 }) => {
     test.setTimeout(300000);
     // The dialog's fields and license choices are found by their English wording, and a freshly
@@ -93,19 +94,22 @@ test("the Copyright and License dialog enables OK only while its required fields
     await goToCreditsPage(page);
     await openCopyrightDialogFromCreditsPage(page);
 
-    await test.step("Open the dialog on a new book, which has no copyright holder", async () => {
-        await expect(
-            holderField(page),
-            "A new Basic Book already has a copyright holder, so the dialog cannot show OK disabled for want of one",
-        ).toHaveValue("");
-        await expectOk(
-            page,
-            false,
-            "OK is enabled on a new book that has no copyright holder",
-        );
-    });
+    await step(
+        "Open the dialog on a new book, which has no copyright holder",
+        async () => {
+            await expect(
+                holderField(page),
+                "A new Basic Book already has a copyright holder, so the dialog cannot show OK disabled for want of one",
+            ).toHaveValue("");
+            await expectOk(
+                page,
+                false,
+                "OK is enabled on a new book that has no copyright holder",
+            );
+        },
+    );
 
-    await test.step("Type a copyright year and holder", async () => {
+    await step("Type a copyright year and holder", async () => {
         await setField(yearField(page), YEAR);
         await setField(holderField(page), HOLDER);
         await expectOk(
@@ -115,22 +119,25 @@ test("the Copyright and License dialog enables OK only while its required fields
         );
     });
 
-    await test.step("Make the copyright holder only spaces, then put it back", async () => {
-        await setField(holderField(page), "   ");
-        await expectOk(
-            page,
-            false,
-            "OK is enabled with a copyright holder of only spaces",
-        );
-        await setField(holderField(page), HOLDER);
-        await expectOk(
-            page,
-            true,
-            "OK did not come back on when the copyright holder was filled in again",
-        );
-    });
+    await step(
+        "Make the copyright holder only spaces, then put it back",
+        async () => {
+            await setField(holderField(page), "   ");
+            await expectOk(
+                page,
+                false,
+                "OK is enabled with a copyright holder of only spaces",
+            );
+            await setField(holderField(page), HOLDER);
+            await expectOk(
+                page,
+                true,
+                "OK did not come back on when the copyright holder was filled in again",
+            );
+        },
+    );
 
-    await test.step("Empty the copyright holder, then put it back", async () => {
+    await step("Empty the copyright holder, then put it back", async () => {
         await setField(holderField(page), "");
         await expectOk(page, false, "OK is enabled with no copyright holder");
         await setField(holderField(page), HOLDER);
@@ -141,7 +148,7 @@ test("the Copyright and License dialog enables OK only while its required fields
         );
     });
 
-    await test.step("Empty the copyright year, then put it back", async () => {
+    await step("Empty the copyright year, then put it back", async () => {
         await setField(yearField(page), "");
         await expectOk(page, false, "OK is enabled with no copyright year");
         await setField(yearField(page), YEAR);
@@ -152,77 +159,98 @@ test("the Copyright and License dialog enables OK only while its required fields
         );
     });
 
-    await test.step("Give a copyright year of two digits, then of four", async () => {
-        await setField(yearField(page), "24");
-        await expectOk(
-            page,
-            false,
-            "OK is enabled with a copyright year of two digits",
-        );
-        await setField(yearField(page), YEAR);
-        await expectOk(
-            page,
-            true,
-            "OK did not come back on when the copyright year had four digits again",
-        );
-    });
+    await step(
+        "Give a copyright year of two digits, then of five, then of four",
+        async () => {
+            await setField(yearField(page), "24");
+            await expectOk(
+                page,
+                false,
+                "OK is enabled with a copyright year of two digits",
+            );
+            await setField(yearField(page), "20245");
+            await expectOk(
+                page,
+                false,
+                "OK is enabled with a copyright year of five digits",
+            );
+            await setField(yearField(page), YEAR);
+            await expectOk(
+                page,
+                true,
+                "OK did not come back on when the copyright year had four digits again",
+            );
+        },
+    );
 
-    await test.step('Choose the "Other" license, with no license statement', async () => {
-        await dialog(page)
-            .getByRole("tab", { name: /license/i })
-            .click();
-        await licenseRadio(page, kOther).check();
-        await expect(licenseRadio(page, kOther)).toBeChecked();
-        await expect(customLicenseField(page)).toHaveValue("");
-        await expectOk(
-            page,
-            false,
-            'OK is enabled with the "Other" license and no license statement',
-        );
-    });
+    await step(
+        'Choose the "Other" license, with no license statement',
+        async () => {
+            await dialog(page)
+                .getByRole("tab", { name: /license/i })
+                .click();
+            await licenseRadio(page, kOther).check();
+            await expect(licenseRadio(page, kOther)).toBeChecked();
+            await expect(customLicenseField(page)).toHaveValue("");
+            await expectOk(
+                page,
+                false,
+                'OK is enabled with the "Other" license and no license statement',
+            );
+        },
+    );
 
-    await test.step("Type a license statement, then make it only spaces", async () => {
-        await setField(customLicenseField(page), CUSTOM_LICENSE);
-        await expectOk(
-            page,
-            true,
-            'OK stays disabled with the "Other" license and a license statement',
-        );
-        await setField(customLicenseField(page), "   ");
-        await expectOk(
-            page,
-            false,
-            'OK is enabled with the "Other" license and a license statement of only spaces',
-        );
-    });
+    await step(
+        "Type a license statement, then make it only spaces",
+        async () => {
+            await setField(customLicenseField(page), CUSTOM_LICENSE);
+            await expectOk(
+                page,
+                true,
+                'OK stays disabled with the "Other" license and a license statement',
+            );
+            await setField(customLicenseField(page), "   ");
+            await expectOk(
+                page,
+                false,
+                'OK is enabled with the "Other" license and a license statement of only spaces',
+            );
+        },
+    );
 
-    await test.step("Choose a Creative Commons license, which needs nothing typed", async () => {
-        await licenseRadio(page, kCreativeCommons).check();
-        await expect(licenseRadio(page, kCreativeCommons)).toBeChecked();
-        await expectOk(
-            page,
-            true,
-            "OK stays disabled after choosing a Creative Commons license in place of an empty custom one",
-        );
-    });
+    await step(
+        "Choose a Creative Commons license, which needs nothing typed",
+        async () => {
+            await licenseRadio(page, kCreativeCommons).check();
+            await expect(licenseRadio(page, kCreativeCommons)).toBeChecked();
+            await expectOk(
+                page,
+                true,
+                "OK stays disabled after choosing a Creative Commons license in place of an empty custom one",
+            );
+        },
+    );
 
-    await test.step("Empty the copyright holder while on the License tab", async () => {
-        // The copyright fields live on the other tab; whether OK may be clicked does not depend on
-        // which tab is showing.
-        await dialog(page)
-            .getByRole("tab", { name: /copyright/i })
-            .click();
-        await setField(holderField(page), "");
-        await dialog(page)
-            .getByRole("tab", { name: /license/i })
-            .click();
-        await expect(licenseRadio(page, kCreativeCommons)).toBeChecked();
-        await expectOk(
-            page,
-            false,
-            "OK is enabled on the License tab while the Copyright tab has no copyright holder",
-        );
-    });
+    await step(
+        "Empty the copyright holder while on the License tab",
+        async () => {
+            // The copyright fields live on the other tab; whether OK may be clicked does not depend on
+            // which tab is showing.
+            await dialog(page)
+                .getByRole("tab", { name: /copyright/i })
+                .click();
+            await setField(holderField(page), "");
+            await dialog(page)
+                .getByRole("tab", { name: /license/i })
+                .click();
+            await expect(licenseRadio(page, kCreativeCommons)).toBeChecked();
+            await expectOk(
+                page,
+                false,
+                "OK is enabled on the License tab while the Copyright tab has no copyright holder",
+            );
+        },
+    );
 
     await dialog(page)
         .getByRole("button", { name: "Cancel", exact: true })
