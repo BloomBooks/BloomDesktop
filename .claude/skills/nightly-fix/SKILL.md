@@ -52,8 +52,9 @@ because each is fixed and proved differently:
   the next run deletes the trace of the one that failed ("Running" in `src/BloomE2E/README.md`).
   The nightly runner is a busy machine, so run the 10 under load, as the runner has it:
   `node scripts/run-under-load.mjs <spec> --runs 10` from `src/BloomE2E` does that and keeps each
-  run's output ("Running on a busy machine" in the README). Ten passing runs on an idle machine do
-  not show that a race is gone, or that it was never there.
+  run's output; add `--slow 0` when the nightly failed on a timeout, so the deadlines are the
+  runner's own ("Running on a busy machine" in the README). Ten passing runs on an idle machine
+  do not show that a race is gone, or that it was never there.
 - **A real Bloom bug** that the test caught. The fix is in Bloom. Proof as for a race when the bug
   only sometimes shows, otherwise one passing run.
 

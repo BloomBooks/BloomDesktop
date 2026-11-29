@@ -1,18 +1,12 @@
-// Run the suite on a machine that is busy, the way the nightly CI runner is.
+// BLOOM_E2E_SLOW stretches the suite's deadlines for a run on a machine kept busy on purpose, so
+// the UI stays drivable while Bloom's own work gets pushed around. scripts/run-under-load.mjs sets
+// it; "Running on a busy machine" in ../README.md says when to use which factor.
 //
-// A race that the runner loses every few nights and a developer's machine never loses is a race
-// about contention: Bloom's own async work (a save, a thumbnail, a page load) gets pushed back
-// behind something else. Throttling the renderer does not reproduce that. It slows the controls the
-// test drives as much as the work under test, so the test dies at a disabled button long before
-// the step that races. scripts/run-under-load.mjs instead keeps every core busy with other work
-// while the test runs at normal speed, and sets BLOOM_E2E_SLOW so that the waits in
-// playwright.config.ts stretch to match: the UI stays drivable and the app's own work moves around.
-//
-// The variable only stretches the deadlines that playwright.config.ts sets (the test's timeout,
-// expect's, each action's and each navigation's). A wait that names its own `timeout` keeps it;
-// use slowed() for a new one that should stretch too.
+// It stretches only the deadlines that playwright.config.ts sets (the test's timeout, expect's,
+// each action's and each navigation's). A wait that names its own `timeout` keeps it; give a new
+// one that should stretch its deadline through slowed().
 
-export const kSlowVariable = "BLOOM_E2E_SLOW";
+const kSlowVariable = "BLOOM_E2E_SLOW";
 
 /**
  * The factor BLOOM_E2E_SLOW=1 means. With every core of a 12-core machine busy,
@@ -25,7 +19,7 @@ const kDefaultSlowFactor = 3;
  * "1", and the number itself for any other number from 1 to 20. Throws on a value it cannot read,
  * so a typo fails the run instead of quietly running with the normal deadlines.
  */
-export function slowFactor(): number {
+function slowFactor(): number {
     const value = process.env[kSlowVariable]?.trim();
     if (!value || value === "0") return 1;
     if (value === "1") return kDefaultSlowFactor;

@@ -434,9 +434,21 @@ which is what the runner does to it.
 Under load every step takes longer, so the script sets `BLOOM_E2E_SLOW=1`, which triples the
 timeouts in `playwright.config.ts`: each test's, `expect`'s, each action's and each navigation's
 (`fixtures/slowMode.ts`). A number instead of `1` multiplies them by that number; `--slow` passes
-one through. It does not stretch a wait that names its own `timeout`, so a helper's short deadline
-can still give out under load. When a run fails at such a wait, read the trace before calling it
+one through. Which to use depends on the failure:
+
+- **A race in Bloom's own work** (a value that came out wrong, a step done in the wrong order):
+  keep the default. Stretched deadlines let the UI stay drivable, so the run reaches the step
+  that races.
+- **A deadline that ran out on the runner** (a `TimeoutError`): pass `--slow 0`, so the deadlines
+  are the runner's own. A stretched deadline would let exactly that failure pass.
+
+`BLOOM_E2E_SLOW` does not stretch a wait that names its own `timeout`, and most helpers' waits do,
+so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
+do not stretch under load"). When a run fails at such a wait, read the trace before calling it
 the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
+
+Each run launches a fresh Bloom, as each nightly shard does; Playwright's `--repeat-each` would
+run every repeat against the one Bloom the first run launched.
 
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 

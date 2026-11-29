@@ -13,12 +13,8 @@
 //   --out DIR    where each run's output folder and log go (default: a new folder under %TEMP%)
 //
 // Each run gets its own --output folder, so a run that passes does not delete the trace of one that
-// failed. The script exits 1 when any run failed.
-//
-// Why load and not throttling: throttling the renderer (CDP Emulation.setCPUThrottlingRate) slows
-// the controls the test drives as much as the work under test, so the test dies at a disabled
-// button before it reaches the step that races. Load leaves the renderer at full speed when it gets
-// the CPU and makes Bloom's own async work wait its turn, which is what the runner does to it.
+// failed. The script exits 1 when any run failed. Why it loads the CPU rather than throttling the
+// renderer: "Running on a busy machine" in ../README.md.
 
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
@@ -86,19 +82,14 @@ function parseArguments(args) {
 }
 
 /**
- * Starts `count` threads that each keep one core busy until stopped, and returns the function that
- * stops them. They run at normal priority, so Bloom, WebView2 and the test runner get the CPU in
- * turn with them rather than ahead of them.
+ * Starts `count` threads that each keep one core busy until this process exits. They run at normal
+ * priority, so Bloom, WebView2 and the test runner get the CPU in turn with them rather than ahead
+ * of them.
  */
 function startLoad(count) {
-    // terminate() stops a worker even in the middle of this loop.
     const spin =
         "let x = 0; for (;;) x = (x * 1103515245 + 12345) % 2147483648;";
-    const workers = Array.from(
-        { length: count },
-        () => new Worker(spin, { eval: true }),
-    );
-    return () => Promise.all(workers.map((w) => w.terminate()));
+    for (let i = 0; i < count; i++) new Worker(spin, { eval: true });
 }
 
 /** Runs `playwright test` once, writing its output to `logFile`, and resolves to its exit code. */
@@ -155,33 +146,26 @@ console.log(
 );
 console.log(`Each run's output and log: ${options.out}`);
 
-const stopLoad = options.load > 0 ? startLoad(options.load) : async () => {};
-process.on("SIGINT", () => {
-    stopLoad().then(() => process.exit(130));
-});
+// The threads end with this process, however it ends.
+startLoad(options.load);
 
-const results = [];
-try {
-    for (let run = 1; run <= options.runs; run++) {
-        const outputFolder = path.join(options.out, `run-${run}`);
-        const logFile = path.join(options.out, `run-${run}.log`);
-        const started = Date.now();
-        const code = await runOnce(cli, options, outputFolder, logFile);
-        const seconds = Math.round((Date.now() - started) / 1000);
-        const passed = code === 0;
-        results.push(passed);
-        console.log(
-            `run ${run}/${options.runs}: ${passed ? "passed" : "FAILED"} in ${seconds}s` +
-                ` (${resultLine(logFile) || `exit code ${code}`})` +
-                (passed ? "" : `; log ${logFile}`),
-        );
-    }
-} finally {
-    await stopLoad();
+let failed = 0;
+for (let run = 1; run <= options.runs; run++) {
+    const outputFolder = path.join(options.out, `run-${run}`);
+    const logFile = path.join(options.out, `run-${run}.log`);
+    const started = Date.now();
+    const code = await runOnce(cli, options, outputFolder, logFile);
+    const seconds = Math.round((Date.now() - started) / 1000);
+    const passed = code === 0;
+    if (!passed) failed++;
+    console.log(
+        `run ${run}/${options.runs}: ${passed ? "passed" : "FAILED"} in ${seconds}s` +
+            ` (${resultLine(logFile) || `exit code ${code}`})` +
+            (passed ? "" : `; log ${logFile}`),
+    );
 }
 
-const failed = results.filter((passed) => !passed).length;
 console.log(
-    `${results.length - failed} of ${results.length} run(s) passed, ${failed} failed.`,
+    `${options.runs - failed} of ${options.runs} run(s) passed, ${failed} failed.`,
 );
 process.exit(failed ? 1 : 0);
