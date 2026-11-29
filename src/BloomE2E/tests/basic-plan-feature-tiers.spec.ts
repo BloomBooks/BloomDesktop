@@ -246,7 +246,11 @@ test("in a Basic collection, the tools, settings, page templates and publish scr
             const radio = toolboxFrame(page).locator(
                 'input[type="radio"][value="TextBox"]',
             );
-            await radio.waitFor({ state: "attached", timeout: 30000 });
+            // Showing, so that the click below fails only because the radio cannot be operated.
+            await expect(
+                radio,
+                "The By Whole Text Box radio is not showing in the Talking Book tool.",
+            ).toBeVisible({ timeout: 30000 });
             // Playwright clicks only where the radio would receive the click, so on an inert radio
             // it gives up; either way, what counts is whether the radio was chosen.
             await radio.click({ timeout: 5000 }).catch(() => undefined);
@@ -496,8 +500,15 @@ async function getMotionBookFeature(
     };
 }
 
-/** What a staged BloomPUB's book file holds of the things a Basic derivative must keep or lose. */
-function describeStagedBook(stagedFolder: string): {
+/** The music file the source book's picture page plays. */
+const kMusicFile = "sample.mp3";
+
+/**
+ * What the book file in `bookFolder` (a book's own folder, or a staged BloomPUB) holds of the
+ * things a Basic derivative must keep or lose. Music counts only where the page names the music
+ * file and that file is in the folder's audio folder.
+ */
+function describeBookFolder(bookFolder: string): {
     motionPages: number;
     musicPages: number;
     speechBubbles: number;
@@ -505,15 +516,19 @@ function describeStagedBook(stagedFolder: string): {
     widgetPages: number;
 } {
     const htm = fs
-        .readdirSync(stagedFolder)
+        .readdirSync(bookFolder)
         .find((name) => name.toLowerCase().endsWith(".htm"));
-    if (!htm)
-        throw new Error(`The staged BloomPUB in ${stagedFolder} has no .htm.`);
-    const html = fs.readFileSync(Path.join(stagedFolder, htm), "utf8");
+    if (!htm) throw new Error(`There is no .htm in ${bookFolder}.`);
+    const html = fs.readFileSync(Path.join(bookFolder, htm), "utf8");
     const count = (re: RegExp) => (html.match(re) ?? []).length;
+    const musicPresent = fs.existsSync(
+        Path.join(bookFolder, "audio", kMusicFile),
+    );
     return {
         motionPages: count(/data-initialrect="[^"]+"/g),
-        musicPages: count(/data-backgroundaudio="[^"]+"/g),
+        musicPages: musicPresent
+            ? count(new RegExp(`data-backgroundaudio="${kMusicFile}"`, "g"))
+            : 0,
         // Game pages' draggables have data-bubble too, with the style "none".
         speechBubbles: count(/data-bubble="[^"]*`style`:`speech`/g),
         gamePages: count(/data-tool-id="game"/g),
@@ -568,7 +583,7 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             await goToPage(enterprise, picturePage.id);
             await chooseMusicFile(
                 enterprise,
-                Path.join(FIXTURES, "audio", "sample.mp3"),
+                Path.join(FIXTURES, "audio", kMusicFile),
             );
 
             // A BloomPUB leaves out blank pages, so the bubble needs words.
@@ -699,9 +714,21 @@ test("a Basic collection may localize a book made with Pro features: the tools s
                     },
                 )
                 .toEqual({ checked: true, disabled: false });
+            // The derivative itself still has all five, so that what the BloomPUB leaves out is
+            // what publishing left out.
+            expect(
+                describeBookFolder(derivative),
+                "The derivative should have the source's motion, music, speech bubble, game page and widget page.",
+            ).toEqual({
+                motionPages: 1,
+                musicPages: 1,
+                speechBubbles: 1,
+                gamePages: 1,
+                widgetPages: 1,
+            });
             const staged = await stageBloomPub(basic);
             expect(
-                describeStagedBook(staged),
+                describeBookFolder(staged),
                 "The derivative's BloomPUB should keep its motion, music, speech bubble and game page, and leave out its widget page.",
             ).toEqual({
                 motionPages: 1,
