@@ -52,20 +52,6 @@ House rules:
 - **Idea:** Find the step and make it re-stage only the paths that were staged when the hook started, or document that a partial commit must be checked with `git show --stat HEAD` afterwards.
 - **Context:** BL-16818-tables, merging master; caught before pushing and the merge commit was rebuilt.
 
-## 2026-10-02 — Merging master reformats master's own files, and the PR then carries the churn
-- **Cut:** The pre-commit hook's `pretty-quick --staged` formats every staged file, and a merge stages everything master changed. A merge of origin/master reformatted two `src/BloomE2E/tests/*.spec.ts` that master committed without prettier's formatting; keeping master's versions takes `git commit --no-verify`, because the hook reformats them again.
-- **Idea:** Format master's e2e specs once so a merge stops rewriting them.
-- **Context:** BL-16859 merge commit f44dafe8fe, 2026-10-02.
-
-## 2026-09-30 — `winformsUia.ps1 close` can pick a disabled window in a stack of dialogs
-- **Cut:** With about 40 "Bloom had a problem" dialogs stacked, `close -Window ReactDialog` reported "closed" for the first match, which was disabled (`enabled=False`) and ignored the close. Two-dialog stacks made later both came up enabled, so this was not reproduced.
-- **Idea:** When several windows match, have `close` prefer the enabled one, and report failure when the window is still there afterwards.
-
-## 2026-09-25 — An install left a package folder empty, and `pnpm install` would not repair it
-- **Cut:** eslint (so `pnpm lint` and the pre-commit hook, which blocks every commit) died with `Cannot find module 'object-keys'`. The lockfile was fine: `node_modules/.pnpm/object-keys@1.1.1/node_modules/object-keys` existed but was empty, and `pnpm install --frozen-lockfile` answered "Already up to date" even after that folder was deleted. Copying the folder from another worktree fixed it.
-- **Idea:** Document the repair (delete the package's `.pnpm` folder and run `pnpm install --force`, or copy it from a healthy worktree), or have `init.sh` check for empty package folders after installing.
-- **Context:** BL-16893 worktree, 2026-09-25; the empty folder dated from the worktree's install on 2026-09-24.
-
 ## 2026-09-17 — agent-vite.ps1 reports exit code 1 for a successful build
 - **Cut:** Under Windows PowerShell 5.1, `build/agent-vite.ps1` sets `$ErrorActionPreference = 'Stop'`,
   so the first stderr line from `pnpm exec vite build` (Vite's "[plugin commonjs] The namedExports
@@ -114,22 +100,6 @@ House rules:
 - **Context:** hit while reading the 2026-09-11 nightly for the cover-title failure
   (`src/BloomE2E/AUTOMATION-DEBT.md`); cost about ten minutes of hunting.
 
-## 2026-09-11 — pnpm skips the install entirely after a rebase changes the lockfile
-
-- **Cut:** After rebasing onto a master that had refreshed `pnpm-lock.yaml`, `pnpm install` in
-  `src/BloomBrowserUI` printed "Already up to date" and did nothing. So did `pnpm install --force`.
-  So did `--force` after I deleted `node_modules/bloom-image-gallery` outright — pnpm cheerfully
-  reported up-to-date with the package physically absent. The culprit is pnpm 11's fast-path cache
-  `node_modules/.pnpm-workspace-state-v1.json`; it was dated 2026-09-02 and `--force` does not
-  invalidate it. Deleting that one file made the install run for real, which then pulled the new
-  gallery commit *and* bloom-player 2.20.1-alpha.6 -> 2.20.3-alpha.1. Both had been silently stale.
-- **Idea:** Note it in AGENTS.md next to the front-end build guidance: "Already up to date" from
-  pnpm is not evidence — if a dependency looks stale after a rebase, delete
-  `node_modules/.pnpm-workspace-state-v1.json` and install again. Better, have a script verify the
-  installed tree against the lockfile resolution rather than trusting the message.
-- **Context:** BloomDesktop BL-16748-pseudo-english, PR #8283. Andrew noticed the symptom ("we don't
-  seem to be getting the latest image-chooser-gallery") — nothing in the tooling flagged it.
-
 ## 2026-09-11 — switchWorkspaceTab.mjs drives whichever Bloom page it happens to find first
 
 - **Cut:** `switchWorkspaceTab.mjs --tab publish` failed with "Could not find a workspace tab
@@ -142,11 +112,6 @@ House rules:
   first URL match, and when the requested tab is absent say which tabs *are* present (and that a
   book may need selecting) instead of the generic not-found message.
 - **Context:** BloomDesktop PR #8283 preflight; worked around by driving Playwright directly.
-
-## 2026-09-10 — `vitest run` finishes every test and then never exits
-- **Cut:** In a fresh worktree (vitest 4.0.8), `pnpm exec vitest run` prints every ✓ line, then hangs with no summary and no exit code; `--no-file-parallelism` and `--pool=forks` hang the same way. It looks like a hung test, but every directory run alone passes and then hangs too: something keeps the event loop alive after teardown.
-- **Idea:** Find what keeps the process alive after teardown. Until then, document the workaround: run one directory at a time under `timeout` (e.g. `timeout 200 pnpm --dir src/BloomBrowserUI exec vitest run bookEdit/toolbox`) and read the ✓ lines; `timeout` does not kill the pnpm child, so a loop over directories must be watched.
-- **Context:** preflight on BL-16859; the whole front-end suite (~350 tests) was green this way but took an hour to establish.
 
 ## 2026-09-06 — The e2e suite can hijack and then kill the developer's own Bloom
 
@@ -226,17 +191,6 @@ House rules:
   split (`[Automated portion]` / `[Manual portion]`, related both ways) that `add-e2e-test` asks
   for and the Python script has no command for either.
 
-## 2026-09-01 — run-bloom skill doesn't warn that Bloom's ports change across restarts
-
-- **Cut:** Bloom picks a free HTTP port at startup, so after `Program.RestartBloom` (e.g.
-  toggling "Show translations which have not been approved yet") the launcher-relaunched Bloom
-  can come back on different HTTP/CDP ports (observed 8089→8095→8092 in one session). Tooling
-  holding a fixed HTTP port or CDP endpoint silently breaks mid-session.
-- **Idea:** Warn in `.claude/skills/run-bloom/SKILL.md` and point at the launcher's control
-  server (`output/bloom-launcher.json` → `/status`), which reports the current
-  `httpPort`/`cdpPort`, so tooling re-asks it around anything that can restart Bloom.
-- **Context:** hit while building the UI-language e2e test on branch automateTests.
-
 ## 2026-09-01 — VR suite: a slow first preview load fails its case via Playwright's default 30s goto timeout
 
 - **Cut:** The first case after Bloom starts pays for the first book-preview load (~33s observed
@@ -248,24 +202,6 @@ House rules:
   TimeoutError inside the retry loop.
 - **Context:** Seen once in three otherwise-identical local runs while verifying the
   bloom-testing-inputs rewire; not the BL-16612 hang (Bloom kept serving all later cases).
-
-## 2026-08-24 — The book folder's own basePage.css can be older than the one you just built
-
-- **Cut:** Bloom serves `basePage.css` for the edit page out of the *book* folder, and the copy
-  there (`<collection>/<book>/basePage.css`) was 71330 bytes with no bloom-table rules at all,
-  byte-for-byte the size of `D:/bloom/output/browser/bookLayout/basePage.css` from Aug 8, while
-  this worktree's freshly built copy was 74244 bytes and had them. The symptom does not look like
-  a CSS problem: the table loses `display: grid`, so every cell becomes a full-width block, cells
-  report a height of 1px, and Bloom's picture-fitting code writes nonsense geometry from those
-  sizes. Rebuilding the worktree's `basePage.css` changes nothing, because nothing re-copies it.
-- **Idea:** When a table (or anything else whose CSS lives in `basePage.css`) is not laid out as
-  expected, fetch the stylesheet the page actually loaded and grep it, rather than reading the
-  built file: `link[rel=stylesheet]` in the page iframe points at the book folder. Copying
-  `output/browser/bookLayout/basePage.css` over the book's copy fixes it immediately. Worth
-  finding out what decides not to re-copy it, and whether a book last opened by another checkout's
-  Bloom keeps that checkout's support files.
-- **Context:** `Add-Tables`, verifying table picture cells in the running Bloom. Cost about an
-  hour of chasing a layout bug that was a stale stylesheet.
 
 ## 2026-08-24 — A changed bloom-table.css never reaches basePage.css
 
@@ -282,26 +218,6 @@ House rules:
   which rebuilds when the output is missing.
 - **Context:** `Add-Tables`, updating Bloom to the current bloom-table. The one stale property was
   `overflow: hidden` where the library now needs `overflow: clip` for nested tables.
-
-## 2026-08-28 — Moving a worktree between master and Version6.5 changes which settings file Bloom reads
-
-`BloomExe.csproj` sets `<Version>` per branch: 6.6.0.0 on master, 6.5.0.0 on Version6.5.
-`CrossPlatformSettingsProvider` puts the user settings under
-`%LOCALAPPDATA%\SIL\Bloom\<version>\user.config`, so re-basing a worktree from master onto
-Version6.5 silently swaps Bloom onto a different settings file.
-
-The symptom names nothing: Bloom opens some old collection you have not used for weeks, and
-here it was one that crashes on open. Opening a good collection in another dev Bloom does not
-help, because that copy is 6.6.0.0 and writes the other file. `MruProjects` is only the most
-visible setting; every other user setting jumps too.
-
-**Workaround:** edit `%LOCALAPPDATA%\SIL\Bloom\6.5.0.0\user.config` and put the collection you
-want first in `MruProjects`, or delete the entries so Bloom shows the collection chooser.
-
-**Idea:** `./go.sh` could say which settings folder this build uses, or a dev build could name
-the branch rather than the version in that path.
-
-**Context:** BL-16781, after re-basing the `dev-blorgswitch` worktree onto Version6.5.
 
 ## 2026-08-28 — An xmatter LESS edit does not reach a running Bloom on its own
 
