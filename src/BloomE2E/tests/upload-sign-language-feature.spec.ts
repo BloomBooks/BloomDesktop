@@ -48,6 +48,7 @@ import {
     expectSignLanguageFeature,
     getCollectionSignLanguage,
     getSignLanguageLabel,
+    getSignLanguageTooltipText,
 } from "../helpers/publish";
 import {
     addPageWithVideo,
@@ -115,13 +116,16 @@ test.describe("the Sign Language feature when uploading to dev.bloomlibrary.org"
         await acceptAllAgreements(page);
 
         // ---- Uploaded with the box checked: a sign language book -----------------------------------
-        // The row's tooltip names the sign language by the name the collection gives it.
+        // The row's tooltip names the sign language by the name the collection gives it, in the UI
+        // language.
         const signLanguage = await getCollectionSignLanguage(page);
         expect(
             signLanguage.tag,
             "sanity check: the collection's sign language is the one the test set",
         ).toBe(kSignLanguage);
-        const tooltip = `The videos in this book contain ${signLanguage.name}`;
+        const tooltip = await getSignLanguageTooltipText(page, {
+            signLanguageName: signLanguage.name,
+        });
         await expectSignLanguageFeature(page, {
             enabled: true,
             checked: true,
