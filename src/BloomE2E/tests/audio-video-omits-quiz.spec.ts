@@ -4,18 +4,19 @@
 // enough by itself: the feature system (the Game feature's SupportedMediums in FeatureRegistry.cs
 // leave out Video, so FeatureStatus.ShouldPageBeRemovedForPublishing removes its pages),
 // BloomPubMaker's RemoveInteractivePages (set by PublishApi.UpdatePreview for video), and Bloom
-// Player's skipActivities, which Bloom passes to the video preview. The test checks what a person
-// sees, so it fails only when all three let the quiz through.
+// Player's skipActivities, which Bloom passes to both the video preview and the recording window.
 //
 // Automates the manual test "Video Omits Quiz" (Test Case ID 526).
 //
 // The book has a text page, a comprehension quiz page and another text page. The BloomPUB preview,
 // which keeps quizzes, shows the quiz page, which proves that the quiz page is one Bloom publishes.
-// Then the Audio or Video preview is played from start to end with Bloom's Play button, as a person
-// does to check the book before recording: the record button records this same preview
-// (PublishAudioVideoAPI shows PublishApi.PreviewUrl in the recording window). The test records every
-// page Bloom Player shows, and every page it puts in its document, while it plays, and expects the
-// two text pages in order and never the quiz.
+// On the Audio or Video screen the test reads the book Bloom made for the video, which the preview
+// and the recording window both load (PublishAudioVideoAPI shows PublishApi.PreviewUrl in the
+// recording window), and expects the two text pages and no quiz: that checks Bloom's own removal,
+// whatever Bloom Player is told to skip. Then it plays the preview from start to end with Bloom's
+// Play button, as a person does to check the book before recording, records every page Bloom Player
+// shows and every page it puts in its document, and expects the two text pages in order and never
+// the quiz.
 
 import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -145,6 +146,49 @@ async function startRecordingPagesSeen(player: Frame): Promise<void> {
     });
 }
 
+interface IVideoBook {
+    /** The ids of the book's pages, in order. */
+    pageIds: string[];
+    /** Whether any of its pages has a quiz on it. */
+    hasQuizContent: boolean;
+}
+
+/**
+ * Read the book that Bloom made for the video: the .htm that the preview's Bloom Player loads (its
+ * `url` parameter). The recording window loads the same book (PublishAudioVideoAPI hands it
+ * PublishApi.PreviewUrl), though with its own Bloom Player options, so what this book holds is
+ * what both can show.
+ */
+async function readVideoBook(player: Frame): Promise<IVideoBook> {
+    return player.evaluate(async () => {
+        const url = new URL(location.href).searchParams.get("url");
+        if (!url)
+            throw new Error(
+                `The video preview's address names no book: ${location.href}`,
+            );
+        const response = await fetch(url);
+        if (!response.ok)
+            throw new Error(
+                `Bloom did not serve the video's book ${url}: ${response.status}`,
+            );
+        const doc = new DOMParser().parseFromString(
+            await response.text(),
+            "text/html",
+        );
+        const pages = Array.from(doc.querySelectorAll("body > .bloom-page"));
+        return {
+            pageIds: pages.map((p) => p.id),
+            hasQuizContent: pages.some(
+                (p) =>
+                    p.classList.contains("simple-comprehension-quiz") ||
+                    !!p.querySelector(
+                        ".QuizQuestion-style, .checkbox-and-textbox-choice",
+                    ),
+            ),
+        };
+    });
+}
+
 async function getPagesSeen(player: Frame): Promise<IPagesSeen> {
     const seen = await player.evaluate(
         () =>
@@ -238,6 +282,21 @@ test("Publishing as Audio or Video leaves out the comprehension quiz [Test Case 
                 "The Audio or Video screen does not say that games will be skipped",
             ).toBeVisible();
             await expect(audioVideoPlayButton(page)).toBeEnabled();
+
+            // The book made for the video, which the recording plays as well, has the text pages
+            // and not the quiz.
+            const videoBook = await readVideoBook(player);
+            expect(
+                videoBook.pageIds.filter((id) =>
+                    [before, quiz, after].includes(id),
+                ),
+                `The book made for the video should have the two text pages and not the quiz. Its pages: ${videoBook.pageIds.join(", ")}`,
+            ).toEqual([before, after]);
+            expect(
+                videoBook.hasQuizContent,
+                "The book made for the video has a page with a quiz on it",
+            ).toBe(false);
+
             await startRecordingPagesSeen(player);
             await playAudioVideoPreviewToTheEnd(page);
             const seen = await getPagesSeen(player);
