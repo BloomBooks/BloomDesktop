@@ -794,30 +794,44 @@ async function hoverSignLanguageFeature(page: Page): Promise<Locator> {
 }
 
 /**
+ * Whether `publishedName` is the name a BloomPUB gives the book's picture file `bookName`. A
+ * picture Bloom resized or converted is published under a new name: the book's name with a suffix
+ * for what was done to it ("_r" resized, "_t" or "_tf" made transparent), perhaps a number to keep
+ * it unique, and perhaps another extension (BloomPubMaker.CompressImages). Any other picture keeps
+ * its name.
+ */
+export function isPublishedNameOf(
+    publishedName: string,
+    bookName: string,
+): boolean {
+    const base = Path.basename(bookName, Path.extname(bookName));
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return (
+        publishedName === bookName ||
+        new RegExp(`^${escaped}_(r|t|tf)\\d*\\.(jpe?g|png)$`, "i").test(
+            publishedName,
+        )
+    );
+}
+
+/**
  * The size in pixels of one picture in a staged BloomPUB (see stageBloomPub), by the name of its
  * file in the book. This is the picture as a reader's device gets it, after Bloom has reduced it to
  * the book's BloomPUB image resolution.
  *
- * A picture Bloom resized or converted is published under a new name: the book's name with a
- * suffix for what was done to it ("_r" resized, "_t" or "_tf" made transparent), perhaps a number
- * to keep it unique, and perhaps another extension (BloomPubMaker.CompressImages). So the picture
- * is found by its name in the book with any of those suffixes. Fails, listing the pictures the
- * BloomPUB does carry, unless exactly one file matches.
+ * The picture is found by the name the BloomPUB gives it (isPublishedNameOf). Fails, listing the
+ * pictures the BloomPUB does carry, unless exactly one file matches.
  */
 export function getStagedImageSize(
     stagedFolder: string,
     imageFileName: string,
 ): IPixelSize {
-    const base = Path.basename(imageFileName, Path.extname(imageFileName));
-    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const published = new RegExp(
-        `^${escaped}(_(r|t|tf)\\d*)?\\.(jpe?g|png)$`,
-        "i",
-    );
     const pictures = fs
         .readdirSync(stagedFolder)
         .filter((name) => /\.(jpe?g|png)$/i.test(name));
-    const matches = pictures.filter((name) => published.test(name));
+    const matches = pictures.filter((name) =>
+        isPublishedNameOf(name, imageFileName),
+    );
     if (matches.length !== 1)
         throw new Error(
             `The staged BloomPUB has ${matches.length} pictures that could be ${imageFileName}` +
