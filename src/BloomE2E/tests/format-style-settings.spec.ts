@@ -77,8 +77,37 @@ interface IStyleLook {
     italic: boolean;
     underline: boolean;
     alignment: Alignment;
-    indent: Indent;
+    /**
+     * The first-line indent of every paragraph in the box, as the Paragraph tab names it, when they
+     * all agree; otherwise each paragraph's CSS text-indent, so that it matches neither name.
+     */
+    indent: Indent | string;
 }
+
+/**
+ * The Paragraph tab's name for the first-line indent of every paragraph in the one box on the
+ * page being shown: "none" when every paragraph starts at the margin, "indented" when every one
+ * starts further in. Anything else (paragraphs that differ, a negative, hanging indent) comes back
+ * as the paragraphs' CSS values, which match neither name.
+ */
+const indentOfEveryParagraph = async (page: Page): Promise<string> => {
+    const indents = await editablePageFrame(page).evaluate(
+        (groupSelector) =>
+            Array.from(
+                document.querySelectorAll(
+                    `.bloom-page ${groupSelector} .bloom-editable`,
+                ),
+            )
+                .filter((box) => getComputedStyle(box).display !== "none")
+                .flatMap((box) => Array.from(box.querySelectorAll("p")))
+                .map((p) => getComputedStyle(p).textIndent),
+        GROUP,
+    );
+    const values = indents.map((i) => parseFloat(i));
+    if (values.length > 0 && values.every((v) => v === 0)) return "none";
+    if (values.length > 0 && values.every((v) => v > 0)) return "indented";
+    return `[${indents.join(", ")}]`;
+};
 
 /** A box in `style` with Bloom's defaults, except for what `look` says. */
 const plain = (
@@ -127,7 +156,7 @@ const boxLook = async (page: Page): Promise<IStyleLook> => {
         italic: box.italic,
         underline: box.underline,
         alignment: box.alignment,
-        indent: box.indent,
+        indent: await indentOfEveryParagraph(page),
     };
 };
 
