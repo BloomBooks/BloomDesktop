@@ -21,7 +21,7 @@ import {
     waitForBloomToHaveTyping,
 } from "./bookMaking";
 import { type IRect } from "./geometry";
-import { realClick, realClickAt } from "./realClick";
+import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
 import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
 
@@ -486,6 +486,21 @@ export async function getCanvasRect(page: Page): Promise<IRect> {
 /** Where on the page the selected canvas element is drawn. */
 export async function getActiveCanvasElementRect(page: Page): Promise<IRect> {
     return requireBox(activeCanvasElement(page), "the selected canvas element");
+}
+
+/**
+ * Where on the page the selected canvas element's control frame is drawn: the outline that carries
+ * its handles. Bloom gives it the element's own size and place (alignControlFrameWithActiveElement
+ * in CanvasElementSelectionUi.ts), so the two rects match whenever the handles are where a person
+ * sees the element.
+ */
+export async function getCanvasElementControlFrameRect(
+    page: Page,
+): Promise<IRect> {
+    return requireBox(
+        editablePageFrame(page).locator("#canvas-element-control-frame"),
+        "the selected canvas element's control frame",
+    );
 }
 
 /** Where on the page the selected canvas element's floating toolbar is drawn. */
@@ -1282,6 +1297,17 @@ export async function dragCanvasElementBy(
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + dx, y + dy, { steps: 12 });
+    // Bloom moves the element once per animation frame and ignores a mousemove that comes while a
+    // frame is pending (handleMouseMoveDragCanvasElement), and mouseup ends the drag without
+    // applying it, so the last of those moves may have been dropped. Once no frame is pending,
+    // step away from the end point and back, each move handled in a frame of its own, so that the
+    // element ends exactly where the pointer let go of it.
+    const frame = editablePageFrame(page);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(x + dx - Math.sign(dx || 1), y + dy);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(x + dx, y + dy);
+    await waitForClickToSettle(frame);
     await page.mouse.up();
     await expect
         .poll(
