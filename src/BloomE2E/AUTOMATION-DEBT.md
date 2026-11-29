@@ -18,10 +18,11 @@ House rules:
 
 ## WinForms surfaces are invisible to CDP
 
-`WireUpForWinforms` modals (e.g. `CollectionChooserDialog`) open in their own WebView2 that is
-not exposed on the main CDP endpoint, so tests can neither drive nor screenshot them. Today's
-workarounds: edit the `.bloomCollection` file before launch, or OS-level capture with a
-force-foreground trick. Fix direction: move these surfaces to the web UI (the team direction
+Some `WireUpForWinforms` modals open in their own WebView2 that is not exposed on the main CDP
+endpoint, so tests can neither drive nor screenshot them. Not all: under `--e2e` the Choose
+Collection dialog is among the CDP targets, and `findChooserPage` in `fixtures/bloomTest.ts`
+finds it. Today's workarounds: edit the `.bloomCollection` file before launch, or OS-level
+capture with a force-foreground trick. Fix direction: move these surfaces to the web UI (the team direction
 anyway), or expose each dialog's WebView2 on a discoverable CDP port.
 (Promoted from PAPERCUTS 2026-07-11.)
 
@@ -59,15 +60,19 @@ Until it is fixed, an e2e test must not open those two dialogs. The exact except
 been captured yet; the `winformsUia.ps1` `tree -Window Error` command is how to read it before
 the box is dismissed.
 
-## The New Collection wizard's language page is out of CDP's reach, and the wizard has no folder of its own under `--e2e`
+## The New Collection wizard's language page is out of CDP's reach
 
 The New Collection wizard is WinForms. Its buttons and its name page are driven over UI Automation
 (`helpers/newCollectionWizard.ts`), but its language page is a language chooser in a WebView2 that
 CDP does not reach, so the helper gives the language through `newCollection/selectLanguage`, the
-call that chooser makes, and no test picks a language in the wizard. The wizard also has no folder
-of its own under `--e2e`: it makes and checks collections in the real Documents\Bloom, so a test
-of it puts a collection there and deletes it. Fix direction: move the wizard to the web UI, or
-let `--e2e` give it a parent folder.
+call that chooser makes, and no test picks a language in the wizard. Fix direction: move the
+wizard to the web UI.
+(Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
+
+## The New Collection wizard has no folder of its own under `--e2e`
+
+The wizard makes and checks collections in the real Documents\Bloom, so a test of it puts a
+collection there and deletes it. Fix direction: let `--e2e` give it a parent folder.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
 ## Native OS dialogs hang automation
