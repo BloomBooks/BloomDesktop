@@ -627,6 +627,12 @@ export interface IPdfFill {
      * painted after a picture lies on top of it wherever the two overlap.
      */
     picturesPaintedBefore: number;
+    /**
+     * The colour it is filled with, as the page last set its fill colour before painting it: one
+     * component for grey, three for RGB, four for CMYK, each from 0 to 1. Undefined when the page
+     * set none, or filled with a pattern.
+     */
+    color?: number[];
 }
 
 /** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
@@ -649,7 +655,8 @@ export interface IPdfTextRun {
  * This follows the page's drawing instructions the way a PDF reader does, as far as Bloom's PDF
  * maker (Chromium's) uses them: the q/Q/cm operators that place things, the path and W/W*
  * operators that clip (each clipping path is taken as its bounding box, and a form's BBox clips
- * too), the operators that fill a path (each filled path is taken as its bounding box), the Do
+ * too), the operators that fill a path (each filled path is taken as its bounding box, with the colour that
+ * the g/rg/k/sc/scn operators last set), the Do
  * operator that paints a picture, and the BT/Tf/Tm/Td/Tj/TJ operators that draw text. The words come from each
  * font's ToUnicode map, which is how a PDF reader copies text. A form the page paints is followed
  * into, so what it draws is listed too, marked as drawn in a form. Instructions that draw in a way
@@ -786,7 +793,12 @@ function followPdfInstructions(
 
     let ctm = startMatrix;
     let clip = startClip;
-    const saved: { ctm: PdfMatrix; clip: IPdfBox | undefined }[] = [];
+    let fillColor: number[] | undefined;
+    const saved: {
+        ctm: PdfMatrix;
+        clip: IPdfBox | undefined;
+        fillColor: number[] | undefined;
+    }[] = [];
     // The points of the path being built, and whether W or W* asked for it to become the clip.
     let path: { x: number; y: number }[] = [];
     let clipToPath = false;
@@ -808,14 +820,29 @@ function followPdfInstructions(
         const last = operands[operands.length - 1];
         switch (token) {
             case "q":
-                saved.push({ ctm, clip });
+                saved.push({ ctm, clip, fillColor });
                 break;
             case "Q": {
                 const state = saved.pop();
                 ctm = state?.ctm ?? startMatrix;
                 clip = state ? state.clip : startClip;
+                fillColor = state?.fillColor;
                 break;
             }
+            // The operators that set the fill colour: grey, RGB, CMYK, and a colour in the
+            // colour space that cs chose (a pattern's name instead of numbers leaves it unknown).
+            case "g":
+            case "rg":
+            case "k":
+                fillColor = numbers;
+                break;
+            case "sc":
+            case "scn":
+                fillColor = last?.startsWith("/") ? undefined : numbers;
+                break;
+            case "cs":
+                fillColor = undefined;
+                break;
             case "re": {
                 const [x, y, w, h] = numbers.slice(-4);
                 path.push(
@@ -858,6 +885,7 @@ function followPdfInstructions(
                         fills.push({
                             box: filled,
                             picturesPaintedBefore: pictures.length,
+                            color: fillColor,
                         });
                 }
                 // A path ends with the operator that paints it (n paints nothing), and it is
