@@ -130,6 +130,8 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
         let index = -1;
         let bubble: Locator = canvasElement(page, 0);
         let scale = 1;
+        // Where the tail's tip was dragged to; the moves and edits after it leave it there.
+        let tipAsDragged = { tipX: 0, tipY: 0 };
 
         await step(`A Canvas page drawn at ${kZoom}%`, async () => {
             await addPage(page, "Canvas");
@@ -193,6 +195,7 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
                     Math.abs(after.tipY - (before.tipY + dy)),
                     `The tail's tip should have moved from y ${before.tipY} to about ${before.tipY + dy}, and is at ${after.tipY}.`,
                 ).toBeLessThanOrEqual(tolerance);
+                tipAsDragged = { tipX: after.tipX, tipY: after.tipY };
             },
         );
 
@@ -290,7 +293,6 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
             "The bubble, its tail and its text are saved as they were made",
             async () => {
                 const size = await getElementSize(bubble);
-                const tail = await readTail(bubble);
                 const pageId = (await getContentPages(page))[0].id;
                 const [cover] = await getPages(page);
                 await goToPage(page, cover.id);
@@ -305,8 +307,8 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
                 const tailAfter = await readTail(reloaded);
                 expect(
                     [tailAfter.tipX, tailAfter.tipY],
-                    `The tail's tip should be saved as it was made at ${kZoom}%.`,
-                ).toEqual([tail.tipX, tail.tipY]);
+                    `The tail's tip should be saved where it was dragged to at ${kZoom}%, which moving and widening the bubble does not change.`,
+                ).toEqual([tipAsDragged.tipX, tipAsDragged.tipY]);
                 expect(
                     await getCanvasElementText(page, index),
                     "The text typed at the zoom should be saved in the bubble.",
