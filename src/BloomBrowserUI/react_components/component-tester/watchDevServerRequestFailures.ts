@@ -6,7 +6,8 @@
  * the dev server" in src/BloomE2E/AUTOMATION-DEBT.md.
  */
 
-import type { BrowserContext, Request } from "@playwright/test";
+import * as fs from "node:fs";
+import type { BrowserContext, Request, TestInfo } from "@playwright/test";
 import { describeConnectionFailure } from "./describeConnectionFailure";
 
 export interface DevServerRequestFailureWatcher {
@@ -58,6 +59,34 @@ export function watchDevServerRequestFailures(
             return `${failures.join("\n\n")}\n\n${await diagnosis}`;
         },
     };
+}
+
+/**
+ * Puts a watcher's report where the nightly keeps it: on stderr, so it shows in the nightly's log
+ * beside the test, and as `dev-server-request-failures.txt` in the test's output folder (which the
+ * nightly uploads with the traces; an attachment of the test, too). The report names the net log
+ * of the worker that ran the test, when there is one.
+ */
+export async function saveDevServerRequestFailureReport(
+    report: string,
+    testInfo: TestInfo,
+    netLogPath: string | undefined,
+    log: (message: string) => void = console.error,
+): Promise<void> {
+    const message = [
+        `A request to the dev server failed at the network level in "${testInfo.title}" (worker ${testInfo.workerIndex}):`,
+        report,
+        netLogPath
+            ? `Chromium net log of this worker: ${netLogPath}`
+            : "No Chromium net log: net logs were off.",
+    ].join("\n\n");
+    log(message);
+    const reportPath = testInfo.outputPath("dev-server-request-failures.txt");
+    fs.writeFileSync(reportPath, message);
+    await testInfo.attach("dev-server-request-failures", {
+        path: reportPath,
+        contentType: "text/plain",
+    });
 }
 
 /**

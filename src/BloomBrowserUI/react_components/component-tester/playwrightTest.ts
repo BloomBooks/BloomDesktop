@@ -5,15 +5,33 @@ export * from "@playwright/test";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { test as base } from "@playwright/test";
-import { watchDevServerRequestFailures } from "./watchDevServerRequestFailures";
+import {
+    saveDevServerRequestFailureReport,
+    watchDevServerRequestFailures,
+} from "./watchDevServerRequestFailures";
+
+const netLogDirectory = process.env.BLOOM_COMPONENT_TESTER_NET_LOG_DIR;
+
+/**
+ * The net log of this worker's Chromium, or undefined when net logs are off. Fixtures run in the
+ * worker's own process, so the pid tells this worker's file from those of a later run into the
+ * same directory, which would otherwise overwrite it.
+ */
+function netLogPathOfThisWorker(workerIndex: number): string | undefined {
+    return netLogDirectory
+        ? path.resolve(
+              netLogDirectory,
+              `net-log-worker-${workerIndex}-pid-${process.pid}.json`,
+          )
+        : undefined;
+}
 
 /**
  * The tests' `test`, with two diagnostics for a lost connection to the dev server (see "A component
  * test lost its connection to the dev server" in src/BloomE2E/AUTOMATION-DEBT.md):
  *
- * - A request to the dev server that fails at the network level is reported on stderr, so it shows
- *   in the nightly's log beside the test, and as `dev-server-request-failures.txt` in the test's
- *   output folder (an attachment of the test, too).
+ * - A request to the dev server that fails at the network level is reported as
+ *   saveDevServerRequestFailureReport says.
  * - When BLOOM_COMPONENT_TESTER_NET_LOG_DIR is set, each worker's Chromium writes a net log there.
  */
 export const test = base.extend<{ reportDevServerRequestFailures: void }>({
@@ -24,38 +42,25 @@ export const test = base.extend<{ reportDevServerRequestFailures: void }>({
                 : undefined;
             await use();
             const report = await watcher?.stop();
-            if (!report) {
-                return;
+            if (report) {
+                await saveDevServerRequestFailureReport(
+                    report,
+                    testInfo,
+                    netLogPathOfThisWorker(testInfo.workerIndex),
+                );
             }
-            const message = `A request to the dev server failed at the network level in "${testInfo.title}":\n\n${report}`;
-            console.error(message);
-            // A file of its own, so that it is in test-results/ (which the nightly uploads) as
-            // plain text, not only inside the trace.
-            const reportPath = testInfo.outputPath(
-                "dev-server-request-failures.txt",
-            );
-            fs.writeFileSync(reportPath, message);
-            await testInfo.attach("dev-server-request-failures", {
-                path: reportPath,
-                contentType: "text/plain",
-            });
         },
         { auto: true },
     ],
 
     launchOptions: [
         async ({ launchOptions }, use, workerInfo) => {
-            const netLogDirectory =
-                process.env.BLOOM_COMPONENT_TESTER_NET_LOG_DIR;
-            if (!netLogDirectory) {
+            const netLogPath = netLogPathOfThisWorker(workerInfo.workerIndex);
+            if (!netLogPath) {
                 await use(launchOptions);
                 return;
             }
-            fs.mkdirSync(netLogDirectory, { recursive: true });
-            const netLogPath = path.resolve(
-                netLogDirectory,
-                `net-log-worker-${workerInfo.workerIndex}.json`,
-            );
+            fs.mkdirSync(netLogDirectory!, { recursive: true });
             await use({
                 ...launchOptions,
                 args: [

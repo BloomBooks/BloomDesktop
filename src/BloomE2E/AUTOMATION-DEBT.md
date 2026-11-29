@@ -832,8 +832,8 @@ What the next occurrence leaves:
   (`watchDevServerRequestFailures.ts`).
 - **In the `component-tester-net-logs` artifact:** each worker's Chromium net log, which the
   nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for a full suite, 23 MB
-  compressed). Open the file of the worker that ran the failed test in
-  https://netlog-viewer.appspot.com and find the failed URL's socket events: they name the OS
+  compressed). Open the file that the report names (the net log of the worker that ran the
+  test) in https://netlog-viewer.appspot.com and find the failed URL's socket events: they name the OS
   error that Chromium reports as ERR_CONNECTION_FAILED.
 
 Both artifacts are uploaded when the suite fails and kept 14 days. If Node got through and the net
