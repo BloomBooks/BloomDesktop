@@ -45,9 +45,10 @@ import {
     addNarration,
     clickTalkingBookButton,
     getCurrentAudioSegmentText,
-    getRecordingsPlayed,
+    getRecordingEvents,
+    type IRecordingEvent,
     isTalkingBookButtonEnabled,
-    startNotingRecordingsPlayed,
+    startNotingRecordingEvents,
     waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import {
@@ -203,10 +204,10 @@ test("Next, Back and playback follow the playback order set for a page's recorde
             await goToPage(page, book.bubblePageId);
             await expandToolByHeader(page, "talkingBook");
             await expectCurrentBubble("Cherry.", "when the page opens");
-            expect(
-                await isTalkingBookButtonEnabled(page, "Back"),
+            await expectButtonDisabled(
+                "Back",
                 "at the first bubble in the playback order, Back should be disabled",
-            ).toBe(false);
+            );
         },
     );
 
@@ -217,10 +218,10 @@ test("Next, Back and playback follow the playback order set for a page's recorde
                 await clickTalkingBookButton(page, "Next");
                 await expectCurrentBubble(text, "after Next");
             }
-            expect(
-                await isTalkingBookButtonEnabled(page, "Next"),
+            await expectButtonDisabled(
+                "Next",
                 "at the last bubble in the playback order, Next should be disabled",
-            ).toBe(false);
+            );
         },
     );
 
@@ -231,16 +232,17 @@ test("Next, Back and playback follow the playback order set for a page's recorde
                 await clickTalkingBookButton(page, "Back");
                 await expectCurrentBubble(text, "after Back");
             }
-            expect(
-                await isTalkingBookButtonEnabled(page, "Back"),
+            await expectButtonDisabled(
+                "Back",
                 "back at the first bubble in the playback order, Back should be disabled",
-            ).toBe(false);
+            );
         },
     );
 
     /**
-     * Check that the recordings that start playing in `frame`, from the moment `start` is called,
-     * are the three bubbles' recordings, once each, in the order Cherry, Banana, Apple.
+     * Check that the recordings that play in `frame`, from the moment `start` is called, are the
+     * three bubbles' recordings, each started once and played to its end once, in the order
+     * Cherry, Banana, Apple.
      */
     async function expectBubblesToPlayInAssignedOrder(
         frame: Frame,
@@ -253,17 +255,27 @@ test("Next, Back and playback follow the playback order set for a page's recorde
                 (id) =>
                     ASSIGNED_ORDER.find((text) => book!.ids[text] === id) ?? id,
             );
-        await startNotingRecordingsPlayed(frame);
+        await startNotingRecordingEvents(frame);
         await start();
+        const idsOf = async (event: IRecordingEvent["event"]) =>
+            (await getRecordingEvents(frame))
+                .filter((e) => e.event === event)
+                .map((e) => e.id);
+        // Wait until three recordings have played to their end, so that a recording cut short, or
+        // one started again before the last of them ends, shows in the checks below.
         await expect
-            .poll(async () => (await getRecordingsPlayed(frame)).length, {
+            .poll(async () => (await idsOf("ended")).length, {
                 timeout: 60000,
-                message: `${what} never started all three recordings.`,
+                message: `${what} never played three recordings to their end.`,
             })
             .toBeGreaterThanOrEqual(expected.length);
         expect(
-            named(await getRecordingsPlayed(frame)),
-            `${what} should play each bubble once, in the playback order`,
+            named(await idsOf("play")),
+            `${what} should start each bubble's recording once, in the playback order`,
+        ).toEqual(named(expected));
+        expect(
+            named(await idsOf("ended")),
+            `${what} should play each bubble's recording to its end once, in the playback order`,
         ).toEqual(named(expected));
     }
 
@@ -292,6 +304,23 @@ test("Next, Back and playback follow the playback order set for a page's recorde
             );
         },
     );
+
+    /**
+     * Check that the Talking Book tool's `which` button is disabled, waiting for it: the tool
+     * updates its buttons a moment after it moves its current segment (audioRecording.ts
+     * updateButtonStateAsync).
+     */
+    async function expectButtonDisabled(
+        which: "Next" | "Back",
+        message: string,
+    ): Promise<void> {
+        await expect
+            .poll(() => isTalkingBookButtonEnabled(page, which), {
+                timeout: 30000,
+                message,
+            })
+            .toBe(false);
+    }
 
     /** Check that the Talking Book tool's current segment is the bubble that says `text`. */
     async function expectCurrentBubble(

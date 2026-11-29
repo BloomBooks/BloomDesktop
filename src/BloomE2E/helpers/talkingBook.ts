@@ -1179,53 +1179,75 @@ export async function clickTalkingBookButton(
     await button.locator("img").click();
 }
 
+/** What a recording did in a frame being noted: it started playing, or it played to its end. */
+export interface IRecordingEvent {
+    event: "play" | "ended";
+    /** The recording's id (see getRecordingEvents). */
+    id: string;
+}
+
 /**
- * Start noting each recording that starts playing in `frame` from here on, however it was started
- * (a call to play() or autoplay). Pass the toolbox's frame for the Talking Book tool, whose audio
- * element lives there (audioRecording.ts getMediaPlayer), or Bloom Player's frame for a preview.
- * Called again, it empties the record. Read it with getRecordingsPlayed.
+ * Start noting, in `frame`, each recording that starts playing from here on, however it was
+ * started (a call to play() or autoplay), and each that plays to its end. Pass the toolbox's frame
+ * for the Talking Book tool, whose audio element lives there (audioRecording.ts getMediaPlayer), or
+ * Bloom Player's frame for a preview. Called again, it empties the record. Read it with
+ * getRecordingEvents.
  */
-export async function startNotingRecordingsPlayed(frame: Frame): Promise<void> {
+export async function startNotingRecordingEvents(frame: Frame): Promise<void> {
     await frame.evaluate(() => {
-        const w = window as unknown as { e2eRecordingsPlayed?: string[] };
-        if (w.e2eRecordingsPlayed) {
-            w.e2eRecordingsPlayed.length = 0;
+        const w = window as unknown as {
+            e2eRecordingEvents?: { event: string; url: string }[];
+        };
+        if (w.e2eRecordingEvents) {
+            w.e2eRecordingEvents.length = 0;
             return;
         }
-        const plays: string[] = [];
-        w.e2eRecordingsPlayed = plays;
+        const events: { event: string; url: string }[] = [];
+        w.e2eRecordingEvents = events;
         // A media element's events do not bubble, so they are caught on their way down.
-        document.addEventListener(
-            "play",
-            (e) => {
-                if (e.target instanceof HTMLMediaElement)
-                    plays.push(e.target.currentSrc || e.target.src);
-            },
-            true,
-        );
+        for (const type of ["play", "ended"])
+            document.addEventListener(
+                type,
+                (e) => {
+                    if (e.target instanceof HTMLMediaElement)
+                        events.push({
+                            event: type,
+                            url: e.target.currentSrc || e.target.src,
+                        });
+                },
+                true,
+            );
     });
 }
 
 /**
- * The ids of the recordings that started playing in `frame` since startNotingRecordingsPlayed, in
- * order. A recording is played from a URL that ends in `audio/<id>.mp3`, or, in the Talking Book
- * tool, `audio/<id>.wav`, which Bloom answers with the recording it has (audioRecording.ts
- * currentAudioUrl).
+ * What the recordings in `frame` did since startNotingRecordingEvents, in order. A recording is
+ * played from a URL that ends in `audio/<id>.mp3`, or, in the Talking Book tool, `audio/<id>.wav`,
+ * which Bloom answers with the recording it has (audioRecording.ts currentAudioUrl); the id is
+ * taken from it.
  */
-export async function getRecordingsPlayed(frame: Frame): Promise<string[]> {
-    const urls = await frame.evaluate(
+export async function getRecordingEvents(
+    frame: Frame,
+): Promise<IRecordingEvent[]> {
+    const events = await frame.evaluate(
         () =>
-            (window as unknown as { e2eRecordingsPlayed?: string[] })
-                .e2eRecordingsPlayed,
+            (
+                window as unknown as {
+                    e2eRecordingEvents?: { event: string; url: string }[];
+                }
+            ).e2eRecordingEvents,
     );
-    if (!urls)
+    if (!events)
         throw new Error(
-            "Nothing is noting the recordings played in this frame; call startNotingRecordingsPlayed first.",
+            "Nothing is noting the recordings played in this frame; call startNotingRecordingEvents first.",
         );
-    return urls.map((url) => {
+    return events.map(({ event, url }) => {
         const match = /audio\/([^/?&]+)\.(?:wav|mp3)(?:[?&]|$)/.exec(
             decodeURIComponent(url),
         );
-        return match ? match[1] : url;
+        return {
+            event: event as IRecordingEvent["event"],
+            id: match ? match[1] : url,
+        };
     });
 }
