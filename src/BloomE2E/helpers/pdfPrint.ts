@@ -635,6 +635,17 @@ export interface IPdfFill {
     color?: number[];
 }
 
+/** A shape a PDF page outlines with a line of colour, such as the border of a box. */
+export interface IPdfStroke {
+    /** Its bounding box, cut to the clipping region (the line's own width is not counted). */
+    box: IPdfBox;
+    /**
+     * The colour of the line, as the page last set its stroke colour before drawing it, in the
+     * same form as IPdfFill's `color`. Undefined when the page set none, or used a pattern.
+     */
+    color?: number[];
+}
+
 /** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
 export interface IPdfTextRun {
     text: string;
@@ -649,14 +660,16 @@ export interface IPdfTextRun {
 /**
  * What one page of the PDF that the PDF & Print screen is previewing draws, read from the PDF file
  * itself: each picture with where it lands, each piece of text with where it starts and its words,
- * and each shape it fills with colour, with where it lands and which pictures it was painted over.
+ * each shape it fills with colour, with where it lands and which pictures it was painted over, and
+ * each shape it outlines, with where it lands and the colour of its line.
  * `pageIndex` counts the PDF's pages from 0, in their order. Call it after choosePdfMode().
  *
  * This follows the page's drawing instructions the way a PDF reader does, as far as Bloom's PDF
  * maker (Chromium's) uses them: the q/Q/cm operators that place things, the path and W/W*
  * operators that clip (each clipping path is taken as its bounding box, and a form's BBox clips
  * too), the operators that fill a path (each filled path is taken as its bounding box, with the colour that
- * the g/rg/k/sc/scn operators last set), the Do
+ * the g/rg/k/sc/scn operators last set) or outline it (likewise, with the colour that
+ * G/RG/K/SC/SCN last set), the Do
  * operator that paints a picture, and the BT/Tf/Tm/Td/Tj/TJ operators that draw text. The words come from each
  * font's ToUnicode map, which is how a PDF reader copies text. A form the page paints is followed
  * into, so what it draws is listed too, marked as drawn in a form. Instructions that draw in a way
@@ -669,6 +682,7 @@ export async function getPdfPreviewPageDrawing(
     pictures: IPdfPicture[];
     texts: IPdfTextRun[];
     fills: IPdfFill[];
+    strokes: IPdfStroke[];
 }> {
     const pdf = await readPreviewedPdf(page);
     const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
@@ -682,6 +696,7 @@ export async function getPdfPreviewPageDrawing(
     const pictures: IPdfPicture[] = [];
     const texts: IPdfTextRun[] = [];
     const fills: IPdfFill[] = [];
+    const strokes: IPdfStroke[] = [];
     followPdfInstructions(
         pdf,
         readPdfReferences(contents[1])
@@ -694,8 +709,9 @@ export async function getPdfPreviewPageDrawing(
         pictures,
         texts,
         fills,
+        strokes,
     );
-    return { pictures, texts, fills };
+    return { pictures, texts, fills, strokes };
 }
 
 type PdfMatrix = [number, number, number, number, number, number];
@@ -730,6 +746,7 @@ function followPdfInstructions(
     pictures: IPdfPicture[],
     texts: IPdfTextRun[],
     fills: IPdfFill[],
+    strokes: IPdfStroke[],
 ): void {
     const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
     const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
@@ -794,10 +811,12 @@ function followPdfInstructions(
     let ctm = startMatrix;
     let clip = startClip;
     let fillColor: number[] | undefined;
+    let strokeColor: number[] | undefined;
     const saved: {
         ctm: PdfMatrix;
         clip: IPdfBox | undefined;
         fillColor: number[] | undefined;
+        strokeColor: number[] | undefined;
     }[] = [];
     // The points of the path being built, and whether W or W* asked for it to become the clip.
     let path: { x: number; y: number }[] = [];
@@ -820,13 +839,14 @@ function followPdfInstructions(
         const last = operands[operands.length - 1];
         switch (token) {
             case "q":
-                saved.push({ ctm, clip, fillColor });
+                saved.push({ ctm, clip, fillColor, strokeColor });
                 break;
             case "Q": {
                 const state = saved.pop();
                 ctm = state?.ctm ?? startMatrix;
                 clip = state ? state.clip : startClip;
                 fillColor = state?.fillColor;
+                strokeColor = state?.strokeColor;
                 break;
             }
             // The operators that set the fill colour: grey, RGB, CMYK, and a colour in the
@@ -842,6 +862,19 @@ function followPdfInstructions(
                 break;
             case "cs":
                 fillColor = undefined;
+                break;
+            // The same for the stroke colour.
+            case "G":
+            case "RG":
+            case "K":
+                strokeColor = numbers;
+                break;
+            case "SC":
+            case "SCN":
+                strokeColor = last?.startsWith("/") ? undefined : numbers;
+                break;
+            case "CS":
+                strokeColor = undefined;
                 break;
             case "re": {
                 const [x, y, w, h] = numbers.slice(-4);
@@ -887,6 +920,12 @@ function followPdfInstructions(
                             picturesPaintedBefore: pictures.length,
                             color: fillColor,
                         });
+                }
+                // S, s, B, B*, b and b* outline it.
+                if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
+                    const outlined = intersect(clip, boundingBox(path));
+                    if (!isEmpty(outlined))
+                        strokes.push({ box: outlined, color: strokeColor });
                 }
                 // A path ends with the operator that paints it (n paints nothing), and it is
                 // only then that a W or W* before it takes effect.
@@ -994,6 +1033,7 @@ function followPdfInstructions(
                         pictures,
                         texts,
                         fills,
+                        strokes,
                     );
                     break;
                 }

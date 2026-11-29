@@ -5,9 +5,10 @@
 // The test makes a book with a quiz page, types a question and three answers, and ticks the middle
 // answer as the correct one, so that the Edit tab shows its box ticked. It then makes the Simple
 // PDF and reads the quiz page's drawing from the PDF file itself (pdfPrint.ts): the page is there
-// with its header, question and answers, and beside each answer the PDF fills the box white and
-// draws nothing inside it. A ticked box would have its tick drawn as dark fills inside that white
-// square; that is how the PDF draws a box whose check box is saved as checked.
+// with its header, question and answers, and beside each answer the PDF draws the box as a white
+// square with a dark outline, and nothing inside it. A ticked box would have its tick drawn as
+// dark fills inside that white square; that is how the PDF draws a box whose check box is saved
+// as checked.
 //
 // Not done: the case's note to turn on Performance Measuring and watch it while testing. That is
 // something for the tester to keep an eye on, not a check of the PDF.
@@ -32,6 +33,7 @@ import {
     type IPdfTextRun,
 } from "../helpers/pdfPrint";
 import { realClick } from "../helpers/realClick";
+import { setUiStateViaApi } from "../helpers/uiLanguage";
 
 test.use({
     collectionSpec: {
@@ -111,10 +113,14 @@ function checkBoxesOf(fills: IPdfFill[]): { box: IPdfBox; index: number }[] {
 }
 
 test("a quiz page goes into the PDF with every answer's check box empty, the correct one's too [Test Case ID 523]", async ({
-    page,
+    bloomApp,
     step,
 }) => {
     test.setTimeout(420000);
+    // The PDF & Print helpers find the screen's buttons by their English labels. Switching the UI
+    // language can replace the shell page, so the page is read from bloomApp after it.
+    await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
     let quizPageId = "";
 
     await step(
@@ -183,7 +189,7 @@ test("a quiz page goes into the PDF with every answer's check box empty, the cor
     ))!;
 
     await step(
-        "In the PDF, every answer's check box is empty, the correct answer's too",
+        "In the PDF, every answer's check box is drawn, and empty, the correct answer's too",
         async () => {
             const lines = linesOf(drawing.texts);
             const boxes = checkBoxesOf(drawing.fills);
@@ -204,6 +210,22 @@ test("a quiz page goes into the PDF with every answer's check box empty, the cor
                 expect(
                     checkBox,
                     `The PDF should draw a check box beside "${answer}". Boxes: ${JSON.stringify(boxes)}; the answer starts at ${JSON.stringify(line)}.`,
+                ).toBeDefined();
+                // The box shows on white paper by its outline, a line of colour around it.
+                const outline = drawing.strokes.find(
+                    (stroke) =>
+                        stroke.color !== undefined &&
+                        !stroke.color.every((component) => component === 1) &&
+                        Math.abs(stroke.box.left - checkBox!.box.left) < 0.6 &&
+                        Math.abs(stroke.box.right - checkBox!.box.right) <
+                            0.6 &&
+                        Math.abs(stroke.box.bottom - checkBox!.box.bottom) <
+                            0.6 &&
+                        Math.abs(stroke.box.top - checkBox!.box.top) < 0.6,
+                );
+                expect(
+                    outline,
+                    `The PDF should outline the check box of "${answer}", so that it shows on the paper. Box: ${JSON.stringify(checkBox!.box)}; outlines: ${JSON.stringify(drawing.strokes)}`,
                 ).toBeDefined();
                 const marks = drawing.fills.filter(
                     (fill, fillIndex) =>
