@@ -15,6 +15,7 @@ import {
     makeBookFromTemplate,
     reloadPageBeingEdited,
 } from "../helpers/bookMaking";
+import { getStatusOfFocusedEditor } from "../helpers/ckeditorStartup";
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
 import { moveCaretToEnd, pressKey } from "../helpers/keys";
 import {
@@ -64,6 +65,14 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
     await goToPage(page, textPage.id);
 
     const box = await clickInGroup(page, GROUP, L1);
+    // A paste that comes before the box's editor has started is handled by nothing and inserts
+    // nothing, so wait for the editor first.
+    await expect
+        .poll(() => getStatusOfFocusedEditor(page), {
+            message: "the text box's editor should be ready before the paste",
+            timeout: 15000,
+        })
+        .toBe("ready");
     await step("Paste one line of Scripture as plain text", async () => {
         await copyToClipboard(page, { text: ONE_LINE });
         await pasteFromClipboard(page);
@@ -151,14 +160,24 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
 
 /**
  * The text of each paragraph of the box, in order, as it shows on screen. The editor may end a
- * paragraph with a filler line break, which adds one newline at its end.
+ * paragraph with a filler line break, which adds one newline at its end. Text that lies outside
+ * every paragraph (a stray copy of a paste, say) comes last, marked as such, so that comparing
+ * the result with the paragraphs expected also catches it.
  */
 async function paragraphTexts(box: Locator): Promise<string[]> {
-    return box.evaluate((element) =>
-        Array.from(element.querySelectorAll("p")).map((p) =>
+    return box.evaluate((element) => {
+        const texts = Array.from(element.querySelectorAll("p")).map((p) =>
             p.innerText.replace(/\n$/, ""),
-        ),
-    );
+        );
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let outside = "";
+        for (let node = walker.nextNode(); node; node = walker.nextNode())
+            if (!node.parentElement?.closest("p"))
+                outside += node.textContent ?? "";
+        if (outside.trim())
+            texts.push(`(outside any paragraph) ${outside.trim()}`);
+        return texts;
+    });
 }
 
 /** The text of each superscript in the box, in order. */
