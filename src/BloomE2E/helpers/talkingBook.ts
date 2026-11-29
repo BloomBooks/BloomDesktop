@@ -22,7 +22,7 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
 import { clickInGroup, editablePageFrame } from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
@@ -1113,4 +1113,119 @@ export async function waitForNarrationSentencesToCover(
             },
         )
         .toBe(text);
+}
+
+/** The Talking Book tool's buttons that move the current segment or play the page. */
+export type TalkingBookNavigationButton = "Next" | "Back" | "Listen";
+
+const NAVIGATION_BUTTON_LABEL: Record<
+    TalkingBookNavigationButton,
+    { key: string; english: string }
+> = {
+    Next: { key: "EditTab.Toolbox.TalkingBookTool.NextLabel", english: "Next" },
+    Back: { key: "EditTab.Toolbox.TalkingBookTool.Back", english: "Back" },
+    Listen: {
+        key: "EditTab.Toolbox.TalkingBookTool.Listen",
+        english: "Listen to the whole page",
+    },
+};
+
+/**
+ * The button of one of the Talking Book tool's controls. The controls have no id; each is a row
+ * whose button sits beside the localized label (TalkingBookToolControls.tsx TalkingBookButton).
+ */
+async function talkingBookButton(
+    page: Page,
+    which: TalkingBookNavigationButton,
+): Promise<Locator> {
+    const { key, english } = NAVIGATION_BUTTON_LABEL[which];
+    const label = await getUiString(page, key, english);
+    const exactly = new RegExp(
+        `^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
+    );
+    return toolboxFrame(page)
+        .locator("span")
+        .filter({ hasText: exactly })
+        .locator("xpath=../..")
+        .locator("button");
+}
+
+/** Whether the Talking Book tool's `which` button is enabled. */
+export async function isTalkingBookButtonEnabled(
+    page: Page,
+    which: TalkingBookNavigationButton,
+): Promise<boolean> {
+    const button = await talkingBookButton(page, which);
+    await expect(
+        button,
+        `The Talking Book tool should show one "${which}" button.`,
+    ).toHaveCount(1, { timeout: 30000 });
+    return button.isEnabled();
+}
+
+/**
+ * Click the Talking Book tool's `which` button the way a person does. Only the button's picture
+ * takes clicks (TalkingBookButton turns pointer events off on the rest), so that is what is clicked.
+ */
+export async function clickTalkingBookButton(
+    page: Page,
+    which: TalkingBookNavigationButton,
+): Promise<void> {
+    const button = await talkingBookButton(page, which);
+    await expect(
+        button,
+        `The Talking Book tool's "${which}" button should be enabled.`,
+    ).toBeEnabled({ timeout: 30000 });
+    await button.locator("img").click();
+}
+
+/**
+ * Start noting each recording that starts playing in `frame` from here on, however it was started
+ * (a call to play() or autoplay). Pass the toolbox's frame for the Talking Book tool, whose audio
+ * element lives there (audioRecording.ts getMediaPlayer), or Bloom Player's frame for a preview.
+ * Called again, it empties the record. Read it with getRecordingsPlayed.
+ */
+export async function startNotingRecordingsPlayed(frame: Frame): Promise<void> {
+    await frame.evaluate(() => {
+        const w = window as unknown as { e2eRecordingsPlayed?: string[] };
+        if (w.e2eRecordingsPlayed) {
+            w.e2eRecordingsPlayed.length = 0;
+            return;
+        }
+        const plays: string[] = [];
+        w.e2eRecordingsPlayed = plays;
+        // A media element's events do not bubble, so they are caught on their way down.
+        document.addEventListener(
+            "play",
+            (e) => {
+                if (e.target instanceof HTMLMediaElement)
+                    plays.push(e.target.currentSrc || e.target.src);
+            },
+            true,
+        );
+    });
+}
+
+/**
+ * The ids of the recordings that started playing in `frame` since startNotingRecordingsPlayed, in
+ * order. A recording is played from a URL that ends in `audio/<id>.mp3`, or, in the Talking Book
+ * tool, `audio/<id>.wav`, which Bloom answers with the recording it has (audioRecording.ts
+ * currentAudioUrl).
+ */
+export async function getRecordingsPlayed(frame: Frame): Promise<string[]> {
+    const urls = await frame.evaluate(
+        () =>
+            (window as unknown as { e2eRecordingsPlayed?: string[] })
+                .e2eRecordingsPlayed,
+    );
+    if (!urls)
+        throw new Error(
+            "Nothing is noting the recordings played in this frame; call startNotingRecordingsPlayed first.",
+        );
+    return urls.map((url) => {
+        const match = /audio\/([^/?&]+)\.(?:wav|mp3)(?:[?&]|$)/.exec(
+            decodeURIComponent(url),
+        );
+        return match ? match[1] : url;
+    });
 }

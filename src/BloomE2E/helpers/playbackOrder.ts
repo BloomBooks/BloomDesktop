@@ -79,6 +79,31 @@ export async function showPlaybackOrderButtons(
     ).toHaveCount(expectedGroups, { timeout: 30000 });
 }
 
+/**
+ * Turn the "Show playback order buttons" switch off, the way a person clicks it, and wait until
+ * Bloom has taken the numbers off the page. While they show, the tool neither records nor moves
+ * its current segment.
+ */
+export async function hidePlaybackOrderButtons(page: Page): Promise<void> {
+    await openAdvancedSection(page);
+    const input = await talkingBookSwitch(page, "Show Playback Order");
+    if (!(await input.isChecked()))
+        throw new Error(
+            '"Show playback order buttons" was already off, so turning it off would turn it on.',
+        );
+    await input.click();
+    await expect(
+        input,
+        'Clicking "Show playback order buttons" did not turn it off.',
+    ).not.toBeChecked({ timeout: 30000 });
+    await expect(
+        editablePageFrame(page).locator(
+            ".bloom-playbackOrderControlsContainer",
+        ),
+        'After "Show playback order buttons" was turned off, the page should show no playback order.',
+    ).toHaveCount(0, { timeout: 30000 });
+}
+
 /** The playback order controls Bloom put at the top of the group that `groupSelector` picks. */
 function playbackOrderControls(page: Page, groupSelector: string): Locator {
     return editablePageFrame(page)
