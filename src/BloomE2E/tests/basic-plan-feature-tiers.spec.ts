@@ -32,7 +32,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Frame, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     closeAddPageDialog,
@@ -89,6 +89,11 @@ import {
     waitForSubscriptionDialog,
 } from "../helpers/requiresSubscription";
 import {
+    expectCoveredBySubscriptionNotice,
+    frameWithOverlayWrapper,
+    overlayWrapperSelector,
+} from "../helpers/subscriptionFeatures";
+import {
     getRecordingMode,
     getTextBoxRecordingMode,
     importNarration,
@@ -117,103 +122,6 @@ test.use({
         languages: ["fr", "en"],
     },
 });
-
-/** The wrapper that lays a subscription notice over a tool or screen whose feature is withheld. */
-function overlayWrapperSelector(featureName: string): string {
-    return `[data-testid="requires-subscription-overlay-wrapper"][data-feature-name="${featureName}"]`;
-}
-
-interface ISubscriptionCover {
-    /** Whether the wrapper has laid a notice over what it wraps. */
-    noticeShowing: boolean;
-    /** Whether a click on what the wrapper wraps lands on the notice instead. */
-    clickLandsOnNotice: boolean;
-    /** What the notice says. */
-    noticeText: string;
-}
-
-/**
- * How RequiresSubscriptionOverlayWrapper covers what it wraps for this feature, in this frame.
- * The wrapper's first child holds the controls; when the tier lacks the feature it adds a second
- * child, the notice, laid over the first. The click test asks the browser which element is at a
- * point inside the controls, which is where a person's click would go.
- */
-async function getSubscriptionCover(
-    frame: Frame | Page,
-    featureName: string,
-): Promise<ISubscriptionCover> {
-    const wrapper = frame.locator(overlayWrapperSelector(featureName)).first();
-    await wrapper.waitFor({ state: "visible", timeout: 30000 });
-    return wrapper.evaluate((w) => {
-        const content = w.children[0] as HTMLElement | undefined;
-        const notice = w.children[1] as HTMLElement | undefined;
-        if (!content || !notice)
-            return {
-                noticeShowing: false,
-                clickLandsOnNotice: false,
-                noticeText: "",
-            };
-        const r = content.getBoundingClientRect();
-        const hit = document.elementFromPoint(
-            r.left + r.width / 2,
-            r.top + Math.min(r.height / 2, 60),
-        );
-        return {
-            noticeShowing: true,
-            clickLandsOnNotice: !!hit && notice.contains(hit),
-            noticeText: notice.innerText.replace(/\s+/g, " ").trim(),
-        };
-    });
-}
-
-/** Wait until the wrapper for this feature covers its controls with a notice naming `tier`. */
-async function expectCoveredBySubscriptionNotice(
-    frame: Frame | Page,
-    featureName: string,
-    tier: string,
-    what: string,
-): Promise<void> {
-    await expect
-        .poll(() => getSubscriptionCover(frame, featureName), {
-            timeout: 30000,
-            message: `${what} should be covered by a notice that names the ${tier} subscription, so that nothing under it can be clicked.`,
-        })
-        .toEqual({
-            noticeShowing: true,
-            clickLandsOnNotice: true,
-            noticeText: expect.stringContaining(tier),
-        });
-}
-
-/** The frame among Bloom's that holds a wrapper for this feature. */
-async function frameWithOverlayWrapper(
-    page: Page,
-    featureName: string,
-): Promise<Frame> {
-    let found: Frame | undefined;
-    await expect
-        .poll(
-            async () => {
-                for (const frame of page.frames()) {
-                    const count = await frame
-                        .locator(overlayWrapperSelector(featureName))
-                        .count()
-                        .catch(() => 0);
-                    if (count > 0) {
-                        found = frame;
-                        return true;
-                    }
-                }
-                return false;
-            },
-            {
-                timeout: 30000,
-                message: `No frame of Bloom's shows the subscription wrapper for "${featureName}".`,
-            },
-        )
-        .toBe(true);
-    return found!;
-}
 
 test("in a Basic collection, the tools, settings, page templates and publish screens that need a subscription are withheld [Test Case ID 793]", async ({
     page,

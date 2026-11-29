@@ -104,7 +104,8 @@ export async function restartWithCollectionSettings(
  * Put the collection under this branding, e.g. "Story-Producer-App", and bring the selected book up
  * to date with it. This stands for entering that branding's subscription code on the Subscription
  * page of the Settings dialog, which a test cannot do: a real code carries a checksum, and the
- * only code tests may use is kEnterpriseSubscriptionCode. The e2e/setBranding hook exists for
+ * only codes tests may use are the ones Bloom's unit tests already use, such as
+ * kEnterpriseSubscriptionCode. The e2e/setBranding hook exists for
  * exactly this.
  *
  * The change lives in memory only. A restart puts the collection back under the branding its
@@ -140,6 +141,21 @@ export type SubscriptionTier =
  * this one stops serving, ask.
  */
 export const kEnterpriseSubscriptionCode = "Test-727011-1339";
+
+/**
+ * A subscription code that puts a collection on the Pro tier, for a test whose subject is what Pro
+ * allows and what it still withholds. Like kEnterpriseSubscriptionCode it is a code Bloom's own
+ * unit tests already use (SubscriptionTests.cs, Tier_ReturnsCorrectEnum), so it adds no new code
+ * to the repository. The Pro tier has no brandings, so the collection keeps the Default branding. It expires in 2036.
+ */
+export const kProSubscriptionCode = "Fake-Pro-009926-2146";
+
+/**
+ * A subscription code that puts a collection on the Local Community tier, which includes Pro. It is
+ * another code from SubscriptionTests.cs, and its descriptor gives it the Local-Community branding.
+ * It expires in 2036.
+ */
+export const kLocalCommunitySubscriptionCode = "Fake-LC-009926-1483";
 
 /**
  * The bookshelves the Test subscription (kEnterpriseSubscriptionCode) owns on Bloom Library, by

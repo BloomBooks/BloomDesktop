@@ -10,7 +10,7 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, getUiString } from "./api";
 import { getGameTooltipText, hoverForTooltip } from "./publish";
 import { toolboxFrame } from "./toolbox";
@@ -208,4 +208,153 @@ export async function readFeatureContent(
             ).length,
         };
     }, html);
+}
+
+/** The wrapper that lays a subscription notice over a tool or screen whose feature is withheld. */
+export function overlayWrapperSelector(featureName: string): string {
+    return `[data-testid="requires-subscription-overlay-wrapper"][data-feature-name="${featureName}"]`;
+}
+
+/** How RequiresSubscriptionOverlayWrapper treats what it wraps, seen as a person would. */
+export interface ISubscriptionCover {
+    /** Whether the wrapper has laid a notice over what it wraps. */
+    noticeShowing: boolean;
+    /** Whether a click on what the wrapper wraps lands on the notice. */
+    clickLandsOnNotice: boolean;
+    /** Whether a click on what the wrapper wraps lands on the controls themselves. */
+    clickLandsOnControls: boolean;
+    /** What the notice says; empty when there is none. */
+    noticeText: string;
+}
+
+/**
+ * How RequiresSubscriptionOverlayWrapper treats what it wraps for this feature, in this frame.
+ * The wrapper's first child holds the controls; when the tier lacks the feature it adds a second
+ * child, the notice, laid over the first. The click test asks the browser which element is at a
+ * point inside the controls, which is where a person's click would go.
+ */
+export async function getSubscriptionCover(
+    frame: Frame | Page,
+    featureName: string,
+): Promise<ISubscriptionCover> {
+    const wrapper = frame.locator(overlayWrapperSelector(featureName)).first();
+    await wrapper.waitFor({ state: "visible", timeout: 30000 });
+    return wrapper.evaluate((w) => {
+        const content = w.children[0] as HTMLElement | undefined;
+        const notice = w.children[1] as HTMLElement | undefined;
+        if (!content)
+            return {
+                noticeShowing: false,
+                clickLandsOnNotice: false,
+                clickLandsOnControls: false,
+                noticeText: "",
+            };
+        const r = content.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+            r.left + r.width / 2,
+            r.top + Math.min(r.height / 2, 60),
+        );
+        return {
+            noticeShowing: !!notice,
+            clickLandsOnNotice: !!hit && !!notice && notice.contains(hit),
+            clickLandsOnControls: !!hit && content.contains(hit),
+            noticeText: notice
+                ? notice.innerText.replace(/\s+/g, " ").trim()
+                : "",
+        };
+    });
+}
+
+/** Wait until the wrapper for this feature covers its controls with a notice naming `tier`. */
+export async function expectCoveredBySubscriptionNotice(
+    frame: Frame | Page,
+    featureName: string,
+    tier: string,
+    what: string,
+): Promise<void> {
+    await expect
+        .poll(() => getSubscriptionCover(frame, featureName), {
+            timeout: 30000,
+            message: `${what} should be covered by a notice that names the ${tier} subscription, so that nothing under it can be clicked.`,
+        })
+        .toEqual({
+            noticeShowing: true,
+            clickLandsOnNotice: true,
+            clickLandsOnControls: false,
+            noticeText: expect.stringContaining(tier),
+        });
+}
+
+/**
+ * Check that the wrapper for this feature leaves its controls open: no notice over them, and a
+ * click on them reaches them. Until its own features/status request answers, the wrapper looks
+ * the same as when the feature is enabled, so this first waits for the wrapper to say it has the
+ * answer (data-feature-status). A caller should also have asked Bloom that the feature is enabled
+ * (getFeatureStatus), so that a failure says whether the tier or the wrapper is at fault.
+ */
+export async function expectNotCoveredBySubscriptionNotice(
+    frame: Frame | Page,
+    featureName: string,
+    what: string,
+): Promise<void> {
+    await expect(
+        frame.locator(overlayWrapperSelector(featureName)).first(),
+        `${what} never heard from Bloom that its feature is enabled.`,
+    ).toHaveAttribute("data-feature-status", "enabled", { timeout: 30000 });
+    expect(
+        await getSubscriptionCover(frame, featureName),
+        `${what} should have no subscription notice over it, and a click on it should reach its controls.`,
+    ).toEqual({
+        noticeShowing: false,
+        clickLandsOnNotice: false,
+        clickLandsOnControls: true,
+        noticeText: "",
+    });
+}
+
+/** The frame among Bloom's that holds a subscription wrapper for this feature. */
+export async function frameWithOverlayWrapper(
+    page: Page,
+    featureName: string,
+): Promise<Frame> {
+    let found: Frame | undefined;
+    await expect
+        .poll(
+            async () => {
+                for (const frame of page.frames()) {
+                    const count = await frame
+                        .locator(overlayWrapperSelector(featureName))
+                        .count()
+                        .catch(() => 0);
+                    if (count > 0) {
+                        found = frame;
+                        return true;
+                    }
+                }
+                return false;
+            },
+            {
+                timeout: 30000,
+                message: `No frame of Bloom's shows the subscription wrapper for "${featureName}".`,
+            },
+        )
+        .toBe(true);
+    return found!;
+}
+
+/**
+ * Check that `read` gives `expected` now and on each of six more looks over the next three
+ * seconds. For a state that is also the state a control starts in before Bloom has answered, and
+ * that gives no other sign of the answer, one look could be too early.
+ */
+export async function expectToStay<T>(
+    read: () => Promise<T>,
+    expected: T,
+    message: string,
+): Promise<void> {
+    expect((await read()) as unknown, message).toEqual(expected);
+    for (let i = 0; i < 6; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect((await read()) as unknown, message).toEqual(expected);
+    }
 }
