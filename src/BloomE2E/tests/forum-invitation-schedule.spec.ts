@@ -8,6 +8,12 @@
 // installed Bloom starts, so the case's uninstall and install steps are not needed. Editing
 // ForumInvitationLastShown in user.config between launches is the case's own way of making two
 // weeks pass.
+//
+// The case's second launch on the same day ("still does not display") is not checked: Bloom
+// decides against the dialog without any sign a test can wait for, and the dialog's startup
+// action can run after the shell and the collection are up, so only a fixed wait could show that
+// it never came. The first launch is different: there, the saved day proves the dialog was never
+// queued.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -77,7 +83,7 @@ test("the Forum Invitation dialog waits two weeks, then comes up until the perso
         "How to Join",
     );
 
-    const firstNoted = (await step(
+    await step(
         "A newly installed Bloom notes the day and does not show the invitation",
         async () => {
             // Bloom saves the day in the same check that decides against the dialog, and in that
@@ -113,26 +119,6 @@ test("the Forum Invitation dialog waits two weeks, then comes up until the perso
                     "ForumInvitationAcknowledged",
                 ),
             ).not.toBe("True");
-            return noted;
-        },
-    ))!;
-
-    await step(
-        "Start Bloom again the same day: still no invitation",
-        async () => {
-            // restart() returns once the collection is listed, after the milestone that the dialog's
-            // startup action waits for, and a dialog that Bloom decided to show is up by then.
-            // Bloom gives no sign of having decided against it, so this looks at that point rather
-            // than watching for a while.
-            const shell = await bloomApp.restart();
-            await expect(
-                forumInvitationDialog(shell, title),
-                "Bloom showed the Forum Invitation dialog again on the day it first noted.",
-            ).toHaveCount(0);
-            // Bloom saves the time whenever it shows the dialog.
-            expect(
-                await readSavedUserSetting(folder, "ForumInvitationLastShown"),
-            ).toBe(formatSettingsDate(firstNoted));
         },
     );
 
