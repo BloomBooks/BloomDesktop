@@ -9,9 +9,12 @@
 // The book has a text page, a comprehension quiz page, a "Drag Images to Targets" game page and
 // another text page. The test makes the ePUB preview, which stages exactly the files Save... zips,
 // reads what the "Creating ePUB" dialog said, and then reads the staged ePUB: its reading order
-// (the package's spine) has the two text pages, in order, and no document its manifest lists, in
-// the reading order or not, is the quiz or the game page or has a quiz or a game on it.
+// (the package's spine) has the two text pages, in order, and no XHTML or HTML file in the staged
+// ePUB's folder, which Save... zips whole, is the quiz or the game page or has a quiz or a game on
+// it, whether the package lists that file or not.
 
+import * as fs from "node:fs";
+import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { getUiString } from "../helpers/api";
@@ -29,6 +32,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     getEpubPackageSpineHrefs,
+    getEpubPreviewContentFolder,
     idInEpub,
     openEpubPublishScreen,
     readEpubPreviewContentFile,
@@ -66,76 +70,89 @@ interface IEpubPage {
     isInteractive: boolean;
 }
 
+/** Every file under a folder on disk, at any depth. */
+function filesUnder(folder: string): string[] {
+    return fs.readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+        const path = Path.join(folder, entry.name);
+        return entry.isDirectory() ? filesUnder(path) : [path];
+    });
+}
+
 /**
  * The pages of the ePUB the preview staged: those its package's spine lists, in that order, and
- * every XHTML document its manifest lists, in or out of the spine, since Save... zips them all.
+ * every XHTML or HTML file in the staged ePUB's folder on disk, whether its package lists it or
+ * not, since Save... zips the whole folder (EpubMaker.ZipAndSaveEpub).
  */
 async function readEpubPages(
     page: Page,
 ): Promise<{ spine: IEpubPage[]; all: IEpubPage[] }> {
-    const packageText = await readEpubPreviewPackage(page);
-    const spineHrefs = await getEpubPackageSpineHrefs(page, packageText);
-    const manifestHrefs = await page.evaluate((text) => {
-        const doc = new DOMParser().parseFromString(text, "application/xml");
-        return [
-            ...doc.getElementsByTagNameNS(
-                "http://www.idpf.org/2007/opf",
-                "item",
+    const spine: IEpubPage[] = [];
+    for (const href of await getEpubPackageSpineHrefs(
+        page,
+        await readEpubPreviewPackage(page),
+    ))
+        spine.push(
+            await readEpubXhtmlPage(
+                page,
+                href,
+                await readEpubPreviewContentFile(page, href),
             ),
-        ]
-            .filter(
-                (item) =>
-                    item.getAttribute("media-type") === "application/xhtml+xml",
-            )
-            .map((item) => item.getAttribute("href") ?? "");
-    }, packageText);
-    const all = await readEpubXhtmlPages(page, [
-        ...new Set([...spineHrefs, ...manifestHrefs]),
-    ]);
-    return {
-        spine: spineHrefs.map((href) => all.find((p) => p.href === href)!),
-        all,
-    };
+        );
+
+    // The content folder holds content.opf; the folder above it, which holds mimetype and
+    // META-INF too, is the one Save... zips.
+    const contentFolder = getEpubPreviewContentFolder(page);
+    const stagedFiles = filesUnder(Path.dirname(contentFolder)).filter((f) =>
+        /\.x?html?$/i.test(f),
+    );
+    expect(
+        stagedFiles.length,
+        `Sanity check: the staged ePUB in ${Path.dirname(contentFolder)} has at least the documents of its reading order`,
+    ).toBeGreaterThanOrEqual(spine.length);
+    const all: IEpubPage[] = [];
+    for (const file of stagedFiles)
+        all.push(
+            await readEpubXhtmlPage(
+                page,
+                Path.relative(contentFolder, file).replace(/\\/g, "/"),
+                fs.readFileSync(file, "utf8"),
+            ),
+        );
+    return { spine, all };
 }
 
-/** Read the XHTML documents of the staged ePUB at these paths inside its content folder. */
-async function readEpubXhtmlPages(
+/** What one XHTML document of the staged ePUB holds, from its text. */
+async function readEpubXhtmlPage(
     page: Page,
-    hrefs: string[],
-): Promise<IEpubPage[]> {
-    const pages: IEpubPage[] = [];
-    for (const href of hrefs) {
-        const xhtml = await readEpubPreviewContentFile(page, href);
-        pages.push({
-            href,
-            ...(await page.evaluate((text) => {
-                const doc = new DOMParser().parseFromString(
-                    text,
-                    "application/xhtml+xml",
+    href: string,
+    xhtml: string,
+): Promise<IEpubPage> {
+    return {
+        href,
+        ...(await page.evaluate((text) => {
+            const doc = new DOMParser().parseFromString(
+                text,
+                "application/xhtml+xml",
+            );
+            const error = doc.querySelector("parsererror");
+            if (error)
+                throw new Error(
+                    `An ePUB page is not well-formed XHTML: ${error.textContent}`,
                 );
-                const error = doc.querySelector("parsererror");
-                if (error)
-                    throw new Error(
-                        `An ePUB page is not well-formed XHTML: ${error.textContent}`,
-                    );
-                const bloomPages = Array.from(
-                    doc.querySelectorAll(".bloom-page"),
-                );
-                return {
-                    pageIds: bloomPages.map((p) => p.id),
-                    isInteractive: bloomPages.some(
-                        (p) =>
-                            p.classList.contains("bloom-interactive-page") ||
-                            p.classList.contains("simple-comprehension-quiz") ||
-                            !!p.querySelector(
-                                ".QuizQuestion-style, .checkbox-and-textbox-choice, [data-draggable-id], [data-target-of]",
-                            ),
-                    ),
-                };
-            }, xhtml)),
-        });
-    }
-    return pages;
+            const bloomPages = Array.from(doc.querySelectorAll(".bloom-page"));
+            return {
+                pageIds: bloomPages.map((p) => p.id),
+                isInteractive: bloomPages.some(
+                    (p) =>
+                        p.classList.contains("bloom-interactive-page") ||
+                        p.classList.contains("simple-comprehension-quiz") ||
+                        !!p.querySelector(
+                            ".QuizQuestion-style, .checkbox-and-textbox-choice, [data-draggable-id], [data-target-of]",
+                        ),
+                ),
+            };
+        }, xhtml)),
+    };
 }
 
 test("An ePUB leaves out quiz and game pages, and says so [Test Case ID 525]", async ({
