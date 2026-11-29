@@ -764,29 +764,6 @@ Fix direction: a small `src/BloomE2E/tools/apiTimeline.mjs` that takes a `trace.
 `keepEvidenceOnFailure` write that timeline beside the kept collection, so the artifact carries
 it and nobody unzips anything. (Found 2026-09-15.)
 
-## Nothing reproduces a loaded-runner race on a developer machine
-
-Three investigations this month — a lost cover title (BL-17022), the font-chooser pane, and BL-16873 —
-all turned on a failure that the CI runner produces and a developer box does not, and in each
-one "try it locally" was the first thing tried and the least informative. For BL-16873 the local
-attempts were worse than uninformative: of about a dozen runs, only six actually completed an
-import (all correct), because the two more interesting setups never got that far — after a page
-change the Import button was not clickable within 5s, and under CDP `Emulation.setCPUThrottlingRate`
-at 20x the *By Whole Text Box* radio stayed disabled, so the run died before the step under test.
-Throttling the renderer hard enough to widen the race also disables the controls the test needs,
-which is why six attempts at the lost cover title with the WebView renderer throttled 6x found
-nothing either.
-
-So the suite has no honest way to ask "does this fail when the machine is busy?", and a negative
-local result gets reported with more confidence than it earns.
-
-Fix direction: a suite-level slow mode that reproduces runner *contention* rather than clamping
-the renderer — background CPU load while the test runs at normal speed, plus an env var
-(`BLOOM_E2E_SLOW=1`) that the fixtures honour by raising the action timeouts to match, so the UI
-stays drivable while the app's own async work gets pushed around. Worth pairing with a way to
-run one spec N times under that load, since these failures are all intermittent.
-(Found 2026-09-15.)
-
 ## A component test lost its connection to the dev server, and we cannot say why
 
 On 2026-09-21 the nightly failed on one component test — `registration-validation.uitest.ts:279`

@@ -50,6 +50,10 @@ because each is fixed and proved differently:
 - **A race or other flakiness**, in Bloom or in the test. Proof: the test fails on master within
   10 runs, and passes 10 runs out of 10 on the fix. Give each run its own `--output` folder, or
   the next run deletes the trace of the one that failed ("Running" in `src/BloomE2E/README.md`).
+  The nightly runner is a busy machine, so run the 10 under load, as the runner has it:
+  `node scripts/run-under-load.mjs <spec> --runs 10` from `src/BloomE2E` does that and keeps each
+  run's output ("Running on a busy machine" in the README). Ten passing runs on an idle machine do
+  not show that a race is gone, or that it was never there.
 - **A real Bloom bug** that the test caught. The fix is in Bloom. Proof as for a race when the bug
   only sometimes shows, otherwise one passing run.
 
