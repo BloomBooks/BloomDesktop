@@ -26,7 +26,7 @@ import {
     makeBookFromTemplate,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { readZip } from "../helpers/bulkBloomPub";
+import { type IArchiveEntry, readZip } from "../helpers/bulkBloomPub";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     bookMetadataA11yLevelChooser,
@@ -264,20 +264,33 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                 (await saved).ok(),
                 "Bloom should have finished saving the ePUB.",
             ).toBe(true);
+            // Bloom answers the save request before Save As opens, and writes the file after it
+            // closes. A zip's central directory is the last thing written, so the file is whole
+            // once readZip can read it. The last read's error is kept, so that a timeout says
+            // whether the file never came or never became a whole zip.
+            let archive: IArchiveEntry[] = [];
+            let lastReadError = "";
             await expect
                 .poll(
-                    () =>
-                        fs.existsSync(epubPath)
-                            ? fs.statSync(epubPath).size
-                            : 0,
-                    {
-                        timeout: 60000,
-                        message: `Bloom should have saved the ePUB to ${epubPath}`,
+                    () => {
+                        try {
+                            archive = readZip(fs.readFileSync(epubPath));
+                            return true;
+                        } catch (error) {
+                            lastReadError = String(error);
+                            return false;
+                        }
                     },
+                    { timeout: 120000 },
                 )
-                .toBeGreaterThan(0);
+                .toBe(true)
+                .catch(() => {
+                    throw new Error(
+                        `Bloom should have saved a whole zip to ${epubPath}. The last read failed: ${lastReadError}`,
+                    );
+                });
             await closePublishProgressDialog(page, "ePUB");
-            const opf = readZip(fs.readFileSync(epubPath)).filter(
+            const opf = archive.filter(
                 (entry) =>
                     entry.name.replace(/\\/g, "/") === "content/content.opf",
             );

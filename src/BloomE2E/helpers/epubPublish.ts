@@ -799,12 +799,11 @@ export async function getEpubPackageMetadataEntries(
             );
         // An entry outside the OPF and Dublin Core namespaces keeps its namespace in its name, so
         // that a <meta> or <link> a reader app would not take for OPF's is not counted as one.
-        const nameOf = (child: Element) =>
-            child.namespaceURI === opf
-                ? child.localName
-                : child.namespaceURI === dc
-                  ? `dc:${child.localName}`
-                  : `{${child.namespaceURI ?? ""}}${child.localName}`;
+        const nameOf = (child: Element) => {
+            if (child.namespaceURI === opf) return child.localName;
+            if (child.namespaceURI === dc) return `dc:${child.localName}`;
+            return `{${child.namespaceURI ?? ""}}${child.localName}`;
+        };
         return [...metadata[0].children].map((child) => ({
             name: nameOf(child),
             id: child.getAttribute("id"),
