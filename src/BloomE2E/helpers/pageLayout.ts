@@ -48,8 +48,9 @@ export interface IPageLayout {
 
 /**
  * How the page with id `pageId` is laid out in `frame`, which is any document that draws that
- * page: the Edit tab's page frame (editablePageFrame), or a page of an ePUB preview
- * (showEpubPreviewPage). The pictures must have loaded, because where one is drawn depends on its
+ * page: the Edit tab's page frame (editablePageFrame), a page of an ePUB preview
+ * (showEpubPreviewPage), or Bloom Player's frame in the BloomPUB preview once it shows the page
+ * (showPreviewPage). The pictures must have loaded, because where one is drawn depends on its
  * shape.
  *
  * For each canvas on the page, in this order: the canvas; each picture on it, as the area the
@@ -62,7 +63,7 @@ export async function getPageLayout(
     frame: Frame,
     pageId: string,
 ): Promise<IPageLayout> {
-    const layout = await frame.evaluate((id) => {
+    const layout = await frame.evaluate(async (id) => {
         interface IBox {
             left: number;
             top: number;
@@ -87,31 +88,106 @@ export async function getPageLayout(
                 getComputedStyle(element).visibility !== "hidden"
             );
         };
+        // A BloomPUB draws each picture as the background-image of its box rather than as an
+        // <img> (ConvertImagesToBackground in BloomPubMaker.cs). Where such a picture is drawn
+        // depends on its shape, which only loading it again tells.
+        const kPictureInStyle = "bloom-background-image-in-style-attr";
+        const naturalSizes = new Map<
+            Element,
+            { width: number; height: number }
+        >();
+        for (const box of bookPage.querySelectorAll(`.${kPictureInStyle}`)) {
+            const url = getComputedStyle(box).backgroundImage.match(
+                /url\(["']?(.*?)["']?\)/,
+            )?.[1];
+            if (!url) continue;
+            const picture = new Image();
+            picture.src = url;
+            await picture.decode().catch(() => undefined);
+            naturalSizes.set(box, {
+                width: picture.naturalWidth,
+                height: picture.naturalHeight,
+            });
+        }
+        // How long a length of a CSS background-size or background-position is, in pixels, where
+        // `room` is what a percentage is a percentage of. Undefined for "auto".
+        const lengthOf = (part: string | undefined, room: number) => {
+            if (part === undefined || part === "auto") return undefined;
+            return part.endsWith("%")
+                ? (room * parseFloat(part)) / 100
+                : parseFloat(part);
+        };
         // The area a picture covers. An <img> that is told to fit inside its box (object-fit:
         // contain) is drawn smaller than the box in one direction, and a cropped one is larger
-        // than the container that shows part of it; neither box is what a reader sees.
-        const areaOfPicture = (picture: HTMLImageElement): IBox => {
+        // than the container that shows part of it; neither box is what a reader sees. A
+        // background picture is placed by background-size and background-position, and its own
+        // box hides whatever of it lies outside.
+        const areaOfPicture = (picture: HTMLElement): IBox => {
             let { left, top, width, height } = picture.getBoundingClientRect();
             const style = getComputedStyle(picture);
-            if (
-                (style.objectFit === "contain" ||
-                    style.objectFit === "scale-down") &&
-                picture.naturalWidth > 0 &&
-                picture.naturalHeight > 0
-            ) {
-                const scale = Math.min(
-                    width / picture.naturalWidth,
-                    height / picture.naturalHeight,
-                );
-                const drawnWidth = picture.naturalWidth * scale;
-                const drawnHeight = picture.naturalHeight * scale;
-                const [atX, atY] = style.objectPosition
-                    .split(" ")
-                    .map((part) => parseFloat(part) / 100);
-                left += (width - drawnWidth) * atX;
-                top += (height - drawnHeight) * atY;
-                width = drawnWidth;
-                height = drawnHeight;
+            if (picture instanceof HTMLImageElement) {
+                if (
+                    (style.objectFit === "contain" ||
+                        style.objectFit === "scale-down") &&
+                    picture.naturalWidth > 0 &&
+                    picture.naturalHeight > 0
+                ) {
+                    const scale = Math.min(
+                        width / picture.naturalWidth,
+                        height / picture.naturalHeight,
+                    );
+                    const drawnWidth = picture.naturalWidth * scale;
+                    const drawnHeight = picture.naturalHeight * scale;
+                    const [atX, atY] = style.objectPosition
+                        .split(" ")
+                        .map((part) => parseFloat(part) / 100);
+                    left += (width - drawnWidth) * atX;
+                    top += (height - drawnHeight) * atY;
+                    width = drawnWidth;
+                    height = drawnHeight;
+                }
+            } else {
+                const natural = naturalSizes.get(picture);
+                if (natural && natural.width > 0 && natural.height > 0) {
+                    let drawnWidth: number;
+                    let drawnHeight: number;
+                    if (
+                        style.backgroundSize === "contain" ||
+                        style.backgroundSize === "cover"
+                    ) {
+                        const scale = (
+                            style.backgroundSize === "contain"
+                                ? Math.min
+                                : Math.max
+                        )(width / natural.width, height / natural.height);
+                        drawnWidth = natural.width * scale;
+                        drawnHeight = natural.height * scale;
+                    } else {
+                        const [sizeX, sizeY] = style.backgroundSize.split(" ");
+                        const givenWidth = lengthOf(sizeX, width);
+                        const givenHeight = lengthOf(sizeY, height);
+                        drawnWidth =
+                            givenWidth ??
+                            (givenHeight === undefined
+                                ? natural.width
+                                : (givenHeight * natural.width) /
+                                  natural.height);
+                        drawnHeight =
+                            givenHeight ??
+                            (drawnWidth * natural.height) / natural.width;
+                    }
+                    const [atX, atY] = style.backgroundPosition.split(" ");
+                    const boxLeft = left;
+                    const boxTop = top;
+                    left += lengthOf(atX, width - drawnWidth) ?? 0;
+                    top += lengthOf(atY, height - drawnHeight) ?? 0;
+                    const right = Math.min(left + drawnWidth, boxLeft + width);
+                    const bottom = Math.min(top + drawnHeight, boxTop + height);
+                    left = Math.max(left, boxLeft);
+                    top = Math.max(top, boxTop);
+                    width = right - left;
+                    height = bottom - top;
+                }
             }
             // What shows of it: a cropped picture's container hides the rest of it, and the
             // canvas hides whatever of a picture lies beyond the canvas's own edge.
@@ -200,8 +276,11 @@ export async function getPageLayout(
                     rect: place(canvas.getBoundingClientRect()),
                 });
                 [
-                    ...canvas.querySelectorAll<HTMLImageElement>(
-                        ":scope > img, .bloom-imageContainer > img",
+                    ...(canvas.classList.contains(kPictureInStyle)
+                        ? [canvas as HTMLElement]
+                        : []),
+                    ...canvas.querySelectorAll<HTMLElement>(
+                        `:scope > img, .bloom-imageContainer > img, .bloom-imageContainer.${kPictureInStyle}`,
                     ),
                 ]
                     .filter(isDrawn)
@@ -316,4 +395,46 @@ export function expectSameLayout(
             `thousandths of the page's width, from its top left corner):\n  ` +
             differences.join("\n  "),
     ).toEqual([]);
+}
+
+/**
+ * The file name of each picture drawn in a canvas of the page, in the order getPageLayout lists
+ * the pictures: the picture behind the canvas, then each picture over it.
+ */
+export async function getCanvasPictureFiles(
+    frame: Frame,
+    pageId: string,
+): Promise<string[]> {
+    return frame.evaluate((id) => {
+        const bookPage = document.getElementById(id);
+        if (!bookPage) return [];
+        // A BloomPUB draws each picture as its box's background-image; see getPageLayout.
+        const kPictureInStyle = "bloom-background-image-in-style-attr";
+        const sourceOf = (picture: HTMLElement) =>
+            picture instanceof HTMLImageElement
+                ? (picture.getAttribute("src") ?? "")
+                : (getComputedStyle(picture).backgroundImage.match(
+                      /url\(["']?(.*?)["']?\)/,
+                  )?.[1] ?? "");
+        return [...bookPage.querySelectorAll(".bloom-canvas")].flatMap(
+            (canvas) =>
+                [
+                    ...(canvas.classList.contains(kPictureInStyle)
+                        ? [canvas as HTMLElement]
+                        : []),
+                    ...canvas.querySelectorAll<HTMLElement>(
+                        `:scope > img, .bloom-imageContainer > img, .bloom-imageContainer.${kPictureInStyle}`,
+                    ),
+                ]
+                    .filter((picture) =>
+                        picture.checkVisibility({ visibilityProperty: true }),
+                    )
+                    .map((picture) =>
+                        decodeURIComponent(
+                            sourceOf(picture).split("?")[0].split("/").pop() ??
+                                "",
+                        ),
+                    ),
+        );
+    }, pageId);
 }
