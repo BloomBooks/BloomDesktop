@@ -360,8 +360,10 @@ async function expectPicturesAsInEdit(
     );
     // A BloomPUB may carry a picture under a new name, once Bloom has resized or converted it for
     // the device (isPublishedNameOf). A cropped picture whose file another picture also shows is
-    // given an unrelated name instead (ReallyCropImage in ImageUtils.cs); here no two pictures
-    // share a file, since Bloom keeps a picture chosen a second time as a file of its own.
+    // given an unrelated name instead (ReallyCropImage in ImageUtils.cs). Here the only cropped
+    // pictures are the two backgrounds, and no other picture shows either one's file: the
+    // duplicates share their original's file, but are not cropped, and Bloom keeps a picture
+    // chosen a second time as a file of its own.
     const shown = await getCanvasPictureFiles(player, pageId);
     expect(
         shown.length === inEdit.files.length &&
