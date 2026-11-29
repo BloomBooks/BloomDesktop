@@ -491,7 +491,10 @@ function unfilterPngRows(
                 const pa = Math.abs(p - left);
                 const pb = Math.abs(p - up);
                 const pc = Math.abs(p - upLeft);
-                guess = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+                // PNG's Paeth rule: the neighbour nearest p, left first, then up, on a tie.
+                if (pa <= pb && pa <= pc) guess = left;
+                else if (pb <= pc) guess = up;
+                else guess = upLeft;
             } else
                 throw new Error(
                     `A picture in the previewed PDF has a row filtered in a way this cannot read (${filter}).`,
