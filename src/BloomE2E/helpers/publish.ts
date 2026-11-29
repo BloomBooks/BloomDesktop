@@ -808,7 +808,7 @@ export function isPublishedNameOf(
     const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return (
         publishedName === bookName ||
-        new RegExp(`^${escaped}(_(r|t|tf)\\d*)?\\.(jpe?g|png)$`, "i").test(
+        new RegExp(`^${escaped}_(r|t|tf)\\d*\\.(jpe?g|png)$`, "i").test(
             publishedName,
         )
     );
