@@ -36,6 +36,10 @@ import {
 } from "../helpers/canvasElements";
 import { editablePageFrame } from "../helpers/bookMaking";
 import { bottom, right } from "../helpers/geometry";
+import {
+    markEditablePage,
+    waitForEditablePageReload,
+} from "../helpers/pageThumbnails";
 import { realClick, realClickAt } from "../helpers/realClick";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
 import { expectExpandedTool } from "../helpers/toolbox";
@@ -255,9 +259,9 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
 });
 
 /**
- * Start counting the times a video on the page being edited starts to play. `play` does not
- * bubble, so the listener captures it on the document, which also catches a video element that
- * Bloom replaces after this runs.
+ * Start counting the calls to play() on any video or audio element of the page being edited. The
+ * count goes up inside the call itself, so it is current as soon as the click that made the call
+ * has been handled; the `play` event, by contrast, is queued and could still be waiting.
  */
 async function startCountingVideoPlays(
     page: import("@playwright/test").Page,
@@ -265,28 +269,22 @@ async function startCountingVideoPlays(
     await editablePageFrame(page).evaluate(() => {
         const w = window as unknown as { tc735Plays: number };
         w.tc735Plays = 0;
-        document.addEventListener(
-            "play",
-            () => {
-                w.tc735Plays++;
-            },
-            true,
-        );
+        const proto = HTMLMediaElement.prototype;
+        const play = proto.play;
+        proto.play = function (this: HTMLMediaElement) {
+            w.tc735Plays++;
+            return play.call(this);
+        };
     });
 }
 
 /**
- * How many times a video has started to play since startCountingVideoPlays, and whether the video
- * element's video is paused now. A video's `play` event is queued as a task when play() is called,
- * so this lets one task go by before it reads the count: a play started by the last click has been
- * counted by then.
+ * How many times play() has been called since startCountingVideoPlays, and whether the video
+ * element's video is paused now.
  */
 async function getVideoPlayState(
     page: import("@playwright/test").Page,
 ): Promise<{ plays: number; paused: boolean }> {
-    await editablePageFrame(page).evaluate(
-        () => new Promise((resolve) => setTimeout(resolve, 0)),
-    );
     return {
         plays: await editablePageFrame(page).evaluate(
             () => (window as unknown as { tc735Plays: number }).tc735Plays,
@@ -310,6 +308,9 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
         ).not.toBe("");
 
         // Step 2 of the case: set the element's video with "Choose Video from your Computer...".
+        // Bloom shows the new video, then saves the page and reloads it, so wait out the reload
+        // before anything else goes on the page.
+        await markEditablePage(page);
         await chooseVideoFileFromCanvasMenu(page, videoBox(page), SHORT_VIDEO);
         await expect
             .poll(async () => getVideoFileName(videoBox(page)), {
@@ -319,6 +320,11 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
                     "re-encodes the file with ffmpeg, so this is slow, but not this slow.",
             })
             .not.toBe(before);
+        await waitForEditablePageReload(page, canvasPage.id);
+        expect(
+            await getVideoFileName(videoBox(page)),
+            "The page Bloom reloaded after choosing a video does not show the chosen video.",
+        ).not.toBe(before);
 
         // Step 3: drag a speech bubble onto the canvas, well away from the video element.
         bubble = await dragPaletteItemOntoCanvas(page, "speech", {
