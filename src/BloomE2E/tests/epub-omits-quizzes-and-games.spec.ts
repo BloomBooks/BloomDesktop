@@ -8,9 +8,9 @@
 //
 // The book has a text page, a comprehension quiz page, a "Drag Images to Targets" game page and
 // another text page. The test makes the ePUB preview, which stages exactly the files Save... zips,
-// reads what the "Creating ePUB" dialog said, and then reads every page of the staged ePUB in the
-// order its package's spine gives: the two text pages are there, in order, and neither the quiz
-// nor the game page is, nor any page with a quiz or a game on it.
+// reads what the "Creating ePUB" dialog said, and then reads the staged ePUB: its reading order
+// (the package's spine) has the two text pages, in order, and no document its manifest lists, in
+// the reading order or not, is the quiz or the game page or has a quiz or a game on it.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -66,12 +66,43 @@ interface IEpubPage {
     isInteractive: boolean;
 }
 
-/** Every page of the ePUB the preview staged, in the order of its package's spine. */
-async function readEpubPages(page: Page): Promise<IEpubPage[]> {
-    const hrefs = await getEpubPackageSpineHrefs(
-        page,
-        await readEpubPreviewPackage(page),
-    );
+/**
+ * The pages of the ePUB the preview staged: those its package's spine lists, in that order, and
+ * every XHTML document its manifest lists, in or out of the spine, since Save... zips them all.
+ */
+async function readEpubPages(
+    page: Page,
+): Promise<{ spine: IEpubPage[]; all: IEpubPage[] }> {
+    const packageText = await readEpubPreviewPackage(page);
+    const spineHrefs = await getEpubPackageSpineHrefs(page, packageText);
+    const manifestHrefs = await page.evaluate((text) => {
+        const doc = new DOMParser().parseFromString(text, "application/xml");
+        return [
+            ...doc.getElementsByTagNameNS(
+                "http://www.idpf.org/2007/opf",
+                "item",
+            ),
+        ]
+            .filter(
+                (item) =>
+                    item.getAttribute("media-type") === "application/xhtml+xml",
+            )
+            .map((item) => item.getAttribute("href") ?? "");
+    }, packageText);
+    const all = await readEpubXhtmlPages(page, [
+        ...new Set([...spineHrefs, ...manifestHrefs]),
+    ]);
+    return {
+        spine: spineHrefs.map((href) => all.find((p) => p.href === href)!),
+        all,
+    };
+}
+
+/** Read the XHTML documents of the staged ePUB at these paths inside its content folder. */
+async function readEpubXhtmlPages(
+    page: Page,
+    hrefs: string[],
+): Promise<IEpubPage[]> {
     const pages: IEpubPage[] = [];
     for (const href of hrefs) {
         const xhtml = await readEpubPreviewContentFile(page, href);
@@ -221,20 +252,28 @@ test("An ePUB leaves out quiz and game pages, and says so [Test Case ID 525]", a
     await step(
         "The ePUB has the two text pages and neither the quiz nor the game",
         async () => {
-            const epubPages = await readEpubPages(page);
-            const allIds = epubPages.flatMap((p) => p.pageIds);
-            const describe = epubPages
-                .map((p) => `${p.href} [${p.pageIds.join(", ")}]`)
-                .join("; ");
+            const { spine, all } = await readEpubPages(page);
+            const ours = [before, quiz, game, after].map(idInEpub);
+            const describe = (pages: IEpubPage[]) =>
+                pages
+                    .map((p) => `${p.href} [${p.pageIds.join(", ")}]`)
+                    .join("; ");
             expect(
-                allIds.filter((id) =>
-                    [before, quiz, game, after].map(idInEpub).includes(id),
-                ),
-                `The ePUB should have the text page and then the other text page, and not the quiz or the game. Its pages: ${describe}`,
+                spine
+                    .flatMap((p) => p.pageIds)
+                    .filter((id) => ours.includes(id)),
+                `The ePUB should read the text page and then the other text page, and not the quiz or the game. Its reading order: ${describe(spine)}`,
             ).toEqual([idInEpub(before), idInEpub(after)]);
+            const anywhere = all.flatMap((p) => p.pageIds);
             expect(
-                epubPages.filter((p) => p.isInteractive).map((p) => p.href),
-                "No page of the ePUB should have a quiz or a game on it",
+                [idInEpub(quiz), idInEpub(game)].filter((id) =>
+                    anywhere.includes(id),
+                ),
+                `No document of the ePUB, in its reading order or not, should be the quiz or the game page. Its documents: ${describe(all)}`,
+            ).toEqual([]);
+            expect(
+                all.filter((p) => p.isInteractive).map((p) => p.href),
+                "No document of the ePUB should have a quiz or a game on it",
             ).toEqual([]);
         },
     );
