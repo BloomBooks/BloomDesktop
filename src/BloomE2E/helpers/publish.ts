@@ -787,7 +787,7 @@ export async function getSignLanguageTooltipText(
  * The Sign Language row's label in the UI language. A test Bloom starts in the Windows UI
  * language, so the row is found by what Bloom calls it, not by its English name.
  */
-function getSignLanguageLabel(page: Page): Promise<string> {
+export function getSignLanguageLabel(page: Page): Promise<string> {
     return getUiString(page, "PublishTab.Upload.SignLanguage", "Sign Language");
 }
 
