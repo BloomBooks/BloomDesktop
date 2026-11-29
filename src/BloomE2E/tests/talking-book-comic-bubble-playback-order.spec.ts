@@ -249,34 +249,37 @@ test("Next, Back and playback follow the playback order set for a page's recorde
         start: () => Promise<void>,
         what: string,
     ): Promise<void> {
-        const expected = ASSIGNED_ORDER.map((text) => book!.ids[text]);
-        const named = (ids: string[]) =>
-            ids.map(
-                (id) =>
-                    ASSIGNED_ORDER.find((text) => book!.ids[text] === id) ?? id,
+        // Each recording starts, and plays to its end before the next one starts.
+        const expected = ASSIGNED_ORDER.flatMap((text) => [
+            `play ${text}`,
+            `ended ${text}`,
+        ]);
+        const described = (events: IRecordingEvent[]) =>
+            events.map(
+                (e) =>
+                    `${e.event} ${ASSIGNED_ORDER.find((text) => book!.ids[text] === e.id) ?? e.id}`,
             );
         await startNotingRecordingEvents(frame);
         await start();
-        const idsOf = async (event: IRecordingEvent["event"]) =>
-            (await getRecordingEvents(frame))
-                .filter((e) => e.event === event)
-                .map((e) => e.id);
-        // Wait until three recordings have played to their end, so that a recording cut short, or
-        // one started again before the last of them ends, shows in the checks below.
+        // Wait until three recordings have played to their end, so that a recording cut short,
+        // one that overlaps another, or one started again before the last of them ends, shows in
+        // the check below.
         await expect
-            .poll(async () => (await idsOf("ended")).length, {
-                timeout: 60000,
-                message: `${what} never played three recordings to their end.`,
-            })
-            .toBeGreaterThanOrEqual(expected.length);
+            .poll(
+                async () =>
+                    (await getRecordingEvents(frame)).filter(
+                        (e) => e.event === "ended",
+                    ).length,
+                {
+                    timeout: 60000,
+                    message: `${what} never played three recordings to their end.`,
+                },
+            )
+            .toBeGreaterThanOrEqual(ASSIGNED_ORDER.length);
         expect(
-            named(await idsOf("play")),
-            `${what} should start each bubble's recording once, in the playback order`,
-        ).toEqual(named(expected));
-        expect(
-            named(await idsOf("ended")),
-            `${what} should play each bubble's recording to its end once, in the playback order`,
-        ).toEqual(named(expected));
+            described(await getRecordingEvents(frame)),
+            `${what} should play each bubble's recording once, to its end, one after another in the playback order`,
+        ).toEqual(expected);
     }
 
     await step(
