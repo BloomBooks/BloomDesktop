@@ -817,13 +817,28 @@ collected is a wasted one.
 The second occurrence (2026-10-27, `bookgridsetup-extended.uitest.ts:365`) left a trace. It
 failed about 15 ms into the navigation, which is too fast to be a refused connect on Windows.
 Chromium uses ERR_CONNECTION_FAILED for a socket error it has no specific name for, and the trace
-doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. So
-`setTestComponent` now catches a failed `net::ERR_` navigation and adds to its message what
-`describeConnectionFailure.ts` finds: a raw TCP connect and an HTTP GET to the dev server from
-Node, and netstat's count of TCP connections by state. If Node gets through, look inside Chromium
-next: run it with `--log-net-log` (about 425 MB for a full suite, before compression). If Node
-fails too, or TIME_WAIT is huge, look at the runner: trace Windows' TCPIP provider into a ring
-buffer.
+doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. The
+2026-11-28 nightly lost the connection on a module (`/component-harness.tsx`) after the page
+itself had loaded, so nothing threw: the test only timed out ten seconds later.
+
+What the next occurrence leaves:
+
+- **In the nightly log, beside the test, and as `dev-server-request-failures.txt` in the
+  test's folder of the `component-tester-traces` artifact:** every request to the dev server that failed with a
+  `net::ERR_` other than `ERR_ABORTED` (URL, resource type, time, Chromium's timing), and what
+  `describeConnectionFailure.ts` found at the first one: a raw TCP connect and an HTTP GET to the
+  dev server from Node, and netstat's count of TCP connections by state. Every component test
+  gets this from the `test` of `component-tester/playwrightTest.ts`
+  (`watchDevServerRequestFailures.ts`).
+- **In the `component-tester-net-logs` artifact:** each worker's Chromium net log, which the
+  nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for a full suite, 23 MB
+  compressed). Open the file of the worker that ran the failed test in
+  https://netlog-viewer.appspot.com and find the failed URL's socket events: they name the OS
+  error that Chromium reports as ERR_CONNECTION_FAILED.
+
+Both artifacts are uploaded when the suite fails and kept 14 days. If Node got through and the net
+log names the error, that error is the place to start. If Node failed too, or TIME_WAIT is huge,
+look at the runner: trace Windows' TCPIP provider into a ring buffer.
 (Found 2026-09-21.)
 
 ## The suites test Bloom run from the source tree, not the app a user installs

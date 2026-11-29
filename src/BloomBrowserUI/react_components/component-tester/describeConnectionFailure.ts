@@ -12,7 +12,7 @@ import * as net from "node:net";
 /**
  * Probes the dev server with a raw TCP connect and an HTTP GET from Node (outside Chromium), and
  * counts the machine's TCP connections by state, which shows whether it was short of local ports.
- * Returns a report to append to the navigation error. Never throws: a probe that fails is itself
+ * Returns the report as text. Never throws: a probe that fails is itself
  * part of the report.
  */
 export async function describeConnectionFailure(
