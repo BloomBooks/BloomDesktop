@@ -15,8 +15,9 @@
 // and four more of other shapes, so that each way the limits can bind is covered: a tall narrow
 // one and a low wide one (the long side reaches 3840), a square one, and a portrait one shaped
 // like a page (the short side reaches 2800). Each goes on a page of its own through the Image
-// Chooser, the way a person adds it. For the two large ones the test checks the dialog's preview
-// and "Dimensions" line before clicking "Use this image". For every one it checks that the page
+// Chooser, the way a person adds it. For the two large ones the test checks, before clicking "Use
+// this image", that the dialog previews them from a stand-in in their proportions and gives their
+// size on its "Dimensions" line. For every one it checks that the page
 // shows the picture and that the file in the book's folder is shrunk to fit the limits, keeping
 // its proportions. That Bloom reports no problem (an out-of-memory error among them) is checked by
 // the suite itself, which fails a test when Bloom shows a problem.
@@ -51,6 +52,13 @@ const BOOK_TITLE = "TC286 Large Images";
 /** The largest picture Bloom keeps in a book: ImageUtils.MaxLength and MaxBreadth. */
 const MAX_LONG_SIDE = 3840;
 const MAX_SHORT_SIDE = 2800;
+
+/**
+ * The longest side of the stand-in the Image Chooser previews a picture from when the picture has
+ * more than 40 megapixels, as every picture the test checks the dialog for does
+ * (ImageGalleryApi.kPreviewMaxDimension, kMaxPreviewPixels).
+ */
+const MAX_PREVIEW_SIDE = 1600;
 
 interface ILargePicture {
     /** Says which picture it is, in the file's name and in messages. */
@@ -202,6 +210,10 @@ test("very large pictures chosen in the Image Chooser go into the book shrunk to
                         ),
                         `the Image Chooser's preview of the ${picture.name} picture should have its proportions, but is ${details.previewWidth} × ${details.previewHeight}`,
                     ).toBeLessThanOrEqual(1);
+                    expect(
+                        Math.max(details.previewWidth, details.previewHeight),
+                        `the Image Chooser should preview the ${picture.name} picture from a stand-in at most ${MAX_PREVIEW_SIDE} pixels long, not from the file itself, but its preview is ${details.previewWidth} × ${details.previewHeight}`,
+                    ).toBeLessThanOrEqual(MAX_PREVIEW_SIDE);
                 };
                 // chooseImageFileInChooser waits until the page shows the picture it put there.
                 savedNames.set(
