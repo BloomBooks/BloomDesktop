@@ -390,8 +390,9 @@ async function getShownPartOfPicture(page: Page): Promise<IShownPart> {
 
 /**
  * Crop the first picture on the page being edited by `pixels` from one side, as cropImage does, and
- * check that this drag took more off the picture: cropImage itself waits only until the picture is
- * cropped, which a picture already cropped on another side is.
+ * check that this drag took more off that side and left the opposite side where it was: cropImage
+ * itself waits only until the picture is cropped, which a picture already cropped on another side
+ * is.
  */
 async function cropFurther(
     page: Page,
@@ -401,12 +402,28 @@ async function cropFurther(
     const before = await getShownPartOfPicture(page);
     await cropImage(page, side, pixels);
     const after = await getShownPartOfPicture(page);
-    const across = side === "e" || side === "w" ? "width" : "height";
+    // The edges of what shows, in the picture's pixels, by side.
+    const edges = (part: IShownPart) => ({
+        w: part.x,
+        e: part.x + part.width,
+        n: part.y,
+        s: part.y + part.height,
+    });
+    const opposite = { n: "s", s: "n", e: "w", w: "e" } as const;
+    const length = side === "e" || side === "w" ? "width" : "height";
+    const inward = side === "w" || side === "n" ? 1 : -1;
+    const described =
+        `what shows went from ${before.width}x${before.height} at (${before.x}, ${before.y}) ` +
+        `to ${after.width}x${after.height} at (${after.x}, ${after.y}).`;
     expect(
-        after[across],
-        `test setup: dragging the picture's ${side} handle should crop it further; what shows ` +
-            `went from ${before.width}x${before.height} to ${after.width}x${after.height}.`,
-    ).toBeLessThan(before[across] * (1 - kLeastFurtherCrop));
+        (edges(after)[side] - edges(before)[side]) * inward,
+        `test setup: dragging the picture's ${side} handle should crop that side further; ${described}`,
+    ).toBeGreaterThan(before[length] * kLeastFurtherCrop);
+    expect(
+        Math.abs(edges(after)[opposite[side]] - edges(before)[opposite[side]]),
+        `test setup: dragging the picture's ${side} handle should leave the ${opposite[side]} side ` +
+            `where it was; ${described}`,
+    ).toBeLessThanOrEqual(kCropTolerancePixels);
 }
 
 /** The file in a staged BloomPUB (see stageBloomPub) that carries the book's picture `fileName`. */
