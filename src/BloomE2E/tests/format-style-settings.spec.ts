@@ -175,24 +175,6 @@ async function expectBoxToLook(
         .toEqual(look);
 }
 
-/** expectBoxToLook, leaving the font size out of the comparison. */
-async function expectBoxToLookApartFromSize(
-    page: Page,
-    look: IStyleLook,
-    what: string,
-): Promise<void> {
-    const { fontSizePt: _wanted, ...rest } = look;
-    await expect
-        .poll(
-            async () => {
-                const { fontSizePt: _shown, ...shown } = await boxLook(page);
-                return shown;
-            },
-            { timeout: 15000, message: what },
-        )
-        .toEqual(rest);
-}
-
 /** Open the Format dialog on the box of the page being shown, on the tab wanted. */
 async function openFormatDialogOnBox(
     page: Page,
@@ -301,10 +283,7 @@ test.describe("Test Format Style Settings", () => {
         await openFormatDialogOnBox(page, "styleName");
         expect(await getStyleIdShown(page)).toBe(HEADING_1);
         await applyStyleById(page, NORMAL);
-        // From here until the box takes a size of its own, its size is not checked: the box keeps
-        // Heading 1's 16pt in Normal (BL-17240). The manual test checks only color and underline
-        // here.
-        await expectBoxToLookApartFromSize(
+        await expectBoxToLook(
             page,
             plain(NORMAL, 12, RED, { underline: true }),
             "Back in Normal, the box should be red and underlined again.",
@@ -315,7 +294,7 @@ test.describe("Test Format Style Settings", () => {
         await showFormatDialogTab(page, "characters");
         await chooseTextColor(page, GREEN);
         expect(await toggleEmphasis(page, "underline")).toBe(false);
-        await expectBoxToLookApartFromSize(
+        await expectBoxToLook(
             page,
             NORMAL_LOOK,
             "With the Format dialog still open, the box should be green and no longer underlined.",
@@ -325,7 +304,7 @@ test.describe("Test Format Style Settings", () => {
         await showFormatDialogTab(page, "styleName");
         await createStyle(page, SOMETHING);
         // The new style starts from the box's settings, which were Normal's.
-        await expectBoxToLookApartFromSize(
+        await expectBoxToLook(
             page,
             { ...NORMAL_LOOK, style: SOMETHING },
             "A new style should start with the settings of the box it was made on.",
