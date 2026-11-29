@@ -169,13 +169,30 @@ test("clicking another page while the Decodable Reader is still loading huge sam
             // The last thing the tool does when it has built its word lists and marked up the
             // page is to send Bloom the language data it built. Nothing can have finished yet,
             // since one sample file is still held.
-            const finished = page.waitForRequest(
+            let finished = false;
+            page.waitForRequest(
                 (request) =>
                     request.url().includes("/readers/io/synphonyLanguageData"),
                 { timeout: 180000 },
-            );
+            )
+                .then(() => {
+                    finished = true;
+                })
+                .catch(() => {});
             await held.release();
-            await finished;
+            // A script error on the way means the tool will never get to that step, so stop
+            // waiting at the first one and report it, rather than time out.
+            await expect
+                .poll(() => finished || scriptErrors.errors().length > 0, {
+                    timeout: 180000,
+                    message:
+                        "On the Credits page, the Decodable Reader never finished loading the huge sample texts.",
+                })
+                .toBe(true);
+            expect(
+                scriptErrors.errors(),
+                "Bloom reported script errors while the huge sample texts finished loading on the Credits page.",
+            ).toEqual([]);
         });
     } finally {
         await held.stop();
