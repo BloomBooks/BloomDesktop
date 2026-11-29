@@ -24,6 +24,8 @@
 // dialog that no test can dismiss (AUTOMATION-DEBT.md), so the test reads the files Bloom stages
 // for the BloomPUB instead, which are what the .bloompub holds (stageBloomPub).
 
+import * as fs from "node:fs";
+import * as Path from "node:path";
 import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -46,8 +48,8 @@ import {
     type IPixelSize,
 } from "../helpers/images";
 import { getCanvasPictureFiles, getPageLayout } from "../helpers/pageLayout";
+import { compareEncodedPictures } from "../helpers/paintedPixels";
 import {
-    getStagedImageSize,
     isPublishedNameOf,
     selectPublishDestination,
     showBloomPubPreview,
@@ -85,6 +87,17 @@ const kLeastShapeChange = 0.1;
  */
 const kShapeTolerance = 0.02;
 
+/** Each drag of a crop handle must take at least this share off what shows in its direction. */
+const kLeastFurtherCrop = 0.05;
+
+/**
+ * The most the BloomPUB's file of a cropped picture may differ from that part of the original, as
+ * the mean difference of a colour channel over every pixel (0 to 255): what re-encoding the JPEG
+ * and rounding the crop's edges to whole pixels leave over. The right part differs by under one
+ * level; the same part moved six pixels right and down differs by two or more.
+ */
+const kMostMeanColorDifference = 2;
+
 /** One picture slot the test crops, and what it does there. */
 interface ISlot {
     /** Names the slot in steps and failure messages. */
@@ -102,8 +115,8 @@ const SLOTS: ISlot[] = [
         fileName: "tc710-cover.jpg",
         size: { width: 640, height: 480 },
         crop: async (page) => {
-            await cropImage(page, "e", 80);
-            await cropImage(page, "n", 20);
+            await cropFurther(page, "e", 120);
+            await cropFurther(page, "n", 40);
         },
     },
     {
@@ -118,7 +131,7 @@ const SLOTS: ISlot[] = [
         fileName: "tc710-basic-text-and-image.jpg",
         size: { width: 720, height: 480 },
         crop: async (page) => {
-            await cropImage(page, "s", 50);
+            await cropFurther(page, "s", 50);
         },
     },
     {
@@ -126,8 +139,8 @@ const SLOTS: ISlot[] = [
         fileName: "tc710-image-and-word.jpg",
         size: { width: 600, height: 600 },
         crop: async (page) => {
-            await cropImage(page, "w", 40);
-            await cropImage(page, "e", 40);
+            await cropFurther(page, "w", 40);
+            await cropFurther(page, "e", 40);
         },
     },
 ];
@@ -138,8 +151,14 @@ const CONTENT_PAGES = ["Just an Image", "Basic Text & Image", "Image & Word"];
 /** A picture slot once its picture is cropped: where it is, and how much of the picture shows. */
 interface ICroppedSlot extends ISlot {
     pageId: string;
-    /** The size of the part of the picture that Edit shows, in the picture's own pixels. */
-    shownPart: IPixelSize;
+    /** The part of the picture that Edit shows, in the picture's own pixels. */
+    shownPart: IShownPart;
+}
+
+/** A part of a picture, in the picture's own pixels from its top left corner. */
+interface IShownPart extends IPixelSize {
+    x: number;
+    y: number;
 }
 
 test("pictures cropped in Edit are cropped in the BloomPUB preview and in its files [Test Case ID 710]", async ({
@@ -245,10 +264,13 @@ test("pictures cropped in Edit are cropped in the BloomPUB preview and in its fi
         "Check that each picture file in the BloomPUB is the cropped picture, not the original",
         async () => {
             for (const slot of cropped) {
-                const original = readImageFileSize(
-                    testInfo.outputPath(slot.fileName),
+                const originalFile = testInfo.outputPath(slot.fileName);
+                const original = readImageFileSize(originalFile);
+                const publishedFile = getStagedPictureFile(
+                    staged,
+                    slot.fileName,
                 );
-                const published = getStagedImageSize(staged, slot.fileName);
+                const published = readImageFileSize(publishedFile);
                 const off = Math.max(
                     Math.abs(published.width - slot.shownPart.width),
                     Math.abs(published.height - slot.shownPart.height),
@@ -259,6 +281,22 @@ test("pictures cropped in Edit are cropped in the BloomPUB preview and in its fi
                         `it should be the ${slot.shownPart.width}x${slot.shownPart.height} part of the ` +
                         `${original.width}x${original.height} picture that Edit shows.`,
                 ).toBeLessThanOrEqual(kCropTolerancePixels);
+                // The right part of the picture, not just a part of the right size.
+                const comparison = await compareEncodedPictures(
+                    page,
+                    fs.readFileSync(publishedFile),
+                    await cutFromPicture(page, originalFile, {
+                        ...slot.shownPart,
+                        width: published.width,
+                        height: published.height,
+                    }),
+                );
+                expect(
+                    comparison.meanColorDifference,
+                    `The BloomPUB's file for ${slot.what} should show the part of the picture that ` +
+                        `Edit shows, which starts ${slot.shownPart.x} pixels from its left and ` +
+                        `${slot.shownPart.y} from its top.`,
+                ).toBeLessThanOrEqual(kMostMeanColorDifference);
             }
         },
     );
@@ -303,7 +341,7 @@ async function expandPictureToFillSpace(page: Page): Promise<void> {
  * that Edit shows: the part inside the canvas element that holds it, which hides the rest of a
  * cropped picture. Read once the crop has settled.
  */
-async function getShownPartOfPicture(page: Page): Promise<IPixelSize> {
+async function getShownPartOfPicture(page: Page): Promise<IShownPart> {
     const image = editablePageFrame(page).locator(FIRST_IMAGE).first();
     const read = () =>
         image.evaluate((element) => {
@@ -312,13 +350,19 @@ async function getShownPartOfPicture(page: Page): Promise<IPixelSize> {
             const box = img
                 .closest(".bloom-canvas-element")!
                 .getBoundingClientRect();
-            const shownWidth =
-                Math.min(picture.right, box.right) -
-                Math.max(picture.left, box.left);
-            const shownHeight =
-                Math.min(picture.bottom, box.bottom) -
-                Math.max(picture.top, box.top);
+            const shownLeft = Math.max(picture.left, box.left);
+            const shownTop = Math.max(picture.top, box.top);
+            const shownWidth = Math.min(picture.right, box.right) - shownLeft;
+            const shownHeight = Math.min(picture.bottom, box.bottom) - shownTop;
             return {
+                x: Math.round(
+                    (img.naturalWidth * (shownLeft - picture.left)) /
+                        picture.width,
+                ),
+                y: Math.round(
+                    (img.naturalHeight * (shownTop - picture.top)) /
+                        picture.height,
+                ),
                 width: Math.round(
                     (img.naturalWidth * shownWidth) / picture.width,
                 ),
@@ -342,6 +386,91 @@ async function getShownPartOfPicture(page: Page): Promise<IPixelSize> {
         )
         .toBe(true);
     return shown;
+}
+
+/**
+ * Crop the first picture on the page being edited by `pixels` from one side, as cropImage does, and
+ * check that this drag took more off the picture: cropImage itself waits only until the picture is
+ * cropped, which a picture already cropped on another side is.
+ */
+async function cropFurther(
+    page: Page,
+    side: "n" | "s" | "e" | "w",
+    pixels: number,
+): Promise<void> {
+    const before = await getShownPartOfPicture(page);
+    await cropImage(page, side, pixels);
+    const after = await getShownPartOfPicture(page);
+    const across = side === "e" || side === "w" ? "width" : "height";
+    expect(
+        after[across],
+        `test setup: dragging the picture's ${side} handle should crop it further; what shows ` +
+            `went from ${before.width}x${before.height} to ${after.width}x${after.height}.`,
+    ).toBeLessThan(before[across] * (1 - kLeastFurtherCrop));
+}
+
+/** The file in a staged BloomPUB (see stageBloomPub) that carries the book's picture `fileName`. */
+function getStagedPictureFile(stagedFolder: string, fileName: string): string {
+    const pictures = fs
+        .readdirSync(stagedFolder)
+        .filter((name) => /\.(jpe?g|png)$/i.test(name));
+    const matches = pictures.filter((name) =>
+        isPublishedNameOf(name, fileName),
+    );
+    expect(
+        matches,
+        `The staged BloomPUB should have one picture that could be ${fileName}; it has ` +
+            `${pictures.join(", ")}.`,
+    ).toHaveLength(1);
+    return Path.join(stagedFolder, matches[0]);
+}
+
+/**
+ * The part `region` of the picture in the file at `filePath`, as PNG bytes. It is cut by the
+ * browser in `page`, since Node has no picture decoder. A region that reaches a pixel or two past
+ * the picture's right or bottom edge, as rounding can make it, is moved back inside.
+ */
+async function cutFromPicture(
+    page: Page,
+    filePath: string,
+    region: IShownPart,
+): Promise<Buffer> {
+    const base64 = await page.evaluate(
+        async ({ source, region }) => {
+            const bytes = Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+            const bitmap = await createImageBitmap(new Blob([bytes]));
+            const x = Math.max(
+                0,
+                Math.min(region.x, bitmap.width - region.width),
+            );
+            const y = Math.max(
+                0,
+                Math.min(region.y, bitmap.height - region.height),
+            );
+            const canvas = new OffscreenCanvas(region.width, region.height);
+            canvas
+                .getContext("2d")!
+                .drawImage(
+                    bitmap,
+                    x,
+                    y,
+                    region.width,
+                    region.height,
+                    0,
+                    0,
+                    region.width,
+                    region.height,
+                );
+            const blob = await canvas.convertToBlob({ type: "image/png" });
+            const out = new Uint8Array(await blob.arrayBuffer());
+            let binary = "";
+            for (let i = 0; i < out.length; i += 0x8000)
+                binary += String.fromCharCode(...out.subarray(i, i + 0x8000));
+            return btoa(binary);
+        },
+        { source: fs.readFileSync(filePath).toString("base64"), region },
+    );
+    return Buffer.from(base64, "base64");
 }
 
 /** The shape of a width and height: the width over the height. */
