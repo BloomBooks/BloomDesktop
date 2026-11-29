@@ -568,7 +568,10 @@ export async function getTooltipForLanguage(
  * the previous tooltip has to go, because reading a tooltip while the last one is still leaving
  * returns the last one's words.
  */
-async function hoverForTooltip(page: Page, target: Locator): Promise<Locator> {
+export async function hoverForTooltip(
+    page: Page,
+    target: Locator,
+): Promise<Locator> {
     const tooltip = page.locator('[role="tooltip"]');
     await page.mouse.move(0, 0);
     await expect
