@@ -729,3 +729,171 @@ export async function countPicturesInSourceBubble(
         .locator(`[id="${bubbleId}"] .source-text img`)
         .count();
 }
+
+/**
+ * The language tabs of a group's shown source bubble, as a person reads them. Bloom shows the first
+ * two languages as tabs and puts the rest in a dropdown beside them, whose list opens while the
+ * pointer is over it (CreateDropdownIfNecessary in BloomSourceBubbles.tsx).
+ */
+export interface ISourceBubbleTabs {
+    /** The languages of the tabs, left to right. */
+    tabs: string[];
+    /** The languages in the dropdown, top to bottom; empty when the bubble has no dropdown. */
+    dropdown: string[];
+    /**
+     * The languages whose text the bubble shows, in document order. A bubble with one language
+     * chosen shows just that one.
+     */
+    showing: string[];
+}
+
+/**
+ * The tabs of one group's source bubble (groupIndex as for getSourceBubbleStates), once the bubble
+ * holds still, since Bloom rebuilds the bubble when a language is chosen. The bubble must be
+ * showing (getSourceBubble reports that).
+ */
+export async function getSourceBubbleTabs(
+    page: Page,
+    groupSelector: string,
+    groupIndex = 0,
+): Promise<ISourceBubbleTabs> {
+    const group = editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex);
+    const read = async (): Promise<ISourceBubbleTabs> => {
+        const bubbleId = await group.getAttribute("aria-describedby");
+        if (!bubbleId) return { tabs: [], dropdown: [], showing: [] };
+        const bubble = editablePageFrame(page).locator(`[id="${bubbleId}"]`);
+        const tabs = await bubble
+            .locator("nav > ul > li:not(.dropdown-menu)")
+            .evaluateAll((items) => items.map((item) => item.id));
+        const dropdown = await bubble
+            .locator("nav > ul > li.dropdown-menu ul.dropdown-list > li")
+            .evaluateAll((items) =>
+                items.map((item) => item.getAttribute("lang") ?? ""),
+            );
+        const showing = await bubble
+            .locator(".source-text")
+            .evaluateAll((sources) =>
+                sources
+                    .filter(
+                        (source) =>
+                            (source as HTMLElement).getClientRects().length > 0,
+                    )
+                    .map((source) => source.getAttribute("lang") ?? ""),
+            );
+        return { tabs, dropdown, showing };
+    };
+    let last = "";
+    await expect
+        .poll(
+            async () => {
+                const now = JSON.stringify(await read());
+                const steady = now === last;
+                last = now;
+                return steady;
+            },
+            {
+                timeout: 15000,
+                intervals: [250],
+                message: "The source bubble's tabs never held still.",
+            },
+        )
+        .toBe(true);
+    return JSON.parse(last) as ISourceBubbleTabs;
+}
+
+/**
+ * Choose one language in a group's shown source bubble (groupIndex as for getSourceBubbleStates),
+ * the way a person does: click its tab when it has one, or else point at the dropdown beside the
+ * tabs and click the language in the list that opens. Waits until the bubble shows that
+ * language's text.
+ */
+export async function chooseSourceBubbleLanguage(
+    page: Page,
+    groupSelector: string,
+    language: string,
+    groupIndex = 0,
+): Promise<void> {
+    const group = editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex);
+    const bubbleId = await group.getAttribute("aria-describedby");
+    if (!bubbleId) throw new Error("The group has no source bubble.");
+    const bubble = editablePageFrame(page).locator(`[id="${bubbleId}"]`);
+    const tab = bubble.locator(
+        `nav > ul > li[id="${language}"] a.sourceTextTab`,
+    );
+    if (await tab.isVisible()) await tab.click();
+    else {
+        const dropdown = bubble.locator("nav > ul > li.dropdown-menu");
+        const choice = dropdown.locator(
+            `ul.dropdown-list > li[lang="${language}"] a`,
+        );
+        if ((await choice.count()) === 0)
+            throw new Error(
+                `The source bubble offers no ${language}, neither as a tab nor in its dropdown.`,
+            );
+        await dropdown.hover();
+        await choice.click();
+    }
+    await expect
+        .poll(
+            async () =>
+                (await getSourceBubbleTabs(page, groupSelector, groupIndex))
+                    .showing,
+            {
+                timeout: 15000,
+                message: `After choosing ${language}, the source bubble does not show its text alone.`,
+            },
+        )
+        .toEqual([language]);
+}
+
+/**
+ * The text of one language in a group's source bubble (groupIndex as for getSourceBubbleStates),
+ * without the label of its copy button, with each run of white space made one space.
+ */
+export async function getSourceBubbleText(
+    page: Page,
+    groupSelector: string,
+    language: string,
+    groupIndex = 0,
+): Promise<string> {
+    const bubbleId = await editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex)
+        .getAttribute("aria-describedby");
+    if (!bubbleId) throw new Error("The group has no source bubble.");
+    return editablePageFrame(page)
+        .locator(`[id="${bubbleId}"] .source-text[lang="${language}"]`)
+        .evaluate((source) => {
+            const copy = source.cloneNode(true) as HTMLElement;
+            copy.querySelectorAll(".source-copy-button").forEach((button) =>
+                button.remove(),
+            );
+            return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+        });
+}
+
+/**
+ * Click the copy button of the language a group's source bubble shows (groupIndex as for
+ * getSourceBubbleStates), the way a person copies the source text to translate it.
+ */
+export async function clickSourceBubbleCopyButton(
+    page: Page,
+    groupSelector: string,
+    language: string,
+    groupIndex = 0,
+): Promise<void> {
+    const bubbleId = await editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex)
+        .getAttribute("aria-describedby");
+    if (!bubbleId) throw new Error("The group has no source bubble.");
+    await editablePageFrame(page)
+        .locator(
+            `[id="${bubbleId}"] .source-text[lang="${language}"] .source-copy-button button`,
+        )
+        .click();
+}
