@@ -541,12 +541,15 @@ export async function getEpubPreviewTextPlacements(
             ".bloom-page .bloom-editable",
         )) {
             if (box.closest("aside.imageDescription")) continue;
-            const style = getComputedStyle(box);
+            // Not showing: not laid out, hidden, or see-through, on the box or an ancestor.
             if (
-                box.getClientRects().length === 0 ||
-                style.visibility === "hidden"
+                !box.checkVisibility({
+                    opacityProperty: true,
+                    visibilityProperty: true,
+                })
             )
                 continue;
+            const style = getComputedStyle(box);
             const text = (box.innerText ?? "").trim();
             if (!text) continue;
             let left = Infinity;
