@@ -8,20 +8,23 @@
 // collection to Local Community and makes the same checks on a new book, except that Team
 // Collections can now be turned on.
 //
-// Each gate is checked by what it does, not by how it looks: a tool or publish screen is "open"
-// when no subscription notice lies over its controls and a click on them reaches them; a control
-// is "enabled" when a person's click on it takes effect; a template page is "allowed" when the Add
-// Page dialog adds it to the book.
+// Each gate is checked by what it does, not by how it looks: a tool is "open" when no subscription
+// notice lies over it and using it does its work (motion on a picture, music on a page, a speech
+// bubble on a canvas); a publish screen is "open" when no notice lies over it and a click on it
+// reaches its controls; a control is "enabled" when a person's click on it takes effect; a
+// template page is "allowed" when the Add Page dialog adds it to the book.
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { addPageFromDialog, openAddPageDialog } from "../helpers/addPageDialog";
+import { getUiString } from "../helpers/api";
 import { type StepFunction } from "../helpers/caption";
 import {
     addPage,
     clickInGroup,
+    editablePageFrame,
     getContentPages,
     getPages,
     goToPage,
@@ -41,9 +44,11 @@ import {
     showCollectionSettingsPage,
     type SubscriptionTier,
 } from "../helpers/collectionSettings";
+import { addCanvasPageWithElement } from "../helpers/canvasElements";
 import { choosePageLayout } from "../helpers/customCover";
 import { chooseImageFile } from "../helpers/images";
 import { openPublishToWeb } from "../helpers/libraryPublish";
+import { chooseMusicFile, getEditedPageMusic } from "../helpers/music";
 import { setPageSize } from "../helpers/pageSize";
 import {
     getPublishDestinationsOffered,
@@ -57,6 +62,7 @@ import {
 } from "../helpers/publish";
 import {
     expectNotCoveredBySubscriptionNotice,
+    expectToStay,
     frameWithOverlayWrapper,
     overlayWrapperSelector,
 } from "../helpers/subscriptionFeatures";
@@ -92,18 +98,64 @@ const FIXTURES = Path.resolve(
     "fixtures",
 );
 
-/** The picture the front cover's custom layout is given. */
-const kCoverPicture = Path.join(FIXTURES, "images", "house-landscape.png");
+/** The picture given to the picture page and to the front cover's custom layout. */
+const kPicture = Path.join(FIXTURES, "images", "house-landscape.png");
+
+/** The music file the Music tool is given. */
+const kMusicFile = Path.join(FIXTURES, "audio", "sample.mp3");
 
 /** The text box of a Just Text page. */
 const kTextGroup = ".bloom-translationGroup";
 
-/** The tools the case says carry the subscription badge, with the feature that gates each. */
-const kTools: { id: ToolId; name: string }[] = [
-    { id: "motion", name: "Motion" },
-    { id: "music", name: "Music" },
-    { id: "canvas", name: "Canvas" },
+/** The Motion tool's "Enable motion on this page" check box. */
+const kMotionCheckbox =
+    ".ui-motionBody .enable-checkbox input[type='checkbox']";
+
+/** The tools the case says carry the subscription badge, and what the test does with each. */
+const kTools: { id: ToolId; name: string; use: string }[] = [
+    { id: "motion", name: "Motion", use: "it sets motion on the picture" },
+    { id: "music", name: "Music", use: "it gives the page music" },
+    { id: "canvas", name: "Canvas", use: "it adds a speech bubble" },
 ];
+
+/**
+ * Use the tool as a person with full access does, and check it did its work: Motion turns motion
+ * on for the picture page, Music gives that page music, and Canvas drags a speech bubble onto a
+ * new Canvas page. The page being edited must be the picture page, with the tool expanded.
+ */
+async function useTool(page: Page, tool: ToolId): Promise<void> {
+    switch (tool) {
+        case "motion": {
+            await expect(
+                toolboxFrame(page).locator(kMotionCheckbox),
+                "The Motion tool did not turn motion on for the picture page.",
+            ).toBeChecked({ timeout: 30000 });
+            await expect(
+                editablePageFrame(page).locator(".bloom-canvas").first(),
+                "The Motion tool did not give the picture a start rectangle.",
+            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            return;
+        }
+        case "music": {
+            await chooseMusicFile(page, kMusicFile);
+            await expect
+                .poll(() => getEditedPageMusic(page), {
+                    timeout: 30000,
+                    message:
+                        "The Music tool did not give the picture page its music.",
+                })
+                .toBe(Path.basename(kMusicFile));
+            return;
+        }
+        case "canvas": {
+            // Fails unless dragging the palette's speech bubble adds an element to the canvas.
+            await addCanvasPageWithElement(page, "speech");
+            return;
+        }
+        default:
+            throw new Error(`The test does not know how to use "${tool}".`);
+    }
+}
 
 /** The premium page templates the case names: Comic, Widgets and Games. */
 const kPremiumPages: {
@@ -131,15 +183,11 @@ const kGatedScreens: { destination: PublishDestination; feature: string }[] = [
     { destination: "Audio or Video", feature: "ExportAudioVideo" },
 ];
 
-/** Every destination the Publish tab has. */
-const kAllDestinations: PublishDestination[] = [
-    "PDF & Print",
-    "Web",
-    "BloomPUB",
-    "Apps",
-    "ePUB",
-    "Audio or Video",
-];
+/**
+ * How many destinations the Publish tab has: PDF & Print, Web, BloomPUB, Apps, ePUB, and Audio
+ * or Video.
+ */
+const kDestinationCount = 6;
 
 /**
  * Make the checks the case makes for a collection on `tier`, which must be Pro or Local Community,
@@ -205,15 +253,32 @@ async function checkWhatTheTierAllows(
         },
     );
 
+    const picturePage = await step(
+        "Add a page with a picture, for the Motion and Music tools to work on",
+        async () => {
+            const before = (await getContentPages(page)).map((p) => p.id);
+            await addPage(page, "Basic Text & Image");
+            const added = (await getContentPages(page)).find(
+                (p) => !before.includes(p.id),
+            );
+            if (!added) throw new Error("No picture page was added.");
+            await goToPage(page, added.id);
+            await chooseImageFile(page, kPicture);
+            return added.id;
+        },
+    );
+    if (!picturePage) throw new Error("The picture page was never made.");
+
     for (const tool of kTools) {
         await step(
-            `The ${tool.name} tool shows the subscription badge, and opening it gives full access to its controls`,
+            `The ${tool.name} tool shows the subscription badge, and opening it gives full access to it: ${tool.use}`,
             async () => {
                 const status = await getFeatureStatus(page, tool.id);
                 expect(
                     status.enabled,
                     `Sanity check: the ${tool.name} tool should be within the ${tier} tier. Bloom's whole answer: ${JSON.stringify(status)}`,
                 ).toBe(true);
+                await goToPage(page, picturePage);
                 await setToolTurnedOn(page, tool.id, true);
                 const frame = toolboxFrame(page);
                 await expect(
@@ -238,6 +303,7 @@ async function checkWhatTheTierAllows(
                     tool.id,
                     `The ${tool.name} tool`,
                 );
+                await useTool(page, tool.id);
             },
         );
     }
@@ -259,26 +325,31 @@ async function checkWhatTheTierAllows(
                 },
                 `Sanity check: Team Collections should need Local Community. Bloom's whole answer: ${JSON.stringify(teamCollection)}`,
             ).toEqual({ enabled: allowed, tier: "LocalCommunity" });
+            // The box's label is in the UI language.
+            const label = await getUiString(
+                page,
+                "TeamCollection.TeamCollections",
+                "Team Collections",
+            );
             await switchTab(page, "collection");
             await openCollectionSettings(page);
             await showCollectionSettingsPage(page, "Experimental");
-            // The box stays disabled until the page hears from features/status.
+            const expected = { checked: false, enabled: allowed };
+            const message = `On the Experimental page, the Team Collections box should be unticked and ${allowed ? "enabled" : "disabled"} in a ${tier} collection.`;
+            // The box is disabled until the page hears from features/status, and in Pro it stays
+            // disabled after, so a single look could come before the answer: it must stay so.
             await expect
-                .poll(
-                    () =>
-                        getCollectionSettingsCheckbox(page, "Team Collections"),
-                    {
-                        timeout: 30000,
-                        message: `On the Experimental page, the Team Collections box should be unticked and ${allowed ? "enabled" : "disabled"} in a ${tier} collection.`,
-                    },
-                )
-                .toEqual({ checked: false, enabled: allowed });
-            if (allowed)
-                await setCollectionSettingsCheckbox(
-                    page,
-                    "Team Collections",
-                    true,
-                );
+                .poll(() => getCollectionSettingsCheckbox(page, label), {
+                    timeout: 30000,
+                    message,
+                })
+                .toEqual(expected);
+            await expectToStay(
+                () => getCollectionSettingsCheckbox(page, label),
+                expected,
+                message,
+            );
+            if (allowed) await setCollectionSettingsCheckbox(page, label, true);
             // Nothing is saved: the collection must stay as it is for the rest of the test.
             await cancelCollectionSettings(page);
         },
@@ -299,7 +370,7 @@ async function checkWhatTheTierAllows(
             const cover = (await getPages(page))[0];
             await goToPage(page, cover.id);
             await choosePageLayout(page, "Custom");
-            await chooseImageFile(page, kCoverPicture);
+            await chooseImageFile(page, kPicture);
         },
     );
 
@@ -336,16 +407,18 @@ async function checkWhatTheTierAllows(
                 await isPublishingBlockedNoticeShowing(page),
                 `The Publish tab refused the book: ${await getPublishingBlockedNoticeText(page)}`,
             ).toBe(false);
+            // The labels are in the UI language, so the destinations are counted, not named.
             expect(
-                [...(await getPublishDestinationsOffered(page))].sort(),
-            ).toEqual([...kAllDestinations].sort());
+                await getPublishDestinationsOffered(page),
+                "The Publish tab should offer every destination.",
+            ).toHaveLength(kDestinationCount);
         },
     );
 
     await step("Publishing to PDF & Print is allowed", async () => {
         await selectPublishDestination(page, "PDF & Print");
         await expect(
-            page.getByRole("button", { name: "Print..." }),
+            publishScreenBannerTitle(page),
             "The PDF & Print screen did not open.",
         ).toBeVisible({ timeout: 30000 });
     });

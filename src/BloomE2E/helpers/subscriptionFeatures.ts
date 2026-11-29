@@ -287,24 +287,26 @@ export async function expectCoveredBySubscriptionNotice(
 
 /**
  * Check that the wrapper for this feature leaves its controls open: no notice over them, and a
- * click on them reaches them. Bloom must already have said the feature is enabled (getFeatureStatus):
- * the wrapper shows no notice until features/status answers, so without that a look made too
- * early would pass.
+ * click on them reaches them. The wrapper shows no notice until its own features/status request
+ * answers, so a single look could come before that: the state must hold for three seconds. A
+ * caller should also have asked Bloom that the feature is enabled (getFeatureStatus), so that a
+ * failure says whether the tier or the wrapper is at fault.
  */
 export async function expectNotCoveredBySubscriptionNotice(
     frame: Frame | Page,
     featureName: string,
     what: string,
 ): Promise<void> {
-    expect(
-        await getSubscriptionCover(frame, featureName),
+    await expectToStay(
+        () => getSubscriptionCover(frame, featureName),
+        {
+            noticeShowing: false,
+            clickLandsOnNotice: false,
+            clickLandsOnControls: true,
+            noticeText: "",
+        },
         `${what} should have no subscription notice over it, and a click on it should reach its controls.`,
-    ).toEqual({
-        noticeShowing: false,
-        clickLandsOnNotice: false,
-        clickLandsOnControls: true,
-        noticeText: "",
-    });
+    );
 }
 
 /** The frame among Bloom's that holds a subscription wrapper for this feature. */
@@ -335,4 +337,19 @@ export async function frameWithOverlayWrapper(
         )
         .toBe(true);
     return found!;
+}
+
+/**
+ * Check that `read` gives `expected` every half second for three seconds. For a state that is
+ * also the state a control starts in before Bloom has answered, one look could be too early.
+ */
+export async function expectToStay<T>(
+    read: () => Promise<T>,
+    expected: T,
+    message: string,
+): Promise<void> {
+    for (let i = 0; i < 6; i++) {
+        expect((await read()) as unknown, message).toEqual(expected);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
 }
