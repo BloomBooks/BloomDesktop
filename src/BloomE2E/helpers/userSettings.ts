@@ -118,9 +118,11 @@ export function putSavedUserSetting(
         .replace(/>/g, "&gt;");
     fs.writeFileSync(
         file,
+        // A function, so that a "$" in the value is not read as a replacement pattern.
         xml.replace(
             sectionEnd,
-            `    <setting name="${name}" serializeAs="String">\n                <value>${escaped}</value>\n            </setting>\n        ${sectionEnd}`,
+            () =>
+                `    <setting name="${name}" serializeAs="String">\n                <value>${escaped}</value>\n            </setting>\n        ${sectionEnd}`,
         ),
         "utf8",
     );

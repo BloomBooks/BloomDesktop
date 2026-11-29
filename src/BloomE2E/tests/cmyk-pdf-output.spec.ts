@@ -134,7 +134,6 @@ function expectPicturesIn(filePath: string, model: PdfColorModel) {
 }
 
 test("Save PDF keeps the pictures in RGB with CMYK set to None, and converts them to CMYK with a CMYK profile chosen [Test Case ID 155]", async ({
-    page,
     bloomApp,
     step,
 }, testInfo) => {
@@ -148,9 +147,13 @@ test("Save PDF keeps the pictures in RGB with CMYK set to None, and converts the
     const rgbPdf = testInfo.outputPath("without-cmyk.pdf");
     const cmykPdf = testInfo.outputPath("with-cmyk.pdf");
 
+    // The shell page. Changing the UI language, and a restart, each replace it, so it is read from
+    // bloomApp again after either.
+    let page = bloomApp.page;
     await step("Make a book with a picture in it", async () => {
         // choosePdfMode and the CMYK box are found by their English labels.
         await setUiStateViaApi(bloomApp, "en", false);
+        page = bloomApp.page;
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         await goToPage(page, (await getContentPages(page))[0].id);
@@ -183,10 +186,9 @@ test("Save PDF keeps the pictures in RGB with CMYK set to None, and converts the
     );
 
     await step("Turn on CMYK, make the PDF and save it", async () => {
-        // A restart replaces the page fixture.
-        const shell = bloomApp.page;
-        await choosePdfModeWithCmyk(shell);
-        await savePdf(shell, bloomApp.bloomPid, cmykPdf);
+        page = bloomApp.page;
+        await choosePdfModeWithCmyk(page);
+        await savePdf(page, bloomApp.bloomPid, cmykPdf);
     });
 
     await step("The PDF saved with CMYK has its pictures in CMYK", () =>
