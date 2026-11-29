@@ -96,6 +96,14 @@ export async function selectPublishDestination(
 }
 
 /**
+ * The title in the banner at the top of a Publish destination's screen (PublishScreenBanner.tsx),
+ * such as "Publish as BloomPUB", localized.
+ */
+export function publishScreenBannerTitle(page: Page): Locator {
+    return page.locator("#publishScreenBanner h4");
+}
+
+/**
  * Close the progress dialog that the ePUB and BloomPUB screens show while they save, once it offers
  * its Close button (PublishProgressDialogInner.tsx), if it has not gone by itself. Its Close button
  * is its only filled button; its label is localized, so it is found by how it is drawn.

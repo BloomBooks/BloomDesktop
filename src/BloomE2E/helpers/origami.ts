@@ -34,6 +34,14 @@ export type SectionType = keyof typeof TYPE_KEY;
 /** Which edge to split a section from, as origami's own "+" buttons are named. */
 export type SplitEdge = "left" | "right" | "top" | "bottom";
 
+/**
+ * The Change Layout switch with its label, which the Edit tab draws above a page that allows a
+ * custom layout. It is in the page's own iframe (see setChangeLayoutMode).
+ */
+export function changeLayoutSwitch(page: Page): Locator {
+    return editablePageFrame(page).locator(".change-layout-mode-toggle");
+}
+
 /** True when the page being edited is in Change Layout mode. */
 export async function isChangeLayoutMode(page: Page): Promise<boolean> {
     return (
