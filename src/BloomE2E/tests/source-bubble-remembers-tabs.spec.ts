@@ -83,21 +83,24 @@ async function showBubble(page: Page, pageIndex: number): Promise<void> {
     ).toBe(true);
 }
 
-/** Check that the bubble's tabs start with these languages, and that it shows the first. */
+/**
+ * Check that the bubble has its two tabs, that they start with these languages, and that it shows
+ * the first one's text alone. Bloom may still be rebuilding the bubble, so this keeps looking until
+ * the bubble is as expected or the time is up.
+ */
 async function expectTabs(
     page: Page,
     first: string[],
     says: string,
 ): Promise<void> {
-    const tabs = await getSourceBubbleTabs(page, kGroup);
-    expect(
-        tabs.tabs.slice(0, first.length),
-        `${says} The bubble's tabs are ${JSON.stringify(tabs.tabs)}, with ${JSON.stringify(tabs.dropdown)} in the dropdown.`,
-    ).toEqual(first);
-    expect(
-        tabs.showing,
-        `${says} The bubble shows the ${tabs.showing} text.`,
-    ).toBe(first[0]);
+    await expect(async () => {
+        const tabs = await getSourceBubbleTabs(page, kGroup);
+        const shows = `${says} The bubble's tabs are ${JSON.stringify(tabs.tabs)}, with ${JSON.stringify(tabs.dropdown)} in the dropdown, and it shows ${JSON.stringify(tabs.showing)}.`;
+        // With six languages, Bloom shows two as tabs and puts the rest in the dropdown.
+        expect(tabs.tabs.length, shows).toBe(2);
+        expect(tabs.tabs.slice(0, first.length), shows).toEqual(first);
+        expect(tabs.showing, shows).toEqual([first[0]]);
+    }).toPass({ timeout: 15000 });
 }
 
 test("the source bubble remembers the last two languages chosen, across pages and a restart [Test Case ID 755]", async ({
@@ -157,8 +160,8 @@ test("the source bubble remembers the last two languages chosen, across pages an
         await chooseSourceBubbleLanguage(page, kGroup, kHausa);
         await expectTabs(
             page,
-            [kHausa],
-            "Page 1, after choosing Hausa: Hausa should be the first tab, and showing.",
+            [kHausa, kLanguage2],
+            "Page 1, after choosing Hausa: Hausa and then German should be the tabs, with Hausa showing.",
         );
         await chooseSourceBubbleLanguage(page, kGroup, kSwahili);
         await expectTabs(

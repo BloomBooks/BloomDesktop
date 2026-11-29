@@ -740,8 +740,11 @@ export interface ISourceBubbleTabs {
     tabs: string[];
     /** The languages in the dropdown, top to bottom; empty when the bubble has no dropdown. */
     dropdown: string[];
-    /** The language whose text the bubble shows, or "" when it shows none. */
-    showing: string;
+    /**
+     * The languages whose text the bubble shows, in document order. A bubble with one language
+     * chosen shows just that one.
+     */
+    showing: string[];
 }
 
 /**
@@ -759,7 +762,7 @@ export async function getSourceBubbleTabs(
         .nth(groupIndex);
     const read = async (): Promise<ISourceBubbleTabs> => {
         const bubbleId = await group.getAttribute("aria-describedby");
-        if (!bubbleId) return { tabs: [], dropdown: [], showing: "" };
+        if (!bubbleId) return { tabs: [], dropdown: [], showing: [] };
         const bubble = editablePageFrame(page).locator(`[id="${bubbleId}"]`);
         const tabs = await bubble
             .locator("nav > ul > li:not(.dropdown-menu)")
@@ -771,15 +774,13 @@ export async function getSourceBubbleTabs(
             );
         const showing = await bubble
             .locator(".source-text")
-            .evaluateAll(
-                (sources) =>
-                    sources
-                        .find(
-                            (source) =>
-                                (source as HTMLElement).getClientRects()
-                                    .length > 0,
-                        )
-                        ?.getAttribute("lang") ?? "",
+            .evaluateAll((sources) =>
+                sources
+                    .filter(
+                        (source) =>
+                            (source as HTMLElement).getClientRects().length > 0,
+                    )
+                    .map((source) => source.getAttribute("lang") ?? ""),
             );
         return { tabs, dropdown, showing };
     };
@@ -843,10 +844,10 @@ export async function chooseSourceBubbleLanguage(
                     .showing,
             {
                 timeout: 15000,
-                message: `After choosing ${language}, the source bubble does not show its text.`,
+                message: `After choosing ${language}, the source bubble does not show its text alone.`,
             },
         )
-        .toBe(language);
+        .toEqual([language]);
 }
 
 /**
