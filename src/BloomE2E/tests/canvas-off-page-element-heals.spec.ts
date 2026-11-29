@@ -1,7 +1,9 @@
 // When Change Layout makes a canvas smaller, the tip of a speech bubble's tail aimed at the canvas's
-// corner ends up beyond the canvas's new edge, where nobody could see or grab it. Bloom heals that
-// when it lays the page out for editing again: it keeps the element at least partly on the canvas
-// and brings the tail's tip back inside (ensureCanvasElementsIntersectParent in
+// corner ends up beyond the canvas's new edge, where nobody could see or grab it. The bubble's own
+// box stays on the canvas through the split, because the resize moves the canvas's elements to fit
+// (adjustCanvasElementChildrenIfSizeChanged), but the tail's tip is not moved with it. Bloom heals
+// that when it lays the page out for editing again: it keeps each element at least partly on the
+// canvas and brings each tail's tip back inside (ensureCanvasElementsIntersectParent in
 // CanvasElementManager.ts).
 //
 // Automates "Off-Page Canvas Element Heals" (Test Case ID 343).
@@ -18,6 +20,7 @@ import {
     getCanvasSize,
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { kEdgeTolerance } from "../helpers/geometry";
 import {
     chooseSectionType,
     setChangeLayoutMode,
@@ -80,7 +83,7 @@ test("A speech bubble whose tail Change Layout pushed off the canvas comes back 
         if (!setUp) throw new Error("The setup step returned nothing.");
         const { index, fullSize } = setUp;
 
-        await step(
+        const offPage = await step(
             "Turn on Change Layout and add a block below the canvas, so that the tail's tip is off the page",
             async () => {
                 await setChangeLayoutMode(page, true);
@@ -99,8 +102,12 @@ test("A speech bubble whose tail Change Layout pushed off the canvas comes back 
                     `The tail's tip should now be below the shorter canvas (${size.height}px ` +
                         `high); it is at y=${tail.tipY}.`,
                 ).toBeGreaterThan(size.height);
+                return { splitSize: size, offPageTipY: tail.tipY };
             },
         );
+        if (!offPage)
+            throw new Error("The Change Layout step returned nothing.");
+        const { splitSize, offPageTipY } = offPage;
 
         await step(
             "Turn Change Layout off and check that the bubble and its tail are on the canvas",
@@ -109,10 +116,12 @@ test("A speech bubble whose tail Change Layout pushed off the canvas comes back 
                 // The page has been rebuilt, so this finds the bubble afresh in the new page.
                 const bubble = canvasElement(page, index);
                 const size = await getCanvasSize(page);
+                // Measured against the height in Change Layout, not the full height: a canvas
+                // that grew back even part of the way could hold the tip without any healing.
                 expect(
                     size.height,
-                    "The canvas should keep the shorter height Change Layout gave it.",
-                ).toBeLessThan(fullSize.height);
+                    `The canvas should keep the ${splitSize.height}px height Change Layout gave it.`,
+                ).toBeLessThanOrEqual(splitSize.height + kEdgeTolerance);
                 const placement = await getCanvasElementPlacement(bubble);
                 expect(
                     placement.left < size.width &&
@@ -131,6 +140,11 @@ test("A speech bubble whose tail Change Layout pushed off the canvas comes back 
                     `The tail's tip should be back on the ${size.width}x${size.height} canvas; ` +
                         `it is at (${tail.tipX}, ${tail.tipY}).`,
                 ).toBe(true);
+                expect(
+                    tail.tipY,
+                    `The tail's tip should have been moved up from y=${offPageTipY}, where Change ` +
+                        "Layout left it.",
+                ).toBeLessThan(offPageTipY);
             },
         );
 
