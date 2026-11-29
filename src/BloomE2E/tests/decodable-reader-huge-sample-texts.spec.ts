@@ -38,6 +38,17 @@ test.use({
 const kFileCount = 8;
 const kWordsPerFile = 50000;
 
+/** How long the tool may take to ask for, or to read, the huge sample texts, each time. */
+const kLoadTimeout = 90000;
+
+/**
+ * The test's own deadline. The waits below run one after another (four of kLoadTimeout, one a
+ * little longer, and one of 30 s) and the first test of the file also pays for launching Bloom,
+ * so the deadline is longer than all of them together: a step that gets stuck then fails with its
+ * own message, not with a plain test timeout.
+ */
+const kTestTimeout = 600000;
+
 /**
  * One word for each sample text that only that file holds and that needs only stage 1's letters
  * (a, e, r): "rear", "reaar", "reaaar" and so on. They are made-up words, but the tool counts them
@@ -88,6 +99,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
     page,
     bloomApp,
 }) => {
+    test.setTimeout(kTestTimeout);
     await makeDecodableBookWithKnownStages(page);
     // sanity check: the marker words above are chosen around the first stage's letters.
     // useKnownReaderStages sets them; if it changes, this is what to update.
@@ -114,7 +126,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
         // the load the test interrupts below is the one that opening the book starts.
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 180000,
+                timeout: kLoadTimeout,
                 message:
                     "The Decodable Reader never listed the stage 1 word of every one of the huge sample texts.",
             })
@@ -140,7 +152,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
                                     "Opening the book in the Edit tab never made the Decodable Reader ask for a sample text.",
                                 ),
                             ),
-                        120000,
+                        kLoadTimeout,
                     ),
                 ),
             ]);
@@ -174,7 +186,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
             page.waitForRequest(
                 (request) =>
                     request.url().includes("/readers/io/synphonyLanguageData"),
-                { timeout: 180000 },
+                { timeout: kLoadTimeout },
             )
                 .then(() => {
                     finished = true;
@@ -186,7 +198,8 @@ test("clicking another page while the Decodable Reader is still loading huge sam
             await held.release();
             // A script error on the way means the tool will never get to that step, and a page
             // that closed will never send it, so stop waiting at the first of either and report
-            // it, rather than time out.
+            // it, rather than time out. This poll outlasts the request's own wait, so that when
+            // the request never comes, the wait's failure is what gets reported.
             await expect
                 .poll(
                     () =>
@@ -194,7 +207,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
                         waitFailure !== undefined ||
                         scriptErrors.errors().length > 0,
                     {
-                        timeout: 180000,
+                        timeout: kLoadTimeout + 15000,
                         message:
                             "On the Credits page, the Decodable Reader never finished loading the huge sample texts.",
                     },
@@ -218,7 +231,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
         await expandReaderTool(page, "decodableReader");
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 180000,
+                timeout: kLoadTimeout,
                 message:
                     "After the page change, the Decodable Reader never listed the stage 1 word of every one of the huge sample texts.",
             })
