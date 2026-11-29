@@ -9,11 +9,11 @@
 // page.
 //
 // Neither place says when it has finished deciding about a scroll bar, so the test checks what
-// each decides by. The Edit tab gives a box a scroll bar from the same measurement that marks it
-// as overflowing (OverflowChecker.AdjustSizeAndMarkSelfOverflow), so a check that finds nothing
-// overflowing gives it none. Bloom Player gives a box one when its first or last paragraph is not
-// wholly inside it (Q1 in bloom-player's scrolling code, an IntersectionObserver on the box), so a
-// box whose every line is in sight gets none. The scroll bar is still looked for, once.
+// both decide by. Both use bloom-player's addScrollbarsToPage (src/shared/scrolling.ts there; the
+// Edit tab calls it when it rebuilds a page's scroll bars after an overflow check), which gives a
+// box a scroll bar only when the box's first or last paragraph is not wholly inside it. So a box
+// whose every line is in sight gets none, however late its page's scroll bars are rebuilt. The
+// scroll bar is still looked for, once.
 //
 // Automates the manual test "Quiz Answers Multiple Lines" (Test Case ID 532).
 
