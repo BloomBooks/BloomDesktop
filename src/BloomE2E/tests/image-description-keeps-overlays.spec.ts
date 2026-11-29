@@ -79,8 +79,35 @@ interface IOverlay {
     index: number;
     /** The words it shows, for the overlays that hold text. */
     text?: string;
-    /** For the overlays that hold no text, a selector for what it shows: its picture or video. */
-    content?: string;
+    /** For the overlays that hold no text, what it shows: its picture or video. */
+    content?: IOverlayContent;
+}
+
+/** The picture or video an overlay shows, and the file it shows, so a test can tell it is the same one. */
+interface IOverlayContent {
+    /** A selector, within the overlay, for the element that shows it. */
+    shownBy: string;
+    /** A selector, within the overlay, for the element whose src names the file. */
+    sourceIn: string;
+    /** That src, as it was when the file was put in. */
+    source: string;
+}
+
+/** The src that the element `sourceIn` selects within canvas element `index` has. */
+async function readOverlaySource(
+    page: Page,
+    index: number,
+    sourceIn: string,
+): Promise<string> {
+    const source = await canvasElement(page, index)
+        .locator(sourceIn)
+        .first()
+        .getAttribute("src");
+    if (!source)
+        throw new Error(
+            `Canvas element ${index} has no ${sourceIn} with a src.`,
+        );
+    return source;
 }
 
 /** Where the picture behind the overlays and each overlay are drawn, by overlay name. */
@@ -176,13 +203,22 @@ async function expectOverlaysShowing(
                 `${when}: the ${overlay.name} should still show its words`,
             ).toBe(overlay.text);
         }
-        if (overlay.content)
+        if (overlay.content) {
             await expect(
                 canvasElement(page, overlay.index)
-                    .locator(overlay.content)
+                    .locator(overlay.content.shownBy)
                     .first(),
                 `${when}: what the ${overlay.name} holds should be showing`,
             ).toBeVisible();
+            expect(
+                await readOverlaySource(
+                    page,
+                    overlay.index,
+                    overlay.content.sourceIn,
+                ),
+                `${when}: the ${overlay.name} should still show the file that was put in it`,
+            ).toBe(overlay.content.source);
+        }
     }
 }
 
@@ -225,7 +261,7 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
                 await onPicture(page, 0.75, 0.35),
             );
             await selectCanvasElement(page, video);
-            await chooseVideoFileFromCanvasMenu(
+            const videoSource = await chooseVideoFileFromCanvasMenu(
                 page,
                 canvasElement(page, video).locator(".bloom-videoContainer"),
                 SHORT_VIDEO,
@@ -241,15 +277,28 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
                 OVERLAY_PICTURE,
                 canvasElement(page, picture),
             );
+            const pictureSource = await readOverlaySource(page, picture, "img");
 
             const result: IOverlay[] = [
                 { name: "speech bubble", index: bubble, text: BUBBLE_TEXT },
                 { name: "caption", index: caption, text: CAPTION_TEXT },
-                { name: "video", index: video, content: "video" },
+                {
+                    name: "video",
+                    index: video,
+                    content: {
+                        shownBy: "video",
+                        sourceIn: "video source",
+                        source: videoSource,
+                    },
+                },
                 {
                     name: "overlay picture",
                     index: picture,
-                    content: "img",
+                    content: {
+                        shownBy: "img",
+                        sourceIn: "img",
+                        source: pictureSource,
+                    },
                 },
             ];
             return result;
