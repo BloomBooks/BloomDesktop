@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, getUiString } from "./api";
+import { getGameTooltipText, hoverForTooltip } from "./publish";
 import { toolboxFrame } from "./toolbox";
 
 /** The wrapper RequiresSubscriptionOverlayWrapper draws around one tool's controls. */
@@ -66,6 +67,12 @@ export interface IMotionFeature {
     checked: boolean;
     /** Whether the check box can be changed. */
     enabled: boolean;
+    /**
+     * The words of its tooltip. The row starts out unticked and disabled, with the tooltip for a
+     * book without motion, until the screen hears whether the book has motion and what the
+     * subscription allows; so the tooltip is what tells a loaded row from a loading one.
+     */
+    tooltip: string;
 }
 
 /**
@@ -74,16 +81,40 @@ export interface IMotionFeature {
  * UI language.
  */
 export async function getMotionFeature(page: Page): Promise<IMotionFeature> {
-    const box = page.getByRole("checkbox", {
-        name: await getUiString(
-            page,
-            "PublishTab.Android.MotionBookMode",
-            "Motion Book",
-        ),
-        exact: true,
-    });
+    const label = await getUiString(
+        page,
+        "PublishTab.Android.MotionBookMode",
+        "Motion Book",
+    );
+    const box = page.getByRole("checkbox", { name: label, exact: true });
     await box.waitFor({ state: "attached", timeout: 30000 });
-    return { checked: await box.isChecked(), enabled: await box.isEnabled() };
+    const tooltip = await hoverForTooltip(
+        page,
+        page.getByText(label, { exact: true }),
+    );
+    return {
+        checked: await box.isChecked(),
+        enabled: await box.isEnabled(),
+        tooltip: (await tooltip.innerText()).trim(),
+    };
+}
+
+/**
+ * What the Motion Book row's tooltip says, in the UI language: that motion can be turned on, or
+ * that the feature needs the subscription tier `needsTier`, e.g. { needsTier: "Pro" }.
+ */
+export async function getMotionTooltipText(
+    page: Page,
+    tooltip: "possible" | { needsTier: string },
+): Promise<string> {
+    if (tooltip === "possible")
+        return getUiString(
+            page,
+            "PublishTab.Feature.Motion.Possible",
+            "Select this if you want to show motion when the book is read in landscape mode.",
+        );
+    // The same sentence the Game row uses for a feature above the tier.
+    return getGameTooltipText(page, tooltip);
 }
 
 /**

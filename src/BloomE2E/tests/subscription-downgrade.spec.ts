@@ -52,6 +52,7 @@ import {
     expectMotionFeature,
     expectToolCoveredBySubscriptionNotice,
     getMotionPreviewOffered,
+    getMotionTooltipText,
     readFeatureContent,
 } from "../helpers/subscriptionFeatures";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
@@ -117,7 +118,6 @@ async function getBloomPubProgressText(page: Page): Promise<string> {
 }
 
 test("build a Motion & Music book, a Games book and an Overlay book, then take away the subscription [Test Case ID 794]", async ({
-    page,
     step,
     bloomApp,
 }) => {
@@ -129,6 +129,8 @@ test("build a Motion & Music book, a Games book and an Overlay book, then take a
         // pinning it keeps the test's words and Bloom's the same on any machine.
         await setUiStateViaApi(bloomApp, "en", false);
     });
+    // Changing the UI language reopens Bloom's window, so the page object from before is dead.
+    const page = bloomApp.page;
 
     await step(
         "Check the subscription includes all four features",
@@ -190,9 +192,17 @@ test("build a Motion & Music book, a Games book and an Overlay book, then take a
             await openBloomPubScreen(page);
             await expectMotionFeature(
                 page,
-                { checked: true, enabled: true },
+                {
+                    checked: true,
+                    enabled: true,
+                    tooltip: await getMotionTooltipText(page, "possible"),
+                },
                 "With the subscription, Motion Book should be ticked and changeable.",
             );
+            expect(
+                await getMotionPreviewOffered(page),
+                "With the subscription, the preview should offer to turn sideways.",
+            ).toBe(true);
             const staged = await readFeatureContent(
                 page,
                 await stageBloomPub(page),
@@ -287,8 +297,14 @@ test("after the downgrade, the Motion tool is disabled and the BloomPUB has neit
         async () => {
             await expectMotionFeature(
                 page,
-                { checked: false, enabled: false },
-                "Without a subscription, Motion Book should be unticked and disabled.",
+                {
+                    checked: false,
+                    enabled: false,
+                    tooltip: await getMotionTooltipText(page, {
+                        needsTier: "Pro",
+                    }),
+                },
+                "Without a subscription, Motion Book should be unticked and disabled, and say it needs Pro.",
             );
             expect(
                 await getMotionPreviewOffered(page),
@@ -310,6 +326,11 @@ test("after the downgrade, the Motion tool is disabled and the BloomPUB has neit
             staged.pageIds,
             "Sanity check: the cover itself should still be in the BloomPUB.",
         ).toContain(motionBook.coverId);
+        expect(
+            (await readFeatureContent(page, motionBook.folder)).musicPageIds,
+            "Publishing leaves the music out of the BloomPUB only; the book itself should keep it " +
+                "on its cover.",
+        ).toEqual([motionBook.coverId]);
     });
 });
 
