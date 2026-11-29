@@ -6,7 +6,12 @@
 // UI-vs-API policy in README.md, and it is also the only way to know that the WinForms side has
 // finished the switch rather than merely started it.
 
-import { expect, type Page, type Response } from "@playwright/test";
+import {
+    expect,
+    type Locator,
+    type Page,
+    type Response,
+} from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { editablePageFrame, waitForBloomToHavePageAsItIs } from "./bookMaking";
 import { pageListFrame } from "./pageList";
@@ -29,6 +34,14 @@ export interface IWorkspaceTabs {
 // here are Bloom's own API names, and the test ids are built from them, so this needs no map.
 function tabTestId(tab: WorkspaceTabId): string {
     return `workspace-tab-${tab}`;
+}
+
+/**
+ * One workspace tab in the top bar, found by its test id, so in any UI language. For a test that
+ * reads what the tab shows, such as its localized label.
+ */
+export function workspaceTab(page: Page, tab: WorkspaceTabId): Locator {
+    return page.getByTestId(tabTestId(tab));
 }
 
 /** Ask Bloom which workspace tab is active and what state the others are in. */

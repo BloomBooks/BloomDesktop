@@ -223,6 +223,14 @@ export async function getExpandedToolName(
     return (await expandedHeader.first().innerText()).trim();
 }
 
+/**
+ * One tool's accordion header in the toolbox, found by the `data-toolid` it carries, so in any UI
+ * language. For a test that reads what the header shows, such as the tool's localized name.
+ */
+export function toolHeaderLocator(page: Page, tool: ToolId): Locator {
+    return toolboxFrame(page).locator(toolHeader(tool)).first();
+}
+
 /** The selector for one tool's accordion header, by the `data-toolid` it carries. */
 function toolHeader(tool: ToolId): string {
     return `.MuiAccordionSummary-root:has([data-toolid="${tool}"])`;

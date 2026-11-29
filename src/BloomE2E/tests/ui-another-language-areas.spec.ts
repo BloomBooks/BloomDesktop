@@ -20,23 +20,35 @@
 // The UI language is a user setting, and this Bloom keeps its own (the launch fixture gives it a
 // fresh user-settings folder), so the test changes it freely and has nothing to put back.
 
+import type { Locator } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import {
     addPageAndGetId,
     goToPage,
     makeBookFromTemplate,
-    editablePageFrame,
 } from "../helpers/bookMaking";
-import { clickBookTile, listEditableBooks } from "../helpers/collection";
-import { selectPublishDestination } from "../helpers/publish";
+import {
+    bookPaneEditButton,
+    clickBookTile,
+    listEditableBooks,
+} from "../helpers/collection";
+import { changeLayoutSwitch } from "../helpers/origami";
+import {
+    publishScreenBannerTitle,
+    selectPublishDestination,
+} from "../helpers/publish";
 import {
     enableToolForBook,
     expandToolByHeader,
-    toolboxFrame,
+    toolHeaderLocator,
 } from "../helpers/toolbox";
 import { chooseUiLanguage, setUiStateViaApi } from "../helpers/uiLanguage";
-import { switchTab, waitForActiveTab } from "../helpers/workspace";
+import {
+    switchTab,
+    waitForActiveTab,
+    workspaceTab,
+} from "../helpers/workspace";
 
 test.use({
     collectionSpec: { name: "ui-another-language", languages: ["en"] },
@@ -78,6 +90,22 @@ const spanish: IAreaStrings = {
 };
 
 /**
+ * Expect `area` to be showing on screen (not merely in the page) and to read exactly `wanted`.
+ */
+async function expectShowing(
+    area: Locator,
+    wanted: string,
+    what: string,
+): Promise<void> {
+    await expect(area, `${what} should be showing.`).toBeVisible({
+        timeout: 60000,
+    });
+    await expect(area, `${what} should read "${wanted}".`).toHaveText(wanted, {
+        timeout: 30000,
+    });
+}
+
+/**
  * Walk the areas the way the case does, starting on the Collections tab, and check each reads as
  * `strings` says: click the book's tile and read the tabs and the book pane's button, press that
  * button to go to the Edit tab, show the custom-layout page and read its Change Layout switch and
@@ -100,42 +128,42 @@ async function expectAreasRead(
         ["edit", strings.editTab],
         ["publish", strings.publishTab],
     ] as const) {
-        await expect(
-            page.getByTestId(`workspace-tab-${tab}`),
-            `The ${tab} tab should read "${wanted}" in ${languageName}.`,
-        ).toHaveText(wanted, { timeout: 30000 });
+        await expectShowing(
+            workspaceTab(page, tab),
+            wanted,
+            `The ${tab} tab, in ${languageName}`,
+        );
     }
 
-    // Only the book pane's button: the book menu has an entry with the same test id.
-    const editButton = page.locator(
-        'button[data-testid="CollectionTab.EditBookButton"]',
-    );
-    await expect(
+    const editButton = bookPaneEditButton(page);
+    await expectShowing(
         editButton,
-        `The book pane's Edit button should read "${strings.editThisBook}" in ${languageName}.`,
-    ).toHaveText(strings.editThisBook, { timeout: 30000 });
+        strings.editThisBook,
+        `The book pane's Edit button, in ${languageName}`,
+    );
 
     await editButton.click();
     await waitForActiveTab(page, "edit");
     await goToPage(page, customPageId);
-    await expect(
-        editablePageFrame(page).locator(".change-layout-mode-toggle"),
-        `The Change Layout switch should read "${strings.changeLayout}" in ${languageName}.`,
-    ).toHaveText(strings.changeLayout, { timeout: 30000 });
+    await expectShowing(
+        changeLayoutSwitch(page),
+        strings.changeLayout,
+        `The Change Layout switch, in ${languageName}`,
+    );
 
     await expandToolByHeader(page, "talkingBook");
-    await expect(
-        toolboxFrame(page).locator(
-            '.MuiAccordionSummary-root:has([data-toolid="talkingBook"])',
-        ),
-        `The Talking Book tool's heading should read "${strings.talkingBookTool}" in ${languageName}.`,
-    ).toHaveText(strings.talkingBookTool, { timeout: 30000 });
+    await expectShowing(
+        toolHeaderLocator(page, "talkingBook"),
+        strings.talkingBookTool,
+        `The Talking Book tool's heading, in ${languageName}`,
+    );
 
     await selectPublishDestination(page, "BloomPUB");
-    await expect(
-        page.locator("#publishScreenBanner h4"),
-        `The BloomPUB screen's banner should read "${strings.bloomPubBanner}" in ${languageName}.`,
-    ).toHaveText(strings.bloomPubBanner, { timeout: 60000 });
+    await expectShowing(
+        publishScreenBannerTitle(page),
+        strings.bloomPubBanner,
+        `The BloomPUB screen's banner title, in ${languageName}`,
+    );
 
     await switchTab(page, "collection");
 }

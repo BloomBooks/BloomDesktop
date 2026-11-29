@@ -89,6 +89,14 @@ export interface ICollectionInfo {
     name: string;
 }
 
+/**
+ * The book pane's "Edit this book" button, shown for a selected book of the editable collection.
+ * Only the book pane's: the book menu has an entry with the same test id.
+ */
+export function bookPaneEditButton(page: Page): Locator {
+    return page.locator('button[data-testid="CollectionTab.EditBookButton"]');
+}
+
 /** The books in the collection Bloom has open. */
 export async function listEditableBooks(page: Page): Promise<IBookInfo[]> {
     const name = (
