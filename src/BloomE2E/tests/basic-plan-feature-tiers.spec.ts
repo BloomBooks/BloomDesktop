@@ -15,6 +15,11 @@
 // go to the Web screen. The case downloads a separate book from Bloom Library for each kind of
 // page; one book holding all of them is made here instead, so nothing comes from the network.
 //
+// The second test also holds the Talking Book check that the first cannot make: in By Sentence
+// mode Import Recording is off whatever the tier, and below Pro a text box stays in whole-text-box
+// mode only while it has such a recording. So the author records the picture page's text as a
+// whole text box, and the derivative's Import Recording must be off in that mode.
+//
 // The case's checks of the harvested books, of the book uploaded to Bloom Library, and of a new
 // overlay added to the downloaded book are not made here; the pull request that added this file
 // says why.
@@ -38,6 +43,7 @@ import {
 } from "../helpers/addPageDialog";
 import {
     addPage,
+    clickInGroup,
     editablePageFrame,
     getContentPages,
     goToPage,
@@ -84,13 +90,17 @@ import {
 } from "../helpers/requiresSubscription";
 import {
     getRecordingMode,
+    getTextBoxRecordingMode,
+    importNarration,
     isImportRecordingEnabled,
     openAdvancedSection,
     openToolboxWithTalkingBook,
+    setRecordingMode,
 } from "../helpers/talkingBook";
 import {
     enableToolForBook,
     expandTool,
+    getExpandedTool,
     setToolTurnedOn,
     toolboxFrame,
     toolHeaderLocator,
@@ -500,6 +510,9 @@ async function getMotionBookFeature(
     };
 }
 
+/** The text box of a Basic Text & Image page, not its picture's description. */
+const kTextGroup = ".bloom-translationGroup:not(.bloom-imageDescription)";
+
 /** The music file the source book's picture page plays. */
 const kMusicFile = "sample.mp3";
 
@@ -560,6 +573,34 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             await addPage(enterprise, "Basic Text & Image");
             const picturePage = (await getContentPages(enterprise))[0];
             await goToPage(enterprise, picturePage.id);
+
+            // The author records this page's text as a whole text box. Below Pro the Talking Book
+            // tool keeps a box in that mode only while it has such a recording, so this puts the
+            // derivative's box in the one mode where only the tier can withhold Import Recording.
+            await typeInGroup(
+                enterprise,
+                kTextGroup,
+                "fr",
+                "La maison est grande.",
+            );
+            await openToolboxWithTalkingBook(enterprise);
+            await clickInGroup(enterprise, kTextGroup, "fr");
+            await setRecordingMode(enterprise, "By Whole Text Box");
+            expect(
+                await isImportRecordingEnabled(enterprise),
+                "Sanity check: with Enterprise, Import Recording should be offered in whole-text-box mode.",
+            ).toBe(true);
+            await importNarration(enterprise, folder, kTextGroup, "fr");
+            await expect
+                .poll(
+                    () => getTextBoxRecordingMode(enterprise, kTextGroup, "fr"),
+                    {
+                        message:
+                            "Importing a recording did not leave the text box in whole-text-box mode.",
+                    },
+                )
+                .toBe("TextBox");
+
             await chooseImageFile(
                 enterprise,
                 Path.join(FIXTURES, "images", "house-landscape.png"),
@@ -658,6 +699,29 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             },
         );
     }
+
+    await step(
+        "In the derivative, Import Recording is disabled even for the text box recorded as a whole",
+        async () => {
+            const picturePage = (await getContentPages(basic))[0];
+            await goToPage(basic, picturePage.id);
+            if ((await getExpandedTool(basic)) !== "talkingBook")
+                await toolHeaderLocator(basic, "talkingBook").click();
+            await openAdvancedSection(basic);
+            await clickInGroup(basic, kTextGroup, "fr");
+            await expect
+                .poll(() => getRecordingMode(basic), {
+                    timeout: 30000,
+                    message:
+                        "The derivative's text box should still be in whole-text-box mode, as its author left it.",
+                })
+                .toBe("By Whole Text Box");
+            expect(
+                await isImportRecordingEnabled(basic),
+                "In a Basic collection, Import Recording should be disabled even in whole-text-box mode.",
+            ).toBe(false);
+        },
+    );
 
     await step(
         "In the derivative, the Game tool is still covered on its game page",
