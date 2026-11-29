@@ -92,6 +92,7 @@ import {
     getRecordingMode,
     getTextBoxRecordingMode,
     importNarration,
+    isCheckEnabled,
     isImportRecordingEnabled,
     openAdvancedSection,
     openToolboxWithTalkingBook,
@@ -591,15 +592,18 @@ test("a Basic collection may localize a book made with Pro features: the tools s
                 "Sanity check: with Enterprise, Import Recording should be offered in whole-text-box mode.",
             ).toBe(true);
             await importNarration(enterprise, folder, kTextGroup, "fr");
+            // The tool enables Check only once it knows the box has a recording.
             await expect
-                .poll(
-                    () => getTextBoxRecordingMode(enterprise, kTextGroup, "fr"),
-                    {
-                        message:
-                            "Importing a recording did not leave the text box in whole-text-box mode.",
-                    },
-                )
-                .toBe("TextBox");
+                .poll(() => isCheckEnabled(enterprise), {
+                    timeout: 30000,
+                    message:
+                        "The Talking Book tool never enabled Check after the import, so it does not know the box has a recording.",
+                })
+                .toBe(true);
+            expect(
+                await getTextBoxRecordingMode(enterprise, kTextGroup, "fr"),
+                "Importing a recording did not leave the text box in whole-text-box mode.",
+            ).toBe("TextBox");
 
             await chooseImageFile(
                 enterprise,
