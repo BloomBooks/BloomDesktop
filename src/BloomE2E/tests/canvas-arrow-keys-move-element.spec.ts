@@ -170,28 +170,32 @@ test("The arrow keys move the selected canvas element, by a pixel with Ctrl, and
                     })
                     .toBe(kText.length);
                 const before = await getPlace(textBlock);
-                await pressKey(page, "ArrowLeft");
-                await expect
-                    .poll(() => getCaretOffsetInSelectedCanvasElement(page), {
-                        timeout: 5000,
-                        message:
-                            "ArrowLeft in the text block's text did not move the caret back a character.",
-                    })
-                    .toBe(kText.length - 1);
-                await pressKey(page, "ArrowRight");
-                await expect
-                    .poll(() => getCaretOffsetInSelectedCanvasElement(page), {
-                        timeout: 5000,
-                        message:
-                            "ArrowRight in the text block's text did not move the caret on a character.",
-                    })
-                    .toBe(kText.length);
-                await pressKey(page, "ArrowUp");
-                await pressKey(page, "ArrowDown");
-                expect(
-                    await movedFrom(textBlock, before),
-                    "The arrow keys pressed in the text block's text moved the text block.",
-                ).toEqual({ dx: 0, dy: 0 });
+                // Where each press should leave the caret. In a one-line text, Up and Down need
+                // not move it anywhere in particular, so only the block's place is checked for them.
+                const presses: { key: string; caret?: number }[] = [
+                    { key: "ArrowLeft", caret: kText.length - 1 },
+                    { key: "ArrowRight", caret: kText.length },
+                    { key: "ArrowUp" },
+                    { key: "ArrowDown" },
+                ];
+                for (const press of presses) {
+                    await pressKey(page, press.key);
+                    if (press.caret !== undefined)
+                        await expect
+                            .poll(
+                                () =>
+                                    getCaretOffsetInSelectedCanvasElement(page),
+                                {
+                                    timeout: 5000,
+                                    message: `${press.key} in the text block's text did not move the caret one character.`,
+                                },
+                            )
+                            .toBe(press.caret);
+                    expect(
+                        await movedFrom(textBlock, before),
+                        `Pressing ${press.key} in the text block's text moved the text block.`,
+                    ).toEqual({ dx: 0, dy: 0 });
+                }
             },
         );
 
