@@ -258,22 +258,34 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     });
 });
 
+/** What startCountingVideoPlays keeps on the editable page's window. */
+interface IPlayCounts {
+    tc735Plays: number;
+    tc735PlaysStarted: number;
+}
+
 /**
- * Start counting the calls to play() on any video or audio element of the page being edited. The
- * count goes up inside the call itself, so it is current as soon as the click that made the call
- * has been handled; the `play` event, by contrast, is queued and could still be waiting.
+ * Start counting the calls to play() on any video or audio element of the page being edited, and
+ * how many of them actually started playback. A call is counted inside the call itself, so the
+ * count is current as soon as the click that made the call has been handled; the `play` event, by
+ * contrast, is queued and could still be waiting.
  */
 async function startCountingVideoPlays(
     page: import("@playwright/test").Page,
 ): Promise<void> {
     await editablePageFrame(page).evaluate(() => {
-        const w = window as unknown as { tc735Plays: number };
+        const w = window as unknown as IPlayCounts;
         w.tc735Plays = 0;
+        w.tc735PlaysStarted = 0;
         const proto = HTMLMediaElement.prototype;
         const play = proto.play;
         proto.play = function (this: HTMLMediaElement) {
             w.tc735Plays++;
-            return play.call(this);
+            const result = play.call(this);
+            void result.then(() => {
+                w.tc735PlaysStarted++;
+            });
+            return result;
         };
     });
 }
@@ -287,7 +299,7 @@ async function getVideoPlayState(
 ): Promise<{ plays: number; paused: boolean }> {
     return {
         plays: await editablePageFrame(page).evaluate(
-            () => (window as unknown as { tc735Plays: number }).tc735Plays,
+            () => (window as unknown as IPlayCounts).tc735Plays,
         ),
         paused: await videoBox(page)
             .locator("video")
@@ -312,19 +324,25 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
         // before anything else goes on the page.
         await markEditablePage(page);
         await chooseVideoFileFromCanvasMenu(page, videoBox(page), SHORT_VIDEO);
+        // The new video's file name, or "" until the element shows a video other than `before`.
+        const newVideo = async () => {
+            const name = await getVideoFileName(videoBox(page));
+            return name === before ? "" : name;
+        };
         await expect
-            .poll(async () => getVideoFileName(videoBox(page)), {
+            .poll(newVideo, {
                 timeout: 120000,
                 message:
                     "Choosing a video from the computer never replaced the element's video. Bloom " +
                     "re-encodes the file with ffmpeg, so this is slow, but not this slow.",
             })
-            .not.toBe(before);
+            .not.toBe("");
+        const chosen = await newVideo();
         await waitForEditablePageReload(page, canvasPage.id);
         expect(
             await getVideoFileName(videoBox(page)),
             "The page Bloom reloaded after choosing a video does not show the chosen video.",
-        ).not.toBe(before);
+        ).toBe(chosen);
 
         // Step 3: drag a speech bubble onto the canvas, well away from the video element.
         bubble = await dragPaletteItemOntoCanvas(page, "speech", {
@@ -392,12 +410,22 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await realClick(playButton);
         await expect
-            .poll(async () => (await getVideoPlayState(page)).plays, {
-                timeout: 15000,
-                message:
-                    "Clicking the video's Play button never played it, so this test cannot tell " +
-                    "whether selecting the element plays it.",
-            })
-            .toBe(1);
+            .poll(
+                () =>
+                    editablePageFrame(page).evaluate(() => {
+                        const w = window as unknown as IPlayCounts;
+                        return {
+                            plays: w.tc735Plays,
+                            started: w.tc735PlaysStarted,
+                        };
+                    }),
+                {
+                    timeout: 15000,
+                    message:
+                        "Clicking the video's Play button never played it, so this test cannot " +
+                        "tell whether selecting the element plays it.",
+                },
+            )
+            .toEqual({ plays: 1, started: 1 });
     });
 });
