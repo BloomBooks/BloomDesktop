@@ -10,18 +10,21 @@
 // reachable, and makes its book from that copy, as MAKE A BOOK USING THIS SOURCE does.
 //
 // The case asks the tester to see that the pages, the PDF, the BloomPUB preview and the ePUB
-// preview "look okay". What a script can tell of that is whether each page is there and shows its
-// own picture and its own words; how they look is left to a person, as the pull request says. The
-// book is a shell in Tok Pisin with English titles, so the collection's Language 1 is Tok Pisin and
-// every page has words in it. The ePUB screen needs a Pro subscription or better.
+// preview "look okay". What a script can tell of that is whether each story page is there, in its
+// place, with its own picture and its own words; how they look is left to a person, as the pull
+// request says. What each story page should show is read from the 2014 file before Bloom opens the
+// book, so a page that Bloom's update of the old book loses or mixes up fails the Edit tab's check
+// rather than becoming what the publications are expected to show. The book is a shell in Tok
+// Pisin with English titles, so the collection's Language 1 is Tok Pisin and every story page has
+// words in it. The ePUB screen needs a Pro subscription or better.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Locator } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { apiGet } from "../helpers/api";
 import { downloadBookFromBloomLibrary } from "../helpers/bloomLibraryDownload";
-import { bookHtmlPath } from "../helpers/bookHtml";
+import { activePreviewPage, goToPreviewPage } from "../helpers/bloomPlayer";
+import { bookHtmlPath, readBookMeta } from "../helpers/bookHtml";
 import {
     editablePageFrame,
     getPages,
@@ -30,7 +33,6 @@ import {
     makeBookFromBookInCollection,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { activePreviewPage, goToPreviewPage } from "../helpers/bloomPlayer";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     getEpubPreviewPictures,
@@ -40,10 +42,20 @@ import {
 } from "../helpers/epubPublish";
 import { readImageFileSize } from "../helpers/images";
 import {
+    getShownPagePictures,
+    getShownPageWords,
+    readStoryPagesOfHtml,
+} from "../helpers/pageContent";
+import {
+    type IPicturePoint,
+    isRgbaClose,
+    readImageFileColors,
+} from "../helpers/paintedPixels";
+import {
     choosePdfMode,
     getPdfPreviewPageCount,
     getPdfPreviewPageDrawing,
-    getPdfPreviewPicturesByPage,
+    getPdfPreviewPictureColors,
 } from "../helpers/pdfPrint";
 import {
     isPublishedNameOf,
@@ -54,7 +66,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
-import { switchTab } from "../helpers/workspace";
+import { getBloomVersion, switchTab } from "../helpers/workspace";
 
 const kTokPisin = "tpi";
 
@@ -68,13 +80,23 @@ test.use({
 
 /** "Stone Fish", made with Bloom 2.0.1049 and uploaded on 10 July 2014. */
 const kBookId = "WnihTjVSLk";
-const kContentPageCount = 9;
+const kStoryPageCount = 9;
 
-/** What the test typed on a page, to see that editing works on a page of the old book. */
+/** What the test types on a story page, to see that editing works on a page of the old book. */
 const kTyped = "Nilpis i swim long solwara bilong test.";
 
-/** A content page as the Edit tab showed it: its picture's file and the start of its Tok Pisin. */
-interface IContentPage {
+/** The only text group on a story page. */
+const kTextGroup = ".bloom-translationGroup";
+
+/** A 5 by 5 grid of points over a picture, for telling two pictures of one size apart. */
+const kGrid: IPicturePoint[] = Array.from({ length: 25 }, (_, i) => ({
+    name: `${i % 5},${Math.floor(i / 5)}`,
+    x: ((i % 5) + 0.5) / 5,
+    y: (Math.floor(i / 5) + 0.5) / 5,
+}));
+
+/** A story page: its id in the new book, and the picture and words the 2014 file gave it. */
+interface IStoryPage {
     id: string;
     picture: string;
     words: string;
@@ -86,90 +108,27 @@ function squeeze(text: string): string {
 }
 
 /**
- * The first few words of a page's Tok Pisin, enough to tell the page from every other: each page
- * of the book starts differently.
+ * Check that a page, wherever it is drawn, shows the story page's picture, loaded, as its only
+ * picture, and the story page's words.
  */
-function startOf(text: string): string {
-    return text.trim().split(/\s+/).slice(0, 4).join(" ");
-}
-
-/**
- * The pictures a page shows, by file name, and whether each has loaded: an <img> whose file
- * arrived, or an element whose CSS background is the picture (as Bloom Player draws every
- * picture, BloomPubMaker.ConvertImagesToBackground) and whose file the browser can load. Bloom's
- * own controls (the format gear) and the subscription's branding are left out.
- */
-async function getShownPictures(
+async function expectStoryPageShown(
     pageElement: Locator,
-): Promise<{ file: string; loaded: boolean }[]> {
-    return pageElement.evaluate(async (pageEl) => {
-        const fileOf = (url: string) =>
-            decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? "");
-        const results: { file: string; loaded: boolean }[] = [];
-        for (const img of pageEl.querySelectorAll<HTMLImageElement>(
-            ".bloom-imageContainer img, .bloom-canvas img",
-        )) {
-            if (!img.checkVisibility({ visibilityProperty: true })) continue;
-            if (!img.complete) await img.decode().catch(() => undefined);
-            results.push({
-                file: fileOf(img.getAttribute("src") ?? ""),
-                loaded: img.naturalWidth > 0,
-            });
-        }
-        for (const el of pageEl.querySelectorAll<HTMLElement>(
-            ".bloom-imageContainer, .bloom-canvas, .bloom-background-image-in-style-attr",
-        )) {
-            const url = /url\(["']?([^"')]+)["']?\)/.exec(
-                el.style.backgroundImage,
-            )?.[1];
-            if (!url || !el.checkVisibility({ visibilityProperty: true }))
-                continue;
-            const probe = new Image();
-            probe.src = new URL(url, document.baseURI).href;
-            const loaded = await probe
-                .decode()
-                .then(() => probe.naturalWidth > 0)
-                .catch(() => false);
-            results.push({ file: fileOf(url), loaded });
-        }
-        return results;
-    });
-}
-
-/** The words a page shows in the language with this tag, its boxes' text run together. */
-async function getShownWords(
-    pageElement: Locator,
-    languageTag: string,
-): Promise<string> {
-    return pageElement.evaluate(
-        (pageEl, lang) =>
-            [...pageEl.querySelectorAll<HTMLElement>(".bloom-editable")]
-                .filter(
-                    (box) =>
-                        box.getAttribute("lang") === lang &&
-                        box.checkVisibility({ visibilityProperty: true }),
-                )
-                .map((box) => box.innerText)
-                .join(" "),
-        languageTag,
-    );
-}
-
-/** Check that a page of a publication shows the content page's picture, loaded, and its words. */
-async function expectContentPageShown(
-    pageElement: Locator,
-    contentPage: IContentPage,
+    storyPage: IStoryPage,
     where: string,
 ): Promise<void> {
-    const pictures = await getShownPictures(pageElement);
+    const pictures = await getShownPagePictures(pageElement);
     expect(
-        pictures.filter((p) => isPublishedNameOf(p.file, contentPage.picture)),
-        `${where} should show ${contentPage.picture}, loaded. It shows ${JSON.stringify(pictures)}.`,
-    ).toEqual([expect.objectContaining({ loaded: true })]);
+        pictures.map((p) => ({
+            isTheStoryPicture: isPublishedNameOf(p.file, storyPage.picture),
+            loaded: p.loaded,
+        })),
+        `${where} should show ${storyPage.picture}, loaded, and no other picture. ` +
+            `It shows ${JSON.stringify(pictures)}.`,
+    ).toEqual([{ isTheStoryPicture: true, loaded: true }]);
     expect(
-        squeeze(await getShownWords(pageElement, kTokPisin)),
+        squeeze(await getShownPageWords(pageElement, kTokPisin)),
         `${where} should show the page's Tok Pisin words.`,
-    ).toContain(squeeze(contentPage.words));
+    ).toBe(squeeze(storyPage.words));
 }
 
 test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 682]", async ({
@@ -179,6 +138,7 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
     // Downloading the book, then a PDF, a BloomPUB and an ePUB of fifteen pages.
     test.setTimeout(900000);
 
+    let originalHtml = "";
     const downloaded = await step(
         "Download Stone Fish from Bloom Library into the collection",
         async () => {
@@ -188,12 +148,13 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
                     kBookId,
                     bloomApp.collectionDir,
                 );
+                // Read before Bloom starts, so nothing Bloom does to the old book is in it.
+                originalHtml = fs.readFileSync(bookHtmlPath(folder), "utf8");
             });
             return folder;
         },
     );
     if (!downloaded) throw new Error("The book was not downloaded.");
-    const originalHtml = fs.readFileSync(bookHtmlPath(downloaded), "utf8");
     expect(
         originalHtml,
         "The downloaded book should be the one Bloom 2.0.1049 made.",
@@ -202,11 +163,22 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
         /<meta name="BloomFormatVersion" content="2.0"/,
     );
 
-    const page = bloomApp.page;
     // The Publish tab's helpers find its tabs and buttons by their English labels, and a fresh
-    // Bloom takes the operating system's UI language.
-    if ((await getCurrentUiLanguageTag(page)) !== "en")
+    // Bloom takes the operating system's UI language. Changing it gives Bloom a new shell page,
+    // which bloomApp.page then holds.
+    if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
+
+    const original = await readStoryPagesOfHtml(page, originalHtml, kTokPisin);
+    expect(
+        original.map((p) => p.pictures.length),
+        "Each of the 2014 file's story pages should have one picture.",
+    ).toEqual(Array(kStoryPageCount).fill(1));
+    expect(
+        original.filter((p) => !p.words.trim()),
+        "Each of the 2014 file's story pages should have Tok Pisin words.",
+    ).toEqual([]);
 
     const book = await step("Make a book using this source", async () =>
         makeBookFromBookInCollection(page, downloaded),
@@ -214,66 +186,58 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
     if (!book) throw new Error("No book was made from the download.");
 
     let pages: IBookPage[] = [];
-    const contentPages: IContentPage[] = [];
+    const storyPages: IStoryPage[] = [];
     await step(
-        "Go to every page: each shows its picture and words",
+        "Go to every page: each story page shows its own picture and words",
         async () => {
             pages = await getPages(page);
+            const ids = pages.filter((p) => p.isContentPage).map((p) => p.id);
             expect(
-                pages.filter((p) => p.isContentPage).length,
+                ids.length,
                 "The new book should have the old book's nine story pages.",
-            ).toBe(kContentPageCount);
+            ).toBe(kStoryPageCount);
+            ids.forEach((id, i) =>
+                storyPages.push({
+                    id,
+                    picture: original[i].pictures[0],
+                    words: original[i].words,
+                }),
+            );
             for (const bookPage of pages) {
                 await goToPage(page, bookPage.id);
                 const shown = editablePageFrame(page).locator(".bloom-page");
-                const pictures = await getShownPictures(shown);
-                expect(
-                    pictures.filter((p) => !p.loaded),
-                    `The Edit tab's ${bookPage.caption} (${bookPage.id}) shows pictures that did not load.`,
-                ).toEqual([]);
-                if (!bookPage.isContentPage) continue;
-                expect(
-                    pictures.length,
-                    `The Edit tab's page ${contentPages.length + 1} should show one picture: ${JSON.stringify(pictures)}.`,
-                ).toBe(1);
-                const words = await getShownWords(shown, kTokPisin);
-                expect(
-                    words.trim(),
-                    `The Edit tab's page ${contentPages.length + 1} should show its Tok Pisin story.`,
-                ).not.toBe("");
-                contentPages.push({
-                    id: bookPage.id,
-                    picture: pictures[0].file,
-                    words: startOf(words),
-                });
+                const storyIndex = ids.indexOf(bookPage.id);
+                if (storyIndex < 0) {
+                    expect(
+                        (await getShownPagePictures(shown)).filter(
+                            (p) => !p.loaded,
+                        ),
+                        `The Edit tab's ${bookPage.caption} shows pictures that did not load.`,
+                    ).toEqual([]);
+                    continue;
+                }
+                await expectStoryPageShown(
+                    shown,
+                    storyPages[storyIndex],
+                    `The Edit tab's story page ${storyIndex + 1}`,
+                );
             }
-            expect(
-                new Set(contentPages.map((p) => p.words)).size,
-                "Each story page should show words of its own.",
-            ).toBe(kContentPageCount);
-            expect(
-                new Set(contentPages.map((p) => p.picture)).size,
-                "Each story page should show a picture of its own.",
-            ).toBe(kContentPageCount);
         },
     );
 
     await step("Type on a story page: Bloom keeps and saves it", async () => {
-        const edited = contentPages[2];
+        const edited = storyPages[2];
         await goToPage(page, edited.id);
-        await typeInGroup(page, ".bloom-translationGroup", kTokPisin, kTyped);
+        await typeInGroup(page, kTextGroup, kTokPisin, kTyped);
         // Leaving the page saves it.
-        await goToPage(page, contentPages[3].id);
+        await goToPage(page, storyPages[3].id);
         await goToPage(page, edited.id);
-        expect(
-            squeeze(
-                await getShownWords(
-                    editablePageFrame(page).locator(".bloom-page"),
-                    kTokPisin,
-                ),
-            ),
-            "The page should still show what was typed after going away and back.",
-        ).toBe(squeeze(kTyped));
+        edited.words = kTyped;
+        await expectStoryPageShown(
+            editablePageFrame(page).locator(".bloom-page"),
+            edited,
+            "Story page 3, after typing on it and coming back,",
+        );
         await expect
             .poll(
                 () =>
@@ -287,47 +251,63 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
                 },
             )
             .toBe(true);
-        edited.words = startOf(kTyped);
     });
 
     await step(
-        "Make a Simple PDF: each page draws its picture and words",
+        "Make a Simple PDF: each story page draws its own picture and words",
         async () => {
             await choosePdfMode(page, "Simple");
             expect(
                 await getPdfPreviewPageCount(page),
                 "The PDF should have one page for each page of the book.",
             ).toBe(pages.length);
-            const picturesByPage = await getPdfPreviewPicturesByPage(page);
-            for (const contentPage of contentPages) {
-                const index = pages.findIndex((p) => p.id === contentPage.id);
-                const where = `The PDF's page ${index + 1}`;
-                const size = readImageFileSize(
-                    Path.join(book, contentPage.picture),
+            for (const [i, storyPage] of storyPages.entries()) {
+                const index = pages.findIndex((p) => p.id === storyPage.id);
+                const where = `The PDF's page ${index + 1} (story page ${i + 1})`;
+                const file = Path.join(book, storyPage.picture);
+                const size = readImageFileSize(file);
+                const expected = await readImageFileColors(page, file, kGrid);
+                const drawn = await getPdfPreviewPictureColors(
+                    page,
+                    index,
+                    kGrid,
                 );
+                // Two of the story pictures are the same size, so the colours tell them apart.
                 expect(
-                    picturesByPage[index],
-                    `${where} should draw ${contentPage.picture} (${size.width} by ${size.height}).`,
-                ).toContainEqual(expect.objectContaining({ ...size }));
+                    drawn.filter(
+                        (p) =>
+                            p.width === size.width &&
+                            p.height === size.height &&
+                            p.colors.every((color, k) =>
+                                isRgbaClose(
+                                    color,
+                                    { ...expected[k], a: 255 },
+                                    8,
+                                ),
+                            ),
+                    ).length,
+                    `${where} should draw ${storyPage.picture}. It draws: ` +
+                        JSON.stringify(drawn),
+                ).toBe(1);
                 const { texts } = await getPdfPreviewPageDrawing(page, index);
                 expect(
                     squeeze(texts.map((run) => run.text).join("")),
                     `${where} should draw the page's Tok Pisin words.`,
-                ).toContain(squeeze(contentPage.words));
+                ).toContain(squeeze(storyPage.words));
             }
         },
     );
 
     await step(
-        "Preview the BloomPUB: each story page shows its picture and words",
+        "Preview the BloomPUB: each story page shows its own picture and words",
         async () => {
             await openPublishDestination(page, "BloomPUB");
             const player = await showBloomPubPreview(page);
-            for (const [i, contentPage] of contentPages.entries()) {
-                await goToPreviewPage(page, player, contentPage.id);
-                await expectContentPageShown(
+            for (const [i, storyPage] of storyPages.entries()) {
+                await goToPreviewPage(page, player, storyPage.id);
+                await expectStoryPageShown(
                     activePreviewPage(player),
-                    contentPage,
+                    storyPage,
                     `The BloomPUB preview's story page ${i + 1}`,
                 );
             }
@@ -335,26 +315,22 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
     );
 
     await step(
-        "Preview the ePUB: each story page shows its picture and words",
+        "Preview the ePUB: each story page shows its own picture and words",
         async () => {
             await openEpubPublishScreen(page);
             await showEpubPreview(page);
-            for (const [i, contentPage] of contentPages.entries()) {
-                const { frame } = await showEpubPreviewPage(
-                    page,
-                    contentPage.id,
-                );
+            for (const [i, storyPage] of storyPages.entries()) {
+                const { frame } = await showEpubPreviewPage(page, storyPage.id);
                 const where = `The ePUB preview's story page ${i + 1}`;
-                const pictures = await getEpubPreviewPictures(frame);
                 expect(
-                    pictures.filter((p) =>
-                        isPublishedNameOf(p.file, contentPage.picture),
+                    (await getEpubPreviewPictures(frame)).filter((p) =>
+                        isPublishedNameOf(p.file, storyPage.picture),
                     ).length,
-                    `${where} should show ${contentPage.picture}. It shows ${JSON.stringify(pictures)}.`,
+                    `${where} should show ${storyPage.picture}.`,
                 ).toBe(1);
-                await expectContentPageShown(
+                await expectStoryPageShown(
                     frame.locator(".bloom-page"),
-                    contentPage,
+                    storyPage,
                     where,
                 );
             }
@@ -365,16 +341,9 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
         "Read the book's file: this Bloom's version and format 2.1",
         async () => {
             await switchTab(page, "collection");
-            const version = (
-                await apiGet(page, "app/versionNumber")
-            ).body.trim();
-            const html = fs.readFileSync(bookHtmlPath(book), "utf8");
-            const meta = (name: string) =>
-                new RegExp(`<meta name="${name}" content="([^"]*)"`).exec(
-                    html,
-                )?.[1];
+            const version = await getBloomVersion(page);
             expect(
-                meta("Generator"),
+                readBookMeta(book, "Generator"),
                 "The book's Generator should name the Bloom that saved it.",
             ).toMatch(
                 new RegExp(
@@ -382,7 +351,7 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
                 ),
             );
             expect(
-                meta("BloomFormatVersion"),
+                readBookMeta(book, "BloomFormatVersion"),
                 "The book's BloomFormatVersion should be the one this Bloom writes.",
             ).toBe("2.1");
         },
