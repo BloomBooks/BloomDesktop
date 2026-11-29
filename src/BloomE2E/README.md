@@ -447,6 +447,7 @@ one through. Which to use depends on the failure:
 so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
 do not stretch under load"). When a run fails at such a wait, read the trace before calling it
 the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
+
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 
 Where a window goes and whether it takes the foreground are separate. On a developer's machine

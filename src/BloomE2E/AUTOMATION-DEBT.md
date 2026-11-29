@@ -771,9 +771,11 @@ but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`
 it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
 die at a helper's deadline: an Import button that was not clickable within 5s ended one
 investigation of BL-16873 before the step under test, and a run that ends that way says nothing
-about the race being chased. Most of the 589 `timeout: 30000` are Playwright waits that write
-out the config's own default and could simply drop it (the few on a subprocess call, such as
-`visibleWindowTitles`, need theirs); the shorter ones need their deadline taken through
+about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
+assertions that write out the config's own default and could simply drop it. Not all: a
+`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
+govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
+those need theirs through `slowed()`. The shorter ones need their deadline taken through
 `slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
 `timeout:` would keep new ones from slipping past.
 (Found 2026-11-29.)
