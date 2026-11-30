@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { adjustContextControlPosition } from "./CanvasElementSelectionUi";
 
 // The window is this many pixels tall in every test.
@@ -123,9 +123,16 @@ describe("adjustContextControlPosition", () => {
         // During a drag the toolbar is hidden, so it measures nothing.
         toolbar.classList.add("moving");
         setRect(toolbar, { top: 0, height: 0 });
-        adjustContextControlPosition(controlFrame, false, element);
-        expect(toolbarTop(toolbar)).toBe(980 + 11);
-        expect(toolbar.style.visibility).toBe("visible");
+        vi.useFakeTimers();
+        try {
+            adjustContextControlPosition(controlFrame, false, element);
+            expect(toolbarTop(toolbar)).toBe(980 + 11);
+            // Placing it above with no height to measure would schedule a retry to measure it,
+            // which during a drag would repeat on every mouse move.
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("leaves a table's toolbar below, where it clears the table's own controls", () => {
