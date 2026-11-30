@@ -389,16 +389,16 @@ export default class OverflowChecker {
         if (!lastTextBlock) {
             return Infinity;
         }
+        const bottom = (child: HTMLElement) =>
+            child.offsetTop + child.offsetHeight;
         // Other content needs its bottom margin too: the box's automatic height includes it, as
         // with the gap below a picture docked at the side.
         const otherBottom = (child: HTMLElement) =>
-            child.offsetTop +
-            child.offsetHeight +
+            bottom(child) +
             parseFloat(window.getComputedStyle(child).marginBottom);
         // With no other children, Math.max() is -Infinity and the reach Infinity.
         return (
-            lastTextBlock.offsetTop +
-            lastTextBlock.offsetHeight -
+            bottom(lastTextBlock) -
             Math.max(
                 ...children
                     .filter((child) => child !== lastTextBlock)

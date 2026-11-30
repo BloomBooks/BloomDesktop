@@ -112,6 +112,11 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
     // too short for them.
     const blankParagraphAfterText = `
         <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 72px"><p style="margin: 0">summer</p><p class="lowest" style="margin: 0"><br></p></div>`;
+    // A picture docked at the side keeps a gap below it (its bottom margin), which the box has
+    // to hold too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
+    // box 42px tall.
+    const besideTextWithMargin = `
+        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 42px"><div class="lowest" style="float: left; height: 35px; width: 30px; margin-bottom: 10px"></div><p style="margin: 0">summer</p></div>`;
 
     it.each([
         { name: "a picture below text", fixture: belowText },
@@ -128,29 +133,18 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
             name: "a blank paragraph after the text",
             fixture: blankParagraphAfterText,
         },
+        {
+            name: "the gap below a picture beside the text",
+            fixture: besideTextWithMargin,
+        },
     ])("reports what runs past the box: $name", ({ fixture }) => {
         const [element] = loadFixture(fixture);
         const lowest = element.querySelector<HTMLElement>(".lowest")!;
         expect(
-            lowest.offsetTop + lowest.offsetHeight,
-            "The lowest content should end below the box, or this tests nothing.",
-        ).toBeGreaterThan(element.clientHeight);
-        expect(
-            OverflowChecker.IsOverflowingSelf(element),
-            describeMeasurements(element),
-        ).toBe(true);
-    });
-
-    // A picture docked at the side keeps a gap below it (its bottom margin), which the box has
-    // to hold too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
-    // box 42px tall.
-    it("reports a side picture whose bottom margin runs past the box", () => {
-        const [element] = loadFixture(`
-            <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 42px"><div class="lowest" style="float: left; height: 35px; width: 30px; margin-bottom: 10px"></div><p style="margin: 0">summer</p></div>`);
-        const lowest = element.querySelector<HTMLElement>(".lowest")!;
-        expect(
-            lowest.offsetTop + lowest.offsetHeight + 10,
-            "The picture's margin should end below the box, or this tests nothing.",
+            lowest.offsetTop +
+                lowest.offsetHeight +
+                parseFloat(getComputedStyle(lowest).marginBottom),
+            "The lowest content (with its bottom margin) should end below the box, or this tests nothing.",
         ).toBeGreaterThan(element.clientHeight);
         expect(
             OverflowChecker.IsOverflowingSelf(element),
