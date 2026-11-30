@@ -517,8 +517,8 @@ jobs:
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_e2e_tests }}
         runs-on: windows-latest
         # Far above a shard's usual time, to leave room for the suite to grow. "Run BloomE2E
-        # tests" ends the tests 15 minutes before this limit (its --global-timeout); change the
-        # two together.
+        # tests" gives the tests 15 minutes less than this limit (its --global-timeout); change
+        # the two together.
         timeout-minutes: 180
 
         permissions:
@@ -585,12 +585,12 @@ jobs:
             # it has no --outputFile (that is vitest's). The path is relative to the working
             # directory, so it climbs back to the repo root's output/Tests like the other suites.
             #
-            # --global-timeout ends the tests 15 minutes before this job's timeout-minutes, which
-            # would kill the job and upload nothing. Its 180 is that limit: change the two
-            # together. Playwright instead stops the test it is in, counts the rest as not run and writes its
-            # reports, and the steps below upload them. The 15 minutes cover the steps before this
-            # one and the uploads after it. Set here, not in playwright.config.ts, so a
-            # developer's own run has no such limit.
+            # A job killed at its timeout-minutes uploads nothing. So --global-timeout stops the
+            # tests first, 15 minutes short of that limit (the 180 in it is the job's limit;
+            # change the two together), leaving time for the steps before this one and the
+            # uploads after it: Playwright stops the test it is in, counts the rest as skipped and
+            # writes its reports. Set here, not in playwright.config.ts, so a developer's own run
+            # has no such limit. The report job finds this step by name (its E2E_TEST_STEP).
             - name: Run BloomE2E tests
               id: e2e_tests
               working-directory: src/BloomE2E
@@ -695,6 +695,8 @@ jobs:
             RUN_ID: ${{ github.run_id }}
             # How the e2e job's `name:` begins; both steps find the shards' jobs by it.
             E2E_JOB_PREFIX: "BloomE2E shard "
+            # The name of the shards' step that runs the tests; both steps read it.
+            E2E_TEST_STEP: "Run BloomE2E tests"
 
         steps:
             # The shards' junit files, one per shard, gathered into one folder. None at all when
@@ -725,7 +727,12 @@ jobs:
             # (its results failed to download, say): the publish action reports failing tests but
             # does not fail on them. The shards are found from the jobs API, so this needs no
             # shard count of its own.
-            - name: Stand in for any shard that left no results
+            #
+            # A shard whose test step failed while its file records no failing test failed as a
+            # whole, and gets a stand-in beside its file too; otherwise its check would be green.
+            # Above all that is a run stopped by its --global-timeout, which junit records only as
+            # skipped tests.
+            - name: Stand in for any shard that left no results or stopped early
               if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
               shell: pwsh
               run: |
@@ -739,21 +746,34 @@ jobs:
                   # matches the e2e job's name, and this guard would silently do nothing.
                   if ($shards.Count -eq 0) { throw "Found no jobs named '$($env:E2E_JOB_PREFIX)*'. Has the e2e job's name changed?" }
                   New-Item -ItemType Directory -Force -Path output/Tests/e2e | Out-Null
-                  $missing = 0
-                  foreach ($shard in $shards) {
-                      $n = $shard.name.Substring($env:E2E_JOB_PREFIX.Length)
-                      $file = "output/Tests/e2e/e2e-junit-shard-$n.xml"
-                      if (Test-Path -LiteralPath $file) { continue }
-                      $missing++
-                      $message = "$($shard.name) ended ($($shard.conclusion)) without uploading its results, so its tests did not run or were not recorded. See that job's log."
+                  # Writes a junit file holding one failing test, named $testName, that fails with $message.
+                  function Write-StandIn($shardName, $file, $testName, $message) {
                       Write-Host $message
                       $xml = "<?xml version=""1.0"" encoding=""UTF-8""?>`n" +
-                          "<testsuites><testsuite name=""$($shard.name)"" tests=""1"" failures=""1"" skipped=""0"" errors=""0"">" +
-                          "<testcase classname=""$($shard.name)"" name=""shard $n reported its results"">" +
+                          "<testsuites><testsuite name=""$shardName"" tests=""1"" failures=""1"" skipped=""0"" errors=""0"">" +
+                          "<testcase classname=""$shardName"" name=""$testName"">" +
                           "<failure message=""$message"" /></testcase></testsuite></testsuites>`n"
                       [System.IO.File]::WriteAllText((Join-Path (Get-Location) $file), $xml, [System.Text.UTF8Encoding]::new($false))
                   }
-                  if ($missing -gt 0) { throw "$missing BloomE2E shard(s) left no results; a failing stand-in was written for each." }
+                  $standIns = 0
+                  foreach ($shard in $shards) {
+                      $n = $shard.name.Substring($env:E2E_JOB_PREFIX.Length)
+                      $file = "output/Tests/e2e/e2e-junit-shard-$n.xml"
+                      if (-not (Test-Path -LiteralPath $file)) {
+                          $standIns++
+                          Write-StandIn $shard.name $file "shard $n reported its results" "$($shard.name) ended ($($shard.conclusion)) without uploading its results, so its tests did not run or were not recorded. See that job's log."
+                          continue
+                      }
+                      $testStep = $shard.steps | Where-Object { $_.name -eq $env:E2E_TEST_STEP } | Select-Object -First 1
+                      if (-not $testStep) { throw "$($shard.name) has no step named '$($env:E2E_TEST_STEP)'. Has that step's name changed?" }
+                      # Failures and errors alike, as the report's counts take them.
+                      $failed = ([xml](Get-Content -Raw -LiteralPath $file)).SelectNodes("//failure|//error").Count
+                      if ($testStep.conclusion -eq "failure" -and $failed -eq 0) {
+                          $standIns++
+                          Write-StandIn $shard.name ($file -replace '\.xml$', '-incomplete.xml') "shard $n finished its test run" "$($shard.name)'s test run failed but recorded no failing test, so it did not finish: most likely it reached its --global-timeout, and its unfinished tests are counted as skipped. See that job's log."
+                      }
+                  }
+                  if ($standIns -gt 0) { throw "$standIns BloomE2E shard(s) left no results or did not finish; a failing stand-in was written for each (see above)." }
 
             # ----- Test reports, one per suite -----
             # Each suite gets its OWN invocation of the publish action, and therefore its own
@@ -890,7 +910,7 @@ jobs:
                   # The steps and jobs are matched BY NAME, so renaming one means renaming it here
                   # too. A miss costs only that one timing, never the report.
                   $frontendBuildStep = "Build browser UI (production)"
-                  $e2eStep = "Run BloomE2E tests"
+                  $e2eStep = $env:E2E_TEST_STEP
                   # Every timing starts out unknown, and stays so if the lookup below fails.
                   $stepTimes = @{}
                   $jobStarted = $null
