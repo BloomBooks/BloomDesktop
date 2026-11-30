@@ -26,6 +26,7 @@ import {
     selectPage,
     waitForEditablePage as waitForPageToBeEditable,
     waitForPageCount,
+    waitForThumbnailSelected,
 } from "../helpers/pageThumbnails";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
@@ -35,7 +36,7 @@ test.use({
 });
 
 /**
- * Click a page's thumbnail and check that the page is shown for editing, and that the page list did
+ * Click a page's thumbnail and check that it is selected and the page is shown for editing, and that the page list did
  * not scroll at all from the first click until the Edit tab settled on the page: the thumbnail was
  * already in view, so any scrolling is the list jumping. With `clicks` above 1, the clicks come
  * one straight after another, as fast as a person clicking repeatedly, without waiting for Bloom to
@@ -52,6 +53,7 @@ async function selectPageWithoutScrolling(
     else {
         for (let i = 0; i < clicks; i++) await clickPageThumbnail(page, pageId);
         await waitForPageToBeEditable(page, pageId);
+        await waitForThumbnailSelected(page, pageId);
     }
     await waitForEditTabSettled(page);
     const positions = await stopRecording();
