@@ -77,19 +77,6 @@ export async function typeWithKeys(page: Page, text: string): Promise<void> {
 }
 
 /**
- * Put text in at the caret with no key press at all, as voice typing (Windows dictation) and Keyman
- * do: the page gets the input events of the text and no keydown, keypress or keyup. Waits for
- * nothing.
- */
-export async function insertTextWithNoKeyPress(
-    page: Page,
-    text: string,
-): Promise<void> {
-    // CDP Input.insertText, which raises no key events.
-    await page.keyboard.insertText(text);
-}
-
-/**
  * Show `text` at the caret as an input method's composition that is not yet committed, as a
  * Chinese, Japanese or Thai keyboard shows what the person is typing before they choose the word.
  * The text is in the box, and replaces any composition already showing. No key is pressed. Finish
@@ -115,7 +102,8 @@ export async function commitInputMethodText(
     page: Page,
     text: string,
 ): Promise<void> {
-    await sendInputCommand(page, "Input.insertText", { text });
+    // CDP Input.insertText, which raises no key events.
+    await page.keyboard.insertText(text);
 }
 
 /**
@@ -137,10 +125,7 @@ export async function pressProcessKey(page: Page): Promise<void> {
 // that has the focus, as it does with input from Windows.
 async function sendInputCommand(
     page: Page,
-    method:
-        | "Input.imeSetComposition"
-        | "Input.insertText"
-        | "Input.dispatchKeyEvent",
+    method: "Input.imeSetComposition" | "Input.dispatchKeyEvent",
     params: Record<string, unknown>,
 ): Promise<void> {
     const session = await page.context().newCDPSession(page);

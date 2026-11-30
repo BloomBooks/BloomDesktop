@@ -33,7 +33,6 @@ import {
 import {
     commitInputMethodText,
     composeWithInputMethod,
-    insertTextWithNoKeyPress,
     pressProcessKey,
 } from "../helpers/keys";
 import { clickPageThumbnail } from "../helpers/pageList";
@@ -211,14 +210,10 @@ test.describe("straight after a page change", () => {
         await expectGridToMatchBook(page);
         await openToolboxWithTalkingBook(page);
 
-        // First, what the click that opens a page does when the user does nothing more: once the
-        // page's editors are ready, it puts the cursor in the text box that was clicked.
-        let hold = await holdCkEditorStartup(page);
+        // First, what the click that opens a page does when the user does nothing more: it puts
+        // the cursor in the text box that was clicked.
         await clickTextOfPageInGrid(page, textPages[3].id);
         await waitForPageToBeShown(page, textPages[3].id);
-        await hold.requested;
-        await hold.release();
-        await waitForClickedPageToSettle(page);
         await waitForEditTabSettled(page);
         expect(
             await getFocusedGroupIndex(page),
@@ -226,7 +221,7 @@ test.describe("straight after a page change", () => {
         ).toBe(0);
 
         const target = textPages[2];
-        hold = await holdCkEditorStartup(page);
+        const hold = await holdCkEditorStartup(page);
         await clickTextOfPageInGrid(page, target.id);
         await waitForPageToBeShown(page, target.id);
         await hold.requested;
@@ -314,33 +309,31 @@ test.describe("straight after a page change", () => {
             const second = " AND MORE";
             const editorsAreReady = async () => {
                 await hold.release();
-                await waitForClickedPageToSettle(page);
                 await waitForEditTabSettled(page);
             };
-            // A word as an input method gives it: the letters typed so far, shown but not yet
-            // committed, then the word chosen, which replaces them.
-            const composeWord = async (
-                word: string,
-                then?: () => Promise<void>,
+            // Text as this input gives it. With no key events, as voice typing and Keyman give it;
+            // or as an input method gives a word: the letters typed so far, shown but not yet
+            // committed, then the word chosen, which replaces them. `whileComposing` runs between
+            // the two.
+            const giveText = async (
+                text: string,
+                whileComposing?: () => Promise<void>,
             ) => {
-                if (input.pressesKey) await pressProcessKey(page);
-                await composeWithInputMethod(page, word.slice(0, 3));
-                if (then) await then();
-                if (input.pressesKey) await pressProcessKey(page);
-                await commitInputMethodText(page, word);
+                if (input.composes) {
+                    if (input.pressesKey) await pressProcessKey(page);
+                    await composeWithInputMethod(page, text.slice(0, 3));
+                    if (whileComposing) await whileComposing();
+                    if (input.pressesKey) await pressProcessKey(page);
+                }
+                await commitInputMethodText(page, text);
             };
-            if (!input.composes) {
-                await insertTextWithNoKeyPress(page, first);
-                await editorsAreReady();
-                await insertTextWithNoKeyPress(page, second);
-            } else if (input.composingWhenReady) {
-                await composeWord(first, editorsAreReady);
-                await composeWord(second);
+            if (input.composingWhenReady) {
+                await giveText(first, editorsAreReady);
             } else {
-                await composeWord(first);
+                await giveText(first);
                 await editorsAreReady();
-                await composeWord(second);
             }
+            await giveText(second);
 
             const text = await textOfShownPage(page);
             expect(
