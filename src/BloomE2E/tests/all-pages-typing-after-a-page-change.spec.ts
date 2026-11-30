@@ -282,10 +282,10 @@ test.describe("straight after a page change", () => {
             page,
         }) => {
             // What can go wrong (BL-17139):
-            // - The click that opened the page is replayed once its editors are ready, unless the
-            //   person acted in the meantime (replayOpeningClick() in bookGridView.ts). Text that
-            //   comes with no key press must count, or the replay moves the cursor from the end of
-            //   that text back to where the page was clicked, and the next words go in there.
+            // - The click that opened the page is replayed as the page appears
+            //   (replayOpeningClick() in bookGridView.ts), so the first text goes where the page was
+            //   clicked. Moving the cursor there any later, once the editors are ready, would put
+            //   the next words inside the first.
             // - When the editors finish starting, keepTypingWhenCkEditorLoads() and CKEditor
             //   rewrite the text box. A word still being composed must not stay in the box as
             //   typed letters, or the word the person chooses goes in beside them.
@@ -347,6 +347,10 @@ test.describe("straight after a page change", () => {
                 text.replace(first + second, ""),
                 `The two pieces of text should be side by side in the box, which held "${textBefore}" before, but it now reads "${text}".`,
             ).toBe(textBefore);
+            expect(
+                text.startsWith(first) || text.endsWith(second),
+                `The text should have gone in the middle of what was there, where the click was, but the page now reads "${text}".`,
+            ).toBe(false);
             await expect(await textBoxOfOtherPage(page, leaving.id)).toHaveText(
                 textOfLeftPage,
             );
