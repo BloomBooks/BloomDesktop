@@ -45,21 +45,68 @@ function comicalDrawing(page: Page): Locator {
  * has no tail.
  */
 export async function readTail(element: Locator): Promise<ITailSpec> {
-    const json = await element.getAttribute("data-bubble");
-    if (!json) throw new Error("The canvas element has no data-bubble spec.");
-    // Bloom stores the spec with backquotes in place of double quotes, to keep it out of the way
-    // of the attribute's own quotes.
-    const spec = JSON.parse(json.replace(/`/g, '"')) as {
-        tails?: ITailSpec[];
-    };
-    const tail = spec.tails?.[0];
-    if (!tail) throw new Error(`The bubble's data-bubble has no tail: ${json}`);
+    const tail = (await readBubbleFamilySpec(element)).tails[0];
+    if (!tail)
+        throw new Error(
+            `The bubble's data-bubble has no tail: ${await element.getAttribute("data-bubble")}`,
+        );
     return {
         tipX: tail.tipX,
         tipY: tail.tipY,
         midpointX: tail.midpointX,
         midpointY: tail.midpointY,
-        autoCurve: !!tail.autoCurve,
+        autoCurve: tail.autoCurve,
+    };
+}
+
+/**
+ * One tail of a bubble, with what says which kind it is. A child bubble's one tail is a joiner:
+ * ComicalJS draws it as the link to the bubble before it in the family, and ends it at that
+ * bubble's middle. Any other tail points at whatever the person aimed it at.
+ */
+export interface IBubbleTail extends ITailSpec {
+    joiner: boolean;
+}
+
+/** What a bubble's data-bubble says about its tails and its place in a family of bubbles. */
+export interface IBubbleFamilySpec {
+    /** Every tail, in the order ComicalJS keeps them. */
+    tails: IBubbleTail[];
+    /**
+     * The bubble's place in its family: 1 for the parent, 2 for its first child, and so on.
+     * Undefined for a bubble that has never had a child or been one.
+     */
+    order: number | undefined;
+}
+
+/**
+ * Every tail of the bubble `element` locates, and the bubble's place in its family (a bubble and
+ * the child bubbles joined to it), as its data-bubble says.
+ */
+export async function readBubbleFamilySpec(
+    element: Locator,
+): Promise<IBubbleFamilySpec> {
+    const json = await element.getAttribute("data-bubble");
+    if (!json) throw new Error("The canvas element has no data-bubble spec.");
+    // Bloom stores the spec with backquotes in place of double quotes, to keep it out of the way
+    // of the attribute's own quotes.
+    const spec = JSON.parse(json.replace(/`/g, '"')) as {
+        tails?: (Omit<ITailSpec, "autoCurve"> & {
+            autoCurve?: boolean;
+            joiner?: boolean;
+        })[];
+        order?: number;
+    };
+    return {
+        tails: (spec.tails ?? []).map((tail) => ({
+            tipX: tail.tipX,
+            tipY: tail.tipY,
+            midpointX: tail.midpointX,
+            midpointY: tail.midpointY,
+            autoCurve: !!tail.autoCurve,
+            joiner: !!tail.joiner,
+        })),
+        order: spec.order,
     };
 }
 
@@ -83,6 +130,130 @@ export async function drawingPointOnScreen(
     );
     const scale = box.width / layoutWidth;
     return { x: box.x + x * scale, y: box.y + y * scale };
+}
+
+/** A point of the screen where the bubble drawing is opaque, and the colour drawn there. */
+export interface IOpaqueDrawingPoint extends IScreenPoint {
+    color: { r: number; g: number; b: number; a: number };
+}
+
+/**
+ * The nearest pixel of the screen to `near` that ComicalJS's drawing covers completely, in one
+ * opaque colour: every pixel of the drawing that falls inside that screen pixel is that colour, so
+ * none of it is a smoothed edge. Whatever lies under such a pixel cannot show through the drawing,
+ * so the browser paints it in the drawing's own colour unless something is in front of the
+ * drawing. Returns the middle of that screen pixel. Throws when there is none within `radius`
+ * pixels.
+ */
+export async function findOpaqueDrawingPointNear(
+    page: Page,
+    near: IScreenPoint,
+    radius = 8,
+): Promise<IOpaqueDrawingPoint> {
+    const drawing = comicalDrawing(page);
+    const box = await drawing.boundingBox({ timeout: 15000 });
+    if (!box)
+        throw new Error(
+            "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
+        );
+    const found = await drawing.evaluate(
+        (c, args) => {
+            const surface = c as HTMLCanvasElement;
+            // Screen pixels per layout pixel (the page's zoom), and backing pixels per layout pixel.
+            const scale = args.box.width / surface.offsetWidth;
+            const ratio = surface.width / surface.offsetWidth;
+            const context = surface.getContext("2d")!;
+            // The colour of the drawing over the whole of screen pixel (sx, sy), or undefined when
+            // the drawing's pixels there are not all the same opaque colour.
+            const solidColorOf = (sx: number, sy: number) => {
+                const toBacking = (screen: number, origin: number) =>
+                    ((screen - origin) / scale) * ratio;
+                const left = Math.floor(toBacking(sx, args.box.x));
+                const right = Math.ceil(toBacking(sx + 1, args.box.x));
+                const top = Math.floor(toBacking(sy, args.box.y));
+                const bottom = Math.ceil(toBacking(sy + 1, args.box.y));
+                const d = context.getImageData(
+                    left,
+                    top,
+                    right - left,
+                    bottom - top,
+                ).data;
+                for (let i = 0; i < d.length; i += 4)
+                    if (
+                        d[i + 3] !== 255 ||
+                        d[i] !== d[0] ||
+                        d[i + 1] !== d[1] ||
+                        d[i + 2] !== d[2]
+                    )
+                        return undefined;
+                return { r: d[0], g: d[1], b: d[2], a: 255 };
+            };
+            const cx = Math.floor(args.near.x);
+            const cy = Math.floor(args.near.y);
+            for (let r = 0; r <= args.radius; r++)
+                for (let dx = -r; dx <= r; dx++)
+                    for (let dy = -r; dy <= r; dy++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r)
+                            continue;
+                        const color = solidColorOf(cx + dx, cy + dy);
+                        if (color)
+                            return {
+                                x: cx + dx + 0.5,
+                                y: cy + dy + 0.5,
+                                color,
+                            };
+                    }
+            return undefined;
+        },
+        { near, radius, box },
+    );
+    if (!found)
+        throw new Error(
+            `The bubble drawing covers no screen pixel solidly within ${radius} pixels of ` +
+                `(${Math.round(near.x)}, ${Math.round(near.y)}): nothing of a bubble or tail is ` +
+                `drawn there.`,
+        );
+    return found;
+}
+
+/**
+ * Whether ComicalJS's drawing leaves the whole of the screen pixel at `at` untouched (fully
+ * transparent), so that whatever lies under the drawing shows there.
+ */
+export async function isDrawingClearAt(
+    page: Page,
+    at: IScreenPoint,
+): Promise<boolean> {
+    const drawing = comicalDrawing(page);
+    const box = await drawing.boundingBox({ timeout: 15000 });
+    if (!box)
+        throw new Error(
+            "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
+        );
+    return drawing.evaluate(
+        (c, args) => {
+            const surface = c as HTMLCanvasElement;
+            const scale = args.box.width / surface.offsetWidth;
+            const ratio = surface.width / surface.offsetWidth;
+            const toBacking = (screen: number, origin: number) =>
+                ((screen - origin) / scale) * ratio;
+            const sx = Math.floor(args.at.x);
+            const sy = Math.floor(args.at.y);
+            const left = Math.floor(toBacking(sx, args.box.x));
+            const top = Math.floor(toBacking(sy, args.box.y));
+            const d = surface
+                .getContext("2d")!
+                .getImageData(
+                    left,
+                    top,
+                    Math.ceil(toBacking(sx + 1, args.box.x)) - left,
+                    Math.ceil(toBacking(sy + 1, args.box.y)) - top,
+                ).data;
+            for (let i = 3; i < d.length; i += 4) if (d[i] !== 0) return false;
+            return true;
+        },
+        { at, box },
+    );
 }
 
 /** How a tail handle is drawn at a point: filled, an open circle, or not there at all. */
@@ -239,6 +410,61 @@ export async function dragTailMidpoint(
 }
 
 /**
+ * Drag the selected bubble's tail tip handle by (dx, dy) in the drawing surface's coordinates,
+ * pressing on the handle and moving in small steps, as a person does. Every kind of tail has a tip
+ * handle (a straight tail has no midpoint handle). Returns the tail once ComicalJS has saved a tip
+ * that moved at least half the way asked.
+ */
+export async function dragTailTip(
+    page: Page,
+    element: Locator,
+    dx: number,
+    dy: number,
+): Promise<ITailSpec> {
+    const before = await readTail(element);
+    const start = await drawingPointOnScreen(page, before.tipX, before.tipY);
+    const end = await drawingPointOnScreen(
+        page,
+        before.tipX + dx,
+        before.tipY + dy,
+    );
+    const steps = 10;
+    await page.mouse.move(start.x, start.y);
+    try {
+        await page.mouse.down();
+        for (let i = 1; i <= steps; i++) {
+            await page.mouse.move(
+                start.x + ((end.x - start.x) * i) / steps,
+                start.y + ((end.y - start.y) * i) / steps,
+            );
+        }
+    } finally {
+        await page.mouse.up();
+    }
+    await expect
+        .poll(
+            async () => {
+                const tail = await readTail(element);
+                return (
+                    Math.hypot(
+                        tail.tipX - before.tipX,
+                        tail.tipY - before.tipY,
+                    ) >=
+                    Math.hypot(dx, dy) / 2
+                );
+            },
+            {
+                timeout: 15000,
+                message:
+                    "Dragging the tail's tip handle did not move the tip in the bubble's data-bubble " +
+                    `(the tail was ${JSON.stringify(before)}).`,
+            },
+        )
+        .toBe(true);
+    return readTail(element);
+}
+
+/**
  * Double-click the selected bubble's tail midpoint handle where its data-bubble says it is.
  */
 export async function doubleClickTailMidpoint(
@@ -249,4 +475,67 @@ export async function doubleClickTailMidpoint(
     const at = await drawingPointOnScreen(page, tail.midpointX, tail.midpointY);
     await page.mouse.move(at.x, at.y);
     await page.mouse.dblclick(at.x, at.y);
+}
+
+/** One pixel of ComicalJS's drawing, where it is on the screen and the colour drawn there. */
+export interface IDrawingPixel extends IScreenPoint {
+    color: { r: number; g: number; b: number; a: number };
+}
+
+/**
+ * The pixels of ComicalJS's drawing along the straight line from the screen point `from` to `to`,
+ * one for each screen pixel of the line's length, as the drawing last painted them (a pixel the
+ * drawing leaves empty has alpha 0). Each is the drawing's backing pixel under that point, so
+ * nothing in front of the drawing (text, handles' frame) affects it.
+ */
+export async function readDrawingAlong(
+    page: Page,
+    from: IScreenPoint,
+    to: IScreenPoint,
+): Promise<IDrawingPixel[]> {
+    const drawing = comicalDrawing(page);
+    const box = await drawing.boundingBox({ timeout: 15000 });
+    if (!box)
+        throw new Error(
+            "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
+        );
+    return drawing.evaluate(
+        (c, args) => {
+            const surface = c as HTMLCanvasElement;
+            const scale = args.box.width / surface.offsetWidth;
+            const ratio = surface.width / surface.offsetWidth;
+            const context = surface.getContext("2d")!;
+            const steps = Math.max(
+                1,
+                Math.ceil(
+                    Math.hypot(
+                        args.to.x - args.from.x,
+                        args.to.y - args.from.y,
+                    ),
+                ),
+            );
+            const pixels: {
+                x: number;
+                y: number;
+                color: { r: number; g: number; b: number; a: number };
+            }[] = [];
+            for (let i = 0; i <= steps; i++) {
+                const x = args.from.x + ((args.to.x - args.from.x) * i) / steps;
+                const y = args.from.y + ((args.to.y - args.from.y) * i) / steps;
+                const d = context.getImageData(
+                    Math.floor(((x - args.box.x) / scale) * ratio),
+                    Math.floor(((y - args.box.y) / scale) * ratio),
+                    1,
+                    1,
+                ).data;
+                pixels.push({
+                    x,
+                    y,
+                    color: { r: d[0], g: d[1], b: d[2], a: d[3] },
+                });
+            }
+            return pixels;
+        },
+        { from, to, box },
+    );
 }

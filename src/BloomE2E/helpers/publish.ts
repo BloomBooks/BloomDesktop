@@ -13,6 +13,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
+import { isPreviewOnLastPage, waitForPreviewTurnToFinish } from "./bloomPlayer";
 import { readImageFileSize, type IPixelSize } from "./images";
 import { waitForLanguageChooser } from "./languageChooser";
 import { switchTab } from "./workspace";
@@ -95,6 +96,44 @@ export async function selectPublishDestination(
 }
 
 /**
+ * The title in the banner at the top of a Publish destination's screen (PublishScreenBanner.tsx),
+ * such as "Publish as BloomPUB", localized.
+ */
+export function publishScreenBannerTitle(page: Page): Locator {
+    return page.locator("#publishScreenBanner h4");
+}
+
+/**
+ * Close the progress dialog that the ePUB and BloomPUB screens show while they save, once it offers
+ * its Close button (PublishProgressDialogInner.tsx), if it has not gone by itself. Its Close button
+ * is its only filled button; its label is localized, so it is found by how it is drawn.
+ */
+export async function closePublishProgressDialog(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    const dialog = page.locator(".MuiDialog-root.progress-dialog");
+    const close = dialog.locator(
+        ".MuiDialogActions-root button.MuiButton-contained",
+    );
+    await expect
+        .poll(
+            async () =>
+                (await dialog.count()) === 0 || (await close.isVisible()),
+            {
+                timeout: 60000,
+                message: `The ${destination} progress dialog neither went away nor offered its Close button.`,
+            },
+        )
+        .toBe(true);
+    if ((await dialog.count()) > 0) await close.click();
+    await expect(
+        dialog,
+        `The ${destination} progress dialog should be gone.`,
+    ).toHaveCount(0, { timeout: 30000 });
+}
+
+/**
  * Go to the Publish tab, open one of its destinations, and wait for its Text Languages list. A
  * book must already be selected. Use this for the screens whose subject is those lists; the Web
  * screen has its own opener in helpers/libraryPublish.ts.
@@ -168,6 +207,14 @@ export async function isPublishingBlockedNoticeShowing(
             .locator('[data-testid="publishing-blocked-notice"]')
             .count()) > 0
     );
+}
+
+/**
+ * The notice that says the book uses a feature the collection's subscription tier does not
+ * include, for a test that checks a person can see it (`toBeVisible`), not only that it is there.
+ */
+export function publishingBlockedNotice(page: Page): Locator {
+    return page.locator('[data-testid="publishing-blocked-notice"]');
 }
 
 /** What the notice says, for a failure message. Empty when it is not showing. */
@@ -412,26 +459,10 @@ export async function showPreviewPage(
             .locator(".swiper-slide-active .bloom-page")
             .first()
             .getAttribute("id");
-    // A second turn asked for while the first is still sliding lands on a slide that bloom-player
-    // never fills in (BL-17188), so each turn waits for the slide to stop. Swiper keeps its
-    // instance on its container element and says there whether it is animating.
-    const turnHasFinished = async () =>
-        player.evaluate(
-            () =>
-                (
-                    document.querySelector(".swiper-container") as
-                        | (Element & { swiper?: { animating: boolean } })
-                        | null
-                )?.swiper?.animating === false,
-        );
     // A book has far fewer pages than this; the bound only stops a preview that is not turning.
     for (let turns = 0; turns < 500; turns++) {
         if ((await shown.count()) > 0) return shown;
-        if (
-            await next.evaluate((button) =>
-                button.classList.contains("swiper-button-disabled"),
-            )
-        )
+        if (await isPreviewOnLastPage(player))
             throw new Error(
                 `The BloomPUB preview reached its last page without showing page "${pageId}".`,
             );
@@ -444,13 +475,9 @@ export async function showPreviewPage(
                     "The BloomPUB preview's next-page button did not turn the page.",
             })
             .not.toBe(before);
-        await expect
-            .poll(turnHasFinished, {
-                timeout: 30000,
-                message:
-                    "The BloomPUB preview's page turn never finished sliding.",
-            })
-            .toBe(true);
+        // A second turn asked for while the first is still sliding goes wrong
+        // (waitForPreviewTurnToFinish says how).
+        await waitForPreviewTurnToFinish(player);
     }
     throw new Error(
         `The BloomPUB preview never showed page "${pageId}", after 500 page turns.`,
@@ -549,7 +576,10 @@ export async function getTooltipForLanguage(
  * the previous tooltip has to go, because reading a tooltip while the last one is still leaving
  * returns the last one's words.
  */
-async function hoverForTooltip(page: Page, target: Locator): Promise<Locator> {
+export async function hoverForTooltip(
+    page: Page,
+    target: Locator,
+): Promise<Locator> {
     const tooltip = page.locator('[role="tooltip"]');
     await page.mouse.move(0, 0);
     await expect
@@ -757,7 +787,7 @@ export async function getSignLanguageTooltipText(
  * The Sign Language row's label in the UI language. A test Bloom starts in the Windows UI
  * language, so the row is found by what Bloom calls it, not by its English name.
  */
-function getSignLanguageLabel(page: Page): Promise<string> {
+export function getSignLanguageLabel(page: Page): Promise<string> {
     return getUiString(page, "PublishTab.Upload.SignLanguage", "Sign Language");
 }
 
@@ -772,30 +802,44 @@ async function hoverSignLanguageFeature(page: Page): Promise<Locator> {
 }
 
 /**
+ * Whether `publishedName` is the name a BloomPUB gives the book's picture file `bookName`. A
+ * picture Bloom resized or converted is published under a new name: the book's name with a suffix
+ * for what was done to it ("_r" resized, "_t" or "_tf" made transparent), perhaps a number to keep
+ * it unique, and perhaps another extension (BloomPubMaker.CompressImages). Any other picture keeps
+ * its name.
+ */
+export function isPublishedNameOf(
+    publishedName: string,
+    bookName: string,
+): boolean {
+    const base = Path.basename(bookName, Path.extname(bookName));
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return (
+        publishedName === bookName ||
+        new RegExp(`^${escaped}_(r|t|tf)\\d*\\.(jpe?g|png)$`, "i").test(
+            publishedName,
+        )
+    );
+}
+
+/**
  * The size in pixels of one picture in a staged BloomPUB (see stageBloomPub), by the name of its
  * file in the book. This is the picture as a reader's device gets it, after Bloom has reduced it to
  * the book's BloomPUB image resolution.
  *
- * A picture Bloom resized or converted is published under a new name: the book's name with a
- * suffix for what was done to it ("_r" resized, "_t" or "_tf" made transparent), perhaps a number
- * to keep it unique, and perhaps another extension (BloomPubMaker.CompressImages). So the picture
- * is found by its name in the book with any of those suffixes. Fails, listing the pictures the
- * BloomPUB does carry, unless exactly one file matches.
+ * The picture is found by the name the BloomPUB gives it (isPublishedNameOf). Fails, listing the
+ * pictures the BloomPUB does carry, unless exactly one file matches.
  */
 export function getStagedImageSize(
     stagedFolder: string,
     imageFileName: string,
 ): IPixelSize {
-    const base = Path.basename(imageFileName, Path.extname(imageFileName));
-    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const published = new RegExp(
-        `^${escaped}(_(r|t|tf)\\d*)?\\.(jpe?g|png)$`,
-        "i",
-    );
     const pictures = fs
         .readdirSync(stagedFolder)
         .filter((name) => /\.(jpe?g|png)$/i.test(name));
-    const matches = pictures.filter((name) => published.test(name));
+    const matches = pictures.filter((name) =>
+        isPublishedNameOf(name, imageFileName),
+    );
     if (matches.length !== 1)
         throw new Error(
             `The staged BloomPUB has ${matches.length} pictures that could be ${imageFileName}` +

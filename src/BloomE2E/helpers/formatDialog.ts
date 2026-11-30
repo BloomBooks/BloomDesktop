@@ -27,7 +27,12 @@
 // select), and its color buttons open Bloom's color picker dialog, which lands in the page frame.
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { editablePageFrame, goToPage, type IBookPage } from "./bookMaking";
+import {
+    clickInGroup,
+    editablePageFrame,
+    goToPage,
+    type IBookPage,
+} from "./bookMaking";
 import { cssColorToHex, cssPxToPt } from "./cssValues";
 import { realClickAt } from "./realClick";
 import { getZoom, setZoom } from "./workspace";
@@ -155,7 +160,9 @@ export async function getFormatGearInsetFromTextBox(
  * The point in the shell page's coordinates that the page frame's client origin (0, 0) maps to,
  * so a point measured inside the frame can be clicked with the mouse.
  */
-async function pageFrameOrigin(page: Page): Promise<{ x: number; y: number }> {
+export async function pageFrameOrigin(
+    page: Page,
+): Promise<{ x: number; y: number }> {
     const iframe = await editablePageFrame(page).frameElement();
     const box = await iframe.boundingBox();
     if (!box)
@@ -171,7 +178,7 @@ async function pageFrameOrigin(page: Page): Promise<{ x: number; y: number }> {
 }
 
 /** Click, with a real mouse press and release, at a point given in the page frame's coordinates. */
-async function clickInPageFrameAt(
+export async function clickInPageFrameAt(
     page: Page,
     x: number,
     y: number,
@@ -211,6 +218,26 @@ export async function openFormatDialog(page: Page): Promise<void> {
     await expect(
         editablePageFrame(page).locator(DIALOG),
         "Clicking the format gear did not open the Format dialog.",
+    ).toBeVisible({ timeout: 30000 });
+}
+
+/**
+ * Open the Format dialog for the text of the selected canvas element (a speech bubble or a text
+ * block) from the gear on the element's own toolbar, which is where a canvas element offers it,
+ * and wait for the dialog to open.
+ */
+export async function openFormatDialogFromCanvasElementToolbar(
+    page: Page,
+): Promise<void> {
+    const frame = editablePageFrame(page);
+    await frame
+        .locator(
+            '#canvas-element-context-controls [data-testid="toolbar-format"]',
+        )
+        .click({ timeout: 30000 });
+    await expect(
+        frame.locator(DIALOG),
+        "Clicking the canvas element's format gear did not open the Format dialog.",
     ).toBeVisible({ timeout: 30000 });
 }
 
@@ -480,6 +507,36 @@ export async function zoomUntilFormatGearIsOutOfView(
 // The dialog's tabs and controls.
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Give one language's box of one translation group the font size `points`, as a person does: click
+ * in the box, open the Format dialog from its gear, type the size on the Characters tab, and close
+ * the dialog. The size goes to the box's style, so every box of that style changes with it.
+ */
+export async function setFontSizeOfGroup(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    points: number,
+): Promise<void> {
+    await clickInGroup(page, groupSelector, languageTag);
+    await openFormatDialog(page);
+    await showFormatDialogTab(page, "characters");
+    await chooseFontSize(page, points);
+    await closeFormatDialog(page);
+}
+
+/**
+ * The font size, in points, at which the browser draws the text of the box `box` locates (its
+ * first paragraph's, when it has one). For a box anywhere, such as one in the BloomPUB preview.
+ */
+export async function getFontSizePtOf(box: Locator): Promise<number> {
+    const fontSize = await box.evaluate(
+        (element) =>
+            getComputedStyle(element.querySelector("p") ?? element).fontSize,
+    );
+    return cssPxToPt(fontSize);
+}
+
 /** The Format dialog itself, as a locator in the page frame. */
 function formatDialog(page: Page): Locator {
     return editablePageFrame(page).locator(DIALOG);
@@ -623,6 +680,20 @@ export async function getFontSizeShown(page: Page): Promise<number> {
     return Number(
         await editablePageFrame(page).locator("#size-select").inputValue(),
     );
+}
+
+/** The font the Characters tab's font control shows, by name as the list shows it (e.g. "Andika"). */
+export async function getFontShown(page: Page): Promise<string> {
+    return (
+        await editablePageFrame(page)
+            .locator('#fontSelectComponent [role="combobox"]')
+            .innerText()
+    ).trim();
+}
+
+/** The line spacing the Characters tab's control shows, as a multiple of the font size, e.g. "1.5". */
+export async function getLineSpacingShown(page: Page): Promise<string> {
+    return editablePageFrame(page).locator("#line-height-select").inputValue();
 }
 
 /** The line spacings the Characters tab offers, as multiples of the font size. */

@@ -13,11 +13,18 @@
 // attempts is a product problem, and retries: 0 is the point of this suite).
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { editablePageFrame, waitForBloomToHaveTyping } from "./bookMaking";
+import {
+    addPage,
+    editablePageFrame,
+    getCaretOffset,
+    getContentPages,
+    goToPage,
+    waitForBloomToHaveTyping,
+} from "./bookMaking";
 import { type IRect } from "./geometry";
-import { realClick, realClickAt } from "./realClick";
+import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
-import { showToolbox, toolboxFrame } from "./toolbox";
+import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
 
 /**
  * The palette items the Canvas tool offers, named by the canvas element type each one makes, which
@@ -41,10 +48,11 @@ const CANVAS_TOOL_CONTROLS = "#canvasToolControls";
  * The canvas that owns the Canvas tool; see canvas(). A Canvas page's canvas carries
  * data-tool-id="canvas"; a cover given a custom layout has instead one canvas of its own, straight
  * inside its margin box, without that attribute (convertXmatterPageToCustom in
- * customXmatterPage.tsx).
+ * customXmatterPage.tsx). A comic page (the Digital and Paper Comic Book templates) is made for
+ * bubbles on its picture, so its picture's canvas is one too.
  */
 const CANVAS_SELECTOR =
-    '.bloom-canvas[data-tool-id="canvas"], .bloom-page.bloom-customLayout .marginBox > .bloom-canvas';
+    '.bloom-canvas[data-tool-id="canvas"], .bloom-page.bloom-customLayout .marginBox > .bloom-canvas, .bloom-page.comic .bloom-canvas';
 
 /** Where in the page frame the canvas element's floating toolbar and menu live. */
 const TOOLBAR = "#canvas-element-context-controls";
@@ -96,8 +104,9 @@ export async function openCanvasTool(page: Page): Promise<Frame> {
 
 /**
  * The canvas of the page being edited: the area canvas elements sit on. This is the canvas that
- * owns the Canvas tool (a Canvas page's, or a custom cover's; see CANVAS_SELECTOR); a picture box
- * on an ordinary page is also a bloom-canvas, but not one a person can drop palette items on.
+ * owns the Canvas tool (a Canvas page's, a custom cover's or a comic page's; see CANVAS_SELECTOR);
+ * a picture box on an ordinary page is also a bloom-canvas, but not one a person can drop palette
+ * items on.
  */
 export function canvas(page: Page): Locator {
     return editablePageFrame(page).locator(CANVAS_SELECTOR).first();
@@ -273,6 +282,11 @@ export async function dispatchPaletteDrag(
  * `at` places the drop within the canvas, as a fraction of its width and height, so it is
  * independent of how large the window is. It defaults to the middle. Two elements dropped at the
  * same place would sit on top of each other, so a test that wants two should say where each goes.
+ *
+ * `onto`, a selector in the page, drops the item on another canvas instead, such as the picture box
+ * of an ordinary page (".bloom-canvas"), where a person puts a speech bubble on a picture. Such a
+ * canvas does not open the Canvas tool when clicked, so the tool is opened from its header in the
+ * toolbox, as a person does; the book must offer the tool (see enableToolForBook).
  */
 export async function dragPaletteItemOntoCanvas(
     page: Page,
@@ -281,8 +295,16 @@ export async function dragPaletteItemOntoCanvas(
         xFraction: 0.5,
         yFraction: 0.5,
     },
+    onto?: string,
 ): Promise<number> {
-    const toolbox = await openCanvasTool(page);
+    let toolbox: Frame;
+    if (onto) {
+        toolbox = await expandToolByHeader(page, "canvas");
+        await toolbox
+            .locator(CANVAS_TOOL_CONTROLS)
+            .first()
+            .waitFor({ state: "visible", timeout: 30000 });
+    } else toolbox = await openCanvasTool(page);
     const source = toolbox.locator(`[data-testid="palette-${item}"]:visible`);
     // Wait rather than count once: an item that is behind a subscription tier or an experiment
     // appears only once the palette has heard back from features/status, so it is missing for a
@@ -304,9 +326,17 @@ export async function dragPaletteItemOntoCanvas(
                 `subscription tier the collection does not have, is simply absent.`,
         );
     }
-    await canvas(page).waitFor({ state: "visible", timeout: 30000 });
+    await (
+        onto ? editablePageFrame(page).locator(onto).first() : canvas(page)
+    ).waitFor({ state: "visible", timeout: 30000 });
     const countBefore = await getCanvasElementCount(page);
-    await dispatchPaletteDrag(page, item, at);
+    await dispatchPaletteDrag(
+        page,
+        item,
+        at,
+        CANVAS_TOOL_CONTROLS,
+        onto ?? CANVAS_SELECTOR,
+    );
 
     await expect
         .poll(async () => getCanvasElementCount(page), {
@@ -317,6 +347,29 @@ export async function dragPaletteItemOntoCanvas(
         })
         .toBe(countBefore + 1);
     return countBefore;
+}
+
+/**
+ * Add a Canvas page to the book being edited, go to it, drag the palette item `item` onto its
+ * canvas and select the new element. Returns the new page's id and the element's index.
+ *
+ * `at` places the drop as dragPaletteItemOntoCanvas's own `at` does; it defaults to the middle.
+ */
+export async function addCanvasPageWithElement(
+    page: Page,
+    item: PaletteItem,
+    at?: { xFraction: number; yFraction: number },
+): Promise<{ pageId: string; index: number }> {
+    const before = (await getContentPages(page)).map((p) => p.id);
+    await addPage(page, "Canvas");
+    const added = (await getContentPages(page)).find(
+        (p) => !before.includes(p.id),
+    );
+    if (!added) throw new Error("Adding a Canvas page added no content page.");
+    await goToPage(page, added.id);
+    const index = await dragPaletteItemOntoCanvas(page, item, at);
+    await selectCanvasElement(page, index);
+    return { pageId: added.id, index };
 }
 
 /**
@@ -402,11 +455,26 @@ export async function selectCanvasElementAt(
 ): Promise<Locator> {
     await element.waitFor({ state: "visible", timeout: 30000 });
     await realClick(element);
-    await expect(
+    await expectCanvasElementSelected(
         element,
         `Clicking ${what} did not select it.`,
-    ).toHaveAttribute("data-bloom-active", "true", { timeout: 15000 });
+    );
     return element;
+}
+
+/**
+ * Wait until Bloom marks the canvas element `element` locates as the selected one, and fail with
+ * `message` if it does not.
+ */
+export async function expectCanvasElementSelected(
+    element: Locator,
+    message: string,
+): Promise<void> {
+    await expect(element, message).toHaveAttribute(
+        "data-bloom-active",
+        "true",
+        { timeout: 15000 },
+    );
 }
 
 /** Where on the page a locator is drawn. Throws naming it when it has no on-screen box. */
@@ -419,9 +487,40 @@ export async function getCanvasRect(page: Page): Promise<IRect> {
     return requireBox(canvas(page), "the canvas of the page being edited");
 }
 
+/**
+ * The size of the canvas of the page being edited in its own CSS pixels, unscaled by the page's
+ * zoom: the units a canvas element's inline left, top, width and height are in
+ * (getCanvasElementPlacement), and the units ComicalJS keeps a tail's tip in (readTail).
+ */
+export async function getCanvasSize(
+    page: Page,
+): Promise<{ width: number; height: number }> {
+    const target = canvas(page);
+    await target.waitFor({ state: "visible", timeout: 30000 });
+    return target.evaluate((el) => ({
+        width: (el as HTMLElement).offsetWidth,
+        height: (el as HTMLElement).offsetHeight,
+    }));
+}
+
 /** Where on the page the selected canvas element is drawn. */
 export async function getActiveCanvasElementRect(page: Page): Promise<IRect> {
     return requireBox(activeCanvasElement(page), "the selected canvas element");
+}
+
+/**
+ * Where on the page the selected canvas element's control frame is drawn: the outline that carries
+ * its handles. Bloom gives it the element's own size and place (alignControlFrameWithActiveElement
+ * in CanvasElementSelectionUi.ts), so the two rects match whenever the handles are where a person
+ * sees the element.
+ */
+export async function getCanvasElementControlFrameRect(
+    page: Page,
+): Promise<IRect> {
+    return requireBox(
+        editablePageFrame(page).locator("#canvas-element-control-frame"),
+        "the selected canvas element's control frame",
+    );
 }
 
 /** Where on the page the selected canvas element's floating toolbar is drawn. */
@@ -969,6 +1068,29 @@ export async function duplicateCanvasElement(page: Page): Promise<number> {
 }
 
 /**
+ * Duplicate the selected canvas element with the Duplicate button on its floating toolbar, and wait
+ * until the page has more elements than it did. Returns the index the first new element takes, as
+ * duplicateCanvasElement does.
+ */
+export async function duplicateCanvasElementFromToolbar(
+    page: Page,
+): Promise<number> {
+    const countBefore = await getCanvasElementCount(page);
+    await waitForCanvasElementToolbar(page);
+    await editablePageFrame(page)
+        .locator(`${TOOLBAR}:visible [data-testid="toolbar-duplicate"]`)
+        .first()
+        .click({ timeout: 30000 });
+    await expect
+        .poll(async () => getCanvasElementCount(page), {
+            timeout: 30000,
+            message: `The toolbar's Duplicate button did not add a canvas element (there are still ${countBefore}).`,
+        })
+        .toBeGreaterThan(countBefore);
+    return countBefore;
+}
+
+/**
  * Give the selected speech bubble a child bubble through its "..." menu (Add Child Bubble), and wait
  * until the page has one more canvas element. A child bubble is drawn joined to its parent, and the
  * two move as one family.
@@ -1195,6 +1317,17 @@ export async function dragCanvasElementBy(
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + dx, y + dy, { steps: 12 });
+    // Bloom moves the element once per animation frame and ignores a mousemove that comes while a
+    // frame is pending (handleMouseMoveDragCanvasElement), and mouseup ends the drag without
+    // applying it, so the last of those moves may have been dropped. Once no frame is pending,
+    // step away from the end point and back, each move handled in a frame of its own, so that the
+    // element ends exactly where the pointer let go of it.
+    const frame = editablePageFrame(page);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(x + dx - Math.sign(dx || 1), y + dy);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(x + dx, y + dy);
+    await waitForClickToSettle(frame);
     await page.mouse.up();
     await expect
         .poll(
@@ -1229,8 +1362,10 @@ export async function rightClickCanvasElementEdge(page: Page): Promise<void> {
  * bloomImages.ts) and leaves the stylesheet to decide whether it shows (`.bloom-canvas:hover` in
  * editMode.less), so it is always in the page and only its visibility changes.
  */
-function changeImageButton(page: Page): Locator {
-    return canvas(page).locator(":scope > .changeImageButton");
+function changeImageButton(page: Page, pictureCanvas?: Locator): Locator {
+    return (pictureCanvas ?? canvas(page)).locator(
+        ":scope > .changeImageButton",
+    );
 }
 
 /**
@@ -1245,9 +1380,11 @@ function changeImageButton(page: Page): Locator {
 export async function hoverOverCanvas(
     page: Page,
     at: { xFraction: number; yFraction: number },
+    pictureCanvas?: Locator,
 ): Promise<void> {
-    const box = await getCanvasRect(page);
-    await canvas(page).hover({
+    const target = pictureCanvas ?? canvas(page);
+    const box = await requireBox(target, "the canvas to hover");
+    await target.hover({
         position: { x: box.width * at.xFraction, y: box.height * at.yFraction },
         force: true,
         timeout: 30000,
@@ -1255,7 +1392,7 @@ export async function hoverOverCanvas(
     // Wait until the browser itself counts the pointer as over the canvas, so a check that
     // something stays hidden on hover cannot pass merely because the hover never took.
     await expect
-        .poll(async () => canvas(page).evaluate((el) => el.matches(":hover")), {
+        .poll(async () => target.evaluate((el) => el.matches(":hover")), {
             timeout: 15000,
             message:
                 "The pointer was moved onto the canvas, but the canvas is not hovered.",
@@ -1303,14 +1440,106 @@ export async function expectChangeImageButton(
     page: Page,
     showing: boolean,
     why: string,
+    pictureCanvas?: Locator,
 ): Promise<void> {
-    const button = changeImageButton(page);
+    const button = changeImageButton(page, pictureCanvas);
     await expect(
         button,
         "The canvas has no Change Image button at all.",
     ).toHaveCount(1, { timeout: 30000 });
     if (showing) await expect(button, why).toBeVisible({ timeout: 15000 });
     else await expect(button, why).toBeHidden({ timeout: 15000 });
+}
+
+/**
+ * The large image information button at the top left of the canvas's background picture, which a
+ * person clicks to set the picture's credits, copyright and license. Bloom adds it to the canvas
+ * (SetupMetadataButton in bloomImages.ts) only once the background holds a real picture, marks it
+ * `imgMetadataProblem` when the picture has no copyright, and leaves the stylesheet
+ * (editMode.less) to decide whether it shows and which icon it wears.
+ *
+ * This and the other picture-button helpers below work on the canvas of a Canvas page or a custom
+ * layout page by default; pass `pictureCanvas` (a `.bloom-canvas`, such as the cover's picture box
+ * from `pictureCanvasOf`) to work on another one.
+ */
+export function imageInfoButton(page: Page, pictureCanvas?: Locator): Locator {
+    return (pictureCanvas ?? canvas(page)).locator(
+        ":scope > .editMetadataButton",
+    );
+}
+
+/**
+ * The picture box (`.bloom-canvas`) that holds the picture `image` locates, such as a cover's
+ * picture box, for the picture-button helpers' `pictureCanvas`.
+ */
+export function pictureCanvasOf(image: Locator): Locator {
+    return image.locator(
+        "xpath=ancestor::div[contains(concat(' ', @class, ' '), ' bloom-canvas ')][1]",
+    );
+}
+
+/** How the canvas's image information button looks at one moment. */
+export interface IImageInfoButtonState {
+    /** False when the canvas has no such button at all. */
+    present: boolean;
+    showing: boolean;
+    /** True when Bloom marked the button as saying the picture lacks its credits. */
+    missingInfo: boolean;
+    /** The file name of the icon the button shows, e.g. "imageMetaDataButton.svg". */
+    icon: string;
+}
+
+/** Read how the canvas's image information button looks now. */
+export async function getImageInfoButtonState(
+    page: Page,
+    pictureCanvas?: Locator,
+): Promise<IImageInfoButtonState> {
+    const button = imageInfoButton(page, pictureCanvas);
+    if ((await button.count()) === 0)
+        return { present: false, showing: false, missingInfo: false, icon: "" };
+    const showing = await button.isVisible();
+    return button.evaluate((el, isShowing) => {
+        const image = getComputedStyle(el).backgroundImage;
+        const url = /url\("?([^")]*)"?\)/.exec(image)?.[1] ?? "";
+        return {
+            present: true,
+            showing: isShowing,
+            missingInfo: el.classList.contains("imgMetadataProblem"),
+            icon: decodeURIComponent(url.split("/").pop() ?? ""),
+        };
+    }, showing);
+}
+
+/**
+ * Wait until the canvas's image information button is in the page and looks as `expected` says,
+ * and fail with `why` when it does not get there. Fields left out of `expected` are not checked;
+ * `present` is always checked to be true, so "not showing" can never pass merely because Bloom
+ * never added the button.
+ */
+export async function expectImageInfoButton(
+    page: Page,
+    expected: Partial<Omit<IImageInfoButtonState, "present">>,
+    why: string,
+    pictureCanvas?: Locator,
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                const state = await getImageInfoButtonState(
+                    page,
+                    pictureCanvas,
+                );
+                const shown: Record<string, unknown> = {
+                    present: state.present,
+                };
+                for (const key of Object.keys(expected)) {
+                    shown[key] = state[key as keyof IImageInfoButtonState];
+                }
+                return shown;
+            },
+            { timeout: 15000, message: why },
+        )
+        .toEqual({ present: true, ...expected });
 }
 
 async function requireBox(locator: Locator, what: string): Promise<IRect> {
@@ -1517,6 +1746,79 @@ export async function typeKeyAndWaitForHeightCheck(
         .toBe(false);
 }
 
+/**
+ * Have Bloom check the selected canvas element's height against its text now, and return once it
+ * has, without changing the text. Bloom also checks each box on a timer after it is set up, so a
+ * size read before any check may still change; one read after this does not, since every check of
+ * the same text gives the same height.
+ *
+ * Clicks into the element's text box and presses Shift there: a key that types nothing, but whose
+ * key-up Bloom answers with a check of that box (OverflowChecker.AddOverflowHandlers).
+ *
+ * The sign that the check ran is a mark on the box's parent, its translation group, put there
+ * while the key is down: `childOverflowingThis`. A check of a box starts by taking that mark off
+ * every element around the box (AdjustSizeAndMarkSelfOverflow), in the same turn in which it fits
+ * the canvas element's height. Bloom checks only the box each group shows, so in this group only
+ * this box's own check takes the mark off; the page-wide part of another box's check, which can
+ * take off the mark that typeKeyAndWaitForHeightCheck uses, leaves this one alone. The mark is
+ * put back only around a box that runs past its group, so this is for a box that fits in it.
+ */
+export async function waitForHeightCheckOfSelectedElement(
+    page: Page,
+): Promise<void> {
+    const kMark = "childOverflowingThis";
+    const box = shownTextBoxOfActiveElement(page);
+    await realClick(box);
+    await expect(
+        box,
+        "The canvas element's text box does not have the focus, so Shift would go elsewhere.",
+    ).toBeFocused({ timeout: 15000 });
+    await page.keyboard.down("Shift");
+    await box.evaluate(
+        (box, mark) => box.parentElement!.classList.add(mark),
+        kMark,
+    );
+    await page.keyboard.up("Shift");
+    await expect
+        .poll(
+            () =>
+                box.evaluate(
+                    (box, mark) => box.parentElement!.classList.contains(mark),
+                    kMark,
+                ),
+            {
+                timeout: 15000,
+                message:
+                    "Bloom did not check the canvas element's text box after Shift was pressed in it.",
+            },
+        )
+        .toBe(false);
+}
+
+/**
+ * Wait until the caret is in the box the selected canvas element is showing its text in, and fail
+ * with `message` if it does not get there. While it is, the keys a person presses go to the text:
+ * Bloom leaves a key alone when it comes from a text box (CanvasElementKeyboardProvider.ts).
+ */
+export async function expectCaretInSelectedCanvasElement(
+    page: Page,
+    message: string,
+): Promise<void> {
+    await expect(shownTextBoxOfActiveElement(page), message).toBeFocused({
+        timeout: 15000,
+    });
+}
+
+/**
+ * How many characters of the selected canvas element's text come before the caret, or -1 when the
+ * caret is not in that text (see getCaretOffset).
+ */
+export async function getCaretOffsetInSelectedCanvasElement(
+    page: Page,
+): Promise<number> {
+    return getCaretOffset(shownTextBoxOfActiveElement(page));
+}
+
 /** The box that the selected canvas element's text is showing. */
 function shownTextBoxOfActiveElement(page: Page): Locator {
     return activeCanvasElement(page).locator(SHOWN_TEXT_BOX);
@@ -1533,6 +1835,19 @@ const SHOWN_TEXT_BOX =
  */
 export function canvasElementTextBox(page: Page, index: number): Locator {
     return canvasElement(page, index).locator(SHOWN_TEXT_BOX);
+}
+
+/**
+ * The words in the box that canvas element `index` is showing. A space typed at the end of a box's
+ * text goes in as a non-breaking one, so every run of white space, that one too, reads as one
+ * space.
+ */
+export async function getCanvasElementText(
+    page: Page,
+    index: number,
+): Promise<string> {
+    const text = await canvasElementTextBox(page, index).innerText();
+    return text.replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -1565,4 +1880,30 @@ export async function setCanvasElementAutoHeight(
             message: `The Auto Height command did not turn Auto Height ${on ? "on" : "off"}.`,
         })
         .toBe(on);
+}
+
+/**
+ * Whether the selected canvas element's "..." menu shows Auto Height as on, the way a person reads
+ * it: the Auto Height command carries a tick, which Bloom shows only while the element's height is
+ * automatic. Opens the menu to read it, and closes it again.
+ */
+export async function getAutoHeightShownInMenu(page: Page): Promise<boolean> {
+    await openCanvasElementMenu(page);
+    const row = editablePageFrame(page)
+        .locator(
+            `${MENU} li[data-testid="EditTab.Toolbox.ComicTool.Options.AutoHeight"]`,
+        )
+        .first();
+    await row.waitFor({ state: "visible", timeout: 30000 });
+    const icons = row.locator("svg");
+    const iconCount = await icons.count();
+    if (iconCount !== 1)
+        throw new Error(
+            `The Auto Height command should have one icon, its tick; it has ${iconCount}.`,
+        );
+    const ticked = await icons
+        .first()
+        .evaluate((svg) => getComputedStyle(svg).visibility === "visible");
+    await closeCanvasElementMenu(page);
+    return ticked;
 }

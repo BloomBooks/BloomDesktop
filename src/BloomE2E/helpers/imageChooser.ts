@@ -91,17 +91,67 @@ export async function cancelImageChooser(chooser: Locator): Promise<void> {
 /**
  * In the Image Chooser that is open, choose the picture at `filePath` from this computer and click
  * "Use this image", the way a person does. Returns once the dialog has closed. What the picture
- * element then shows is the caller's question.
+ * element then shows is the caller's question. `beforeUse`, when given, is called with the dialog
+ * once it offers the file and before "Use this image" is clicked, for a test of what the dialog
+ * shows about the file.
  */
 export async function chooseFileInImageChooser(
     page: Page,
     filePath: string,
+    beforeUse?: (chooser: Locator) => Promise<void>,
 ): Promise<void> {
     const { chooser, use } = await pickFileInImageChooser(page, filePath);
+    if (beforeUse) await beforeUse(chooser);
     await use.click();
     await expect(
         chooser,
         `The Image Chooser stayed open after "${kUseThisImageLabel}". It stays open when Bloom ` +
             `could not add the picture, and shows a message saying so.`,
     ).toHaveCount(0, { timeout: 30000 });
+}
+
+/** What the Image Chooser shows about the picture it offers (bloom-image-gallery's ImageDetails). */
+export interface IChooserPictureDetails {
+    /** The "Dimensions" line as shown, such as "4000 × 3000"; empty when the dialog shows none. */
+    dimensions: string;
+    /** The width in pixels of the preview the browser loaded; 0 when it could not load it. */
+    previewWidth: number;
+    /** The height in pixels of the preview the browser loaded; 0 when it could not load it. */
+    previewHeight: number;
+}
+
+/**
+ * Read what the open Image Chooser `chooser` shows about the picture it offers: the preview, once
+ * the browser has loaded it or failed to, and the "Dimensions" line beside it.
+ */
+export async function readChooserPictureDetails(
+    chooser: Locator,
+): Promise<IChooserPictureDetails> {
+    const preview = chooser.locator("#details-image");
+    await expect(
+        preview,
+        "The Image Chooser shows no preview of the picture it offers.",
+    ).toBeVisible({ timeout: 30000 });
+    await expect
+        .poll(
+            () => preview.evaluate((img) => (img as HTMLImageElement).complete),
+            {
+                timeout: 30000,
+                message: "The Image Chooser's preview never finished loading.",
+            },
+        )
+        .toBe(true);
+    const { previewWidth, previewHeight } = await preview.evaluate((img) => ({
+        previewWidth: (img as HTMLImageElement).naturalWidth,
+        previewHeight: (img as HTMLImageElement).naturalHeight,
+    }));
+    // Each line of the details is an element holding two spans, the label and the value.
+    const line = chooser
+        .getByText("Dimensions", { exact: true })
+        .locator("xpath=..");
+    const dimensions =
+        (await line.count()) === 0
+            ? ""
+            : ((await line.locator("span").nth(1).textContent()) ?? "").trim();
+    return { dimensions, previewWidth, previewHeight };
 }

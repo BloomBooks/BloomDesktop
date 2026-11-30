@@ -66,6 +66,45 @@ export async function makeBookFromSourceBook(
     sourceCollectionName: string,
     bookTitle: string,
 ): Promise<string> {
+    await selectSourceBook(page, sourceCollectionName, bookTitle);
+    return makeBookFromSelectedBook(page, bookTitle);
+}
+
+/**
+ * Make a new book from one of Bloom's factory templates the way a person does: select it in
+ * Sources For New Books and click the book pane's MAKE A BOOK USING THIS SOURCE button (found by
+ * its test id, not its words). Returns the new book's folder; Bloom lands in the Edit tab, showing
+ * the new book's cover.
+ *
+ * makeBookFromTemplate gets the same result through the API, for a test whose subject is not the
+ * making of the book.
+ */
+export async function makeBookFromTemplateWithItsButton(
+    page: Page,
+    templateTitle: string,
+): Promise<string> {
+    await selectSourceBook(page, "Templates", templateTitle);
+    // Only the book pane's button: the book menu has an entry with the same test id.
+    const button = page.locator(
+        'button[data-testid="CollectionTab.MakeBookUsingThisTemplate"]',
+    );
+    return makeBookFromSelectedBook(page, templateTitle, async () => {
+        await expect(
+            button,
+            `The book pane offers no enabled "Make a book using this source" button for "${templateTitle}".`,
+        ).toBeEnabled({ timeout: 30000 });
+        // The click starts a request that ends with Bloom reloading the shell document into the
+        // Edit tab, so wait only for the click itself; makeBookFromSelectedBook waits for the book.
+        await button.click({ noWaitAfter: true });
+    });
+}
+
+/** Show the Collections tab and select one book of a source collection there. */
+async function selectSourceBook(
+    page: Page,
+    sourceCollectionName: string,
+    bookTitle: string,
+): Promise<void> {
     // A person makes a book from the Collections tab, and so does this. Selecting the template
     // while the Edit tab is showing a book has been seen to leave the Edit tab showing the
     // template, which has no page to edit, once the new book is made (every time the book being
@@ -82,7 +121,6 @@ export async function makeBookFromSourceBook(
         `collections/selected-book?path=${encodeURIComponent(book.folderPath)}` +
             `&collection-id=${encodeURIComponent(collectionId)}`,
     );
-    return makeBookFromSelectedBook(page, bookTitle);
 }
 
 /**
@@ -712,6 +750,23 @@ export async function addPage(
     await waitForEditTabSettled(page);
 }
 
+/** Add one content page with this template label, as addPage does, and return the new page's id. */
+export async function addPageAndGetId(
+    page: Page,
+    templatePageLabel: string,
+): Promise<string> {
+    const before = new Set((await getContentPages(page)).map((p) => p.id));
+    await addPage(page, templatePageLabel);
+    const added = (await getContentPages(page)).filter(
+        (p) => !before.has(p.id),
+    );
+    expect(
+        added.length,
+        `Adding a "${templatePageLabel}" page should add one page`,
+    ).toBe(1);
+    return added[0].id;
+}
+
 /**
  * The id of the page the Edit tab is showing, or undefined when it is not showing one. A test uses
  * this to check where Bloom took it, e.g. that "Click to fix" on a missing title opened the cover.
@@ -853,6 +908,28 @@ export async function clickInGroup(
         `Clicking in the "${languageTag}" box of "${groupSelector}" did not give it the focus.`,
     ).toBeFocused({ timeout: 15000 });
     return box;
+}
+
+/**
+ * How many characters of a text box's text come before the caret, or -1 when there is no caret in
+ * the box: when the selection is elsewhere, or is a stretch of selected text rather than a caret.
+ * `box` is a box on the page being edited, such as the one clickInGroup returns.
+ */
+export async function getCaretOffset(box: Locator): Promise<number> {
+    return box.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection();
+        if (
+            !selection ||
+            selection.rangeCount === 0 ||
+            !selection.isCollapsed ||
+            !element.contains(selection.focusNode)
+        )
+            return -1;
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        range.setEnd(selection.focusNode!, selection.focusOffset);
+        return range.toString().length;
+    });
 }
 
 /**
@@ -1078,8 +1155,17 @@ export async function getLanguagesShownInGroup(
     page: Page,
     groupSelector: string,
 ): Promise<string[]> {
-    return editablePageFrame(page)
-        .locator(`${groupSelector} .bloom-editable[lang]`)
+    return getLanguagesShownIn(editablePageFrame(page).locator(groupSelector));
+}
+
+/**
+ * The languages whose box is showing in the translation groups `groups`, in document order: the
+ * same as getLanguagesShownInGroup, for a test that tells one group from another by its position
+ * rather than by a selector.
+ */
+export async function getLanguagesShownIn(groups: Locator): Promise<string[]> {
+    return groups
+        .locator(".bloom-editable[lang]")
         .evaluateAll((boxes) =>
             boxes
                 .filter(
