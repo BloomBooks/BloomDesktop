@@ -72,7 +72,7 @@ on:
                 type: boolean
                 default: true
             run_e2e_tests:
-                description: "BloomE2E tests (~80 min, split over 3 parallel runners)"
+                description: "BloomE2E tests (~25-50 min, split over 12 parallel runners)"
                 type: boolean
                 default: true
             run_component_tests:
@@ -516,9 +516,10 @@ jobs:
         name: BloomE2E shard ${{ matrix.shard }}
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_e2e_tests }}
         runs-on: windows-latest
-        # A shard takes about 40 minutes, builds included. A job killed at this limit uploads
+        # A shard takes roughly 25-50 minutes, builds included; one that draws a slow spec file
+        # can take an hour. The limit leaves room for the suite to grow. A job killed at it uploads
         # nothing, but the report job still says the shard was cancelled.
-        timeout-minutes: 75
+        timeout-minutes: 180
 
         permissions:
             contents: read
@@ -530,7 +531,7 @@ jobs:
             matrix:
                 # Playwright's --shard splits by spec file, not by time, so the shards are only
                 # roughly even. The run step takes the count from strategy.job-total.
-                shard: [1, 2, 3]
+                shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
         env:
             # As in build-and-test.

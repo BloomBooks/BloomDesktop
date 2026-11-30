@@ -529,7 +529,7 @@ So stop a Bloom that is already using 5173 before a run, rather than moving the 
 
 `.github/workflows/nightly.yml` runs the whole suite every night against the Release build it has
 just made, and reports it as its own check run, "Nightly run: BloomE2E tests". It splits the
-suite by spec file into three shards (Playwright's `--shard`), each on a runner of its own that
+suite by spec file into twelve shards (Playwright's `--shard`), each on a runner of its own that
 makes its own build, because one runner could not fit the whole suite into the night's job.
 A shard with a failing test uploads Playwright's HTML report and traces as the
 `e2e-report-shard-<n>` artifact. A manual run of
