@@ -19,7 +19,7 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page, Response } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { apiGetJson, getUiString } from "../helpers/api";
 import {
@@ -120,11 +120,38 @@ async function openBloomPubScreen(page: Page): Promise<IMotionBookAnswers> {
         answerTo("features/status?featureName=motion&"),
     ]);
     await selectPublishDestination(page, "BloomPUB");
-    const [hasMotion, mode, status] = await answers;
+    const [hasMotion, mode, statusAnswer] = await answers;
+    // Anything but a plain true or false is a failure, not a false: an answer that the screen
+    // could not use would leave the row at its off and greyed out defaults too.
+    const asBoolean = (what: string, value: unknown): boolean => {
+        if (typeof value !== "boolean")
+            throw new Error(
+                `Bloom answered ${what} with ${JSON.stringify(value)}, not true or false.`,
+            );
+        return value;
+    };
+    const parse = async (what: string, response: Response) => {
+        const text = await response.text();
+        try {
+            return JSON.parse(text) as unknown;
+        } catch {
+            throw new Error(`Bloom answered ${what} with "${text}", not JSON.`);
+        }
+    };
+    const status = await parse("features/status for motion", statusAnswer);
     const result = {
-        bookHasMotion: (await hasMotion.text()).trim() === "true",
-        motionBookMode: (await mode.text()).trim() === "true",
-        motionAllowed: ((await status.json()) as { enabled: boolean }).enabled,
+        bookHasMotion: asBoolean(
+            "publish/canHaveMotionMode",
+            await parse("publish/canHaveMotionMode", hasMotion),
+        ),
+        motionBookMode: asBoolean(
+            "publish/motionBookMode",
+            await parse("publish/motionBookMode", mode),
+        ),
+        motionAllowed: asBoolean(
+            "features/status for motion (its enabled field)",
+            (status as { enabled?: unknown } | null)?.enabled,
+        ),
     };
     // The screen sets its state as each answer comes; two animation frames later React has drawn
     // it.
