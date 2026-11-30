@@ -34,6 +34,10 @@ export default defineConfig({
     retries: 0,
 
     // Per test. The first test in a file also pays for launching Bloom.
+    //
+    // There is no globalTimeout here. The nightly passes --global-timeout on the command line,
+    // set just under its shard jobs' timeout-minutes (.github/workflows/nightly.yml, "Run BloomE2E
+    // tests"), so the two limits are written side by side.
     timeout: slowed(180000),
 
     expect: {

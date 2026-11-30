@@ -518,7 +518,8 @@ jobs:
         runs-on: windows-latest
         # A shard takes roughly 25-50 minutes, builds included; one that draws a slow spec file
         # can take an hour. The limit leaves room for the suite to grow. A job killed at it uploads
-        # nothing, but the report job still says the shard was cancelled.
+        # nothing, so "Run BloomE2E tests" passes Playwright a --global-timeout that ends the
+        # tests first, leaving time for the uploads. Change the two together.
         timeout-minutes: 180
 
         permissions:
@@ -584,6 +585,14 @@ jobs:
             # Playwright takes its junit path from PLAYWRIGHT_JUNIT_OUTPUT_NAME, not from a CLI flag:
             # it has no --outputFile (that is vitest's). The path is relative to the working
             # directory, so it climbs back to the repo root's output/Tests like the other suites.
+            #
+            # --global-timeout (165 minutes, in ms) must end the tests before this job's
+            # timeout-minutes (180) kills it: Playwright then stops the test it is in, counts the
+            # rest as not run and writes its reports, and the steps below upload them. The 15
+            # minutes between the two cover the steps before this one (about 6) and the uploads
+            # after it. Change the two together. It is set here rather than in
+            # src/BloomE2E/playwright.config.ts, whose comment points back here, so a developer's
+            # own run has no such limit.
             - name: Run BloomE2E tests
               id: e2e_tests
               working-directory: src/BloomE2E
@@ -614,7 +623,7 @@ jobs:
                   # at User scope; a developer without it has those tests skipped, while a run on CI
                   # without it fails, so a missing secret is noticed.
                   BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD: ${{ secrets.BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD }}
-              run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list,junit,html,./reporters/slowSteps.ts
+              run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=9900000 --reporter=list,junit,html,./reporters/slowSteps.ts
 
             # What explains an e2e failure: Playwright's HTML report, plus the trace and failure
             # screenshot its config keeps (trace: retain-on-failure, screenshot: only-on-failure),
