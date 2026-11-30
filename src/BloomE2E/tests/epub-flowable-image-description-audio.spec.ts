@@ -281,6 +281,15 @@ async function expectEachTextReadWithItsRecording(
     }
     const description = clips.find((clip) => clip.textId === descriptionId)!;
     const text = clips.find((clip) => clip.textId === textId)!;
+    // Bloom joins a page's recordings into one file, so each clip must be a stretch of its own:
+    // two clips that overlap would play one recording, or part of it, for both texts.
+    if (description.audioUrl === text.audioUrl)
+        expect(
+            description.clipEnd <= text.clipBegin ||
+                text.clipEnd <= description.clipBegin,
+            `on ${where}, the description's clip and the page text's should not overlap ` +
+                `(${JSON.stringify({ description, text })})`,
+        ).toBe(true);
     const lengths = {
         description: description.clipEnd - description.clipBegin,
         text: text.clipEnd - text.clipBegin,
