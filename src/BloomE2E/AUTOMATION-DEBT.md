@@ -318,20 +318,6 @@ overflow mark at all, and one that appears to is riding on the keyup from the se
 Delete that cleared the box first.
 (Found 2026-09-04, writing the table suites.)
 
-## Copying a page between two Bloom instances cannot be tested at all
-
-The manual case "Copy Page Preserves Everything" (Test Case ID 348) ends by copying a page from
-one running Bloom into a second one. Bloom's page clipboard is a pair of fields on the one
-`EditingModel` instance (`_pageDivFromCopyPage`, `_bookPathFromCopyPage`), not the Windows
-clipboard, so nothing crosses a process boundary; the feature is known not to work in 6.5. The
-e2e fixture is also built around one Bloom per worker, so a test could not stage it today even
-if the feature worked. The automated test therefore covers the within-book and between-books
-cases only, so the Notion card splits: the cross-instance step belongs on a manual portion
-row, per the card-splitting rule in `add-e2e-test`. Fix direction: decide whether cross-instance
-copy is a feature we want; if it is, put the page on the real clipboard, and give the launch
-fixture a way to run a second instance.
-(Found 2026-09-01 while automating Test Case ID 348.)
-
 ## No way to run the suite at a chosen monitor resolution and scale factor
 
 Every run takes the resolution and the scale factor of whatever monitor it lands on, so a
