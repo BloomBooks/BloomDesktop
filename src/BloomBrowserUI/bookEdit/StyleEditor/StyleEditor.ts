@@ -32,6 +32,10 @@ import { EditableDivUtils } from "../js/editableDivUtils";
 import { ensureFieldFitsOnCustomPage } from "../toolbox/canvas/derivedFieldFitting";
 import { renderRoot } from "../../utils/reactRender";
 import FontSelectComponent, { IFontMetaData } from "./fontSelectComponent";
+import {
+    getDistanceToClearPageNumber,
+    getPageNumberRect,
+} from "./pageNumberDodge";
 import * as React from "react";
 import {
     ISimpleColorPickerDialogProps,
@@ -1143,7 +1147,38 @@ export default class StyleEditor {
             }
 
             fmtButton.style.left = leftPx + "px";
+            // Only here: the canvas-element gear is hidden (editMode.less), and the quiz gear
+            // sits at the right edge, where moving right cannot help.
+            this.moveFormatButtonClearOfPageNumber(fmtButton, scale);
         }
+    }
+
+    /**
+     * If the page number covers the format button, move the button right until it is clear.
+     * Call it after setting the button's style.left, which this adds to.
+     */
+    private moveFormatButtonClearOfPageNumber(
+        fmtButton: HTMLElement,
+        scale: number,
+    ): void {
+        const page = fmtButton.closest(".bloom-page") as HTMLElement | null;
+        if (!page) return;
+        // The button's own rectangle is empty while it is hidden, so use its known size.
+        const buttonBounds = fmtButton.getBoundingClientRect();
+        const button = {
+            left: buttonBounds.left,
+            top: buttonBounds.top,
+            right: buttonBounds.left + this.fmtButtonWidth * scale,
+            bottom: buttonBounds.top + this.fmtButtonHeight * scale,
+        };
+        const distance = getDistanceToClearPageNumber(
+            button,
+            getPageNumberRect(page, scale),
+            2 * scale,
+        );
+        if (distance > 0)
+            fmtButton.style.left =
+                parseFloat(fmtButton.style.left) + distance / scale + "px";
     }
 
     private updateFontControl(

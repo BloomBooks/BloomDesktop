@@ -47,11 +47,6 @@
     /* left: value in .numberedPage.side-left:after to display the page number */
     --pageNumber-left-margin: auto;
     --pageNumber-extra-height: 0mm;
-    /* How much more room a page size's margin needs below the text to fit the page number.
-     * Only page sizes whose margin is too small for it set this. It is the page size's need;
-     * --pageNumber-extra-height is how much of it a theme spends as page padding, and a theme
-     * that sets that to 0 has to make the room some other way (as Edge to Edge does). */
-    --pageNumber-room-below-text: 0mm;
 
     /* Theme-adjustable insets used by explicit Left/Right page-number positioning.
      * With full bleed these keep the number as far from the cut line as the text (see
@@ -148,11 +143,6 @@
     --marginBox-border-style: none; /* default is no border, but we want to be explicit. 'none' is a keyword. */
     /* border-width: value in .numberedPage .marginBox */
     --marginBox-border-width: medium; /* must not be 0px/0mm/0in to have a border. 'medium' is a keyword. */
-
-    /* In some themes, at edit-
-    time, the format button lands under the page number. See BL-13206. The name is is intentionally vague about direction and what we do with it.
-    Must have a unit: this feeds a calc() with px, where a unitless 0 makes the whole expression invalid (BL-14901). */
-    --formatButton-pageNumber-dodge: 0px;
 }
 
 /* this rule might not always be what we need for every kind of interactive page, but it's a good default.
@@ -193,12 +183,6 @@
 }
 .Cm13Landscape {
     --standard-page-margin: 5mm;
-}
-.numberedPage.Cm13Landscape {
-    /* A 5mm margin has no room for the page number below the text, so numbered pages
-     * reserve this much more there, which makes the room the same as A6 has (BL-17132). */
-    --pageNumber-room-below-text: 5mm;
-    --pageNumber-extra-height: var(--pageNumber-room-below-text);
 }
 .bloom-page[class*="Ebook"],
 .bloom-page[class*="Device"] {
