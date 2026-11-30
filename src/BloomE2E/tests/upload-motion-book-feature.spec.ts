@@ -245,7 +245,15 @@ test.describe("Motion Book on Publish: Web", () => {
                         page,
                         "publish/canHaveMotionMode",
                     ),
-                    "Sanity check: Bloom should say that the derivative has no page with motion.",
+                    "Bloom should say that the derivative has no page with motion, which greys the row out.",
+                ).toBe(false);
+                // The row's defaults match what is expected here, so the row alone cannot show
+                // that the screen drew it from Bloom's answers. These two answers are what it is
+                // drawn from (PublishFeaturesGroup.tsx: disabled unless canHaveMotionMode;
+                // ApiCheckbox: checked from motionBookMode), and the screen had both in full.
+                expect(
+                    await apiGetJson<boolean>(page, "publish/motionBookMode"),
+                    "With no page that has motion, Bloom should not say the book is a Motion Book, which leaves the row off.",
                 ).toBe(false);
             },
         );
