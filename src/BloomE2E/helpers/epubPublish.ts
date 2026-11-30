@@ -1092,6 +1092,41 @@ export async function getEpubPreviewPageReadAloud(
 }
 
 /**
+ * The words of the element that a clip of the page's read-aloud reads (its `textId`, from
+ * getEpubPreviewPageReadAloud), in the page of the ePUB preview in `frame`, whether or not the
+ * element is shown. Undefined when the page has no element with that id, which is a read-aloud
+ * that points at nothing.
+ */
+export async function getEpubPreviewTextReadByClip(
+    frame: Frame,
+    textId: string,
+): Promise<string | undefined> {
+    return frame.evaluate(
+        (id) => document.getElementById(id)?.textContent?.trim(),
+        textId,
+    );
+}
+
+/**
+ * How long, in seconds, the audio file at `url` in the staged ePUB (an address
+ * getEpubPreviewPageReadAloud gave) plays, as the preview's browser decodes it.
+ */
+export async function getEpubPreviewAudioDuration(
+    page: Page,
+    url: string,
+): Promise<number> {
+    return page.evaluate(async (address) => {
+        const bytes = await (await fetch(address)).arrayBuffer();
+        const audio = await new OfflineAudioContext(
+            1,
+            1,
+            44100,
+        ).decodeAudioData(bytes);
+        return audio.duration;
+    }, url);
+}
+
+/**
  * How loud the audio file at `url` in the staged ePUB (an address getEpubPreviewPageReadAloud gave)
  * is over each of `spans`, given in seconds from its start: the root mean square of its decoded
  * samples there, 0 for silence. Throws when a span is not inside the file.

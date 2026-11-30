@@ -272,14 +272,38 @@ export async function addNarration(
                 "A language whose box is empty, or which the book is not showing, gets no sentence.",
         );
 
+    const ids = wanted.map((s) => s.id);
+    await addNarrationToSentences(page, bookFolder, ids, mp3Path);
+    return ids;
+}
+
+/**
+ * Give the sentences of the page being shown whose ids are `ids` the narration in `mp3Path`, as
+ * addNarration does for a whole language: for a test whose texts need recordings that differ from
+ * each other. Every id must be one that the Talking Book tool marked on the page
+ * (openToolboxWithTalkingBook, or waitForSentencesMarked, which returns them); the error lists the
+ * ones it marked when one is not.
+ */
+export async function addNarrationToSentences(
+    page: Page,
+    bookFolder: string,
+    ids: string[],
+    mp3Path: string = sampleNarrationFile,
+): Promise<void> {
+    const marked = (await getNarrationSentences(page)).map((s) => s.id);
+    const unmarked = ids.filter((id) => !marked.includes(id));
+    if (unmarked.length > 0)
+        throw new Error(
+            `The Talking Book tool marked no sentence with the id ${unmarked.join(", ")} on the page. ` +
+                `It marked: ${marked.join(", ")}.`,
+        );
     const audioFolder = Path.join(bookFolder, "audio");
     fs.mkdirSync(audioFolder, { recursive: true });
-    for (const sentence of wanted)
+    for (const id of ids)
         fs.copyFileSync(
             Path.resolve(mp3Path),
-            Path.join(audioFolder, `${sentence.id}.mp3`),
+            narrationFilePath(bookFolder, id),
         );
-    return wanted.map((s) => s.id);
 }
 
 /** The languages that have a narration file in the book on disk, whatever Bloom thinks. */
