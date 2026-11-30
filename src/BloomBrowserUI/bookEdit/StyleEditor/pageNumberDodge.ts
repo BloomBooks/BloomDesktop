@@ -12,12 +12,14 @@ export interface IRect {
 /**
  * How far to move a box to the right so that it no longer overlaps the page number, leaving
  * `gap` between them. Zero when there is no page number, it has no size (some themes hide it
- * by giving it a zero font size), or the two do not overlap.
+ * by giving it a zero font size), or the two do not overlap. Also zero when the moved box would
+ * reach past `rightLimit`: a box clipped out of sight is worse than one partly covered.
  */
 export function getDistanceToClearPageNumber(
     box: IRect,
     pageNumber: IRect | undefined,
     gap: number,
+    rightLimit: number,
 ): number {
     if (
         !pageNumber ||
@@ -30,7 +32,9 @@ export function getDistanceToClearPageNumber(
         box.right > pageNumber.left &&
         box.top < pageNumber.bottom &&
         box.bottom > pageNumber.top;
-    return overlaps ? pageNumber.right + gap - box.left : 0;
+    if (!overlaps) return 0;
+    const distance = pageNumber.right + gap - box.left;
+    return box.right + distance > rightLimit ? 0 : distance;
 }
 
 /**

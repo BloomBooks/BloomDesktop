@@ -64,11 +64,11 @@ interface IGearCase {
     fullBleed: boolean;
     pageNumbers: PageNumberPosition;
     /**
-     * The page number is nowhere near the text box's bottom-left corner, so the gear should stay
-     * at the corner. These are all A5 Edge to Edge, so their gears sit the same distance in from
-     * the box; the first one is the corner the others are compared with.
+     * Whether the page number leaves the text box's bottom-left corner "clear", so the gear stays
+     * there, or "covered", so the gear has to move. Only A5 Edge to Edge cases say; their gears
+     * all start the same distance in from the box, and the first "clear" one is that corner.
      */
-    numberAwayFromCorner?: boolean;
+    corner?: "clear" | "covered";
 }
 
 const describeCase = (c: IGearCase) =>
@@ -116,23 +116,33 @@ test.describe("the format gear and the page number", () => {
                 ...a5EdgeToEdge,
                 fullBleed: false,
                 pageNumbers: "right",
-                numberAwayFromCorner: true,
+                corner: "clear",
             },
             {
                 ...a5EdgeToEdge,
                 fullBleed: false,
                 pageNumbers: "center",
-                numberAwayFromCorner: true,
+                corner: "clear",
             },
             // With full bleed the number is below the text box.
             {
                 ...a5EdgeToEdge,
                 fullBleed: true,
                 pageNumbers: "left",
-                numberAwayFromCorner: true,
+                corner: "clear",
             },
-            { ...a5EdgeToEdge, fullBleed: false, pageNumbers: "automatic" },
-            { ...a5EdgeToEdge, fullBleed: false, pageNumbers: "left" },
+            {
+                ...a5EdgeToEdge,
+                fullBleed: false,
+                pageNumbers: "automatic",
+                corner: "covered",
+            },
+            {
+                ...a5EdgeToEdge,
+                fullBleed: false,
+                pageNumbers: "left",
+                corner: "covered",
+            },
             ...(["default", "edge-to-edge"] as const).flatMap((theme) =>
                 [false, true].map((fullBleed) => ({
                     size: "Cm13Landscape",
@@ -149,7 +159,6 @@ test.describe("the format gear and the page number", () => {
             })),
         ];
         let cornerInset: number | undefined;
-        let movedPastNumber = 0;
         for (const c of cases) {
             const m = await measure(page, c);
             const pageNumber = m.pageNumber;
@@ -164,26 +173,31 @@ test.describe("the format gear and the page number", () => {
                 ],
                 describeCase(c),
             );
-            if (c.numberAwayFromCorner) {
+            if (c.corner === "clear") {
                 cornerInset ??= m.insetFromTextBox;
                 expect(
                     Math.abs(m.insetFromTextBox - cornerInset),
                     `${describeCase(c)}: how far the gear moved from the corner`,
                 ).toBeLessThanOrEqual(kTolerancePx);
-            } else if (m.gear.x >= right(pageNumber) - kEdgeTolerance) {
-                // A moved gear should be just past the number, not further.
-                movedPastNumber++;
+                continue;
+            }
+            if (c.corner === "covered") {
+                if (cornerInset === undefined)
+                    throw new Error('A "clear" case must come first.');
+                // These cases are what makes the overlap check above mean anything: without
+                // the move, the number would cover the gear here.
+                expect(
+                    m.insetFromTextBox - cornerInset,
+                    `${describeCase(c)}: how far the gear moved from the corner`,
+                ).toBeGreaterThan(kTolerancePx);
+            }
+            if (m.gear.x >= right(pageNumber) - kEdgeTolerance) {
+                // A gear right of the number should be just past it, not further.
                 expect(
                     (m.gear.x - right(pageNumber)) / m.scale,
-                    `${describeCase(c)}: how far the moved gear is past the page number`,
+                    `${describeCase(c)}: how far the gear is past the page number`,
                 ).toBeLessThanOrEqual(kMostPastNumberPx);
             }
         }
-        // Sanity check: some of these cases must have had the number over the corner, or this
-        // test would pass without Bloom ever moving the gear.
-        expect(
-            movedPastNumber,
-            "how many cases had to move the gear past the page number",
-        ).toBeGreaterThan(0);
     });
 });

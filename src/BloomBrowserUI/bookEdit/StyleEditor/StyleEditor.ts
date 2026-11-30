@@ -1154,7 +1154,8 @@ export default class StyleEditor {
     }
 
     /**
-     * If the page number covers the format button, move the button right until it is clear.
+     * If the page number covers the format button, move the button right until it is clear,
+     * unless that would take it out of its text box (an origami pane may clip it there).
      * Call it after setting the button's style.left, which this adds to.
      */
     private moveFormatButtonClearOfPageNumber(
@@ -1162,7 +1163,8 @@ export default class StyleEditor {
         scale: number,
     ): void {
         const page = fmtButton.closest(".bloom-page") as HTMLElement | null;
-        if (!page) return;
+        const textBox = fmtButton.parentElement;
+        if (!page || !textBox) return;
         // The button's own rectangle is empty while it is hidden, so use its known size.
         const buttonBounds = fmtButton.getBoundingClientRect();
         const button = {
@@ -1175,6 +1177,7 @@ export default class StyleEditor {
             button,
             getPageNumberRect(page, scale),
             2 * scale,
+            textBox.getBoundingClientRect().right,
         );
         if (distance > 0)
             fmtButton.style.left =
