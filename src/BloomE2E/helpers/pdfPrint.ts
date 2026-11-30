@@ -927,24 +927,34 @@ function followPdfInstructions(
     };
     const xObjects = namedIn("XObject");
     const fonts = namedIn("Font");
-    const toUnicode = new Map<string, Map<string, string>>();
-    const fontMap = (name: string) => {
-        if (!toUnicode.has(name)) {
+    // Each font's ToUnicode map, and how many bytes of a literal string make one of its character
+    // codes: two for a composite (Type0) font, and one for a simple font, as the PDF of a full
+    // bleed book has once Bloom has added its crop marks.
+    const fontsRead = new Map<
+        string,
+        { map: Map<string, string>; bytesPerCode: number }
+    >();
+    const readFont = (name: string) => {
+        if (!fontsRead.has(name)) {
             const number = fonts.get(name);
             if (!number)
                 throw new Error(
                     `The PDF page uses a font it does not name: /${name}.`,
                 );
-            const cmap = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(
-                readPdfObject(pdf, number),
-            );
+            const dictionary = readPdfObject(pdf, number);
+            const cmap = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(dictionary);
             if (!cmap)
                 throw new Error(
                     `Font /${name} of the PDF page has no ToUnicode map, so its words cannot be read.`,
                 );
-            toUnicode.set(name, readToUnicodeMap(readPdfStream(pdf, cmap[1])));
+            fontsRead.set(name, {
+                map: readToUnicodeMap(readPdfStream(pdf, cmap[1])),
+                bytesPerCode: /\/Subtype\s*\/Type0(?![a-zA-Z])/.test(dictionary)
+                    ? 2
+                    : 1,
+            });
         }
-        return toUnicode.get(name)!;
+        return fontsRead.get(name)!;
     };
     const toMillimetres = (m: PdfMatrix, x: number, y: number) => ({
         x: (m[0] * x + m[2] * y + m[4]) * kMillimetresPerPoint,
@@ -987,7 +997,7 @@ function followPdfInstructions(
     let font = "";
     const operands: string[] = [];
     for (const [token] of instructions.matchAll(
-        /<[0-9A-Fa-f\s]*>|\[[^\]]*\]|\([^)]*\)|\/[^\s/<>[\]()]+|[^\s/<>[\]()]+/g,
+        /<[0-9A-Fa-f\s]*>|\[(?:\((?:\\[\s\S]|[^\\)])*\)|[^\]])*\]|\((?:\\[\s\S]|[^\\)])*\)|\/[^\s/<>[\]()]+|[^\s/<>[\]()]+/g,
     )) {
         if (
             !/^[A-Za-z'"*]+$/.test(token) ||
@@ -1124,18 +1134,30 @@ function followPdfInstructions(
                 break;
             case "Tj":
             case "TJ": {
-                if (/\(/.test(last))
-                    throw new Error(
-                        "The PDF page draws text as a literal string, which this cannot read.",
-                    );
-                const map = fontMap(font);
+                const { map, bytesPerCode } = readFont(font);
                 let text = "";
-                for (const [, hex] of last.matchAll(/<([0-9A-Fa-f\s]*)>/g)) {
-                    const digits = hex.replace(/\s/g, "");
-                    for (let i = 0; i + 4 <= digits.length; i += 4)
+                for (const [, hex, literal] of last.matchAll(
+                    /<([0-9A-Fa-f\s]*)>|\(((?:\\[\s\S]|[^\\)])*)\)/g,
+                )) {
+                    // A hexadecimal string is read two bytes to a code, as Chromium's composite
+                    // fonts have them.
+                    const width = hex !== undefined ? 2 : bytesPerCode;
+                    const bytes =
+                        hex !== undefined
+                            ? hexStringBytes(hex)
+                            : literalStringBytes(literal);
+                    for (let i = 0; i + width <= bytes.length; i += width) {
+                        let code = 0;
+                        for (let j = 0; j < width; j++)
+                            code = code * 256 + bytes[i + j];
                         text +=
-                            map.get(digits.slice(i, i + 4).toUpperCase()) ??
-                            "\uFFFD";
+                            map.get(
+                                code
+                                    .toString(16)
+                                    .toUpperCase()
+                                    .padStart(4, "0"),
+                            ) ?? "\uFFFD";
+                    }
                 }
                 texts.push({
                     text,
@@ -1228,6 +1250,50 @@ function followPdfInstructions(
  * The characters each two-byte code of a font stands for, from the font's ToUnicode map (its
  * bfchar and bfrange entries), keyed by the code in upper-case hex.
  */
+/** The bytes of a PDF hexadecimal string, given the digits between its < and >. */
+function hexStringBytes(hex: string): number[] {
+    const digits = hex.replace(/\s/g, "");
+    const bytes: number[] = [];
+    for (let i = 0; i < digits.length; i += 2)
+        // A last digit on its own stands for that digit followed by 0, as the PDF format says.
+        bytes.push(parseInt(digits.slice(i, i + 2).padEnd(2, "0"), 16));
+    return bytes;
+}
+
+/**
+ * The bytes of a PDF literal string, given what lies between its ( and ), with its backslash
+ * escapes undone as the PDF format says.
+ */
+function literalStringBytes(literal: string): number[] {
+    const named: Record<string, number> = {
+        n: 10,
+        r: 13,
+        t: 9,
+        b: 8,
+        f: 12,
+    };
+    const bytes: number[] = [];
+    for (let i = 0; i < literal.length; i++) {
+        const c = literal[i];
+        if (c !== "\\") {
+            bytes.push(c.charCodeAt(0) & 0xff);
+            continue;
+        }
+        const next = literal[++i];
+        if (next === undefined) break;
+        if (next in named) bytes.push(named[next]);
+        else if (/[0-7]/.test(next)) {
+            const octal = /^[0-7]{1,3}/.exec(literal.slice(i))![0];
+            bytes.push(parseInt(octal, 8) & 0xff);
+            i += octal.length - 1;
+        } else if (next === "\r") {
+            // A backslash at the end of a line continues the string on the next.
+            if (literal[i + 1] === "\n") i++;
+        } else if (next !== "\n") bytes.push(next.charCodeAt(0) & 0xff);
+    }
+    return bytes;
+}
+
 function readToUnicodeMap(cmap: string): Map<string, string> {
     const map = new Map<string, string>();
     const fromHex = (hex: string) => {
