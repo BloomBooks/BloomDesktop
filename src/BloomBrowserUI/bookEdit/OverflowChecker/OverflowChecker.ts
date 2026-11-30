@@ -242,7 +242,16 @@ export default class OverflowChecker {
         // );
         const descentBelowLineBox =
             measurements.actualDescent - measurements.layoutDescent;
-        // max(others, line + descent) - max(others, line), with reach = line - others.
+        // inkCorrection moves the bottom of the content from where layout puts it (the last line
+        // box, as line-height and the font's metrics size it) to where pixels are actually painted.
+        // It is positive when descenders or marks below letters hang below the last line box
+        // (tight line spacing), and negative when the line box leaves empty room below the
+        // lowest ink (generous line spacing), which gives that room back. When other content
+        // ends below the last line box (a picture, a blank paragraph), the content's height
+        // already ends there, so the ink counts only as far as it reaches past that content.
+        // In symbols, with line = bottom of the last line box, others = bottom of everything
+        // else, and reach = line - others:
+        //   inkCorrection = max(others, line + descentBelowLineBox) - max(others, line)
         const reach = content.textReachBelowOthers;
         const inkCorrection =
             Math.max(descentBelowLineBox, -reach) + Math.min(reach, 0);
