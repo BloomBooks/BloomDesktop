@@ -18,6 +18,7 @@ import {
     goToPage,
     makeBookFromSourceBook,
     makeBookFromTemplate,
+    waitForPageToSettle,
 } from "./bookMaking";
 import {
     goToCreditsPage,
@@ -124,14 +125,28 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
         // Leaves the caret in the sentence.
         await unlockOriginalCopyrightSentence(page);
         const sentence = unlockedOriginalCopyrightBox(page);
-        const lines = await sentence.evaluate((e) => {
+        const layout = await sentence.evaluate((e) => {
             const style = getComputedStyle(e);
-            return parseFloat(style.height) / parseFloat(style.lineHeight);
+            return {
+                lines: parseFloat(style.height) / parseFloat(style.lineHeight),
+                scrollHeight: e.scrollHeight,
+                clientHeight: e.clientHeight,
+            };
         });
         expect(
-            Math.round(lines),
+            Math.round(layout.lines),
             "test setup: the sentence should take two lines, which is when it was marked",
         ).toBe(2);
+        expect(
+            layout.scrollHeight,
+            "test setup: the sentence's text should reach past its box's whole-pixel height, as the rounding at this scaling makes it, which is what the overflow check misread",
+        ).toBeGreaterThan(layout.clientHeight);
+        // Bloom checks every box after the page loads; the mark it puts on then must not be there.
+        await waitForPageToSettle(page);
+        expect(
+            await sentence.evaluate((e) => e.classList.contains("overflow")),
+            "Bloom marked the sentence as overflowing when the page loaded with it unlocked.",
+        ).toBe(false);
         await expectBloomFindsTextBoxFits(
             page,
             sentence,
