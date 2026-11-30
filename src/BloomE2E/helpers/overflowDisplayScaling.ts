@@ -18,7 +18,6 @@ import {
     goToPage,
     makeBookFromSourceBook,
     makeBookFromTemplate,
-    waitForPageToSettle,
 } from "./bookMaking";
 import {
     goToCreditsPage,
@@ -141,8 +140,24 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
             layout.scrollHeight,
             "test setup: the sentence's text should reach past its box's whole-pixel height, as the rounding at this scaling makes it, which is what the overflow check misread",
         ).toBeGreaterThan(layout.clientHeight);
-        // Bloom checks every box after the page loads; the mark it puts on then must not be there.
-        await waitForPageToSettle(page);
+        // Bloom checks every box a second after the page loads, the timer for which it keeps on
+        // the box (OverflowChecker.AdjustSizeOrMarkOverflowSoon) and clears when the check runs.
+        // It sets the timer before the page reports itself loaded, which the unlock waits for.
+        await expect
+            .poll(
+                () =>
+                    sentence.evaluate(
+                        (e) =>
+                            (e as unknown as { overflowCheckTimeout?: number })
+                                .overflowCheckTimeout === undefined,
+                    ),
+                {
+                    timeout: 15000,
+                    message:
+                        "Bloom never ran its check of the sentence after the page loaded.",
+                },
+            )
+            .toBe(true);
         expect(
             await sentence.evaluate((e) => e.classList.contains("overflow")),
             "Bloom marked the sentence as overflowing when the page loaded with it unlocked.",
