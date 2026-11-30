@@ -19,7 +19,6 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     goToPreviewPage,
@@ -43,6 +42,7 @@ import {
     getPreviewMusic,
     type IPreviewMusic,
     readSavedPageMusic,
+    writeLongSongs,
 } from "../helpers/music";
 import {
     selectPublishDestination,
@@ -64,13 +64,6 @@ test.use({
 });
 
 const BOOK_TITLE = "Music Mode Options";
-const SAMPLE_MP3 = Path.join(
-    Path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "fixtures",
-    "audio",
-    "sample.mp3",
-);
 const FIRST_SONG = "tc562-first-song.mp3";
 const SECOND_SONG = "tc562-second-song.mp3";
 const DROPPED_SONG = "tc562-dropped-song.mp3";
@@ -87,21 +80,13 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
         await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
 
-    // Songs with names of their own, so what plays says which page started it. The sample
-    // lasts about a second, and Bloom Player starts music over when it ends, so each song is the
-    // sample 40 times over (MP3 frames stand alone, so the copies play as one long song): long
-    // enough to tell music that goes on from music that starts over.
-    const songsFolder = testInfo.outputPath("songs");
-    fs.mkdirSync(songsFolder, { recursive: true });
-    const firstSong = Path.join(songsFolder, FIRST_SONG);
-    const secondSong = Path.join(songsFolder, SECOND_SONG);
-    // Page 4 starts this song and then goes back to Continue. A file of its own, because choosing
-    // a name the book already has makes a " - Copy" of it.
-    const droppedSong = Path.join(songsFolder, DROPPED_SONG);
-    const longSong = Buffer.concat(Array(40).fill(fs.readFileSync(SAMPLE_MP3)));
-    fs.writeFileSync(firstSong, longSong);
-    fs.writeFileSync(secondSong, longSong);
-    fs.writeFileSync(droppedSong, longSong);
+    // Songs with names of their own, so what plays says which page started it. Page 4 starts
+    // DROPPED_SONG and then goes back to Continue: a file of its own, because choosing a name the
+    // book already has makes a " - Copy" of it.
+    const [firstSong, secondSong, droppedSong] = writeLongSongs(
+        testInfo.outputPath("songs"),
+        [FIRST_SONG, SECOND_SONG, DROPPED_SONG],
+    );
 
     const book = await step(
         "Make a book with five text pages and the Music tool",

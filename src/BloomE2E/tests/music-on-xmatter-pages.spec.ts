@@ -15,9 +15,7 @@
 // The "No Music" choice not persisting on xmatter pages is a known issue the team lives with
 // (BL-14846), so this test does not check it.
 
-import * as fs from "node:fs";
 import * as Path from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
 import { goToPreviewXmatterPage } from "../helpers/bloomPlayer";
 import {
@@ -33,11 +31,12 @@ import { goToXmatterPage } from "../helpers/branding";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     chooseMusicFile,
+    expectPreviewMusicHeard,
     getMusicToolPlayback,
     getMusicToolState,
-    getPreviewMusic,
     playMusicInTool,
     stopMusicInTool,
+    writeLongSongs,
 } from "../helpers/music";
 import {
     selectPublishDestination,
@@ -59,13 +58,6 @@ test.use({
 });
 
 const BOOK_TITLE = "Music On Xmatter Pages";
-const SAMPLE_MP3 = Path.join(
-    Path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "fixtures",
-    "audio",
-    "sample.mp3",
-);
 
 /** Each xmatter page under test, by its data-xmatter-page, with the song the test gives it. */
 const XMATTER_SONGS = [
@@ -86,14 +78,12 @@ test("Music on the front and back matter pages plays in the Music tool and the B
         await setUiStateViaApi(bloomApp, "en", false);
     let page = bloomApp.page;
 
-    // A song of its own for each page, so what plays says which page it came from. The sample
-    // lasts about a second, and a player that reaches the end stops or starts over, so each song
-    // is the sample 40 times over (MP3 frames stand alone, so the copies play as one long song).
+    // A song of its own for each page, so what plays says which page it came from.
     const songsFolder = testInfo.outputPath("songs");
-    fs.mkdirSync(songsFolder, { recursive: true });
-    const longSong = Buffer.concat(Array(40).fill(fs.readFileSync(SAMPLE_MP3)));
-    for (const { song } of XMATTER_SONGS)
-        fs.writeFileSync(Path.join(songsFolder, song), longSong);
+    writeLongSongs(
+        songsFolder,
+        XMATTER_SONGS.map((s) => s.song),
+    );
 
     const bookFolder = await step(
         "Make a book with one text page and the Music tool",
@@ -169,18 +159,11 @@ test("Music on the front and back matter pages plays in the Music tool and the B
             // in the order of XMATTER_SONGS.
             for (const { xmatterPage, song } of XMATTER_SONGS) {
                 await goToPreviewXmatterPage(player, xmatterPage);
-                await expect
-                    .poll(
-                        async () => {
-                            const music = await getPreviewMusic(player);
-                            return { file: music.file, playing: music.playing };
-                        },
-                        {
-                            timeout: 15000,
-                            message: `On the ${xmatterPage} page, Bloom Player should be playing ${song}.`,
-                        },
-                    )
-                    .toEqual({ file: song, playing: true });
+                await expectPreviewMusicHeard(
+                    player,
+                    song,
+                    `On the ${xmatterPage} page, Bloom Player should be playing ${song}.`,
+                );
             }
         },
     );
