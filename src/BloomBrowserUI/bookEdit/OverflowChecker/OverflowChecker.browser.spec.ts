@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import OverflowChecker from "./OverflowChecker";
+import { MeasureText } from "../../utils/measureText";
 import {
     initializeCanvasElementManager,
     theOneCanvasElementManager,
@@ -158,6 +159,11 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
             <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 1; width: 600px; height: 40px">
                 <div style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">gjpqy</p>
             </div>`);
+        const descent = MeasureText.getDescentMeasurementsOfBox(element);
+        expect(
+            descent.actualDescent,
+            "The descenders should be drawn below their line box, or this tests nothing.",
+        ).toBeGreaterThan(descent.layoutDescent);
         expect(
             OverflowChecker.IsOverflowingSelf(element),
             describeMeasurements(element),
