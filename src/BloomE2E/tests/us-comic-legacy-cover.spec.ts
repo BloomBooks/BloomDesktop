@@ -12,7 +12,9 @@
 // PDF with its print bleed, and checks in a PDF viewer that shows the trim box that everything
 // significant is inside it. This reads the trim box and where the cover's words and pictures land
 // from the PDF file the PDF & Print screen previews, and checks that each is inside the trim box
-// with room to spare, the title still at the top and the branding still at the bottom.
+// with room to spare, the title still at the top and the branding still at the bottom. The PDF
+// gives only where each line of text starts, so the test also measures, in the Edit tab with full
+// bleed on, that the cover's margin box, which holds every line whole, is inside the cut line.
 //
 // As in the steps the card BL-15274 gives, the cover has a portrait picture and the Little Zebra
 // branding, which puts its logo at the bottom of the cover. A test cannot enter a subscription
@@ -44,6 +46,7 @@ import {
     setBranding,
 } from "../helpers/collectionSettings";
 import { chooseImageFile } from "../helpers/images";
+import { kBleedMm } from "../helpers/pageMargins";
 import { getPageSize } from "../helpers/pageSize";
 import {
     choosePdfMode,
@@ -131,15 +134,23 @@ test("a US Comic book's Legacy cover keeps its title at the top, its branding at
     await step(
         "Check that the cover shows the title at the top and the branding at the bottom",
         async () => {
+            // The logo may still be loading after Bloom rebuilt the page for the new theme.
+            await expect
+                .poll(
+                    async () =>
+                        (await measureCoverInEdit(page)).brandingPictures,
+                    {
+                        message:
+                            "The cover's bottom branding should show the Little Zebra logo.",
+                        timeout: 15000,
+                    },
+                )
+                .toEqual(["Little-Zebra.png"]);
             const cover = await measureCoverInEdit(page);
             expect(
                 cover.titleText,
                 "The cover should show the book's title.",
             ).toBe(kTitle);
-            expect(
-                cover.brandingPictures,
-                "The cover's bottom branding should show the Little Zebra logo.",
-            ).toEqual(["Little-Zebra.png"]);
             const room = Math.min(
                 cover.margins.left,
                 cover.margins.top,
@@ -178,6 +189,23 @@ test("a US Comic book's Legacy cover keeps its title at the top, its branding at
             "Bloom is not drawing the book's pages with full bleed.",
         ).toBe(true);
     });
+
+    await step(
+        "Check in the Edit tab that the cover's margin box, which holds the title, the picture and the branding, is inside the cut line",
+        async () => {
+            await goToPage(page, coverId);
+            // The PDF below gives where each line of text starts, not how far its letters
+            // reach; the margin box holds the whole of every line, measured from the cut.
+            const { margins } = await measureCoverInEdit(page);
+            const short = Object.entries(margins).filter(
+                ([, mm]) => mm < kLeastRoomMm,
+            );
+            expect(
+                short,
+                `The cover's margin box should be at least ${kLeastRoomMm}mm inside the cut line on every side: ${JSON.stringify(margins)} (mm)`,
+            ).toEqual([]);
+        },
+    );
 
     let trim: IPdfBox | undefined;
     let drawing:
@@ -315,8 +343,9 @@ interface IEditBox {
 
 /**
  * Where the cover's title, picture and bottom branding are in the Edit tab, and how far its margin
- * box sits from each edge of the page, in millimetres, measured as ratios of the page's own size so
- * that the window's size and the Edit tab's zoom do not matter.
+ * box sits from each edge of the finished page (the cut line, when the book uses full bleed), in
+ * millimetres from the finished page's top left corner, measured as ratios of the page's own size
+ * so that the window's size and the Edit tab's zoom do not matter.
  */
 async function measureCoverInEdit(page: Page): Promise<{
     titleText: string;
@@ -330,48 +359,89 @@ async function measureCoverInEdit(page: Page): Promise<{
     return editablePageFrame(page)
         .locator(".bloom-page")
         .first()
-        .evaluate((bloomPage, pageWidthMm) => {
-            const pageBox = bloomPage.getBoundingClientRect();
-            const pxPerMm = pageBox.width / pageWidthMm;
-            const find = (selector: string) => {
-                const found = bloomPage.querySelector(selector);
-                if (!found)
-                    throw new Error(
-                        `The cover in the Edit tab has nothing matching ${selector}.`,
+        .evaluate(
+            (bloomPage, args) => {
+                // With full bleed, Bloom draws the page enlarged by the bleed on every side inside its
+                // media box, and the finished page is the media box less the bleed: the cut line.
+                // The Legacy theme does not give the page's width in --page-width, as the newer
+                // themes do (see pageMargins.ts), so the test supplies US Comic's.
+                const fullBleed =
+                    bloomPage.ownerDocument.body.classList.contains(
+                        "bloom-fullBleed",
                     );
-                return found as HTMLElement;
-            };
-            const measure = (element: Element) => {
-                const box = element.getBoundingClientRect();
-                return {
-                    left: (box.left - pageBox.left) / pxPerMm,
-                    top: (box.top - pageBox.top) / pxPerMm,
-                    right: (box.right - pageBox.left) / pxPerMm,
-                    bottom: (box.bottom - pageBox.top) / pxPerMm,
+                const mediaBox = bloomPage.closest(".bloom-mediaBox");
+                if (fullBleed && !mediaBox)
+                    throw new Error(
+                        "Bloom draws the page with full bleed, but the page has no media box to measure the cut line from.",
+                    );
+                const outer = (
+                    fullBleed ? mediaBox! : bloomPage
+                ).getBoundingClientRect();
+                const bleedMm = fullBleed ? args.bleedMm : 0;
+                const pxPerMm = outer.width / (args.pageWidthMm + 2 * bleedMm);
+                const pageBox = {
+                    left: outer.left + bleedMm * pxPerMm,
+                    top: outer.top + bleedMm * pxPerMm,
+                    width: outer.width - 2 * bleedMm * pxPerMm,
+                    height: outer.height - 2 * bleedMm * pxPerMm,
                 };
-            };
-            const marginBox = measure(find(".marginBox"));
-            const titleEditable = find('.bookTitle .bloom-editable[lang="en"]');
-            const branding = find('[data-book="cover-branding-bottom-html"]');
-            return {
-                titleText: titleEditable.innerText.trim(),
-                brandingPictures: Array.from(
-                    branding.querySelectorAll("img"),
-                ).map((img) =>
-                    decodeURIComponent(
-                        (img.getAttribute("src") ?? "").split("/").pop() ?? "",
-                    ),
-                ),
-                margins: {
-                    left: marginBox.left,
-                    top: marginBox.top,
-                    right: pageBox.width / pxPerMm - marginBox.right,
-                    bottom: pageBox.height / pxPerMm - marginBox.bottom,
-                },
-                marginBox,
-                title: measure(find(".bookTitle")),
-                picture: measure(find(".bloom-canvas")),
-                branding: measure(branding),
-            };
-        }, kUSComicMm.width);
+                const find = (selector: string) => {
+                    const found = bloomPage.querySelector(selector);
+                    if (!found)
+                        throw new Error(
+                            `The cover in the Edit tab has nothing matching ${selector}.`,
+                        );
+                    return found as HTMLElement;
+                };
+                const measure = (element: Element) => {
+                    const box = element.getBoundingClientRect();
+                    return {
+                        left: (box.left - pageBox.left) / pxPerMm,
+                        top: (box.top - pageBox.top) / pxPerMm,
+                        right: (box.right - pageBox.left) / pxPerMm,
+                        bottom: (box.bottom - pageBox.top) / pxPerMm,
+                    };
+                };
+                const marginBox = measure(find(".marginBox"));
+                const titleEditable = find(
+                    '.bookTitle .bloom-editable[lang="en"]',
+                );
+                const branding = find(
+                    '[data-book="cover-branding-bottom-html"]',
+                );
+                return {
+                    titleText: titleEditable.innerText.trim(),
+                    // Only pictures a reader sees: loaded, and not hidden by the page's styles.
+                    brandingPictures: Array.from(
+                        branding.querySelectorAll("img"),
+                    )
+                        .filter(
+                            (img) =>
+                                img.naturalWidth > 0 &&
+                                img.checkVisibility({
+                                    opacityProperty: true,
+                                    visibilityProperty: true,
+                                }),
+                        )
+                        .map((img) =>
+                            decodeURIComponent(
+                                (img.getAttribute("src") ?? "")
+                                    .split("/")
+                                    .pop() ?? "",
+                            ),
+                        ),
+                    margins: {
+                        left: marginBox.left,
+                        top: marginBox.top,
+                        right: pageBox.width / pxPerMm - marginBox.right,
+                        bottom: pageBox.height / pxPerMm - marginBox.bottom,
+                    },
+                    marginBox,
+                    title: measure(find(".bookTitle")),
+                    picture: measure(find(".bloom-canvas")),
+                    branding: measure(branding),
+                };
+            },
+            { pageWidthMm: kUSComicMm.width, bleedMm: kBleedMm },
+        );
 }
