@@ -96,6 +96,12 @@ test.use({
 type BookletMode = "Booklet Cover" | "Booklet Insides";
 const kBookletModes: BookletMode[] = ["Booklet Cover", "Booklet Insides"];
 
+/**
+ * The least border, in millimetres, around a sheet made with print bleed that can hold its crop
+ * marks. Bloom's border is 6mm; this only says that there is one.
+ */
+const kMinCropMarkBorderMm = 3;
+
 /** The landscape A4 sheet that a booklet of an A5 book is printed on, in millimetres. */
 const kA4LandscapeMm = { width: 297, height: 210 };
 /** The sheet of the Simple PDF of an A4 book, in millimetres. */
@@ -522,6 +528,10 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
                         );
                     const border = trim.left - sheet.paper.left;
                     const where = `side ${index + 1} of the ${mode} PDF made with print bleed`;
+                    expect(
+                        border,
+                        `The paper of ${where} should have a border for crop marks around its trim box, but the border is ${border.toFixed(1)}mm.`,
+                    ).toBeGreaterThan(kMinCropMarkBorderMm);
                     expect(
                         sameBox(
                             {
