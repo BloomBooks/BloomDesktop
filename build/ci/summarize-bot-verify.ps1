@@ -116,7 +116,7 @@ function New-SuiteSummary([string] $suite, [string] $requested, [string] $outcom
     if (-not $outcome -or $outcome -eq "skipped" -or $outcome -eq "cancelled") {
         $problem = $whyNotRun
     } elseif ($counts.Files -eq 0) {
-        $problem = "the suite ran but wrote no results file, so it did not finish"
+        $problem = "the suite wrote no results file, so it did not finish or never started; see the step's log"
     } elseif ($outcome -eq "failure" -and $counts.Failed -eq 0 -and $counts.Cases -gt $counts.Runs) {
         # Some listed tests never ran, and none failed: most often Playwright reached the job's
         # deadline (bot-verify.yml, DEADLINE_EPOCH), which records the unfinished tests as skipped.
