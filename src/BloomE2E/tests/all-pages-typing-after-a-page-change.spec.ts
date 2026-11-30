@@ -364,7 +364,16 @@ test.describe("straight after a page change", () => {
             ) => {
                 if (input.composes) {
                     if (input.pressesKey) await pressProcessKey(page);
-                    await composeWithInputMethod(page, text.slice(0, 3));
+                    const composing = text.slice(0, 3);
+                    const shownBefore = await textOfShownPage(page);
+                    await composeWithInputMethod(page, composing);
+                    const shown = await textOfShownPage(page);
+                    // Trimmed, because the second piece starts with a space.
+                    expect(
+                        shown.includes(composing.trim()) &&
+                            shown !== shownBefore,
+                        `test setup: the letters being composed ("${composing}") should show in the box, which read "${shownBefore}" and now reads "${shown}"`,
+                    ).toBe(true);
                     if (whileComposing) await whileComposing();
                     if (input.pressesKey) await pressProcessKey(page);
                 }
