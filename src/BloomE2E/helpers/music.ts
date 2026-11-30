@@ -15,6 +15,7 @@
 import { expect, type Frame, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { fileURLToPath } from "node:url";
 import { apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame } from "./bookMaking";
@@ -95,6 +96,131 @@ export async function getMusicToolState(page: Page): Promise<IMusicToolState> {
                 .getAttribute("value")) ?? "",
         fileName: (await frame.locator("#musicFilename").innerText()).trim(),
     };
+}
+
+/**
+ * How far into a piece of music a player must get before a test counts it as heard. An audio
+ * element is unpaused as soon as play() is called, while it may still be loading or stalled, so
+ * only a clock that has moved shows that sound is coming out.
+ */
+const kHeardSeconds = 0.5;
+
+const kSampleMp3 = Path.join(
+    Path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "fixtures",
+    "audio",
+    "sample.mp3",
+);
+
+/**
+ * Write a song for each of `fileNames` into `folder`, and return their paths. Each is the suite's
+ * one-second sample 40 times over (MP3 frames stand alone, so the copies play as one long song):
+ * long enough that music which goes on can be told from music that starts over, and that a player
+ * does not reach the end, and stop or start over, while a test is looking. A name of its own for
+ * each song lets a test tell which page's music is playing.
+ */
+export function writeLongSongs(folder: string, fileNames: string[]): string[] {
+    fs.mkdirSync(folder, { recursive: true });
+    const longSong = Buffer.concat(Array(40).fill(fs.readFileSync(kSampleMp3)));
+    return fileNames.map((name) => {
+        const path = Path.join(folder, name);
+        fs.writeFileSync(path, longSong);
+        return path;
+    });
+}
+
+/** What the Music tool's own player is doing with the music of the page being edited. */
+export interface IToolMusicPlayback {
+    /** The music file's name, or "" when the tool has not played any. */
+    file: string;
+    playing: boolean;
+    /** How far into the music the player is, in seconds. */
+    currentTime: number;
+}
+
+/** Read what the Music tool's own player (the one its Play button drives) is playing, if anything. */
+export async function getMusicToolPlayback(
+    page: Page,
+): Promise<IToolMusicPlayback> {
+    const frame = await openMusicTool(page);
+    const { src, paused, currentTime } = await frame
+        .locator("#musicPlayer")
+        .evaluate((audio: HTMLAudioElement) => ({
+            src: audio.getAttribute("src") ?? "",
+            paused: audio.paused,
+            currentTime: audio.currentTime,
+        }));
+    return {
+        file: src
+            ? decodeURIComponent(Path.posix.basename(new URL(src).pathname))
+            : "",
+        playing: !paused,
+        currentTime,
+    };
+}
+
+/**
+ * Click the Music tool's Play button, as a person does to hear the page's music, and wait until
+ * the tool's player is playing and its clock has moved (kHeardSeconds). The button plays only
+ * when the page starts new music; otherwise it does nothing, and this fails.
+ */
+export async function playMusicInTool(page: Page): Promise<void> {
+    const frame = await openMusicTool(page);
+    await frame.locator("#musicPreview").click();
+    await expect
+        .poll(
+            async () => {
+                const playback = await getMusicToolPlayback(page);
+                return playback.playing && playback.currentTime > kHeardSeconds;
+            },
+            {
+                timeout: 15000,
+                message:
+                    "The Music tool's Play button never got its player under way.",
+            },
+        )
+        .toBe(true);
+}
+
+/**
+ * Wait until Bloom Player is playing `file` as the background music of the page it shows, with
+ * its clock moving (kHeardSeconds), and fail with `message` otherwise.
+ */
+export async function expectPreviewMusicHeard(
+    player: Frame,
+    file: string,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                const music = await getPreviewMusic(player);
+                return {
+                    file: music.file,
+                    playing: music.playing,
+                    underWay: music.currentTime > kHeardSeconds,
+                };
+            },
+            { timeout: 15000, message },
+        )
+        .toEqual({ file, playing: true, underWay: true });
+}
+
+/**
+ * Click the Music tool's Play button again while it plays, as a person does to stop the music, and
+ * wait until the tool's player has stopped.
+ */
+export async function stopMusicInTool(page: Page): Promise<void> {
+    const frame = await openMusicTool(page);
+    if (!(await getMusicToolPlayback(page)).playing) return;
+    await frame.locator("#musicPreview").click();
+    await expect
+        .poll(async () => (await getMusicToolPlayback(page)).playing, {
+            timeout: 15000,
+            message: "The Music tool's Play button never stopped its player.",
+        })
+        .toBe(false);
 }
 
 /**
