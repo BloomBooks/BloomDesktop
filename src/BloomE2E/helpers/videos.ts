@@ -324,6 +324,57 @@ export function readVideoFile(bookFolder: string, fileName: string): Buffer {
 }
 
 /**
+ * The kind of each track in an MP4 file, in the order the file lists them: "vide" for a video
+ * track, "soun" for a sound track, and so on. They are the handler types of the file's `trak`
+ * boxes (ISO/IEC 14496-12, `moov/trak/mdia/hdlr`), which is what ffprobe reads to say whether a
+ * file has audio. Throws when `mp4` holds no `moov` box, since that is not an MP4 file at all.
+ */
+export function getMp4TrackKinds(mp4: Buffer): string[] {
+    const moov = findMp4Boxes(mp4, 0, mp4.length, "moov");
+    if (moov.length === 0)
+        throw new Error("The file has no moov box, so it is not an MP4 file.");
+    const kinds: string[] = [];
+    for (const trak of findMp4Boxes(mp4, moov[0].start, moov[0].end, "trak"))
+        // After the version and flags (4 bytes) and pre_defined (4 bytes).
+        for (const mdia of findMp4Boxes(mp4, trak.start, trak.end, "mdia"))
+            for (const hdlr of findMp4Boxes(mp4, mdia.start, mdia.end, "hdlr"))
+                kinds.push(
+                    mp4.toString("latin1", hdlr.start + 8, hdlr.start + 12),
+                );
+    return kinds;
+}
+
+/**
+ * The boxes of type `type` among the boxes that lie one after another from `from` to `to` in an
+ * MP4 file, each as the range of its contents (after its header).
+ */
+function findMp4Boxes(
+    mp4: Buffer,
+    from: number,
+    to: number,
+    type: string,
+): { start: number; end: number }[] {
+    const found: { start: number; end: number }[] = [];
+    let offset = from;
+    while (offset + 8 <= to) {
+        let size = mp4.readUInt32BE(offset);
+        let headerSize = 8;
+        if (size === 1) {
+            size = Number(mp4.readBigUInt64BE(offset + 8));
+            headerSize = 16;
+        } else if (size === 0) size = to - offset;
+        if (size < headerSize || offset + size > to)
+            throw new Error(
+                `The MP4 box at byte ${offset} claims a size of ${size}, which does not fit.`,
+            );
+        if (mp4.toString("latin1", offset + 4, offset + 8) === type)
+            found.push({ start: offset + headerSize, end: offset + size });
+        offset += size;
+    }
+    return found;
+}
+
+/**
  * The book-relative source of the video in a box, trim fragment included, or "" when it has none.
  * Bloom records the trim as a `#t=` fragment on the src, which is why this returns the whole thing.
  */
