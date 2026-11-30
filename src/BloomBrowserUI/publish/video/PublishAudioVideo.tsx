@@ -170,20 +170,14 @@ const PublishAudioVideoInternalInternal: React.FunctionComponent<{
         "publish/licenseOK",
     );
 
-    const [debouncedPageTurnDelay] = useDebounce(
-        avSettings.pageTurnDelay,
-        1000,
-    );
-    const [debouncedPauseAfterNarration] = useDebounce(
-        avSettings.pauseAfterNarration,
-        1000,
-    );
-    // The page timings, as the preview's URL parameters for bloom-player.
+    // The page timings, as the preview's URL parameters for bloom-player. The preview uses
+    // them debounced, so that dragging a slider reloads it only once the slider stops.
     const timingParams =
         "&defaultDuration=" +
-        debouncedPageTurnDelay +
+        avSettings.pageTurnDelay +
         "&pauseAfterNarration=" +
-        debouncedPauseAfterNarration;
+        avSettings.pauseAfterNarration;
+    const [debouncedTimingParams] = useDebounce(timingParams, 1000);
 
     const [progressState, setProgressState] = useState(ProgressState.Working);
     const [activeStep, setActiveStep] = useState(0);
@@ -296,10 +290,7 @@ const PublishAudioVideoInternalInternal: React.FunctionComponent<{
     // It uses the timings as they change, not the debounced ones the URL uses, so that the
     // query has finished by the time the preview reloads.
     const videoSettings = useApiString(
-        "publish/av/videoSettings?regen=" +
-            avSettings.pageTurnDelay +
-            "_" +
-            avSettings.pauseAfterNarration,
+        "publish/av/videoSettings?regen=" + encodeURIComponent(timingParams),
         "",
     );
     const [isPlaygroundBook, setIsPlaygroundBook] = useApiBoolean(
@@ -336,7 +327,7 @@ const PublishAudioVideoInternalInternal: React.FunctionComponent<{
     // player's own settings) reloads the preview, which starts paused.
     const previewUrl = havePreviewForOrientation
         ? "/bloom/bloom-player/dist/bloomplayer.htm?centerVertically=true&videoPreviewMode=true&autoplay=yes&paused=true" +
-          timingParams +
+          debouncedTimingParams +
           "&url=" +
           encodeURIComponent(bookUrl) + // Need to apply encoding to the bookUrl again as data to use it as a parameter of another URL
           `&independent=false&host=bloomdesktop&useOriginalPageSize=${useOriginalPageSize}&skipActivities=true&hideNavButtons=true` +
