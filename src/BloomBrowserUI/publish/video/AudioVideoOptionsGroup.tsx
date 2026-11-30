@@ -17,7 +17,7 @@ import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 import { IFormatDimensionsResponseEntry } from "./IFormatDimensionsResponseEntry";
 import { BloomTooltip } from "../../react_components/BloomToolTip";
 import { kBloomDisabledOpacity } from "../../utils/colorUtils";
-import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { SecondsSlider } from "../../react_components/SecondsSlider";
 
 // The things that define each item in the Format menu
 interface IFormatItem {
@@ -401,63 +401,6 @@ export const AudioVideoOptionsGroup: React.FunctionComponent<{
                 </FormControl>
             </FormGroup>
         </SettingsGroup>
-    );
-};
-
-// A bold label, the current value in seconds, and a slider (up to 10 seconds, in half seconds) to change it.
-const SecondsSlider: React.FunctionComponent<{
-    l10nKey: string;
-    label: string;
-    min: number;
-    value: number;
-    onChange: (seconds: number) => void;
-}> = (props) => {
-    // The label names the slider for screen readers.
-    const labelId = React.useId();
-    return (
-        <div
-            css={css`
-                // The label can extend well beyond the end of the slider, so we need some extra space.
-                padding-right: 30px;
-            `}
-        >
-            <Div
-                id={labelId}
-                l10nKey={props.l10nKey}
-                css={css`
-                    margin-bottom: 2px;
-                    margin-top: 20px;
-                    font-weight: bold;
-                `}
-            >
-                {props.label}
-            </Div>
-            <Div
-                css={css`
-                    text-align: center;
-                    margin-bottom: 2px;
-                `}
-                l10nKey="Common.Seconds"
-                // e.g. 1,5 where the UI language uses a decimal comma
-                l10nParam0={props.value.toLocaleString(
-                    theOneLocalizationManager.getCurrentUILocale(),
-                )}
-                l10nComment="%0 is a number of seconds"
-            >
-                %0 seconds
-            </Div>
-            <div className="bgSliderWrapper">
-                <Slider
-                    aria-labelledby={labelId}
-                    max={10}
-                    min={props.min}
-                    value={props.value}
-                    step={0.5}
-                    onChange={(event, value) => props.onChange(value as number)}
-                    size="small"
-                />
-            </div>
-        </div>
     );
 };
 
