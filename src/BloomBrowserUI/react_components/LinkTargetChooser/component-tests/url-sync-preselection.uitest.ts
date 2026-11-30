@@ -5,7 +5,10 @@
  */
 
 import { test, expect, Locator } from "../../component-tester/playwrightTest";
-import { setupLinkTargetChooser } from "./test-helpers";
+import {
+    holdThumbnailStylesheets,
+    setupLinkTargetChooser,
+} from "./test-helpers";
 
 const scrollTestColors = [
     "4CAF50",
@@ -40,8 +43,8 @@ const createScrollableBooks = (count: number) =>
 
 // Says whether a page thumbnail can be seen in the scrolled page grid: "in view", or how far
 // from the top of the grid it is when it is out of view.
-const whereInPageGrid = (pageThumbnail: Locator) =>
-    pageThumbnail.evaluate((element) => {
+function whereInPageGrid(pageThumbnail: Locator) {
+    return pageThumbnail.evaluate((element) => {
         const container = element.closest("#pageGridWrapper");
         if (!(container instanceof HTMLElement)) {
             return "no page grid";
@@ -56,6 +59,7 @@ const whereInPageGrid = (pageThumbnail: Locator) =>
         }
         return `out of view, ${Math.round(rect.top - containerRect.top)}px from the top of the grid`;
     });
+}
 
 test.describe("LinkTargetChooser - URL Synchronization", () => {
     test("URL box shows book URL when book is selected", async ({ page }) => {
@@ -562,35 +566,31 @@ test.describe("LinkTargetChooser - URL Preselection", () => {
     // busy machine they can arrive after the page list, and if the grid were drawn before them,
     // the selected page would be scrolled into view at the unstyled size and then pushed out
     // of view when the styles landed (the nightly failures of "Scrolls preselected page into
-    // view"). This test holds the stylesheets back until well after the page list has
-    // arrived, so that order happens on every run. It serves a one-rule stand-in for that
-    // reset, so it does not depend on a build of the real stylesheets. The stand-in must
-    // change the padding, as the reset does: Chrome's scroll anchoring would hide the bug from
-    // a change it can follow, such as one to box-sizing alone.
+    // view"). This test holds the stylesheets back until the page list has arrived, and
+    // records how wide the thumbnails are at the moment they are first put on the page: they
+    // must already have their final size. It serves a one-rule stand-in for that reset, so it
+    // does not depend on a build of the real stylesheets. The stand-in changes the padding,
+    // as the reset does: Chrome's scroll anchoring would hide a late change it can follow,
+    // such as one to box-sizing alone.
     test("Keeps preselected page in view when page styles arrive late", async ({
         page,
     }) => {
-        const resizingStyles =
-            ".link-target-page { padding: 0 !important; } /* late-styles test */";
-        let releaseStylesheets!: () => void;
-        const stylesheetGate = new Promise<void>((resolve) => {
-            releaseStylesheets = resolve;
-        });
-        let heldStylesheets = 0;
-        await page.route(
-            /\/(pageThumbnailList|basePage|previewMode)\.css$/,
-            async (route) => {
-                heldStylesheets++;
-                await stylesheetGate;
-                await route.fulfill({
-                    status: 200,
-                    contentType: "text/css",
-                    body: route.request().url().endsWith("basePage.css")
-                        ? resizingStyles
-                        : "",
-                });
-            },
+        const stylesheets = await holdThumbnailStylesheets(
+            page,
+            ".link-target-page { padding: 0 !important; }",
         );
+        await page.addInitScript(() => {
+            const record = window as unknown as {
+                firstThumbnailWidth?: number;
+            };
+            new MutationObserver(() => {
+                const thumbnail = document.querySelector(".link-target-page");
+                if (thumbnail && record.firstThumbnailWidth === undefined) {
+                    record.firstThumbnailWidth =
+                        thumbnail.getBoundingClientRect().width;
+                }
+            }).observe(document, { childList: true, subtree: true });
+        });
         const pageListServed = page.waitForResponse((response) =>
             response.url().includes("/bloom/api/pageList/pages"),
         );
@@ -605,38 +605,26 @@ test.describe("LinkTargetChooser - URL Preselection", () => {
         });
 
         await pageListServed;
-        // Let the page draw whatever it draws with the page list alone, and let any scrolling
-        // that starts finish, before the styles arrive. Counting frames waits for that work
-        // rather than for a fixed time.
-        await page.evaluate(
-            () =>
-                new Promise<void>((resolve) => {
-                    let framesLeft = 30;
-                    const countFrame = () =>
-                        --framesLeft > 0
-                            ? requestAnimationFrame(countFrame)
-                            : resolve();
-                    requestAnimationFrame(countFrame);
-                }),
-        );
-        expect(heldStylesheets).toBeGreaterThan(0);
-        releaseStylesheets();
+        expect(stylesheets.heldCount()).toBeGreaterThan(0);
+        stylesheets.release();
 
-        await page.waitForFunction(
-            () =>
-                [...document.querySelectorAll("style")].some((style) =>
-                    style.textContent?.includes("late-styles test"),
-                ),
-            undefined,
-            { timeout: 5000 },
-        );
         const targetPage = await context.pageList.getPage(targetPageId);
         await targetPage.waitFor({ state: "attached", timeout: 5000 });
-        // Sanity check: the late styles did resize the thumbnails, so this test can fail.
+        // Sanity check: the stand-in did resize the thumbnails (from 92px), so this test can fail.
+        await expect
+            .poll(() =>
+                targetPage.evaluate(
+                    (element) => element.getBoundingClientRect().width,
+                ),
+            )
+            .toBe(82);
         expect(
-            await targetPage.evaluate(
-                (element) => element.getBoundingClientRect().width,
+            await page.evaluate(
+                () =>
+                    (window as unknown as { firstThumbnailWidth?: number })
+                        .firstThumbnailWidth,
             ),
+            "the thumbnails were first drawn without their styles",
         ).toBe(82);
 
         await expect

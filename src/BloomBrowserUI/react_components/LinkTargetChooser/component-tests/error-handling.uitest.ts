@@ -5,7 +5,10 @@
  */
 
 import { test, expect } from "../../component-tester/playwrightTest";
-import { setupLinkTargetChooser } from "./test-helpers";
+import {
+    holdThumbnailStylesheets,
+    setupLinkTargetChooser,
+} from "./test-helpers";
 
 // How long to let the error message appear or clear. It was 1000ms, which was not enough on a
 // loaded machine: two of these tests failed about once per full-suite run and passed when run on
@@ -164,5 +167,27 @@ test.describe("LinkTargetChooser - Error Handling for Missing Books/Pages", () =
 
         const okButton = await context.dialog.getOKButton();
         await expect(okButton).toBeEnabled();
+    });
+
+    // The page grid waits for the thumbnail stylesheets before it is drawn. A failure to load
+    // the page list must still show at once, not only after those stylesheets have arrived.
+    test("Shows page list failure while thumbnail styles are still loading", async ({
+        page,
+    }) => {
+        const stylesheets = await holdThumbnailStylesheets(page);
+
+        const context = await setupLinkTargetChooser(page);
+        // Registered after the helper's own page list route, so this one answers.
+        await page.route("**/bloom/api/pageList/pages**", async (route) => {
+            await route.fulfill({ status: 500, body: "page list failed" });
+        });
+
+        await context.bookList.selectBook("book1");
+
+        await expect(
+            page.getByText(/Internal Server Error|status code 500/),
+        ).toBeVisible({ timeout: kErrorAppearsTimeoutMs });
+        expect(stylesheets.heldCount()).toBeGreaterThan(0);
+        stylesheets.release();
     });
 });

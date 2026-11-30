@@ -324,14 +324,14 @@ const PageChooserComponent: React.FunctionComponent<{
         });
     }
 
+    if (errorMessage) {
+        return renderStatus(errorMessage, { color: "error" });
+    }
+
     // Wait for the thumbnail styles too, so that the grid is laid out once, at its final
     // size, before the selected page scrolls itself into view (see usePageStyles).
     if (loading || pageStyles === undefined) {
         return renderStatus(loadingPagesMessage);
-    }
-
-    if (errorMessage) {
-        return renderStatus(errorMessage, { color: "error" });
     }
 
     return (
