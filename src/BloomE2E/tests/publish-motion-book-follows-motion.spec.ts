@@ -87,6 +87,58 @@ async function expectMotionBookRow(
         .toEqual(expected);
 }
 
+/** What Bloom told the BloomPUB screen as it loaded, which the Motion Book row is drawn from. */
+interface IMotionBookAnswers {
+    /** publish/canHaveMotionMode: whether the book has a page with motion. */
+    bookHasMotion: boolean;
+    /** publish/motionBookMode: whether the book is to be published as a Motion Book. */
+    motionBookMode: boolean;
+    /** features/status for motion: whether the subscription allows it. */
+    motionAllowed: boolean;
+}
+
+/**
+ * Open Publish: BloomPUB and wait until the Motion Book row has been drawn from Bloom's answers.
+ *
+ * Before those answers come, the row is drawn from its defaults, which are off and greyed out
+ * (PublishFeaturesGroup.tsx, ApiCheckbox.tsx): the same row the test expects once motion is gone,
+ * and an unticked row that a click would tick rather than clear. So the row cannot be read until
+ * the screen has had the answers to the three requests that the row is drawn from, and has drawn
+ * them. Each request is waited for by its answer, not by a guess at how long it takes.
+ */
+async function openBloomPubScreen(page: Page): Promise<IMotionBookAnswers> {
+    const answerTo = (endpoint: string) =>
+        page.waitForResponse(
+            (response) =>
+                response.request().method() === "GET" &&
+                response.url().includes(endpoint),
+            { timeout: 60000 },
+        );
+    const answers = Promise.all([
+        answerTo("publish/canHaveMotionMode"),
+        answerTo("publish/motionBookMode"),
+        answerTo("features/status?featureName=motion&"),
+    ]);
+    await selectPublishDestination(page, "BloomPUB");
+    const [hasMotion, mode, status] = await answers;
+    const result = {
+        bookHasMotion: (await hasMotion.text()).trim() === "true",
+        motionBookMode: (await mode.text()).trim() === "true",
+        motionAllowed: ((await status.json()) as { enabled: boolean }).enabled,
+    };
+    // The screen sets its state as each answer comes; two animation frames later React has drawn
+    // it.
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve) =>
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(() => resolve()),
+                ),
+            ),
+    );
+    return result;
+}
+
 /** What a staged BloomPUB says about being a Motion Book. */
 interface IStagedMotion {
     /** The body's motion attributes (data-bfautoadvance, data-bfplayanimations, ...), by name. */
@@ -167,22 +219,22 @@ test("the Motion Book row goes off when the book's only motion is turned off [Te
     if (!pageId) throw new Error("The book with motion was never made.");
 
     await step("On Publish: BloomPUB, tick Motion Book", async () => {
-        await selectPublishDestination(page, "BloomPUB");
+        const answers = await openBloomPubScreen(page);
         expect(
-            await apiGetJson<boolean>(page, "publish/canHaveMotionMode"),
-            "Sanity check: Bloom should say the book has motion.",
-        ).toBe(true);
-        // The row can be changed once the screen knows the book has motion; it may already be
-        // ticked, since a new book publishes as a Motion Book by default.
-        await expect
-            .poll(async () => (await getMotionBookRow(page)).enabled, {
-                timeout: 30000,
-                message:
-                    "With a page that has motion, the Motion Book row should be enabled.",
-            })
-            .toBe(true);
+            {
+                bookHasMotion: answers.bookHasMotion,
+                allowed: answers.motionAllowed,
+            },
+            "Sanity check: Bloom should tell the screen that the book has motion, and that the subscription allows it.",
+        ).toEqual({ bookHasMotion: true, allowed: true });
+        // A new book publishes as a Motion Book by default, so the row may be ticked already.
+        await expectMotionBookRow(
+            page,
+            { checked: answers.motionBookMode, enabled: true },
+            "With a page that has motion, the Motion Book row should be enabled, and show Bloom's saved setting.",
+        );
         const box = await motionBookCheckbox(page);
-        if (!(await box.isChecked())) await box.click();
+        if (!answers.motionBookMode) await box.click();
         await expectMotionBookRow(
             page,
             { checked: true, enabled: true },
@@ -234,14 +286,10 @@ test("the Motion Book row goes off when the book's only motion is turned off [Te
     await step(
         "Back on Publish: BloomPUB, see Motion Book off and greyed out",
         async () => {
-            await selectPublishDestination(page, "BloomPUB");
-            // The row the screen shows before its requests answer is this same off and greyed
-            // out row, so the row alone could be read too early. Bloom's own answers to those
-            // requests settle it: with no motion, and Motion Book not in force, that row is the
-            // one the screen ends up showing.
+            const answers = await openBloomPubScreen(page);
             expect(
-                await apiGetJson<boolean>(page, "publish/canHaveMotionMode"),
-                "With motion off on its only page, Bloom should say the book has no motion.",
+                answers.bookHasMotion,
+                "With motion off on its only page, Bloom should tell the screen that the book has no motion.",
             ).toBe(false);
             await expectMotionBookRow(
                 page,
