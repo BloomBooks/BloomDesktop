@@ -83,6 +83,14 @@ real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fi
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
 
+No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
+sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
+it a Release build, which the nightly runs, would report every launch and every event of a test.
+Bloom still writes each event to its log, marked as not sent, and `helpers/analytics.ts` reads them
+there, so a test of what Bloom reports checks the log. A test that had to see an event leave Bloom
+would need a launch option that points Bloom at a test endpoint; there is none yet, and turning
+`FEEDBACK` back on is not it, because that sends to the real service.
+
 `restart(betweenStopAndStart)` is how a test changes something Bloom only reads at startup. The
 collection's languages are the case that needed it: a test whose subject is not the Collection
 Settings dialog changes a language by stopping Bloom, rewriting the `.bloomCollection` with
@@ -122,6 +130,8 @@ exception from behind the dialog's own "Learn More" link, closes the dialog the 
 button does, and fails the test with that text. It never clicks Submit, which would send a report,
 a screenshot, and the book to Bloom's servers. If the same problem keeps coming back, that is a
 real bug in the code under test; read the message and fix it rather than working around it.
+A test that opens the dialog on purpose, with Help > Report a Problem, does it through
+`withReportAProblemDialog` (`helpers/problemReport.ts`), which pauses the watcher meanwhile.
 
 ## The UI-vs-API policy
 
@@ -185,6 +195,8 @@ real bug in the code under test; read the message and fix it rather than working
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
+- `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
+  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`. These run `fetch` inside the page with a
   relative URL, which is not a style choice: Bloom's server rejects a `127.0.0.1` Host header, and
   the CDP endpoint does not answer on `localhost`. The file explains it.
@@ -269,6 +281,12 @@ real bug in the code under test; read the message and fix it rather than working
   `getCurrentUiLanguageTag`), change the language through it (`chooseUiLanguage`,
   `chooseUiLanguageInChooser`), toggle unapproved translations (`setShowUnapprovedTranslations`),
   and check one string per localization pathway (`expectUiStrings`, `expectChooserStrings`).
+- `helpers/problemReport.ts` — the Report a Problem dialog as Help > Report a Problem opens it:
+  `withReportAProblemDialog`, `expectReporterEmail`, `showReportDiagnosticInfo`. Nothing there
+  submits a report.
+- `helpers/registration.ts` — `getRegistration`, and `withRegistration`, which registers Bloom
+  for the length of a callback and puts the earlier registration back. The registration is not
+  among the settings each launched Bloom gets a copy of: it is the machine's own.
 - `helpers/newCollectionWizard.ts` — the WinForms New Collection wizard, over UI Automation:
   open it from the Choose Collection dialog (`startNewCollectionFromChooser`), get to its name
   page (`goToNewCollectionNamePage`, which gives the language through the call the wizard's own
