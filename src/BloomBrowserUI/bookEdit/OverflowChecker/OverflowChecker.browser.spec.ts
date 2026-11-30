@@ -152,6 +152,25 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
         ).toBe(true);
     });
 
+    // The control for "the gap below a picture beside the text": the same box and picture
+    // without the margin fit.
+    it("does not report the same side picture without its bottom margin", () => {
+        const [element] = loadFixture(
+            besideTextWithMargin.replace(
+                "margin-bottom: 10px",
+                "margin-bottom: 0",
+            ),
+        );
+        expect(
+            OverflowChecker.getSelfOverflowAmounts(element),
+            describeMeasurements(element),
+        ).toEqual([0, expect.any(Number)]);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(false);
+    });
+
     // At line spacing 1 the descenders of "gjpqy" are drawn a little below their line box, but
     // here the line sits beside a picture twice its height, so they are far above the bottom of
     // the box, which exactly fits the picture.
