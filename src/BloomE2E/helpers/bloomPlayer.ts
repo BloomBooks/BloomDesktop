@@ -79,6 +79,41 @@ export async function goToPreviewPage(
 }
 
 /**
+ * Move Bloom Player forward, by clicking its Next arrow the way a reader does, until it shows the
+ * front or back matter page that the pack calls `xmatterPage` (its data-xmatter-page, e.g.
+ * "frontCover", "titlePage", "credits"), and return once it is showing it.
+ *
+ * The BloomPUB swaps the book's front and back matter for the Device pack's, whose pages have ids
+ * of their own, so goToPreviewPage, which goes by the ids the book has in Bloom, cannot find them;
+ * the Device pack keeps each page's data-xmatter-page. Fails when the last page comes first.
+ */
+export async function goToPreviewXmatterPage(
+    player: Frame,
+    xmatterPage: string,
+): Promise<void> {
+    await waitForPreviewToSettle(player);
+    const seen: string[] = [];
+    for (;;) {
+        await dismissBigPlayButton(player);
+        await expect(
+            activePreviewPage(player),
+            "Bloom Player is not showing a page.",
+        ).toHaveCount(1, { timeout: 30000 });
+        const shown =
+            (await activePreviewPage(player).getAttribute(
+                "data-xmatter-page",
+            )) ?? "(content page)";
+        if (shown === xmatterPage) return;
+        seen.push(shown);
+        if (await isPreviewOnLastPage(player))
+            throw new Error(
+                `Bloom Player reached its last page without showing a "${xmatterPage}" page. Going forward it showed: ${seen.join(", ")}.`,
+            );
+        await turnPreviewPage(player, "next");
+    }
+}
+
+/**
  * Wait until Bloom Player's page turn has stopped sliding. A second turn asked for while the
  * first is still sliding lands on a slide that Bloom Player never fills in (BL-17188), and Bloom
  * Player finishes a page (a text box gets its scroll bar then) only once it is the one showing.

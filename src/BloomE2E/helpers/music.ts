@@ -97,6 +97,64 @@ export async function getMusicToolState(page: Page): Promise<IMusicToolState> {
     };
 }
 
+/** What the Music tool's own player is doing with the music of the page being edited. */
+export interface IToolMusicPlayback {
+    /** The music file's name, or "" when the tool has not played any. */
+    file: string;
+    playing: boolean;
+}
+
+/** Read what the Music tool's own player (the one its Play button drives) is playing, if anything. */
+export async function getMusicToolPlayback(
+    page: Page,
+): Promise<IToolMusicPlayback> {
+    const frame = await openMusicTool(page);
+    const { src, paused } = await frame
+        .locator("#musicPlayer")
+        .evaluate((audio: HTMLAudioElement) => ({
+            src: audio.getAttribute("src") ?? "",
+            paused: audio.paused,
+        }));
+    return {
+        file: src
+            ? decodeURIComponent(Path.posix.basename(new URL(src).pathname))
+            : "",
+        playing: !paused,
+    };
+}
+
+/**
+ * Click the Music tool's Play button, as a person does to hear the page's music, and wait until
+ * the tool's player is playing. The button plays only when the page starts new music; otherwise
+ * it does nothing, and this fails.
+ */
+export async function playMusicInTool(page: Page): Promise<void> {
+    const frame = await openMusicTool(page);
+    await frame.locator("#musicPreview").click();
+    await expect
+        .poll(async () => (await getMusicToolPlayback(page)).playing, {
+            timeout: 15000,
+            message: "The Music tool's Play button never started its player.",
+        })
+        .toBe(true);
+}
+
+/**
+ * Click the Music tool's Play button again while it plays, as a person does to stop the music, and
+ * wait until the tool's player has stopped.
+ */
+export async function stopMusicInTool(page: Page): Promise<void> {
+    const frame = await openMusicTool(page);
+    if (!(await getMusicToolPlayback(page)).playing) return;
+    await frame.locator("#musicPreview").click();
+    await expect
+        .poll(async () => (await getMusicToolPlayback(page)).playing, {
+            timeout: 15000,
+            message: "The Music tool's Play button never stopped its player.",
+        })
+        .toBe(false);
+}
+
 /**
  * The data-backgroundaudio attribute of each page in the book's HTML file on disk, by page id:
  * null when the page has none. `page` is used only as a DOM parser.
