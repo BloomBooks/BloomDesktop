@@ -12,15 +12,21 @@ import {
     getPages,
     makeBookFromTemplate,
     waitForEditablePage,
+    waitForEditTabSettled,
     type IBookPage,
 } from "../helpers/bookMaking";
 import {
+    clickPageThumbnail,
     dragPageListScrollBar,
     duplicateCurrentPage,
     getPageListScroll,
     recordPageListScrolling,
 } from "../helpers/pageList";
-import { selectPage, waitForPageCount } from "../helpers/pageThumbnails";
+import {
+    selectPage,
+    waitForEditablePage as waitForPageToBeEditable,
+    waitForPageCount,
+} from "../helpers/pageThumbnails";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
 
@@ -29,14 +35,25 @@ test.use({
 });
 
 /**
- * Click a page's thumbnail and check that it is selected and shown for editing, and that the page
- * list did not scroll at all meanwhile: the thumbnail was already in view, so any scrolling is the
- * list jumping.
+ * Click a page's thumbnail and check that the page is shown for editing, and that the page list did
+ * not scroll at all from the first click until the Edit tab settled on the page: the thumbnail was
+ * already in view, so any scrolling is the list jumping. With `clicks` above 1, the clicks come
+ * one straight after another, as fast as a person clicking repeatedly, without waiting for Bloom to
+ * show the page in between.
  */
-async function selectPageWithoutScrolling(page: Page, pageId: string) {
+async function selectPageWithoutScrolling(
+    page: Page,
+    pageId: string,
+    clicks = 1,
+) {
     const before = await getPageListScroll(page);
     const stopRecording = await recordPageListScrolling(page);
-    await selectPage(page, pageId);
+    if (clicks === 1) await selectPage(page, pageId);
+    else {
+        for (let i = 0; i < clicks; i++) await clickPageThumbnail(page, pageId);
+        await waitForPageToBeEditable(page, pageId);
+    }
+    await waitForEditTabSettled(page);
     const positions = await stopRecording();
     const after = await getPageListScroll(page);
     expect(
@@ -114,12 +131,11 @@ test("a long book's page list scrolls by its scroll bar and stays put when a pag
     });
 
     await step(
-        "Drag the scroll bar to the top and click the front cover three times",
+        "Drag the scroll bar to the top and click the front cover three times quickly",
         async () => {
             const scroll = await dragPageListScrollBar(page, 0);
             expect(scroll.scrollTop).toBe(0);
-            for (let i = 0; i < 3; i++)
-                await selectPageWithoutScrolling(page, frontCover.id);
+            await selectPageWithoutScrolling(page, frontCover.id, 3);
         },
     );
 
