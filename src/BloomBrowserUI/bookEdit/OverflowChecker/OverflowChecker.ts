@@ -361,14 +361,28 @@ export default class OverflowChecker {
             clones.forEach((clone, i) => {
                 const y = clone.verticalPositionOf;
                 const end = y(clone.end);
+                const cloneStyle = window.getComputedStyle(clone.element);
+                // The baseline marker shows where the last line of text is only when it is drawn
+                // (no hidden ancestor) and is in that line (not its own item in a flex box, as it
+                // is when the text is directly in a vertically aligned box). Otherwise, or with no
+                // text at all, the content needs just the clone's height.
+                const baselineShowsText =
+                    clone.lastBaseline.isConnected &&
+                    clone.lastBaseline.getClientRects().length > 0 &&
+                    !(
+                        clone.lastBaseline.parentNode === clone.element &&
+                        cloneStyle.display.includes("flex")
+                    );
                 result.set(measurable[i], {
                     width: widths[i],
                     // The clone's height is automatic, so its height is its content's.
-                    height: parseFloat(
-                        window.getComputedStyle(clone.element).height,
-                    ),
-                    lastBaselineBelowEnd: y(clone.lastBaseline) - end,
-                    contentBelowText: end > y(clone.afterText) + 0.01,
+                    height: parseFloat(cloneStyle.height),
+                    lastBaselineBelowEnd: baselineShowsText
+                        ? y(clone.lastBaseline) - end
+                        : 0,
+                    contentBelowText: baselineShowsText
+                        ? end > y(clone.afterText) + 0.01
+                        : true,
                 });
             });
         } finally {
@@ -455,23 +469,18 @@ export default class OverflowChecker {
                 lastText = node;
             }
         }
-        // The marker must not start a line of its own, as it would after an empty paragraph's
-        // <br>, so with no text it goes at the start of the last block.
         if (lastText) {
             lastText.parentNode!.insertBefore(
                 lastBaseline,
                 lastText.nextSibling,
             );
-        } else {
-            const lastBlock = elementClone.lastElementChild ?? elementClone;
-            lastBlock.insertBefore(lastBaseline, lastBlock.firstChild);
+            // The child of the clone that holds the last line of text, usually a paragraph.
+            let textBlock: Node = lastBaseline;
+            while (textBlock.parentNode !== elementClone) {
+                textBlock = textBlock.parentNode!;
+            }
+            elementClone.insertBefore(afterText, textBlock.nextSibling);
         }
-        // The child of the clone that holds the last line of text, usually a paragraph.
-        let textBlock: Node = lastBaseline;
-        while (textBlock.parentNode !== elementClone) {
-            textBlock = textBlock.parentNode!;
-        }
-        elementClone.insertBefore(afterText, textBlock.nextSibling);
         elementClone.append(top, bottom, end);
 
         const verticalPositionOf = (marker: HTMLElement) => {

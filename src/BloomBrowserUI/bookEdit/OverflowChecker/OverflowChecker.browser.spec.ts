@@ -142,6 +142,42 @@ describe("OverflowChecker.IsOverflowingSelf, where the content ends", () => {
         ).toBe(false);
     });
 
+    // A picture below the text is copied into the box of every language, so a box can hold an
+    // empty paragraph and a picture: an empty line (22.4px) and then 30px of picture, in a box
+    // 45px tall.
+    it("reports a picture that runs past a box with no text", () => {
+        const [element] = loadFixture(`
+            <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 45px">
+                <p style="margin: 0"><br></p><div class="picture" style="height: 30px; width: 30px"></div>
+            </div>`);
+        const picture = element.querySelector<HTMLElement>(".picture")!;
+        expect(
+            picture.offsetTop + picture.offsetHeight,
+            "The picture should end below the box, or this tests nothing.",
+        ).toBeGreaterThan(element.clientHeight);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(true);
+    });
+
+    // In all but the first language a picture copied into the box is hidden, and so is any text
+    // it holds.
+    it("reports an empty line that does not fit when the box's only text is hidden", () => {
+        const [element] = loadFixture(`
+            <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 10px">
+                <p style="margin: 0"><br></p><div style="display: none"><p>hidden words</p></div>
+            </div>`);
+        expect(
+            element.querySelector("p")!.getBoundingClientRect().height,
+            "The empty line should be taller than the box, or this tests nothing.",
+        ).toBeGreaterThan(10);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(true);
+    });
+
     it.each([
         { name: "", fixture: blockBelowText },
         { name: "rotated", fixture: rotated(blockBelowText) },
