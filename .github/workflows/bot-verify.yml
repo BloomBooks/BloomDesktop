@@ -81,7 +81,8 @@ jobs:
     verify:
         runs-on: windows-latest
         # Room for a high repeat count of a slow spec. A job killed at this limit uploads nothing,
-        # so the bot should size `repeat` to finish well inside it.
+        # so the bot should size `repeat` to finish well inside it. "Run BloomE2E tests" stops its
+        # tests 15 minutes before this limit (its --global-timeout); change the two together.
         timeout-minutes: 180
 
         permissions:
@@ -145,8 +146,9 @@ jobs:
                       "repeat=$repeat"
                   )
                   [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
-                  # The trimmed values, for every later step.
-                  $envLines = @("E2E_SPECS=$e2e", "VISUAL_SPECS=$visual", "COMPONENT_SPECS=$component", "CSHARP_FILTER=$csharp", "REPEAT=$repeat")
+                  # The trimmed values, for every later step, and when the job started (this is its
+                  # first step after checkout), for "Run BloomE2E tests".
+                  $envLines = @("E2E_SPECS=$e2e", "VISUAL_SPECS=$visual", "COMPONENT_SPECS=$component", "CSHARP_FILTER=$csharp", "REPEAT=$repeat", "JOB_STARTED_EPOCH=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())")
                   [System.IO.File]::AppendAllText($env:GITHUB_ENV, ($envLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
                   $lines | ForEach-Object { Write-Host $_ }
 
@@ -242,7 +244,14 @@ jobs:
                       spec="${spec#src/BloomE2E/}"
                       specs+=("${spec#tests/}")
                   done
-                  args=(--reporter=list,junit,html --repeat-each "$REPEAT")
+                  # Stop the tests 15 minutes before the job's timeout-minutes (the 180 here; change
+                  # the two together), which would kill the job and upload nothing: Playwright then
+                  # stops the test it is in, counts the rest as skipped and writes its reports. The
+                  # time is counted from the job's start, since the C# tests may already have used a
+                  # lot of it. At least a minute, because 0 would mean no limit.
+                  left=$(( 180 * 60 - ($(date +%s) - JOB_STARTED_EPOCH) - 15 * 60 ))
+                  if [ "$left" -lt 60 ]; then left=60; fi
+                  args=(--reporter=list,junit,html --repeat-each "$REPEAT" --global-timeout=$(( left * 1000 )))
                   if [ "$STOP_AT_FIRST_FAILURE" = "true" ]; then args+=(--max-failures 1); fi
                   pnpm exec playwright test "${specs[@]}" "${args[@]}"
 
