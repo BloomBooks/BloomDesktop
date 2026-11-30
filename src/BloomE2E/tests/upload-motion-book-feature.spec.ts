@@ -39,7 +39,7 @@ import {
     makeBookFromSourceBook,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { kProSubscriptionCode } from "../helpers/collectionSettings";
+import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
 import {
     acceptAllAgreements,
@@ -60,8 +60,10 @@ test.use({
     collectionSpec: {
         name: "upload-motion-book-feature",
         languages: ["en"],
-        // The Motion tool and the Motion Book feature need a Pro subscription or better.
-        subscriptionCode: kProSubscriptionCode,
+        // The Motion tool and the Motion Book feature need a Pro subscription or better. The
+        // Test subscription, not a Pro one: Bloom refuses to upload under a Pro subscription
+        // whose name does not match the signed-in account (BloomLibraryPublishModel).
+        subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
 
