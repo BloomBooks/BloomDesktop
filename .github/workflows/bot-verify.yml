@@ -81,7 +81,8 @@ jobs:
     verify:
         runs-on: windows-latest
         # Room for a high repeat count of a slow spec. A job killed at this limit uploads nothing,
-        # so the bot should size `repeat` to finish well inside it.
+        # so the bot should size `repeat` to finish well inside it. "Plan the run" sets the tests'
+        # deadline 15 minutes short of this limit (DEADLINE_EPOCH); change the two together.
         timeout-minutes: 180
 
         permissions:
@@ -145,8 +146,11 @@ jobs:
                       "repeat=$repeat"
                   )
                   [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
-                  # The trimmed values, for every later step.
-                  $envLines = @("E2E_SPECS=$e2e", "VISUAL_SPECS=$visual", "COMPONENT_SPECS=$component", "CSHARP_FILTER=$csharp", "REPEAT=$repeat")
+                  # The trimmed values, for every later step, and DEADLINE_EPOCH: 15 minutes short of
+                  # the job's timeout-minutes (the 180 here; change the two together), counted from
+                  # now. See "The tests" below.
+                  $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + (180 - 15) * 60
+                  $envLines = @("E2E_SPECS=$e2e", "VISUAL_SPECS=$visual", "COMPONENT_SPECS=$component", "CSHARP_FILTER=$csharp", "REPEAT=$repeat", "DEADLINE_EPOCH=$deadline")
                   [System.IO.File]::AppendAllText($env:GITHUB_ENV, ($envLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
                   $lines | ForEach-Object { Write-Host $_ }
 
@@ -181,6 +185,11 @@ jobs:
             # In the nightly's order. Each suite runs even when an earlier one failed (!cancelled()),
             # since each is its own request. A failing test fails its step, and so the job; nothing
             # after this point skips on that account, because every later step says !cancelled().
+            #
+            # Every suite stops at the plan's DEADLINE_EPOCH, so that the job is not killed at its
+            # limit with nothing uploaded: the Playwright suites through a --global-timeout of the
+            # time left (and not at all once it is past), the repeat loops by starting no new
+            # repeat. A suite stopped that way fails its step.
 
             # The nightly runs the whole suite with the C# runner wrapped in Bloom.proj's RunNUnit;
             # this runs dotnet test on the built assembly the same way (from its own folder, which
@@ -198,6 +207,11 @@ jobs:
                   $filter = "($env:CSHARP_FILTER)&TestCategory!=SkipOnTeamCity"
                   $anyFailed = $false
                   for ($i = 1; $i -le [int] $env:REPEAT; $i++) {
+                      if ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -ge [long] $env:DEADLINE_EPOCH) {
+                          Write-Host "Stopped at the deadline, before C# run $i of $env:REPEAT."
+                          $anyFailed = $true
+                          break
+                      }
                       Write-Host "::group::C# run $i of $env:REPEAT"
                       dotnet test BloomTests.dll --nologo --filter $filter --results-directory $resultsDir --logger "trx;LogFileName=run-$i.trx"
                       $exit = $LASTEXITCODE
@@ -242,7 +256,10 @@ jobs:
                       spec="${spec#src/BloomE2E/}"
                       specs+=("${spec#tests/}")
                   done
-                  args=(--reporter=list,junit,html --repeat-each "$REPEAT")
+                  # The time left before the deadline (see "The tests"); a 0 would mean no limit.
+                  left=$(( DEADLINE_EPOCH - $(date +%s) ))
+                  if [ "$left" -le 0 ]; then echo "Stopped at the deadline, before the BloomE2E tests started."; exit 1; fi
+                  args=(--reporter=list,junit,html --repeat-each "$REPEAT" --global-timeout=$(( left * 1000 )))
                   if [ "$STOP_AT_FIRST_FAILURE" = "true" ]; then args+=(--max-failures 1); fi
                   pnpm exec playwright test "${specs[@]}" "${args[@]}"
 
@@ -266,7 +283,10 @@ jobs:
                   PLAYWRIGHT_JUNIT_OUTPUT_NAME: ../../../../output/Tests/verify/component-junit.xml
               run: |
                   read -r -a specs <<< "$COMPONENT_SPECS"
-                  args=(--timeout=120000 --reporter=list,junit --repeat-each "$REPEAT")
+                  # The time left before the deadline, as in "Run BloomE2E tests".
+                  left=$(( DEADLINE_EPOCH - $(date +%s) ))
+                  if [ "$left" -le 0 ]; then echo "Stopped at the deadline, before the component tests started."; exit 1; fi
+                  args=(--timeout=120000 --reporter=list,junit --repeat-each "$REPEAT" --global-timeout=$(( left * 1000 )))
                   if [ "$STOP_AT_FIRST_FAILURE" = "true" ]; then args+=(--max-failures 1); fi
                   pnpm test "${args[@]}" "${specs[@]}"
 
@@ -291,6 +311,11 @@ jobs:
                   mkdir -p ../../output/Tests/verify/visual
                   status=0
                   for i in $(seq 1 "$REPEAT"); do
+                      if [ "$(date +%s)" -ge "$DEADLINE_EPOCH" ]; then
+                          echo "Stopped at the deadline, before visual regression run $i of $REPEAT."
+                          status=1
+                          break
+                      fi
                       echo "::group::Visual regression run $i of $REPEAT"
                       args=(run -t "$VISUAL_SPECS" --reporter=default --reporter=junit --outputFile="../../output/Tests/verify/visual/run-$i-junit.xml")
                       if [ "$STOP_AT_FIRST_FAILURE" = "true" ]; then args+=(--bail 1); fi
