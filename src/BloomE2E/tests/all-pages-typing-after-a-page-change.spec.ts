@@ -29,6 +29,7 @@ import { bookHtmlPath, readBook } from "../helpers/bookHtml";
 import {
     getStatusOfFocusedEditor,
     holdCkEditorStartup,
+    waitForEditorsToBeReady,
 } from "../helpers/ckeditorStartup";
 import {
     commitInputMethodText,
@@ -192,7 +193,7 @@ test.describe("straight after a page change", () => {
         await page.keyboard.insertText("In the second box");
 
         await hold.release();
-        await waitForClickedPageToSettle(page);
+        await waitForEditorsToBeReady(page);
         await waitForEditTabSettled(page);
         // The click that opened the page did not take the cursor back to the first box.
         expect(await getFocusedGroupIndex(page)).toBe(1);
@@ -231,7 +232,7 @@ test.describe("straight after a page change", () => {
         await clickToolHeader(page, "talkingBook");
 
         await hold.release();
-        await waitForClickedPageToSettle(page);
+        await waitForEditorsToBeReady(page);
         await waitForEditTabSettled(page);
         expect(
             await getFocusedGroupIndex(page),
@@ -309,6 +310,7 @@ test.describe("straight after a page change", () => {
             const second = " AND MORE";
             const editorsAreReady = async () => {
                 await hold.release();
+                await waitForEditorsToBeReady(page);
                 await waitForEditTabSettled(page);
             };
             // Text as this input gives it. With no key events, as voice typing and Keyman give it;

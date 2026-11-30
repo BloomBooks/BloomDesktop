@@ -46,23 +46,45 @@ export function keepTypingWhenCkEditorLoads(
     element: HTMLElement,
 ): void {
     let caretWasInBox = false;
-    // The letters an input method is showing but has not committed yet, while it composes a word.
-    let composition: string | undefined;
+    // While an input method composes a word: where the word starts, and the letters it shows but
+    // has not committed yet. The start is a live range, so the DOM keeps it in place as the letters
+    // go in, and it holds even if the person moves the caret within the word.
+    let composition: { start: Range; letters: string } | undefined;
     const noteComposition = (event: CompositionEvent) => {
-        composition = event.type === "compositionend" ? undefined : event.data;
+        if (event.type === "compositionstart") {
+            const selection = element.ownerDocument.getSelection();
+            if (!selection || selection.rangeCount === 0) return;
+            const start = selection.getRangeAt(0).cloneRange();
+            start.collapse(true);
+            composition = { start, letters: "" };
+        } else if (event.type === "compositionupdate") {
+            if (composition) composition.letters = event.data;
+        } else {
+            composition = undefined;
+        }
     };
-    const compositionEvents = ["compositionupdate", "compositionend"] as const;
+    const compositionEvents = [
+        "compositionstart",
+        "compositionupdate",
+        "compositionend",
+    ] as const;
     compositionEvents.forEach((name) =>
         element.addEventListener(name, noteComposition),
     );
     editor.on("loaded", () => {
-        if (composition) dropUncommittedComposition(element, composition);
+        if (composition?.letters)
+            dropUncommittedComposition(
+                element,
+                composition.start,
+                composition.letters,
+            );
         caretWasInBox = markCaretIn(element);
         editor.setData(element.innerHTML, null, true);
     });
     editor.on("instanceReady", () => {
         if (caretWasInBox) restoreCaretIn(element);
         caretWasInBox = false;
+        composition = undefined;
         compositionEvents.forEach((name) =>
             element.removeEventListener(name, noteComposition),
         );
@@ -98,25 +120,33 @@ function markCaretIn(element: HTMLElement): boolean {
 }
 
 /**
- * Take out of `element` the letters an input method is showing, but has not committed, just
- * before the caret. CKEditor's rewrite would turn them into ordinary text, and the word the person
- * then chooses would go in beside them; without them, the chosen word goes in at the caret.
+ * Take out of `element` the letters an input method is showing, but has not committed, from
+ * `start`, where its word began, and put the caret there. CKEditor's rewrite would turn them into
+ * ordinary text, and the word the person then chooses would go in beside them; without them, the
+ * chosen word goes in where the composition was.
  */
 function dropUncommittedComposition(
     element: HTMLElement,
-    composition: string,
+    start: Range,
+    letters: string,
 ): void {
-    const selection = element.ownerDocument.getSelection();
-    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed)
+    // The word began in a text node, or, in an empty paragraph, where the browser then put a new
+    // text node to hold the letters.
+    let node: Node | undefined = start.startContainer;
+    let offset = start.startOffset;
+    if (node.nodeType !== Node.TEXT_NODE) {
+        node = node.childNodes[offset];
+        offset = 0;
+    }
+    if (
+        !node ||
+        node.nodeType !== Node.TEXT_NODE ||
+        !element.contains(node) ||
+        !(node as Text).data.startsWith(letters, offset)
+    )
         return;
-    const range = selection.getRangeAt(0);
-    const text = range.startContainer;
-    if (text.nodeType !== Node.TEXT_NODE || !element.contains(text)) return;
-    const start = range.startOffset - composition.length;
-    if (start < 0 || !(text as Text).data.startsWith(composition, start))
-        return;
-    (text as Text).deleteData(start, composition.length);
-    selection.collapse(text, start);
+    (node as Text).deleteData(offset, letters.length);
+    element.ownerDocument.getSelection()!.collapse(node, offset);
 }
 
 /**

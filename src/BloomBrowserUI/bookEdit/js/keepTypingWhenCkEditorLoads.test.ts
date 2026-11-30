@@ -248,26 +248,54 @@ describe("keepTypingWhenCkEditorLoads", () => {
         expect(selection.focusOffset).toBe(box.childNodes.length);
     });
 
-    it("leaves out the letters of a word still being composed, keeping the caret where they began", () => {
-        const box = makeBox("<p>a</p>");
-        const editor = new FakeInlineEditor(box);
-        keepTypingWhenCkEditorLoads(editor, box);
-        // An input method composing "FIR" at the start of "words": the letters are in the box.
-        box.innerHTML = "<p>FIRwords</p>";
+    /**
+     * Start an input method's composition at offset `at` of `text`, as a browser does: the
+     * composition starts at the caret, then its letters go into the text there, and the caret ends
+     * at `caretAfter` within them.
+     */
+    function composeIn(
+        box: HTMLElement,
+        text: Text,
+        at: number,
+        letters: string,
+        caretAfter: number,
+    ) {
+        putCaret(text, at);
         box.dispatchEvent(
             new CompositionEvent("compositionstart", { data: "" }),
         );
+        text.insertData(at, letters);
         box.dispatchEvent(
-            new CompositionEvent("compositionupdate", { data: "FIR" }),
+            new CompositionEvent("compositionupdate", { data: letters }),
         );
-        putCaret(box.firstChild!.firstChild!, 3);
-        editor.fire("loaded");
-        expect(box.innerHTML).toBe("<p>words</p>");
-        const selection = window.getSelection()!;
-        expect(selection.focusNode).toBe(box.firstChild!.firstChild);
-        expect(selection.focusOffset).toBe(0);
-        expect(markerLeft()).toBe(false);
-    });
+        putCaret(text, at + caretAfter);
+    }
+
+    it.each([
+        { where: "at its end", caretAfter: 3 },
+        { where: "moved inside it", caretAfter: 1 },
+        { where: "moved to its start", caretAfter: 0 },
+    ])(
+        "leaves out the letters of a word still being composed, with the caret $where, and puts the caret where they began",
+        ({ caretAfter }) => {
+            const box = makeBox("<p>a</p>");
+            const editor = new FakeInlineEditor(box);
+            keepTypingWhenCkEditorLoads(editor, box);
+            // "FIR" already in the box just before the composition, so that committed text
+            // matching it beside the caret is not mistaken for it.
+            box.innerHTML = "<p>FIRwords</p>";
+            const text = box.firstChild!.firstChild as Text;
+            // An input method composing "FIR" before "words": the letters are in the box.
+            composeIn(box, text, 3, "FIR", caretAfter);
+            expect(box.innerHTML, "test setup").toBe("<p>FIRFIRwords</p>");
+            editor.fire("loaded");
+            expect(box.innerHTML).toBe("<p>FIRwords</p>");
+            const selection = window.getSelection()!;
+            expect(selection.focusNode).toBe(box.firstChild!.firstChild);
+            expect(selection.focusOffset).toBe(3);
+            expect(markerLeft()).toBe(false);
+        },
+    );
 
     it("keeps the letters of a word whose composition has ended", () => {
         const box = makeBox("<p>a</p>");
