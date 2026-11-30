@@ -503,13 +503,8 @@ export class CanvasElementManager {
             return overflowY;
         }
 
-        // When the bloom-editable is empty, there is no text whose descenders we can measure, so
-        // OverflowChecker takes its content as ending at the last baseline, well above the bottom
-        // of its line box, and can easily make the canvas element so small that our overflow checker
-        // reports that a child is overflowing. This fudge makes sure that we at least don't make it
-        // small enough to cause that problem. There may be a better fix (currently in at least one case
-        // we're making an empty box a pixel shorter than one with some content), but I think this might
-        // be good enough for 6.2.
+        // An empty bloom-editable is not shrunk below its own current height, so deleting all of
+        // a box's text does not collapse the canvas element around it.
         if (newHeight < canvasElement.clientHeight && !editable.textContent) {
             newHeight = Math.max(newHeight, editable.clientHeight);
         }

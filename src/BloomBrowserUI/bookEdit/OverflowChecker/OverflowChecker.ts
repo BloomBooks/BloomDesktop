@@ -22,12 +22,16 @@ interface IContentMeasurement {
     width: string;
     // The computed height the box would have if its height were automatic.
     height: number;
-    // How far the baseline of the last line of text is below the end of the content (negative
-    // when it is above it, as it normally is).
-    lastBaselineBelowEnd: number;
-    // Whether anything ends below the block holding the last line of text: a picture docked
-    // below it, an empty paragraph, a float reaching lower.
-    contentBelowText: boolean;
+    // Where the last line of text is, or undefined when no text is drawn. Then the content
+    // needs just `height`.
+    lastLine?: {
+        // How far its baseline is below the end of the content (negative when it is above it,
+        // as it normally is).
+        baselineBelowEnd: number;
+        // Whether anything ends below the block holding it: a picture docked below it, an
+        // empty paragraph, a float reaching lower.
+        contentBelow: boolean;
+    };
 }
 
 interface qtipInterface extends JQuery {
@@ -235,8 +239,9 @@ export default class OverflowChecker {
         // reports overflow in a box that fits its text exactly (BL-17118).
         const boxHeight = parseFloat(window.getComputedStyle(element).height);
         const content = this.contentMeasurement(element);
-        let neededHeight = 0;
-        if (content) {
+        let neededHeight = content?.height ?? 0;
+        const lastLine = content?.lastLine;
+        if (lastLine) {
             const measurements = this.descentMeasurementsOf(element);
             // console.log(
             //     "actual descent: " +
@@ -245,12 +250,10 @@ export default class OverflowChecker {
             //         measurements.layoutDescent
             // );
             const inkBelowEnd =
-                content.lastBaselineBelowEnd + measurements.actualDescent;
-            neededHeight =
-                content.height +
-                (content.contentBelowText
-                    ? Math.max(inkBelowEnd, 0)
-                    : inkBelowEnd);
+                lastLine.baselineBelowEnd + measurements.actualDescent;
+            neededHeight += lastLine.contentBelow
+                ? Math.max(inkBelowEnd, 0)
+                : inkBelowEnd;
         }
         const overflowY = neededHeight - (boxHeight + shortBoxFudgeFactor);
         // console.log(
@@ -358,33 +361,12 @@ export default class OverflowChecker {
             measurable[i].parentElement!.appendChild(clone.element),
         );
         try {
-            clones.forEach((clone, i) => {
-                const y = clone.verticalPositionOf;
-                const end = y(clone.end);
-                const cloneStyle = window.getComputedStyle(clone.element);
-                // The baseline marker shows where the last line of text is only when it is drawn
-                // (no hidden ancestor) and is in that line (not its own item in a flex box, as it
-                // is when the text is directly in a vertically aligned box). Otherwise, or with no
-                // text at all, the content needs just the clone's height.
-                const baselineShowsText =
-                    clone.lastBaseline.isConnected &&
-                    clone.lastBaseline.getClientRects().length > 0 &&
-                    !(
-                        clone.lastBaseline.parentNode === clone.element &&
-                        cloneStyle.display.includes("flex")
-                    );
+            clones.forEach((clone, i) =>
                 result.set(measurable[i], {
                     width: widths[i],
-                    // The clone's height is automatic, so its height is its content's.
-                    height: parseFloat(cloneStyle.height),
-                    lastBaselineBelowEnd: baselineShowsText
-                        ? y(clone.lastBaseline) - end
-                        : 0,
-                    contentBelowText: baselineShowsText
-                        ? end > y(clone.afterText) + 0.01
-                        : true,
-                });
-            });
+                    ...clone.measure(),
+                }),
+            );
         } finally {
             clones.forEach((clone) => clone.element.remove());
         }
@@ -400,12 +382,8 @@ export default class OverflowChecker {
         width: string,
     ): {
         element: HTMLElement;
-        lastBaseline: HTMLElement;
-        afterText: HTMLElement;
-        end: HTMLElement;
-        // How far below the top of the clone's padding box a marker is, in CSS pixels.
         // Valid only once the clone is in the page.
-        verticalPositionOf: (marker: HTMLElement) => number;
+        measure: () => Omit<IContentMeasurement, "width">;
     } {
         // Use a temporary clone so we don't modify the actual element.
         // Otherwise, the text box can get scrolled back to the top when the user types. See BL-13942.
@@ -443,6 +421,9 @@ export default class OverflowChecker {
         elementClone.style.flexGrow = "0";
         elementClone.style.flexShrink = "0";
 
+        // Zero-sized markers at the places to measure. Two at the top and bottom of the padding
+        // box's left edge give the direction of the clone's vertical axis on screen, which a
+        // rotated canvas element turns.
         const doc = elementClone.ownerDocument;
         const makeMarker = (style: string) => {
             const marker = doc.createElement("span");
@@ -450,18 +431,14 @@ export default class OverflowChecker {
                 "width:0;height:0;margin:0;padding:0;border:0;" + style;
             return marker;
         };
-        // Two markers at the top and bottom of the padding box's left edge give the direction
-        // of the clone's vertical axis on screen, which a rotated canvas element turns.
         const top = makeMarker("position:absolute;top:0;left:0");
         const bottom = makeMarker("position:absolute;bottom:0;left:0");
-        // An empty inline-block sits on the baseline of its line.
-        const lastBaseline = makeMarker(
-            "display:inline-block;vertical-align:baseline",
-        );
-        const afterText = makeMarker("display:block");
         // Clearing floats puts this below everything in the clone.
         const end = makeMarker("display:block;clear:both");
 
+        // An empty inline-block after the last text sits on the baseline of the last line, and
+        // a block after the child of the clone holding that text (usually a paragraph) marks
+        // where that child ends.
         const walker = doc.createTreeWalker(elementClone, NodeFilter.SHOW_TEXT);
         let lastText: Node | undefined;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -469,47 +446,69 @@ export default class OverflowChecker {
                 lastText = node;
             }
         }
+        let text:
+            | { lastBaseline: HTMLElement; afterText: HTMLElement }
+            | undefined;
         if (lastText) {
+            text = {
+                lastBaseline: makeMarker(
+                    "display:inline-block;vertical-align:baseline",
+                ),
+                afterText: makeMarker("display:block"),
+            };
             lastText.parentNode!.insertBefore(
-                lastBaseline,
+                text.lastBaseline,
                 lastText.nextSibling,
             );
-            // The child of the clone that holds the last line of text, usually a paragraph.
-            let textBlock: Node = lastBaseline;
+            let textBlock: Node = text.lastBaseline;
             while (textBlock.parentNode !== elementClone) {
                 textBlock = textBlock.parentNode!;
             }
-            elementClone.insertBefore(afterText, textBlock.nextSibling);
+            elementClone.insertBefore(text.afterText, textBlock.nextSibling);
         }
         elementClone.append(top, bottom, end);
 
-        const verticalPositionOf = (marker: HTMLElement) => {
+        const measure = () => {
+            const style = window.getComputedStyle(elementClone);
+            // The clone's height is automatic, so its height is its content's.
+            const height = parseFloat(style.height);
+            // The baseline marker shows where the last line of text is only when it is drawn
+            // (no hidden ancestor) and is in that line (not its own item in a flex box, as it is
+            // when the text is directly in a vertically aligned box).
+            if (
+                !text ||
+                text.lastBaseline.getClientRects().length === 0 ||
+                (text.lastBaseline.parentNode === elementClone &&
+                    style.display.includes("flex"))
+            ) {
+                return { height };
+            }
             // A zero-sized marker's rectangle is a point, wherever a transform takes it.
             const topPoint = top.getBoundingClientRect();
             const bottomPoint = bottom.getBoundingClientRect();
-            const point = marker.getBoundingClientRect();
-            let axisX = bottomPoint.left - topPoint.left;
-            let axisY = bottomPoint.top - topPoint.top;
-            const axisLength = Math.hypot(axisX, axisY);
-            if (axisLength === 0) {
-                axisX = 0;
-                axisY = 1;
-            } else {
-                axisX /= axisLength;
-                axisY /= axisLength;
-            }
-            const onScreen =
-                (point.left - topPoint.left) * axisX +
-                (point.top - topPoint.top) * axisY;
-            return onScreen / EditableDivUtils.getPageScale(element);
+            const axisX = bottomPoint.left - topPoint.left;
+            const axisY = bottomPoint.top - topPoint.top;
+            const axisLength = Math.hypot(axisX, axisY) || 1;
+            const scale = EditableDivUtils.getPageScale(element);
+            // How far `to` is below `from` along the clone's vertical axis, in CSS pixels.
+            const distanceDown = (from: HTMLElement, to: HTMLElement) => {
+                const a = from.getBoundingClientRect();
+                const b = to.getBoundingClientRect();
+                return (
+                    ((b.left - a.left) * axisX + (b.top - a.top) * axisY) /
+                    axisLength /
+                    scale
+                );
+            };
+            return {
+                height,
+                lastLine: {
+                    baselineBelowEnd: distanceDown(end, text.lastBaseline),
+                    contentBelow: distanceDown(text.afterText, end) > 0.01,
+                },
+            };
         };
-        return {
-            element: elementClone,
-            lastBaseline,
-            afterText,
-            end,
-            verticalPositionOf,
-        };
+        return { element: elementClone, measure };
     }
 
     // Actual testable determination of Type II overflow or not

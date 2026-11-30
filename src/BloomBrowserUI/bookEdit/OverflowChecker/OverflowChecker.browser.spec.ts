@@ -8,7 +8,8 @@ import OverflowAncestorFixture from "./OverflowAncestorFixture.html?raw";
 import OverflowFixture from "./OverflowFixture.html?raw";
 import OverflowMarginFixture from "./OverflowMarginFixture.html?raw";
 
-// These need real layout (computed heights, and the canvas that MeasureText draws on), so they run in the "browser" vitest project, not jsdom.
+// These need real layout (computed heights, and the canvas that MeasureText draws on), so they
+// run in the "browser" vitest project, not jsdom.
 // Each fixture has elements with class "myTest" and a "name" attribute; those that should
 // overflow also have class "expectToOverflow". The fixtures assume Arial is installed.
 // The .html fixtures are compiled from the .pug beside them (see the note there).
@@ -142,25 +143,6 @@ describe("OverflowChecker.IsOverflowingSelf, where the content ends", () => {
         ).toBe(false);
     });
 
-    // A picture below the text is copied into the box of every language, so a box can hold an
-    // empty paragraph and a picture: an empty line (22.4px) and then 30px of picture, in a box
-    // 45px tall.
-    it("reports a picture that runs past a box with no text", () => {
-        const [element] = loadFixture(`
-            <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 45px">
-                <p style="margin: 0"><br></p><div class="picture" style="height: 30px; width: 30px"></div>
-            </div>`);
-        const picture = element.querySelector<HTMLElement>(".picture")!;
-        expect(
-            picture.offsetTop + picture.offsetHeight,
-            "The picture should end below the box, or this tests nothing.",
-        ).toBeGreaterThan(element.clientHeight);
-        expect(
-            OverflowChecker.IsOverflowingSelf(element),
-            describeMeasurements(element),
-        ).toBe(true);
-    });
-
     // In all but the first language a picture copied into the box is hidden, and so is any text
     // it holds.
     it("reports an empty line that does not fit when the box's only text is hidden", () => {
@@ -178,24 +160,30 @@ describe("OverflowChecker.IsOverflowingSelf, where the content ends", () => {
         ).toBe(true);
     });
 
+    // A picture below the text is copied into the box of every language, so a box can hold an
+    // empty paragraph and a picture: an empty line (22.4px) and then 30px of picture, in a box
+    // 45px tall.
+    const blockBelowEmptyParagraph = `
+        <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 45px">
+            <p style="margin: 0"><br></p><div class="picture" style="height: 30px; width: 30px"></div>
+        </div>`;
+
     it.each([
-        { name: "", fixture: blockBelowText },
-        { name: "rotated", fixture: rotated(blockBelowText) },
-    ])(
-        "reports a block below the text that runs past the box $name",
-        ({ fixture }) => {
-            const [element] = loadFixture(fixture);
-            const picture = element.querySelector<HTMLElement>(".picture")!;
-            expect(
-                picture.offsetTop + picture.offsetHeight,
-                "The block should end below the box, or this tests nothing.",
-            ).toBeGreaterThan(element.clientHeight);
-            expect(
-                OverflowChecker.IsOverflowingSelf(element),
-                describeMeasurements(element),
-            ).toBe(true);
-        },
-    );
+        { name: "below text", fixture: blockBelowText },
+        { name: "below text, rotated", fixture: rotated(blockBelowText) },
+        { name: "below an empty paragraph", fixture: blockBelowEmptyParagraph },
+    ])("reports a block that runs past the box: $name", ({ fixture }) => {
+        const [element] = loadFixture(fixture);
+        const picture = element.querySelector<HTMLElement>(".picture")!;
+        expect(
+            picture.offsetTop + picture.offsetHeight,
+            "The block should end below the box, or this tests nothing.",
+        ).toBeGreaterThan(element.clientHeight);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(true);
+    });
 });
 
 describe("OverflowChecker.overflowingAncestor", () => {
