@@ -16,25 +16,26 @@
 // booklet from pages at their trimmed size whether the book uses full bleed or not
 // (PublishModel.GetPrintingWithFullBleed), so the test makes each A5 booklet again with full bleed
 // on and "Exclude print bleed around page edges" ticked, as a book starts, and checks that it has
-// the same sheets, at the same size, with the same boxes and the same pages on each side. The case
-// notes that this is the behavior of today, not what is wanted in the end: a booklet of a full
-// bleed book could trim only the inner edges and show the bleed and crop marks at the outer edges
-// of the paper. When Bloom does that, this test's last two steps must change.
+// the same sheets, at the same size, with the same boxes and the same pages on each side. Then it
+// unticks that box, which asks for the bleed: Bloom then draws crop marks around every sheet, a
+// booklet's too (PublishPdfApi.MakePdf), so the paper grows by a border on each side; the test
+// checks that inside that border, where the trim box says to cut, is the same sheet with the same
+// pages. The case notes that all this is the behavior of today, not what is wanted in the end: a
+// booklet of a full bleed book could trim only the inner edges and show the bleed and crop marks
+// at the outer edges of the paper. When Bloom does that, this test's last steps must change.
 //
 // Each picture in the book has a size no other picture has, and that is how it is recognized in a
 // PDF, which does not keep a picture's name. So the test can tell which page of the book was drawn
-// on which side of which sheet. Every page but the title page has a picture, so no page can go
-// missing unseen. The inside back cover and the back cover take one through their Custom layout,
+// on which side of which sheet. Every page but the title page has a picture, and the title page
+// shows the book's title, which the test reads from the PDF's text, so no page can go missing
+// unseen. The inside back cover and the back cover take a picture through their Custom layout,
 // and full bleed needs a subscription too, so the collection has an Enterprise one. The inside
 // front cover (the credits page) is marked by the book's license badge.
 //
 // The UI is set to English, because the PDF & Print screen, its modes and Book and Page Settings
 // are found by their labels.
 //
-// What is not checked: which half of a sheet a page is drawn on, since a sheet's pictures are read
-// from the PDF without their positions; and a booklet made with "Exclude print bleed around page
-// edges" unticked, which Bloom gives crop marks around the sheet, making the sheet larger
-// (PublishPdfApi.MakePdf), by design and outside what the case asks.
+// What is not checked: which half of a sheet a page is drawn on.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -42,7 +43,10 @@ import { expect, test } from "../fixtures/bloomTest";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
+    findBookFolder,
     getContentPages,
+    getShownPageId,
+    typeInGroup,
     getPages,
     goToPage,
     makeBookFromTemplate,
@@ -64,9 +68,11 @@ import {
 } from "../helpers/images";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
 import { selectPublishDestination } from "../helpers/publish";
+import { goToTitlePage } from "../helpers/titlePage";
 import {
     choosePdfMode,
     getPdfPreviewPageBoxes,
+    getPdfPreviewPageDrawing,
     getPdfPreviewPicturesByPage,
     setExcludePrintBleed,
     type IPdfBox,
@@ -121,10 +127,20 @@ const kContentPictures: IPixelSize[] = [
     { width: 347, height: 229 },
 ];
 
-/** What the test reads from one booklet PDF: the boxes and the book's pictures of each side. */
+/**
+ * The book's title, which the title page shows. The title page has no picture, so this is how a
+ * PDF shows that the title page is on it: its text, read through the PDF's ToUnicode maps.
+ */
+const kTitle = "Tc154BookletTitle";
+
+/**
+ * What the test reads from one booklet PDF: the boxes and the book's pictures of each side, and
+ * which sides (counted from 0 in the PDF's page order) show the book's title.
+ */
 interface IBookletPdf {
     sheets: IPdfPageBoxes[];
     pictures: IPixelSize[][];
+    sidesShowingTitle: number[];
 }
 
 /** The ids of the pages of the saved book whose classes include "cover", as Bloom tests them. */
@@ -180,7 +196,7 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
     const book = await step(
         "Make an A5 book with a different picture on the covers and on each content page",
         async () => {
-            const folder = await makeBookFromTemplate(page, "Basic Book");
+            await makeBookFromTemplate(page, "Basic Book");
             expect(
                 await getPageSize(page),
                 "test setup: a Basic Book should be A5 portrait",
@@ -213,11 +229,19 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
                     await choosePageLayout(page, "Custom");
                 await chooseImageFile(page, file);
             }
-            return { folder, pageIds, pictures };
+            // The title is typed on the front cover, and Bloom shows it on the title page too.
+            // Leaving the cover saves it.
+            await goToPage(page, pageIds[0]);
+            await typeInGroup(page, ".bookTitle", "en", kTitle);
+            await goToTitlePage(page);
+            const titlePageId = await getShownPageId(page);
+            // Bloom renames the book's folder to match its new title.
+            const folder = await findBookFolder(page, kTitle);
+            return { folder, pageIds, pictures, titlePageId };
         },
     );
     if (!book) throw new Error("The book was never made.");
-    const { pageIds, pictures } = book;
+    const { pageIds, pictures, titlePageId } = book;
     // The credits page, the inside front cover, shows the book's license badge, which Bloom keeps
     // in the book folder.
     const licenseBadge = readImageFileSize(
@@ -271,6 +295,26 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
         pagesOf["Booklet Insides"].length,
         "test setup: the inside pages should fill whole sheets (four pages to a sheet), so that the PDF maker adds no blank page",
     ).toBe(8);
+    expect(
+        titlePageId,
+        "test setup: the title page should be the first inside page",
+    ).toBe(pagesOf["Booklet Insides"][0]);
+
+    /** The sides (or sheets) of the previewed PDF that show the book's title, counted from 0. */
+    const sidesShowingTitle = async (sideCount: number): Promise<number[]> => {
+        const sides: number[] = [];
+        for (let i = 0; i < sideCount; i++) {
+            const { texts } = await getPdfPreviewPageDrawing(page, i);
+            if (
+                texts
+                    .map((t) => t.text)
+                    .join("")
+                    .includes(kTitle)
+            )
+                sides.push(i);
+        }
+        return sides;
+    };
 
     // A booklet's pages, numbered from 1 in the order they are read, go on the sheets so that
     // folding the stack puts them in order: of N pages, the first side of the first sheet has
@@ -306,11 +350,13 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
         await switchTab(page, "edit");
         await waitForEditablePage(page);
         await choosePdfMode(page, mode);
+        const sheets = await getPdfPreviewPageBoxes(page);
         return {
-            sheets: await getPdfPreviewPageBoxes(page),
+            sheets,
             pictures: (await getPdfPreviewPicturesByPage(page, true)).map(
                 ourPictures,
             ),
+            sidesShowingTitle: await sidesShowingTitle(sheets.length),
         };
     };
 
@@ -330,6 +376,13 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
             pdf.pictures,
             `The ${mode} PDF should draw each of its pages' pictures on the side of the sheet that puts it in order when folded, with none missing.`,
         ).toEqual(sidesOfBooklet(ids));
+        // The pictures leave one gap: the title page, which has none. Its title fills it. The
+        // title page is the first inside page, so it goes on the first side, beside the last.
+        if (mode === "Booklet Insides")
+            expect(
+                pdf.sidesShowingTitle,
+                "The Booklet Insides PDF should show the book's title on its first side, where the title page goes, and on no other.",
+            ).toEqual([0]);
     };
 
     const madeWithoutBleed = new Map<BookletMode, IBookletPdf>();
@@ -375,6 +428,11 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
                 (await getPdfPreviewPicturesByPage(page)).map(ourPictures),
                 "The Simple PDF of the A4 book should draw each page's picture on that page's sheet, in the book's order.",
             ).toEqual(pageIds.map(pictureOfPage));
+            const titleSheet = pageIds.indexOf(titlePageId!);
+            expect(
+                await sidesShowingTitle(sheets.length),
+                `The Simple PDF of the A4 book should show the book's title on the title page's sheet, sheet ${titleSheet + 1}.`,
+            ).toContain(titleSheet);
         },
     );
 
@@ -421,6 +479,79 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
                     pdf.pictures,
                     `With full bleed on, the ${mode} PDF should draw the same pages on each side as with it off.`,
                 ).toEqual(before.pictures);
+                expect(
+                    pdf.sidesShowingTitle,
+                    `With full bleed on, the ${mode} PDF should show the book's title on the same sides as with it off.`,
+                ).toEqual(before.sidesShowingTitle);
+            },
+        );
+    }
+
+    await step(
+        "Untick Exclude print bleed around page edges, which asks for the bleed and crop marks",
+        async () => {
+            await switchTab(page, "edit");
+            await waitForEditablePage(page);
+            await setExcludePrintBleed(page, false);
+        },
+    );
+
+    for (const mode of kBookletModes) {
+        await step(
+            `Full bleed on with print bleed, A5: the ${mode} is the same sheet as with full bleed off, inside a border for crop marks`,
+            async () => {
+                const before = madeWithoutBleed.get(mode);
+                if (!before)
+                    throw new Error(
+                        `The ${mode} PDF made with full bleed off was never read.`,
+                    );
+                const pdf = await makeBooklet(mode);
+                expect(
+                    pdf.sheets,
+                    `With print bleed, the ${mode} PDF should have as many sides as with full bleed off.`,
+                ).toHaveLength(before.sheets.length);
+                // Bloom draws crop marks around every sheet when the PDF has its print bleed
+                // (PublishPdfApi.MakePdf), so the paper grows by a border on every side. The cut
+                // (the trim box) is still where the sheet made without full bleed ends.
+                for (const [index, sheet] of pdf.sheets.entries()) {
+                    const was = before.sheets[index].paper;
+                    const trim = sheet.trim;
+                    if (!trim)
+                        throw new Error(
+                            `With print bleed, side ${index + 1} of the ${mode} PDF records no trim box.`,
+                        );
+                    const border = trim.left - sheet.paper.left;
+                    const where = `side ${index + 1} of the ${mode} PDF made with print bleed`;
+                    expect(
+                        sameBox(
+                            {
+                                left: trim.left - border,
+                                bottom: trim.bottom - border,
+                                right: trim.right - border,
+                                top: trim.top - border,
+                            },
+                            was,
+                        ),
+                        `The trim box of ${where} is ${describeBox(trim)}; it should be the ${describeBox(was)} sheet made with full bleed off.`,
+                    ).toBe(true);
+                    expect(
+                        sameBox(sheet.paper, {
+                            left: trim.left - border,
+                            bottom: trim.bottom - border,
+                            right: trim.right + border,
+                            top: trim.top + border,
+                        }),
+                        `The paper of ${where} is ${describeBox(sheet.paper)}; it should have the same border on every side of its trim box, ${describeBox(trim)}.`,
+                    ).toBe(true);
+                }
+                expect(
+                    pdf.pictures,
+                    `With print bleed, the ${mode} PDF should draw the same pages on each side as with full bleed off.`,
+                ).toEqual(before.pictures);
+                expect(
+                    pdf.sidesShowingTitle,
+                    `With print bleed, the ${mode} PDF should show the book's title on the same sides as with full bleed off.`,
+                ).toEqual(before.sidesShowingTitle);
             },
         );
     }
