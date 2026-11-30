@@ -146,10 +146,9 @@ jobs:
                       "repeat=$repeat"
                   )
                   [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, ($lines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
-                  # The trimmed values, for every later step. Also when the tests must stop, so the
-                  # summary and upload still run: 15 minutes short of the job's timeout-minutes (the
-                  # 180 here; change the two together), counted from now, the job's first step after
-                  # checkout. Each test step stops at it (see "The tests" below).
+                  # The trimmed values, for every later step, and DEADLINE_EPOCH: 15 minutes short of
+                  # the job's timeout-minutes (the 180 here; change the two together), counted from
+                  # now. See "The tests" below.
                   $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + (180 - 15) * 60
                   $envLines = @("E2E_SPECS=$e2e", "VISUAL_SPECS=$visual", "COMPONENT_SPECS=$component", "CSHARP_FILTER=$csharp", "REPEAT=$repeat", "DEADLINE_EPOCH=$deadline")
                   [System.IO.File]::AppendAllText($env:GITHUB_ENV, ($envLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
@@ -188,10 +187,9 @@ jobs:
             # after this point skips on that account, because every later step says !cancelled().
             #
             # Every suite stops at the plan's DEADLINE_EPOCH, so that the job is not killed at its
-            # limit with nothing uploaded: the Playwright suites through --global-timeout, the
-            # repeat loops by starting no new repeat. A suite stopped that way fails its step, and
-            # the summary (build/ci/summarize-bot-verify.ps1) reports it as a runner that failed
-            # with no failed test.
+            # limit with nothing uploaded: the Playwright suites through a --global-timeout of the
+            # time left (and not at all once it is past), the repeat loops by starting no new
+            # repeat. A suite stopped that way fails its step.
 
             # The nightly runs the whole suite with the C# runner wrapped in Bloom.proj's RunNUnit;
             # this runs dotnet test on the built assembly the same way (from its own folder, which
@@ -258,11 +256,9 @@ jobs:
                       spec="${spec#src/BloomE2E/}"
                       specs+=("${spec#tests/}")
                   done
-                  # The time left before the plan's DEADLINE_EPOCH, as a --global-timeout (the
-                  # nightly's "Run BloomE2E tests" says why). At least a minute, because 0 would mean
-                  # no limit.
+                  # The time left before the deadline (see "The tests"); a 0 would mean no limit.
                   left=$(( DEADLINE_EPOCH - $(date +%s) ))
-                  if [ "$left" -lt 60 ]; then left=60; fi
+                  if [ "$left" -le 0 ]; then echo "Stopped at the deadline, before the BloomE2E tests started."; exit 1; fi
                   args=(--reporter=list,junit,html --repeat-each "$REPEAT" --global-timeout=$(( left * 1000 )))
                   if [ "$STOP_AT_FIRST_FAILURE" = "true" ]; then args+=(--max-failures 1); fi
                   pnpm exec playwright test "${specs[@]}" "${args[@]}"
@@ -289,7 +285,7 @@ jobs:
                   read -r -a specs <<< "$COMPONENT_SPECS"
                   # The time left before the deadline, as in "Run BloomE2E tests".
                   left=$(( DEADLINE_EPOCH - $(date +%s) ))
-                  if [ "$left" -lt 60 ]; then left=60; fi
+                  if [ "$left" -le 0 ]; then echo "Stopped at the deadline, before the component tests started."; exit 1; fi
                   args=(--timeout=120000 --reporter=list,junit --repeat-each "$REPEAT" --global-timeout=$(( left * 1000 )))
                   if [ "$STOP_AT_FIRST_FAILURE" = "true" ]; then args+=(--max-failures 1); fi
                   pnpm test "${args[@]}" "${specs[@]}"
