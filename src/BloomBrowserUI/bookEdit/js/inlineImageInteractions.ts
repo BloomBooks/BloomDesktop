@@ -56,6 +56,11 @@ import {
     CanvasElementContextControls,
     IControlsForNonCanvasObject,
 } from "./canvasElementManager/CanvasElementContextControls";
+import {
+    kEstimatedToolbarHeight,
+    kToolbarGap,
+    toolbarFitsOnlyAbove,
+} from "./canvasElementManager/CanvasElementSelectionUi";
 import { renderRoot } from "../../utils/reactRender";
 import {
     clearImageContentTransform,
@@ -1316,9 +1321,6 @@ function keepSurvivorsInPlace(
 // removes each one, and if one removed the other's, the bug would be hard to see.
 export const kInlineImageContextControlsId = "inline-image-context-controls";
 
-// How far below the picture the toolbar sits, the same as for a canvas element.
-const kInlineImageContextControlsGapLayoutPx = 11;
-
 // The toolbar is centered in a box this wide, which is wider than the toolbar ever is. The
 // canvas element's toolbar is centered the same way.
 const kInlineImageContextControlsBoxWidthLayoutPx = 300;
@@ -1399,9 +1401,9 @@ function buildInlineImageControls(
 }
 
 /**
- * Centers the toolbar under the picture. The toolbar is not inside the scaled page, so it is
- * given the page's transform. Without that it would be drawn at 100% over a page drawn at some
- * other zoom.
+ * Centers the toolbar under the picture, or above it when below would put it past the bottom of
+ * the window and above would not. The toolbar is not inside the scaled page, so it is given the
+ * page's transform. Without that it would be drawn at 100% over a page drawn at some other zoom.
  */
 export function positionInlineImageContextControls(wrapper: HTMLElement): void {
     const doc = wrapper.ownerDocument;
@@ -1410,6 +1412,8 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
     const scalingContainer = doc.getElementById("page-scaling-container");
     root.style.transform = scalingContainer?.style.transform ?? "";
     const image = getImageBox(wrapper);
+    // Measured with the picture, before any write below, so both share one layout.
+    const measuredHeight = root.getBoundingClientRect().height;
     const editable = wrapper.closest(".bloom-editable") as HTMLElement | null;
     const viewportPxPerLayoutPx = editable
         ? getViewportPxPerLayoutPx(editable)
@@ -1421,13 +1425,37 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
         (kInlineImageContextControlsBoxWidthLayoutPx / 2) *
             viewportPxPerLayoutPx +
         "px";
-    root.style.top =
-        image.top +
-        doc.defaultView!.scrollY +
-        image.height +
-        kInlineImageContextControlsGapLayoutPx +
-        "px";
+    // React may not have drawn the toolbar yet, the first time.
+    const toolbarHeight =
+        measuredHeight > 0
+            ? measuredHeight
+            : kEstimatedToolbarHeight * viewportPxPerLayoutPx;
+    const topIfBelow = image.top + image.height + kToolbarGap;
+    const topIfAbove = image.top - kToolbarGap - toolbarHeight;
+    const top = toolbarFitsOnlyAbove(
+        topIfBelow,
+        topIfAbove,
+        toolbarHeight,
+        doc.documentElement.clientHeight,
+    )
+        ? topIfAbove
+        : topIfBelow;
+    root.style.top = top + doc.defaultView!.scrollY + "px";
     root.style.width = kInlineImageContextControlsBoxWidthLayoutPx + "px";
+}
+
+/**
+ * Moves the toolbar of the selected inline image, if there is one, back under its picture.
+ * The toolbar is on the body, so anything that moves the page within the document (the All
+ * Pages view laying out its grid) leaves it behind unless it is moved too.
+ */
+export function repositionSelectedInlineImageContextControls(
+    doc: Document,
+): void {
+    const wrapper = doc.querySelector<HTMLElement>(
+        "." + kInlineImageSelectedClass,
+    );
+    if (wrapper) positionInlineImageContextControls(wrapper);
 }
 
 /** Removes the toolbar. deselectAllInlineImages calls this. */

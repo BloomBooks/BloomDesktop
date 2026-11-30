@@ -522,6 +522,70 @@ function getTableChromeBandHeight(
         : 0;
 }
 
+/**
+ * How far, in pixels, the toolbar is placed from the frame of what it acts on. The inline
+ * image's toolbar is the same component, so it uses this too.
+ */
+export const kToolbarGap = 11;
+
+/**
+ * About how tall the toolbar is, in unscaled pixels, used until it has been drawn and can be
+ * measured. The inline image's toolbar uses this too.
+ */
+export const kEstimatedToolbarHeight = 30;
+
+/**
+ * Whether a toolbar that normally sits below what it acts on should go above it instead: when
+ * below would take it past the bottom of the window and above keeps it in view. All positions
+ * are in viewport pixels. When neither place fits, it stays below.
+ */
+export function toolbarFitsOnlyAbove(
+    topIfBelow: number,
+    topIfAbove: number,
+    toolbarHeight: number,
+    viewportHeight: number,
+): boolean {
+    return topIfBelow + toolbarHeight > viewportHeight && topIfAbove >= 0;
+}
+
+/**
+ * The top of the control frame on screen, or of its rotate handle if that is showing and
+ * reaches higher. Measuring the handle itself copes with the frame's rotation and scale.
+ */
+function getTopOfFrameAndHandles(
+    controlFrame: HTMLElement,
+    controlFrameRect: DOMRect,
+): number {
+    const rotateHandle = controlFrame.getElementsByClassName(
+        "bloom-ui-canvas-element-rotate-handle",
+    )[0];
+    const handleRect = rotateHandle?.getBoundingClientRect();
+    // A handle that is not displayed has an empty rectangle at 0,0.
+    if (!handleRect || handleRect.width === 0) {
+        return controlFrameRect.top;
+    }
+    return Math.min(controlFrameRect.top, handleRect.top);
+}
+
+/** Where the top of the toolbar goes, in viewport pixels, when it is below the frame. */
+function getToolbarTopBelowFrame(
+    controlFrameRect: DOMRect,
+    activeElement: HTMLElement | undefined,
+): number {
+    let top = controlFrameRect.bottom + kToolbarGap;
+    // exception: if the control frame extends beyond the bottom of the image-container,
+    // we want to use the image-container's bottom as our reference point.
+    // This can happen with a background image set to bloom-imageObjectFitCover.
+    const bloomCanvasRect = activeElement
+        ?.closest(kBloomCanvasSelector)
+        ?.getBoundingClientRect();
+    if (bloomCanvasRect && controlFrameRect.bottom > bloomCanvasRect.bottom) {
+        top = bloomCanvasRect.bottom + kToolbarGap;
+    }
+    // A table puts its own controls in the same band, so the toolbar has to start below them.
+    return top + getTableChromeBandHeight(activeElement);
+}
+
 export function adjustContextControlPosition(
     controlFrame: HTMLElement | null,
     controlsAbove: boolean,
@@ -555,16 +619,41 @@ export function adjustContextControlPosition(
         window.scrollX +
         controlFrameRect.width / 2 -
         (contextControlsWidth / 2) * scale;
-    let top = controlFrameRect.top + window.scrollY;
+    // The toolbar never goes over the rotate handle, which can stick out above the frame.
+    const topOfFrameAndHandles = getTopOfFrameAndHandles(
+        controlFrame,
+        controlFrameRect,
+    );
+    const topBelowFrame = getToolbarTopBelowFrame(
+        controlFrameRect,
+        activeElement,
+    );
+    const toolbarIsMeasured = contextControlRect.height > 0;
+    const toolbarHeight = toolbarIsMeasured
+        ? contextControlRect.height
+        : kEstimatedToolbarHeight * scale;
+    const topAboveFrame = topOfFrameAndHandles - kToolbarGap - toolbarHeight;
+    // A table's toolbar stays below, the one place known to clear the table's own controls (see
+    // getTableChromeBandHeight). During a move the toolbar is hidden, so stopMoving decides.
+    if (
+        !controlsAbove &&
+        !contextControl.classList.contains("moving") &&
+        !(activeElement && holdsATable(activeElement))
+    ) {
+        controlsAbove = toolbarFitsOnlyAbove(
+            topBelowFrame,
+            topAboveFrame,
+            toolbarHeight,
+            document.documentElement.clientHeight,
+        );
+    }
+    let top: number;
     contextControl.style.visibility = "visible";
     if (controlsAbove) {
-        // Bottom 11 px above the top of the control frame.
-        if (contextControlRect.height > 0) {
-            top -= contextControlRect.height + 11;
-        } else {
+        top = topAboveFrame + window.scrollY;
+        if (!toolbarIsMeasured) {
             // We get a zero height when it is initially hidden. Place it in about the right
             // place so we can measure it and try again once it is (invisibly) rendered.
-            top -= 30 + 11;
             contextControl.style.visibility = "hidden";
             setTimeout(() => {
                 adjustContextControlPosition(
@@ -575,22 +664,7 @@ export function adjustContextControlPosition(
             }, 0);
         }
     } else {
-        // Top 11 px below the bottom of the control frame
-        top += controlFrameRect.height + 11;
-        // exception: if the control frame extends beyond the bottom of the image-container,
-        // we want to use the image-container's bottom as our reference point.
-        // This can happen with a background image set to bloom-imageObjectFitCover.
-        const bloomCanvasRect = activeElement
-            ?.closest(kBloomCanvasSelector)
-            ?.getBoundingClientRect();
-        if (
-            bloomCanvasRect &&
-            controlFrameRect.bottom > bloomCanvasRect.bottom
-        ) {
-            top = bloomCanvasRect.bottom + 11;
-        }
-        // A table puts its own controls in the same band, so the toolbar has to start below them.
-        top += getTableChromeBandHeight(activeElement);
+        top = topBelowFrame + window.scrollY;
     }
     if (
         controlFrameRect.top === 0 &&

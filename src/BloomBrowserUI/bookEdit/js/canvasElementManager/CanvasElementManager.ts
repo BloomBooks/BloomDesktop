@@ -2031,6 +2031,16 @@ export class CanvasElementManager {
     // Realigns the control frame and toolbar for the page's new scale; see onPageZoomChanged.
     private realignAfterZoom() {
         this.lastZoomRealignTime = performance.now();
+        this.realignControlFrameAndToolbar();
+    }
+
+    /**
+     * Puts the control frame and the toolbar of the active element, if there is one, back where
+     * they belong, after something has moved or rescaled the page. The toolbar is on the body,
+     * outside the page, so a page that moves leaves it behind until this is called. The handle
+     * tooltips cannot have changed, so they are left alone.
+     */
+    public realignControlFrameAndToolbar() {
         alignCanvasElementControlFrameWithActiveElement(
             this.activeElement,
             false,

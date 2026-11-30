@@ -31,6 +31,8 @@ import {
     makeGridLayout,
 } from "./bookGridLayout";
 import { kBloomPurple } from "../../bloomMaterialUITheme";
+import { theOneCanvasElementManager } from "./canvasElementManager/CanvasElementManager";
+import { repositionSelectedInlineImageContextControls } from "./inlineImageInteractions";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 interface IGridPage {
@@ -276,13 +278,22 @@ function removeBookGridView(): void {
     }
     // The page is back at the top left.
     window.scrollTo(0, 0);
+    repositionThingsOutsideThePage();
+}
+
+// Some of what is shown over the page lives on the body, outside the page, placed where the page
+// was when it appeared. Whenever the grid moves the page, it must all move with it, or it is left
+// behind: off the screen, or over some other page.
+function repositionThingsOutsideThePage(): void {
     repositionBubbles();
+    theOneCanvasElementManager?.realignControlFrameAndToolbar();
+    repositionSelectedInlineImageContextControls(document);
 }
 
 // Bloom's hint and source bubbles are qTip popups, placed where their box was when they were
-// shown. Whenever the grid moves the page they must move with it, or they are left behind, and
-// hold the document open so it scrolls to empty space. Move them in one step: by default qTip
-// slides a visible bubble to its new place, which trails behind the page.
+// shown. Left behind, they also hold the document open so it scrolls to empty space. Move them
+// in one step: by default qTip slides a visible bubble to its new place, which trails behind
+// the page.
 function repositionBubbles(): void {
     (
         $("[data-hasqtip]") as unknown as {
@@ -368,6 +379,9 @@ function buildGrid(pages: IGridPage[]): Promise<void> {
         );
     layout();
     restoreScrollPosition(editedPage, layout);
+    // Scrolling does not leave the toolbar behind, but where the page now is on screen can
+    // decide whether there is room for the toolbar below a selected picture or above it.
+    repositionThingsOutsideThePage();
     rememberWhereEditedPageIs();
     const onScroll = () => rememberWhereEditedPageIs();
     window.addEventListener("scroll", onScroll);
@@ -569,7 +583,7 @@ function layoutGrid(
     gridLayer.style.width = `${grid.spreadsPerRow * (grid.spreadWidth + kSpreadGap)}px`;
     gridLayer.style.height = `${lowestY + pageHeight + edgeMargin + spaceBelowGrid}px`;
     keepEditedPageInPlace();
-    repositionBubbles();
+    repositionThingsOutsideThePage();
 }
 
 // The scaling container's zoom, as its transform (see setZoom() in workspaceRoot.ts).
