@@ -18,11 +18,40 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
-import { editablePageFrame } from "./bookMaking";
-import { expandTool } from "./toolbox";
+import {
+    addPage,
+    editablePageFrame,
+    findBookFolder,
+    getContentPages,
+    makeBookFromTemplate,
+    typeInGroup,
+} from "./bookMaking";
+import { enableToolForBook, expandTool } from "./toolbox";
 
 /** The three choices of the Music tool, by the value its radio buttons carry. */
 export type MusicChoice = "noMusic" | "continueMusic" | "newMusic";
+
+/**
+ * Make a Basic Book titled `title` with `textPages` Just Text pages, and turn the Music tool on for
+ * it. Returns the book's folder and the ids of its content pages, in order.
+ */
+export async function makeMusicBook(
+    page: Page,
+    title: string,
+    textPages: number,
+): Promise<{ bookFolder: string; pages: string[] }> {
+    await makeBookFromTemplate(page, "Basic Book");
+    await typeInGroup(page, ".bookTitle", "en", title);
+    await addPage(page, "Just Text", textPages);
+    const bookFolder = await findBookFolder(page, title);
+    await enableToolForBook(page, bookFolder, "music");
+    const content = await getContentPages(page);
+    expect(
+        content.length,
+        `The book should have the ${textPages} text pages just added.`,
+    ).toBe(textPages);
+    return { bookFolder, pages: content.map((p) => p.id) };
+}
 
 /** Expand the Music tool, and return the toolbox frame once its choices are showing. */
 export async function openMusicTool(page: Page): Promise<Frame> {

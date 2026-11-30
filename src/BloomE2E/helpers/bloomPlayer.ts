@@ -230,6 +230,37 @@ export async function getPreviewWidgetFrame(
 }
 
 /**
+ * What Bloom Player's Play/Pause button shows the reader for the page it is showing: "pause" while
+ * its sound plays, "play" while it is paused, and "none" when the reader sees no icon there. The
+ * control bar keeps the button in place on every page, but draws its icon only when the page has
+ * narration, music or video (showPlayPause in bloom-player-controls.tsx, in the bloom-player
+ * repository). An icon that is drawn but hidden, by the control bar or by the icon's own style,
+ * shows the reader nothing, so it counts as "none". The icon is told by the title it carries, so
+ * this expects Bloom Player's UI in English.
+ */
+export async function getPreviewPlayPauseButton(
+    player: Frame,
+): Promise<"pause" | "play" | "none"> {
+    const button = player.locator('[aria-label="PlayPause"]');
+    await expect(
+        button,
+        "Bloom Player's control bar should have one Play/Pause button.",
+    ).toHaveCount(1, { timeout: 30000 });
+    const icons = button.locator("svg");
+    if ((await icons.count()) === 0) return "none";
+    const shown = await icons.first().evaluate(
+        (icon) =>
+            icon.checkVisibility({
+                opacityProperty: true,
+                visibilityProperty: true,
+            }) && icon.getBoundingClientRect().width > 0,
+    );
+    if (!shown) return "none";
+    const title = (await icons.locator("title").textContent())?.trim();
+    return title === "Pause" ? "pause" : "play";
+}
+
+/**
  * Wait until Bloom Player has settled on the first page of a book it has just loaded. Until then
  * it holds the book on that page, so a click on an arrow is undone (startingUpSwiper in
  * bloom-player-core). When it lets go, it makes the arrows reachable with the Tab key by giving
