@@ -33,6 +33,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     chooseEpubMode,
     epubPreviewHasFile,
+    getEpubPreviewAudioDuration,
     getEpubPreviewAudioLoudness,
     getEpubPreviewImageDescriptions,
     getEpubPreviewLayout,
@@ -235,7 +236,8 @@ test("a flowable ePUB reads a picture's description aloud with its own recording
  * each clip points at that text on the page; each clip plays a stretch of an audio file in the
  * ePUB; the description's clip lasts kDescriptionSilence longer than the text's and is silent for
  * that long before it sounds, while the text's sounds all through, as their recordings do, so the
- * reader plays each text's own recording while it reads that text.
+ * reader plays each text's own recording while it reads that text, loud enough to hear; and each
+ * clip ends within its audio file.
  */
 async function expectEachTextReadWithItsRecording(
     page: Page,
@@ -269,6 +271,13 @@ async function expectEachTextReadWithItsRecording(
             clip.clipEnd,
             `the clip of ${where} that reads ${clip.textId} should have some audio`,
         ).toBeGreaterThan(clip.clipBegin);
+        // The browser and Bloom may measure an mp3's length a frame apart (26 ms).
+        expect(
+            clip.clipEnd,
+            `the clip of ${where} that reads ${clip.textId} should end within its audio file`,
+        ).toBeLessThanOrEqual(
+            (await getEpubPreviewAudioDuration(page, clip.audioUrl)) + 0.03,
+        );
     }
     const description = clips.find((clip) => clip.textId === descriptionId)!;
     const text = clips.find((clip) => clip.textId === textId)!;
@@ -324,9 +333,11 @@ async function expectEachTextReadWithItsRecording(
         textOpening,
         textRest,
     });
+    // The suite's sample is quiet speech, about 0.006 as root mean square, so a part played at a
+    // third of that is too quiet to be the recording.
     expect(
         [descriptionSound, textOpening, textRest].every(
-            (sound) => descriptionSilence * 20 < sound,
+            (sound) => sound > 0.002 && descriptionSilence * 20 < sound,
         ),
         `${where} should play the description's recording, silent and then sounding, while it ` +
             `reads the description, and the page text's, sounding all through, while it reads the ` +
