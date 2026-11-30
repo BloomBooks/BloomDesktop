@@ -143,13 +143,14 @@ export async function findBooksOnDevServer(
  * How many books the sandbox counts in this language, by the same Bloom Library API query that
  * Bloom's Collection tab progress bar makes (BloomLibraryBookApiClient.GetBookCountByLanguage):
  * the books whose language is this tag, leaving out drafts, rebrands and books out of circulation.
- * Anonymous, like Bloom's own request.
+ * Anonymous, like Bloom's own request. The trailing slash on `/books/` matches Bloom's request too;
+ * the API refuses the exact `/v1/books` path.
  */
 export async function countBooksInLanguageOnDevServer(
     languageTag: string,
 ): Promise<number> {
     const response = await fetch(
-        `${BLOOM_LIBRARY_API_URL}/books?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
+        `${BLOOM_LIBRARY_API_URL}/books/?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
     );
     if (!response.ok)
         throw new Error(
