@@ -16,12 +16,13 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import {
     addPage,
     editablePageFrame,
+    getCaretOffset,
     getContentPages,
     goToPage,
     waitForBloomToHaveTyping,
 } from "./bookMaking";
 import { type IRect } from "./geometry";
-import { realClick, realClickAt } from "./realClick";
+import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
 import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
 
@@ -351,10 +352,13 @@ export async function dragPaletteItemOntoCanvas(
 /**
  * Add a Canvas page to the book being edited, go to it, drag the palette item `item` onto its
  * canvas and select the new element. Returns the new page's id and the element's index.
+ *
+ * `at` places the drop as dragPaletteItemOntoCanvas's own `at` does; it defaults to the middle.
  */
 export async function addCanvasPageWithElement(
     page: Page,
     item: PaletteItem,
+    at?: { xFraction: number; yFraction: number },
 ): Promise<{ pageId: string; index: number }> {
     const before = (await getContentPages(page)).map((p) => p.id);
     await addPage(page, "Canvas");
@@ -363,7 +367,7 @@ export async function addCanvasPageWithElement(
     );
     if (!added) throw new Error("Adding a Canvas page added no content page.");
     await goToPage(page, added.id);
-    const index = await dragPaletteItemOntoCanvas(page, item);
+    const index = await dragPaletteItemOntoCanvas(page, item, at);
     await selectCanvasElement(page, index);
     return { pageId: added.id, index };
 }
@@ -483,9 +487,40 @@ export async function getCanvasRect(page: Page): Promise<IRect> {
     return requireBox(canvas(page), "the canvas of the page being edited");
 }
 
+/**
+ * The size of the canvas of the page being edited in its own CSS pixels, unscaled by the page's
+ * zoom: the units a canvas element's inline left, top, width and height are in
+ * (getCanvasElementPlacement), and the units ComicalJS keeps a tail's tip in (readTail).
+ */
+export async function getCanvasSize(
+    page: Page,
+): Promise<{ width: number; height: number }> {
+    const target = canvas(page);
+    await target.waitFor({ state: "visible", timeout: 30000 });
+    return target.evaluate((el) => ({
+        width: (el as HTMLElement).offsetWidth,
+        height: (el as HTMLElement).offsetHeight,
+    }));
+}
+
 /** Where on the page the selected canvas element is drawn. */
 export async function getActiveCanvasElementRect(page: Page): Promise<IRect> {
     return requireBox(activeCanvasElement(page), "the selected canvas element");
+}
+
+/**
+ * Where on the page the selected canvas element's control frame is drawn: the outline that carries
+ * its handles. Bloom gives it the element's own size and place (alignControlFrameWithActiveElement
+ * in CanvasElementSelectionUi.ts), so the two rects match whenever the handles are where a person
+ * sees the element.
+ */
+export async function getCanvasElementControlFrameRect(
+    page: Page,
+): Promise<IRect> {
+    return requireBox(
+        editablePageFrame(page).locator("#canvas-element-control-frame"),
+        "the selected canvas element's control frame",
+    );
 }
 
 /** Where on the page the selected canvas element's floating toolbar is drawn. */
@@ -1282,6 +1317,17 @@ export async function dragCanvasElementBy(
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x + dx, y + dy, { steps: 12 });
+    // Bloom moves the element once per animation frame and ignores a mousemove that comes while a
+    // frame is pending (handleMouseMoveDragCanvasElement), and mouseup ends the drag without
+    // applying it, so the last of those moves may have been dropped. Once no frame is pending,
+    // step away from the end point and back, each move handled in a frame of its own, so that the
+    // element ends exactly where the pointer let go of it.
+    const frame = editablePageFrame(page);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(x + dx - Math.sign(dx || 1), y + dy);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(x + dx, y + dy);
+    await waitForClickToSettle(frame);
     await page.mouse.up();
     await expect
         .poll(
@@ -1747,6 +1793,30 @@ export async function waitForHeightCheckOfSelectedElement(
             },
         )
         .toBe(false);
+}
+
+/**
+ * Wait until the caret is in the box the selected canvas element is showing its text in, and fail
+ * with `message` if it does not get there. While it is, the keys a person presses go to the text:
+ * Bloom leaves a key alone when it comes from a text box (CanvasElementKeyboardProvider.ts).
+ */
+export async function expectCaretInSelectedCanvasElement(
+    page: Page,
+    message: string,
+): Promise<void> {
+    await expect(shownTextBoxOfActiveElement(page), message).toBeFocused({
+        timeout: 15000,
+    });
+}
+
+/**
+ * How many characters of the selected canvas element's text come before the caret, or -1 when the
+ * caret is not in that text (see getCaretOffset).
+ */
+export async function getCaretOffsetInSelectedCanvasElement(
+    page: Page,
+): Promise<number> {
+    return getCaretOffset(shownTextBoxOfActiveElement(page));
 }
 
 /** The box that the selected canvas element's text is showing. */

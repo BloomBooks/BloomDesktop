@@ -222,6 +222,31 @@ async function fetchUploadedBookFile(
     fileName: string | ((folderName: string) => string),
     describe: string,
 ): Promise<string> {
+    return (
+        await fetchUploadedBookResponse(baseUrl, fileName, describe)
+    ).text();
+}
+
+/**
+ * The PDF of a book as it was uploaded: `<baseUrl><folder>.pdf`. This is the file Bloom Library's
+ * "Download PDF" link serves: BloomLibrary2's getArtifactUrl takes the PDF from the upload, not from
+ * the harvester.
+ */
+export async function fetchUploadedBookPdf(baseUrl: string): Promise<Buffer> {
+    const response = await fetchUploadedBookResponse(
+        baseUrl,
+        (folder) => `${folder}.pdf`,
+        "PDF",
+    );
+    return Buffer.from(await response.arrayBuffer());
+}
+
+/** The S3 response for one file of an uploaded book. See fetchUploadedBookFile. */
+async function fetchUploadedBookResponse(
+    baseUrl: string,
+    fileName: string | ((folderName: string) => string),
+    describe: string,
+): Promise<Response> {
     const folderPath = decodeBaseUrl(baseUrl);
     const folderName = folderNameOfUploadedBook(baseUrl);
     const name = typeof fileName === "string" ? fileName : fileName(folderName);
@@ -232,7 +257,7 @@ async function fetchUploadedBookFile(
         throw new Error(
             `S3 answered ${response.status} for the uploaded ${describe} of "${folderName}" at ${url}`,
         );
-    return response.text();
+    return response;
 }
 
 /** The HTML of a book as it was uploaded: `<baseUrl><folder>.htm`. */

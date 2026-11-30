@@ -43,6 +43,8 @@ export interface ICollectionSettings {
     subscriptionCode?: string;
     /** The Bloom Library bookshelf, by url key; see ICollectionSpec.bookshelf. Left out, none. */
     bookshelf?: string;
+    /** Those of `languages` that are written right to left; see ICollectionSpec.rightToLeftLanguages. */
+    rightToLeftLanguages?: string[];
     /** The sign language, by tag, or "" for none; see ICollectionSpec.signLanguage. */
     signLanguage?: string;
     /** The progress bar's goal of books on Bloom Library; see ICollectionXmlExtras.booksOnWebGoal. */
@@ -104,7 +106,8 @@ export async function restartWithCollectionSettings(
  * Put the collection under this branding, e.g. "Story-Producer-App", and bring the selected book up
  * to date with it. This stands for entering that branding's subscription code on the Subscription
  * page of the Settings dialog, which a test cannot do: a real code carries a checksum, and the
- * only code tests may use is kEnterpriseSubscriptionCode. The e2e/setBranding hook exists for
+ * only codes tests may use are the ones Bloom's unit tests already use, such as
+ * kEnterpriseSubscriptionCode. The e2e/setBranding hook exists for
  * exactly this.
  *
  * The change lives in memory only. A restart puts the collection back under the branding its
@@ -140,6 +143,21 @@ export type SubscriptionTier =
  * this one stops serving, ask.
  */
 export const kEnterpriseSubscriptionCode = "Test-727011-1339";
+
+/**
+ * A subscription code that puts a collection on the Pro tier, for a test whose subject is what Pro
+ * allows and what it still withholds. Like kEnterpriseSubscriptionCode it is a code Bloom's own
+ * unit tests already use (SubscriptionTests.cs, Tier_ReturnsCorrectEnum), so it adds no new code
+ * to the repository. The Pro tier has no brandings, so the collection keeps the Default branding. It expires in 2036.
+ */
+export const kProSubscriptionCode = "Fake-Pro-009926-2146";
+
+/**
+ * A subscription code that puts a collection on the Local Community tier, which includes Pro. It is
+ * another code from SubscriptionTests.cs, and its descriptor gives it the Local-Community branding.
+ * It expires in 2036.
+ */
+export const kLocalCommunitySubscriptionCode = "Fake-LC-009926-1483";
 
 /**
  * The bookshelves the Test subscription (kEnterpriseSubscriptionCode) owns on Bloom Library, by
@@ -324,6 +342,32 @@ export async function typeSubscriptionCode(
     const box = subscriptionCodeBox(page);
     await box.fill(code);
     await expect(box).toHaveValue(code);
+}
+
+/**
+ * Click the Copy or the Paste button beside the Subscription Code box on the Subscription page of
+ * the Collection Settings dialog, which must be showing. Copy puts the box's code on Bloom's
+ * clipboard; Paste replaces the box's code with the clipboard's text, trimmed (Editor in
+ * subscriptionCodeControl.tsx). Both go through Bloom's C# (common/clipboardText), so under --e2e
+ * they use the clipboard that helpers/clipboard.ts reads and fills. Returns once the click landed;
+ * what it should do is the caller's question.
+ */
+export async function clickSubscriptionCodeButton(
+    page: Page,
+    button: "Copy" | "Paste",
+): Promise<void> {
+    await expect(
+        subscriptionCodeBox(page),
+        "the Collection Settings dialog is not showing its Subscription page",
+    ).toHaveCount(1);
+    const label = await getUiString(
+        page,
+        button === "Copy" ? "EditTab.CopyButton" : "EditTab.PasteButton",
+        button,
+    );
+    await collectionSettingsDialog(page)
+        .getByRole("button", { name: label, exact: true })
+        .click();
 }
 
 /**
@@ -573,6 +617,47 @@ export async function setCollectionSettingsText(
     const box = collectionSettingsTextBox(page, label);
     await box.fill(text);
     await expect(box).toHaveValue(text);
+}
+
+/**
+ * Click the text setting with this label and type `text`, as a person does, without expecting the
+ * box to take it: for checking that a box which should refuse typing does. Clicks with the mouse
+ * where the box is, since Playwright's own click and fill refuse a disabled box.
+ */
+export async function tryTypingInCollectionSettingsText(
+    page: Page,
+    label: string,
+    text: string,
+): Promise<void> {
+    const box = collectionSettingsTextBox(page, label);
+    const where = await box.boundingBox();
+    if (!where) {
+        throw new Error(`the text box labelled "${label}" is not showing`);
+    }
+    await page.mouse.click(
+        where.x + where.width / 2,
+        where.y + where.height / 2,
+    );
+    await page.keyboard.type(text);
+}
+
+/**
+ * The explanation that the dialog shows under the text setting with this label, or undefined when
+ * it shows none (an explanation that is there but hidden counts as none).
+ */
+export async function getCollectionSettingsTextDescription(
+    page: Page,
+    label: string,
+): Promise<string | undefined> {
+    // Config-R puts the explanation under the row as an MUI caption, after the label and control
+    // (a validation message would be a second caption).
+    const description = collectionSettingsDialog(page)
+        .locator("li")
+        .filter({ has: page.locator("h4").getByText(label, { exact: true }) })
+        .locator(".MuiTypography-caption")
+        .first();
+    if (!(await description.isVisible())) return undefined;
+    return (await description.innerText()).trim();
 }
 
 /** The drop-down list of the setting with this label on the showing page of the dialog. */

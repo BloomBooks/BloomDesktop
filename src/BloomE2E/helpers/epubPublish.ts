@@ -233,8 +233,11 @@ export async function getEpubPreviewPageItems(
  * Bloom closes that dialog by itself only when making the ePUB had nothing to tell the user. It
  * usually has, such as which fonts it embedded, and then the dialog stays, over the whole screen,
  * until the user clicks its Close button.
+ *
+ * Returns what that dialog said, with its spaces collapsed, read just before closing it: its
+ * warnings, such as the pages Bloom left out of the ePUB. Empty when Bloom closed it by itself.
  */
-export async function showEpubPreview(page: Page): Promise<void> {
+export async function showEpubPreview(page: Page): Promise<string> {
     await page.locator(PREVIEW_BUTTON).click();
     await expect
         .poll(async () => (await getIdOfEpubPreviewPage(page)) !== undefined, {
@@ -257,11 +260,16 @@ export async function showEpubPreview(page: Page): Promise<void> {
             },
         )
         .toBe(true);
-    if ((await dialog.count()) > 0) await close.click();
+    let said = "";
+    if ((await dialog.count()) > 0) {
+        said = (await dialog.innerText()).replace(/\s+/g, " ").trim();
+        await close.click();
+    }
     await expect(
         dialog,
         'The "Creating ePUB" dialog should be gone.',
     ).toHaveCount(0, { timeout: 30000 });
+    return said;
 }
 
 /**
@@ -502,6 +510,90 @@ export function isEpubPreviewReaderRightToLeft(page: Page): boolean {
     return /\/Readium\/indexRtl\.html/.test(readerFrame(page).url());
 }
 
+/** Where the words of one text box on a page of the ePUB preview sit across the box. */
+export interface IEpubPreviewTextPlacement {
+    /** The box's words. */
+    text: string;
+    /** The direction the page lays the box's text out in: "rtl" or "ltr". */
+    direction: string;
+    /** CSS pixels from the left edge of the box's content area to where its words begin. */
+    leftGap: number;
+    /** CSS pixels from where its words end to the right edge of the box's content area. */
+    rightGap: number;
+}
+
+/**
+ * The page of the book that the ePUB preview is showing: its id there (see showEpubPreviewPage,
+ * which says why that can differ from the book's), and where the words of each of its text boxes
+ * that is showing and has words in it sit across the box, in the order of the page's document.
+ * Picture descriptions are left out. Meant for a box whose words fit on one line: the gaps are
+ * measured from the leftmost and rightmost of its words.
+ */
+export async function getEpubPreviewTextPlacements(
+    page: Page,
+): Promise<{ pageId: string; boxes: IEpubPreviewTextPlacement[] }> {
+    const pageId = await getIdOfEpubPreviewPage(page);
+    const frame = getEpubPreviewPageFrame(page);
+    if (pageId === undefined || !frame)
+        throw new Error(
+            "The ePUB preview is not showing a page. Click Preview first (showEpubPreview).",
+        );
+    const boxes = await frame.evaluate(() => {
+        const placements: {
+            text: string;
+            direction: string;
+            leftGap: number;
+            rightGap: number;
+        }[] = [];
+        for (const box of document.querySelectorAll<HTMLElement>(
+            ".bloom-page .bloom-editable",
+        )) {
+            if (box.closest("aside.imageDescription")) continue;
+            // Not showing: not laid out, hidden, or see-through, on the box or an ancestor.
+            if (
+                !box.checkVisibility({
+                    opacityProperty: true,
+                    visibilityProperty: true,
+                })
+            )
+                continue;
+            const style = getComputedStyle(box);
+            const text = (box.innerText ?? "").trim();
+            if (!text) continue;
+            let left = Infinity;
+            let right = -Infinity;
+            const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (!node.textContent?.trim()) continue;
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                for (const rect of range.getClientRects()) {
+                    if (rect.width === 0) continue;
+                    left = Math.min(left, rect.left);
+                    right = Math.max(right, rect.right);
+                }
+            }
+            const rect = box.getBoundingClientRect();
+            const contentLeft =
+                rect.left +
+                parseFloat(style.borderLeftWidth) +
+                parseFloat(style.paddingLeft);
+            const contentRight =
+                rect.right -
+                parseFloat(style.borderRightWidth) -
+                parseFloat(style.paddingRight);
+            placements.push({
+                text,
+                direction: style.direction,
+                leftGap: left - contentLeft,
+                rightGap: contentRight - right,
+            });
+        }
+        return placements;
+    });
+    return { pageId, boxes };
+}
+
 /**
  * The id of the book page the preview is showing, or undefined while it shows none: before the
  * reader has loaded the book, and between one page and the next.
@@ -607,6 +699,213 @@ export async function getBookMetadataValue(
         metadata: Record<string, { value: unknown }>;
     }>(page, "book/metadata");
     return String(answer.metadata[key].value ?? "");
+}
+
+/** The codes of the Thema subjects the book's metadata holds, in the order Bloom keeps them. */
+export async function getBookMetadataSubjectCodes(
+    page: Page,
+): Promise<string[]> {
+    const answer = await apiGetJson<{
+        metadata: { subjects: { value: { value: string }[] | null } };
+    }>(page, "book/metadata");
+    return (answer.metadata.subjects.value ?? []).map(
+        (subject) => subject.value,
+    );
+}
+
+/**
+ * The labels Bloom gives the Book Metadata dialog's hazard and accessibility-feature check boxes,
+ * in the UI language, by the name each puts in the book's metadata ("flashingHazard",
+ * "signLanguage" and so on).
+ */
+export async function getBookMetadataCheckboxLabels(
+    page: Page,
+): Promise<Record<string, string>> {
+    const answer = await apiGetJson<{
+        translatedStringPairs: Record<string, string>;
+    }>(page, "book/metadata");
+    return answer.translatedStringPairs;
+}
+
+/**
+ * One of the Book Metadata dialog's hazard or accessibility-feature check boxes, by its label
+ * (getBookMetadataCheckboxLabels).
+ */
+export function bookMetadataCheckbox(page: Page, label: string): Locator {
+    return page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".bloom-checkbox-form-control-label")
+        .filter({ hasText: label })
+        .locator('input[type="checkbox"]');
+}
+
+/**
+ * The levels of the Book Metadata dialog's Accessibility level list, in the order it offers them
+ * (levelOptions in A11yLevelChooser.tsx), by the value Bloom saves, with the l10n id and English
+ * label of each.
+ */
+export const kBookMetadataA11yLevels = [
+    { value: "none", l10nId: "BookMetadata.a11yLevelNone", english: "None" },
+    {
+        value: "wcag-a",
+        l10nId: "BookMetadata.a11yLevelA",
+        english: "Level A conformance",
+    },
+    {
+        value: "wcag-aa",
+        l10nId: "BookMetadata.a11yLevelAA",
+        english: "Level AA conformance",
+    },
+    {
+        value: "wcag-aaa",
+        l10nId: "BookMetadata.a11yLevelAAA",
+        english: "Level AAA conformance",
+    },
+] as const;
+
+export type BookMetadataA11yLevel =
+    (typeof kBookMetadataA11yLevels)[number]["value"];
+
+/** The Book Metadata dialog's Accessibility level list. */
+export function bookMetadataA11yLevelChooser(page: Page): Locator {
+    return page.locator(BOOK_METADATA_DIALOG).locator(".a11y-level-chooser");
+}
+
+/**
+ * Choose the Book Metadata dialog's Accessibility level. The option is found by its place in the
+ * list, not its label: some translations give two levels the same label.
+ */
+export async function chooseBookMetadataA11yLevel(
+    page: Page,
+    level: BookMetadataA11yLevel,
+): Promise<void> {
+    const chooser = bookMetadataA11yLevelChooser(page);
+    await chooser.click();
+    // This react-select gives its options no role; its open menu is the only "-menu" element.
+    const options = chooser.locator('[class*="-menu"] [class*="-option"]');
+    await expect(
+        options,
+        "The Accessibility level list should offer its four levels.",
+    ).toHaveCount(kBookMetadataA11yLevels.length);
+    await options
+        .nth(kBookMetadataA11yLevels.findIndex((l) => l.value === level))
+        .click();
+    await expect(
+        chooser.locator('[class*="-menu"]'),
+        "The Accessibility level list should close once a level is chosen.",
+    ).toHaveCount(0);
+}
+
+/**
+ * Tick a top-level Thema subject in the Book Metadata dialog's Subjects chooser, by its label in
+ * ThemaData.json, the way a person does: open the chooser's tree and tick the subject. The chooser
+ * then shows the subject as a tag. Only the top of the tree can be reached: the chooser hides its
+ * search box (SubjectChooser.less), and its toggles that expand a subject are not drawn (BL-17241).
+ */
+export async function chooseBookMetadataSubject(
+    page: Page,
+    label: string,
+): Promise<void> {
+    const chooser = page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".subjectChooser");
+    const content = chooser.locator(".dropdown-content");
+    if (!(await content.isVisible()))
+        await chooser.locator(".dropdown-trigger").click();
+    await expect(
+        content,
+        "The Subjects chooser should open its tree of subjects.",
+    ).toBeVisible();
+    await content
+        .locator('li.node[aria-level="1"]')
+        .filter({
+            has: page.locator(".node-label").getByText(label, { exact: true }),
+        })
+        .locator("input.checkbox-item")
+        .check();
+    await expect(
+        chooser.locator(".tag-list").getByLabel(label, { exact: true }),
+        `The Subjects chooser should show "${label}" as chosen.`,
+    ).toHaveCount(1);
+}
+
+/**
+ * The labels of the subjects the Book Metadata dialog's Subjects chooser shows as chosen, in the
+ * order it shows them.
+ */
+export async function getBookMetadataChosenSubjects(
+    page: Page,
+): Promise<string[]> {
+    return page
+        .locator(BOOK_METADATA_DIALOG)
+        .locator(".subjectChooser .tag-list .tag-item .tag")
+        .evaluateAll((tags) =>
+            tags.map((tag) => tag.getAttribute("aria-label") ?? ""),
+        );
+}
+
+/** An entry of an ePUB package document's <metadata>, as getEpubPackageMetadataEntries gives it. */
+export interface IEpubMetadataEntry {
+    /**
+     * "dc:creator", "dc:subject", "meta", "link" (OPF's) and so on; an entry in any other
+     * namespace is "{<namespace>}<name>".
+     */
+    name: string;
+    id: string | null;
+    property: string | null;
+    refines: string | null;
+    rel: string | null;
+    href: string | null;
+    text: string;
+}
+
+/**
+ * Every entry of an ePUB package document's metadata (readEpubPreviewPackage), in document order:
+ * the children of the package's <metadata>, which is where a reader app looks for them.
+ */
+export async function getEpubPackageMetadataEntries(
+    page: Page,
+    packageText: string,
+): Promise<IEpubMetadataEntry[]> {
+    return page.evaluate((text) => {
+        const doc = new DOMParser().parseFromString(text, "application/xml");
+        const error = doc.querySelector("parsererror");
+        if (error)
+            throw new Error(
+                `The ePUB package is not well-formed XML: ${error.textContent}`,
+            );
+        const opf = "http://www.idpf.org/2007/opf";
+        const dc = "http://purl.org/dc/elements/1.1/";
+        const root = doc.documentElement;
+        if (root.namespaceURI !== opf || root.localName !== "package")
+            throw new Error(
+                `The ePUB package's root is <${root.tagName}>, not an OPF <package>.`,
+            );
+        const metadata = [...root.children].filter(
+            (child) =>
+                child.namespaceURI === opf && child.localName === "metadata",
+        );
+        if (metadata.length !== 1)
+            throw new Error(
+                `The ePUB package has ${metadata.length} <metadata> elements, not one.`,
+            );
+        // An entry outside the OPF and Dublin Core namespaces keeps its namespace in its name, so
+        // that a <meta> or <link> a reader app would not take for OPF's is not counted as one.
+        const nameOf = (child: Element) => {
+            if (child.namespaceURI === opf) return child.localName;
+            if (child.namespaceURI === dc) return `dc:${child.localName}`;
+            return `{${child.namespaceURI ?? ""}}${child.localName}`;
+        };
+        return [...metadata[0].children].map((child) => ({
+            name: nameOf(child),
+            id: child.getAttribute("id"),
+            property: child.getAttribute("property"),
+            refines: child.getAttribute("refines"),
+            rel: child.getAttribute("rel"),
+            href: child.getAttribute("href"),
+            text: (child.textContent ?? "").trim(),
+        }));
+    }, packageText);
 }
 
 /**
@@ -790,6 +1089,41 @@ export async function getEpubPreviewPageReadAloud(
         },
         { text: smilText, smilAddress: overlayUrl, pageAddress: pageUrl },
     );
+}
+
+/**
+ * The words of the element that a clip of the page's read-aloud reads (its `textId`, from
+ * getEpubPreviewPageReadAloud), in the page of the ePUB preview in `frame`, whether or not the
+ * element is shown. Undefined when the page has no element with that id, which is a read-aloud
+ * that points at nothing.
+ */
+export async function getEpubPreviewTextReadByClip(
+    frame: Frame,
+    textId: string,
+): Promise<string | undefined> {
+    return frame.evaluate(
+        (id) => document.getElementById(id)?.textContent?.trim(),
+        textId,
+    );
+}
+
+/**
+ * How long, in seconds, the audio file at `url` in the staged ePUB (an address
+ * getEpubPreviewPageReadAloud gave) plays, as the preview's browser decodes it.
+ */
+export async function getEpubPreviewAudioDuration(
+    page: Page,
+    url: string,
+): Promise<number> {
+    return page.evaluate(async (address) => {
+        const bytes = await (await fetch(address)).arrayBuffer();
+        const audio = await new OfflineAudioContext(
+            1,
+            1,
+            44100,
+        ).decodeAudioData(bytes);
+        return audio.duration;
+    }, url);
 }
 
 /**
@@ -1055,6 +1389,95 @@ export async function playEpubPreviewReadAlong(
         )
         .toBe(true);
     return readLog();
+}
+
+/** One choice in the ePUB screen's "ePUB mode" list, as the open list shows it. */
+export interface EpubModeChoice {
+    mode: string;
+    disabled: boolean;
+}
+
+/**
+ * The choices the ePUB screen's "ePUB mode" list offers, in order, each with whether it can be
+ * chosen: open the list the way a person does, read its choices, and close it again with Escape,
+ * which leaves the mode as it was. The ePUB screen must be showing (openEpubPublishScreen).
+ *
+ * A choice is known by the label a person reads on it, in Bloom's UI language. A disabled choice
+ * sits inside a tooltip of its own (ePUBSettingsGroup.tsx), so it is not marked as an option and
+ * carries no data-value; every row of the list is read, whatever its role. A row whose label is
+ * neither mode's comes back with that label as its mode.
+ */
+export async function getEpubModeChoices(
+    page: Page,
+): Promise<EpubModeChoice[]> {
+    const labels: Record<EpubMode, string> = {
+        fixed: await getUiString(
+            page,
+            "PublishTab.Epub.Fixed",
+            "Fixed – ePUB 3",
+        ),
+        flowable: await getUiString(
+            page,
+            "PublishTab.Epub.Flowable",
+            "Flowable",
+        ),
+    };
+    await page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`).click();
+    // MUI draws the list's choices in a popup outside the screen's own element.
+    const listbox = page.getByRole("listbox");
+    await listbox.waitFor({ state: "visible", timeout: 15000 });
+    const readChoices = async (): Promise<EpubModeChoice[]> =>
+        (
+            await listbox.locator("li").evaluateAll((items) =>
+                items.map((item) => ({
+                    label: (item as HTMLElement).innerText.trim(),
+                    disabled:
+                        item.getAttribute("aria-disabled") === "true" ||
+                        item.classList.contains("Mui-disabled"),
+                })),
+            )
+        ).map((row) => ({
+            mode:
+                (Object.keys(labels) as EpubMode[]).find(
+                    (mode) => labels[mode] === row.label,
+                ) ?? row.label,
+            disabled: row.disabled,
+        }));
+    // Each label is drawn in English first and gets its translation once the list has mounted, so
+    // wait until every row shows one of the modes' labels in the UI language. When one never does,
+    // its label comes back as it stands, and the caller's expectation names it.
+    const isKnownMode = (choice: EpubModeChoice) =>
+        choice.mode === "fixed" || choice.mode === "flowable";
+    // A read that fails is not a label still waiting for its translation: its error is thrown.
+    let choices: EpubModeChoice[] = [];
+    let readError: unknown;
+    try {
+        await expect
+            .poll(
+                async () => {
+                    try {
+                        choices = await readChoices();
+                        readError = undefined;
+                    } catch (error) {
+                        readError = error;
+                        return false;
+                    }
+                    return choices.length > 0 && choices.every(isKnownMode);
+                },
+                { timeout: 10000 },
+            )
+            .toBe(true);
+    } catch (pollError) {
+        if (readError) throw readError;
+        // Otherwise a label never matched, and the last read stands; see above.
+        if (!choices.length) throw pollError;
+    }
+    await page.keyboard.press("Escape");
+    await expect(
+        listbox,
+        'the "ePUB mode" list stayed open after Escape',
+    ).toBeHidden({ timeout: 15000 });
+    return choices;
 }
 
 /** Whether the ePUB screen's "ePUB mode" list can be changed. */

@@ -14,104 +14,66 @@ House rules:
 - Ordinary dev/tooling friction goes to `PAPERCUTS.md` at the repo root instead; several
   entries below were promoted from there.
 
-Work in progress, 2026-09-03: every entry below that carries a **being fixed** line is being
-paid down now, in small pull requests, one per improvement, each branching off the one before
-it (the first stack is BL-16799). Before you start on a marked entry, read its pull request
-and ask its author.
-
-| Pull request | Branch | What it pays down |
-| --- | --- | --- |
-| #8300 | `BL-16799-collection-languages` | The `e2e/setCollectionLanguages` hook, so no test composes `.bloomCollection` XML. |
-| #8306 | `e2e-real-library-login` | A test can sign in to dev.bloomlibrary.org for real, with a test account whose credentials the run supplies, so the upload cases can run to the end. Branches off `e2e-private-user-settings`, which gave every Bloom a test launches a settings folder of its own and removed its entry from this file. |
-
-Three of these also add entries of their own, for the debt that is left after the fix. The
-stack replaces PR #8276, which did all of this at once.
-
 ---
 
 ## WinForms surfaces are invisible to CDP
 
-`WireUpForWinforms` modals (e.g. `CollectionChooserDialog`, `DuplicateManyDialog`) open in
-their own WebView2 that is not exposed on the main CDP endpoint, so tests can neither drive
-nor screenshot them. Today's workarounds: edit the `.bloomCollection` file before launch, or
-OS-level capture with a force-foreground trick. Fix direction: move these surfaces to the web UI (the team
-direction anyway), or expose each dialog's WebView2 on a discoverable CDP port.
+Some `WireUpForWinforms` modals open in their own WebView2 that is not exposed on the main CDP
+endpoint, so tests can neither drive nor screenshot them. Not all: under `--e2e` the Choose
+Collection dialog is among the CDP targets, and `findChooserPage` in `fixtures/bloomTest.ts`
+finds it. Today's workarounds: edit the `.bloomCollection` file before launch, or OS-level
+capture with a force-foreground trick. Fix direction: move these surfaces to the web UI (the team direction
+anyway), or expose each dialog's WebView2 on a discoverable CDP port.
 (Promoted from PAPERCUTS 2026-07-11.)
 
-seen again 2026-09-01 (Test Case ID 169, `publish-text-languages.spec.ts`): the case
-turns on which languages the collection has, and there is no API for that either.
-`collectionSettings/changeLanguage` was not one: its only listener was the open WinForms
-`CollectionSettingsDialog`, so a POST to it while the dialog was closed did nothing. The
-test therefore changes a collection language by stopping Bloom, rewriting the `.bloomCollection`, and starting again, which is what the
-new `bloomApp.restart(betweenStopAndStart)` fixture method is for. Each restart costs
-about six seconds and loses whatever the editor had not yet saved.
+investigated 2026-09-16: the WinForms controls around these dialogs are drivable now. Windows UI Automation reaches every
+WinForms control by its designer name with no pointer, keystroke or focus change:
+`.claude/skills/run-bloom/winformsUia.ps1` (see "Driving WinForms and OS dialogs" in that skill's
+reference.md). Verified on the old WinForms Settings dialog (since removed): `select` on its "Book
+Making" tab item and `invoke` on `_cancelButton` both worked, headless. The `WireUpForWinforms`
+dialogs' OK/Cancel buttons and WinForms tab strips are therefore no longer a reason a step stays
+manual. Still out of reach: WinForms `LinkLabel`s (the case found was that dialog's "Change..."
+language links), which expose no UIA pattern.
 
-being fixed on `BL-16799-collection-languages` (#8300): the `e2e/setCollectionLanguages` hook
-does the work of the Settings dialog's OK button, so no test composes `.bloomCollection`
-XML. (The dialog itself has been replaced since by a React one that tests drive; see the
-2026-10-30 line at the end of this entry.)
+## An `--e2e` Bloom crashes when it opens a legacy-DPI dialog that hosts a browser
 
-seen again 2026-09-02 (Test Case ID 66, `xmatter-packs.spec.ts`): the case tries each
-front/back matter pack, and the pack was chosen only in the same dialog. `settings/xmatter`
-was not an API for it either: its POST only recorded a pending choice on the open dialog
-(`CollectionSettingsApi.UpdatePendingXmatter`). So the test changes the pack the same way,
-now through `helpers/collectionSettings.ts` (`restartWithCollectionSettings`). The journey
-of picking a pack in Settings was untested until the React dialog's Front & Back Matter page;
-`collection-settings-front-back-matter.spec.ts` covers it now. Story Producer is worse off: it is
-not in the dialog's list at all, only forced by its branding, so the test sets the branding
-through the `e2e/setBranding` hook.
+Twice on 2026-09-16 an `--e2e` Bloom died the moment the old Settings dialog opened, with the
+"Bloom was unable to initialize the WebView2 browser" `MessageBox` from
+`WebView2Browser.SetupEventHandling`, which then calls `Environment.Exit(1)`. Cause, measured
+in a parallel session on the same day: `WorkspaceView.OpenLegacySettingsDialog` created the
+dialog inside `LegacyDpiDialogLauncher.EnterLegacyDpiScope()` (thread set to
+System-DPI-aware), and a WebView2 browser process takes the DPI awareness of its *host
+window*, not of the process, so the dialog's WebView2 came up System-aware while the shell's
+is PerMonitorV2. WebView2 refuses a
+controller whose awareness differs from the browser process already using the same user data
+folder (`ERROR_INVALID_STATE`, 0x8007139F, "mismatch in DPI awareness"). Outside `--e2e` each
+ReactControl gets its own environment and process, so there is nothing to conflict with; under
+`--e2e` the shared environment from 64e91dc8c6 (2026-09-03) *is* the conflict. Four call
+sites enter that DPI scope now (the Settings dialog and `ScriptSettingsDialog` were two more,
+until they were removed), and only the two whose dialog hosts a browser can hit this:
+`ConfigurationDialog` (Configurator) and `LicenseDialog` (Program). The other two open a plain
+WinForms dialog or a file picker (`JpegWarningDialog`, `BloomOpenFileDialog`). Fix direction:
+give a WebView2 created under the legacy DPI scope its own environment even in `--e2e`, or stop
+entering that scope for dialogs that host a ReactControl. **Do not** fix it by making dialogs
+share the main window's environment outside `--e2e`: that reproduces the crash for every user.
+Until it is fixed, an e2e test must not open those two dialogs. The exact exception text has not
+been captured yet; the `winformsUia.ps1` `tree -Window Error` command is how to read it before
+the box is dismissed.
 
-seen again 2026-09-03 (Test Case ID 358, `font-chooser.spec.ts`): the manual test reaches the
-font chooser through Settings, on the Book Making tab ("Default Font for English"), which was
-the same WinForms dialog. The chooser is the same React component there as in the Edit tab's
-Format dialog, so the test drives it in the Format dialog (`helpers/fontChooser.ts`) and the
-Settings route stays manual. `settings/setFontForLanguage` was not a way round it: like the other
-settings endpoints it only recorded a pending change on the open dialog. The font chooser is now
-on the React dialog's Languages page, which `collection-settings-languages.spec.ts` uses to pick a
-font; nothing checks the chooser's marks there.
+## The New Collection wizard's language page is out of CDP's reach
 
-investigated 2026-09-16, which splits this entry in two:
+The New Collection wizard is WinForms. Its buttons and its name page are driven over UI Automation
+(`helpers/newCollectionWizard.ts`), but its language page is a language chooser in a WebView2 that
+CDP does not reach, so the helper gives the language through `newCollection/selectLanguage`, the
+call that chooser makes, and no test picks a language in the wizard. Fix direction: move the
+wizard to the web UI.
+(Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
-- **The WinForms half is drivable now.** Windows UI Automation reaches every WinForms control
-  by its designer name with no pointer, keystroke or focus change:
-  `.claude/skills/run-bloom/winformsUia.ps1` (see "Driving WinForms and OS dialogs" in
-  that skill's SKILL.md). Verified on the old WinForms Settings dialog (since removed): `select`
-  on its "Book Making" tab item and `invoke` on `_cancelButton` both worked, headless. The
-  `WireUpForWinforms` dialogs' OK/Cancel buttons and WinForms tab strips are therefore no longer
-  a reason a step stays manual. Still out of reach: WinForms `LinkLabel`s (the case found was
-  that dialog's "Change..." language links), which expose no UIA pattern.
+## The New Collection wizard has no folder of its own under `--e2e`
 
-- **The web half crashes an `--e2e` Bloom that opens a legacy-DPI dialog hosting a browser.**
-  Twice on 2026-09-16 an `--e2e` Bloom died the moment the old Settings dialog opened, with the
-  "Bloom was unable to initialize the WebView2 browser" `MessageBox` from
-  `WebView2Browser.SetupEventHandling`, which then calls `Environment.Exit(1)`. Cause, measured
-  in a parallel session on the same day: `WorkspaceView.OpenLegacySettingsDialog` created the
-  dialog inside `LegacyDpiDialogLauncher.EnterLegacyDpiScope()` (thread set to
-  System-DPI-aware), and a WebView2 browser process takes the DPI awareness of its *host
-  window*, not of the process, so the dialog's WebView2 came up System-aware while the shell's
-  is PerMonitorV2. WebView2 refuses a
-  controller whose awareness differs from the browser process already using the same user data
-  folder (`ERROR_INVALID_STATE`, 0x8007139F, "mismatch in DPI awareness"). Outside `--e2e` each
-  ReactControl gets its own environment and process, so there is nothing to conflict with; under
-  `--e2e` the shared environment from 64e91dc8c6 (2026-09-03) *is* the conflict. Four call
-  sites enter that DPI scope now (the Settings dialog and `ScriptSettingsDialog` were two more,
-  until they were removed), and only the two whose dialog hosts a browser can hit this:
-  `ConfigurationDialog` (Configurator) and `LicenseDialog` (Program). The other two open a plain
-  WinForms dialog or a file picker (`JpegWarningDialog`, `BloomOpenFileDialog`). Fix direction:
-  give a WebView2 created under the legacy DPI scope its own environment even in `--e2e`, or stop
-  entering that scope for dialogs that host a ReactControl. **Do not** fix it by making dialogs
-  share the main window's environment outside `--e2e`: that reproduces the crash for every user.
-  Until it is fixed, an e2e test must not open those two dialogs. The exact exception text has not been captured yet; the
-  `winformsUia.ps1` `tree -Window Error` command is how to read it before the box is dismissed.
-
-fixed for the collection Settings dialog 2026-10-30 (BL-17042): the WinForms dialog, its
-"Old Settings" button and the `settings/*` endpoints that only fed it are gone. Collection
-Settings is a React dialog in the shell document, opened by the Collections tab's Settings
-button or `showCollectionSettingsDialog`, so CDP reaches it; `helpers/collectionSettings.ts`
-drives it, and the `collection-settings-*.spec.ts` files test each of its pages. A test whose
-subject is something else still sets the collection up with `restartWithCollectionSettings` or
-an `e2e/*` hook, which is quicker. No spec yet changes which languages the collection has
-through the dialog. What stays on this entry is the other `WireUpForWinforms` modals.
+The wizard makes and checks collections in the real Documents\Bloom, so a test of it puts a
+collection there and deletes it. Fix direction: let `--e2e` give it a parent folder.
+(Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
 ## Native OS dialogs hang automation
 
@@ -260,17 +222,6 @@ by their English labels, exactly as the top bar does. Same fix: a `data-testid` 
 taken from the `commandId` the menu already has.
 (Found 2026-09-01 while scaffolding src/BloomE2E.)
 
-## One toolbox harness test asserts on classes that do not exist
-
-`react_components/ToolboxRootTestHarness`'s suite has one `test.fixme` because it asserts on
-`.subscription-badge` (which only the legacy toolbox has) and `.toolbox-react-header-icon` (which
-never existed). Re-enabling it needs a decision on whether the React toolbox header renders
-badges and icons at all, and what classes to expose for them. Fix direction: make that decision
-as part of the toolbox React refactor (BL-16608 / PR #8109), then rewrite the assertions against
-what the header really renders.
-(Was part of a larger entry about toolbox registration, whose other half was fixed 2026-09-01 by
-extracting `bookEdit/toolbox/registerAllToolboxTools.ts`.)
-
 ## One test's tab is the next test's starting state
 
 `fixtures/bloomTest.ts` launches one Bloom per worker, and Playwright gives every test with the
@@ -291,47 +242,6 @@ includes the description; an Enhance button became ambiguous), each costing a
 did NOT drift. Fix direction: stable `data-testid`s on tool tiles and category headers
 in the editor repo, or have it publish its host-harness selectors for import.
 (Promoted from PAPERCUTS 2026-07-30, BL-16603.)
-
-## Driver-level CDP footguns the helper layer does not cover yet
-
-Known WebView2/CDP behaviors that every ad-hoc script rediscovers the hard way. The screenshot
-one is now absorbed by `helpers/screenshot.ts` (enlarge the window, clip, clear the override,
-and time out every CDP request); these two are not, because they are about the scripts around a
-capture rather than the capture itself:
-
-- Never `taskkill //IM node.exe //F` to clean up a hung capture — it kills the go.sh
-  vite/dotnet-watch flow and takes Bloom's server down. Kill only the script's own PID.
-- Reopening a book re-stamps it with freshly compiled xmatter CSS from `output/`, so
-  "before" captures taken after a restart already show the new layout.
-
-(Promoted from PAPERCUTS 2026-07-22; the screenshot item removed 2026-09-01.)
-
-## Adding a page needs the Add Page dialog, which offers nothing to automate against
-
-A book made from a template starts with front and back matter only, because every page
-of a template book is a template page. So almost any test that needs content has to add
-a page, and the only production route is the Add Page dialog: `edit/pageControls/addPage`
-opens it, and the thumbnails it shows are built by loading the template book's HTML in
-the dialog and reading the `.pageLabel` out of each page. Nothing in the API says which
-template pages exist or what they are called, so a test either drives that dialog or
-hard-codes a page GUID. The `e2e/templatePages` hook added for Test Case ID 169 reports
-each template page's id, label, and template book path, which is enough to call the
-production `addPage` endpoint. Fix direction: if the page chooser ever gets its list
-from C# instead of from the HTML, retire the hook and read that list.
-(Found 2026-09-01 automating Test Case ID 169.)
-
-seen again 2026-09-02 (Test Case ID 72, `derivative-keeps-template-pages.spec.ts`): a
-fresh template made from Template Starter has no pages of its own, so the hook, which
-reported only the book's own template, offered nothing to add. It now reports every
-template book the dialog would show, each page tagged with its book's title, through
-`PageTemplatesApi.GetTemplateBookPathsForAddPage`. The dialog still parses the HTML
-itself; the hook only mirrors which books it is handed.
-
-seen again 2026-09-04 (tables-extended.spec.ts, pasting a table into a second book): the
-destination book was made from Basic Book and therefore had no page to paste into, and
-Paste Page is a command on a page's own menu. It reads as a save that never happened,
-because what the test sees is a book file with no numbered pages in it. Adding a page
-first is the whole fix; the note is here because the symptom points elsewhere.
 
 ## The Edit tab silently drops a jump to a page while it is loading
 
@@ -542,17 +452,6 @@ So: **to test the working tree, serve the dev server on 5173 and set
 `BLOOM_E2E_VITE_PORT=5173`.** Fix direction: emit the port into those two pug files the way the
 shell gets it, so `--vite-port` means what it says. (Found 2026-09-02.)
 
-## Canvas element toolbar buttons are anonymous
-
-The floating toolbar over a selected canvas element (`#canvas-element-context-controls`,
-built by `CanvasElementContextControls.tsx`) gives its buttons no id, class, label or test id;
-each is an SVG icon with a tooltip. Only the "..." button carries a test id
-(`canvas-context-menu-button`). So `helpers/canvasElements.ts` can count the buttons
-(`getCanvasElementToolbarButtonCount`) but cannot say which command a button is, and a test
-that wants a named command has to open the "..." menu instead, whose items carry their
-localization id as a test id (`LocalizableMenuItem`). Fix direction: give each toolbar button a
-`data-testid` naming its command, and let the helper click by name. (Found 2026-09-04.)
-
 ## Dragging a palette item with the real mouse hangs the run
 
 A Canvas tool palette item is an HTML5 draggable. Pressing the real mouse on one hands the
@@ -755,28 +654,21 @@ Fix direction: a small `src/BloomE2E/tools/apiTimeline.mjs` that takes a `trace.
 `keepEvidenceOnFailure` write that timeline beside the kept collection, so the artifact carries
 it and nobody unzips anything. (Found 2026-09-15.)
 
-## Nothing reproduces a loaded-runner race on a developer machine
+## Helpers' own deadlines do not stretch under load
 
-Three investigations this month — a lost cover title (BL-17022), the font-chooser pane, and BL-16873 —
-all turned on a failure that the CI runner produces and a developer box does not, and in each
-one "try it locally" was the first thing tried and the least informative. For BL-16873 the local
-attempts were worse than uninformative: of about a dozen runs, only six actually completed an
-import (all correct), because the two more interesting setups never got that far — after a page
-change the Import button was not clickable within 5s, and under CDP `Emulation.setCPUThrottlingRate`
-at 20x the *By Whole Text Box* radio stayed disabled, so the run died before the step under test.
-Throttling the renderer hard enough to widen the race also disables the controls the test needs,
-which is why six attempts at the lost cover title with the WebView renderer throttled 6x found
-nothing either.
-
-So the suite has no honest way to ask "does this fail when the machine is busy?", and a negative
-local result gets reported with more confidence than it earns.
-
-Fix direction: a suite-level slow mode that reproduces runner *contention* rather than clamping
-the renderer — background CPU load while the test runs at normal speed, plus an env var
-(`BLOOM_E2E_SLOW=1`) that the fixtures honour by raising the action timeouts to match, so the UI
-stays drivable while the app's own async work gets pushed around. Worth pairing with a way to
-run one spec N times under that load, since these failures are all intermittent.
-(Found 2026-09-15.)
+`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
+but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`, and those keep
+it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
+die at a helper's deadline: an Import button that was not clickable within 5s ended one
+investigation of BL-16873 before the step under test, and a run that ends that way says nothing
+about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
+assertions that write out the config's own default and could simply drop it. Not all: a
+`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
+govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
+those need theirs through `slowed()`. The shorter ones need their deadline taken through
+`slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
+`timeout:` would keep new ones from slipping past.
+(Found 2026-11-29.)
 
 ## A component test lost its connection to the dev server, and we cannot say why
 

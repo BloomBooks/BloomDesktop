@@ -270,6 +270,16 @@ real bug in the code under test; read the message and fix it rather than working
   `getCurrentUiLanguageTag`), change the language through it (`chooseUiLanguage`,
   `chooseUiLanguageInChooser`), toggle unapproved translations (`setShowUnapprovedTranslations`),
   and check one string per localization pathway (`expectUiStrings`, `expectChooserStrings`).
+- `helpers/newCollectionWizard.ts` — the WinForms New Collection wizard, over UI Automation:
+  open it from the Choose Collection dialog (`startNewCollectionFromChooser`), get to its name
+  page (`goToNewCollectionNamePage`, which gives the language through the call the wizard's own
+  language chooser makes), type a name (`typeNewCollectionName`), read the name page
+  (`readNewCollectionWizard`, `getNameCheckLine`) and cancel (`cancelNewCollectionWizard`). The
+  wizard makes and checks collections only in the real Documents\Bloom
+  (`newCollectionParentFolder`), so a test that puts a collection there deletes it.
+- `helpers/winformsJpegWarning.ts` — the WinForms "JPEG Warning" box that Bloom shows for a JPEG
+  that looks like line art, over UI Automation: `answerJpegWarning` waits for it, reads it, takes
+  "Use the JPEG file" or "Cancel this import" and presses OK, or returns null when no box came.
 
 Two things a test must never do: trigger a native OS dialog (file pickers, the WinForms Image
 Toolbox, video capture), because Playwright cannot dismiss one and the run hangs; and wait on a
@@ -396,6 +406,48 @@ The fixture emulates the size with a CDP device-metrics override (`fixtures/view
 page lays out as it would in a window of that size. A value it cannot read fails the run. Preflight
 runs every spec a branch adds or changes this way once; see "Preflight checks" in the root
 `AGENTS.md`.
+
+### Running on a busy machine: `scripts/run-under-load.mjs`
+
+The nightly runner is a busy machine, and a race that it loses every few nights may never be lost
+on an idle developer box: a test that "passes 10 times locally" says little about such a failure.
+To ask whether a spec fails when the machine is busy, run it under load:
+
+```bash
+node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10
+node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # the same, idle, as a control
+```
+
+The script keeps every logical core busy with spinning threads (`--load` sets how many) while it
+runs the spec `--runs` times, one after another, each with its own `--output` folder under
+`%TEMP%\bloom-e2e-load` (or `--out`, which must be new or empty, so a second invocation cannot
+overwrite the first one's evidence). It prints one line per run, with the log of each run that
+failed, and exits 1 when any did. Arguments after `--` go to `playwright test` as they are, so
+`-- -g "a title"` picks one test and `BLOOM_E2E_VIEWPORT=nightly` in front of the command combines
+the runner's load with its window size.
+
+It loads the CPU rather than throttling the renderer on purpose. CDP's
+`Emulation.setCPUThrottlingRate` slows the controls a test drives as much as the work under test:
+at 20x a radio button stayed disabled and a run died long before the step that raced, and six runs
+with the renderer throttled 6x found nothing. Load leaves the renderer at full speed whenever it
+gets the CPU and makes Bloom's own async work (a save, a thumbnail, a page load) wait its turn,
+which is what the runner does to it.
+
+Under load every step takes longer, so the script sets `BLOOM_E2E_SLOW=1`, which triples the
+timeouts in `playwright.config.ts`: each test's, `expect`'s, each action's and each navigation's
+(`fixtures/slowMode.ts`). A number instead of `1` multiplies them by that number; `--slow` passes
+one through. Which to use depends on the failure:
+
+- **A race in Bloom's own work** (a value that came out wrong, a step done in the wrong order):
+  keep the default. Stretched deadlines let the UI stay drivable, so the run reaches the step
+  that races.
+- **A deadline that ran out on the runner** (a `TimeoutError`): pass `--slow 0`, so the deadlines
+  are the runner's own. A stretched deadline would let exactly that failure pass.
+
+`BLOOM_E2E_SLOW` does not stretch a wait that names its own `timeout`, and most helpers' waits do,
+so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
+do not stretch under load"). When a run fails at such a wait, read the trace before calling it
+the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
 
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 

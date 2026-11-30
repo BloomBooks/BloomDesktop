@@ -79,6 +79,41 @@ export async function goToPreviewPage(
 }
 
 /**
+ * Move Bloom Player forward, by clicking its Next arrow the way a reader does, until it shows the
+ * front or back matter page that the pack calls `xmatterPage` (its data-xmatter-page, e.g.
+ * "frontCover", "titlePage", "credits"), and return once it is showing it.
+ *
+ * The BloomPUB swaps the book's front and back matter for the Device pack's, whose pages have ids
+ * of their own, so goToPreviewPage, which goes by the ids the book has in Bloom, cannot find them;
+ * the Device pack keeps each page's data-xmatter-page. Fails when the last page comes first.
+ */
+export async function goToPreviewXmatterPage(
+    player: Frame,
+    xmatterPage: string,
+): Promise<void> {
+    await waitForPreviewToSettle(player);
+    const seen: string[] = [];
+    for (;;) {
+        await dismissBigPlayButton(player);
+        await expect(
+            activePreviewPage(player),
+            "Bloom Player is not showing a page.",
+        ).toHaveCount(1, { timeout: 30000 });
+        const shown =
+            (await activePreviewPage(player).getAttribute(
+                "data-xmatter-page",
+            )) ?? "(content page)";
+        if (shown === xmatterPage) return;
+        seen.push(shown);
+        if (await isPreviewOnLastPage(player))
+            throw new Error(
+                `Bloom Player reached its last page without showing a "${xmatterPage}" page. Going forward it showed: ${seen.join(", ")}.`,
+            );
+        await turnPreviewPage(player, "next");
+    }
+}
+
+/**
  * Wait until Bloom Player's page turn has stopped sliding. A second turn asked for while the
  * first is still sliding lands on a slide that Bloom Player never fills in (BL-17188), and Bloom
  * Player finishes a page (a text box gets its scroll bar then) only once it is the one showing.
@@ -192,6 +227,37 @@ export async function getPreviewWidgetFrame(
         "The page Bloom Player is showing should hold one widget frame.",
     ).toHaveCount(1, { timeout: 30000 });
     return frameElement.contentFrame();
+}
+
+/**
+ * What Bloom Player's Play/Pause button shows the reader for the page it is showing: "pause" while
+ * its sound plays, "play" while it is paused, and "none" when the reader sees no icon there. The
+ * control bar keeps the button in place on every page, but draws its icon only when the page has
+ * narration, music or video (showPlayPause in bloom-player-controls.tsx, in the bloom-player
+ * repository). An icon that is drawn but hidden, by the control bar or by the icon's own style,
+ * shows the reader nothing, so it counts as "none". The icon is told by the title it carries, so
+ * this expects Bloom Player's UI in English.
+ */
+export async function getPreviewPlayPauseButton(
+    player: Frame,
+): Promise<"pause" | "play" | "none"> {
+    const button = player.locator('[aria-label="PlayPause"]');
+    await expect(
+        button,
+        "Bloom Player's control bar should have one Play/Pause button.",
+    ).toHaveCount(1, { timeout: 30000 });
+    const icons = button.locator("svg");
+    if ((await icons.count()) === 0) return "none";
+    const shown = await icons.first().evaluate(
+        (icon) =>
+            icon.checkVisibility({
+                opacityProperty: true,
+                visibilityProperty: true,
+            }) && icon.getBoundingClientRect().width > 0,
+    );
+    if (!shown) return "none";
+    const title = (await icons.locator("title").textContent())?.trim();
+    return title === "Pause" ? "pause" : "play";
 }
 
 /**

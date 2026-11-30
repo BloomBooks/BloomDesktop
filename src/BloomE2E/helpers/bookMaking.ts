@@ -734,6 +734,23 @@ export async function addPage(
     await waitForEditTabSettled(page);
 }
 
+/** Add one content page with this template label, as addPage does, and return the new page's id. */
+export async function addPageAndGetId(
+    page: Page,
+    templatePageLabel: string,
+): Promise<string> {
+    const before = new Set((await getContentPages(page)).map((p) => p.id));
+    await addPage(page, templatePageLabel);
+    const added = (await getContentPages(page)).filter(
+        (p) => !before.has(p.id),
+    );
+    expect(
+        added.length,
+        `Adding a "${templatePageLabel}" page should add one page`,
+    ).toBe(1);
+    return added[0].id;
+}
+
 /**
  * The id of the page the Edit tab is showing, or undefined when it is not showing one. A test uses
  * this to check where Bloom took it, e.g. that "Click to fix" on a missing title opened the cover.
@@ -875,6 +892,28 @@ export async function clickInGroup(
         `Clicking in the "${languageTag}" box of "${groupSelector}" did not give it the focus.`,
     ).toBeFocused({ timeout: 15000 });
     return box;
+}
+
+/**
+ * How many characters of a text box's text come before the caret, or -1 when there is no caret in
+ * the box: when the selection is elsewhere, or is a stretch of selected text rather than a caret.
+ * `box` is a box on the page being edited, such as the one clickInGroup returns.
+ */
+export async function getCaretOffset(box: Locator): Promise<number> {
+    return box.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection();
+        if (
+            !selection ||
+            selection.rangeCount === 0 ||
+            !selection.isCollapsed ||
+            !element.contains(selection.focusNode)
+        )
+            return -1;
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        range.setEnd(selection.focusNode!, selection.focusOffset);
+        return range.toString().length;
+    });
 }
 
 /**

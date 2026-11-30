@@ -51,6 +51,8 @@ export interface ILaunchedBloom {
      * restart keeps it, so what one launch saved the next one reads, as on a real machine.
      */
     userSettingsDir: string;
+    /** The folder this Bloom has as TEMP and TMP (ILaunchBloomOptions.tempFolderName), if any. */
+    tempDir?: string;
     /** Kill the process tree, confirm the HTTP port went dark, and delete the temp copy. */
     stop: () => Promise<void>;
     /**
@@ -115,6 +117,13 @@ export interface IRelaunchChanges {
      * Bloom's own localhost server out of it. Bloom's browser (WebView2) does not read them.
      */
     proxy?: string;
+    /**
+     * The PATH the restarted Bloom runs with, or "" for the test runner's own. Bloom finds the
+     * programs it runs by name (npm, for Ace by DAISY) on its PATH, so a test that needs one of
+     * them missing gives a PATH without it: helpers/accessibilityChecker.ts makes one without
+     * Node.js (pathWithoutNodeJs).
+     */
+    path?: string;
 }
 
 /**
@@ -190,6 +199,14 @@ export interface ILaunchBloomOptions {
      * under --e2e.
      */
     fakeCamera?: boolean;
+    /**
+     * A name for a folder of this Bloom's own, beside the collection in the temp folder, that it
+     * gets as its TEMP and TMP, so every temporary file it makes (Path.GetTempPath) goes there.
+     * A name with a space in it puts Bloom where a person whose Windows user name has a space is:
+     * their temp folder is C:\Users\<user name>\AppData\Local\Temp. Left out, Bloom uses the test
+     * runner's temp folder.
+     */
+    tempFolderName?: string;
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
 }
@@ -1042,6 +1059,8 @@ async function startBloomOn(
     experimentalFeatures?: string[],
     fakeCamera?: boolean,
     proxy?: string,
+    path?: string,
+    tempDir?: string,
 ): Promise<IRunningBloom> {
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
@@ -1094,6 +1113,18 @@ async function startBloomOn(
         env.HTTPS_PROXY = proxy;
         env.ALL_PROXY = proxy;
         env.NO_PROXY = "localhost,127.0.0.1,::1";
+    }
+    // The PATH Bloom finds the programs it runs on (IRelaunchChanges.path). Windows spells the
+    // variable however the shell did, so replace every spelling of it.
+    if (path) {
+        for (const name of Object.keys(env))
+            if (name.toUpperCase() === "PATH") delete env[name];
+        env.PATH = path;
+    }
+    // Bloom's own temp folder (ILaunchBloomOptions.tempFolderName).
+    if (tempDir) {
+        env.TEMP = tempDir;
+        env.TMP = tempDir;
     }
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
@@ -1388,11 +1419,16 @@ export async function launchBloom(
     let collectionDir: string;
     // Empty, so this Bloom starts from default settings (point 4 at the top). Deleted with tempRoot.
     const userSettingsDir = Path.join(tempRoot, "user-settings");
+    // Deleted with tempRoot.
+    const tempDir = options.tempFolderName
+        ? Path.join(tempRoot, options.tempFolderName)
+        : undefined;
     try {
         collectionDir = options.collectionSpec
             ? writeNewCollection(tempRoot, options.collectionSpec)
             : copyPreparedCollection(tempRoot, options.collectionName!);
         fs.mkdirSync(userSettingsDir);
+        if (tempDir) fs.mkdirSync(tempDir);
     } catch (error) {
         removeTempRoot(tempRoot);
         throw error;
@@ -1403,8 +1439,10 @@ export async function launchBloom(
     // The experimental features the Bloom running now was given. A restart may replace them
     // (ILaunchedBloom.restart), so this is a variable rather than a read of the options.
     let experimentalFeatures = options.experimentalFeatures;
-    // Likewise the proxy for Bloom's own internet traffic, which only a restart sets.
+    // Likewise the proxy for Bloom's own internet traffic, and the PATH Bloom runs with, which only
+    // a restart sets.
     let proxy: string | undefined;
+    let path: string | undefined;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -1425,6 +1463,9 @@ export async function launchBloom(
             readyTimeoutMs,
             experimentalFeatures,
             options.fakeCamera,
+            undefined,
+            undefined,
+            tempDir,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -1438,6 +1479,7 @@ export async function launchBloom(
         bloomPid: running.servingPid,
         collectionDir,
         userSettingsDir,
+        tempDir,
 
         takeNonFatalProblems: () => running!.takeNonFatalProblems(),
 
@@ -1450,6 +1492,7 @@ export async function launchBloom(
             if (changes?.experimentalFeatures)
                 experimentalFeatures = changes.experimentalFeatures;
             if (changes?.proxy !== undefined) proxy = changes.proxy;
+            if (changes?.path !== undefined) path = changes.path;
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
@@ -1457,6 +1500,8 @@ export async function launchBloom(
                 experimentalFeatures,
                 options.fakeCamera,
                 proxy,
+                path,
+                tempDir,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -1487,6 +1532,8 @@ export async function launchBloom(
                 experimentalFeatures,
                 options.fakeCamera,
                 proxy,
+                path,
+                tempDir,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
