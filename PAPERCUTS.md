@@ -25,6 +25,24 @@ House rules:
 - **Idea:** Have the tester fail loudly (or build those stylesheets) when the files are missing, instead of serving 404s.
 - **Context:** BL-17101, Greenhouse Worker for work item 534. Claude Opus 5.5.
 
+## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
+
+- **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
+- **Idea:** Before the shards start, read the previous night's `e2e-junit-shard-*` artifacts, total each spec file's time, and deal the files out longest-first to the shard with the least time so far; each shard runs `playwright test <its files>`, falling back to `--shard` when no timings are available.
+- **Context:** BL-17210 (PR #8889), which went to 12 shards with a 3-hour limit instead.
+
+## 2026-11-30 — Many BloomE2E tests raise their own timeout far above the 3-minute default
+
+- **Cut:** About 260 spec files call `test.setTimeout`, some to many minutes, so a test that hangs there costs that long before it fails. `derivative-page-numbers.spec.ts:87` raises its timeout to 20 minutes and took 20.0 minutes (and passed) in [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606).
+- **Idea:** List the tests whose timeout is above about 5 minutes with how long each really takes in the nightly, and shorten the slow ones (or split them) so their timeouts can come down.
+- **Context:** BL-17210 (PR #8889).
+
+## 2026-11-23 — An e2e failure's "bloom-log" is often another Bloom's log
+
+- **Cut:** the fixture attaches `%TEMP%\SIL\Bloom\Log.txt`, which every Bloom on the machine writes, so while another worktree's e2e run overlaps, the attached log is that Bloom's. Four failures in the BL-17089 worktree on 2026-11-23 came with logs from the overnight-failures and BL-17105 worktrees, leaving the state machine's transitions unreadable.
+- **Idea:** have each `--e2e` Bloom log to a file of its own (in its temp collection or user-settings folder) and attach that file.
+- **Context:** worked around by temporarily writing the state machine's log to a scratch file.
+
 ## 2026-11-05 — No supported way to run a worktree's Bloom on the production bundle
 
 - **Cut:** `go.sh` (and so the run-bloom skill) always serves the front end from the Vite dev server, which loads about 600 separate modules for every page document. That makes page changes several times slower than a released Bloom's, so measuring or feeling performance needs the built bundle. The only way to get it was to run `output/Debug/AnyCPU/Bloom.exe` directly, which AGENTS.md forbids because it may be stale; the e2e fixture runs it that way, with a staleness check.
