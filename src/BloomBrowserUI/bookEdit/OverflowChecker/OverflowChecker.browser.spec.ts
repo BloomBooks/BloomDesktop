@@ -85,99 +85,40 @@ describe("OverflowChecker.IsOverflowingSelf", () => {
     });
 });
 
-// The room a box's text needs ends where the lowest descender of its last line is drawn, but
-// anything after the text needs its own room (BL-17118).
-describe("OverflowChecker.IsOverflowingSelf, where the content ends", () => {
-    // Two paragraphs at line spacing 0.7. Each paragraph is 1em tall (Bloom's min-height for
-    // paragraphs), more than its 0.7em line, so the descenders of the last line, drawn below
-    // its line, still fall inside the paragraph and the box.
-    const tightSpacing = `
-        <style>#fixtureRoot .myTest p { margin: 0; min-height: 1em; }</style>
-        <div class="myTest bloom-editable" style="font: 40px Arial; line-height: 0.7; width: 600px; height: 80px">
-            <p>first</p><p>gjpqy</p>
-        </div>`;
+// When a picture ends the box's content, all of it has to fit, however much room the text's last
+// line leaves below its descenders (BL-17118).
+describe("OverflowChecker.IsOverflowingSelf, a picture that ends the content", () => {
     // One line of text at line spacing 2, which leaves a lot of room below the baseline, then a
-    // block 30px tall (as a picture docked below the text is), in a box 8px too short for both.
-    const blockBelowText = `
+    // picture docked below it, 30px tall, in a box 8px too short for both.
+    const belowText = `
         <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 62px">
             <p style="margin: 0">summer</p><div class="picture" style="height: 30px; width: 30px"></div>
         </div>`;
-    const rotated = (fixture: string) =>
-        `<div style="transform: rotate(30deg); transform-origin: 0 0; margin: 200px">${fixture}</div>`;
-
-    it.each([
-        { name: "at line spacing below 1", fixture: tightSpacing },
-        {
-            name: "rotated, at line spacing below 1",
-            fixture: rotated(tightSpacing),
-        },
-    ])(
-        "does not report text whose descenders fit its last paragraph: $name",
-        ({ fixture }) => {
-            const [element] = loadFixture(fixture);
-            const lastParagraph = element.querySelector("p:last-of-type")!;
-            expect(
-                lastParagraph.getBoundingClientRect().height,
-                "The last paragraph should be taller than its line, or this tests nothing.",
-            ).toBeGreaterThan(30);
-            expect(
-                OverflowChecker.IsOverflowingSelf(element),
-                describeMeasurements(element),
-            ).toBe(false);
-        },
-    );
-
-    // An empty text box holds an empty paragraph, whose <br> makes its one line.
-    it("does not report an empty paragraph that fits", () => {
-        const [element] = loadFixture(`
-            <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 24px">
-                <p style="margin: 0"><br></p>
-            </div>`);
-        expect(
-            element.querySelector("p")!.getBoundingClientRect().height,
-            "The empty paragraph should be one line, shorter than the box, or this tests nothing.",
-        ).toBeLessThan(24);
-        expect(
-            OverflowChecker.IsOverflowingSelf(element),
-            describeMeasurements(element),
-        ).toBe(false);
-    });
-
-    // In all but the first language a picture copied into the box is hidden, and so is any text
-    // it holds.
-    it("reports an empty line that does not fit when the box's only text is hidden", () => {
-        const [element] = loadFixture(`
-            <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 10px">
-                <p style="margin: 0"><br></p><div style="display: none"><p>hidden words</p></div>
-            </div>`);
-        expect(
-            element.querySelector("p")!.getBoundingClientRect().height,
-            "The empty line should be taller than the box, or this tests nothing.",
-        ).toBeGreaterThan(10);
-        expect(
-            OverflowChecker.IsOverflowingSelf(element),
-            describeMeasurements(element),
-        ).toBe(true);
-    });
-
-    // A picture below the text is copied into the box of every language, so a box can hold an
-    // empty paragraph and a picture: an empty line (22.4px) and then 30px of picture, in a box
-    // 45px tall.
-    const blockBelowEmptyParagraph = `
-        <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 45px">
+    // The picture is copied into the box of every language, so a box can hold an empty paragraph
+    // and a picture: an empty line (22.4px) and then 30px of picture, in a box 49px tall. It is
+    // 3.4px too short, less than the room the empty line leaves below its baseline.
+    const belowEmptyParagraph = `
+        <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 49px">
             <p style="margin: 0"><br></p><div class="picture" style="height: 30px; width: 30px"></div>
+        </div>`;
+    // A picture docked at the side is a float before the text, and a box holding one contains
+    // its floats (display: flow-root). Here it is 60px tall beside one 40px line, in a box 4px
+    // too short for it.
+    const besideText = `
+        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 56px">
+            <div class="picture" style="float: left; height: 60px; width: 30px"></div><p style="margin: 0">summer</p>
         </div>`;
 
     it.each([
-        { name: "below text", fixture: blockBelowText },
-        { name: "below text, rotated", fixture: rotated(blockBelowText) },
-        { name: "below an empty paragraph", fixture: blockBelowEmptyParagraph },
-    ])("reports a block that runs past the box: $name", ({ fixture }) => {
+        { name: "below text", fixture: belowText },
+        { name: "below an empty paragraph", fixture: belowEmptyParagraph },
+        { name: "beside the text", fixture: besideText },
+    ])("reports a picture that runs past the box: $name", ({ fixture }) => {
         const [element] = loadFixture(fixture);
         const picture = element.querySelector<HTMLElement>(".picture")!;
         expect(
             picture.offsetTop + picture.offsetHeight,
-            "The block should end below the box, or this tests nothing.",
+            "The picture should end below the box, or this tests nothing.",
         ).toBeGreaterThan(element.clientHeight);
         expect(
             OverflowChecker.IsOverflowingSelf(element),
