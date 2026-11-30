@@ -196,7 +196,7 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
-  wrote to its log, and whether it sent each. Needs `test.use({ tempFolderName })`.
+  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`. These run `fetch` inside the page with a
   relative URL, which is not a style choice: Bloom's server rejects a `127.0.0.1` Host header, and
   the CDP endpoint does not answer on `localhost`. The file explains it.

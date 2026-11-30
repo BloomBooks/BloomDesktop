@@ -4,8 +4,8 @@
 // Bloom it starts (environmentForBloom in fixtures/launchBloom.ts).
 //
 // This spec checks that it holds: an action that raises an analytics event still raises it, and
-// Bloom does not send it. A Debug build never sends, so this can only fail on a Release build,
-// which is what the nightly runs. It is infrastructure, so it has no "[Test Case ID N]" tag.
+// Bloom does not try to send it. A Debug build never sends, so this can only fail on a Release
+// build, which is what the nightly runs. It is infrastructure, so it has no "[Test Case ID N]" tag.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { getAnalyticsEvents } from "../helpers/analytics";
@@ -20,7 +20,7 @@ test.use({
 // The event that Bloom raises when a person makes a book from a template.
 const kCreateBook = "Create Book";
 
-test("a test's Bloom raises analytics events and sends none of them", async ({
+test("a test's Bloom raises analytics events and tries to send none of them", async ({
     page,
     bloomApp,
 }) => {
@@ -34,7 +34,7 @@ test("a test's Bloom raises analytics events and sends none of them", async ({
         .toContain(kCreateBook);
 
     expect(
-        getAnalyticsEvents(bloomApp).filter((e) => e.sent),
-        "analytics events that the test's Bloom sent",
+        getAnalyticsEvents(bloomApp).filter((e) => e.sendAttempted),
+        "analytics events that the test's Bloom tried to send",
     ).toEqual([]);
 });
