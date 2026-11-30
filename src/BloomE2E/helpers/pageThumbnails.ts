@@ -158,6 +158,27 @@ export async function selectPage(
 }
 
 /**
+ * Wait until the page list marks `pageId`'s thumbnail as the selected one, and no other. For a
+ * test that clicked thumbnails without selectPage(), which waits for this itself.
+ */
+export async function waitForThumbnailSelected(
+    page: Page,
+    pageId: string,
+    timeoutMs = 60000,
+): Promise<void> {
+    const selected = pageListFrame(page).locator(
+        "#pageGridWrapper .gridItem.gridSelected",
+    );
+    await expect(
+        selected,
+        `The page list never showed only page ${pageId} as selected.`,
+    ).toHaveCount(1, { timeout: timeoutMs });
+    await expect(selected).toHaveAttribute("id", pageId, {
+        timeout: timeoutMs,
+    });
+}
+
+/**
  * Wait until the Edit tab is actually showing `pageId` and has finished loading it.
  *
  * This matters more than it looks. While the page is still loading, Bloom's editing model is in

@@ -12,10 +12,14 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiGet, apiGetJson, apiPost } from "./api";
+import { copyToClipboard, pasteFromClipboard } from "./clipboard";
 import {
     chooseFromSelectedBookMenuByTestId,
+    listEditableBooks,
     selectBook,
     waitForCollectionReady,
+    type IBookInfo,
+    type ICollectionInfo,
 } from "./collection";
 import {
     markEditablePage,
@@ -23,18 +27,6 @@ import {
     waitForEditablePageReload,
 } from "./pageThumbnails";
 import { switchTab } from "./workspace";
-
-/** One book as collections/books reports it. Only the fields used here. */
-interface IBookInfo {
-    title: string;
-    folderPath: string;
-}
-
-/** One source collection as collections/list reports it. Only the fields used here. */
-interface ICollectionInfo {
-    id: string;
-    name: string;
-}
 
 /** What editView/topBar/contentLanguageUsage replies with. */
 interface IContentLanguageUsage {
@@ -74,6 +66,45 @@ export async function makeBookFromSourceBook(
     sourceCollectionName: string,
     bookTitle: string,
 ): Promise<string> {
+    await selectSourceBook(page, sourceCollectionName, bookTitle);
+    return makeBookFromSelectedBook(page, bookTitle);
+}
+
+/**
+ * Make a new book from one of Bloom's factory templates the way a person does: select it in
+ * Sources For New Books and click the book pane's MAKE A BOOK USING THIS SOURCE button (found by
+ * its test id, not its words). Returns the new book's folder; Bloom lands in the Edit tab, showing
+ * the new book's cover.
+ *
+ * makeBookFromTemplate gets the same result through the API, for a test whose subject is not the
+ * making of the book.
+ */
+export async function makeBookFromTemplateWithItsButton(
+    page: Page,
+    templateTitle: string,
+): Promise<string> {
+    await selectSourceBook(page, "Templates", templateTitle);
+    // Only the book pane's button: the book menu has an entry with the same test id.
+    const button = page.locator(
+        'button[data-testid="CollectionTab.MakeBookUsingThisTemplate"]',
+    );
+    return makeBookFromSelectedBook(page, templateTitle, async () => {
+        await expect(
+            button,
+            `The book pane offers no enabled "Make a book using this source" button for "${templateTitle}".`,
+        ).toBeEnabled({ timeout: 30000 });
+        // The click starts a request that ends with Bloom reloading the shell document into the
+        // Edit tab, so wait only for the click itself; makeBookFromSelectedBook waits for the book.
+        await button.click({ noWaitAfter: true });
+    });
+}
+
+/** Show the Collections tab and select one book of a source collection there. */
+async function selectSourceBook(
+    page: Page,
+    sourceCollectionName: string,
+    bookTitle: string,
+): Promise<void> {
     // A person makes a book from the Collections tab, and so does this. Selecting the template
     // while the Edit tab is showing a book has been seen to leave the Edit tab showing the
     // template, which has no page to edit, once the new book is made (every time the book being
@@ -90,7 +121,6 @@ export async function makeBookFromSourceBook(
         `collections/selected-book?path=${encodeURIComponent(book.folderPath)}` +
             `&collection-id=${encodeURIComponent(collectionId)}`,
     );
-    return makeBookFromSelectedBook(page, bookTitle);
 }
 
 /**
@@ -140,7 +170,12 @@ async function findSourceBook(
         page,
         `collections/books?collection-id=${encodeURIComponent(source.id)}`,
     );
-    const book = books.find((b) => b.title === bookTitle);
+    // Bloom lists a factory-installed book (a template or a Sample Shell) by its folder name
+    // translated into the UI language (CollectionApi.HandleBooksRequest), so with a Spanish UI
+    // "Basic Book" is listed as "Libro básico". A book is also found by its folder name.
+    const book =
+        books.find((b) => b.title === bookTitle) ??
+        books.find((b) => Path.basename(b.folderPath) === bookTitle);
     if (!book)
         throw new Error(
             `There is no book called "${bookTitle}" in "${sourceCollectionName}". ` +
@@ -346,22 +381,6 @@ export async function findBookFolder(
         );
     }
     return book!.folderPath;
-}
-
-/** The books in the collection Bloom has open. */
-async function listEditableBooks(page: Page): Promise<IBookInfo[]> {
-    const name = (
-        await apiGet(page, "collections/getCurrentEditableCollectionName")
-    ).body;
-    const collections = await apiGetJson<ICollectionInfo[]>(
-        page,
-        "collections/list",
-    );
-    const editable = collections.find((c) => c.name === name) ?? collections[0];
-    return apiGetJson<IBookInfo[]>(
-        page,
-        `collections/books?collection-id=${encodeURIComponent(editable.id)}`,
-    );
 }
 
 /**
@@ -731,6 +750,23 @@ export async function addPage(
     await waitForEditTabSettled(page);
 }
 
+/** Add one content page with this template label, as addPage does, and return the new page's id. */
+export async function addPageAndGetId(
+    page: Page,
+    templatePageLabel: string,
+): Promise<string> {
+    const before = new Set((await getContentPages(page)).map((p) => p.id));
+    await addPage(page, templatePageLabel);
+    const added = (await getContentPages(page)).filter(
+        (p) => !before.has(p.id),
+    );
+    expect(
+        added.length,
+        `Adding a "${templatePageLabel}" page should add one page`,
+    ).toBe(1);
+    return added[0].id;
+}
+
 /**
  * The id of the page the Edit tab is showing, or undefined when it is not showing one. A test uses
  * this to check where Bloom took it, e.g. that "Click to fix" on a missing title opened the cover.
@@ -872,6 +908,28 @@ export async function clickInGroup(
         `Clicking in the "${languageTag}" box of "${groupSelector}" did not give it the focus.`,
     ).toBeFocused({ timeout: 15000 });
     return box;
+}
+
+/**
+ * How many characters of a text box's text come before the caret, or -1 when there is no caret in
+ * the box: when the selection is elsewhere, or is a stretch of selected text rather than a caret.
+ * `box` is a box on the page being edited, such as the one clickInGroup returns.
+ */
+export async function getCaretOffset(box: Locator): Promise<number> {
+    return box.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection();
+        if (
+            !selection ||
+            selection.rangeCount === 0 ||
+            !selection.isCollapsed ||
+            !element.contains(selection.focusNode)
+        )
+            return -1;
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(element);
+        range.setEnd(selection.focusNode!, selection.focusOffset);
+        return range.toString().length;
+    });
 }
 
 /**
@@ -1050,6 +1108,45 @@ export async function typeInGroup(
 }
 
 /**
+ * Empty one language's box of one translation group and paste plain text into it, the way a person
+ * does who copied the text in another program, clicked in the box, deleted what was there and
+ * pressed Ctrl+V. `groupSelector` and `groupIndex` pick the group as for typeInGroup.
+ *
+ * The box is emptied with the keyboard before the paste, as typeInGroup empties it, so this says
+ * nothing about a paste that replaces selected text; a test of that selects and pastes itself.
+ *
+ * The text goes through Bloom's clipboard and the page's paste handling (see pasteFromClipboard in
+ * helpers/clipboard.ts), not through typing. Nothing reaches the file until the book leaves this
+ * page -- see goToPage.
+ *
+ * Returns the box, once it shows the text and Bloom has the page with the text in it.
+ */
+export async function pasteTextInGroup(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    text: string,
+    groupIndex = 0,
+): Promise<Locator> {
+    const box = await clickInGroup(
+        page,
+        groupSelector,
+        languageTag,
+        groupIndex,
+    );
+    await box.press("Control+a");
+    await box.press("Delete");
+    await copyToClipboard(page, { text });
+    await pasteFromClipboard(page);
+    await expect(
+        box,
+        `Pasting into the "${languageTag}" box of "${groupSelector}" did not put the text there.`,
+    ).toHaveText(text, { timeout: 15000, useInnerText: true });
+    await waitForSnapshotStreamIdle(page);
+    return box;
+}
+
+/**
  * The languages whose box is showing in the translation groups that `groupSelector` picks on the
  * page being edited, in document order. A box that Bloom hides (display: none) is left out, and so
  * is the "z" box, which is only a pattern Bloom copies to make the others.
@@ -1058,8 +1155,17 @@ export async function getLanguagesShownInGroup(
     page: Page,
     groupSelector: string,
 ): Promise<string[]> {
-    return editablePageFrame(page)
-        .locator(`${groupSelector} .bloom-editable[lang]`)
+    return getLanguagesShownIn(editablePageFrame(page).locator(groupSelector));
+}
+
+/**
+ * The languages whose box is showing in the translation groups `groups`, in document order: the
+ * same as getLanguagesShownInGroup, for a test that tells one group from another by its position
+ * rather than by a selector.
+ */
+export async function getLanguagesShownIn(groups: Locator): Promise<string[]> {
+    return groups
+        .locator(".bloom-editable[lang]")
         .evaluateAll((boxes) =>
             boxes
                 .filter(
