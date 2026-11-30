@@ -25,9 +25,12 @@ import {
     editablePageFrame,
     getContentPages,
     goToPage,
+    getShownPageId,
     type IBookPage,
+    waitForEditTabSettled,
 } from "./bookMaking";
 import { clickCanvasElementMenuItem } from "./canvasElements";
+import { markEditablePage, waitForEditablePageReload } from "./pageThumbnails";
 import { realClick } from "./realClick";
 import { expectExpandedTool, toolboxFrame } from "./toolbox";
 import { confirmRecycleBox } from "./winformsConfirmRecycle";
@@ -81,6 +84,12 @@ export async function chooseVideoFile(
  * "Choose Video from your Computer..." command of the element's "..." menu, and wait until the box
  * shows it. This is how a person fills a video on a Canvas page, where clicking the box selects
  * the element rather than opening the Sign Language tool.
+ *
+ * Once the box shows the video, Bloom saves the page and rebuilds it (doVideoCommand in
+ * bloomVideo.ts calls saveChangesAndRethinkPage). This waits for the rebuilt page and returns the
+ * src that it shows. The src first put in the box carries a cache-busting
+ * bloomVideoTransientTimestamp, which the save leaves out, so only the rebuilt page's src stays the
+ * same for the rest of a test.
  */
 export async function chooseVideoFileFromCanvasMenu(
     page: Page,
@@ -89,16 +98,26 @@ export async function chooseVideoFileFromCanvasMenu(
 ): Promise<string> {
     if (!fs.existsSync(filePath))
         throw new Error(`There is no video file at ${filePath}.`);
+    const pageId = await getShownPageId(page);
+    if (!pageId)
+        throw new Error(
+            "The page in the Edit tab has no id, so its rebuild after the import cannot be awaited.",
+        );
     await apiPost(
         page,
         "e2e/nextFileToChoose",
         Path.resolve(filePath),
         "text/plain",
     );
+    await markEditablePage(page);
     await clickCanvasElementMenuItem(
         page,
         "EditTab.Toolbox.ComicTool.Options.ChooseVideo",
     );
+    // The rebuild comes only after the import, which Bloom re-encodes with ffmpeg, so allow this
+    // wait as long as waitForVideoInBox allows the import.
+    await waitForEditablePageReload(page, pageId, 120000);
+    await waitForEditTabSettled(page);
     return waitForVideoInBox(videoBox, filePath);
 }
 
