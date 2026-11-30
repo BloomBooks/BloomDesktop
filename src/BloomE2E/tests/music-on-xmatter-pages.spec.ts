@@ -19,12 +19,9 @@ import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import { goToPreviewXmatterPage } from "../helpers/bloomPlayer";
 import {
-    addPage,
     editBook,
-    findBookFolder,
     getContentPages,
     goToPage,
-    makeBookFromTemplate,
     typeInGroup,
 } from "../helpers/bookMaking";
 import { goToXmatterPage } from "../helpers/branding";
@@ -34,6 +31,7 @@ import {
     expectPreviewMusicHeard,
     getMusicToolPlayback,
     getMusicToolState,
+    makeMusicBook,
     playMusicInTool,
     stopMusicInTool,
     writeLongSongs,
@@ -42,7 +40,6 @@ import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
-import { enableToolForBook } from "../helpers/toolbox";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
@@ -87,14 +84,7 @@ test("Music on the front and back matter pages plays in the Music tool and the B
 
     const bookFolder = await step(
         "Make a book with one text page and the Music tool",
-        async () => {
-            await makeBookFromTemplate(page, "Basic Book");
-            await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
-            await addPage(page, "Just Text");
-            const folder = await findBookFolder(page, BOOK_TITLE);
-            await enableToolForBook(page, folder, "music");
-            return folder;
-        },
+        async () => (await makeMusicBook(page, BOOK_TITLE, 1)).bookFolder,
     );
     if (!bookFolder) throw new Error("The book was never made.");
     const leaveXmatter = async () => {

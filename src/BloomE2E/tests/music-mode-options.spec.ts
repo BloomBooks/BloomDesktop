@@ -24,15 +24,7 @@ import {
     goToPreviewPage,
     waitForPreviewTurnToFinish,
 } from "../helpers/bloomPlayer";
-import {
-    addPage,
-    findBookFolder,
-    getContentPages,
-    getPages,
-    goToPage,
-    makeBookFromTemplate,
-    typeInGroup,
-} from "../helpers/bookMaking";
+import { getPages, goToPage, typeInGroup } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     chooseMusicFile,
@@ -41,6 +33,7 @@ import {
     getMusicToolState,
     getPreviewMusic,
     type IPreviewMusic,
+    makeMusicBook,
     readSavedPageMusic,
     writeLongSongs,
 } from "../helpers/music";
@@ -48,7 +41,6 @@ import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
-import { enableToolForBook } from "../helpers/toolbox";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
@@ -90,16 +82,7 @@ test("No Music, Continue Music and Start New Music each do what they say in Bloo
 
     const book = await step(
         "Make a book with five text pages and the Music tool",
-        async () => {
-            await makeBookFromTemplate(page, "Basic Book");
-            await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
-            await addPage(page, "Just Text", 5);
-            const folder = await findBookFolder(page, BOOK_TITLE);
-            await enableToolForBook(page, folder, "music");
-            const content = await getContentPages(page);
-            expect(content.length).toBe(5);
-            return { bookFolder: folder, pages: content.map((p) => p.id) };
-        },
+        () => makeMusicBook(page, BOOK_TITLE, 5),
     );
     if (!book) throw new Error("The book was never made.");
     const { bookFolder, pages } = book;

@@ -24,20 +24,13 @@ import {
     goToPreviewXmatterPage,
     waitForPreviewTurnToFinish,
 } from "../helpers/bloomPlayer";
-import {
-    addPage,
-    findBookFolder,
-    getContentPages,
-    getPages,
-    goToPage,
-    makeBookFromTemplate,
-    typeInGroup,
-} from "../helpers/bookMaking";
+import { getPages, goToPage, typeInGroup } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     chooseMusicFile,
     chooseMusicOption,
     getPreviewMusic,
+    makeMusicBook,
     readSavedPageMusic,
     writeLongSongs,
 } from "../helpers/music";
@@ -45,7 +38,6 @@ import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
-import { enableToolForBook } from "../helpers/toolbox";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
@@ -79,16 +71,7 @@ test("Bloom Player shows its Pause button on every page with music playing, and 
 
     const book = await step(
         "Make a book with four text pages and the Music tool",
-        async () => {
-            await makeBookFromTemplate(page, "Basic Book");
-            await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
-            await addPage(page, "Just Text", 4);
-            const folder = await findBookFolder(page, BOOK_TITLE);
-            await enableToolForBook(page, folder, "music");
-            const content = await getContentPages(page);
-            expect(content.length).toBe(4);
-            return { bookFolder: folder, pages: content.map((p) => p.id) };
-        },
+        () => makeMusicBook(page, BOOK_TITLE, 4),
     );
     if (!book) throw new Error("The book was never made.");
     const { bookFolder, pages } = book;
