@@ -767,8 +767,7 @@ jobs:
                       $testStep = $shard.steps | Where-Object { $_.name -eq $env:E2E_TEST_STEP } | Select-Object -First 1
                       if (-not $testStep) { throw "$($shard.name) has no step named '$($env:E2E_TEST_STEP)'. Has that step's name changed?" }
                       # Failures and errors alike, as the report's counts take them.
-                      $failed = ([xml](Get-Content -Raw -LiteralPath $file)).SelectNodes("//failure|//error").Count
-                      if ($testStep.conclusion -eq "failure" -and $failed -eq 0) {
+                      if ($testStep.conclusion -eq "failure" -and ([xml](Get-Content -Raw -LiteralPath $file)).SelectNodes("//failure|//error").Count -eq 0) {
                           $standIns++
                           Write-StandIn $shard.name ($file -replace '\.xml$', '-incomplete.xml') "shard $n finished its test run" "$($shard.name)'s test run failed but recorded no failing test, so it did not finish: most likely it reached its --global-timeout, and its unfinished tests are counted as skipped. See that job's log."
                       }
