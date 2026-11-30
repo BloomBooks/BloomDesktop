@@ -248,12 +248,15 @@ test.describe("Motion Book on Publish: Web", () => {
                     "Bloom should say that the derivative has no page with motion, which greys the row out.",
                 ).toBe(false);
                 // The row's defaults match what is expected here, so the row alone cannot show
-                // that the screen drew it from Bloom's answers. These two answers are what it is
-                // drawn from (PublishFeaturesGroup.tsx: disabled unless canHaveMotionMode;
-                // ApiCheckbox: checked from motionBookMode), and the screen had both in full.
+                // that the screen drew it from Bloom's answers. It is disabled unless Bloom answers
+                // canHaveMotionMode true, and a disabled row is drawn off whatever motionBookMode
+                // says (PublishFeaturesGroup.tsx: forceDisabledValue). The screen had that answer
+                // in full, and it is false, so the screen cannot draw the row any other way.
+                // motionBookMode is what an upload follows (Book.UpdateMotionFeature): with no
+                // motion, Bloom must not call the book a Motion Book either.
                 expect(
                     await apiGetJson<boolean>(page, "publish/motionBookMode"),
-                    "With no page that has motion, Bloom should not say the book is a Motion Book, which leaves the row off.",
+                    "With no page that has motion, Bloom should not say the book is a Motion Book.",
                 ).toBe(false);
             },
         );
