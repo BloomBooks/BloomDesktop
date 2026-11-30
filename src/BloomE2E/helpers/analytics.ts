@@ -27,8 +27,9 @@ export interface IAnalyticsEvent {
 // and "[analytics NOT SENT: <why>]" when it is off. The name ends at the " -- " that starts the
 // event's properties, or at the end of the line.
 const kEventLine = /\[analytics( NOT SENT[^\]]*)?\] (.*?)(?: -- .*)?$/;
-// What BloomAnalytics.Track writes as well when sending an event threw.
-const kFailedToSendLine = /\[analytics\] FAILED to send "(.*?)": /;
+// What BloomAnalytics.Track writes as well when sending an event threw. The event's own line
+// follows it, so this one is not an event of its own.
+const kFailedToSendLine = /\[analytics\] FAILED to send "/;
 
 /**
  * The analytics events that the Bloom of `bloomApp` has written to its log so far, oldest first.
@@ -44,11 +45,7 @@ export function getAnalyticsEvents(bloomApp: IBloomApp): IAnalyticsEvent[] {
     if (!fs.existsSync(logPath)) return [];
     const events: IAnalyticsEvent[] = [];
     for (const line of fs.readFileSync(logPath, "utf8").split(/\r?\n/)) {
-        const failed = kFailedToSendLine.exec(line);
-        if (failed) {
-            events.push({ name: failed[1], sendAttempted: true });
-            continue;
-        }
+        if (kFailedToSendLine.test(line)) continue;
         const match = kEventLine.exec(line);
         if (match) events.push({ name: match[2], sendAttempted: !match[1] });
     }
