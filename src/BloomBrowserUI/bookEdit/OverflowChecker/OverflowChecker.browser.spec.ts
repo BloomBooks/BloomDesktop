@@ -141,6 +141,23 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
         ).toBe(true);
     });
 
+    // A picture docked at the side keeps a gap below it (its bottom margin), which the box has
+    // to hold too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
+    // box 42px tall.
+    it("reports a side picture whose bottom margin runs past the box", () => {
+        const [element] = loadFixture(`
+            <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 42px"><div class="lowest" style="float: left; height: 35px; width: 30px; margin-bottom: 10px"></div><p style="margin: 0">summer</p></div>`);
+        const lowest = element.querySelector<HTMLElement>(".lowest")!;
+        expect(
+            lowest.offsetTop + lowest.offsetHeight + 10,
+            "The picture's margin should end below the box, or this tests nothing.",
+        ).toBeGreaterThan(element.clientHeight);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(true);
+    });
+
     // At line spacing 1 the descenders of "gjpqy" are drawn a little below their line box, but
     // here the line sits beside a picture twice its height, so they are far above the bottom of
     // the box, which exactly fits the picture.
