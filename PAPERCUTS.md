@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
+
+- **Cut:** The component tester serves `pageThumbnailList.css`, `basePage.css` and `previewMode.css` from `output/browser/`, which a worktree that has not been built lacks, so they come back 404 and the tests run without them. A layout bug that only those styles cause cannot happen there: BL-17101's test passed about 395 local runs while the nightly, which builds first, kept failing.
+- **Idea:** Have the tester fail loudly (or build those stylesheets) when the files are missing, instead of serving 404s.
+- **Context:** BL-17101, Greenhouse Worker for work item 534. Claude Opus 5.5.
+
 ## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
 
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
