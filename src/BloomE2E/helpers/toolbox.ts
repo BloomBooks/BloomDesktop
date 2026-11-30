@@ -17,7 +17,7 @@
 // posts the same setting they do.
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { apiPost } from "./api";
+import { apiPost, getUiString } from "./api";
 import { editBook } from "./bookMaking";
 import { realClick, waitForClickToSettle } from "./realClick";
 
@@ -223,6 +223,14 @@ export async function getExpandedToolName(
     return (await expandedHeader.first().innerText()).trim();
 }
 
+/**
+ * One tool's accordion header in the toolbox, found by the `data-toolid` it carries, so in any UI
+ * language. For a test that reads what the header shows, such as the tool's localized name.
+ */
+export function toolHeaderLocator(page: Page, tool: ToolId): Locator {
+    return toolboxFrame(page).locator(toolHeader(tool)).first();
+}
+
 /** The selector for one tool's accordion header, by the `data-toolid` it carries. */
 function toolHeader(tool: ToolId): string {
     return `.MuiAccordionSummary-root:has([data-toolid="${tool}"])`;
@@ -300,6 +308,34 @@ export async function expandToolByHeader(
         `Clicking the "${tool}" header did not make it the expanded tool.`,
     );
     return frame;
+}
+
+/**
+ * Expand a tool (expandToolByHeader) and press the "Help" link at the bottom of its panel, which
+ * asks Bloom to open the tool's help topic. The link is the help link (an anchor to Bloom's help
+ * API) in that tool's own panel (the accordion's div with the tool's data-toolid, so a panel
+ * still closing after the last tool cannot answer) with the label Common.Help, in the UI's
+ * language; a help icon inside a panel has no such label.
+ */
+export async function clickToolHelpLink(
+    page: Page,
+    tool: ToolId,
+): Promise<void> {
+    const frame = await expandToolByHeader(page, tool);
+    const label = await getUiString(page, "Common.Help", "Help");
+    const link = frame
+        .locator(`div[data-toolid="${tool}"]`)
+        .locator('a[href^="/bloom/api/help?topic="]')
+        .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(label)}\\s*$`) });
+    await expect(
+        link,
+        `the "${tool}" tool shows exactly one Help link`,
+    ).toHaveCount(1);
+    await link.click();
+}
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** The row under the toolbox's "More..." tool that holds one tool's on/off check box. */
