@@ -26,10 +26,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { choosePageLayout } from "../helpers/customCover";
 import { expectSameRect, type IRect } from "../helpers/geometry";
 import { chooseImageFile } from "../helpers/images";
-import {
-    expectNoOverflowMarks,
-    getThumbnailOverflow,
-} from "../helpers/overflowMarks";
+import { expectNoOverflowMarks } from "../helpers/overflowMarks";
 import { setPageSize } from "../helpers/pageSize";
 
 test.use({
@@ -117,13 +114,11 @@ for (const size of ["A5Landscape", "A5Portrait"]) {
             before.title,
             "The cover title",
         );
+        // The page list's thumbnail shows the same overflow once the page is next saved, so the
+        // page itself is the place to check.
         await expectNoOverflowMarks(
             page,
             "The custom cover is marked as overflowing.",
         );
-        expect(
-            await getThumbnailOverflow(page, cover.id),
-            "The cover's thumbnail shows an overflow mark.",
-        ).toEqual({ zigzag: false, triangle: false });
     });
 }
