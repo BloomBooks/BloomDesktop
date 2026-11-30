@@ -334,8 +334,8 @@ export function getMp4TrackKinds(mp4: Buffer): string[] {
     if (moov.length === 0)
         throw new Error("The file has no moov box, so it is not an MP4 file.");
     const kinds: string[] = [];
+    // After the version and flags (4 bytes) and pre_defined (4 bytes).
     for (const trak of findMp4Boxes(mp4, moov[0].start, moov[0].end, "trak"))
-        // After the version and flags (4 bytes) and pre_defined (4 bytes).
         for (const mdia of findMp4Boxes(mp4, trak.start, trak.end, "mdia"))
             for (const hdlr of findMp4Boxes(mp4, mdia.start, mdia.end, "hdlr"))
                 kinds.push(
