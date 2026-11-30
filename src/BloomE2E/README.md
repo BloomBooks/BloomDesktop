@@ -529,8 +529,10 @@ So stop a Bloom that is already using 5173 before a run, rather than moving the 
 
 `.github/workflows/nightly.yml` runs the whole suite every night against the Release build it has
 just made, and reports it as its own check run, "Nightly run: BloomE2E tests". It splits the
-suite by spec file into twelve shards (Playwright's `--shard`), each on a runner of its own that
-makes its own build, because one runner could not fit the whole suite into the night's job.
+suite by spec file into shards (Playwright's `--shard`; the e2e job's matrix sets how many),
+each on a runner of its own that makes its own build, because one runner could not fit the whole
+suite into the night's job. A shard's tests stop 15 minutes before its job's time limit
+(`--global-timeout`), so even a shard that runs long uploads its results.
 A shard with a failing test uploads Playwright's HTML report and traces as the
 `e2e-report-shard-<n>` artifact. A manual run of
 that workflow can tick this suite alone, which is the quick way to see how a test behaves on the
