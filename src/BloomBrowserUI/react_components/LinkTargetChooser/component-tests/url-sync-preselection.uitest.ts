@@ -4,7 +4,7 @@
  * Run with: pnpm test
  */
 
-import { test, expect } from "../../component-tester/playwrightTest";
+import { test, expect, Locator } from "../../component-tester/playwrightTest";
 import { setupLinkTargetChooser } from "./test-helpers";
 
 const scrollTestColors = [
@@ -37,6 +37,25 @@ const createScrollableBook = (index: number) => {
 
 const createScrollableBooks = (count: number) =>
     Array.from({ length: count }, (_, index) => createScrollableBook(index));
+
+// Says whether a page thumbnail can be seen in the scrolled page grid: "in view", or how far
+// from the top of the grid it is when it is out of view.
+const whereInPageGrid = (pageThumbnail: Locator) =>
+    pageThumbnail.evaluate((element) => {
+        const container = element.closest("#pageGridWrapper");
+        if (!(container instanceof HTMLElement)) {
+            return "no page grid";
+        }
+        const containerRect = container.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        if (
+            rect.bottom > containerRect.top &&
+            rect.top < containerRect.bottom
+        ) {
+            return "in view";
+        }
+        return `out of view, ${Math.round(rect.top - containerRect.top)}px from the top of the grid`;
+    });
 
 test.describe("LinkTargetChooser - URL Synchronization", () => {
     test("URL box shows book URL when book is selected", async ({ page }) => {
@@ -532,22 +551,98 @@ test.describe("LinkTargetChooser - URL Preselection", () => {
             .toBeTruthy();
 
         await expect
-            .poll(
-                async () =>
-                    await targetPage.evaluate((element) => {
-                        const container = element.closest("#pageGridWrapper");
-                        if (!(container instanceof HTMLElement)) {
-                            return false;
-                        }
-                        const containerRect = container.getBoundingClientRect();
-                        const rect = element.getBoundingClientRect();
-                        return (
-                            rect.bottom > containerRect.top &&
-                            rect.top < containerRect.bottom
-                        );
-                    }),
-                { timeout: 2000 },
-            )
-            .toBeTruthy();
+            .poll(async () => await whereInPageGrid(targetPage), {
+                timeout: 2000,
+            })
+            .toBe("in view");
+    });
+
+    // The thumbnail stylesheets change the size of the thumbnails: basePage.css starts with a
+    // reset, `* { padding: 0; ... }`, which takes each thumbnail from 92px to 82px wide. On a
+    // busy machine they can arrive after the page list, and if the grid were drawn before them,
+    // the selected page would be scrolled into view at the unstyled size and then pushed out
+    // of view when the styles landed (the nightly failures of "Scrolls preselected page into
+    // view"). This test holds the stylesheets back until well after the page list has
+    // arrived, so that order happens on every run. It serves a one-rule stand-in for that
+    // reset, so it does not depend on a build of the real stylesheets. The stand-in must
+    // change the padding, as the reset does: Chrome's scroll anchoring would hide the bug from
+    // a change it can follow, such as one to box-sizing alone.
+    test("Keeps preselected page in view when page styles arrive late", async ({
+        page,
+    }) => {
+        const resizingStyles =
+            ".link-target-page { padding: 0 !important; } /* late-styles test */";
+        let releaseStylesheets!: () => void;
+        const stylesheetGate = new Promise<void>((resolve) => {
+            releaseStylesheets = resolve;
+        });
+        let heldStylesheets = 0;
+        await page.route(
+            /\/(pageThumbnailList|basePage|previewMode)\.css$/,
+            async (route) => {
+                heldStylesheets++;
+                await stylesheetGate;
+                await route.fulfill({
+                    status: 200,
+                    contentType: "text/css",
+                    body: route.request().url().endsWith("basePage.css")
+                        ? resizingStyles
+                        : "",
+                });
+            },
+        );
+        const pageListServed = page.waitForResponse((response) =>
+            response.url().includes("/bloom/api/pageList/pages"),
+        );
+
+        const books = createScrollableBooks(25);
+        const targetBook = books[22];
+        const targetPageId = "150";
+
+        const context = await setupLinkTargetChooser(page, {
+            currentURL: `/book/${targetBook.id}#${targetPageId}`,
+            books,
+        });
+
+        await pageListServed;
+        // Let the page draw whatever it draws with the page list alone, and let any scrolling
+        // that starts finish, before the styles arrive. Counting frames waits for that work
+        // rather than for a fixed time.
+        await page.evaluate(
+            () =>
+                new Promise<void>((resolve) => {
+                    let framesLeft = 30;
+                    const countFrame = () =>
+                        --framesLeft > 0
+                            ? requestAnimationFrame(countFrame)
+                            : resolve();
+                    requestAnimationFrame(countFrame);
+                }),
+        );
+        expect(heldStylesheets).toBeGreaterThan(0);
+        releaseStylesheets();
+
+        await page.waitForFunction(
+            () =>
+                [...document.querySelectorAll("style")].some((style) =>
+                    style.textContent?.includes("late-styles test"),
+                ),
+            undefined,
+            { timeout: 5000 },
+        );
+        const targetPage = await context.pageList.getPage(targetPageId);
+        await targetPage.waitFor({ state: "attached", timeout: 5000 });
+        // Sanity check: the late styles did resize the thumbnails, so this test can fail.
+        expect(
+            await targetPage.evaluate(
+                (element) => element.getBoundingClientRect().width,
+            ),
+        ).toBe(82);
+
+        await expect
+            .poll(async () => await whereInPageGrid(targetPage), {
+                timeout: 2000,
+            })
+            .toBe("in view");
     });
 });

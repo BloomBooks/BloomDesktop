@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
+
+- **Cut:** The component tester serves `pageThumbnailList.css`, `basePage.css` and `previewMode.css` from `output/browser/`, which a worktree that has not been built lacks, so they come back 404 and the tests run without them. A layout bug that only those styles cause cannot happen there: BL-17101's test passed about 395 local runs while the nightly, which builds first, kept failing.
+- **Idea:** Have the tester fail loudly (or build those stylesheets) when the files are missing, instead of serving 404s.
+- **Context:** BL-17101, Greenhouse Worker for work item 534. Claude Opus 5.5.
+
 ## 2026-11-05 — No supported way to run a worktree's Bloom on the production bundle
 
 - **Cut:** `go.sh` (and so the run-bloom skill) always serves the front end from the Vite dev server, which loads about 600 separate modules for every page document. That makes page changes several times slower than a released Bloom's, so measuring or feeling performance needs the built bundle. The only way to get it was to run `output/Debug/AnyCPU/Bloom.exe` directly, which AGENTS.md forbids because it may be stale; the e2e fixture runs it that way, with a staleness check.
