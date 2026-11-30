@@ -161,14 +161,14 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
                 "margin-bottom: 0",
             ),
         );
+        const [overflowX, overflowY] =
+            OverflowChecker.getSelfOverflowAmounts(element);
+        expect(overflowX, describeMeasurements(element)).toBe(0);
         expect(
-            OverflowChecker.getSelfOverflowAmounts(element),
-            describeMeasurements(element),
-        ).toEqual([0, expect.any(Number)]);
-        expect(
-            OverflowChecker.IsOverflowingSelf(element),
-            describeMeasurements(element),
-        ).toBe(false);
+            Number.isFinite(overflowY),
+            `overflowY should be a number, not ${overflowY}`,
+        ).toBe(true);
+        expect(overflowY, describeMeasurements(element)).toBeLessThanOrEqual(0);
     });
 
     // At line spacing 1 the descenders of "gjpqy" are drawn a little below their line box, but
