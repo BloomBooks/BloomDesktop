@@ -26,7 +26,7 @@ export interface IApiResponse {
 
 /**
  * GET a Bloom API endpoint, e.g. apiGet(page, "workspace/tabs"). `endpoint` is the part after
- * /bloom/api/, and `page` is any page that the Bloom serves, for its port. Throws when Bloom
+ * /bloom/api/, and `page` is any page that Bloom serves, for its port. Throws when Bloom
  * answers with an error status.
  */
 export async function apiGet(
