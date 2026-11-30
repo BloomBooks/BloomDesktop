@@ -191,10 +191,13 @@ test("a description written into a Template Starter template's page shows in Add
                 PAGE_LABEL,
                 TEMPLATE_TITLE,
             );
+            // The description must be on screen, not only in the dialog's markup.
             await expect(
-                dialog.locator("#previewDescriptionTextContainer"),
+                dialog
+                    .locator("#previewDescriptionTextContainer")
+                    .getByText(PAGE_DESCRIPTION, { exact: true }),
                 `the Add Page dialog does not show the description of the template's "${PAGE_LABEL}" page`,
-            ).toContainText(PAGE_DESCRIPTION, { timeout: 15000 });
+            ).toBeVisible({ timeout: 15000 });
             await closeAddPageDialog(page);
         },
     );
