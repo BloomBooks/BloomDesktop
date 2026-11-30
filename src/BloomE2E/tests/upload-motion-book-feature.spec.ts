@@ -108,16 +108,31 @@ async function getMotionBookRow(page: Page): Promise<IMotionBookRow> {
     return { checked: await box.isChecked(), enabled: await box.isEnabled() };
 }
 
-/**
- * Open Publish: Web and wait until its Motion Book row has been drawn from Bloom's answers.
- *
- * Until they come, the row is drawn from its defaults, which are off and greyed out
- * (PublishFeaturesGroup.tsx): the same row a book with no motion gets. So the row is read only once
- * the screen has had the answers to the requests it is drawn from, and has drawn them.
- */
-async function openWebScreenAndReadMotionBookRow(
+/** Wait until the Motion Book row is as expected. */
+async function expectMotionBookRow(
     page: Page,
-): Promise<IMotionBookRow> {
+    expected: IMotionBookRow,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(() => getMotionBookRow(page), { timeout: 30000, message })
+        .toEqual(expected);
+}
+
+/**
+ * Open Publish: Web from another tab, wait until the screen has had Bloom's answers to the
+ * requests its Motion Book row is drawn from, and then until the row is as expected.
+ *
+ * Until those answers come, the row is drawn from its defaults, which are off and greyed out
+ * (PublishFeaturesGroup.tsx): the same row a book with no motion gets. Waiting for the answers
+ * keeps a row that is still on its defaults from passing for a book with no motion; the caller
+ * also asks Bloom for its own answer, which is the one the screen draws from.
+ */
+async function openWebScreenAndExpectMotionBookRow(
+    page: Page,
+    expected: IMotionBookRow,
+    message: string,
+): Promise<void> {
     const answerTo = (endpoint: string) =>
         page.waitForResponse(
             (response) =>
@@ -131,18 +146,9 @@ async function openWebScreenAndReadMotionBookRow(
         answerTo("features/status?featureName=motion&"),
     ]);
     await openPublishToWeb(page);
-    await answers;
-    // The screen sets its state as each answer comes; two animation frames later React has drawn
-    // it.
-    await page.evaluate(
-        () =>
-            new Promise<void>((resolve) =>
-                requestAnimationFrame(() =>
-                    requestAnimationFrame(() => resolve()),
-                ),
-            ),
-    );
-    return getMotionBookRow(page);
+    // Each answer whole, not just its headers.
+    await Promise.all((await answers).map((response) => response.finished()));
+    await expectMotionBookRow(page, expected, message);
 }
 
 /**
@@ -229,10 +235,11 @@ test.describe("Motion Book on Publish: Web", () => {
         await step(
             "Publish: Web shows Motion Book greyed out and off",
             async () => {
-                expect(
-                    await openWebScreenAndReadMotionBookRow(page),
+                await openWebScreenAndExpectMotionBookRow(
+                    page,
+                    { checked: false, enabled: false },
                     "With no page that has motion, the Motion Book row should be greyed out and off.",
-                ).toEqual({ checked: false, enabled: false });
+                );
                 expect(
                     await apiGetJson<boolean>(
                         page,
@@ -266,10 +273,11 @@ test.describe("Motion Book on Publish: Web", () => {
         );
 
         await step("Publish: Web shows Motion Book checked", async () => {
-            expect(
-                await openWebScreenAndReadMotionBookRow(page),
+            await openWebScreenAndExpectMotionBookRow(
+                page,
+                { checked: true, enabled: true },
                 "With motion on pages 1 and 2, the Motion Book row should be enabled and checked.",
-            ).toEqual({ checked: true, enabled: true });
+            );
             expect(
                 await apiGetJson<boolean>(page, "publish/canHaveMotionMode"),
                 "Sanity check: Bloom should say that the book has pages with motion.",
@@ -300,10 +308,13 @@ test.describe("Motion Book on Publish: Web", () => {
             );
             await clickToFixMissingItem(page, "Copyright");
             await setCopyrightHolder(page, "Bloom Automated Test");
-            expect(
-                await openWebScreenAndReadMotionBookRow(page),
+            // The Web screen stays open through the copyright dialog, so the row is not drawn
+            // again; it still shows what the previous test left, which its defaults cannot match.
+            await expectMotionBookRow(
+                page,
+                { checked: true, enabled: true },
                 "Sanity check: the previous test left Motion Book enabled and checked.",
-            ).toEqual({ checked: true, enabled: true });
+            );
             await acceptAllAgreements(page);
         });
 
@@ -324,13 +335,11 @@ test.describe("Motion Book on Publish: Web", () => {
             async () => {
                 const box = await motionBookCheckbox(page);
                 await box.uncheck();
-                await expect
-                    .poll(() => getMotionBookRow(page), {
-                        timeout: 30000,
-                        message:
-                            "Motion Book should stay unchecked, and enabled, once clicked.",
-                    })
-                    .toEqual({ checked: false, enabled: true });
+                await expectMotionBookRow(
+                    page,
+                    { checked: false, enabled: true },
+                    "Motion Book should stay unchecked, and enabled, once clicked.",
+                );
                 await expect
                     .poll(
                         () =>
