@@ -8,8 +8,7 @@ import OverflowAncestorFixture from "./OverflowAncestorFixture.html?raw";
 import OverflowFixture from "./OverflowFixture.html?raw";
 import OverflowMarginFixture from "./OverflowMarginFixture.html?raw";
 
-// These need real layout (scrollHeight, clientHeight, offsetTop, and the canvas that
-// MeasureText draws on), so they run in the "browser" vitest project, not jsdom.
+// These need real layout (computed heights, and the canvas that MeasureText draws on), so they run in the "browser" vitest project, not jsdom.
 // Each fixture has elements with class "myTest" and a "name" attribute; those that should
 // overflow also have class "expectToOverflow". The fixtures assume Arial is installed.
 // The .html fixtures are compiled from the .pug beside them (see the note there).
@@ -53,7 +52,7 @@ function loadTestElement(fixture: string, index: number): HTMLElement {
 function describeMeasurements(element: HTMLElement): string {
     const style = window.getComputedStyle(element);
     return (
-        `scrollHeight ${element.scrollHeight}, clientHeight ${element.clientHeight}, ` +
+        `height ${style.height}, overflow amounts ${OverflowChecker.getSelfOverflowAmounts(element).join(", ")}, ` +
         `font ${style.font}, style "${element.getAttribute("style") ?? ""}"`
     );
 }
