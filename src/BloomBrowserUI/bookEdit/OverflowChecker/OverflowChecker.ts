@@ -21,9 +21,10 @@ interface IContentMeasurement {
     width: string;
     // The computed height the box would have if its height were automatic.
     height: number;
-    // Whether something other than the last text block (a picture docked below the text or
-    // floated beside it) ends the content.
-    contentBelowText: boolean;
+    // How far the last block of text reaches below everything else in the box: negative when
+    // something else (a picture docked below the text or floated beside it, a blank paragraph
+    // after it) ends lower, Infinity when the box has no text block or nothing else.
+    textReachBelowOthers: number;
 }
 
 interface qtipInterface extends JQuery {
@@ -219,15 +220,14 @@ export default class OverflowChecker {
         // the focussedBorderFudgeFactor takes care of 2 pixels, this adds one more.
         const shortBoxFudgeFactor = 0;
 
-        // The content's height is the height the box would have if its height were automatic.
-        // When the last line of text ends the content, what is drawn can end above or below the
-        // bottom of that line box, so we add how far the lowest descender is drawn below the
-        // last baseline (actualDescent) and take off how far the line box reaches below it
-        // (layoutDescent). A line box with room to spare can then end below the box without
-        // reporting overflow, as with the front cover title (BL-6338), and descenders drawn below
-        // the box are reported even when the line boxes fit. When something else reaches lower
-        // (a picture docked below the text or floated beside it), the room the last line leaves
-        // below its descenders is not below that, so it is not taken off.
+        // The content's height is the height the box would have if its height were automatic,
+        // which ends with the lower of the last line box and everything else in the box. What
+        // is drawn on the last line ends `descentBelowLineBox` below that line box: how far the
+        // lowest descender is drawn below the baseline (actualDescent) less how far the line box
+        // reaches below it (layoutDescent). So the content needs whichever ends lower, the
+        // other content or the last line's ink. A line box with room to spare can then end below
+        // the box without reporting overflow, as with the front cover title (BL-6338), and
+        // descenders drawn below the box are reported even when the line boxes fit.
         // The heights are unrounded computed heights. Don't use clientHeight or scrollHeight:
         // they are whole pixels, and scrollHeight includes the font's own descent, which at
         // fractional display scaling the browser rounds to whole device pixels. Comparing them
@@ -240,24 +240,23 @@ export default class OverflowChecker {
         //         " layout descent: " +
         //         measurements.layoutDescent
         // );
-        let descentBelowLineBox =
+        const descentBelowLineBox =
             measurements.actualDescent - measurements.layoutDescent;
-        if (content.contentBelowText) {
-            descentBelowLineBox = Math.max(descentBelowLineBox, 0);
-        }
+        // max(others, line + descent) - max(others, line), with reach = line - others.
+        const reach = content.textReachBelowOthers;
+        const inkCorrection =
+            Math.max(descentBelowLineBox, -reach) + Math.min(reach, 0);
 
         const boxHeight = parseFloat(window.getComputedStyle(element).height);
         const overflowY =
-            content.height +
-            descentBelowLineBox -
-            (boxHeight + shortBoxFudgeFactor);
+            content.height + inkCorrection - (boxHeight + shortBoxFudgeFactor);
         // console.log(
         //     "overflowY: " +
         //         overflowY +
         //         " content height: " +
         //         content.height +
-        //         " descentBelowLineBox: " +
-        //         descentBelowLineBox +
+        //         " inkCorrection: " +
+        //         inkCorrection +
         //         " boxHeight: " +
         //         boxHeight +
         //         " shortBoxFudgeFactor: " +
@@ -326,7 +325,7 @@ export default class OverflowChecker {
         element: HTMLElement,
     ): IContentMeasurement {
         if (element.childNodes.length === 0) {
-            return { width: "", height: 0, contentBelowText: false };
+            return { width: "", height: 0, textReachBelowOthers: Infinity };
         }
         const measured = this.batch?.contentMeasurements.get(element);
         if (
@@ -352,7 +351,7 @@ export default class OverflowChecker {
             (element) => window.getComputedStyle(element).width,
         );
         const clones = measurable.map((element, i) =>
-            this.makeContentHeightClone(element, widths[i]),
+            this.makeMeasuringClone(element, widths[i]),
         );
         clones.forEach((clone, i) =>
             measurable[i].parentElement!.appendChild(clone),
@@ -363,7 +362,7 @@ export default class OverflowChecker {
                     width: widths[i],
                     // The clone's height is automatic, so its height is its content's.
                     height: parseFloat(window.getComputedStyle(clone).height),
-                    contentBelowText: OverflowChecker.endsBelowLastTextBlock(
+                    textReachBelowOthers: OverflowChecker.textReachBelowOthers(
                         Array.from(clone.children) as HTMLElement[],
                     ),
                 }),
@@ -374,28 +373,38 @@ export default class OverflowChecker {
         return result;
     }
 
-    // Whether any of `children` (a box's child elements, laid out) ends more than a pixel below
-    // the last of them that is a text block, as BloomField's kBlockElementSelector defines one.
-    // Offsets are whole pixels but are not changed by a rotated canvas element, which is why
-    // this uses them, with a pixel's allowance.
-    private static endsBelowLastTextBlock(children: HTMLElement[]): boolean {
-        const lastTextBlock = children
-            .filter((child) => /^(P|H[1-6])$/.test(child.tagName))
-            .pop();
+    // How far the last of `children` (a box's child elements, laid out) that is a block of text
+    // reaches below all the others, in CSS pixels. Text blocks are what BloomField's
+    // kBlockElementSelector selects. This uses offsets (whole pixels) because a rotated canvas
+    // element does not change them.
+    private static textReachBelowOthers(children: HTMLElement[]): number {
+        const textBlocks = children.filter((child) =>
+            /^(P|H[1-6])$/.test(child.tagName),
+        );
+        // A blank paragraph after the text (where Enter was pressed) is content below the text;
+        // with no text at all, the last block stands for it.
+        const lastTextBlock =
+            textBlocks.filter((block) => block.textContent!.trim()).pop() ??
+            textBlocks.pop();
         if (!lastTextBlock) {
-            return false;
+            return Infinity;
         }
-        const textBottom = lastTextBlock.offsetTop + lastTextBlock.offsetHeight;
-        return children.some(
-            (child) =>
-                child !== lastTextBlock &&
-                child.offsetTop + child.offsetHeight > textBottom + 1,
+        const bottom = (child: HTMLElement) =>
+            child.offsetTop + child.offsetHeight;
+        // With no other children, Math.max() is -Infinity and the reach Infinity.
+        return (
+            bottom(lastTextBlock) -
+            Math.max(
+                ...children
+                    .filter((child) => child !== lastTextBlock)
+                    .map(bottom),
+            )
         );
     }
 
     // A hidden copy of `element`, ready to be put next to it in the page so that its content
-    // height can be measured. `width` is the element's computed width.
-    private static makeContentHeightClone(
+    // can be measured. `width` is the element's computed width.
+    private static makeMeasuringClone(
         element: HTMLElement,
         width: string,
     ): HTMLElement {

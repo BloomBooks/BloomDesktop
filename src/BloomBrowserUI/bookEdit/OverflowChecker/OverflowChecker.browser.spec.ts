@@ -85,45 +85,83 @@ describe("OverflowChecker.IsOverflowingSelf", () => {
     });
 });
 
-// When a picture ends the box's content, all of it has to fit, however much room the text's last
-// line leaves below its descenders (BL-17118).
-describe("OverflowChecker.IsOverflowingSelf, a picture that ends the content", () => {
+// When something other than the text's last line ends the box's content, all of it has to fit,
+// however much room that line leaves below its descenders (BL-17118).
+describe("OverflowChecker.IsOverflowingSelf, content that ends below the last line of text", () => {
     // One line of text at line spacing 2, which leaves a lot of room below the baseline, then a
     // picture docked below it, 30px tall, in a box 8px too short for both.
     const belowText = `
         <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 62px">
-            <p style="margin: 0">summer</p><div class="picture" style="height: 30px; width: 30px"></div>
+            <p style="margin: 0">summer</p><div class="lowest" style="height: 30px; width: 30px"></div>
         </div>`;
     // The picture is copied into the box of every language, so a box can hold an empty paragraph
     // and a picture: an empty line (22.4px) and then 30px of picture, in a box 49px tall. It is
     // 3.4px too short, less than the room the empty line leaves below its baseline.
     const belowEmptyParagraph = `
         <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 49px">
-            <p style="margin: 0"><br></p><div class="picture" style="height: 30px; width: 30px"></div>
+            <p style="margin: 0"><br></p><div class="lowest" style="height: 30px; width: 30px"></div>
         </div>`;
     // A picture docked at the side is a float before the text, and a box holding one contains
     // its floats (display: flow-root). Here it is 60px tall beside one 40px line, in a box 4px
     // too short for it.
     const besideText = `
         <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 56px">
-            <div class="picture" style="float: left; height: 60px; width: 30px"></div><p style="margin: 0">summer</p>
+            <div class="lowest" style="float: left; height: 60px; width: 30px"></div><p style="margin: 0">summer</p>
+        </div>`;
+
+    // The same, with the picture exactly as tall as the line beside it (40px) and the box 8px
+    // short of both: none of the room below the line's descenders is free.
+    const besideTextLevel = `
+        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 32px">
+            <div class="lowest" style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">summer</p>
+        </div>`;
+    // A blank paragraph after the text, where Enter was pressed: two 40px lines in a box 8px
+    // too short for them.
+    const blankParagraphAfterText = `
+        <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 72px">
+            <p style="margin: 0">summer</p><p class="lowest" style="margin: 0"><br></p>
         </div>`;
 
     it.each([
-        { name: "below text", fixture: belowText },
-        { name: "below an empty paragraph", fixture: belowEmptyParagraph },
-        { name: "beside the text", fixture: besideText },
-    ])("reports a picture that runs past the box: $name", ({ fixture }) => {
+        { name: "a picture below text", fixture: belowText },
+        {
+            name: "a picture below an empty paragraph",
+            fixture: belowEmptyParagraph,
+        },
+        { name: "a picture beside the text", fixture: besideText },
+        {
+            name: "a picture as tall as the text beside it",
+            fixture: besideTextLevel,
+        },
+        {
+            name: "a blank paragraph after the text",
+            fixture: blankParagraphAfterText,
+        },
+    ])("reports what runs past the box: $name", ({ fixture }) => {
         const [element] = loadFixture(fixture);
-        const picture = element.querySelector<HTMLElement>(".picture")!;
+        const lowest = element.querySelector<HTMLElement>(".lowest")!;
         expect(
-            picture.offsetTop + picture.offsetHeight,
-            "The picture should end below the box, or this tests nothing.",
+            lowest.offsetTop + lowest.offsetHeight,
+            "The lowest content should end below the box, or this tests nothing.",
         ).toBeGreaterThan(element.clientHeight);
         expect(
             OverflowChecker.IsOverflowingSelf(element),
             describeMeasurements(element),
         ).toBe(true);
+    });
+
+    // At line spacing 1 the descenders of "gjpqy" are drawn a little below their line box, but
+    // here the line sits beside a picture twice its height, so they are far above the bottom of
+    // the box, which exactly fits the picture.
+    it("does not report descenders below their line when a taller picture beside them fits", () => {
+        const [element] = loadFixture(`
+            <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 1; width: 600px; height: 40px">
+                <div style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">gjpqy</p>
+            </div>`);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(false);
     });
 });
 
