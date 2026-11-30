@@ -13,7 +13,22 @@ import {
 } from "../toolbox/canvas/canvasElementConstants";
 import { pageScrollsInsteadOfOverflowing } from "../js/scrollingLayouts";
 import { removeScrollOffset } from "../js/scrollOffset";
+import { EditableDivUtils } from "../js/editableDivUtils";
 import { refreshOverflowIndicatorsSoon } from "./overflowIndicators";
+
+// What the content of a box needs, measured in an auto-height clone of it (CSS pixels).
+interface IContentMeasurement {
+    // The box's computed width when it was measured.
+    width: string;
+    // The computed height the box would have if its height were automatic.
+    height: number;
+    // How far the baseline of the last line of text is below the end of the content (negative
+    // when it is above it, as it normally is).
+    lastBaselineBelowEnd: number;
+    // Whether anything ends below the block holding the last line of text: a picture docked
+    // below it, an empty paragraph, a float reaching lower.
+    contentBelowText: boolean;
+}
 
 interface qtipInterface extends JQuery {
     qtip(options: string): JQuery;
@@ -208,39 +223,41 @@ export default class OverflowChecker {
         // the focussedBorderFudgeFactor takes care of 2 pixels, this adds one more.
         const shortBoxFudgeFactor = 0;
 
-        // contentHeight is the height the box would have if its height were automatic: the
-        // height of its line boxes. What is drawn can end above or below the bottom of the last
-        // line box, so we add how far the lowest descender is drawn below the last baseline
-        // (actualDescent) and take off how far the line box reaches below it (layoutDescent).
+        // The box needs room for what is drawn, which ends where the lowest descender of the last
+        // line of text is drawn (actualDescent below its baseline), not where the line box ends.
         // A line box with room to spare can then end below the box without reporting overflow,
         // as with the front cover title (BL-6338), and descenders drawn below the box are
-        // reported even when the line boxes fit.
+        // reported even when the line boxes fit. Anything after the text (a picture docked below
+        // it, an empty paragraph, a float reaching lower) needs its own room as well.
         // The heights are unrounded computed heights. Don't use clientHeight or scrollHeight:
         // they are whole pixels, and scrollHeight includes the font's own descent, which at
         // fractional display scaling the browser rounds to whole device pixels. Comparing them
         // reports overflow in a box that fits its text exactly (BL-17118).
-        const measurements = this.descentMeasurementsOf(element);
-        // console.log(
-        //     "actual descent: " +
-        //         measurements.actualDescent +
-        //         " layout descent: " +
-        //         measurements.layoutDescent
-        // );
-        const descentBelowLineBox =
-            measurements.actualDescent - measurements.layoutDescent;
-
         const boxHeight = parseFloat(window.getComputedStyle(element).height);
-        const overflowY =
-            this.contentHeight(element) +
-            descentBelowLineBox -
-            (boxHeight + shortBoxFudgeFactor);
+        const content = this.contentMeasurement(element);
+        let neededHeight = 0;
+        if (content) {
+            const measurements = this.descentMeasurementsOf(element);
+            // console.log(
+            //     "actual descent: " +
+            //         measurements.actualDescent +
+            //         " layout descent: " +
+            //         measurements.layoutDescent
+            // );
+            const inkBelowEnd =
+                content.lastBaselineBelowEnd + measurements.actualDescent;
+            neededHeight =
+                content.height +
+                (content.contentBelowText
+                    ? Math.max(inkBelowEnd, 0)
+                    : inkBelowEnd);
+        }
+        const overflowY = neededHeight - (boxHeight + shortBoxFudgeFactor);
         // console.log(
         //     "overflowY: " +
         //         overflowY +
-        //         " contentHeight: " +
-        //         this.contentHeight(element) +
-        //         " descentBelowLineBox: " +
-        //         descentBelowLineBox +
+        //         " neededHeight: " +
+        //         neededHeight +
         //         " boxHeight: " +
         //         boxHeight +
         //         " shortBoxFudgeFactor: " +
@@ -257,18 +274,15 @@ export default class OverflowChecker {
 
     // What AdjustSizeOrMarkOverflowOfAll has measured so far, while it runs; undefined at other
     // times, when descentMeasurementsOf also neither remembers nor reuses measurements.
-    // - contentHeights: the content heights it measured together, with the width each element
-    //   had when it was measured. contentHeight uses one only while the element still has that
-    //   width, since the height of wrapped text depends on nothing else.
+    // - contentMeasurements: the content it measured together. contentMeasurement uses one only
+    //   while the element still has the width it had then, since the layout of wrapped text
+    //   depends on nothing else.
     // - selfOverflowAmounts: the self overflow amounts of the elements it checks, read before it
     //   marks any of them. A mark written between two reads makes the second read lay out the
     //   page again, and the marks do not change the size of any box.
     private static batch:
         | {
-              contentHeights: Map<
-                  HTMLElement,
-                  { width: string; height: number }
-              >;
+              contentMeasurements: Map<HTMLElement, IContentMeasurement>;
               selfOverflowAmounts: Map<HTMLElement, [number, number]>;
           }
         | undefined;
@@ -307,31 +321,30 @@ export default class OverflowChecker {
         return measurements;
     }
 
-    private static contentHeight(element: HTMLElement): number {
+    // What the content of `element` needs, or undefined when it has no content.
+    private static contentMeasurement(
+        element: HTMLElement,
+    ): IContentMeasurement | undefined {
         if (element.childNodes.length === 0) {
-            return 0;
+            return undefined;
         }
-        const measured = this.batch?.contentHeights.get(element);
+        const measured = this.batch?.contentMeasurements.get(element);
         if (
             measured &&
             measured.width === window.getComputedStyle(element).width
         ) {
-            return measured.height;
+            return measured;
         }
-        return this.measureContentHeightsTogether([element]).get(element)!
-            .height;
+        return this.measureContentTogether([element]).get(element);
     }
 
-    // Measure the content height of every element in `elements` with one layout of the page,
-    // by putting all their clones in the page before reading any of them. Measuring them one
-    // at a time costs a layout each, because each clone that goes in changes the page.
-    private static measureContentHeightsTogether(
+    // Measure the content of every element in `elements` with one layout of the page, by
+    // putting all their clones in the page before reading any of them. Measuring them one at a
+    // time costs a layout each, because each clone that goes in changes the page.
+    private static measureContentTogether(
         elements: HTMLElement[],
-    ): Map<HTMLElement, { width: string; height: number }> {
-        const result = new Map<
-            HTMLElement,
-            { width: string; height: number }
-        >();
+    ): Map<HTMLElement, IContentMeasurement> {
+        const result = new Map<HTMLElement, IContentMeasurement>();
         const measurable = elements.filter(
             (element) => element.childNodes.length > 0,
         );
@@ -339,31 +352,47 @@ export default class OverflowChecker {
             (element) => window.getComputedStyle(element).width,
         );
         const clones = measurable.map((element, i) =>
-            this.makeContentHeightClone(element, widths[i]),
+            this.makeContentClone(element, widths[i]),
         );
         clones.forEach((clone, i) =>
-            measurable[i].parentElement!.appendChild(clone),
+            measurable[i].parentElement!.appendChild(clone.element),
         );
         try {
-            clones.forEach((clone, i) =>
+            clones.forEach((clone, i) => {
+                const y = clone.verticalPositionOf;
+                const end = y(clone.end);
                 result.set(measurable[i], {
                     width: widths[i],
                     // The clone's height is automatic, so its height is its content's.
-                    height: parseFloat(window.getComputedStyle(clone).height),
-                }),
-            );
+                    height: parseFloat(
+                        window.getComputedStyle(clone.element).height,
+                    ),
+                    lastBaselineBelowEnd: y(clone.lastBaseline) - end,
+                    contentBelowText: end > y(clone.afterText) + 0.01,
+                });
+            });
         } finally {
-            clones.forEach((clone) => clone.remove());
+            clones.forEach((clone) => clone.element.remove());
         }
         return result;
     }
 
     // A hidden copy of `element`, ready to be put next to it in the page so that its content
-    // height can be measured. `width` is the element's computed width.
-    private static makeContentHeightClone(
+    // can be measured, with zero-sized markers at the places to measure: the last baseline of
+    // its text, the end of the block holding that text, and the end of all its content.
+    // `width` is the element's computed width.
+    private static makeContentClone(
         element: HTMLElement,
         width: string,
-    ): HTMLElement {
+    ): {
+        element: HTMLElement;
+        lastBaseline: HTMLElement;
+        afterText: HTMLElement;
+        end: HTMLElement;
+        // How far below the top of the clone's padding box a marker is, in CSS pixels.
+        // Valid only once the clone is in the page.
+        verticalPositionOf: (marker: HTMLElement) => number;
+    } {
         // Use a temporary clone so we don't modify the actual element.
         // Otherwise, the text box can get scrolled back to the top when the user types. See BL-13942.
         const elementClone = element.cloneNode(true) as HTMLElement;
@@ -399,7 +428,79 @@ export default class OverflowChecker {
         // The element itself must not shrink, lest its height be inaccurate.
         elementClone.style.flexGrow = "0";
         elementClone.style.flexShrink = "0";
-        return elementClone;
+
+        const doc = elementClone.ownerDocument;
+        const makeMarker = (style: string) => {
+            const marker = doc.createElement("span");
+            marker.style.cssText =
+                "width:0;height:0;margin:0;padding:0;border:0;" + style;
+            return marker;
+        };
+        // Two markers at the top and bottom of the padding box's left edge give the direction
+        // of the clone's vertical axis on screen, which a rotated canvas element turns.
+        const top = makeMarker("position:absolute;top:0;left:0");
+        const bottom = makeMarker("position:absolute;bottom:0;left:0");
+        // An empty inline-block sits on the baseline of its line.
+        const lastBaseline = makeMarker(
+            "display:inline-block;vertical-align:baseline",
+        );
+        const afterText = makeMarker("display:block");
+        // Clearing floats puts this below everything in the clone.
+        const end = makeMarker("display:block;clear:both");
+
+        const walker = doc.createTreeWalker(elementClone, NodeFilter.SHOW_TEXT);
+        let lastText: Node | undefined;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (node.textContent!.trim()) {
+                lastText = node;
+            }
+        }
+        // The marker must not start a line of its own, as it would after an empty paragraph's
+        // <br>, so with no text it goes at the start of the last block.
+        if (lastText) {
+            lastText.parentNode!.insertBefore(
+                lastBaseline,
+                lastText.nextSibling,
+            );
+        } else {
+            const lastBlock = elementClone.lastElementChild ?? elementClone;
+            lastBlock.insertBefore(lastBaseline, lastBlock.firstChild);
+        }
+        // The child of the clone that holds the last line of text, usually a paragraph.
+        let textBlock: Node = lastBaseline;
+        while (textBlock.parentNode !== elementClone) {
+            textBlock = textBlock.parentNode!;
+        }
+        elementClone.insertBefore(afterText, textBlock.nextSibling);
+        elementClone.append(top, bottom, end);
+
+        const verticalPositionOf = (marker: HTMLElement) => {
+            // A zero-sized marker's rectangle is a point, wherever a transform takes it.
+            const topPoint = top.getBoundingClientRect();
+            const bottomPoint = bottom.getBoundingClientRect();
+            const point = marker.getBoundingClientRect();
+            let axisX = bottomPoint.left - topPoint.left;
+            let axisY = bottomPoint.top - topPoint.top;
+            const axisLength = Math.hypot(axisX, axisY);
+            if (axisLength === 0) {
+                axisX = 0;
+                axisY = 1;
+            } else {
+                axisX /= axisLength;
+                axisY /= axisLength;
+            }
+            const onScreen =
+                (point.left - topPoint.left) * axisX +
+                (point.top - topPoint.top) * axisY;
+            return onScreen / EditableDivUtils.getPageScale(element);
+        };
+        return {
+            element: elementClone,
+            lastBaseline,
+            afterText,
+            end,
+            verticalPositionOf,
+        };
     }
 
     // Actual testable determination of Type II overflow or not
@@ -594,8 +695,8 @@ export default class OverflowChecker {
                 !(element instanceof HTMLTextAreaElement),
         );
         const batch: NonNullable<typeof OverflowChecker.batch> = {
-            contentHeights:
-                OverflowChecker.measureContentHeightsTogether(measurable),
+            contentMeasurements:
+                OverflowChecker.measureContentTogether(measurable),
             selfOverflowAmounts: new Map<HTMLElement, [number, number]>(),
         };
         OverflowChecker.batch = batch;

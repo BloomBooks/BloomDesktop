@@ -84,6 +84,84 @@ describe("OverflowChecker.IsOverflowingSelf", () => {
     });
 });
 
+// The room a box's text needs ends where the lowest descender of its last line is drawn, but
+// anything after the text needs its own room (BL-17118).
+describe("OverflowChecker.IsOverflowingSelf, where the content ends", () => {
+    // Two paragraphs at line spacing 0.7. Each paragraph is 1em tall (Bloom's min-height for
+    // paragraphs), more than its 0.7em line, so the descenders of the last line, drawn below
+    // its line, still fall inside the paragraph and the box.
+    const tightSpacing = `
+        <style>#fixtureRoot .myTest p { margin: 0; min-height: 1em; }</style>
+        <div class="myTest bloom-editable" style="font: 40px Arial; line-height: 0.7; width: 600px; height: 80px">
+            <p>first</p><p>gjpqy</p>
+        </div>`;
+    // One line of text at line spacing 2, which leaves a lot of room below the baseline, then a
+    // block 30px tall (as a picture docked below the text is), in a box 8px too short for both.
+    const blockBelowText = `
+        <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 62px">
+            <p style="margin: 0">summer</p><div class="picture" style="height: 30px; width: 30px"></div>
+        </div>`;
+    const rotated = (fixture: string) =>
+        `<div style="transform: rotate(30deg); transform-origin: 0 0; margin: 200px">${fixture}</div>`;
+
+    it.each([
+        { name: "at line spacing below 1", fixture: tightSpacing },
+        {
+            name: "rotated, at line spacing below 1",
+            fixture: rotated(tightSpacing),
+        },
+    ])(
+        "does not report text whose descenders fit its last paragraph: $name",
+        ({ fixture }) => {
+            const [element] = loadFixture(fixture);
+            const lastParagraph = element.querySelector("p:last-of-type")!;
+            expect(
+                lastParagraph.getBoundingClientRect().height,
+                "The last paragraph should be taller than its line, or this tests nothing.",
+            ).toBeGreaterThan(30);
+            expect(
+                OverflowChecker.IsOverflowingSelf(element),
+                describeMeasurements(element),
+            ).toBe(false);
+        },
+    );
+
+    // An empty text box holds an empty paragraph, whose <br> makes its one line.
+    it("does not report an empty paragraph that fits", () => {
+        const [element] = loadFixture(`
+            <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 24px">
+                <p style="margin: 0"><br></p>
+            </div>`);
+        expect(
+            element.querySelector("p")!.getBoundingClientRect().height,
+            "The empty paragraph should be one line, shorter than the box, or this tests nothing.",
+        ).toBeLessThan(24);
+        expect(
+            OverflowChecker.IsOverflowingSelf(element),
+            describeMeasurements(element),
+        ).toBe(false);
+    });
+
+    it.each([
+        { name: "", fixture: blockBelowText },
+        { name: "rotated", fixture: rotated(blockBelowText) },
+    ])(
+        "reports a block below the text that runs past the box $name",
+        ({ fixture }) => {
+            const [element] = loadFixture(fixture);
+            const picture = element.querySelector<HTMLElement>(".picture")!;
+            expect(
+                picture.offsetTop + picture.offsetHeight,
+                "The block should end below the box, or this tests nothing.",
+            ).toBeGreaterThan(element.clientHeight);
+            expect(
+                OverflowChecker.IsOverflowingSelf(element),
+                describeMeasurements(element),
+            ).toBe(true);
+        },
+    );
+});
+
 describe("OverflowChecker.overflowingAncestor", () => {
     describe.each([
         { fixtureName: "margins", fixture: OverflowMarginFixture, count: 5 },
