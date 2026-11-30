@@ -190,7 +190,8 @@ jobs:
             # Every suite stops at the plan's DEADLINE_EPOCH, so that the job is not killed at its
             # limit with nothing uploaded: the Playwright suites through --global-timeout, the
             # repeat loops by starting no new repeat. A suite stopped that way fails its step, and
-            # the summary reports the step failing with no failed test.
+            # the summary (build/ci/summarize-bot-verify.ps1) reports it as a runner that failed
+            # with no failed test.
 
             # The nightly runs the whole suite with the C# runner wrapped in Bloom.proj's RunNUnit;
             # this runs dotnet test on the built assembly the same way (from its own folder, which

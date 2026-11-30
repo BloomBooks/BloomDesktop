@@ -49,7 +49,8 @@ function Get-FirstLines([string] $text) {
 
 # A new count record for one suite's results.
 function New-Counts {
-    return [pscustomobject]@{ Runs = 0; Passed = 0; Failed = 0; Failures = [System.Collections.Generic.List[object]]::new(); Files = 0 }
+    # Cases counts every test case listed, skipped ones included; Runs only those that ran.
+    return [pscustomobject]@{ Cases = 0; Runs = 0; Passed = 0; Failed = 0; Failures = [System.Collections.Generic.List[object]]::new(); Files = 0 }
 }
 
 # Adds one JUnit file (Playwright or vitest) to $counts. Skipped test cases are not runs: a test
@@ -61,6 +62,7 @@ function Add-JUnit([string] $path, $counts) {
     $xml = [xml] $raw
     $counts.Files++
     foreach ($case in $xml.SelectNodes("//testcase")) {
+        $counts.Cases++
         if ($case.SelectSingleNode("skipped")) { continue }
         $counts.Runs++
         $problem = $case.SelectSingleNode("failure")
@@ -92,6 +94,7 @@ function Add-Trx([string] $path, $counts) {
     # TRX puts everything in a default namespace, so match on local names.
     foreach ($result in $xml.SelectNodes("//*[local-name()='UnitTestResult']")) {
         $outcome = $result.GetAttribute("outcome")
+        $counts.Cases++
         if ($outcome -eq "NotExecuted") { continue }
         $counts.Runs++
         if ($outcome -eq "Passed") {
@@ -115,6 +118,10 @@ function New-SuiteSummary([string] $suite, [string] $requested, [string] $outcom
         $problem = $whyNotRun
     } elseif ($counts.Files -eq 0) {
         $problem = "the suite ran but wrote no results file, so it did not finish"
+    } elseif ($counts.Runs -eq 0 -and $outcome -eq "failure" -and $counts.Cases -gt 0) {
+        # Tests were found but none finished: most often the run reached the job's deadline
+        # (bot-verify.yml, DEADLINE_EPOCH), which stops Playwright and records its tests as skipped.
+        $problem = "the test runner stopped before any test finished, probably at the job's deadline; see the step's log"
     } elseif ($counts.Runs -eq 0) {
         $problem = "no test matched '$requested'"
     } elseif ($outcome -eq "failure" -and $counts.Failed -eq 0) {
