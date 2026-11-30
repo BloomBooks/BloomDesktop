@@ -249,26 +249,38 @@ describe("keepTypingWhenCkEditorLoads", () => {
     });
 
     /**
-     * Start an input method's composition at offset `at` of `text`, as a browser does: the
-     * composition starts at the caret, then its letters go into the text there, and the caret ends
-     * at `caretAfter` within them.
+     * Start an input method's composition at offset `at` of `node`, as a browser does: the
+     * composition starts at the caret, then its letters go in there, and the caret ends at
+     * `caretAfter` within them. In a text node the letters go into its text; in an element (an
+     * empty paragraph) the browser makes a new text node for them. Returns the text holding them.
      */
     function composeIn(
         box: HTMLElement,
-        text: Text,
+        node: Node,
         at: number,
         letters: string,
         caretAfter: number,
-    ) {
-        putCaret(text, at);
+    ): Text {
+        putCaret(node, at);
         box.dispatchEvent(
             new CompositionEvent("compositionstart", { data: "" }),
         );
-        text.insertData(at, letters);
+        let text: Text;
+        let lettersStart: number;
+        if (node.nodeType === Node.TEXT_NODE) {
+            text = node as Text;
+            text.insertData(at, letters);
+            lettersStart = at;
+        } else {
+            text = document.createTextNode(letters);
+            node.insertBefore(text, node.childNodes[at] ?? null);
+            lettersStart = 0;
+        }
         box.dispatchEvent(
             new CompositionEvent("compositionupdate", { data: letters }),
         );
-        putCaret(text, at + caretAfter);
+        putCaret(text, lettersStart + caretAfter);
+        return text;
     }
 
     it.each([
@@ -301,17 +313,33 @@ describe("keepTypingWhenCkEditorLoads", () => {
         const box = makeBox("<p>a</p>");
         const editor = new FakeInlineEditor(box);
         keepTypingWhenCkEditorLoads(editor, box);
-        box.innerHTML = "<p>FIRSTwords</p>";
-        box.dispatchEvent(
-            new CompositionEvent("compositionupdate", { data: "FIR" }),
-        );
+        box.innerHTML = "<p>words</p>";
+        const text = box.firstChild!.firstChild as Text;
+        composeIn(box, text, 0, "FIR", 3);
+        // The person chooses "FIRST": it replaces the letters shown, and the composition ends.
+        text.replaceData(0, 3, "FIRST");
         box.dispatchEvent(
             new CompositionEvent("compositionend", { data: "FIRST" }),
         );
-        putCaret(box.firstChild!.firstChild!, 5);
+        putCaret(text, 5);
         editor.fire("loaded");
         expect(box.innerHTML).toBe("<p>FIRSTwords</p>");
         expect(window.getSelection()!.focusOffset).toBe(5);
+    });
+
+    it("leaves out the letters of a word being composed in an empty paragraph, where the browser makes a text node for them", () => {
+        const box = makeBox("<p>a</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        box.innerHTML = "<p>a</p><p><br></p>";
+        composeIn(box, box.childNodes[1], 0, "FIR", 3);
+        expect(box.innerHTML, "test setup").toBe("<p>a</p><p>FIR<br></p>");
+        editor.fire("loaded");
+        expect(box.innerHTML).toBe("<p>a</p><p><br></p>");
+        const selection = window.getSelection()!;
+        expect(selection.focusNode).toBe(box.childNodes[1]);
+        expect(selection.focusOffset).toBe(0);
+        expect(markerLeft()).toBe(false);
     });
 
     it("leaves the selection alone when the caret was not in the box", () => {
