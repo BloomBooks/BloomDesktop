@@ -10,10 +10,12 @@
 // Save... itself opens the operating system's save dialog, which no test can answer. Recording
 // needs a microphone, which a test has not got: addNarrationToSentences puts a recording under each
 // id the Talking Book tool gave a sentence, where Bloom's own recording would go. The description's
-// recording is twice as long as the page text's, so the length of each clip of the page's joined
-// audio shows whose recording the reader plays for it. "You can hear the audio" is a person
-// listening; what the test reads instead is that each clip is sound, not silence.
+// recording starts with kDescriptionSilence of silence before the suite's sample, and the page
+// text's is the sample alone, so the length of each clip of the page's joined audio, and where in
+// it the sound falls, show whose recording the reader plays for it. "You can hear the audio" is a
+// person listening; what the test reads instead is that each clip sounds where its recording does.
 
+import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Frame, Page } from "@playwright/test";
@@ -36,6 +38,7 @@ import {
     getEpubPreviewLayout,
     getEpubPreviewPageItems,
     getEpubPreviewPageReadAloud,
+    getEpubPreviewTextReadByClip,
     idInEpub,
     openEpubPublishScreen,
     setIncludeImageDescriptionsOnPage,
@@ -50,8 +53,8 @@ import { chooseImageFile } from "../helpers/images";
 import {
     addNarrationToSentences,
     sampleNarrationFile,
+    silentMp3Frames,
     waitForSentencesMarked,
-    writeSecondSampleNarration,
 } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 
@@ -76,6 +79,8 @@ const PICTURE = Path.resolve(
 const TITLE = "The Bird";
 const DESCRIPTION = "A small bird sits on a branch.";
 const PAGE_TEXT = "The bird sings.";
+/** Seconds of silence at the start of the description's recording, before the sample. */
+const kDescriptionSilence = 1.6;
 const PAGE_TEXT_GROUP = `.bloom-translationGroup:not(${kImageDescriptionGroup})`;
 
 /** The described page of the book, and the ids Bloom gave the recordings on it. */
@@ -123,13 +128,21 @@ test("a flowable ePUB reads a picture's description aloud with its own recording
             );
             // Leaving the cover saved the title, and Bloom renamed the book's folder to match it.
             const titledFolder = await findBookFolder(page, TITLE);
-            const longRecording = test.info().outputPath("description.mp3");
-            writeSecondSampleNarration(longRecording);
+            const descriptionRecording = test
+                .info()
+                .outputPath("description.mp3");
+            fs.writeFileSync(
+                descriptionRecording,
+                Buffer.concat([
+                    silentMp3Frames(kDescriptionSilence),
+                    fs.readFileSync(sampleNarrationFile),
+                ]),
+            );
             await addNarrationToSentences(
                 page,
                 titledFolder,
                 descriptionIds,
-                longRecording,
+                descriptionRecording,
             );
             await addNarrationToSentences(
                 page,
@@ -218,10 +231,11 @@ test("a flowable ePUB reads a picture's description aloud with its own recording
 
 /**
  * Check the read-aloud of the described page of the flowable ePUB the preview is showing, in
- * `frame` (showEpubPreviewPage): it reads
- * the description and the page's text, each once; each clip plays a stretch of an audio file in
- * the ePUB that is sound, not silence; and the description's clip lasts twice as long as the
- * text's, as the description's recording does, so the reader plays each text's own recording.
+ * `frame` (showEpubPreviewPage): it reads the description and the page's text, each once, and
+ * each clip points at that text on the page; each clip plays a stretch of an audio file in the
+ * ePUB; the description's clip lasts kDescriptionSilence longer than the text's and is silent for
+ * that long before it sounds, while the text's sounds all through, as their recordings do, so the
+ * reader plays each text's own recording while it reads that text.
  */
 async function expectEachTextReadWithItsRecording(
     page: Page,
@@ -242,8 +256,11 @@ async function expectEachTextReadWithItsRecording(
         `${where} should read aloud the description and the page's text, each once`,
     ).toEqual([descriptionId, textId].sort());
 
-    const lengths: Record<string, number> = {};
     for (const clip of clips) {
+        expect(
+            await getEpubPreviewTextReadByClip(frame, clip.textId),
+            `the clip of ${where} that reads ${clip.textId} should point at that text on the page`,
+        ).toBe(clip.textId === descriptionId ? DESCRIPTION : PAGE_TEXT);
         expect(
             await epubPreviewHasFile(page, clip.audioUrl),
             `the ePUB should have the audio file ${clip.audioUrl} that ${where} plays`,
@@ -252,22 +269,67 @@ async function expectEachTextReadWithItsRecording(
             clip.clipEnd,
             `the clip of ${where} that reads ${clip.textId} should have some audio`,
         ).toBeGreaterThan(clip.clipBegin);
-        const [loudness] = await getEpubPreviewAudioLoudness(
-            page,
-            clip.audioUrl,
-            [{ start: clip.clipBegin, end: clip.clipEnd }],
-        );
-        // The suite's sample is quiet speech, about 0.006 as root mean square, and the silent
-        // frames an mp3 can hold decode to 0.
-        expect(
-            loudness,
-            `the clip of ${where} that reads ${clip.textId} should be sound, not silence (loudness as root mean square)`,
-        ).toBeGreaterThan(0.001);
-        lengths[clip.textId] = clip.clipEnd - clip.clipBegin;
     }
+    const description = clips.find((clip) => clip.textId === descriptionId)!;
+    const text = clips.find((clip) => clip.textId === textId)!;
+    const lengths = {
+        description: description.clipEnd - description.clipBegin,
+        text: text.clipEnd - text.clipBegin,
+    };
     expect(
-        lengths[descriptionId] / lengths[textId],
-        `${where} should play the description's recording, twice as long as the page text's, ` +
-            `while it reads the description (clip lengths in seconds: ${JSON.stringify(lengths)})`,
-    ).toBeCloseTo(2, 1);
+        lengths.description - lengths.text,
+        `${where} should play, while it reads the description, a clip as much longer than the ` +
+            `page text's as the description's recording is (clip lengths in seconds: ${JSON.stringify(lengths)})`,
+    ).toBeCloseTo(kDescriptionSilence, 1);
+
+    // Each span is kept a little inside the silence or the sound it measures, so that where the
+    // two meet does not blur it.
+    const [descriptionSilence] = await getEpubPreviewAudioLoudness(
+        page,
+        description.audioUrl,
+        [
+            {
+                start: description.clipBegin + 0.2,
+                end: description.clipBegin + kDescriptionSilence - 0.3,
+            },
+        ],
+    );
+    const [descriptionSound] = await getEpubPreviewAudioLoudness(
+        page,
+        description.audioUrl,
+        [
+            {
+                start: description.clipBegin + kDescriptionSilence + 0.3,
+                end: description.clipEnd - 0.2,
+            },
+        ],
+    );
+    const [textOpening, textRest] = await getEpubPreviewAudioLoudness(
+        page,
+        text.audioUrl,
+        [
+            {
+                start: text.clipBegin + 0.1,
+                end: text.clipBegin + lengths.text / 2,
+            },
+            {
+                start: text.clipBegin + lengths.text / 2,
+                end: text.clipEnd - 0.2,
+            },
+        ],
+    );
+    const loudness = JSON.stringify({
+        descriptionSilence,
+        descriptionSound,
+        textOpening,
+        textRest,
+    });
+    expect(
+        [descriptionSound, textOpening, textRest].every(
+            (sound) => descriptionSilence * 20 < sound,
+        ),
+        `${where} should play the description's recording, silent and then sounding, while it ` +
+            `reads the description, and the page text's, sounding all through, while it reads the ` +
+            `text (loudness, as root mean square, of each part: ${loudness})`,
+    ).toBe(true);
 }
