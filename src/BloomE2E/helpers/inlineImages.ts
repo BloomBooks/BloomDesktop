@@ -28,7 +28,7 @@ import * as Path from "node:path";
 import { apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
 import { clickInGroup, editablePageFrame } from "./bookMaking";
-import { pasteFromClipboard } from "./clipboard";
+import { getClipboard, pasteFromClipboard } from "./clipboard";
 import type { IRect } from "./geometry";
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick, realClickAt } from "./realClick";
@@ -48,6 +48,10 @@ const kInsertImageCommand = "EditTab.InlineImage.InsertImage";
 
 /** The localization id of the Delete command on an inline image's right-click menu. */
 const kDeleteCommand = "Common.Delete";
+
+/** The localization ids of Copy image and Paste image on an existing inline image's menu. */
+const kCopyImageCommand = "EditTab.Image.CopyImage";
+const kPasteImageCommand = "EditTab.Image.PasteImage";
 
 /** The localization id of the command that opens the image chooser on an existing inline image. */
 const kChooseImageCommand = "EditTab.Image.ChooseImage";
@@ -760,6 +764,22 @@ export async function getBlockScrollOverflowPx(
 }
 
 /**
+ * How much wider the block's content is than the block, in layout pixels. Zero when nothing
+ * reaches past its side. Bloom marks a block whose content is wider than the block as overflowing,
+ * as it does one whose content is taller.
+ */
+export async function getBlockSidewaysOverflowPx(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+): Promise<number> {
+    return editablePageFrame(page)
+        .locator(`${groupSelector} .bloom-editable[lang="${languageTag}"]`)
+        .first()
+        .evaluate((block) => block.scrollWidth - block.clientWidth);
+}
+
+/**
  * Whether Bloom has marked this block as holding more text than it can show, which is what gives
  * the person the red marking and the warning. getBlockScrollOverflowPx measures the overflow;
  * this reads Bloom's verdict. OverflowChecker adds the "overflow" class, and it checks every
@@ -1325,7 +1345,7 @@ export async function getBlockLineHeightPx(
  * (see computeInlineImageWidthPercent).
  *
  * `pixels` is how far the corner moves outward, which grows the picture; pass a negative number
- * to shrink it. Bloom keeps the width between 10% and 95% of the block.
+ * to shrink it. Bloom keeps the width between 10% and 100% of the block.
  */
 export async function resizeInlineImage(
     page: Page,
@@ -1371,6 +1391,45 @@ export async function resizeInlineImage(
         .not.toBe(before.widthPercent);
     return (await getInlineImage(page, groupSelector, languageTag, id))
         .widthPercent;
+}
+
+/**
+ * Make an inline image as big as Bloom allows, the way a person does who drags a corner handle
+ * outward until the pointer is past the far side of the text block. Returns the width the picture
+ * ends at, as a percentage of the block.
+ *
+ * Use a right-hand corner for a picture docked left or in the middle, and a left-hand corner for
+ * one docked right, so that outward is toward the far side of the block. The pointer goes 30
+ * pixels past that side, which asks for more than the full width of the text. Bloom decides where
+ * the picture stops: at the full width, or sooner when a bigger picture would push text out of
+ * the block (continueResize in bookEdit/js/inlineImageInteractions.ts).
+ */
+export async function resizeInlineImagePastBlockEdge(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+    corner: InlineImageCorner,
+): Promise<number> {
+    const picture = await pictureRectInView(
+        page,
+        groupSelector,
+        languageTag,
+        id,
+    );
+    const block = await blockRect(page, groupSelector, languageTag);
+    const eastward = corner === "ne" || corner === "se";
+    const toFarSide = eastward
+        ? block.x + block.width - (picture.x + picture.width)
+        : picture.x - block.x;
+    return resizeInlineImage(
+        page,
+        groupSelector,
+        languageTag,
+        id,
+        corner,
+        toFarSide + 30,
+    );
 }
 
 /**
@@ -2076,18 +2135,48 @@ async function openInlineImageMenu(
     languageTag: string,
     id: string,
 ): Promise<void> {
-    const picture = await pictureRectInView(
+    // A placeholder's img is hidden (there is no placeHolder.png to load), and its wrapper draws
+    // the flower instead (inlineImageEditing.less), so a person right-clicks the wrapper.
+    const isPlaceholder = await inlineImagePicture(
         page,
         groupSelector,
         languageTag,
         id,
+    ).evaluate((img) =>
+        (img.getAttribute("src") ?? "").includes("placeHolder.png"),
     );
+    const target = isPlaceholder
+        ? await placeholderRectInView(page, groupSelector, languageTag, id)
+        : await pictureRectInView(page, groupSelector, languageTag, id);
     await rightClickAt(
         page,
-        picture.x + picture.width / 2,
-        picture.y + picture.height / 2,
+        target.x + target.width / 2,
+        target.y + target.height / 2,
     );
     await waitForInlineImageMenu(page, `inline image ${id}`);
+}
+
+/**
+ * Scroll the page, if it has to, so the whole wrapper of a placeholder inline image, which draws
+ * the placeholder flower, is inside the page frame's view, and then measure it.
+ */
+async function placeholderRectInView(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+): Promise<IRect> {
+    const wrapper = inlineImageWrapper(page, groupSelector, languageTag, id);
+    await wrapper.waitFor({ state: "visible", timeout: 30000 });
+    await wrapper.evaluate((element) =>
+        element.scrollIntoView({ block: "nearest" }),
+    );
+    const box = await wrapper.boundingBox();
+    if (!box)
+        throw new Error(
+            `Placeholder inline image ${id} has no box on the screen.`,
+        );
+    return box;
 }
 
 /**
@@ -2122,58 +2211,75 @@ async function clearTextPoint(
     // elementFromPoint, below, finds nothing outside the window, and in a small window, like the
     // nightly runner's, the page can be scrolled so that the block is out of sight.
     await block.scrollIntoViewIfNeeded();
-    const onScreen = await blockRect(page, groupSelector, languageTag);
     const found = await block.evaluate(
         (element, markup) => {
-            // A Range over a text node reports one rectangle for each line of it. The paragraph's
-            // box would not do, because it spans the block's full width whether the text wraps or
-            // not, so its middle can be over the picture.
-            const lines: DOMRect[] = [];
-            const walker = document.createTreeWalker(
-                element,
-                NodeFilter.SHOW_TEXT,
-            );
-            while (walker.nextNode()) {
-                const node = walker.currentNode;
-                if (
-                    (node.parentElement as HTMLElement | null)?.closest(
-                        "." + markup.wrapperClass,
-                    )
-                )
-                    continue;
-                if (!node.textContent?.trim()) continue;
-                const range = document.createRange();
-                range.selectNodeContents(node);
-                lines.push(...Array.from(range.getClientRects()));
-            }
-            // Try several points along each line, starting from its middle and moving outward,
-            // because a line beside a docked picture is partly over it.
-            const candidates = lines
-                .filter((line) => line.width > 2 && line.height > 2)
-                .flatMap((line) =>
-                    [0.5, 0.25, 0.75, 0.1, 0.9].map((along) => ({
-                        x: line.left + line.width * along,
-                        y: line.top + line.height / 2,
-                    })),
+            const findClearPoint = () => {
+                // A Range over a text node reports one rectangle for each line of it. The
+                // paragraph's box would not do, because it spans the block's full width whether
+                // the text wraps or not, so its middle can be over the picture.
+                const lines: DOMRect[] = [];
+                const walker = document.createTreeWalker(
+                    element,
+                    NodeFilter.SHOW_TEXT,
                 );
-            const clear = candidates.find((point) => {
-                // This is the same check Bloom's right-click handler makes. The element under the
-                // pointer has to be inside this text block, outside the picture, and outside the
-                // bloom-ui editing controls. The format gear, for instance, sits at the bottom
-                // left corner of the focused block and would otherwise get the right-click.
-                const under = document.elementFromPoint(
-                    point.x,
-                    point.y,
-                ) as HTMLElement | null;
-                if (!under || !element.contains(under)) return false;
-                if (under.closest("." + markup.wrapperClass)) return false;
-                if (under.closest(".bloom-ui")) return false;
-                return true;
-            });
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    if (
+                        (node.parentElement as HTMLElement | null)?.closest(
+                            "." + markup.wrapperClass,
+                        )
+                    )
+                        continue;
+                    if (!node.textContent?.trim()) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    lines.push(...Array.from(range.getClientRects()));
+                }
+                // Try several points along each line, starting from its middle and moving
+                // outward, because a line beside a docked picture is partly over it.
+                const point = lines
+                    .filter((line) => line.width > 2 && line.height > 2)
+                    .flatMap((line) =>
+                        [0.5, 0.25, 0.75, 0.1, 0.9].map((along) => ({
+                            x: line.left + line.width * along,
+                            y: line.top + line.height / 2,
+                        })),
+                    )
+                    .find((candidate) => {
+                        // This is the same check Bloom's right-click handler makes. The element
+                        // under the pointer has to be inside this text block, outside the
+                        // picture, and outside the bloom-ui editing controls. The format gear,
+                        // for instance, sits at the bottom left corner of the focused block and
+                        // would otherwise get the right-click.
+                        const under = document.elementFromPoint(
+                            candidate.x,
+                            candidate.y,
+                        ) as HTMLElement | null;
+                        if (!under || !element.contains(under)) return false;
+                        if (under.closest("." + markup.wrapperClass))
+                            return false;
+                        if (under.closest(".bloom-ui")) return false;
+                        return true;
+                    });
+                return { point, lines };
+            };
+            let search = findClearPoint();
+            // Scrolled into view, a block taller than the window has its top at the top of the
+            // window, where an element of the editing page's own UI covers the first line (seen
+            // at the nightly runner's window size). A block of one line then has nowhere clear,
+            // so bring the first line to the middle of the window and look again.
+            if (!search.point && search.lines.length) {
+                const first = search.lines[0];
+                window.scrollBy(
+                    0,
+                    first.top + first.height / 2 - window.innerHeight / 2,
+                );
+                search = findClearPoint();
+            }
             const rect = element.getBoundingClientRect();
             return {
-                point: clear,
-                lineCount: lines.length,
+                point: search.point,
+                lineCount: search.lines.length,
                 blockLeft: rect.left,
                 blockTop: rect.top,
             };
@@ -2186,6 +2292,7 @@ async function clearTextPoint(
                 `its inline images and of the editing furniture, over ${found.lineCount} lines of ` +
                 `text. A block with no text has nowhere to point at, so type something first.`,
         );
+    const onScreen = await blockRect(page, groupSelector, languageTag);
     // Coordinates inside the page are measured from the top left of its frame, and mouse
     // coordinates from the top left of Bloom's window. The difference is where the frame sits,
     // which comparing the block's position in both gives.
@@ -2415,6 +2522,202 @@ async function clickInlineImageSubmenuCommand(
         .locator(kMenuSelector)
         .first()
         .waitFor({ state: "hidden", timeout: 30000 });
+}
+
+/**
+ * Copy an inline image's picture the way a person does: right-click the picture and choose Copy
+ * image. Returns the path of the picture file Bloom's clipboard then holds (under --e2e Bloom's
+ * clipboard is its own, not the Windows one; see helpers/clipboard.ts).
+ *
+ * The copy is a round trip through C# (editView/copyImage), so this empties the clipboard first
+ * and then waits until it holds a picture.
+ */
+export async function copyInlineImage(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+): Promise<string> {
+    await apiPost(
+        page,
+        "e2e/clipboard",
+        JSON.stringify({
+            text: null,
+            html: null,
+            picturePath: null,
+            files: null,
+        }),
+        "application/json",
+    );
+    await openInlineImageMenu(page, groupSelector, languageTag, id);
+    await clickInlineImageMenuCommand(page, kCopyImageCommand);
+    let picture: string | undefined;
+    await expect
+        .poll(
+            async () => {
+                picture = (await getClipboard(page)).picture;
+                return picture !== undefined;
+            },
+            {
+                timeout: 30000,
+                message: `Copy image on inline image ${id} put no picture on Bloom's clipboard.`,
+            },
+        )
+        .toBe(true);
+    return picture!;
+}
+
+/**
+ * Paste the picture on Bloom's clipboard into an existing inline image the way a person does:
+ * right-click the picture and choose Paste image. Returns once every language's copy of the image
+ * holds a picture other than the one it held before.
+ *
+ * The paste is a round trip through C# (editView/pasteImage), which copies the picture into the
+ * book folder and then changes the image on the page.
+ */
+export async function pasteIntoInlineImage(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+): Promise<void> {
+    const before = await getInlineImageInEveryLanguage(page, groupSelector, id);
+    await openInlineImageMenu(page, groupSelector, languageTag, id);
+    await clickInlineImageMenuCommand(page, kPasteImageCommand);
+    const priorFiles = new Set(before.map((copy) => copy.fileName));
+    await expect
+        .poll(
+            async () => {
+                const after = await getInlineImageInEveryLanguage(
+                    page,
+                    groupSelector,
+                    id,
+                );
+                return (
+                    after.length === before.length &&
+                    after.every((copy) => !priorFiles.has(copy.fileName))
+                );
+            },
+            {
+                timeout: 30000,
+                message: `Paste image did not change the picture of every copy of inline image ${id}.`,
+            },
+        )
+        .toBe(true);
+}
+
+/** One picture a reader sees in a text block, on a page wherever it is shown. */
+export interface IShownInlinePicture {
+    /** The picture's file name. */
+    file: string;
+    /** The language of the text block the picture is in. */
+    languageTag: string;
+    /**
+     * True when the browser decoded the picture's file. A picture whose file failed to load keeps
+     * its box (the inline image's styles size the img), so the box alone does not show it.
+     */
+    loaded: boolean;
+    rect: IRect;
+}
+
+/** One text block a reader sees, with where each line of its own text lies. */
+export interface IShownTextBlock {
+    languageTag: string;
+    rect: IRect;
+    /** One rectangle per line of the block's text, leaving out anything inside an inline image. */
+    lines: IRect[];
+}
+
+/**
+ * What a reader sees of the text blocks of a page and the inline images in them, wherever the
+ * page is shown: in the Edit tab, in the BloomPUB preview (Bloom Player) or in the ePUB preview.
+ * `bookPage` is the page's .bloom-page element in whichever frame shows it.
+ *
+ * Every language's block keeps its own copy of an inline image, and the CSS shows only one of
+ * them, so `pictures` lists only the copies that are drawn: laid out, not display:none, and not
+ * hidden by visibility or opacity anywhere up their ancestors. `blocks` lists the text blocks that
+ * are drawn, in document order.
+ */
+export async function getShownInlineImageLayout(
+    bookPage: Locator,
+): Promise<{ pictures: IShownInlinePicture[]; blocks: IShownTextBlock[] }> {
+    // Let every picture finish loading or failing first, so that `loaded` is settled.
+    await bookPage.evaluate(
+        (root, wrapperClass) =>
+            Promise.all(
+                Array.from(
+                    root.querySelectorAll<HTMLImageElement>(
+                        `.${wrapperClass} img`,
+                    ),
+                ).map((img) =>
+                    img.complete
+                        ? undefined
+                        : new Promise((resolve) => {
+                              img.addEventListener("load", resolve);
+                              img.addEventListener("error", resolve);
+                          }),
+                ),
+            ),
+        kWrapperClass,
+    );
+    return bookPage.evaluate((root, wrapperClass) => {
+        const isDrawn = (element: Element) =>
+            element.getClientRects().length > 0 &&
+            element.checkVisibility({
+                visibilityProperty: true,
+                opacityProperty: true,
+            });
+        const toRect = (r: DOMRect) => ({
+            x: r.x,
+            y: r.y,
+            width: r.width,
+            height: r.height,
+        });
+        const pictures = Array.from(
+            root.querySelectorAll(`.${wrapperClass} img`),
+        )
+            .filter(isDrawn)
+            .map((img) => ({
+                file: decodeURIComponent(
+                    (img.getAttribute("src") ?? "")
+                        .split("?")[0]
+                        .split("/")
+                        .pop() ?? "",
+                ),
+                languageTag: img.closest("[lang]")?.getAttribute("lang") ?? "",
+                loaded:
+                    (img as HTMLImageElement).complete &&
+                    (img as HTMLImageElement).naturalWidth > 0,
+                rect: toRect(img.getBoundingClientRect()),
+            }));
+        const blocks = Array.from(
+            root.querySelectorAll(".bloom-translationGroup .bloom-editable"),
+        )
+            .filter(isDrawn)
+            .map((block) => {
+                const lines: ReturnType<typeof toRect>[] = [];
+                const walker = document.createTreeWalker(
+                    block,
+                    NodeFilter.SHOW_TEXT,
+                );
+                while (walker.nextNode()) {
+                    const node = walker.currentNode;
+                    if (node.parentElement?.closest(`.${wrapperClass}`))
+                        continue;
+                    if (!node.textContent?.trim()) continue;
+                    const range = document.createRange();
+                    range.selectNodeContents(node);
+                    for (const line of Array.from(range.getClientRects()))
+                        if (line.width > 0) lines.push(toRect(line));
+                }
+                return {
+                    languageTag: block.getAttribute("lang") ?? "",
+                    rect: toRect(block.getBoundingClientRect()),
+                    lines,
+                };
+            });
+        return { pictures, blocks };
+    }, kWrapperClass);
 }
 
 /**
