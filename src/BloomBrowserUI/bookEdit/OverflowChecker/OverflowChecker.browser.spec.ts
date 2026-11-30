@@ -92,36 +92,26 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
     // One line of text at line spacing 2, which leaves a lot of room below the baseline, then a
     // picture docked below it, 30px tall, in a box 8px too short for both.
     const belowText = `
-        <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 62px">
-            <p style="margin: 0">summer</p><div class="lowest" style="height: 30px; width: 30px"></div>
-        </div>`;
+        <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 62px"><p style="margin: 0">summer</p><div class="lowest" style="height: 30px; width: 30px"></div></div>`;
     // The picture is copied into the box of every language, so a box can hold an empty paragraph
     // and a picture: an empty line (22.4px) and then 30px of picture, in a box 49px tall. It is
     // 3.4px too short, less than the room the empty line leaves below its baseline.
     const belowEmptyParagraph = `
-        <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 49px">
-            <p style="margin: 0"><br></p><div class="lowest" style="height: 30px; width: 30px"></div>
-        </div>`;
+        <div class="myTest bloom-editable" style="font: 16px Arial; line-height: 1.4; width: 300px; height: 49px"><p style="margin: 0"><br></p><div class="lowest" style="height: 30px; width: 30px"></div></div>`;
     // A picture docked at the side is a float before the text, and a box holding one contains
     // its floats (display: flow-root). Here it is 60px tall beside one 40px line, in a box 4px
     // too short for it.
     const besideText = `
-        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 56px">
-            <div class="lowest" style="float: left; height: 60px; width: 30px"></div><p style="margin: 0">summer</p>
-        </div>`;
+        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 56px"><div class="lowest" style="float: left; height: 60px; width: 30px"></div><p style="margin: 0">summer</p></div>`;
 
     // The same, with the picture exactly as tall as the line beside it (40px) and the box 8px
     // short of both: none of the room below the line's descenders is free.
     const besideTextLevel = `
-        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 32px">
-            <div class="lowest" style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">summer</p>
-        </div>`;
+        <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 32px"><div class="lowest" style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">summer</p></div>`;
     // A blank paragraph after the text, where Enter was pressed: two 40px lines in a box 8px
     // too short for them.
     const blankParagraphAfterText = `
-        <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 72px">
-            <p style="margin: 0">summer</p><p class="lowest" style="margin: 0"><br></p>
-        </div>`;
+        <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 72px"><p style="margin: 0">summer</p><p class="lowest" style="margin: 0"><br></p></div>`;
 
     it.each([
         { name: "a picture below text", fixture: belowText },
@@ -156,9 +146,7 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
     // the box, which exactly fits the picture.
     it("does not report descenders below their line when a taller picture beside them fits", () => {
         const [element] = loadFixture(`
-            <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 1; width: 600px; height: 40px">
-                <div style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">gjpqy</p>
-            </div>`);
+            <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 1; width: 600px; height: 40px"><div style="float: left; height: 40px; width: 30px"></div><p style="margin: 0">gjpqy</p></div>`);
         const descent = MeasureText.getDescentMeasurementsOfBox(element);
         expect(
             descent.actualDescent,
