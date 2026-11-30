@@ -144,7 +144,8 @@ export async function findBooksOnDevServer(
  * Bloom's Collection tab progress bar makes (BloomLibraryBookApiClient.GetBookCountByLanguage):
  * the books whose language is this tag, leaving out drafts, rebrands and books out of circulation.
  * Anonymous, like Bloom's own request. The trailing slash on `/books/` matches Bloom's request too;
- * the API refuses the exact `/v1/books` path.
+ * the API refuses the exact `/v1/books` path, as a temporary stopgap against bots scraping the
+ * catalog.
  */
 export async function countBooksInLanguageOnDevServer(
     languageTag: string,
