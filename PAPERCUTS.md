@@ -19,6 +19,18 @@ House rules:
 
 ---
 
+## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
+
+- **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
+- **Idea:** Before the shards start, read the previous night's `e2e-junit-shard-*` artifacts, total each spec file's time, and deal the files out longest-first to the shard with the least time so far; each shard runs `playwright test <its files>`, falling back to `--shard` when no timings are available.
+- **Context:** BL-17210 (PR #8889), which went to 12 shards with a 3-hour limit instead.
+
+## 2026-11-30 — Many BloomE2E tests raise their own timeout far above the 3-minute default
+
+- **Cut:** About 260 spec files call `test.setTimeout`, some to many minutes, so a test that hangs there costs that long before it fails. `derivative-page-numbers.spec.ts:87` raises its timeout to 20 minutes and took 20.0 minutes (and passed) in [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606).
+- **Idea:** List the tests whose timeout is above about 5 minutes with how long each really takes in the nightly, and shorten the slow ones (or split them) so their timeouts can come down.
+- **Context:** BL-17210 (PR #8889).
+
 ## 2026-11-05 — No supported way to run a worktree's Bloom on the production bundle
 
 - **Cut:** `go.sh` (and so the run-bloom skill) always serves the front end from the Vite dev server, which loads about 600 separate modules for every page document. That makes page changes several times slower than a released Bloom's, so measuring or feeling performance needs the built bundle. The only way to get it was to run `output/Debug/AnyCPU/Bloom.exe` directly, which AGENTS.md forbids because it may be stale; the e2e fixture runs it that way, with a staleness check.
