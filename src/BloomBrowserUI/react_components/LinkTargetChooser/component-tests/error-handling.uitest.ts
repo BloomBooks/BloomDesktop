@@ -184,9 +184,11 @@ test.describe("LinkTargetChooser - Error Handling for Missing Books/Pages", () =
 
         await context.bookList.selectBook("book1");
 
+        // Well within the 10 seconds after which usePageStyles gives up on the stylesheets:
+        // an error that showed only once it gave up would fail this.
         await expect(
             page.getByText(/Internal Server Error|status code 500/),
-        ).toBeVisible({ timeout: kErrorAppearsTimeoutMs });
+        ).toBeVisible({ timeout: 5000 });
         expect(stylesheets.heldCount()).toBeGreaterThan(0);
         stylesheets.release();
     });
