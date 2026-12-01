@@ -163,9 +163,11 @@ applies from its first failure.
 
 A card tagged Nightly Failure that is not resolved, whose test failed in a scheduled nightly and
 has passed in every scheduled nightly after it, at least one, is closed, unless someone is at work
-on it: it is In Progress, or a pull request that it links is open. A nightly passed a test when the
-run succeeded, or when the test's suite ran to its end and the test is not among its failures; a
-shard that was cancelled or timed out passed none of its tests. Add a comment that names the run
+on it: it is In Progress, or a pull request that it links is open. A nightly passed a test only
+when that run's results name the test itself as passed: the Playwright report of the shard that
+ran it, or the C# test results. A test that was skipped, left out of the run, or missing from its
+results did not pass, and neither did any test of a shard that was cancelled or timed out; a run
+that succeeded does not count on its own. Add a comment that names the run
 that failed and each later run in which the test passed, then set the card's State to **Closed**.
 When the test fails again, step 3 reopens the card. A rerun of the failing run is not a later
 nightly.
