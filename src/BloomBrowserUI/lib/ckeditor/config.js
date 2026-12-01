@@ -51,12 +51,15 @@ CKEDITOR.editorConfig = function(config) {
             groups: ["list", "indent", "blocks", "align", "bidi"]
         },
         { name: "links" },
-        { name: "styles" },
         { name: "colors" },
         // The "cleanup" group (which holds the "Remove Formatting" button, added by our trimmed
-        // removeformat plugin via toolbar: 'cleanup,10') is placed after "colors", so the button
-        // appears to the right of the text-color button.
+        // removeformat plugin via toolbar: 'cleanup,10') closes out the character-formatting
+        // cluster: bold, italic, underline, superscript, text color, remove formatting.
         { name: "cleanup", groups: ["cleanup"] },
+        // The "styles" group holds the H1/H2/H3 heading buttons (added in BloomField.ts with
+        // toolbar: 'styles,N'). It starts the second cluster (headings, then the hyperlink
+        // button from "insert"), which editMode.less sets apart with a separator line.
+        { name: "styles" },
         // The "insert" group holds our "SetupLink" hyperlink button (added in BloomField.ts with
         // toolbar: "insert"). It is placed last so the link button is the very last button on the
         // selection toolbar, after Remove Formatting.

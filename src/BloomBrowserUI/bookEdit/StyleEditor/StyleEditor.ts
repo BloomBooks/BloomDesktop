@@ -45,6 +45,11 @@ import { CanvasElementManager } from "../js/canvasElementManager/CanvasElementMa
 import { kCanvasElementSelector } from "../toolbox/canvas/canvasElementConstants";
 import { getPageIFrame } from "../../utils/shared";
 
+// The heading levels the editing toolbar can create (see BloomField.AddHeadingButton).
+// Deeper levels may exist in imported content, but they have no built-in named style,
+// so the Format dialog treats them as part of the box rather than as a heading.
+const kHeadingSelector = "h1,h2,h3";
+
 // Controls the CSS text-align value
 // Note: CSS text-align W3 standard does not specify "start" or "end", but Firefox/Chrome/Edge do support it.
 // Note: CSS text-align also has values "initial", and "inherit", which we do not support currently.
@@ -162,6 +167,12 @@ export default class StyleEditor {
     private styles: FormattingStyle[];
     private xmatterMode: boolean; // true if we are in xmatter (and shouldn't change fixed style names)
     private textColorTitle: string = "Text Color";
+    // When the Format dialog was opened with the selection inside a heading (h1-h3),
+    // this is that heading element, and the dialog edits the heading's named style
+    // (Heading1..Heading3) instead of the box's style. Heading style rules are always
+    // language-independent, and the style itself cannot be changed or renamed from
+    // the dialog. Null when the dialog is editing an ordinary box.
+    private headingBeingEdited: HTMLElement | null = null;
 
     constructor(supportFilesRoot: string) {
         this._supportFilesRoot = supportFilesRoot;
@@ -254,6 +265,62 @@ export default class StyleEditor {
             $(target).addClass(styleName);
         }
         return styleName;
+    }
+
+    // If the current selection is inside a heading (h1-h3) belonging to the given
+    // box, return that heading element; otherwise null.
+    private static GetHeadingAtSelection(
+        targetBox: HTMLElement,
+    ): HTMLElement | null {
+        const sel = targetBox.ownerDocument.defaultView?.getSelection();
+        if (!sel || !sel.anchorNode) return null;
+        const anchorElement =
+            sel.anchorNode instanceof Element
+                ? sel.anchorNode
+                : sel.anchorNode.parentElement;
+        const heading = anchorElement?.closest(
+            kHeadingSelector,
+        ) as HTMLElement | null;
+        if (!heading || !targetBox.contains(heading)) return null;
+        return heading;
+    }
+
+    // The style name (with '-style') a heading is governed by. The heading toolbar
+    // buttons write the class along with the element, but an imported heading may
+    // lack it; in that case add the level's standard class so the rules the dialog
+    // is about to edit actually apply to this heading.
+    private static GetStyleNameForHeading(heading: HTMLElement): string {
+        const existing = StyleEditor.GetStyleClassFromElement(heading);
+        if (existing) return existing;
+        // h1 -> Heading1-style, h2 -> Heading2-style, h3 -> Heading3-style. The
+        // caller only ever passes an element matching kHeadingSelector, so the
+        // level always has a built-in style of this name.
+        const level = heading.tagName.toLowerCase().substring(1);
+        const styleName = `Heading${level}-style`;
+        heading.classList.add(styleName);
+        return styleName;
+    }
+
+    // The element whose computed style the dialog reflects: the heading being
+    // edited if there is one, otherwise the box.
+    private getStyleTargetElement(): HTMLElement {
+        return this.headingBeingEdited ?? this.boxBeingEdited;
+    }
+
+    // The name (with '-style') of the style the dialog is editing.
+    private getStyleNameForCurrentTarget(): string | null {
+        if (this.headingBeingEdited) {
+            return StyleEditor.GetStyleNameForHeading(this.headingBeingEdited);
+        }
+        return StyleEditor.GetStyleNameForElement(this.boxBeingEdited);
+    }
+
+    // Same, without the '-style' suffix.
+    private getBaseStyleNameForCurrentTarget(): string | null {
+        const styleName = this.getStyleNameForCurrentTarget();
+        if (styleName == null) return null;
+        const suffixIndex = styleName.indexOf("-style");
+        return suffixIndex < 0 ? styleName : styleName.substr(0, suffixIndex);
     }
 
     private static GetBaseStyleNameForElement(
@@ -380,6 +447,8 @@ export default class StyleEditor {
                 return "Heading 1";
             case "Heading2":
                 return "Heading 2";
+            case "Heading3":
+                return "Heading 3";
             case "normal":
                 return "Normal";
             case "Title-On-Cover":
@@ -536,6 +605,13 @@ export default class StyleEditor {
         return styleSheet;
     }
 
+    // What gets appended to a style's selector to target the paragraphs inside a box with
+    // that style, e.g. ".normal-style > p". Both the code that writes the paragraph-level
+    // properties (GetOrCreateRuleForStyle) and the code that reads them back when there is no
+    // paragraph to measure (getChildParaValuesFromRule) go through this, so the two cannot
+    // drift apart.
+    private static readonly kChildParaSelector = " > p";
+
     // Get a style rule with a specified name that can be modified to change the appearance of text in this style.
     // If ignoreLanguage is true, this will be a rule that just specifies the name (.myStyle). This is
     // always used for the More tab, and for everything except font name when authoring.
@@ -563,7 +639,7 @@ export default class StyleEditor {
         }
 
         if (forChildParas) {
-            addToSelector += " > p";
+            addToSelector += StyleEditor.kChildParaSelector;
         }
 
         return this.GetRuleForStyle(styleName, addToSelector, true);
@@ -957,6 +1033,46 @@ export default class StyleEditor {
         return ["0", "0.5", "0.75", "1", "1.25"];
     }
 
+    // The paragraph-level values the Format dialog shows (paragraph spacing and indent), taken
+    // from the style rule rather than from a live paragraph. Used when the box being edited
+    // contains no paragraph, so there is nothing to measure.
+    //
+    // The units are the ones we write, not CSS-computed ones: changeParaSpacing writes
+    // margin-bottom in em ("1.25em"), and changeIndent writes text-indent as "0", "20pt" or
+    // "-20pt". parseFloat gets the number out of any of those.
+    //
+    // When there is no such rule yet (or it doesn't set the property), the answer is zero for
+    // both: Browser-Reset in basePage.less starts with "* { margin: 0 }", and nothing gives
+    // paragraphs a text-indent, so an otherwise unstyled paragraph really does have neither.
+    private getChildParaValuesFromRule(): {
+        marginBottomEm: number;
+        textIndent: number;
+    } {
+        const styleName = this.getStyleNameForCurrentTarget();
+        // Look up, but never create. Merely opening the dialog on a heading-only box must not
+        // add a rule to the book, so this passes create: false rather than going through
+        // getStyleRule() (which always creates). Otherwise this mirrors what the paragraph
+        // controls write in box mode, i.e. getStyleRule(true, true): language-independent,
+        // child-paragraph selector.
+        const rule = styleName
+            ? this.GetRuleForStyle(
+                  styleName,
+                  StyleEditor.kChildParaSelector,
+                  false,
+              )
+            : null;
+        const readNumber = (property: string): number => {
+            if (!rule) return 0;
+            const value = parseFloat(rule.style.getPropertyValue(property));
+            // getPropertyValue returns "" for a property the rule doesn't set.
+            return isNaN(value) ? 0 : value;
+        };
+        return {
+            marginBottomEm: readNumber("margin-bottom"),
+            textIndent: readNumber("text-indent"),
+        };
+    }
+
     private getFontNameFromTextBox(textBox: JQuery): string {
         let fontName = textBox.css("font-family");
         if (fontName[0] === "'" || fontName[0] === '"') {
@@ -966,8 +1082,10 @@ export default class StyleEditor {
     }
 
     // Returns an object giving the current selection for each format control.
+    // In heading mode the values are read from the heading element, so the dialog
+    // reflects what the user sees at the caret.
     public getFormatValues(): IFormattingValues {
-        const box = $(this.boxBeingEdited);
+        const box = $(this.getStyleTargetElement());
         const sizeString = box.css("font-size");
         const pxSize = parseInt(sizeString, 10);
         let ptSize = this.ConvertPxToPt(pxSize, false);
@@ -1007,22 +1125,37 @@ export default class StyleEditor {
 
         // If we're going to base the initial values on current actual values, we have to get the
         // margin-below and text-indent values from one of the paragraphs they actually affect.
-        // I don't recall why we wanted to get the values from the box rather than from the
-        // existing style rule. Trying to do so will be a problem if there are no paragraph
-        // boxes in the div from which to read the value. I don't think this should happen.
-        const paraBox = box.find("p");
+        // (Reading them off the box instead would be wrong because in box mode changeParaSpacing
+        // and changeIndent save to a ".<style> > p" rule -- see getStyleRule's forChildPara
+        // argument -- so the value shown has to come from something that rule governs.)
+        // In heading mode there is no child-paragraph rule: the dialog is editing HeadingN-style
+        // on the heading element itself, so the heading is the right thing to measure.
+        const paraBox = this.headingBeingEdited ? box : box.find("p");
 
-        const marginBelowString = paraBox.css("margin-bottom");
-        const paraSpacePx = parseInt(marginBelowString, 10);
-        const paraSpaceEm = paraSpacePx / pxSize;
+        // A box can legitimately hold no paragraph at all. The H1/H2/H3 buttons convert the
+        // current block in place, so a one-paragraph box becomes heading-only as soon as someone
+        // makes its only paragraph a heading (and imported content may arrive that way). When
+        // that happens we have nothing to measure, so we read the values out of the very rule
+        // the paragraph controls write to. Falling back to measuring the heading would be worse
+        // than useless: it would show the heading's generous spacing and then save it onto
+        // paragraphs.
+        const paraValuesFromRule =
+            paraBox.length === 0 ? this.getChildParaValuesFromRule() : null;
+
+        const paraSpaceEm = paraValuesFromRule
+            ? paraValuesFromRule.marginBottomEm
+            : parseInt(paraBox.css("margin-bottom"), 10) / pxSize;
         const paraSpaceOptions = this.getParagraphSpaceOptions();
         const paraSpacing = StyleEditor.GetClosestValueInList(
             paraSpaceOptions,
             paraSpaceEm,
         );
 
-        const indentString = paraBox.css("text-indent");
-        const indentNumber = parseInt(indentString, 10);
+        // A computed px value and the rule's own "20pt"/"-20pt" both fall into the same three
+        // buckets, so one classification serves either source.
+        const indentNumber = paraValuesFromRule
+            ? paraValuesFromRule.textIndent
+            : parseInt(paraBox.css("text-indent"), 10);
         let paraIndent = "none";
         if (indentNumber > 1) {
             paraIndent = "indented";
@@ -1033,9 +1166,7 @@ export default class StyleEditor {
         let textColor = box.css("color");
         if (!textColor) textColor = "rgba(0,0,0,1.0)";
 
-        const styleName = StyleEditor.GetStyleNameForElement(
-            this.boxBeingEdited,
-        );
+        const styleName = this.getStyleNameForCurrentTarget();
         const { hiliteTextColor, hiliteBgColor } = this.getAudioHiliteProps(
             styleName ?? "",
         );
@@ -1360,6 +1491,8 @@ export default class StyleEditor {
         ) {
             this.removeStyleDropdown(toolbar);
             toolbar.remove();
+            // The dialog is gone, so we are no longer editing a heading's style.
+            this.headingBeingEdited = null;
             event.stopPropagation();
             event.preventDefault();
             sourceDiv.focus();
@@ -1533,8 +1666,36 @@ export default class StyleEditor {
         }
     }
 
+    // Set the given description element to the heading-mode sentence, which names
+    // the heading style and is never language-dependent.
+    private setHeadingTabDescription(descElementId: string) {
+        const baseStyleName = this.getBaseStyleNameForCurrentTarget() ?? "";
+        theOneLocalizationManager
+            .asyncGetText(
+                `EditTab.FormatDialog.DefaultStyles.${baseStyleName}-style`,
+                this.getDisplayName(baseStyleName),
+                "",
+            )
+            .done((localizedStyleName) => {
+                theOneLocalizationManager
+                    .asyncGetText(
+                        "BookEditor.FormattingForHeading",
+                        "This formatting is for all '{0}' text in this book.",
+                        "",
+                        localizedStyleName,
+                    )
+                    .done((translation) => {
+                        $("#" + descElementId).html(translation);
+                    });
+            });
+    }
+
     // The Char tab description is language-dependent when localizing, not when authoring.
     public updateLabelsWithStyleName() {
+        if (this.headingBeingEdited) {
+            this.setHeadingTabDescription("formatCharDesc");
+            return;
+        }
         const styleName = StyleEditor.GetBaseStyleNameForElement(
             this.boxBeingEdited,
         );
@@ -1577,6 +1738,37 @@ export default class StyleEditor {
             });
     }
 
+    // Set the dialog title bar. Ordinarily the title is just "Format" (localized
+    // through its data-i18n attribute); in heading mode it names the style being
+    // edited, e.g. "Heading 1 Style Format".
+    private updateTitleBar() {
+        if (this.headingBeingEdited) {
+            const baseStyleName = this.getBaseStyleNameForCurrentTarget() ?? "";
+            const titleElement = $("#format-toolbar-title");
+            // Keep the localize() pass that runs later from putting "Format" back.
+            titleElement.removeAttr("data-i18n");
+            theOneLocalizationManager
+                .asyncGetText(
+                    `EditTab.FormatDialog.DefaultStyles.${baseStyleName}-style`,
+                    this.getDisplayName(baseStyleName),
+                    "",
+                )
+                .done((localizedStyleName) => {
+                    theOneLocalizationManager
+                        .asyncGetText(
+                            "EditTab.FormatDialog.FormatHeadingStyle",
+                            "{0} Style Format",
+                            "",
+                            localizedStyleName,
+                        )
+                        .done((translation) => {
+                            titleElement.text(translation);
+                        });
+                });
+        }
+        this.updateTitleBarLanguageCode();
+    }
+
     // this is an unfortunate ui hack because we can't yet put the language code as a tooltip on the language
     // tag itself because it is a psuedo-element (BL-15212).
     private updateTitleBarLanguageCode() {
@@ -1584,7 +1776,11 @@ export default class StyleEditor {
         if (target.length === 0) {
             return;
         }
-        const langCode = ($(this.boxBeingEdited).attr("lang") || "").trim();
+        // In heading mode the edits apply to every language, so showing the box's
+        // language code would be misleading.
+        const langCode = this.headingBeingEdited
+            ? ""
+            : ($(this.boxBeingEdited).attr("lang") || "").trim();
         if (langCode) {
             target.text(langCode);
             target.removeAttr("aria-hidden");
@@ -1596,6 +1792,10 @@ export default class StyleEditor {
 
     // The More tab settings are never language-dependent
     public getParagraphTabDescription() {
+        if (this.headingBeingEdited) {
+            this.setHeadingTabDescription("formatParaDesc");
+            return;
+        }
         const styleName = StyleEditor.GetBaseStyleNameForElement(
             this.boxBeingEdited,
         );
@@ -1893,12 +2093,8 @@ export default class StyleEditor {
         if (!color) {
             color = this.getFormatValues().color;
         }
-        const styleName = StyleEditor.GetStyleNameForElement(
-            this.boxBeingEdited,
-        );
-        const uiStyleName = StyleEditor.GetBaseStyleNameForElement(
-            this.boxBeingEdited,
-        );
+        const styleName = this.getStyleNameForCurrentTarget();
+        const uiStyleName = this.getBaseStyleNameForCurrentTarget();
         // The only way I know to get the new hilight color in there is to re-render
         // completely.
         RenderRoot(
@@ -1952,6 +2148,11 @@ export default class StyleEditor {
     // (If that concept diverges from 'the language whose style settings are the default' we may need to
     // inject a distinct value.)
     public shouldSetDefaultRule() {
+        // Heading style rules are already language-independent (see getStyleRule),
+        // so there is no separate default rule to keep in sync.
+        if (this.headingBeingEdited) {
+            return false;
+        }
         const target = this.boxBeingEdited;
         // GetSettings is injected into the page by C#.
         if ($(target).attr("lang") !== GetSettings().languageForNewTextBoxes) {
@@ -2272,12 +2473,18 @@ export default class StyleEditor {
         forChildPara?: boolean,
     ): CSSStyleRule | null {
         const target = this.boxBeingEdited;
-        const styleName = StyleEditor.GetStyleNameForElement(target);
+        const styleName = this.getStyleNameForCurrentTarget();
         if (!styleName) {
             return null; // bizarre, since we put up the dialog
         }
+        // Heading styles are always language-independent (the lang attribute lives
+        // on the box, so a language-scoped selector would never match the heading),
+        // and their paragraph-level properties go on the heading element itself
+        // rather than on child paragraphs.
         const useLanguageIndependentRule =
-            ignoreLanguage || this.targetUsesLanguageIndependentRules(target);
+            !!this.headingBeingEdited ||
+            ignoreLanguage ||
+            this.targetUsesLanguageIndependentRules(target);
         const langAttrValue = useLanguageIndependentRule
             ? null
             : StyleEditor.GetLangValueOrNull(target);
@@ -2285,13 +2492,13 @@ export default class StyleEditor {
             styleName,
             langAttrValue,
             useLanguageIndependentRule,
-            forChildPara,
+            forChildPara && !this.headingBeingEdited,
         );
     }
 
     public cleanupAfterStyleChange(doNotShrink?: boolean) {
         const editable = this.boxBeingEdited;
-        const styleName = StyleEditor.GetStyleNameForElement(editable);
+        const styleName = this.getStyleNameForCurrentTarget();
         if (!styleName) {
             return; // bizarre, since we put up the dialog
         }
@@ -2311,6 +2518,17 @@ export default class StyleEditor {
                 if (styledElement.classList.contains("bloom-editable")) {
                     OverflowChecker.AdjustSizeAndMarkSelfOverflow(
                         styledElement,
+                        doNotShrink,
+                    );
+                    return;
+                }
+                // A heading carries the style class itself; what needs resizing
+                // is the box that contains it.
+                const containingEditable =
+                    styledElement.closest(".bloom-editable");
+                if (containingEditable) {
+                    OverflowChecker.AdjustSizeAndMarkSelfOverflow(
+                        containingEditable as HTMLElement,
                         doNotShrink,
                     );
                 } else {
@@ -2405,13 +2623,17 @@ export default class StyleEditor {
                     this.textColorTitle = results[2].data.text;
 
                     this.boxBeingEdited = targetBox;
+                    // If the selection is inside a heading, the dialog edits that
+                    // heading's named style (Heading1..Heading3) instead of the
+                    // box's style.
+                    this.headingBeingEdited =
+                        StyleEditor.GetHeadingAtSelection(targetBox);
                     // Make sure a freshly opened dialog never starts with its control
                     // change handlers disabled (e.g. if some earlier failure left this
                     // flag set); otherwise the dialog looks fine but nothing the user
                     // chooses affects the document.
                     this.ignoreControlChanges = false;
-                    const styleName =
-                        StyleEditor.GetBaseStyleNameForElement(targetBox);
+                    const styleName = this.getBaseStyleNameForCurrentTarget();
                     const current = this.getFormatValues();
                     this.styles = this.getFormattingStyles();
                     if (
@@ -2430,7 +2652,7 @@ export default class StyleEditor {
 
                     $("#format-toolbar").remove(); // in case there's still one somewhere else
                     $("body").append(html);
-                    this.updateTitleBarLanguageCode();
+                    this.updateTitleBar();
 
                     if (noFormatChange) {
                         $("#format-toolbar").addClass("formattingDisabled");
@@ -2438,12 +2660,19 @@ export default class StyleEditor {
                         // The tab library doesn't allow us to put other class names on the tab-page,
                         // so we are doing it this way rather than the approach of using css to hide
                         // tabs based on class names.
-                        if (this.xmatterMode) {
+                        // In heading mode the style is fixed by the heading level,
+                        // so the tab for choosing/creating styles goes away too.
+                        if (this.xmatterMode || this.headingBeingEdited) {
                             $("#style-page").remove();
                         }
-                        // Show the overlay tab only if the box being edited is in a canvas element
+                        // Show the overlay tab only if the box being edited is in a canvas element.
+                        // Its padding is a property of the box, not of a heading style, so it is
+                        // also hidden in heading mode.
                         if (
-                            !this.boxBeingEdited.closest(kCanvasElementSelector)
+                            !this.boxBeingEdited.closest(
+                                kCanvasElementSelector,
+                            ) ||
+                            this.headingBeingEdited
                         ) {
                             document.getElementById("canvas-page")?.remove();
                         }
@@ -2540,7 +2769,7 @@ export default class StyleEditor {
                             1500,
                         );
                         this.getParagraphTabDescription();
-                        if (!this.xmatterMode) {
+                        if (!this.xmatterMode && !this.headingBeingEdited) {
                             $("#styleSelect").change(() => {
                                 this.selectStyle();
                             });

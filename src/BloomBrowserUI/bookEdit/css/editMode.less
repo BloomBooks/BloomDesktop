@@ -997,14 +997,25 @@ ul.pagedragtoolbox li {
     width: 162px;
 }
 
+// These are for a whole text box set to a heading style, as opposed to a heading
+// element inside a box (whose defaults are in basePage.less). The weights and slants
+// match those, so that "Heading 2" means the same thing either way; the sizes stay
+// absolute because a whole box has no surrounding body text to be relative to.
 textarea.Heading1-style,
 div.bloom-editable.Heading1-style {
     font-size: 16pt;
+    font-weight: bold;
 }
 
 textarea.Heading2-style,
 div.bloom-editable.Heading2-style {
     font-size: 13pt;
+    font-style: italic;
+}
+
+textarea.Heading3-style,
+div.bloom-editable.Heading3-style {
+    font-size: 12pt;
     font-weight: bold;
 }
 
@@ -1013,7 +1024,7 @@ div.bloom-editable.Heading2-style {
         If we decide later, we could give it a default style different than normal.
         While it seems odd/wrong to put this in editMode.less (instead of Basic Book.less, for example),
         it has some advantages:
-            1. It is placed with Heading1 and Heading2 above.
+            1. It is placed with the Heading styles above.
             2. It prevents the empty rule from getting deployed with the book unnecessarily.
 
         This type of comment allows the less compiler to keep the empty rule set. */
@@ -1131,12 +1142,70 @@ SPAN.possible-word
 }
 */
 
+// The floating CKEditor selection toolbar. Its icy-orange skin ships gray
+// gradients and beveled highlights; flatten it to fit Bloom: a plain white bar
+// with a drop shadow, flat buttons with Bloom-blue hover/pressed states, and a
+// thin separator line between button groups (e.g. before the H1/H2/H3 buttons).
+// The skin stylesheet (editor.css) is injected by ckeditor after ours, so these
+// overrides need !important on the properties the skin also sets.
 div.cke_float {
+    background-color: white !important;
+    border: none !important;
+    border-radius: 3px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3) !important;
+
     div.cke_top {
+        background: white !important;
+        border: none !important;
+        box-shadow: none !important;
+        border-radius: 3px;
         padding: 4px !important;
 
         span.cke_toolgroup {
             margin: 0 !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+        }
+
+        // The buttons flow as one continuous row...
+        span.cke_toolbar {
+            margin: 0 !important;
+        }
+        // ...except for a single thin separator before the heading buttons (the
+        // toolbar puts them in one group, so keying off H1 catches all of them),
+        // splitting the bar into a character-formatting cluster and a
+        // block-level cluster (headings, hyperlink).
+        span.cke_toolbar:has(a.cke_button__bloomheading1) span.cke_toolgroup {
+            border-left: 1px solid @bloom-buff !important;
+            margin-left: 4px !important;
+            padding-left: 4px;
+        }
+
+        a.cke_button {
+            // The skin swaps border for padding on hover; pin both so buttons
+            // keep their size in every state.
+            border: none !important;
+            padding: 6px 8px !important;
+            border-radius: 2px;
+            background: transparent;
+            box-shadow: none !important;
+
+            &:hover,
+            &:focus,
+            &:active {
+                background: fade(@bloom-blue, 15%) !important;
+            }
+        }
+        // Pressed state (e.g. the H1 button while the selection is in an h1),
+        // and the text-color button while its color panel is open.
+        a.cke_button_on,
+        a.cke_button.cke_button_expanded {
+            background: fade(@bloom-blue, 35%) !important;
+        }
+        a.cke_button_disabled,
+        a.cke_button_disabled:hover {
+            background: transparent !important;
         }
     }
 }
@@ -1402,6 +1471,33 @@ body.hideAllCKEditors .cke_chrome {
         pointer-events: none; // We can click right through it to the bloom-content1
         opacity: 40%; // dim a bit to make it look like a prompt.
         background-color: transparent;
+    }
+}
+
+// EXPERIMENT: the per-block version of the prompt above, for heading slots seeded from the
+// source (see HeadingTemplate.ts). The whole-editable placeholder can only show one prompt,
+// on the first paragraph; a title and a subtitle need one each, and filling the title has to
+// clear that prompt while the subtitle's stays. bloom-blank-block is maintained per block by
+// the same mutation-observer trick, since browsers still have no :blank.
+//
+// Keeping this in editMode.less is what guarantees the prompt is an editing affordance only:
+// there is no path by which it reaches a reader.
+.bloom-editable [data-source-text] {
+    position: relative; // so the prompt below positions against this block, not the page
+
+    &.bloom-blank-block {
+        min-height: 1em; // an empty block has no line box, so it would otherwise collapse
+
+        &::before {
+            content: attr(data-source-text);
+            position: absolute; // out of flow, so the caret sits at the start of the block
+            top: 0;
+            left: 0;
+            right: 0;
+            pointer-events: none; // click right through it into the block
+            opacity: 40%; // same dimming as the placeholder above
+            background-color: transparent;
+        }
     }
 }
 

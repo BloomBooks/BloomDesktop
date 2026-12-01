@@ -632,7 +632,24 @@ declare module CKEDITOR {
 
     interface feature {}
 
-    interface style {}
+    // Minimal declaration of CKEDITOR.style (see styles.js in the ckeditor build).
+    // A style definition names an element plus attributes/styles to apply; block
+    // elements (like h1) produce a block style that replaces the current paragraph.
+    class style {
+        constructor(styleDefinition: {
+            element: string;
+            attributes?: { [key: string]: string };
+            styles?: { [key: string]: string };
+        });
+        checkActive(elementPath: dom.elementPath, editor: editor): boolean;
+    }
+
+    // Minimal declaration of CKEDITOR.styleCommand: a ready-made command that
+    // toggles the given style on the current selection.
+    class styleCommand {
+        constructor(style: style);
+        exec(editor: editor): boolean;
+    }
 
     interface editable {}
 
@@ -889,7 +906,7 @@ declare module CKEDITOR {
         );
         addCommand(
             commandName: string,
-            commandDefinition: commandDefinition
+            commandDefinition: commandDefinition | styleCommand
         ): void;
         addFeature(feature: feature): boolean;
         addMenuGroup(name: string, order?: number): void;

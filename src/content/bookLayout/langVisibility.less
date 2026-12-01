@@ -22,8 +22,11 @@
     .bloom-editable.bloom-visibility-code-on {
         display: flex;
 
-        p {
-            // Prevent paragraphs from overlapping each other.
+        p,
+        h1,
+        h2,
+        h3 {
+            // Prevent paragraphs and headings from overlapping each other.
             flex-shrink: 0;
         }
     }

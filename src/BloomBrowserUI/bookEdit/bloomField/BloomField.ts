@@ -28,6 +28,15 @@ import { getLocalization } from "../../react_components/l10n";
 // Next, we have to keep you from accidentally losing the image placeholder when you do ctrl+a DEL. We prevent this deletion
 // for any element marked with a 'bloom-preventRemoval' class.
 
+// The block-level elements we allow as direct children of a bloom-editable:
+// ordinary paragraphs plus the headings the CKEditor toolbar can create (h1-h3;
+// the deeper levels are tolerated for imported content).
+const kBlockElementSelector = "p,h1,h2,h3,h4,h5,h6";
+
+// The heading levels the toolbar offers a button for. Each has a built-in named
+// style (Heading1-style ... Heading3-style) and a default look in basePage.less.
+const kHeadingLevels = [1, 2, 3];
+
 export default class BloomField {
     public static ManageField(bloomEditableDiv: HTMLElement) {
         BloomField.PreventRemovalOfSomeElements(bloomEditableDiv);
@@ -414,9 +423,59 @@ export default class BloomField {
             },
         });
 
+        // Heading buttons (H1, H2, H3). Each toggles the block containing the
+        // selection between a paragraph and a heading element. The heading carries
+        // the class of the corresponding built-in named style (Heading1-style ...
+        // Heading3-style), so those styles — including any changes the user makes
+        // to them through the Format dialog — control how headings look.
+        kHeadingLevels.forEach((level) =>
+            BloomField.AddHeadingButton(ckeditor, level),
+        );
+
         // This makes it easy to find the right editor instance. There may be some ckeditor built-in way, but
         // I wasn't able to find one.
         (<any>bloomEditableDiv).bloomCkEditor = ckeditor;
+    }
+
+    // Add a toolbar button that toggles the current block between <p> and the
+    // given heading level (<h1>, <h2> or <h3>). CKEditor's own style machinery does the
+    // toggling: applying one heading over the other converts it, and toggling an
+    // active heading off turns the block back into a paragraph.
+    private static AddHeadingButton(ckeditor: CKEDITOR.editor, level: number) {
+        const headingStyle = new CKEDITOR.style({
+            element: `h${level}`,
+            attributes: { class: `Heading${level}-style` },
+        });
+        const commandName = `bloomHeading${level}`;
+        ckeditor.addCommand(
+            commandName,
+            new CKEDITOR.styleCommand(headingStyle),
+        );
+        // Show the button as pressed while the selection is inside such a heading.
+        ckeditor.attachStyleStateChange(headingStyle, (state: number) => {
+            ckeditor.getCommand(commandName).setState(state);
+        });
+        // The tooltip names the style using its localized display name, e.g.
+        // "Set this paragraph to Heading 1 Style".
+        getLocalization({
+            english: `Heading ${level}`,
+            l10nKey: `EditTab.FormatDialog.DefaultStyles.Heading${level}-style`,
+            callback: (localizedStyleName) => {
+                getLocalization({
+                    english: "Set this paragraph to {0} Style",
+                    l10nKey: "EditTab.SetParagraphToHeadingStyle",
+                    l10nParams: [localizedStyleName],
+                    callback: (tooltip) => {
+                        ckeditor.ui.addButton(`BloomHeading${level}`, {
+                            label: tooltip,
+                            command: commandName,
+                            toolbar: `styles,${level}`,
+                            icon: `/bloom/images/heading${level}.svg`,
+                        });
+                    },
+                });
+            },
+        });
     }
 
     // Spans are dropped from the clipboard's default data (eventData.dataValue) when the
@@ -657,7 +716,7 @@ export default class BloomField {
                     //see if it is one those. Anything marked with bloom-preventRemoval is probably not something we want to
                     //be merging with.
                     const previousElement = $(sel.anchorNode)
-                        .closest("P")
+                        .closest(kBlockElementSelector)
                         .prev();
                     if (
                         previousElement.length > 0 &&
@@ -693,10 +752,21 @@ export default class BloomField {
         });
     }
 
+    // True if the element is one of the block elements we allow as direct
+    // children of a bloom-editable (a paragraph or a heading).
+    private static IsBlockElement(element: Element | undefined): boolean {
+        return (
+            !!element &&
+            kBlockElementSelector
+                .split(",")
+                .includes(element.tagName.toLowerCase())
+        );
+    }
+
     private static EnsureStartsWithParagraphElement(field: HTMLElement) {
         if (
             $(field).children().length > 0 &&
-            $(field).children().first().prop("tagName").toLowerCase() === "p"
+            BloomField.IsBlockElement($(field).children().first()[0])
         ) {
             return;
         }
@@ -707,7 +777,7 @@ export default class BloomField {
         //Enhance: move any errant paragraphs to after the bloom-canvas
         if (
             $(field).children().length > 0 &&
-            $(field).children().last().prop("tagName").toLowerCase() === "p"
+            BloomField.IsBlockElement($(field).children().last()[0])
         ) {
             return;
         }
@@ -773,10 +843,11 @@ export default class BloomField {
         position: CursorPosition,
     ) {
         const range = document.createRange();
+        const blocks = $(field).find(kBlockElementSelector);
         if (position === CursorPosition.start) {
-            range.selectNodeContents($(field).find("p").first()[0]);
+            range.selectNodeContents(blocks.first()[0]);
         } else {
-            range.selectNodeContents($(field).find("p").last()[0]);
+            range.selectNodeContents(blocks.last()[0]);
         }
         range.collapse(position === CursorPosition.start); //true puts it at the start
         const sel = window.getSelection();
@@ -791,7 +862,7 @@ export default class BloomField {
         // if the user types (ctrl+a, 'blah'), then we get blah outside of any paragraph
 
         $(field).keyup((e) => {
-            if ($(field).find("p").length === 0) {
+            if ($(field).find(kBlockElementSelector).length === 0) {
                 BloomField.EnsureParagraphsPresent(field);
 
                 // Now put the cursor in the paragraph, *after* the character they may have just typed or the
@@ -929,9 +1000,11 @@ export default class BloomField {
                     return;
                 }
 
-                //Are we in the first paragraph?
+                //Are we in the first paragraph (or heading)?
                 //FYI: Nested paragraphs don't seem to be allowed. So don't need to worry about that possibility.
-                const closestP = $(sel.anchorNode).closest("P");
+                const closestP = $(sel.anchorNode).closest(
+                    kBlockElementSelector,
+                );
                 const previousElement = closestP.prev();
 
                 if (previousElement.length !== 0) {

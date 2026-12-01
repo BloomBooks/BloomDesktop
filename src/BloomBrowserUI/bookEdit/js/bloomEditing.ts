@@ -79,6 +79,10 @@ import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import { setupBookLinkGrids } from "./linkGrid";
 import { fitImageOverTextSplits } from "./autoFitImageOverTextSplits";
 import PlaceholderProvider from "./PlaceholderProvider";
+import {
+    applyHeadingTemplates,
+    removeHeadingTemplates,
+} from "./HeadingTemplate";
 import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { handleUndo } from "../workspaceRoot";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
@@ -135,6 +139,11 @@ function Cleanup() {
     $(".bloom-ui").each(function () {
         $(this).remove();
     });
+
+    // Drop the previous session's seeded heading slots; we work the template out again from
+    // the current source below. Slots the translator actually filled in are kept, minus their
+    // scaffolding attributes, because that text is now theirs.
+    removeHeadingTemplates(document.body);
 
     bloomQtipUtils.cleanupBubbles(); // all 3 kinds!
 
@@ -815,6 +824,7 @@ export function SetupElements(
         prepareSourceAndHintBubbles(container);
 
     PlaceholderProvider.addPlaceholders(container);
+    applyHeadingTemplates(container);
 
     // We seem to need a delay to get a reliable result in BloomSourceBubbles.MakeSourceBubblesIntoQtips()
     // as it calls BloomSourceBubbles.CreateAndShowQtipBubbleFromDiv(), which ends by calling
@@ -1046,6 +1056,7 @@ export function recomputeSourceBubblesForPage(container: HTMLElement) {
     const { divsThatHaveSourceBubbles, bubbleDivs } =
         prepareSourceAndHintBubbles(container);
     PlaceholderProvider.addPlaceholders(container);
+    applyHeadingTemplates(container);
     setTimeout(() => {
         makeSourceBubblesIntoQtips(bubbleDivs, divsThatHaveSourceBubbles);
         BloomSourceBubbles.setupSizeChangedHandling(divsThatHaveSourceBubbles);

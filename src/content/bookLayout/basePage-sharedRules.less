@@ -209,7 +209,10 @@ span.bloom-linebreak {
         // We would use the "stable" keyword, but that isn't implemented in most browsers.
         text-wrap: wrap;
     }
-    p {
+    p,
+    h1,
+    h2,
+    h3 {
         // In some contexts, bloom-editables are set to display: flex in the row direction.
         // In that context, the flex layout attempts to determine the minimum width of the
         // child p element, and the answer it gets by default is the width of the longest word.

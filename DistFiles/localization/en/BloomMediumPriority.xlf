@@ -1213,6 +1213,11 @@
         <source xml:lang="en">Set Up Hyperlink</source>
         <note>ID: EditTab.SetupHyperlink</note>
       </trans-unit>
+      <trans-unit id="EditTab.SetParagraphToHeadingStyle" translate="no">
+        <source xml:lang="en">Set this paragraph to {0} Style</source>
+        <note>ID: EditTab.SetParagraphToHeadingStyle</note>
+        <note>Tooltip of the H1/H2/H3 buttons on the text-selection toolbar in the book editor. {0} is replaced with the localized name of the heading style ("Heading 1", "Heading 2" or "Heading 3"). Clicking the button turns the paragraph containing the cursor into a heading of that level.</note>
+      </trans-unit>
       <trans-unit id="UseTalkingBookTool">
         <source xml:lang="en">Use Talking Book Tool</source>
         <note>ID: UseTalkingBookTool</note>

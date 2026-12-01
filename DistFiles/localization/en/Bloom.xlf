@@ -216,6 +216,11 @@
         <source xml:lang="en">This formatting is for all {0} text boxes with '{1}' style.</source>
         <note>ID: BookEditor.ForTextInLang</note>
       </trans-unit>
+      <trans-unit id="BookEditor.FormattingForHeading" translate="no" sil:dynamic="true">
+        <source xml:lang="en">This formatting is for all '{0}' text in this book.</source>
+        <note>ID: BookEditor.FormattingForHeading</note>
+        <note>Shown in the Format dialog when it was opened with the cursor inside a heading. {0} is replaced with the localized name of the heading style ("Heading 1", "Heading 2" or "Heading 3"). Changes affect every heading of that level in the book, in all languages.</note>
+      </trans-unit>
       <trans-unit id="BookEditor.FormattingDisabled" sil:dynamic="true">
         <source xml:lang="en">Sorry, Reader Templates do not allow changes to formatting.</source>
         <note>ID: BookEditor.FormattingDisabled</note>
@@ -1669,6 +1674,11 @@
         <note>ID: EditTab.FormatDialog.DefaultStyles.Heading2-style</note>
         <note>A default style</note>
       </trans-unit>
+      <trans-unit id="EditTab.FormatDialog.DefaultStyles.Heading3-style" sil:dynamic="true">
+        <source xml:lang="en">Heading 3</source>
+        <note>ID: EditTab.FormatDialog.DefaultStyles.Heading3-style</note>
+        <note>A default style</note>
+      </trans-unit>
       <trans-unit id="EditTab.FormatDialog.DefaultStyles.normal-style" sil:dynamic="true">
         <source xml:lang="en">Normal</source>
         <note>ID: EditTab.FormatDialog.DefaultStyles.normal-style</note>
@@ -1738,6 +1748,11 @@
       <trans-unit id="EditTab.FormatDialog.Format" sil:dynamic="true">
         <source xml:lang="en">Format</source>
         <note>ID: EditTab.FormatDialog.Format</note>
+      </trans-unit>
+      <trans-unit id="EditTab.FormatDialog.FormatHeadingStyle" translate="no" sil:dynamic="true">
+        <source xml:lang="en">{0} Style Format</source>
+        <note>ID: EditTab.FormatDialog.FormatHeadingStyle</note>
+        <note>Title of the Format dialog when it was opened with the cursor inside a heading. {0} is replaced with the localized name of the heading style ("Heading 1", "Heading 2" or "Heading 3").</note>
       </trans-unit>
       <trans-unit id="EditTab.FormatDialog.Highlighting" sil:dynamic="true">
         <source xml:lang="en">Highlighting</source>

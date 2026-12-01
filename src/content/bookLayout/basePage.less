@@ -294,6 +294,68 @@ h2 {
     font-size: 1.2em;
 }
 
+// Headings inside text boxes (made with the H1/H2/H3 buttons on the editing toolbar).
+//
+// Sizes are relative to the box's own text, so a heading is always bigger than the
+// body text (or, for h3, the same size) whatever size the author picks. Fixed point
+// sizes would invert the hierarchy in a book set at 14 or 16pt, which is common: the
+// headings would stay put while the text grew past them. The 1.5/1.2 numbers match
+// the bare h1/h2 rules just above, deliberately, so there is only one scale.
+//
+// The commonest use of headings in Bloom books is the name of a story with its
+// scripture reference right underneath, both centered, the reference in italic. So h2
+// is a subtitle belonging to the h1 above it rather than a section head, and it gets
+// no space of its own in that position. h3 is the level that heads running text,
+// which is why it is the one that isn't centered; it takes the box's own alignment so
+// that right-to-left languages come out right.
+//
+// Browser-Reset() above zeroes every margin and sets font-weight:inherit on h1-h6, so
+// each rule here has to state its own weight and its own spacing.
+//
+// The toolbar puts the matching style class on the element, so if the user
+// modifies those named styles in the Format dialog, the resulting
+// userModifiedStyles rules (which use !important) win over these defaults.
+.bloom-editable {
+    h1,
+    h2 {
+        text-align: center;
+    }
+    h1 {
+        font-size: 1.5em;
+        font-weight: bold;
+        margin: 0.6em 0 0.4em;
+    }
+    h2 {
+        font-size: 1.2em;
+        // Italic and deliberately not bold. The size step matters even so: in a
+        // single-weight font, or a script where a synthesized slant is wrong rather
+        // than merely ugly, size is the only cue left.
+        font-style: italic;
+        margin: 1.1em 0 0.4em;
+    }
+    // The title-and-reference pair. The gap between them comes from the h1's bottom
+    // margin alone, not from a margin on each side, because vertically aligned boxes
+    // are display:flex (see langVisibility.less) where margins add instead of
+    // collapsing. One-sided spacing comes out the same in both.
+    h1 + h2 {
+        margin-top: 0;
+    }
+    h3 {
+        // The same size as the body text on purpose. Two points is ambiguous on its
+        // own line and vanishes as soon as the author enlarges the body text; the
+        // bold and the space above are what mark this as a heading.
+        font-size: 1em;
+        font-weight: bold;
+        margin: 1em 0 0.2em;
+    }
+    // A heading that opens the box shouldn't push itself away from the top.
+    h1:first-child,
+    h2:first-child,
+    h3:first-child {
+        margin-top: 0;
+    }
+}
+
 /* box-header is an idea we never implemented. We don't use it any more, but older
 books may contain divs with box-header-off, so we need a rule to hide them.*/
 .box-header-off {

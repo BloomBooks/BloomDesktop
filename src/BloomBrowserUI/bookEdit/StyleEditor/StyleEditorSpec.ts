@@ -528,4 +528,51 @@ describe("StyleEditor", () => {
             expect.any(String),
         );
     });
+
+    // The H1/H2/H3 buttons convert the current block in place, so a box whose only paragraph
+    // becomes a heading is left holding no paragraph at all. The paragraph-spacing and indent
+    // controls still have to show the right thing, and they can't get it by measuring the
+    // heading, because in box mode they save to the ".<style> > p" rule.
+    it("paragraph spacing and indent come from the child-paragraph rule when the box has no paragraph", () => {
+        $("body").append(
+            "<div id='testTarget' class='foo-style' lang='xyz'><h1>Just a heading</h1></div>",
+        );
+        $("head").append(
+            "<style title='userModifiedStyles'>.foo-style > p{ margin-bottom: 1.25em !important; text-indent: 20pt !important; }</style>",
+        );
+        const editor = new StyleEditor(
+            "file://" + "C:/dev/Bloom/src/BloomBrowserUI/bookEdit",
+        );
+        editor.boxBeingEdited = $("#testTarget").get(0);
+        // Sanity check: the test is only meaningful if there really is no paragraph to
+        // measure, and if the rule we expect to be read is actually present.
+        expect($("#testTarget").find("p").length).toBe(0);
+        expect(GetRuleMatchingSelector(".foo-style > p")).not.toBeNull();
+
+        const values = editor.getFormatValues();
+
+        expect(values.paraSpacing).toBe("1.25");
+        expect(values.paraIndent).toBe("indented");
+    });
+
+    it("paragraph spacing and indent fall back to zero when a box with no paragraph has no rule", () => {
+        $("body").append(
+            "<div id='testTarget' class='foo-style' lang='xyz'><h1>Just a heading</h1></div>",
+        );
+        const editor = new StyleEditor(
+            "file://" + "C:/dev/Bloom/src/BloomBrowserUI/bookEdit",
+        );
+        editor.boxBeingEdited = $("#testTarget").get(0);
+        expect($("#testTarget").find("p").length).toBe(0); // sanity check
+
+        const values = editor.getFormatValues();
+
+        // Not undefined: an unmatched value leaves the dialog's dropdown showing whatever
+        // option happens to be first, which is what the user then sees as "current".
+        expect(values.paraSpacing).toBe("0");
+        expect(values.paraIndent).toBe("none");
+        // Reading must not have created a rule; merely opening the dialog should leave the
+        // book's styles alone.
+        expect(GetRuleMatchingSelector(".foo-style > p")).toBeNull();
+    });
 });

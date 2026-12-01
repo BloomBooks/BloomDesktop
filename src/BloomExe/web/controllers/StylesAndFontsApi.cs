@@ -386,6 +386,8 @@ namespace Bloom.web.controllers
                     return "Heading 1";
                 case "Heading2":
                     return "Heading 2";
+                case "Heading3":
+                    return "Heading 3";
                 case "normal":
                     return "Normal";
                 case "Title-On-Cover":
