@@ -1031,3 +1031,103 @@ export async function scrollPageFrameBy(
         return window.scrollY - before;
     }, pixels);
 }
+
+/** Where one line of a text box is in the page frame's view, beside the bar across its top. */
+export interface ILineUnderBar {
+    /** The top of the line's text, in the page frame's window. */
+    lineTop: number;
+    /** The bottom of the line's text, in the page frame's window. */
+    lineBottom: number;
+    /** The bottom of the bar of controls fixed across the top of the page frame. */
+    barBottom: number;
+    /** The line's text. */
+    text: string;
+}
+
+/**
+ * Where line `lineNumber` (1 for the first) of `box` is in the page frame's view, and where the bar
+ * of controls across the top of the frame ends. A line is one paragraph of the box, so give the box
+ * paragraphs short enough not to wrap (typeInGroup makes one per newline).
+ */
+export async function getLineUnderBar(
+    box: Locator,
+    lineNumber: number,
+): Promise<ILineUnderBar> {
+    return box.evaluate((element, n) => {
+        const paragraph = element.querySelectorAll("p")[n - 1];
+        if (!paragraph)
+            throw new Error(
+                `The text box has ${element.querySelectorAll("p").length} paragraphs, so it has no line ${n}.`,
+            );
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        const line = range.getBoundingClientRect();
+        const bar = document.querySelector("body > .bloom-controls-bar");
+        if (!bar)
+            throw new Error(
+                "The page frame has no bar of controls across its top.",
+            );
+        return {
+            lineTop: line.top,
+            lineBottom: line.bottom,
+            barBottom: bar.getBoundingClientRect().bottom,
+            text: paragraph.textContent ?? "",
+        };
+    }, lineNumber);
+}
+
+/**
+ * Scroll the page frame, as a person might with the mouse wheel, until the top of line
+ * `lineNumber` of `box` is `pixelsUnderBar` above the bottom of the bar of controls across the top
+ * of the frame, so the line is partly or wholly hidden under the bar. Throws, saying where the line
+ * ended up, when the page is too short to scroll that far.
+ */
+export async function scrollLineUnderControlsBar(
+    page: Page,
+    box: Locator,
+    lineNumber: number,
+    pixelsUnderBar: number,
+): Promise<void> {
+    const before = await getLineUnderBar(box, lineNumber);
+    const wanted = before.lineTop - (before.barBottom - pixelsUnderBar);
+    const scrolled = await scrollPageFrameBy(page, Math.round(wanted));
+    const after = await getLineUnderBar(box, lineNumber);
+    if (Math.abs(after.barBottom - pixelsUnderBar - after.lineTop) > 1)
+        throw new Error(
+            `Scrolled the page frame ${scrolled}px of the ${Math.round(wanted)}px needed to put line ` +
+                `${lineNumber} ${pixelsUnderBar}px under the bar; its top is at ${after.lineTop}, ` +
+                `the bar's bottom at ${after.barBottom}. The page is too short to scroll that far.`,
+        );
+}
+
+/**
+ * Click, with the real mouse, in the middle of line `lineNumber` of `box` as it is now in the page
+ * frame's view, without scrolling first, and wait until the box has the focus. Throws when the
+ * line's middle is under the bar of controls, where a person's click would land on the bar.
+ */
+export async function clickOnLineOf(
+    page: Page,
+    box: Locator,
+    lineNumber: number,
+): Promise<void> {
+    const line = await getLineUnderBar(box, lineNumber);
+    const middleY = (line.lineTop + line.lineBottom) / 2;
+    if (middleY <= line.barBottom)
+        throw new Error(
+            `The middle of line ${lineNumber} (at ${middleY}) is under the bar of controls, which ` +
+                `ends at ${line.barBottom}, so a click there would land on the bar.`,
+        );
+    const xInFrame = await box.evaluate((element, n) => {
+        const range = document.createRange();
+        range.selectNodeContents(element.querySelectorAll("p")[n - 1]);
+        const r = range.getBoundingClientRect();
+        return r.left + r.width / 2;
+    }, lineNumber);
+    const frameBox = await page.locator("#page").boundingBox();
+    if (!frameBox) throw new Error("The page frame has no box on screen.");
+    await page.mouse.click(frameBox.x + xInFrame, frameBox.y + middleY);
+    await expect(
+        box,
+        `Clicking on line ${lineNumber} did not give the text box the focus.`,
+    ).toBeFocused({ timeout: 15000 });
+}
