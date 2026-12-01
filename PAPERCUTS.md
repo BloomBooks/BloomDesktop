@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
+
+- **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
+- **Idea:** Say so in run-bloom's `reference.md`: to reset the UI, switch tabs or `--restart`, never reload. Also note that a background (`--dont-disturb`) Bloom freezes MUI menu fade-outs, so screenshots taken after choosing from a menu show the menu.
+- **Context:** BL-16844 follow-up preflight, taking PR screenshots. Claude Opus 5.5.
+
 ## 2026-11-30 — Browser vitest project dies when Windows reserves port 63315
 
 - **Cut:** The `browser` vitest project serves on vitest's default port 63315. Once WSL or Hyper-V has started, Windows can reserve 63300–63399 (`netsh int ipv4 show excludedportrange protocol=tcp`), and every `*.browser.spec.ts` run then reports "no tests" with `listen EACCES ::1:63315`; `--browser.api.port` on the command line does not reach the project.

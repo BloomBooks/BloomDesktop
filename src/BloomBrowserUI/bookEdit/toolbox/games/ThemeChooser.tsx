@@ -1,7 +1,7 @@
 import { css, ThemeProvider } from "@emotion/react";
 import * as React from "react";
 import { useEffect, useState } from "react";
-import { getPageIframeBody } from "../../../utils/shared";
+import { getBloomPageElement } from "../../../utils/shared";
 import { getVariationsOnClass } from "../../../utils/getVariationsOnClass";
 import {
     kOptionPanelBackgroundColor,
@@ -12,18 +12,11 @@ import { Div } from "../../../react_components/l10nComponents";
 import { InfoIconUrl } from "../../../react_components/icons/InfoIconUrl";
 import BloomSelect from "../../../react_components/bloomSelect";
 
-const getPage = () => {
-    const pageBody = getPageIframeBody();
-    return pageBody?.getElementsByClassName("bloom-page")[0] as
-        | HTMLElement
-        | undefined;
-};
-
 const kMissingThemeDataAttribute = "data-missing-game-theme";
 const kDefaultTheme = "blue-on-white";
 
 const isMissingTheme = (themeName: string): boolean => {
-    const page = getPage();
+    const page = getBloomPageElement();
     const missingTheme = page?.getAttribute(kMissingThemeDataAttribute);
     return missingTheme === themeName;
 };
@@ -51,7 +44,7 @@ export const ThemeChooser: React.FunctionComponent<{
         if (newTheme === currentTheme) {
             return;
         }
-        const page = getPage();
+        const page = getBloomPageElement();
         if (page) {
             // When all goes well, it should be enough to just remove the theme class that
             // corresponds to the current theme. But when things go wrong, some other theme
@@ -76,7 +69,7 @@ export const ThemeChooser: React.FunctionComponent<{
         }
     };
     useEffect(() => {
-        const page = getPage();
+        const page = getBloomPageElement();
         // The toolbox can finish loading before the page has its .bloom-page. Once the page is
         // ready, GameTool bumps pageGeneration, which runs this effect again.
         if (!page) return;
