@@ -1817,7 +1817,6 @@ export class GameTool extends ToolboxToolReactAdaptor {
         // and it's not expensive.
         setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
         const page = getBloomPageElement();
-        randomlyAssignTargetsIfNeeded(page);
 
         const pageFrameExports = getEditablePageBundleExports();
         if (!getCanvasElementManager() || !page || !pageFrameExports) {
@@ -1826,6 +1825,7 @@ export class GameTool extends ToolboxToolReactAdaptor {
             window.setTimeout(() => this.newPageReady(), 100);
             return;
         }
+        randomlyAssignTargetsIfNeeded(page);
         adjustDraggablesForLanguage(page);
 
         setPlayerUrlPrefixFromWindowLocationHref(
