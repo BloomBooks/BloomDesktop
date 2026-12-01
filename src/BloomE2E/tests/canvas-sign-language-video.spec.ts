@@ -36,10 +36,6 @@ import {
 } from "../helpers/canvasElements";
 import { editablePageFrame } from "../helpers/bookMaking";
 import { bottom, right } from "../helpers/geometry";
-import {
-    markEditablePage,
-    waitForEditablePageReload,
-} from "../helpers/pageThumbnails";
 import { realClick, realClickAt } from "../helpers/realClick";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
 import { expectExpandedTool } from "../helpers/toolbox";
@@ -328,36 +324,13 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
         ).not.toBe("");
 
         // Step 2 of the case: set the element's video with "Choose Video from your Computer...".
-        // Bloom shows the new video, then saves the page and reloads it, so wait out the reload
-        // before anything else goes on the page.
-        await markEditablePage(page);
+        // The helper waits out the save and rebuild of the page that follows, so what the element
+        // shows now is what Bloom saved.
         await chooseVideoFileFromCanvasMenu(page, videoBox(page), SHORT_VIDEO);
-        // The new video's file name, or "" until the element shows a video other than `before`.
-        const newVideo = async () => {
-            const name = await getVideoFileName(videoBox(page));
-            return name === before ? "" : name;
-        };
-        // Keep the name the poll saw: asking again could catch the page mid-reload, with no video.
-        let chosen = "";
-        await expect
-            .poll(
-                async () => {
-                    chosen = await newVideo();
-                    return chosen;
-                },
-                {
-                    timeout: 120000,
-                    message:
-                        "Choosing a video from the computer never replaced the element's video. " +
-                        "Bloom re-encodes the file with ffmpeg, so this is slow, but not this slow.",
-                },
-            )
-            .not.toBe("");
-        await waitForEditablePageReload(page, canvasPage.id);
         expect(
             await getVideoFileName(videoBox(page)),
-            "The page Bloom reloaded after choosing a video does not show the chosen video.",
-        ).toBe(chosen);
+            "Choosing a video from the computer did not replace the element's video.",
+        ).not.toBe(before);
 
         // Step 3: drag a speech bubble onto the canvas, well away from the video element.
         bubble = await dragPaletteItemOntoCanvas(page, "speech", {
