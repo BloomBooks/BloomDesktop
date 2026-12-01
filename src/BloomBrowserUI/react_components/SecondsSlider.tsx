@@ -49,6 +49,8 @@ export const SecondsSlider: React.FunctionComponent<{
             <Div
                 css={css`
                     text-align: center;
+                    // The slider's own padding leaves a gap below it; pull the value up to it.
+                    margin-top: -10px;
                     margin-bottom: 2px;
                 `}
                 l10nKey="Common.Seconds"
