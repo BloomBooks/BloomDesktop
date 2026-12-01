@@ -91,6 +91,7 @@ import {
     adjustContextControlPosition as adjustCanvasElementContextControlPosition,
     checkActiveElementIsVisible as ensureActiveCanvasElementIsVisible,
     removeControlFrame as removeCanvasElementControlFrame,
+    repositionContextControl,
     restoreFocus as restoreCanvasElementFocus,
     setupControlFrame as setupCanvasElementControlFrame,
 } from "./CanvasElementSelectionUi";
@@ -2035,6 +2036,14 @@ export class CanvasElementManager {
             this.activeElement,
             false,
         );
+    }
+
+    /**
+     * Places the active element's toolbar again, if there is an active element, after the page
+     * has moved within the document or the window has scrolled. See selectionToolbars.ts.
+     */
+    public repositionToolbar() {
+        repositionContextControl(this.activeElement);
     }
 
     adjustContextControlPosition(

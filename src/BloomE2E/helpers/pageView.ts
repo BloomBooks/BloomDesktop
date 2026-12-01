@@ -13,6 +13,7 @@ import {
     type IBookPage,
 } from "./bookMaking";
 import { clickInPageFrameAt } from "./formatDialog";
+import { type IRect } from "./geometry";
 
 // The most pages the grid of All Pages lays out: kMaxPagesInGrid in
 // src/BloomBrowserUI/bookEdit/js/bookGridLayout.ts. Change the two together.
@@ -169,6 +170,30 @@ export async function getPagePlacement(
             },
         };
     }, pageId);
+}
+
+/**
+ * The part of the page frame a person can see, on screen in the shell's coordinates (the ones
+ * Playwright's boundingBox() reports): the frame's box less the bar of controls across its top.
+ */
+export async function getVisiblePartOfPageFrame(page: Page): Promise<IRect> {
+    const frameBox = await page.locator("#page").boundingBox();
+    if (!frameBox) throw new Error("The page frame has no box on screen.");
+    const inFrame = await editablePageFrame(page).evaluate(() => {
+        const bar = document.querySelector("body > .bloom-controls-bar");
+        const top = bar ? bar.getBoundingClientRect().bottom : 0;
+        return {
+            top,
+            width: document.documentElement.clientWidth,
+            height: document.documentElement.clientHeight - top,
+        };
+    });
+    return {
+        x: frameBox.x,
+        y: frameBox.y + inFrame.top,
+        width: inFrame.width,
+        height: inFrame.height,
+    };
 }
 
 /** True when every part of the page is inside the visible part of the view. */
