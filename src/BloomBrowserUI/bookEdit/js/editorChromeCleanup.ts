@@ -1,3 +1,5 @@
+import { getMd5 } from "../toolbox/talkingBook/md5Util";
+
 // Strip, from a CLONE of the .bloom-page element, the chrome that only exists because the page is
 // being edited -- so that what we hand C# is the page, not the editor.
 //
@@ -36,15 +38,7 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
         element.removeAttribute("data-hasqtip");
     }
 
-    // The ids paper.js leaves on the SVG Comical draws for speech bubbles. The SVG itself IS saved
-    // (the reader has no Comical to redraw bubbles), but these ids get a fresh GUID on every
-    // redraw, so any page with a bubble would look edited on every visit. Safe to drop: nothing
-    // references them (no url(#...) or href="#..."), and they are not even unique.
-    for (const element of Array.from(
-        clonedPage.querySelectorAll("svg.comical-generated [id]"),
-    )) {
-        element.removeAttribute("id");
-    }
+    stabilizeComicalSvgIds(clonedPage);
 
     // The classes CKEditor adds to each editable it attaches to (cke_editable, cke_focus, ...).
     for (const element of Array.from(
@@ -56,4 +50,69 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
         if (kept.length === 0) element.removeAttribute("class");
         else element.setAttribute("class", kept.join(" "));
     }
+}
+
+// The ids paper.js leaves on the SVG Comical draws for speech bubbles. The SVG itself IS saved
+// (the reader has no Comical to redraw bubbles), but these ids get a fresh GUID on every redraw,
+// so any page with a bubble would look edited on every visit.
+//
+// Most of them (one per shape) are referenced by nothing, so they are dropped. But a gradient
+// background is a <linearGradient> in <defs> that the bubble's shape fills with
+// fill="url(#...)", and a clip path is referenced the same way; dropping those ids leaves the
+// reference dangling and the browser fills the bubble black. So each referenced id is renamed,
+// and its references with it, to one made from the referenced element's own content, which is
+// the same on every save. Preview and publishing put every page in one document, where a
+// reference resolves to the first element with that id; since two elements share an id only
+// when their content is the same, it doesn't matter which one that is. (An id made from the page
+// id would not do: Duplicate Page copies a page's SVG as it is, so a copy not saved since would
+// go on sharing the original's ids after the original's gradient changed.)
+function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
+    for (const svg of Array.from(
+        clonedPage.querySelectorAll("svg.comical-generated"),
+    )) {
+        const elementsInSvg = Array.from(svg.querySelectorAll("*"));
+        const attrs = [svg, ...elementsInSvg].flatMap((e) =>
+            Array.from(e.attributes),
+        );
+        const referencedIds = new Set<string>();
+        for (const attr of attrs)
+            mapIdReferences(attr, (id) => {
+                referencedIds.add(id);
+                return id;
+            });
+
+        const referencedElements = new Map<string, Element>();
+        for (const element of elementsInSvg) {
+            const id = element.getAttribute("id");
+            if (id === null) continue;
+            if (referencedIds.has(id)) referencedElements.set(id, element);
+            element.removeAttribute("id");
+        }
+        if (referencedElements.size === 0) continue;
+
+        // Only now that no element in the SVG has an id can an element's content be hashed
+        // without the GUIDs in it.
+        for (const element of referencedElements.values())
+            element.setAttribute("id", `comical-${getMd5(element.outerHTML)}`);
+
+        for (const attr of attrs) {
+            const renamed = mapIdReferences(
+                attr,
+                (id) => referencedElements.get(id)?.id ?? id,
+            );
+            if (renamed !== attr.value) attr.value = renamed;
+        }
+    }
+}
+
+// The attribute's value with each id it refers to replaced by mapId(id). An attribute refers to
+// an id as url(#id) (fill, stroke, clip-path, style...) or, in an href or xlink:href, as a whole
+// value "#id".
+function mapIdReferences(attr: Attr, mapId: (id: string) => string): string {
+    if (attr.name.endsWith("href") && attr.value.startsWith("#"))
+        return `#${mapId(attr.value.slice(1))}`;
+    return attr.value.replace(
+        /url\(#([^)]+)\)/g,
+        (_whole, id: string) => `url(#${mapId(id)})`,
+    );
 }
