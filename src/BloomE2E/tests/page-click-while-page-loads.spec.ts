@@ -110,16 +110,15 @@ test("a page clicked while the page clicked before it is still loading is the on
 test("a page click that reaches Bloom after a click made later does not undo it", async ({
     page,
 }) => {
-    const laterClickTime = Date.now();
+    // Numbered as the page list numbers clicks, in a session of the test's own.
+    const session = `e2e-${Date.now()}`;
     let laterClickPage = "";
     await whileFirstPageLoads(page, async ([, second, third]) => {
         expect(
-            await sendPageThumbnailClick(
-                page,
-                second.id,
-                "the later click",
-                laterClickTime,
-            ),
+            await sendPageThumbnailClick(page, second.id, "the later click", {
+                session,
+                number: 2,
+            }),
             "test setup: Bloom should open the page clicked while the first was loading",
         ).toBe(true);
         laterClickPage = second.id;
@@ -130,7 +129,7 @@ test("a page click that reaches Bloom after a click made later does not undo it"
                 page,
                 third.id,
                 "the earlier click, arriving late",
-                laterClickTime - 100,
+                { session, number: 1 },
             ),
             "Bloom acted on a click made before one it had already acted on.",
         ).toBe(false);

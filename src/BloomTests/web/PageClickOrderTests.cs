@@ -15,34 +15,47 @@ namespace BloomTests.web
         {
             var order = new PageClickOrder();
 
-            Assert.That(order.IsNewest(1000), Is.True);
-            Assert.That(order.IsNewest(2000), Is.True);
-            Assert.That(order.IsNewest(3000), Is.True);
+            Assert.That(order.IsNewest("a", 1), Is.True);
+            Assert.That(order.IsNewest("a", 2), Is.True);
+            Assert.That(order.IsNewest("a", 3), Is.True);
         }
 
         [Test]
         public void IsNewest_ClickOlderThanOneActedOn_Ignored()
         {
             var order = new PageClickOrder();
-            order.IsNewest(1000);
-            order.IsNewest(3000);
+            order.IsNewest("a", 1);
+            order.IsNewest("a", 3);
 
-            Assert.That(order.IsNewest(2000), Is.False);
+            Assert.That(order.IsNewest("a", 2), Is.False);
             Assert.That(
-                order.IsNewest(4000),
-                Is.True,
-                "an ignored click must not count as the newest"
+                order.IsNewest("a", 2),
+                Is.False,
+                "an ignored click must not lower the newest number acted on"
             );
+            Assert.That(order.IsNewest("a", 4), Is.True);
         }
 
         [Test]
-        public void IsNewest_ClickWithNoTime_AlwaysActedOnAndChangesNothing()
+        public void IsNewest_ClickFromAnotherSession_ActedOnAndStartsAfresh()
+        {
+            // The workspace was reloaded, so its count started again.
+            var order = new PageClickOrder();
+            order.IsNewest("a", 57);
+
+            Assert.That(order.IsNewest("b", 1), Is.True);
+            Assert.That(order.IsNewest("b", 2), Is.True);
+            Assert.That(order.IsNewest("b", 1), Is.False);
+        }
+
+        [Test]
+        public void IsNewest_ClickWithNoNumber_AlwaysActedOnAndChangesNothing()
         {
             var order = new PageClickOrder();
-            order.IsNewest(3000);
+            order.IsNewest("a", 3);
 
-            Assert.That(order.IsNewest(null), Is.True);
-            Assert.That(order.IsNewest(2000), Is.False);
+            Assert.That(order.IsNewest(null, null), Is.True);
+            Assert.That(order.IsNewest("a", 2), Is.False);
         }
     }
 }

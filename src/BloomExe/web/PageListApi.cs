@@ -109,10 +109,13 @@ namespace Bloom.web
             var shiftIsDown = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
             var label = shiftIsDown ? "Select Page (SHIFT)" : "Select Page";
 
-            double? clickTime = requestData.IsDefined("clickTime")
-                ? (double?)(double)requestData.clickTime
+            string clickSession = requestData.IsDefined("clickSession")
+                ? requestData.clickSession
                 : null;
-            if (!_clickOrder.IsNewest(clickTime))
+            int? clickNumber = requestData.IsDefined("clickNumber")
+                ? (int?)(int)requestData.clickNumber
+                : null;
+            if (!_clickOrder.IsNewest(clickSession, clickNumber))
             {
                 // A later click has already been acted on (see PageClickOrder).
                 Logger.WriteEvent(

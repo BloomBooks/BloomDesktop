@@ -652,7 +652,7 @@ namespace BloomTests.Edit
         public void ToNavigating_WhileAnotherPageLoads_LoadsTheNewPageAndIgnoresTheOldOnesReport()
         {
             // A page clicked while the page clicked before it is still loading: the save is
-            // declined, and EditingModel.GoToPageInsteadOfTheOneLoading loads the new page in
+            // declined, and EditingModel.TryGoToPageInsteadOfTheOneLoading loads the new page in
             // place of the old one (BL-17258).
             GoToEditing("page1");
             SaveThenGoTo(null, "page2");

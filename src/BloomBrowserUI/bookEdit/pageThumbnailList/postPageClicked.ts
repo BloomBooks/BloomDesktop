@@ -1,4 +1,5 @@
 import { postJson } from "../../utils/bloomApi";
+import { numberPageClick } from "../js/workspaceFrames";
 
 /**
  * Tell C# the user picked a page, in the page list or among the other pages in the page frame's
@@ -14,11 +15,15 @@ export function postPageClicked(
     onSuccess?: () => void,
     onRefused?: () => void,
 ): void {
+    const click = numberPageClick();
     void postJson(
         "pageList/pageClicked",
-        // The page list and the grid are separate documents, so the order of their clicks comes
-        // from the clock they share.
-        { pageId, detail, clickTime: Date.now() },
+        {
+            pageId,
+            detail,
+            clickSession: click.session,
+            clickNumber: click.number,
+        },
         (response) => {
             if (response.data === false) onRefused?.();
             else onSuccess?.();
