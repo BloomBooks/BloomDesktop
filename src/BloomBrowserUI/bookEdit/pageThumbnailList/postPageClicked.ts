@@ -4,8 +4,9 @@ import { postJson } from "../../utils/bloomApi";
  * Tell C# the user picked a page, in the page list or among the other pages in the page frame's
  * grid (bookGridView.ts). C# saves the page we are leaving from the snapshot it already holds (see
  * pageSnapshot.ts), and answers whether it has started opening the page. It does not open it when
- * it cannot save the page being left (see EditingModel.MergeCurrentPageThenSave), and then calls
- * onRefused, as it does when the request fails; a failure is still reported.
+ * it cannot save the page being left (see EditingModel.MergeCurrentPageThenSave), or when it has
+ * already acted on a click made after this one (see PageClickOrder.cs), and then calls onRefused,
+ * as it does when the request fails; a failure is still reported.
  */
 export function postPageClicked(
     pageId: string,
@@ -15,7 +16,9 @@ export function postPageClicked(
 ): void {
     void postJson(
         "pageList/pageClicked",
-        { pageId, detail },
+        // The page list and the grid are separate documents, so the order of their clicks comes
+        // from the clock they share.
+        { pageId, detail, clickTime: Date.now() },
         (response) => {
             if (response.data === false) onRefused?.();
             else onSuccess?.();

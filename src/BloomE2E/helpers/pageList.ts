@@ -420,17 +420,21 @@ export async function deliverLatePageThumbnailClick(
  * such as two clicks reaching Bloom before the first page has loaded (BL-17258): a real click goes
  * through the browser's own event handling and cannot be timed against a page load in Bloom.
  *
+ * clickTime is when the click was made, as the page list stamps it (Date.now()), so that a test can
+ * deliver clicks out of the order they were made in; without it, Bloom takes the click as current.
+ *
  * Returns whether Bloom is on its way to the page, which is what the page list itself is told.
  */
 export async function sendPageThumbnailClick(
     page: Page,
     pageId: string,
     detail: string,
+    clickTime?: number,
 ): Promise<boolean> {
     const response = await apiPost(
         page,
         "pageList/pageClicked",
-        JSON.stringify({ pageId, detail }),
+        JSON.stringify({ pageId, detail, clickTime }),
         "application/json",
     );
     const reply = JSON.parse(response.body) as unknown;

@@ -2,15 +2,17 @@
 //
 // Bloom cannot leave a page that has not finished loading, so it used to drop such a click: the
 // user clicked quickly through the page list and ended on the page before the one they clicked
-// last. Now Bloom loads the page clicked last in place of the one still loading.
+// last. Now Bloom loads the page clicked last in place of the one still loading, and a click that
+// reaches Bloom after a later one (the requests can overtake each other) does not undo it.
 //
-// To be sure that the second click reaches Bloom while the first page is still loading, the test
-// holds back the first page's report that it has loaded (editView/pageDomLoaded) until the second
-// click is in. The clicks themselves are the page list's own request, pageList/pageClicked (see
-// sendPageThumbnailClick), since a test cannot hold a real click until a request has been held.
-// The nightly's "clicking quickly through ten pages" tests in
-// all-pages-typing-after-a-page-change.spec.ts click the page list itself.
+// To be sure that a click reaches Bloom while the first page is still loading, each test holds back
+// the first page's report that it has loaded (editView/pageDomLoaded) until its clicks are in. The
+// clicks themselves are the page list's own request, pageList/pageClicked (see
+// sendPageThumbnailClick), since a test cannot hold a real click until a request has been held, nor
+// choose the order in which two requests reach Bloom. The nightly's "clicking quickly through ten
+// pages" tests in all-pages-typing-after-a-page-change.spec.ts click the page list itself.
 
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
@@ -19,6 +21,7 @@ import {
     getShownPageId,
     makeBookFromTemplate,
     waitForEditTabSettled,
+    type IBookPage,
 } from "../helpers/bookMaking";
 import { holdNextRequest } from "../helpers/heldRequest";
 import { sendPageThumbnailClick } from "../helpers/pageList";
@@ -28,19 +31,27 @@ test.use({
     collectionSpec: { name: "page-click-while-loading", languages: ["en"] },
 });
 
-test("a page clicked while the page clicked before it is still loading is the one Bloom ends on", async ({
-    page,
-}) => {
+/**
+ * Make a book with three text pages, click the first, and run `whileLoading` while that page is
+ * still loading: its report that it has loaded is held back until `whileLoading` is done. Returns
+ * the three pages.
+ */
+async function whileFirstPageLoads(
+    page: Page,
+    whileLoading: (pages: IBookPage[]) => Promise<void>,
+): Promise<IBookPage[]> {
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text", 3);
-    const [first, second, third] = await getContentPages(page);
+    const pages = (await getContentPages(page)).slice(0, 3);
     expect(
-        third,
+        pages.length,
         "test setup: the book should have three content pages",
-    ).toBeDefined();
-    // The last page added is the one being edited, so both clicks are on other pages.
-    const startingPage = await getShownPageId(page);
-    expect([first.id, second.id]).not.toContain(startingPage);
+    ).toBe(3);
+    const [first] = pages;
+    expect(
+        await getShownPageId(page),
+        "test setup: the first page should not be the one already shown",
+    ).not.toBe(first.id);
 
     const firstPageLoaded = await holdNextRequest(
         page,
@@ -56,27 +67,74 @@ test("a page clicked while the page clicked before it is still loading is the on
             (heldReport.postDataJSON() as { pageId: string }).pageId,
             "test setup: the report held back should be the first page's",
         ).toBe(first.id);
-        const whileLoading = await getEditTabState(page);
+        const state = await getEditTabState(page);
         expect(
-            `${whileLoading.state} ${whileLoading.pageId}`,
+            `${state.state} ${state.pageId}`,
             "test setup: the first page clicked should still be loading",
         ).toBe(`Navigating ${first.id}`);
 
-        // THE ACTION UNDER TEST: a click on another page before the first has loaded.
-        expect(
-            await sendPageThumbnailClick(page, second.id, "second quick click"),
-            "Bloom told the page list it would not open the page clicked while another was loading.",
-        ).toBe(true);
+        await whileLoading(pages);
 
         await firstPageLoaded.release();
     } finally {
         await firstPageLoaded.stop();
     }
+    return pages;
+}
 
-    await waitForPageToBeShown(page, second.id);
+/** Wait until Bloom has settled on `pageId`, and check that it stays there. */
+async function expectToEndOn(page: Page, pageId: string): Promise<void> {
+    await waitForPageToBeShown(page, pageId);
     await waitForEditTabSettled(page);
     expect(
         await getShownPageId(page),
-        "Bloom went on to the page clicked last, but did not stay there.",
-    ).toBe(second.id);
+        "Bloom went to the page clicked last, but did not stay there.",
+    ).toBe(pageId);
+}
+
+test("a page clicked while the page clicked before it is still loading is the one Bloom ends on", async ({
+    page,
+}) => {
+    const [, second] = await whileFirstPageLoads(page, async ([, second]) => {
+        // THE ACTION UNDER TEST: a click on another page before the first has loaded.
+        expect(
+            await sendPageThumbnailClick(page, second.id, "second quick click"),
+            "Bloom told the page list it would not open the page clicked while another was loading.",
+        ).toBe(true);
+    });
+
+    await expectToEndOn(page, second.id);
+});
+
+test("a page click that reaches Bloom after a click made later does not undo it", async ({
+    page,
+}) => {
+    const clickedLast = Date.now();
+    const [, second] = await whileFirstPageLoads(
+        page,
+        async ([, second, third]) => {
+            expect(
+                await sendPageThumbnailClick(
+                    page,
+                    second.id,
+                    "the later click",
+                    clickedLast,
+                ),
+                "test setup: Bloom should open the page clicked while the first was loading",
+            ).toBe(true);
+
+            // THE ACTION UNDER TEST: a click made before that one reaches Bloom after it.
+            expect(
+                await sendPageThumbnailClick(
+                    page,
+                    third.id,
+                    "the earlier click, arriving late",
+                    clickedLast - 100,
+                ),
+                "Bloom acted on a click made before one it had already acted on.",
+            ).toBe(false);
+        },
+    );
+
+    await expectToEndOn(page, second.id);
 });

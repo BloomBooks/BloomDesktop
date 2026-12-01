@@ -21,6 +21,7 @@ namespace Bloom.web
     {
         private readonly BookSelection _bookSelection;
         private readonly CollectionModel _collectionModel;
+        private readonly PageClickOrder _clickOrder = new PageClickOrder();
 
         internal PageThumbnailList PageList { get; set; }
 
@@ -107,6 +108,19 @@ namespace Bloom.web
 
             var shiftIsDown = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
             var label = shiftIsDown ? "Select Page (SHIFT)" : "Select Page";
+
+            double? clickTime = requestData.IsDefined("clickTime")
+                ? (double?)(double)requestData.clickTime
+                : null;
+            if (!_clickOrder.IsNewest(clickTime))
+            {
+                // A later click has already been acted on (see PageClickOrder).
+                Logger.WriteEvent(
+                    $"PageListApi: the click on page {pageId} came before one already acted on, so it was ignored."
+                );
+                request.ReplyWithBoolean(false);
+                return;
+            }
 
             var pageChangeStarted = false;
             // Note this only measures getting the change under way; the new page still has to be
