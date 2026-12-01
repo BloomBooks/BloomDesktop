@@ -1,15 +1,26 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import {
+    describe,
+    it,
+    expect,
+    beforeEach,
+    afterEach,
+    onTestFinished,
+    vi,
+} from "vitest";
 import {
     decideTableGuard,
     deleteAllButTables,
     getInsertTableMenuItem,
     insertTableInText,
     pasteTableIntoText,
+    removeTableEditingFromSnapshotHtml,
+    setUpCopiedTablesInText,
     selectionTouchesTableInText,
     setupTablesInText,
     tableInTextMayShowItsButtons,
 } from "./tablesInText";
 import { EditableDivUtils } from "./editableDivUtils";
+import { AttachNewTableAndSetUpItsCells } from "./tableEditing";
 import {
     kTableInTextClass,
     removeUnusedParagraphsBelowTables,
@@ -77,9 +88,9 @@ describe("insertTableInText", () => {
         );
         insertTableInText(element("text"), caretIn("first", 10));
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: and second half.",
+            "P:and second half.",
             "P:Last paragraph.",
         ]);
     });
@@ -88,7 +99,7 @@ describe("insertTableInText", () => {
         element("first").classList.add("special-style");
         insertTableInText(element("text"), caretIn("first", 10));
         const secondHalf = element("text").children[2];
-        expect(secondHalf.textContent).toBe(" and second half.");
+        expect(secondHalf.textContent).toBe("and second half.");
         expect(secondHalf.classList.contains("bloom-noIndent")).toBe(true);
         expect(secondHalf.classList.contains("special-style")).toBe(true);
         expect(element("first").classList.contains("bloom-noIndent")).toBe(
@@ -107,8 +118,8 @@ describe("insertTableInText", () => {
             ),
         );
         expect(halves.map((half) => half.textContent)).toEqual([
-            "First half",
-            " and second half.",
+            "First half ",
+            "and second half.",
         ]);
         expect(halves.map((half) => half.id)).toEqual(["sentence", ""]);
     });
@@ -148,13 +159,13 @@ describe("insertTableInText", () => {
             ),
         );
         expect(sentences.map((s) => `${s.id}:${s.textContent}`)).toEqual([
-            "one:First sentence.",
-            "two: Second sentence.",
+            "one:First sentence. ",
+            "two:Second sentence.",
         ]);
         expect(childrenOfText()).toEqual([
-            "P:First sentence.",
+            "P:First sentence. ",
             "[table]",
-            "P: Second sentence.",
+            "P:Second sentence.",
             "P:Last paragraph.",
         ]);
     });
@@ -262,9 +273,9 @@ describe("insertTableInText", () => {
         insertTableInText(element("text"), caretIn("heading", 7));
 
         expect(childrenOfText()).toEqual([
-            "H2:Heading",
+            "H2:Heading ",
             "[table]",
-            "H2: text",
+            "H2:text",
             "P:Last paragraph.",
         ]);
     });
@@ -372,9 +383,9 @@ describe("getInsertTableMenuItem", () => {
         selection.removeAllRanges();
         item!.onClick!(undefined as never);
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: and second half.",
+            "P:and second half.",
             "P:Last paragraph.",
         ]);
     });
@@ -408,9 +419,9 @@ describe("pasteTableIntoText", () => {
         expect(pasteTableIntoText(copiedTableHtml("newSentence"))).toBe(true);
 
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: and second half.",
+            "P:and second half.",
             "P:Last paragraph.",
         ]);
         const table = element("text").querySelector<HTMLElement>(
@@ -451,9 +462,9 @@ describe("pasteTableIntoText", () => {
         pasteTableIntoText(copiedTableHtml("newSentence"));
 
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: second half.",
+            "P:second half.",
             "P:Last paragraph.",
         ]);
     });
@@ -528,9 +539,9 @@ describe("replaceContentKeepingLiveImagesAndTables", () => {
         expect(table.textContent).toBe("typed in the cell");
         // And the rest of the HTML did replace the box's content.
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: and second half.",
+            "P:and second half.",
             "P:Last paragraph, edited.",
         ]);
     });
@@ -547,7 +558,7 @@ describe("replaceContentKeepingLiveImagesAndTables", () => {
 });
 
 describe("decideTableGuard", () => {
-    // The box after insertTableInText at "First half|": First half, [table], " and second half.",
+    // The box after insertTableInText at "First half|": "First half ", [table], "and second half.",
     // Last paragraph.
     let table: HTMLElement;
     beforeEach(() => {
@@ -566,7 +577,7 @@ describe("decideTableGuard", () => {
     };
 
     it("blocks Backspace at the start of the paragraph after a table", () => {
-        expect(paragraphAfter().textContent).toBe(" and second half.");
+        expect(paragraphAfter().textContent).toBe("and second half.");
         expect(
             decideTableGuard(
                 element("text"),
@@ -647,7 +658,7 @@ describe("deleteAllButTables", () => {
     it("deletes the selected text on both sides of the table and keeps the table", () => {
         const table = insertTableInText(element("text"), caretIn("first", 10));
         const range = document.createRange();
-        // From "First" through " and" in the paragraph after the table.
+        // From "First" through "and " in the paragraph after the table.
         range.setStart(element("first").firstChild!, 5);
         range.setEnd(table.nextElementSibling!.firstChild!, 4);
 
@@ -656,7 +667,7 @@ describe("deleteAllButTables", () => {
         expect(childrenOfText()).toEqual([
             "P:First",
             "[table]",
-            "P: second half.",
+            "P:second half.",
             "P:Last paragraph.",
         ]);
         expect(element("text").querySelector("." + kTableInTextClass)).toBe(
@@ -817,5 +828,164 @@ describe("the empty paragraph below a table that ends the text", () => {
             "[table]",
             "P:",
         ]);
+    });
+});
+
+describe("insertTableInText and undo", () => {
+    beforeEach(setupPage);
+    afterEach(() => (document.body.innerHTML = ""));
+
+    it("has the box's editor save its content before and after, so the insert is one step to undo", () => {
+        // What the box held each time its editor was asked to save it.
+        const saved: string[] = [];
+        (
+            element("text") as unknown as {
+                bloomCkEditor: { fire: (name: string) => void };
+            }
+        ).bloomCkEditor = {
+            fire: (name: string) => {
+                if (name === "saveSnapshot")
+                    saved.push(childrenOfText().join("|"));
+            },
+        };
+
+        insertTableInText(element("text"), caretIn("first", 10));
+
+        expect(saved).toEqual([
+            "P:First half and second half.|P:Last paragraph.",
+            "P:First half |[table]|P:and second half.|P:Last paragraph.",
+        ]);
+    });
+});
+
+describe("keys and pastes in a cell of a table in text", () => {
+    let table: HTMLElement;
+    beforeEach(() => {
+        setupPage();
+        table = insertTableInText(element("text"), caretIn("first", 10));
+        // Stands in for what the table library builds.
+        table.innerHTML = `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="en" contenteditable="true" id="cellBox"><p id="cellText">Cell text</p></div></div></div>`;
+    });
+    afterEach(() => (document.body.innerHTML = ""));
+
+    it("Ctrl+A selects the cell's text, and does not reach the box around the table", () => {
+        let reachedOuterBox = false;
+        element("text").addEventListener(
+            "keydown",
+            () => (reachedOuterBox = true),
+        );
+        const caret = document.createRange();
+        caret.setStart(element("cellText").firstChild!, 2);
+        document.getSelection()!.removeAllRanges();
+        document.getSelection()!.addRange(caret);
+        expect(document.getSelection()!.toString()).toBe(""); // sanity check
+
+        const event = new KeyboardEvent("keydown", {
+            key: "a",
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+        });
+        element("cellText").dispatchEvent(event);
+
+        expect(document.getSelection()!.toString()).toBe("Cell text");
+        expect(event.defaultPrevented).toBe(true);
+        expect(reachedOuterBox).toBe(false);
+    });
+
+    it("a paste puts in only the clipboard's text, a paragraph for each line", () => {
+        const commands: string[] = [];
+        const realExecCommand = document.execCommand;
+        onTestFinished(() => {
+            document.execCommand = realExecCommand;
+        });
+        document.execCommand = ((
+            name: string,
+            _ui?: boolean,
+            value?: string,
+        ) => {
+            commands.push(value === undefined ? name : `${name}:${value}`);
+            return true;
+        }) as typeof document.execCommand;
+        const html = `<p>abov</p><div class="bloom-table bloom-tableInText"><p id="x">Bird</p></div>`;
+        const event = new Event("paste", {
+            bubbles: true,
+            cancelable: true,
+        }) as ClipboardEvent;
+        Object.defineProperty(event, "clipboardData", {
+            value: {
+                getData: (type: string) =>
+                    type === "text/html" ? html : "abov\n\nBird\n\ntyped in\n",
+            },
+        });
+
+        element("cellText").dispatchEvent(event);
+
+        expect(event.defaultPrevented).toBe(true);
+        expect(commands).toEqual([
+            "insertText:abov",
+            "insertParagraph",
+            "insertText:Bird",
+            "insertParagraph",
+            "insertText:typed in",
+        ]);
+    });
+});
+
+describe("setUpCopiedTablesInText", () => {
+    beforeEach(setupPage);
+    afterEach(() => (document.body.innerHTML = ""));
+
+    it("sets up a table that a paste put in the text, without the ids the page already has", () => {
+        // A copy of the table at "First half|", pasted after "Last paragraph." with its HTML.
+        const original = insertTableInText(
+            element("text"),
+            caretIn("first", 10),
+        );
+        original.innerHTML = `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" contenteditable="true" lang="en"><p><span id="recorded" class="audio-sentence">Bird</span></p></div></div></div>`;
+        vi.mocked(AttachNewTableAndSetUpItsCells).mockClear();
+        element("text").insertAdjacentHTML(
+            "beforeend",
+            `<div class="bloom-table bloom-tableInText" contenteditable="false" data-table-attached="1">${original.innerHTML.replace("Bird", "Bird copy").replace("<p>", "<p><span id='onlyHere' class='audio-sentence'>New</span>")}</div>`,
+        );
+        const pasted = element("text").lastElementChild as HTMLElement;
+        expect(element("text").querySelectorAll("#recorded").length).toBe(2); // sanity check
+
+        setUpCopiedTablesInText(element("text"));
+
+        expect(pasted.hasAttribute("data-table-attached")).toBe(false);
+        expect(
+            pasted
+                .querySelector(".bloom-editable")!
+                .hasAttribute("contenteditable"),
+        ).toBe(false);
+        expect(element("text").querySelectorAll("#recorded").length).toBe(1);
+        expect(original.querySelector("#recorded")).not.toBeNull();
+        expect(pasted.querySelector("#onlyHere")).not.toBeNull();
+        expect(pasted.nextElementSibling?.tagName).toBe("P");
+        // Only the pasted table: the one already set up is left alone.
+        expect(vi.mocked(AttachNewTableAndSetUpItsCells).mock.calls).toEqual([
+            [pasted],
+        ]);
+    });
+});
+
+describe("removeTableEditingFromSnapshotHtml", () => {
+    it("gives the same HTML for a box whose table differs only in editing state", () => {
+        const cell = (classes: string, style: string, text: string) =>
+            `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable${classes}" lang="en"${style}><p>${text}</p></div></div></div>`;
+        const plain = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false">${cell("", "", "Bird")}${cell("", "", "")}</div><p>Below</p>`;
+        const whileEditing = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false" data-table-attached="1">${cell(" overflow", ' style="--bloom-scroll-top: 3px;"', "Bird")}${cell("", ' style=""', "​")}</div><p>Below</p>`;
+        expect(whileEditing).not.toBe(plain); // sanity check
+
+        expect(removeTableEditingFromSnapshotHtml(whileEditing)).toBe(
+            removeTableEditingFromSnapshotHtml(plain),
+        );
+    });
+
+    it("leaves the text outside the tables alone", () => {
+        const html = `<p class="overflow" style="">Above​</p><div class="bloom-table bloom-tableInText"></div>`;
+
+        expect(removeTableEditingFromSnapshotHtml(html)).toBe(html);
     });
 });

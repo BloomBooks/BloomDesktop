@@ -778,6 +778,8 @@ export function getAttributeStringSafely(
 // and these are completely independent of the template page. We need to count regular translationGroups and
 // also ensure that translationGroups inside of bloom canvases get migrated correctly. If this algorithm changes,
 // consider also changin 'GetEltsWithClassNotInBloomCanvasInternal()' in HtmlDom.cs.
+// Like that method, this does not count a group inside another group: the cells of a table in a
+// text box's text hold groups of their own, and they move with the text box's group.
 export function countTranslationGroupsForChangeLayout(
     pageDiv: HTMLElement,
 ): number {
@@ -786,7 +788,8 @@ export function countTranslationGroupsForChangeLayout(
     );
     return Array.from(allTranslationGroups).filter(
         (translationGroup) =>
-            translationGroup.closest(kBloomCanvasSelector) === null,
+            translationGroup.closest(kBloomCanvasSelector) === null &&
+            !translationGroup.parentElement?.closest(".bloom-translationGroup"),
     ).length;
 }
 

@@ -11,7 +11,7 @@ vi.mock("./tableEditing", () => ({
 
 let table: HTMLElement;
 
-// A box whose text is "First half", a table, " and second half.", "Last paragraph.", and a second
+// A box whose text is "First half ", a table, "and second half.", "Last paragraph.", and a second
 // box with text of its own.
 beforeEach(() => {
     document.body.innerHTML = `
@@ -84,9 +84,9 @@ describe("dropTargetFor", () => {
 describe("moveTableInText", () => {
     it("moves the same table into the middle of a later paragraph, splitting it", () => {
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: and second half.",
+            "P:and second half.",
             "P:Last paragraph.",
         ]);
 
@@ -94,9 +94,9 @@ describe("moveTableInText", () => {
 
         expect(childrenOfText()).toEqual([
             "P:First half and second half.",
-            "P:Last",
+            "P:Last ",
             "[table]",
-            "P: paragraph.",
+            "P:paragraph.",
         ]);
         // The very element, so the table library and its cells' text boxes still work on it.
         expect(element("text").querySelector("." + kTableInTextClass)).toBe(
@@ -131,9 +131,9 @@ describe("moveTableInText", () => {
 
         expect(childrenOfText()).toEqual([
             "P:First half and second half.",
-            "P:Last",
+            "P:Last ",
             "[table]",
-            "P: paragraph.",
+            "P:paragraph.",
         ]);
         expect(element("first").classList.contains("bloom-noIndent")).toBe(
             false,
@@ -146,18 +146,18 @@ describe("moveTableInText", () => {
 
     it("dropped further into the paragraph it had split, leaves that paragraph split only once", () => {
         expect(childrenOfText()).toEqual([
-            "P:First half",
+            "P:First half ",
             "[table]",
-            "P: and second half.",
+            "P:and second half.",
             "P:Last paragraph.",
         ]);
 
         moveTableInText(element("text"), table, caretIn("first", 5));
 
         expect(childrenOfText()).toEqual([
-            "P:First",
+            "P:First ",
             "[table]",
-            "P: half and second half.",
+            "P:half and second half.",
             "P:Last paragraph.",
         ]);
     });
@@ -169,9 +169,9 @@ describe("moveTableInText", () => {
         moveTableInText(element("text"), table, caretIn("secondHalf", 4));
 
         expect(childrenOfText()).toEqual([
-            "P:First half and",
+            "P:First half and ",
             "[table]",
-            "P: second half.",
+            "P:second half.",
             "P:Last paragraph.",
         ]);
     });

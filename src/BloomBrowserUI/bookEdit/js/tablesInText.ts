@@ -67,6 +67,9 @@ export function getInsertTableMenuItem(
  * with no empty paragraph left behind. A caret that is not in one of the editable's paragraphs
  * puts the table at the end of the text. The editable always ends up with a paragraph before and
  * after the table, so that the caret can reach both sides of it.
+ *
+ * It is one step for the box's undo: the box's editor saves its content before and after, so
+ * the insert can be undone even when it is the first change since the page opened.
  */
 export function insertTableInText(
     editable: HTMLElement,
@@ -80,9 +83,11 @@ export function insertTableInText(
     // So that the browser and the box's editor treat the table as one thing in the text. The table
     // library makes each cell's text boxes editable again.
     table.setAttribute("contenteditable", "false");
-    placeBetweenParagraphs(editable, table, caret);
-    ensureParagraphOnEachSide(table);
-    AttachNewTableAndSetUpItsCells(table);
+    changeWithCkEditorSnapshots(editable, () => {
+        placeBetweenParagraphs(editable, table, caret);
+        ensureParagraphOnEachSide(table);
+        AttachNewTableAndSetUpItsCells(table);
+    });
     keepPlainKeysInTable(table);
     setupTableInTextDragging(doc);
     return table;
@@ -104,15 +109,18 @@ export function pasteTableIntoText(clipboardText: string): boolean {
     const table = tableFromClipboardText(editable.ownerDocument, clipboardText);
     if (!table) return false;
     const selection = editable.ownerDocument.getSelection();
-    let caret: Range | undefined;
-    if (selection && selection.rangeCount > 0) {
-        caret = selection.getRangeAt(0);
-        if (editable.contains(caret.commonAncestorContainer)) {
-            caret.deleteContents();
-            caret.collapse(true);
-        } else caret = undefined;
-    }
-    insertTableInText(editable, caret, table);
+    // Deleting the selected text and putting the table there are one step for the box's undo.
+    changeWithCkEditorSnapshots(editable, () => {
+        let caret: Range | undefined;
+        if (selection && selection.rangeCount > 0) {
+            caret = selection.getRangeAt(0);
+            if (editable.contains(caret.commonAncestorContainer)) {
+                caret.deleteContents();
+                caret.collapse(true);
+            } else caret = undefined;
+        }
+        insertTableInText(editable, caret, table);
+    });
     return true;
 }
 
@@ -147,19 +155,142 @@ export function tableFromClipboardText(
     const element = content.firstElementChild;
     if (content.childNodes.length !== 1 || !element?.matches(".bloom-table"))
         return undefined;
-    const holder = doc.createElement("div");
     const table = doc.importNode(element, true) as HTMLElement;
-    holder.appendChild(table);
-    removeTableEditingMarkupFromClone(holder);
-    removeEditorChromeFromClone(holder);
+    makeCopiedTableReadyToSetUp(
+        table,
+        (withId) => !!doc.getElementById(withId.id),
+    );
+    return table;
+}
+
+/**
+ * Take out of `table`, a copy of a live table, what the live table's editing put in it (which would
+ * stop it being set up again, or leave it looking selected), and the ids for which `idIsTaken` is
+ * true.
+ */
+function makeCopiedTableReadyToSetUp(
+    table: HTMLElement,
+    idIsTaken: (withId: Element) => boolean,
+): void {
+    removeTableEditingMarkupFromClone(table);
+    table.removeAttribute("data-table-attached");
+    removeEditorChromeFromClone(table);
     // Setting up a cell's text box (wireBloomContentOfNewCells) skips one that already has this.
     table
         .querySelectorAll(".bloom-editable")
         .forEach((box) => box.removeAttribute("contenteditable"));
-    holder.querySelectorAll("[id]").forEach((withId) => {
-        if (doc.getElementById(withId.id)) withId.removeAttribute("id");
+    table.querySelectorAll("[id]").forEach((withId) => {
+        if (idIsTaken(withId)) withId.removeAttribute("id");
     });
-    return table;
+}
+
+// The overflow checker's marks on a cell's text box, which come and go as the text and the page
+// change (OverflowChecker.ts).
+const kOverflowMarkClasses = [
+    "overflow",
+    "thisOverflowingParent",
+    "childOverflowingThis",
+];
+
+/**
+ * The HTML of a box's text, `html`, without what editing a table in it adds and changes as the
+ * person works: the table library's selection and pointer marks, its anchor names, the mark that a
+ * table is attached, chrome inside the table, the overflow checker's marks on its cells, and how
+ * far a cell's text is scrolled. CKEditor's undo snapshots are the box's HTML, so to CKEditor each of
+ * those changes looked like an edit: an Undo first took back the change of selection, and the next
+ * Undo found the pointer had added it again, so it never reached the insert or the typing before
+ * it. The text outside the tables is left as it is (the box's format button, for one, stays).
+ */
+export function removeTableEditingFromSnapshotHtml(html: string): string {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    template.content
+        .querySelectorAll<HTMLElement>(`.${kTableInTextClass}`)
+        .forEach((table) => {
+            removeTableEditingMarkupFromClone(table);
+            table.removeAttribute("data-table-attached");
+            removeEditorChromeFromClone(table);
+            table.querySelectorAll<HTMLElement>("*").forEach((element) => {
+                element.classList.remove(...kOverflowMarkClasses);
+                if (element.classList.length === 0)
+                    element.removeAttribute("class");
+                // Setting up a cell's text boxes can leave an empty style attribute that
+                // something later takes away, so an empty one counts as none. (Touching an
+                // element's style gives it an empty attribute too.)
+                if (element.style.getPropertyValue("--bloom-scroll-top"))
+                    element.style.removeProperty("--bloom-scroll-top");
+                if (element.getAttribute("style") === "")
+                    element.removeAttribute("style");
+            });
+            // The browser puts a zero-width space in an empty paragraph of a cell to hold the
+            // caret there. (Not the zero-width non-joiner, which Shift+Enter puts in the text.)
+            const walker = document.createTreeWalker(
+                table,
+                NodeFilter.SHOW_TEXT,
+            );
+            while (walker.nextNode()) {
+                const text = walker.currentNode as Text;
+                if (text.data.includes("​"))
+                    text.data = text.data.replace(/​/g, "");
+            }
+        });
+    return template.innerHTML;
+}
+
+/**
+ * Keep what editing a table in the box's text adds out of `editor`'s undo snapshots
+ * (removeTableEditingFromSnapshotHtml). It listens after the editable's own getSnapshot listener
+ * (priority 10), which fills in the HTML, as keepInlineImageSelectionOutOfCkeditorSnapshots does.
+ */
+export function keepTableEditingOutOfCkeditorSnapshots(editor: {
+    on(
+        eventName: string,
+        listener: (evt: { data?: unknown }) => void,
+        scope?: unknown,
+        listenerData?: unknown,
+        priority?: number,
+    ): void;
+}): void {
+    editor.on(
+        "getSnapshot",
+        (evt) => {
+            if (typeof evt.data !== "string") return;
+            if (!evt.data.includes(kTableInTextClass)) return;
+            evt.data = removeTableEditingFromSnapshotHtml(evt.data);
+        },
+        undefined,
+        undefined,
+        20,
+    );
+}
+
+/**
+ * Set up the tables in `editable`'s text that are copies of a table's HTML, as page load sets up
+ * every table in text. The box's CKEditor puts such copies in: a paste of text that took in a table,
+ * and an undo or redo, which puts back the box's HTML as the editor saved it. Until a copy is set
+ * up, the table library knows nothing of it, and keys typed in its cells reach the editor around
+ * it. An id in it that the page already has (a recorded sentence's, when a copy was pasted and the
+ * original is still there) is taken out, as tableFromClipboardText does.
+ */
+export function setUpCopiedTablesInText(editable: HTMLElement): void {
+    const doc = editable.ownerDocument;
+    const copies = Array.from(
+        editable.querySelectorAll<HTMLElement>(
+            `:scope > .${kTableInTextClass}`,
+        ),
+    ).filter((table) => !tablesWithKeyListeners.has(table));
+    copies.forEach((table) => {
+        makeCopiedTableReadyToSetUp(
+            table,
+            (withId) =>
+                doc.querySelectorAll(`[id="${CSS.escape(withId.id)}"]`).length >
+                1,
+        );
+        ensureParagraphOnEachSide(table);
+        AttachNewTableAndSetUpItsCells(table);
+        keepPlainKeysInTable(table);
+    });
+    if (copies.length > 0) setupTableInTextDragging(doc);
 }
 
 /**
@@ -209,6 +340,7 @@ export function placeBetweenParagraphs(
             original.removeAttribute("id");
         else copy.removeAttribute("id");
     });
+    moveLeadingSpaceToEndOf(restOfParagraph, paragraph);
     paragraph.after(table);
     if (!isBlank(restOfParagraph)) {
         // The same kind of paragraph (a heading stays a heading), with the same style. It goes on
@@ -219,6 +351,27 @@ export function placeBetweenParagraphs(
         secondHalf.appendChild(restOfParagraph);
         table.after(secondHalf);
     }
+}
+
+/**
+ * Move the white space at the start of `rest`'s text (the space after the word before a split, say)
+ * to the end of `paragraph`'s text, so that the second half of a split paragraph does not start
+ * with a space, and joining the halves again (rejoinSplitParagraph) gives back the same text.
+ */
+function moveLeadingSpaceToEndOf(rest: Node, paragraph: HTMLElement): void {
+    const doc = paragraph.ownerDocument;
+    // The text that `rest` starts with, inside however many elements (a recorded sentence, bold).
+    let first = rest.firstChild;
+    while (first && first.nodeType !== Node.TEXT_NODE) first = first.firstChild;
+    if (!(first instanceof Text)) return;
+    const moved = /^[ \t\n\r]*/.exec(first.data)![0];
+    if (!moved) return;
+    first.data = first.data.slice(moved.length);
+    const textNodes = doc.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
+    let last: Text | undefined;
+    while (textNodes.nextNode()) last = textNodes.currentNode as Text;
+    if (last) last.data += moved;
+    else paragraph.appendChild(doc.createTextNode(moved));
 }
 
 /**
@@ -526,7 +679,11 @@ function cellOf(node: Node): Element | null {
     return elementOf(node)?.closest(".bloom-cell") ?? null;
 }
 
-/** Whether the caret `range` is at the start (or end) of `paragraph`'s text. */
+/**
+ * Whether the caret `range` is at the start (or end) of `paragraph`'s text. Spaces between the
+ * caret and the edge do not count: they do not show there, and the browser's Delete goes past
+ * them to whatever comes next.
+ */
 export function isAtEdgeOf(
     paragraph: HTMLElement,
     range: Range,
@@ -537,7 +694,7 @@ export function isAtEdgeOf(
     if (edge === "start")
         between.setEnd(range.startContainer, range.startOffset);
     else between.setStart(range.startContainer, range.startOffset);
-    return between.toString() === "";
+    return /^[ \t\n\r]*$/.test(between.toString());
 }
 
 // The tables that already have the listeners. A WeakSet, so that nothing about it reaches the
@@ -573,6 +730,23 @@ function keepPlainKeysInTable(table: HTMLElement): void {
                 e.stopPropagation();
                 return;
             }
+            // Select All in a cell selects the cell's text. Left to go on up, it reaches the outer
+            // box's CKEditor, whose Select All takes the whole box, tables and all.
+            if (isSelectAllKey(e)) {
+                const cellBox = (e.target as Element | null)?.closest?.(
+                    ".bloom-editable",
+                );
+                if (cellBox && table.contains(cellBox)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const range = table.ownerDocument.createRange();
+                    range.selectNodeContents(cellBox);
+                    const selection = table.ownerDocument.getSelection()!;
+                    selection.removeAllRanges();
+                    selection.addRange(range);
+                }
+                return;
+            }
             if (
                 e.key === "Enter" &&
                 !e.shiftKey &&
@@ -591,4 +765,41 @@ function keepPlainKeysInTable(table: HTMLElement): void {
     table.addEventListener("keydown", stopPlainKey);
     table.addEventListener("keypress", stopPlainKey);
     table.addEventListener("keyup", stopPlainKey);
+    table.addEventListener("paste", pasteTextOnlyIntoCell, true);
+}
+
+/** Whether `e` is Ctrl+A (or Cmd+A), the Select All key. */
+function isSelectAllKey(e: KeyboardEvent): boolean {
+    return (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        !e.shiftKey &&
+        e.key.toLowerCase() === "a"
+    );
+}
+
+/**
+ * Paste only the text of what is on the clipboard into the text box of a cell of a table in text,
+ * a paragraph for each line. These cells have no CKEditor, so a paste would otherwise be the
+ * browser's own, which keeps the copied HTML as it was: a copy that took in a table would put that
+ * table, ids and all, in the cell. The cells' text cannot be formatted, so the text is all that
+ * belongs there. A clipboard with no text (a picture, say) is left to the other paste handlers.
+ */
+export function pasteTextOnlyIntoCell(e: ClipboardEvent): void {
+    const cellBox = (e.target as Element | null)?.closest?.(".bloom-editable");
+    if (!cellBox?.closest(`.${kTableInTextClass}`)) return;
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (!text) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const doc = cellBox.ownerDocument;
+    // Through execCommand, so that the browser's undo, which is the cells' undo, can take it back.
+    // Copied paragraphs come as lines with blank lines between them, so a run of line ends is one
+    // paragraph break.
+    text.split(/(?:\r?\n)+/)
+        .filter((line) => line !== "")
+        .forEach((line, index) => {
+            if (index > 0) doc.execCommand("insertParagraph");
+            doc.execCommand("insertText", false, line);
+        });
 }

@@ -60,6 +60,8 @@ import {
     pasteTableIntoText,
     pasteTableIntoTextFromEvent,
     selectionTouchesTableInText,
+    keepTableEditingOutOfCkeditorSnapshots,
+    setUpCopiedTablesInText,
     setupTablesInText,
 } from "./tablesInText";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
@@ -2247,6 +2249,19 @@ export function attachToCkEditor(element) {
     // before it looks for its caret marker, which may be in a cell.
     keepLiveTablesWhenCkEditorLoads(ckedit, element);
     keepEditorCommandsOutOfTables(ckedit);
+    // A paste of text that took in a table, and an undo or redo, put copies of tables' HTML in the
+    // box, which need setting up. Undo and redo restore a saved copy of the box by loadSnapshot,
+    // whether they come from Ctrl+Z, Ctrl+Y or the Undo button (which calls the undo manager
+    // directly, without the undo command's afterUndo); the editable writes the copy in its own
+    // loadSnapshot listener, at the default priority, and this one runs after it.
+    ckedit.on("afterPaste", () => setUpCopiedTablesInText(element));
+    ckedit.on(
+        "loadSnapshot",
+        () => setUpCopiedTablesInText(element),
+        null,
+        null,
+        999,
+    );
     keepTypingWhenCkEditorLoads(ckedit, element);
     // Registered here, before the undo plugin's own instanceReady listener, so that CKEditor's
     // first undo snapshot is taken without the attributes this removes.
@@ -2353,6 +2368,7 @@ export function attachToCkEditor(element) {
     // abandons anything the stack could redo. See undo/ckeditorChanges.ts.
     trackCkeditorChanges(ckedit);
     keepInlineImageSelectionOutOfCkeditorSnapshots(ckedit);
+    keepTableEditingOutOfCkeditorSnapshots(ckedit);
 
     // hide the toolbar when ckeditor starts
     ckedit.on("instanceReady", (evt) => {
