@@ -45,11 +45,11 @@ test("moving the caret onto a line under the controls bar scrolls the line into 
     const zoomBefore = (await getZoom(page)).zoom;
     await setZoom(page, 200);
     try {
-        // As a person might with the mouse wheel: the top of the first line under the bar.
-        await scrollLineUnderControlsBar(page, box, 1, 10);
-        // Sanity check: the first line is partly hidden, the third is clear of the bar.
-        const firstBefore = await getLineUnderBar(box, 1);
-        expect(firstBefore.lineTop).toBeLessThan(firstBefore.barBottom);
+        // As a person might with the mouse wheel: the top half of the first line under the bar,
+        // well beyond the allowance in expectLineClearOfBar().
+        const firstBefore = await scrollLineUnderControlsBar(page, box, 1, 0.5);
+        // Sanity check: the first line holds the first paragraph's text. (clickOnLineOf refuses a
+        // line whose middle is under the bar.)
         expect(firstBefore.text).toBe(LINES[0]);
         await clickOnLineOf(page, box, 3);
 
@@ -79,8 +79,8 @@ test("moving the caret onto a line under the controls bar scrolls the line into 
 /**
  * Expect a line to be out from under the bar of controls. The browser stops the caret's line a pixel
  * or two short of the bar when the page is zoomed (2.3px at 200%), which leaves only the blank
- * space above the letters under the bar, so allow an eighth of the line. Unfixed, the whole line
- * stays under the bar.
+ * space above the letters under the bar, so allow an eighth of the line. Unfixed, the line does not
+ * move, and stays half under the bar.
  */
 function expectLineClearOfBar(line: ILineUnderBar, why: string): void {
     const allowance = (line.lineBottom - line.lineTop) / 8;
