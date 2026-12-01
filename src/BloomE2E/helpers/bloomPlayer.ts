@@ -586,6 +586,74 @@ export async function expectPreviewSoundsPlayed(
     ).toEqual(expected.map((name) => `${name}: playing`));
 }
 
+/** One button of a book grid (helpers/linkGrid.ts) on the page Bloom Player is showing. */
+export interface IPreviewBookLink {
+    /** The bookInstanceId of the book the button opens. */
+    bookId: string;
+    /** The title the button shows under its picture. */
+    label: string;
+    /** Whether the button's picture of the book's cover is drawn: its file loads and decodes. */
+    pictureShown: boolean;
+}
+
+/** The book grid buttons on the page Bloom Player is showing, in the order the reader sees them. */
+export async function getPreviewBookLinks(
+    player: Frame,
+): Promise<IPreviewBookLink[]> {
+    return activePreviewPage(player)
+        .locator(".bloom-bookButton")
+        .evaluateAll(async (buttons) =>
+            Promise.all(
+                buttons.map(async (button) => {
+                    const img = button.querySelector("img");
+                    const pictureShown =
+                        !!img?.getAttribute("src") &&
+                        (await img.decode().then(
+                            () => img.naturalWidth > 0,
+                            () => false,
+                        ));
+                    return {
+                        bookId: button.getAttribute("data-bloom-book-id") ?? "",
+                        label:
+                            button.querySelector("p")?.textContent?.trim() ??
+                            "",
+                        pictureShown,
+                    };
+                }),
+            ),
+        );
+}
+
+/**
+ * Tap the book grid button for the book `bookId` on the page Bloom Player is showing, as a reader
+ * does to open that book, and return once Bloom Player has left the page. Bloom Player loads the
+ * other book in place (navigate in bloom-player-core.tsx), from "/book/<bookId>/index.htm", which
+ * Bloom's server sends to the book's folder in the collection (ServerHandlerForBloomPlayer.cs).
+ */
+export async function clickPreviewBookLink(
+    player: Frame,
+    bookId: string,
+): Promise<void> {
+    await waitForPreviewToSettle(player);
+    await dismissBigPlayButton(player);
+    const button = activePreviewPage(player).locator(
+        `.bloom-bookButton[data-bloom-book-id="${bookId}"]`,
+    );
+    if ((await button.count()) === 0)
+        throw new Error(
+            `The page Bloom Player is showing has no book grid button for "${bookId}". It has: ` +
+                `${(await getPreviewBookLinks(player)).map((l) => l.bookId).join(", ") || "(none)"}.`,
+        );
+    const before = await getActivePreviewPageId(player);
+    await button.click();
+    await expect
+        .poll(() => getActivePreviewPageId(player), {
+            timeout: 60000,
+            message: `Tapping the book grid button for "${bookId}" did not leave the page.`,
+        })
+        .not.toBe(before);
+}
+
 /** Every video on the page Bloom Player is showing. */
 export function previewVideos(player: Frame): Locator {
     return activePreviewPage(player).locator(".bloom-videoContainer video");
