@@ -598,9 +598,8 @@ export async function readSavedGradientFills(
                     `.bloom-page[id="${id}"] svg.comical-generated [fill^="url(#"]`,
                 ),
             ).map((shape) => {
-                const gradientId = /^url\(#(.+)\)$/.exec(
-                    shape.getAttribute("fill")!,
-                )![1];
+                // The fill is "url(#<id>)", as the selector requires.
+                const gradientId = shape.getAttribute("fill")!.slice(5, -1);
                 const gradient = saved.getElementById(gradientId);
                 if (!gradient) return null;
                 return Array.from(gradient.querySelectorAll("stop")).map(
