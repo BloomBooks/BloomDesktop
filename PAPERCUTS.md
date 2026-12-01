@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-11-30 — Browser vitest project dies when Windows reserves port 63315
+
+- **Cut:** The `browser` vitest project serves on vitest's default port 63315. Once WSL or Hyper-V has started, Windows can reserve 63300–63399 (`netsh int ipv4 show excludedportrange protocol=tcp`), and every `*.browser.spec.ts` run then reports "no tests" with `listen EACCES ::1:63315`; `--browser.api.port` on the command line does not reach the project.
+- **Idea:** Give the browser project an explicit `browser.api.port` outside the ranges Windows hands out, or let an env var set it.
+- **Context:** BL-17157 preflight, after a stray WSL launch. Claude Opus 5.5.
+
 ## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
 
 - **Cut:** The component tester serves `pageThumbnailList.css`, `basePage.css` and `previewMode.css` from `output/browser/`, which a worktree that has not been built lacks, so they come back 404 and the tests run without them. A layout bug that only those styles cause cannot happen there: BL-17101's test passed about 395 local runs while the nightly, which builds first, kept failing.
