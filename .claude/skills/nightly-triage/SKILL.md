@@ -17,11 +17,17 @@ attribution line.
 
 ## 1. Find the runs to look at
 
-Triage the run the developer names. When they name none, take the newest scheduled run:
+Triage the run the developer names. When they name none, take the newest nightly run. The
+Greenhouse Supervisor bot starts the nightly each night with `gh workflow run`, so a nightly run
+is a run of `nightly.yml` on master whose event is `workflow_dispatch` (or `schedule`, from before
+2026-12-02). `gh run list` takes one `--event` at most, so list without it and keep those two:
 
 ```
-gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --event schedule --limit 5 --json databaseId,createdAt,conclusion,headSha,attempt
+gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --limit 10 --json databaseId,createdAt,conclusion,headSha,attempt,event
 ```
+
+A developer's own run of the workflow on master counts too. When it left a suite unticked, that
+suite's tests are missing from its results, so they neither fail nor pass there (step 7).
 
 If it passed, say so, close the cards that step 7 says to close, and stop.
 
@@ -163,7 +169,7 @@ applies from its first failure.
 ## 7. Close a card whose test has passed since
 
 A card tagged Nightly Failure that is not resolved is closed when its test passed in every
-scheduled nightly after the last one that failed it or could not show a pass, and there is at
+nightly after the last one that failed it or could not show a pass, and there is at
 least one such nightly, unless someone is at work on the card: it is In Progress, or a pull
 request that it links is open. When its `**Test:**` line names several tests, every one of them
 must have passed in each of those nightlies. A nightly that cannot show a pass is no failure, so it
@@ -201,6 +207,6 @@ set the card's State to **Closed**. When the test fails again, step 3 reopens th
   its fix.
 - Don't dispatch a CI run.
 - Commit and push only as the developer directs.
-- Never treat "it passed on a rerun" as an outcome. Passing in the scheduled nightlies after a
+- Never treat "it passed on a rerun" as an outcome. Passing in the nightlies after a
   failure closes a card only as step 7 says, and never recommend waiting for a failure to recur.
   The no-flaky-tests rule in the root `AGENTS.md` applies.

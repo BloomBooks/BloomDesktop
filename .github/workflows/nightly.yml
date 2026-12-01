@@ -22,12 +22,14 @@
 # costs runner minutes, which this public repository does not pay for, and keeps every shard's
 # machine set up exactly as the main job's is.
 #
-# Schedule: 04:00 UTC daily. GitHub cron is always UTC (== GMT, no DST), so this is a
-# literal 4am GMT. Note GitHub may delay scheduled runs during peak load; exact timing is
-# best-effort. Can also be run on demand via the Actions "Run workflow" button.
+# Started each night at about 04:00 UTC by the Greenhouse Supervisor bot, with every suite and
+# post_report on (`gh workflow run nightly.yml --ref master -f post_report=true`). There is no
+# `schedule:` trigger: GitHub started scheduled runs of every BloomBooks workflow hours late, later
+# each week (about 10 hours by late November 2026). Anyone can also run it on demand via the
+# Actions "Run workflow" button.
 #
 # A manual run can pick which of the five suites to run; all five are ticked by default, so the
-# default manual run matches the scheduled one. Unticking the ones you don't need is how to iterate
+# default manual run matches the nightly one. Unticking the ones you don't need is how to iterate
 # quickly when chasing a failure in a single suite: the C# suite alone is ~13 minutes of a
 # ~47-minute run, so dropping it takes an attempt to ~34. That was added while hunting the intermittent
 # visual-regression hang in BL-16612.
@@ -39,10 +41,10 @@
 #
 # Note this is a selection, not a reordering. Reordering the steps so a chosen suite runs earlier
 # would be safe on paper -- nothing gates on either test suite except its own publish step -- but the
-# scheduled run is where our record of how often something fails comes from, and a suite that runs on
+# nightly run is where our record of how often something fails comes from, and a suite that runs on
 # a machine which has NOT just spent thirteen minutes being hammered by the C# tests is being
 # sampled under different conditions. For an intermittent, possibly load-sensitive failure that matters, so
-# the scheduled run keeps its shape and manual runs vary only in what they skip.
+# the nightly run keeps its shape and manual runs vary only in what they skip.
 #
 # Moving BloomE2E to runners of its own did change that shape, once, on purpose: since 2026-11-18
 # BloomE2E runs on a machine that has only just built Bloom, and visual regression no longer runs
@@ -59,8 +61,6 @@
 name: Nightly Build and Test
 
 on:
-    schedule:
-        - cron: "0 4 * * *"
     workflow_dispatch:
         inputs:
             run_frontend_tests:
@@ -88,7 +88,7 @@ on:
                 type: boolean
                 default: false
 
-# Don't stack nightlies: if a manual run overlaps the scheduled one, let the first finish.
+# Don't stack nightlies: if a manual run overlaps the nightly one, let the first finish.
 concurrency:
     group: nightly
     cancel-in-progress: false
@@ -115,8 +115,9 @@ jobs:
             # VersionNumbers requires a 4-part BUILD_NUMBER; nightlies never publish, so a
             # throwaway value that just identifies the run is fine.
             BUILD_NUMBER: 0.0.${{ github.run_number }}.0
-            # Which suites this run should do. A scheduled run always does all of them; a manual run does
-            # whichever boxes were ticked. Resolved once here so the step conditions stay readable, and
+            # Which suites this run should do: whichever boxes were ticked, which for the nightly is
+            # all of them. A run with no inputs (a scheduled one, should a `schedule:` come back) does
+            # all of them. Resolved once here so the step conditions stay readable, and
             # compared as strings at the point of use because env values are always strings.
             RUN_FRONTEND_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_frontend_tests }}
             RUN_CSHARP_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_csharp_tests }}
@@ -810,7 +811,7 @@ jobs:
             #     to comment_mode: always, which on a dispatch run against a branch with an open
             #     PR tries to POST a PR comment and fails with 403 "Resource not accessible by
             #     integration" (the job grants checks: write, not pull-requests: write); the
-            #     scheduled master run has no PR to comment on anyway.
+            #     nightly master run has no PR to comment on anyway.
             #   - files uses the unified input (junit_files/nunit_files are deprecated); the
             #     action auto-detects each file's format (JUnit for vitest, NUnit3 for C#).
             - name: Publish front-end test results
@@ -879,8 +880,9 @@ jobs:
             # that reported nothing (no file, an unreadable one, a BloomE2E shard's stand-in) shows
             # as a failure in it, so the night cannot read as good while such a suite is red.
             #
-            # Scheduled runs always post. A manual run posts only if post_report is ticked, so
-            # iterating on this workflow cannot fill the channel with noise.
+            # A run posts only if post_report is ticked, as the nightly's is, so iterating on this
+            # workflow cannot fill the channel with noise. A run with no inputs (a scheduled one)
+            # would always post.
             - name: Compose the nightly report
               id: report_message
               # always(), so a failed or cancelled night reports too -- that is the whole point.
