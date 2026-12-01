@@ -607,23 +607,117 @@ export async function expectRecordingModeTooltip(
     expected: string,
     message: string,
 ): Promise<void> {
+    await expectAdvancedControlTooltip(page, mode, expected, message);
+}
+
+/**
+ * The controls in the Talking Book tool's Advanced section, by their English labels (each is found
+ * by something that is not localized, or by its label in the UI language).
+ */
+export type TalkingBookAdvancedControl =
+    | "Insert Segment Marker"
+    | "By Sentence"
+    | "By Whole Text Box"
+    | "Import Recording"
+    | "Show Playback Order"
+    | "Show Image Descriptions";
+
+export const talkingBookAdvancedControls: TalkingBookAdvancedControl[] = [
+    "Insert Segment Marker",
+    "By Sentence",
+    "By Whole Text Box",
+    "Import Recording",
+    "Show Playback Order",
+    "Show Image Descriptions",
+];
+
+/**
+ * Whether each control in the Talking Book tool's Advanced section is enabled now. Opens the
+ * section.
+ */
+export async function getAdvancedControlsEnabled(
+    page: Page,
+): Promise<Record<TalkingBookAdvancedControl, boolean>> {
+    await openAdvancedSection(page);
+    const enabled = {} as Record<TalkingBookAdvancedControl, boolean>;
+    for (const control of talkingBookAdvancedControls)
+        enabled[control] = await (
+            await advancedControlInput(page, control)
+        ).isEnabled();
+    return enabled;
+}
+
+/**
+ * Assert that resting the pointer on one control of the Talking Book tool's Advanced section shows
+ * a tooltip reading `expected`. Moves the pointer onto what the tooltip is wrapped around (BloomTooltip
+ * adds a span so that it shows even over a disabled control) and waits for the tooltip to appear
+ * with that text (Bloom's tooltips open after a short hover delay, and fetch their localized text
+ * after they appear), then moves the pointer away again so the tooltip does not cover later
+ * clicks. Opens the Advanced section.
+ */
+export async function expectAdvancedControlTooltip(
+    page: Page,
+    control: TalkingBookAdvancedControl,
+    expected: string,
+    message: string,
+): Promise<void> {
     await openAdvancedSection(page);
     const frame = toolboxFrame(page);
-    // The radio sits in a label; the tooltip is wrapped around that label (BloomTooltip adds a
-    // span so it shows even over a disabled control), so hovering the label shows it.
-    const label = frame.locator("label").filter({
-        has: recordingModeRadio(page, mode),
-    });
-    await label.hover();
+    const input = await advancedControlInput(page, control);
+    // A button sits directly in the tooltip's span; a radio or a switch sits in a label, and the
+    // label in the span.
+    const target =
+        control === "Insert Segment Marker" || control === "Import Recording"
+            ? input.locator("xpath=..")
+            : input.locator("xpath=ancestor::label[1]");
+    await target.hover();
     const tooltip = frame.getByRole("tooltip");
     await expect(
         tooltip,
-        `Resting the pointer on the "${mode}" radio showed no tooltip.`,
+        `Resting the pointer on "${control}" showed no tooltip.`,
     ).toBeVisible({ timeout: 30000 });
     await expect(tooltip, message).toHaveText(expected, { timeout: 30000 });
     // Move the pointer off the toolbox and let the tooltip go.
     await page.mouse.move(0, 0);
     await expect(tooltip).toBeHidden({ timeout: 30000 });
+}
+
+/** The button, radio or switch input of one control in the Talking Book tool's Advanced section. */
+async function advancedControlInput(
+    page: Page,
+    control: TalkingBookAdvancedControl,
+): Promise<Locator> {
+    const frame = toolboxFrame(page);
+    switch (control) {
+        case "Insert Segment Marker":
+            return frame.locator("#insert-segment-marker-button");
+        case "Import Recording":
+            return frame.locator("#import-recording-button");
+        case "By Sentence":
+        case "By Whole Text Box":
+            return recordingModeRadio(page, control);
+        case "Show Playback Order":
+        case "Show Image Descriptions": {
+            // The switches have no id; each is the check box in the label that shows its
+            // localized name.
+            const name =
+                control === "Show Playback Order"
+                    ? await getUiString(
+                          page,
+                          "EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder",
+                          "Show playback order buttons",
+                      )
+                    : await getUiString(
+                          page,
+                          "EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions",
+                          "Show image descriptions",
+                      );
+            return frame
+                .locator("label")
+                .filter({ hasText: name })
+                .locator('input[type="checkbox"]');
+        }
+    }
 }
 
 /**
