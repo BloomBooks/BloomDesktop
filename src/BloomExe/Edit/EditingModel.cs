@@ -2008,8 +2008,9 @@ namespace Bloom.Edit
 
         /// <summary>
         /// The user clicked a page (in the page list or the All Pages grid) while another page was
-        /// still loading, so the save that leaving a page needs was declined. Load the clicked page
-        /// in place of the one loading, rather than drop the click (BL-17258). Nothing is lost:
+        /// still loading, when there is no settled page to save and leave (see
+        /// MergeCurrentPageThenSave). Load the clicked page in place of the one loading, rather
+        /// than drop the click (BL-17258). Nothing is lost:
         /// the browser sends nothing of a page to save until Bloom has answered its report that it
         /// has loaded, and the late report of the abandoned load is ignored (see
         /// EditingStateMachine.ToEditing). Not while the page layout update has the book, when no

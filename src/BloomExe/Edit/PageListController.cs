@@ -45,9 +45,13 @@ namespace Bloom.Edit
 
             var pageId = (page as Page).Id;
 
+            if (_model.StateMachine.Navigating)
+            {
+                _model.GoToPageInsteadOfTheOneLoading(pageId);
+                return;
+            }
             _model.MergeCurrentPageThenSave(
                 () => pageId,
-                ifNotInAStateToSave: () => _model.GoToPageInsteadOfTheOneLoading(pageId),
                 // Clicking a thumbnail changes nothing in the book, so that an unedited page is
                 // not written.
                 actionChangesTheBook: false

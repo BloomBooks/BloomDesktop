@@ -11,7 +11,7 @@ namespace Bloom.web
     /// </summary>
     internal class PageClickOrder
     {
-        private double? _newestClickTime;
+        private double _newestClickTime = double.NegativeInfinity;
 
         /// <summary>
         /// True if the click made at <paramref name="clickTime"/> (milliseconds since 1970, as the
@@ -22,9 +22,9 @@ namespace Bloom.web
         {
             if (clickTime == null)
                 return true;
-            if (_newestClickTime != null && clickTime < _newestClickTime)
+            if (clickTime < _newestClickTime)
                 return false;
-            _newestClickTime = clickTime;
+            _newestClickTime = clickTime.Value;
             return true;
         }
     }

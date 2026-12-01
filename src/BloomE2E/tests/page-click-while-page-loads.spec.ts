@@ -32,14 +32,14 @@ test.use({
 });
 
 /**
- * Make a book with three text pages, click the first, and run `whileLoading` while that page is
- * still loading: its report that it has loaded is held back until `whileLoading` is done. Returns
- * the three pages.
+ * Make a book with three text pages, click the first, and run `whileLoading` with the three pages
+ * while the first is still loading: its report that it has loaded is held back until `whileLoading`
+ * is done.
  */
 async function whileFirstPageLoads(
     page: Page,
     whileLoading: (pages: IBookPage[]) => Promise<void>,
-): Promise<IBookPage[]> {
+): Promise<void> {
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text", 3);
     const pages = (await getContentPages(page)).slice(0, 3);
@@ -79,7 +79,6 @@ async function whileFirstPageLoads(
     } finally {
         await firstPageLoaded.stop();
     }
-    return pages;
 }
 
 /** Wait until Bloom has settled on `pageId`, and check that it stays there. */
@@ -95,46 +94,47 @@ async function expectToEndOn(page: Page, pageId: string): Promise<void> {
 test("a page clicked while the page clicked before it is still loading is the one Bloom ends on", async ({
     page,
 }) => {
-    const [, second] = await whileFirstPageLoads(page, async ([, second]) => {
+    let clickedLast = "";
+    await whileFirstPageLoads(page, async ([, second]) => {
         // THE ACTION UNDER TEST: a click on another page before the first has loaded.
         expect(
             await sendPageThumbnailClick(page, second.id, "second quick click"),
             "Bloom told the page list it would not open the page clicked while another was loading.",
         ).toBe(true);
+        clickedLast = second.id;
     });
 
-    await expectToEndOn(page, second.id);
+    await expectToEndOn(page, clickedLast);
 });
 
 test("a page click that reaches Bloom after a click made later does not undo it", async ({
     page,
 }) => {
-    const clickedLast = Date.now();
-    const [, second] = await whileFirstPageLoads(
-        page,
-        async ([, second, third]) => {
-            expect(
-                await sendPageThumbnailClick(
-                    page,
-                    second.id,
-                    "the later click",
-                    clickedLast,
-                ),
-                "test setup: Bloom should open the page clicked while the first was loading",
-            ).toBe(true);
+    const laterClickTime = Date.now();
+    let laterClickPage = "";
+    await whileFirstPageLoads(page, async ([, second, third]) => {
+        expect(
+            await sendPageThumbnailClick(
+                page,
+                second.id,
+                "the later click",
+                laterClickTime,
+            ),
+            "test setup: Bloom should open the page clicked while the first was loading",
+        ).toBe(true);
+        laterClickPage = second.id;
 
-            // THE ACTION UNDER TEST: a click made before that one reaches Bloom after it.
-            expect(
-                await sendPageThumbnailClick(
-                    page,
-                    third.id,
-                    "the earlier click, arriving late",
-                    clickedLast - 100,
-                ),
-                "Bloom acted on a click made before one it had already acted on.",
-            ).toBe(false);
-        },
-    );
+        // THE ACTION UNDER TEST: a click made before that one reaches Bloom after it.
+        expect(
+            await sendPageThumbnailClick(
+                page,
+                third.id,
+                "the earlier click, arriving late",
+                laterClickTime - 100,
+            ),
+            "Bloom acted on a click made before one it had already acted on.",
+        ).toBe(false);
+    });
 
-    await expectToEndOn(page, second.id);
+    await expectToEndOn(page, laterClickPage);
 });
