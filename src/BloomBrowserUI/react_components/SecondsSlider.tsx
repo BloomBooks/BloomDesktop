@@ -4,8 +4,8 @@ import Slider from "@mui/material/Slider";
 import { Div } from "./l10nComponents";
 import theOneLocalizationManager from "../lib/localizationManager/localizationManager";
 
-// A bold label, the current value in seconds (in the UI language's number format), and a slider
-// to change it. By default the slider goes up to 10 seconds, in half seconds.
+// A bold label, a slider, and below it the current value in seconds (in the UI language's number
+// format). By default the slider goes up to 10 seconds, in half seconds.
 export const SecondsSlider: React.FunctionComponent<{
     l10nKey: string;
     label: string;
@@ -35,6 +35,17 @@ export const SecondsSlider: React.FunctionComponent<{
             >
                 {props.label}
             </Div>
+            <div className="bgSliderWrapper">
+                <Slider
+                    aria-labelledby={labelId}
+                    max={props.max ?? 10}
+                    min={props.min}
+                    value={props.value}
+                    step={props.step ?? 0.5}
+                    onChange={(event, value) => props.onChange(value as number)}
+                    size="small"
+                />
+            </div>
             <Div
                 css={css`
                     text-align: center;
@@ -49,17 +60,6 @@ export const SecondsSlider: React.FunctionComponent<{
             >
                 %0 seconds
             </Div>
-            <div className="bgSliderWrapper">
-                <Slider
-                    aria-labelledby={labelId}
-                    max={props.max ?? 10}
-                    min={props.min}
-                    value={props.value}
-                    step={props.step ?? 0.5}
-                    onChange={(event, value) => props.onChange(value as number)}
-                    size="small"
-                />
-            </div>
         </div>
     );
 };

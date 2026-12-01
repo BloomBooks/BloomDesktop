@@ -14,7 +14,9 @@ import BloomSelect from "../../../react_components/bloomSelect";
 
 const getPage = () => {
     const pageBody = getPageIframeBody();
-    return pageBody?.getElementsByClassName("bloom-page")[0] as HTMLElement;
+    return pageBody?.getElementsByClassName("bloom-page")[0] as
+        | HTMLElement
+        | undefined;
 };
 
 const kMissingThemeDataAttribute = "data-missing-game-theme";
@@ -75,7 +77,10 @@ export const ThemeChooser: React.FunctionComponent<{
     };
     useEffect(() => {
         const page = getPage();
-        const missingThemeName = page?.getAttribute(kMissingThemeDataAttribute);
+        // The toolbox can finish loading before the page has its .bloom-page. Once the page is
+        // ready, GameTool bumps pageGeneration, which runs this effect again.
+        if (!page) return;
+        const missingThemeName = page.getAttribute(kMissingThemeDataAttribute);
         const pageThemeName =
             missingThemeName ||
             Array.from(page.classList)

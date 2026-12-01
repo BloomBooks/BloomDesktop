@@ -337,20 +337,6 @@ export const AudioVideoOptionsGroup: React.FunctionComponent<{
                             value={props.pauseAfterNarration}
                             onChange={props.onSetPauseAfterNarration}
                         />
-                        {motionEnabled && (
-                            <FormGroup
-                                css={css`
-                                    margin-top: 20px;
-                                `}
-                            >
-                                <BloomCheckbox
-                                    label="Motion Book"
-                                    l10nKey="PublishTab.Android.MotionBookMode"
-                                    checked={props.motion}
-                                    onCheckChanged={props.onMotionChange}
-                                ></BloomCheckbox>
-                            </FormGroup>
-                        )}
                         {/* We need the > 0 here to force a boolean...the number zero will actually be shown */}
                         {pageLabels.length > 0 && (
                             <React.Fragment>
@@ -396,6 +382,20 @@ export const AudioVideoOptionsGroup: React.FunctionComponent<{
                                     />
                                 </div>
                             </React.Fragment>
+                        )}
+                        {motionEnabled && (
+                            <FormGroup
+                                css={css`
+                                    margin-top: 20px;
+                                `}
+                            >
+                                <BloomCheckbox
+                                    label="Motion Book"
+                                    l10nKey="PublishTab.Android.MotionBookMode"
+                                    checked={props.motion}
+                                    onCheckChanged={props.onMotionChange}
+                                ></BloomCheckbox>
+                            </FormGroup>
                         )}
                     </Typography>
                 </FormControl>
