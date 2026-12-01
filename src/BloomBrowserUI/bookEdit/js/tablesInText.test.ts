@@ -84,6 +84,18 @@ describe("insertTableInText", () => {
         ]);
     });
 
+    it("gives the second half of a paragraph it splits no first-line indent, since it goes on with the first", () => {
+        element("first").classList.add("special-style");
+        insertTableInText(element("text"), caretIn("first", 10));
+        const secondHalf = element("text").children[2];
+        expect(secondHalf.textContent).toBe(" and second half.");
+        expect(secondHalf.classList.contains("bloom-noIndent")).toBe(true);
+        expect(secondHalf.classList.contains("special-style")).toBe(true);
+        expect(element("first").classList.contains("bloom-noIndent")).toBe(
+            false,
+        );
+    });
+
     it("leaves an id only in the first half of a recorded sentence that the table splits", () => {
         element("first").innerHTML =
             "<span id='sentence' class='audio-sentence'>First half and second half.</span>";

@@ -93,8 +93,7 @@ describe("moveTableInText", () => {
         moveTableInText(element("text"), table, caretIn("last", 4));
 
         expect(childrenOfText()).toEqual([
-            "P:First half",
-            "P: and second half.",
+            "P:First half and second half.",
             "P:Last",
             "[table]",
             "P: paragraph.",
@@ -115,12 +114,84 @@ describe("moveTableInText", () => {
         expect(document.activeElement).toBe(element("cellBox"));
     });
 
-    it("moves the table to the end of the text, with a paragraph after it", () => {
+    it("moves the table to the end of the text, with a paragraph after it, joining the paragraph it had split", () => {
         moveTableInText(element("text"), table, caretIn("last", 15));
 
         expect(childrenOfText()).toEqual([
+            "P:First half and second half.",
+            "P:Last paragraph.",
+            "[table]",
+            "P:",
+        ]);
+    });
+
+    it("joins the paragraph it had split and splits the one it is dropped in, whose second half has no indent", () => {
+        const last = element("last");
+        moveTableInText(element("text"), table, caretIn("last", 4));
+
+        expect(childrenOfText()).toEqual([
+            "P:First half and second half.",
+            "P:Last",
+            "[table]",
+            "P: paragraph.",
+        ]);
+        expect(element("first").classList.contains("bloom-noIndent")).toBe(
+            false,
+        );
+        expect(last.classList.contains("bloom-noIndent")).toBe(false);
+        expect(
+            table.nextElementSibling!.classList.contains("bloom-noIndent"),
+        ).toBe(true);
+    });
+
+    it("dropped further into the paragraph it had split, leaves that paragraph split only once", () => {
+        expect(childrenOfText()).toEqual([
             "P:First half",
+            "[table]",
             "P: and second half.",
+            "P:Last paragraph.",
+        ]);
+
+        moveTableInText(element("text"), table, caretIn("first", 5));
+
+        expect(childrenOfText()).toEqual([
+            "P:First",
+            "[table]",
+            "P: half and second half.",
+            "P:Last paragraph.",
+        ]);
+    });
+
+    it("dropped into the second half of the paragraph it had split, moves the split there", () => {
+        const secondHalf = table.nextElementSibling as HTMLElement;
+        secondHalf.id = "secondHalf";
+
+        moveTableInText(element("text"), table, caretIn("secondHalf", 4));
+
+        expect(childrenOfText()).toEqual([
+            "P:First half and",
+            "[table]",
+            "P: second half.",
+            "P:Last paragraph.",
+        ]);
+    });
+
+    it("does not join a paragraph after the table to a heading before it", () => {
+        element("text").innerHTML =
+            `<h2 id="heading">A heading</h2><p id="body" class="bloom-noIndent">Unindented text.</p><p id="last">Last paragraph.</p>`;
+        element("heading").after(table);
+        expect(childrenOfText()).toEqual([
+            "H2:A heading",
+            "[table]",
+            "P:Unindented text.",
+            "P:Last paragraph.",
+        ]);
+
+        moveTableInText(element("text"), table, caretIn("last", 15));
+
+        expect(childrenOfText()).toEqual([
+            "H2:A heading",
+            "P:Unindented text.",
             "P:Last paragraph.",
             "[table]",
             "P:",

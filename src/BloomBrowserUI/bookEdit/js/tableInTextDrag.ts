@@ -17,6 +17,7 @@ import {
     isAtEdgeOf,
     paragraphOf,
     placeBetweenParagraphs,
+    rejoinSplitParagraph,
 } from "./tablesInText";
 
 const kGripClass = "bloom-tableInTextGrip";
@@ -63,7 +64,8 @@ export function dropTargetFor(
 
 /**
  * Move `table` to `caret` in `editable`'s text, as insertTableInText would put a new one there, and
- * tell the box's CKEditor that its content changed.
+ * tell the box's CKEditor that its content changed. A paragraph that the table had split, and that
+ * the move leaves with nothing between its halves, is joined up again (rejoinSplitParagraph).
  */
 export function moveTableInText(
     editable: HTMLElement,
@@ -76,9 +78,14 @@ export function moveTableInText(
     const focused = doc.activeElement as HTMLElement | null;
     const focusWasInTable = !!focused && table.contains(focused);
     changeWithCkEditorSnapshots(editable, () => {
+        const below = table.nextElementSibling;
         // The caret is a live Range, so taking the table out of the text does not move it.
         table.remove();
         placeBetweenParagraphs(editable, table, caret);
+        // After the drop, not before: joining moves the text that the caret may be in. Whatever now
+        // comes before `below` is the paragraph the table was below, or the second half of it when
+        // the drop split that paragraph; a drop that splits `below` leaves its first half in place.
+        rejoinSplitParagraph(below?.previousElementSibling ?? null, below);
         ensureParagraphOnEachSide(table);
     });
     if (focusWasInTable) focused.focus({ preventScroll: true });

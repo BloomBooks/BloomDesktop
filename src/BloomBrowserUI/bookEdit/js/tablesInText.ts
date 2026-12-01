@@ -11,6 +11,7 @@ import { refreshStructuralChrome } from "bloom-table";
 import { elementOf, kTableInTextClass } from "./tableInTextConstants";
 import { isUndoOrRedoKey } from "../undo/undoKeys";
 import { kBlockElementSelector } from "../bloomField/BloomField";
+import { kNoIndentClass } from "../textContextMenu/noIndent";
 import {
     AttachNewTableAndSetUpItsCells,
     removeTableEditingMarkupFromClone,
@@ -210,12 +211,43 @@ export function placeBetweenParagraphs(
     });
     paragraph.after(table);
     if (!isBlank(restOfParagraph)) {
-        // The same kind of paragraph (a heading stays a heading), with the same style.
+        // The same kind of paragraph (a heading stays a heading), with the same style. It goes on
+        // with the paragraph above the table, so it gets no first-line indent from its style.
         const secondHalf = paragraph.cloneNode(false) as HTMLElement;
         secondHalf.removeAttribute("id");
+        secondHalf.classList.add(kNoIndentClass);
         secondHalf.appendChild(restOfParagraph);
         table.after(secondHalf);
     }
+}
+
+/**
+ * If `second` looks like the second half of a paragraph that placeBetweenParagraphs split around a
+ * table (it has no first-line indent of its own, and is the same kind of paragraph as `first`, with
+ * the same style), and it now follows `first` directly, move its content to the end of `first` and
+ * remove it. Returns true when it joined them.
+ */
+export function rejoinSplitParagraph(
+    first: Element | null,
+    second: Element | null,
+): boolean {
+    if (!first || !second || first.nextElementSibling !== second) return false;
+    if (
+        !first.matches(kBlockElementSelector) ||
+        first.tagName !== second.tagName
+    )
+        return false;
+    if (!second.classList.contains(kNoIndentClass)) return false;
+    const classesOtherThanNoIndent = (paragraph: Element) =>
+        Array.from(paragraph.classList)
+            .filter((name) => name !== kNoIndentClass)
+            .sort()
+            .join(" ");
+    if (classesOtherThanNoIndent(first) !== classesOtherThanNoIndent(second))
+        return false;
+    first.append(...Array.from(second.childNodes));
+    second.remove();
+    return true;
 }
 
 /**
