@@ -3,6 +3,10 @@ import "../../node_modules/select2/dist/js/select2.js";
 import { get, wrapAxios } from "../../utils/bloomApi";
 import { EditableDivUtils } from "../js/editableDivUtils";
 import BloomHintBubbles from "../js/BloomHintBubbles";
+import {
+    getVerticalAlignClass,
+    setVerticalAlignClass,
+} from "../js/niceScrollCleanup";
 import $ from "jquery";
 import axios from "axios";
 
@@ -270,33 +274,29 @@ export default class TextBoxProperties {
     }
 
     private initializeAlignment() {
-        const targetGroup = $(
+        const alignClass = getVerticalAlignClass(
             this.getAffectedTranslationGroup(this.boxBeingEdited),
         );
-        if (targetGroup) {
-            if (targetGroup.hasClass("bloom-vertical-align-center")) {
-                $("#align-center").addClass("selectedIcon");
-            } else if (targetGroup.hasClass("bloom-vertical-align-bottom")) {
-                $("#align-bottom").addClass("selectedIcon");
-            } else {
-                $("#align-top").addClass("selectedIcon");
-            }
+        if (alignClass === "bloom-vertical-align-center") {
+            $("#align-center").addClass("selectedIcon");
+        } else if (alignClass === "bloom-vertical-align-bottom") {
+            $("#align-bottom").addClass("selectedIcon");
+        } else {
+            $("#align-top").addClass("selectedIcon");
         }
     }
 
     private changeAlignment() {
-        const targetGroup = $(
-            this.getAffectedTranslationGroup(this.boxBeingEdited),
-        );
-        targetGroup.removeClass("bloom-vertical-align-center");
-        targetGroup.removeClass("bloom-vertical-align-bottom");
-        if (targetGroup) {
-            if ($("#align-center").hasClass("selectedIcon")) {
-                targetGroup.addClass("bloom-vertical-align-center");
-            } else if ($("#align-bottom").hasClass("selectedIcon")) {
-                targetGroup.addClass("bloom-vertical-align-bottom");
-            } // else leave it missing.
+        let alignClass: string | undefined; // top, when neither of the others is chosen
+        if ($("#align-center").hasClass("selectedIcon")) {
+            alignClass = "bloom-vertical-align-center";
+        } else if ($("#align-bottom").hasClass("selectedIcon")) {
+            alignClass = "bloom-vertical-align-bottom";
         }
+        setVerticalAlignClass(
+            this.getAffectedTranslationGroup(this.boxBeingEdited),
+            alignClass,
+        );
     }
 
     private initializeBorderStyle() {
