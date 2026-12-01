@@ -103,9 +103,10 @@ describe("useWatchApiData", () => {
         expect(shown()).toBe("facts before the change");
 
         await fireWatchedEvent();
+        expect(requestsFor(url), "the event should ask again").toHaveLength(2);
         await fireWatchedEvent();
+        expect(requestsFor(url), "the event should ask again").toHaveLength(3);
         const [, earlierAsk, latestAsk] = requestsFor(url);
-        expect(latestAsk, "each event should ask again").toBeDefined();
 
         await answer(latestAsk, "facts after the second change");
         expect(shown()).toBe("facts after the second change");
