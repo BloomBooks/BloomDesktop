@@ -708,6 +708,14 @@ export async function addPage(
                 ".",
         );
     const before = (await getPages(page)).length;
+    // Bloom drops an add that comes before the Edit tab is editing (see below), and a test that
+    // has just switched to the Edit tab gets here before then.
+    await expect
+        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
+            timeout: 90000,
+            message: `The Edit tab was never ready to add the "${templatePageLabel}" page(s): its editing state never became Editing.`,
+        })
+        .toBe("true");
     await apiPost(
         page,
         "addPage",

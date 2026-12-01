@@ -1446,8 +1446,18 @@ export async function getEpubModeChoices(
     // Each label is drawn in English first and gets its translation once the list has mounted, so
     // wait until every row shows one of the modes' labels in the UI language. When one never does,
     // its label comes back as it stands, and the caller's expectation names it.
+    //
+    // The screen also shows Flowable disabled until its own question to Bloom, whether the book has
+    // canvas elements, is answered (ePUBSettingsGroup.tsx). So wait, too, until the Flowable row
+    // agrees with Bloom's answer; when it never does, the last read stands, as above.
+    const flowableDisabledWhenSettled =
+        (await apiGet(page, "publish/epub/canvasElements")).body.trim() ===
+        "true";
     const isKnownMode = (choice: EpubModeChoice) =>
         choice.mode === "fixed" || choice.mode === "flowable";
+    const isSettled = (choice: EpubModeChoice) =>
+        choice.mode !== "flowable" ||
+        choice.disabled === flowableDisabledWhenSettled;
     // A read that fails is not a label still waiting for its translation: its error is thrown.
     let choices: EpubModeChoice[] = [];
     let readError: unknown;
@@ -1462,7 +1472,13 @@ export async function getEpubModeChoices(
                         readError = error;
                         return false;
                     }
-                    return choices.length > 0 && choices.every(isKnownMode);
+                    return (
+                        choices.length > 0 &&
+                        choices.every(
+                            (choice) =>
+                                isKnownMode(choice) && isSettled(choice),
+                        )
+                    );
                 },
                 { timeout: 10000 },
             )
