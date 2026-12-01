@@ -24,6 +24,7 @@ House rules:
 - **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
 - **Idea:** Say so in run-bloom's `reference.md`: to reset the UI, switch tabs or `--restart`, never reload. Also note that a background (`--dont-disturb`) Bloom freezes MUI menu fade-outs, so screenshots taken after choosing from a menu show the menu.
 - **Context:** BL-16844 follow-up preflight, taking PR screenshots. Claude Opus 5.5.
+- seen again 2026-12-01: a Vite full reload after a `.tsx` edit does the same ("File not found"), so the AGENTS.md promise that edits reach a running Bloom without a restart doesn't hold for edits that trigger a full reload.
 
 ## 2026-11-30 — Browser vitest project dies when Windows reserves port 63315
 
