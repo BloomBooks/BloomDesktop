@@ -573,6 +573,11 @@ export async function waitForEditablePage(
         .toBeGreaterThan(0);
 }
 
+/** What the Edit tab is doing now, as e2e/editState reports it. */
+export async function getEditTabState(page: Page): Promise<IEditTabState> {
+    return apiGetJson<IEditTabState>(page, "e2e/editState");
+}
+
 /** What e2e/editState replies with: what the Edit tab is doing. */
 interface IEditTabState {
     /** A name from Bloom's State enum: NoPage, Navigating, Editing. */
@@ -616,10 +621,7 @@ export async function waitForEditTabSettled(
     await expect
         .poll(
             async () => {
-                const now = await apiGetJson<IEditTabState>(
-                    page,
-                    "e2e/editState",
-                );
+                const now = await getEditTabState(page);
                 if (!now.visible || now.state !== "Editing") {
                     lastReading = "";
                     return now.state;
