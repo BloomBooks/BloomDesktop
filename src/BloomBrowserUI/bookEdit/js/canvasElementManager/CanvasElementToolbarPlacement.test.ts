@@ -135,6 +135,26 @@ describe("adjustContextControlPosition", () => {
         }
     });
 
+    it("measures a toolbar that has not been drawn only once more", () => {
+        const { controlFrame, element, toolbar } = setUpSelectedPicture({
+            frame: { top: 780, height: 200 },
+        });
+        // A toolbar that never measures any height, so every measurement finds nothing.
+        setRect(toolbar, { top: 0, height: 0 });
+        vi.useFakeTimers();
+        try {
+            adjustContextControlPosition(controlFrame, false, element);
+            // Sanity check: with no height, it goes above (on the estimate) and waits to measure.
+            expect(vi.getTimerCount()).toBe(1);
+            vi.runOnlyPendingTimers();
+            // The second try does not schedule a third: it leaves the toolbar on the estimate.
+            expect(vi.getTimerCount()).toBe(0);
+            expect(toolbarTop(toolbar)).toBe(780 - 11 - 30);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("leaves a table's toolbar below, where it clears the table's own controls", () => {
         const { controlFrame, element, toolbar } = setUpSelectedPicture({
             frame: { top: 780, height: 200 },

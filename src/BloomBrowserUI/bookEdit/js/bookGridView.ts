@@ -31,8 +31,7 @@ import {
     makeGridLayout,
 } from "./bookGridLayout";
 import { kBloomPurple } from "../../bloomMaterialUITheme";
-import { theOneCanvasElementManager } from "./canvasElementManager/CanvasElementManager";
-import { repositionSelectedInlineImageContextControls } from "./inlineImageInteractions";
+import { realignSelectionToolbars } from "./selectionToolbars";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 interface IGridPage {
@@ -286,8 +285,7 @@ function removeBookGridView(): void {
 // behind: off the screen, or over some other page.
 function repositionThingsOutsideThePage(): void {
     repositionBubbles();
-    theOneCanvasElementManager?.realignControlFrameAndToolbar();
-    repositionSelectedInlineImageContextControls(document);
+    realignSelectionToolbars();
 }
 
 // Bloom's hint and source bubbles are qTip popups, placed where their box was when they were
@@ -379,9 +377,6 @@ function buildGrid(pages: IGridPage[]): Promise<void> {
         );
     layout();
     restoreScrollPosition(editedPage, layout);
-    // Scrolling does not leave the toolbar behind, but where the page now is on screen can
-    // decide whether there is room for the toolbar below a selected picture or above it.
-    repositionThingsOutsideThePage();
     rememberWhereEditedPageIs();
     const onScroll = () => rememberWhereEditedPageIs();
     window.addEventListener("scroll", onScroll);

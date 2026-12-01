@@ -20,6 +20,12 @@ import {
     getCanvasElementRotation,
     getHandleCursorForRotation,
 } from "./canvasElementRotation";
+import {
+    kEstimatedToolbarHeight,
+    kToolbarBoxWidth,
+    kToolbarGap,
+    toolbarFitsOnlyAbove,
+} from "../toolbarPlacement";
 
 // The rotate icon in the rotate knob: a circling arrow. We build the SVG here rather than
 // rendering a React icon component, because the control frame is plain DOM that this file
@@ -298,7 +304,6 @@ export function alignControlFrameWithActiveElement(
     const controlFrame = document.getElementById(
         "canvas-element-control-frame",
     );
-    let controlsAbove = false;
     if (!controlFrame || !activeElement) {
         return;
     }
@@ -439,14 +444,41 @@ export function alignControlFrameWithActiveElement(
             "px";
     }
     controlFrame.style.top = activeElement.style.top;
-    const tails = Bubble.getBubbleSpec(activeElement).tails;
-    if (tails.length > 0) {
-        const tipY = tails[0].tipY;
-        controlsAbove =
-            tipY > activeElement.clientHeight + activeElement.offsetTop;
-    }
     adjustMoveCropHandleVisibility(activeElement);
-    adjustContextControlPosition(controlFrame, controlsAbove, activeElement);
+    adjustContextControlPosition(
+        controlFrame,
+        tailPointsBelow(activeElement),
+        activeElement,
+    );
+}
+
+// Whether the element is a bubble whose tail points below it. Its toolbar then goes above it, so
+// as not to cover the tail.
+function tailPointsBelow(activeElement: HTMLElement): boolean {
+    const tails = Bubble.getBubbleSpec(activeElement).tails;
+    return (
+        tails.length > 0 &&
+        tails[0].tipY > activeElement.clientHeight + activeElement.offsetTop
+    );
+}
+
+/**
+ * Places the toolbar of the active canvas element again, and nothing else. For when the page has
+ * moved within the document or the window has scrolled: the control frame is inside the page, so
+ * it is still where it belongs, but the toolbar is not (see selectionToolbars.ts).
+ */
+export function repositionContextControl(
+    activeElement: HTMLElement | undefined,
+): void {
+    const controlFrame = document.getElementById(
+        "canvas-element-control-frame",
+    );
+    if (!controlFrame || !activeElement) return;
+    adjustContextControlPosition(
+        controlFrame,
+        tailPointsBelow(activeElement),
+        activeElement,
+    );
 }
 
 export function adjustMoveCropHandleVisibility(
@@ -523,32 +555,6 @@ function getTableChromeBandHeight(
 }
 
 /**
- * How far, in pixels, the toolbar is placed from the frame of what it acts on. The inline
- * image's toolbar is the same component, so it uses this too.
- */
-export const kToolbarGap = 11;
-
-/**
- * About how tall the toolbar is, in unscaled pixels, used until it has been drawn and can be
- * measured. The inline image's toolbar uses this too.
- */
-export const kEstimatedToolbarHeight = 30;
-
-/**
- * Whether a toolbar that normally sits below what it acts on should go above it instead: when
- * below would take it past the bottom of the window and above keeps it in view. All positions
- * are in viewport pixels. When neither place fits, it stays below.
- */
-export function toolbarFitsOnlyAbove(
-    topIfBelow: number,
-    topIfAbove: number,
-    toolbarHeight: number,
-    viewportHeight: number,
-): boolean {
-    return topIfBelow + toolbarHeight > viewportHeight && topIfAbove >= 0;
-}
-
-/**
  * The top of the control frame on screen, or of its rotate handle if that is showing and
  * reaches higher. Measuring the handle itself copes with the frame's rotation and scale.
  */
@@ -586,10 +592,27 @@ function getToolbarTopBelowFrame(
     return top + getTableChromeBandHeight(activeElement);
 }
 
+/**
+ * Places the toolbar of the active canvas element below its control frame, or above it when
+ * controlsAbove is true or below does not fit in the window (see toolbarFitsOnlyAbove).
+ */
 export function adjustContextControlPosition(
     controlFrame: HTMLElement | null,
     controlsAbove: boolean,
     activeElement: HTMLElement | undefined,
+): void {
+    placeContextControl(controlFrame, controlsAbove, activeElement, true);
+}
+
+// See adjustContextControlPosition. Placing the toolbar above needs its height; when it has not
+// been drawn yet it measures nothing, so it is hidden and measured once more after it is drawn.
+// mayRetryToMeasure is false on that second try, which shows the toolbar where the estimate put
+// it rather than trying again, so a toolbar that never measures cannot keep a timer running.
+function placeContextControl(
+    controlFrame: HTMLElement | null,
+    controlsAbove: boolean,
+    activeElement: HTMLElement | undefined,
+    mayRetryToMeasure: boolean,
 ): void {
     const contextControl = document.getElementById(
         "canvas-element-context-controls",
@@ -609,7 +632,7 @@ export function adjustContextControlPosition(
     const scale = Point.getScalingFactor();
 
     // This just needs to be wider than the context controls ever are. They get centered in a box this wide.
-    const contextControlsWidth = 300;
+    const contextControlsWidth = kToolbarBoxWidth;
     // Subtracting half the width of the context control frame and adding half the width of the control Frame
     // centers it. The width of the context controls is scaled by its own transform (which we set
     // to match the one that applies to the control frame) so we need to scale the left offset the same.)
@@ -651,15 +674,16 @@ export function adjustContextControlPosition(
     contextControl.style.visibility = "visible";
     if (controlsAbove) {
         top = topAboveFrame + window.scrollY;
-        if (!toolbarIsMeasured) {
+        if (!toolbarIsMeasured && mayRetryToMeasure) {
             // We get a zero height when it is initially hidden. Place it in about the right
             // place so we can measure it and try again once it is (invisibly) rendered.
             contextControl.style.visibility = "hidden";
             setTimeout(() => {
-                adjustContextControlPosition(
+                placeContextControl(
                     controlFrame,
                     controlsAbove,
                     activeElement,
+                    false,
                 );
             }, 0);
         }

@@ -58,9 +58,10 @@ import {
 } from "./canvasElementManager/CanvasElementContextControls";
 import {
     kEstimatedToolbarHeight,
+    kToolbarBoxWidth,
     kToolbarGap,
     toolbarFitsOnlyAbove,
-} from "./canvasElementManager/CanvasElementSelectionUi";
+} from "./toolbarPlacement";
 import { renderRoot } from "../../utils/reactRender";
 import {
     clearImageContentTransform,
@@ -1321,10 +1322,6 @@ function keepSurvivorsInPlace(
 // removes each one, and if one removed the other's, the bug would be hard to see.
 export const kInlineImageContextControlsId = "inline-image-context-controls";
 
-// The toolbar is centered in a box this wide, which is wider than the toolbar ever is. The
-// canvas element's toolbar is centered the same way.
-const kInlineImageContextControlsBoxWidthLayoutPx = 300;
-
 // Set on the toolbar while a drag or resize is in progress, so it does not follow the picture
 // around. The canvas element's toolbar uses the same class name, and the same rule in
 // editMode.less applies to both.
@@ -1422,8 +1419,7 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
         image.left +
         doc.defaultView!.scrollX +
         image.width / 2 -
-        (kInlineImageContextControlsBoxWidthLayoutPx / 2) *
-            viewportPxPerLayoutPx +
+        (kToolbarBoxWidth / 2) * viewportPxPerLayoutPx +
         "px";
     // React may not have drawn the toolbar yet, the first time.
     const toolbarHeight =
@@ -1441,13 +1437,13 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
         ? topIfAbove
         : topIfBelow;
     root.style.top = top + doc.defaultView!.scrollY + "px";
-    root.style.width = kInlineImageContextControlsBoxWidthLayoutPx + "px";
+    root.style.width = kToolbarBoxWidth + "px";
 }
 
 /**
- * Moves the toolbar of the selected inline image, if there is one, back under its picture.
- * The toolbar is on the body, so anything that moves the page within the document (the All
- * Pages view laying out its grid) leaves it behind unless it is moved too.
+ * Places the toolbar of the selected inline image, if there is one, beside its picture again,
+ * after the page has moved within the document or the window has scrolled. See
+ * selectionToolbars.ts.
  */
 export function repositionSelectedInlineImageContextControls(
     doc: Document,
