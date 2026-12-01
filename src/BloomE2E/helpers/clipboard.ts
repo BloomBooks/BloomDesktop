@@ -13,7 +13,7 @@
 // does for a person (AUTOMATION-DEBT.md, "The browser's own copy and paste use the Windows
 // clipboard").
 
-import type { Frame, Page } from "@playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiGetJson, apiPost } from "./api";
@@ -144,6 +144,42 @@ export async function pasteFromClipboard(page: Page): Promise<void> {
             "pasteFromClipboard: nothing on the page has the focus, so a paste would go nowhere. " +
                 "Click in the box to paste into first.",
         );
+}
+
+/**
+ * Select all the text in a text box with the real Ctrl+A, and put the selection on Bloom's
+ * clipboard as a copy would: its HTML, markup and all (the Talking Book tool's sentence markers
+ * with their ids), and its plain text. Returns what was copied.
+ *
+ * This stands in for Ctrl+C, which would copy to the Windows clipboard (AUTOMATION-DEBT.md, "The
+ * browser's own copy and paste use the Windows clipboard"). It does not run anything Bloom does
+ * on a copy; use it where the paste is what a test measures.
+ */
+export async function copyAllTextOfBoxToClipboard(
+    page: Page,
+    box: Locator,
+): Promise<IClipboardContents> {
+    await box.click();
+    await expect(
+        box,
+        "Clicking the box to copy from did not give it the focus.",
+    ).toBeFocused({ timeout: 15000 });
+    await box.press("Control+a");
+    const copied = await box.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection();
+        if (!selection || selection.rangeCount === 0) return undefined;
+        const range = selection.getRangeAt(0);
+        if (!element.contains(range.commonAncestorContainer)) return undefined;
+        const holder = element.ownerDocument.createElement("div");
+        holder.appendChild(range.cloneContents());
+        return { text: selection.toString(), html: holder.innerHTML };
+    });
+    if (!copied)
+        throw new Error(
+            "Ctrl+A in the box did not select its text, so there was nothing to copy.",
+        );
+    await copyToClipboard(page, copied);
+    return copied;
 }
 
 /**
