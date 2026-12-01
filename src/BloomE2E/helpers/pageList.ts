@@ -411,10 +411,26 @@ export async function deliverLatePageThumbnailClick(
     page: Page,
     pageId: string,
 ): Promise<boolean> {
+    return sendPageThumbnailClick(page, pageId, "late click");
+}
+
+/**
+ * Send Bloom the request that a click on a page's thumbnail sends, pageList/pageClicked, without
+ * going through the page list. Use it only for a timing the page list cannot be made to produce,
+ * such as two clicks reaching Bloom before the first page has loaded (BL-17258): a real click goes
+ * through the browser's own event handling and cannot be timed against a page load in Bloom.
+ *
+ * Returns whether Bloom is on its way to the page, which is what the page list itself is told.
+ */
+export async function sendPageThumbnailClick(
+    page: Page,
+    pageId: string,
+    detail: string,
+): Promise<boolean> {
     const response = await apiPost(
         page,
         "pageList/pageClicked",
-        JSON.stringify({ pageId, detail: "late click" }),
+        JSON.stringify({ pageId, detail }),
         "application/json",
     );
     const reply = JSON.parse(response.body) as unknown;

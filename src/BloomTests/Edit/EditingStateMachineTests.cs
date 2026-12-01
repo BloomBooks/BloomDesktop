@@ -649,6 +649,34 @@ namespace BloomTests.Edit
         }
 
         [Test]
+        public void ToNavigating_WhileAnotherPageLoads_LoadsTheNewPageAndIgnoresTheOldOnesReport()
+        {
+            // A page clicked while the page clicked before it is still loading: the save is
+            // declined, and EditingModel.GoToPageInsteadOfTheOneLoading loads the new page in
+            // place of the old one (BL-17258).
+            GoToEditing("page1");
+            SaveThenGoTo(null, "page2");
+            var page2Navigation = _stateMachine.NavigationNumber;
+            Assert.That(
+                SaveThenGoTo(null, "page3"),
+                Is.EqualTo(SaveOutcome.Declined),
+                "test setup: a save while page2 loads should be declined"
+            );
+            _navigatedTo.Clear();
+
+            Assert.That(_stateMachine.ToNavigating("page3"), Is.True);
+
+            Assert.That(_navigatedTo, Is.EqualTo(new[] { "page3" }));
+            Assert.That(
+                _stateMachine.ToEditing("page2", page2Navigation),
+                Is.False,
+                "the late report of the abandoned load must not count as a page arriving"
+            );
+            ArriveAt("page3");
+            Assert.That(_stateMachine.CurrentPageId, Is.EqualTo("page3"));
+        }
+
+        [Test]
         public void ToEditing_WhenNotNavigating_IsIgnoredEvenWithTheRightNumber()
         {
             GoToEditing("page1");
