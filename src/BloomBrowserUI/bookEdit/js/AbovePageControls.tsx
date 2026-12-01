@@ -141,9 +141,11 @@ body > .above-page-control-container.${kControlsBarClass} {
 }
 `;
 
-// Make the container into the bar fixed across the top of the page frame (see kControlsBarStyles),
-// and put it in the body.
-function makeControlsBar(container: HTMLElement): void {
+/**
+ * Make the container into the bar fixed across the top of the page frame (see kControlsBarStyles),
+ * and put it in the body. Exported for its tests.
+ */
+export function makeControlsBar(container: HTMLElement): void {
     container.classList.add(kControlsBarClass);
     const style = document.createElement("style");
     style.textContent = kControlsBarStyles;
