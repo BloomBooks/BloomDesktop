@@ -26,6 +26,7 @@ import {
     kToolbarGap,
     toolbarFitsOnlyAbove,
 } from "../toolbarPlacement";
+import { getVisibleArea } from "../visibleArea";
 
 // The rotate icon in the rotate knob: a circling arrow. We build the SVG here rather than
 // rendering a React icon component, because the control frame is plain DOM that this file
@@ -667,7 +668,7 @@ function placeContextControl(
             topBelowFrame,
             topAboveFrame,
             toolbarHeight,
-            document.documentElement.clientHeight,
+            getVisibleArea(document),
         );
     }
     let top: number;

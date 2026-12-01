@@ -2,6 +2,8 @@
 // removes), show them which page that is: bring it into view in the page frame and draw a big red X
 // across it. With the other pages of the book showing (see bookGridView.ts), it can be anywhere.
 
+import { getVisibleArea } from "./visibleArea";
+
 const kSvgNamespace = "http://www.w3.org/2000/svg";
 const kLineWidth = 4;
 // Each line of the X stops this far short of the page's corners.
@@ -27,12 +29,11 @@ export function markPageForRemoval(): () => void {
 // direction is centered along it, so at least the middle of the X shows.
 function bringIntoView(pageBox: HTMLElement): void {
     const rect = pageBox.getBoundingClientRect();
-    const controlsBar = document.querySelector("body > .bloom-controls-bar");
-    const visibleTop = controlsBar
-        ? controlsBar.getBoundingClientRect().bottom
-        : 0;
-    const visibleBottom = document.documentElement.clientHeight;
-    const visibleRight = document.documentElement.clientWidth;
+    const {
+        top: visibleTop,
+        bottom: visibleBottom,
+        right: visibleRight,
+    } = getVisibleArea(document);
     let dx = 0;
     let dy = 0;
     if (rect.left < 0 || rect.right > visibleRight) {

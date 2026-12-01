@@ -62,6 +62,7 @@ import {
     kToolbarGap,
     toolbarFitsOnlyAbove,
 } from "./toolbarPlacement";
+import { getVisibleArea } from "./visibleArea";
 import { renderRoot } from "../../utils/reactRender";
 import {
     clearImageContentTransform,
@@ -1408,19 +1409,14 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
     if (!root) return;
     const scalingContainer = doc.getElementById("page-scaling-container");
     root.style.transform = scalingContainer?.style.transform ?? "";
+    // Everything is measured before the toolbar is moved, so the measuring shares one layout.
     const image = getImageBox(wrapper);
-    // Measured with the picture, before any write below, so both share one layout.
     const measuredHeight = root.getBoundingClientRect().height;
+    const visible = getVisibleArea(doc);
     const editable = wrapper.closest(".bloom-editable") as HTMLElement | null;
     const viewportPxPerLayoutPx = editable
         ? getViewportPxPerLayoutPx(editable)
         : 1;
-    root.style.left =
-        image.left +
-        doc.defaultView!.scrollX +
-        image.width / 2 -
-        (kToolbarBoxWidth / 2) * viewportPxPerLayoutPx +
-        "px";
     // React may not have drawn the toolbar yet, the first time.
     const toolbarHeight =
         measuredHeight > 0
@@ -1432,10 +1428,16 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
         topIfBelow,
         topIfAbove,
         toolbarHeight,
-        doc.documentElement.clientHeight,
+        visible,
     )
         ? topIfAbove
         : topIfBelow;
+    root.style.left =
+        image.left +
+        doc.defaultView!.scrollX +
+        image.width / 2 -
+        (kToolbarBoxWidth / 2) * viewportPxPerLayoutPx +
+        "px";
     root.style.top = top + doc.defaultView!.scrollY + "px";
     root.style.width = kToolbarBoxWidth + "px";
 }

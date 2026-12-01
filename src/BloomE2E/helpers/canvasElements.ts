@@ -21,7 +21,13 @@ import {
     goToPage,
     waitForBloomToHaveTyping,
 } from "./bookMaking";
-import { bottom, describeRect, type IRect, kEdgeTolerance } from "./geometry";
+import {
+    bottom,
+    describeRect,
+    type IRect,
+    kEdgeTolerance,
+    right,
+} from "./geometry";
 import { getVisiblePartOfPageFrame } from "./pageView";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
@@ -524,23 +530,67 @@ export async function getCanvasElementControlFrameRect(
     );
 }
 
+// The selected canvas element's toolbar's buttons. Measure these, not the container: the container
+// is a full-width layer with pointer-events off, so its rect says nothing about where a person can
+// click.
+function canvasElementToolbarButtons(page: Page): Locator {
+    return editablePageFrame(page).locator(`${TOOLBAR}:visible button`);
+}
+
 /** Where on the page the selected canvas element's floating toolbar is drawn. */
 export async function getCanvasElementToolbarRect(page: Page): Promise<IRect> {
-    // Measure the row of buttons, not the container: the container is a full-width layer with
-    // pointer-events off, so its rect says nothing about where a person can click.
     return requireBox(
-        editablePageFrame(page).locator(`${TOOLBAR}:visible button`).first(),
+        canvasElementToolbarButtons(page).first(),
         "the canvas element toolbar",
     );
+}
+
+/** Where on the page the selected canvas element's toolbar's row of buttons is drawn, first to last. */
+async function getCanvasElementToolbarRowRect(page: Page): Promise<IRect> {
+    const first = await getCanvasElementToolbarRect(page);
+    const last = await requireBox(
+        canvasElementToolbarButtons(page).last(),
+        "the canvas element toolbar's last button",
+    );
+    const top = Math.min(first.y, last.y);
+    return {
+        x: first.x,
+        y: top,
+        width: right(last) - first.x,
+        height: Math.max(bottom(first), bottom(last)) - top,
+    };
+}
+
+/**
+ * Scroll the page frame so the selected canvas element is at the bottom of the part a person can
+ * see, its bottom edge just above the bottom of the frame, or in the middle of that part, below
+ * the bar of controls across the top. A script's scroll takes effect at once, so this returns
+ * with the frame scrolled.
+ */
+export async function scrollSelectedCanvasElementTo(
+    page: Page,
+    where: "bottom" | "middle",
+): Promise<void> {
+    await activeCanvasElement(page).evaluate((element, where) => {
+        const r = element.getBoundingClientRect();
+        const bar = document.querySelector("body > .bloom-controls-bar");
+        const visibleTop = bar ? bar.getBoundingClientRect().bottom : 0;
+        const visibleBottom = document.documentElement.clientHeight;
+        const dy =
+            where === "bottom"
+                ? r.bottom - (visibleBottom - 15)
+                : (r.top + r.bottom) / 2 - (visibleTop + visibleBottom) / 2;
+        window.scrollBy(0, dy);
+    }, where);
 }
 
 /**
  * Which side of the selected canvas element its floating toolbar is on: "below" or "above" when it
  * is centred on the element's control frame and close to its bottom or top edge, the way Bloom
  * places it (below unless there is no room in the window, then above), and "elsewhere" when it has
- * been left somewhere else. `inView` says whether the toolbar is in the part of the page frame a
- * person can see (getVisiblePartOfPageFrame). The rects come back too, so a failure can say where
- * the toolbar went.
+ * been left somewhere else. `inView` says whether the toolbar's whole row of buttons is in the
+ * part of the page frame a person can see (getVisiblePartOfPageFrame). The rects come back too, so
+ * a failure can say where the toolbar went.
  */
 export async function getCanvasElementToolbarSide(page: Page): Promise<{
     side: "below" | "above" | "elsewhere";
@@ -550,18 +600,20 @@ export async function getCanvasElementToolbarSide(page: Page): Promise<{
     visible: IRect;
 }> {
     const frame = await getCanvasElementControlFrameRect(page);
-    const toolbar = await getCanvasElementToolbarRect(page);
+    const toolbar = await getCanvasElementToolbarRowRect(page);
     const visible = await getVisiblePartOfPageFrame(page);
     const inView =
+        toolbar.x >= visible.x - kEdgeTolerance &&
+        right(toolbar) <= right(visible) + kEdgeTolerance &&
         toolbar.y >= visible.y - kEdgeTolerance &&
         bottom(toolbar) <= bottom(visible) + kEdgeTolerance;
     // The toolbar's buttons are within this many screen pixels of the frame's edge: an 11px gap,
     // plus the rotate handle above an element that has one, both scaled by the zoom.
     const reach = 80;
-    // The toolbar is centred on the frame in a box 300px wide (kToolbarBoxWidth in
-    // BloomBrowserUI's toolbarPlacement.ts); its first button, which is measured, need not be.
-    const frameMiddle = frame.x + frame.width / 2;
-    const centred = toolbar.x < frameMiddle && frameMiddle < toolbar.x + 300;
+    // The row of buttons is centred on the frame, give or take the toolbar's padding.
+    const centred =
+        Math.abs(toolbar.x + toolbar.width / 2 - (frame.x + frame.width / 2)) <=
+        12;
     const gapBelow = toolbar.y - bottom(frame);
     const gapAbove = frame.y - bottom(toolbar);
     let side: "below" | "above" | "elsewhere" = "elsewhere";
@@ -600,7 +652,7 @@ export async function expectCanvasElementToolbarShownBesideElement(
             throw new Error(
                 `${error.message}\nSide: ${last?.side}, in view: ${last?.inView}\n` +
                     `Control frame: ${last && describeRect(last.frame)}\n` +
-                    `Toolbar's first button: ${last && describeRect(last.toolbar)}\n` +
+                    `Toolbar's row of buttons: ${last && describeRect(last.toolbar)}\n` +
                     `Visible part of the page frame: ${last && describeRect(last.visible)}`,
             );
         });
