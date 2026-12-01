@@ -23,7 +23,7 @@ Triage the run the developer names. When they name none, take the newest schedul
 gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --event schedule --limit 5 --json databaseId,createdAt,conclusion,headSha
 ```
 
-If it passed, say so and stop.
+If it passed, say so, close the cards that step 7 says to close, and stop.
 
 ## 2. For each failed run, name what failed
 
@@ -132,7 +132,7 @@ Also look at any open PR that a card links, and say on the card when its state h
 
 A triage that found something ends with a very short summary, which goes in the thread of the
 nightly's own report in Slack's #bloom-team-developers, so the team sees that the night was
-looked at. When the Bloom bot runs this skill, its job posts the summary there. When a developer
+looked at. When a Greenhouse Worker runs this skill, the Greenhouse posts the summary there. When a developer
 runs it, put the summary in your report so the developer can post it. If the run passed, write no
 summary: the nightly's own report already says it passed.
 
@@ -150,7 +150,7 @@ plain.
 
 ## 6. Report
 
-Tell the developer what each run showed, and which cards you commented on, reopened or made.
+Tell the developer what each run showed, and which cards you commented on, reopened, made or closed.
 That high-level picture is the deliverable. For each new or unexplained failure, say plainly that
 its cause is still open. Whether and when to investigate it further is a separate decision, and
 it is the developer's.
@@ -159,13 +159,25 @@ Never present waiting to see whether a failure recurs as an option. A test that 
 code change to explain it is already flaky, and the no-flaky-tests rule in the root `AGENTS.md`
 applies from its first failure.
 
+## 7. Close a card whose test has passed since
+
+A card tagged Nightly Failure that is not resolved, whose test failed in a scheduled nightly and
+has passed in every scheduled nightly after it, at least one, is closed, unless someone is at work
+on it: it is In Progress, or a pull request that it links is open. A nightly passed a test when the
+run succeeded, or when the test's suite ran to its end and the test is not among its failures; a
+shard that was cancelled or timed out passed none of its tests. Add a comment that names the run
+that failed and each later run in which the test passed, then set the card's State to **Closed**.
+When the test fails again, step 3 reopens the card. A rerun of the failing run is not a later
+nightly.
+
 ## Limits
 
 - Make or reopen cards only for nightly failures, as above. Don't make branches or fixes without
   asking.
-- Don't close a card. A card closes through the usual review and testing of its fix.
+- Close a card only as step 7 says. Any other card closes through the usual review and testing of
+  its fix.
 - Don't dispatch a CI run.
 - Commit and push only as the developer directs.
-- Never treat "it passed on a rerun", or "it passed the next night", as an outcome, and never
-  recommend waiting for a failure to recur. The no-flaky-tests rule in the root `AGENTS.md`
-  applies.
+- Never treat "it passed on a rerun" as an outcome. Passing in the scheduled nightlies after a
+  failure closes a card only as step 7 says, and never recommend waiting for a failure to recur.
+  The no-flaky-tests rule in the root `AGENTS.md` applies.
