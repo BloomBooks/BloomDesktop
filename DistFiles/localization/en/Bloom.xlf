@@ -3343,6 +3343,7 @@
         <source xml:lang="en">To use Pixabay, you need an API key:</source>
         <note>ID: ImageLibrary.PixabayApiKeyInstructions</note>
         <note>Introductory sentence for a numbered list of steps to obtain a Pixabay API key.</note>
+        <note>Obsolete as of 6.5 — a key is now optional, so the gallery uses ImageLibrary.PixabayOwnApiKeyInstructions instead.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayApiKeyLabel">
         <source xml:lang="en">Pixabay API Key</source>
