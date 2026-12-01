@@ -183,11 +183,18 @@ namespace Bloom.MiscUI
         /// completes once the work has been started on a background thread, NOT when doWhat has
         /// finished.
         /// </summary>
+        /// <param name="titleIcon">A URL of a picture to draw with the title, such as
+        /// "/bloom/images/show-flow.svg", or null for a title on its own. It is drawn on the blue
+        /// title bar, so it has to be a picture that reads as white.</param>
+        /// <param name="titleIconAbove">Whether that picture goes above the title rather than
+        /// beside it, which is what a wide drawing needs.</param>
         public static Task DoWorkWithDeterminateProgressDialogAsync(
             IBloomWebSocketServer socketServer,
             string dialogId,
             string title,
-            Func<IWebSocketProgress, Task> doWhat
+            Func<IWebSocketProgress, Task> doWhat,
+            string titleIcon = null,
+            bool titleIconAbove = false
         )
         {
             // Should correspond with IEmbeddedProgressDialogConfig in ProgressDialog.tsx
@@ -197,6 +204,11 @@ namespace Bloom.MiscUI
             props1.title = title;
             props1.titleColor = "white";
             props1.titleBackgroundColor = Palette.kBloomBlueHex;
+            if (!string.IsNullOrEmpty(titleIcon))
+            {
+                props1.titleIcon = titleIcon;
+                props1.titleIconAbove = titleIconAbove;
+            }
             props1.determinate = true;
             props1.linearProgress = true;
             props1.noMessages = true;
@@ -214,6 +226,13 @@ namespace Bloom.MiscUI
                 }
             );
         }
+
+        /// <summary>
+        /// The drawing of text flowing on from one page into the next, which the two dialogs
+        /// Bloom shows while it is moving text wear above their titles. The same drawing marks
+        /// every other thing flow text offers (bookEdit/flowText/flowDrawing.tsx).
+        /// </summary>
+        public const string kFlowDrawingUrl = "/bloom/images/show-flow.svg";
 
         private static bool _readyForProgressReports;
 

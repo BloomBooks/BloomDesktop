@@ -109,7 +109,16 @@ export interface IRefitBox {
      * bloom-canvas, counting from zero. C# names a group the same way (FlowTextChains.GetGroupAt).
      */
     indexInPage: number;
-    html: string;
+    /**
+     * What the box holds after the refit, or absent when the refit changed no text in it and the
+     * box is here only to say that its group has left the chain.
+     */
+    html?: string;
+    /**
+     * The group is no longer part of the chain: the refit took away every other page of it, and a
+     * chain of one box is no chain. See FlowTextWalk.RefitResult.
+     */
+    unchained?: boolean;
 }
 
 /**

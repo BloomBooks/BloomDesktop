@@ -145,6 +145,16 @@
         <note>ID: EditTab.FlowText.ReflowNow</note>
         <note>Label on the button in the small "Reflow pending" bubble in the Edit tab that runs the waiting job at once. A progress dialog appears while it runs. "Reflow" here means moving text on from a full text box into the next linked one.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Overflow.ScrollingIsFine" translate="no">
+        <source xml:lang="en">The reader will need to scroll to read all of this. This is fine.</source>
+        <note>ID: EditTab.Overflow.ScrollingIsFine</note>
+        <note>Line at the top of a small bubble shown in the Edit tab beside a text box holding more text than the box shows, on a book shaped for a screen rather than for paper. On such a book the reader scrolls the box to see the rest, so nothing is wrong; this says so, in place of the warning "This box has more text than will fit" that a paper-shaped book gets. "The reader" is the person who will later read the book.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.FlowText.IfYouWantYouCan" translate="no">
+        <source xml:lang="en">If you want, you can</source>
+        <note>ID: EditTab.FlowText.IfYouWantYouCan</note>
+        <note>Line in the same bubble, leading into the "Create pages and flow text" button on the line below it: the text does not have to be spread over pages, but the user may choose to have Bloom do it. "you" is the user.</note>
+      </trans-unit>
       <trans-unit id="EditTab.TextContextMenu.NoIndent">
         <source xml:lang="en">No Indent</source>
         <note>ID: EditTab.TextContextMenu.NoIndent</note>

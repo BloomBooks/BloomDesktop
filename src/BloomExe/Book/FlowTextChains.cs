@@ -509,7 +509,7 @@ namespace Bloom.Book
 
                 var stillLinked = groups.Where(group => group.PageId != pageId).ToList();
                 if (stillLinked.Count == 1)
-                    stillLinked[0].Group.RemoveAttribute(HtmlDom.kFlowChainAttrName);
+                    UnlinkGroup(stillLinked[0]);
                 else if (target != null)
                     move.WalkFromPageId = target.PageId;
 
@@ -851,24 +851,7 @@ namespace Bloom.Book
 
             for (var i = startAt; i < groups.Count; i++)
             {
-                groups[i].Group.RemoveAttribute(HtmlDom.kFlowChainAttrName);
-                foreach (
-                    var editable in groups[i]
-                        .Group.ChildNodes.OfType<SafeXmlElement>()
-                        .Where(child => child.HasClass("bloom-editable"))
-                )
-                {
-                    foreach (
-                        var paragraph in editable
-                            .ChildNodes.OfType<SafeXmlElement>()
-                            .Where(child => child.HasAttribute(kContinuationAttrName))
-                    )
-                    {
-                        paragraph.RemoveAttribute(kContinuationAttrName);
-                        paragraph.RemoveAttribute(kSeamSpaceAttrName);
-                    }
-                }
-
+                UnlinkGroup(groups[i]);
                 changed.Add(groups[i]);
             }
 
@@ -878,11 +861,55 @@ namespace Bloom.Book
             var stillLinked = groups.Take(startAt).ToList();
             if (stillLinked.Count == 1)
             {
-                stillLinked[0].Group.RemoveAttribute(HtmlDom.kFlowChainAttrName);
+                UnlinkGroup(stillLinked[0]);
                 changed.Add(stillLinked[0]);
             }
 
             return changed;
+        }
+
+        /// <summary>
+        /// Take this group out of its chain: the chain attribute goes, and the paragraph it began
+        /// with as the tail of the box before becomes an ordinary paragraph again. The text stays
+        /// where it is. unlinkGroup in bookEdit/flowText/flowCommands.ts does the same to a group
+        /// on the page the browser is editing.
+        /// </summary>
+        public static void UnlinkGroup(FlowGroup group)
+        {
+            group.Group.RemoveAttribute(HtmlDom.kFlowChainAttrName);
+            foreach (
+                var editable in group
+                    .Group.ChildNodes.OfType<SafeXmlElement>()
+                    .Where(child => child.HasClass("bloom-editable"))
+            )
+            {
+                foreach (
+                    var paragraph in editable
+                        .ChildNodes.OfType<SafeXmlElement>()
+                        .Where(child => child.HasAttribute(kContinuationAttrName))
+                )
+                {
+                    paragraph.RemoveAttribute(kContinuationAttrName);
+                    paragraph.RemoveAttribute(kSeamSpaceAttrName);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A chain that has come down to one group is no chain at all: the box has nowhere to send
+        /// its extra text and nowhere to get any from, and a page carrying it is indistinguishable
+        /// from one the text never flowed through -- except that Bloom would go on saying it is
+        /// part of a flow. So the group left leaves the chain, and this returns it, for the caller
+        /// to save its page. Null when the chain still has two groups or more, or none at all.
+        /// </summary>
+        public static FlowGroup DropChainIfOneGroupLeft(HtmlDom dom, string chainId)
+        {
+            var groups = GetChainGroups(dom, chainId);
+            if (groups.Count != 1)
+                return null;
+
+            UnlinkGroup(groups[0]);
+            return groups[0];
         }
 
         /// <summary>

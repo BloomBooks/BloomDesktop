@@ -711,8 +711,18 @@ namespace Bloom.Book
             /// <summary>Where the group comes on the page: see FlowGroup.IndexInPage.</summary>
             public int indexInPage { get; set; }
 
-            /// <summary>What the box holds after the walk.</summary>
+            /// <summary>
+            /// What the box holds after the walk, or null when the walk changed no text in it
+            /// and this result is only here to say the group has left the chain.
+            /// </summary>
             public string html { get; set; }
+
+            /// <summary>
+            /// The group is no longer part of the chain: the walk took away every other page of
+            /// it, and a chain of one box is no chain. The browser takes the chain off the group
+            /// the way the Unlink command does.
+            /// </summary>
+            public bool unchained { get; set; }
         }
 
         // What a walk made of the boxes on the page being edited, by page id. The book's copy of
@@ -761,6 +771,50 @@ namespace Bloom.Book
                 }
 
                 results.Add(result);
+            }
+        }
+
+        /// <summary>
+        /// Tell the browser that this box's group has left its chain. It goes on the content the
+        /// browser is already being given for that box where there is some, because the browser
+        /// takes a box whose chain has changed to be a box the result is not about, and so would
+        /// pass over a second result for the same box.
+        /// </summary>
+        internal static void HoldUnchainedResult(
+            string pageId,
+            string chainId,
+            string lang,
+            int indexInPage
+        )
+        {
+            lock (_lock)
+            {
+                if (!_refitResults.TryGetValue(pageId, out var results))
+                {
+                    results = new List<RefitResult>();
+                    _refitResults[pageId] = results;
+                }
+
+                var existing = results.FirstOrDefault(result =>
+                    result.indexInPage == indexInPage
+                    && result.lang == lang
+                    && result.chainId == chainId
+                );
+                if (existing != null)
+                {
+                    existing.unchained = true;
+                    return;
+                }
+
+                results.Add(
+                    new RefitResult
+                    {
+                        chainId = chainId,
+                        lang = lang,
+                        indexInPage = indexInPage,
+                        unchained = true,
+                    }
+                );
             }
         }
 
@@ -1179,7 +1233,9 @@ namespace Bloom.Book
                     {
                         RunQueue(model, progress);
                         return System.Threading.Tasks.Task.CompletedTask;
-                    }
+                    },
+                    BrowserProgressDialog.kFlowDrawingUrl,
+                    titleIconAbove: true
                 );
             });
             return true;
@@ -1554,6 +1610,28 @@ namespace Bloom.Book
                         model.RemovePageFromBook(page);
                 }
 
+                // The pages that went took their boxes with them, so the run may now be back in
+                // one box. A chain of one box is no chain, and a page still carrying one looks
+                // exactly like a page the text never flowed through, so the box left leaves the
+                // chain. The browser is shown the same, because it is holding the page on screen.
+                var dropped = FlowTextChains.DropChainIfOneGroupLeft(
+                    book.OurHtmlDom,
+                    walk.ChainId
+                );
+                if (dropped != null)
+                {
+                    var page = FlowTextChains.FindPage(book, dropped.PageId);
+                    if (page != null)
+                        model.RefreshThumbnail(page);
+                    if (dropped.PageId == currentPageId)
+                        HoldUnchainedResult(
+                            currentPageId,
+                            walk.ChainId,
+                            walk.Lang,
+                            dropped.IndexInPage
+                        );
+                }
+
                 // Book.DeletePage takes the page out of the book's DOM and tells the page list,
                 // but nothing there writes the book to disk: the Delete Page command relies on
                 // the save it is wrapped in. A walk is in no such save, so the whole book is
@@ -1641,6 +1719,8 @@ namespace Bloom.Book
                 return false;
             }
 
+            // Taking the page out is what drops a chain this leaves with a single box:
+            // MoveChainedTextOffPage, which the delete runs, does that as it goes.
             model.DeletePage(page);
             return true;
         }

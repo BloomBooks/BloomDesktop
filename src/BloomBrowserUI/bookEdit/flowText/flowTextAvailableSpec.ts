@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isBoxLinked, unlinkBox } from "./flowCommands";
-import {
-    kContinueButtonClass,
-    kCreatePagesButtonClass,
-    kFlowChainAttr,
-} from "./flowConstants";
+import { kContinueButtonClass, kFlowChainAttr } from "./flowConstants";
 import { updateContinueButtons } from "./flowContinueButton";
-import { updateCreatePagesButtons } from "./flowCreatePagesButton";
 import { setFlowTextAvailableForTesting } from "./flowTextAvailable";
 
 /**
@@ -60,12 +55,6 @@ describe("a collection that may not use flow text", () => {
         expect(page.querySelector(`.${kContinueButtonClass}`)).toBe(null);
     });
 
-    it("offers no create-pages button", () => {
-        const page = makeChainedPage();
-        updateCreatePagesButtons(page);
-        expect(page.querySelector(`.${kCreatePagesButtonClass}`)).toBe(null);
-    });
-
     it("does not offer Unlink on a box that is in a chain", () => {
         const page = makeChainedPage();
         // Sanity check: the box really is in a chain, so the answer below comes from the
@@ -96,9 +85,7 @@ describe("a collection whose flow text answer has not arrived", () => {
     it("offers nothing until it has one", () => {
         const page = makeChainedPage();
         updateContinueButtons(page);
-        updateCreatePagesButtons(page);
         expect(page.querySelector(`.${kContinueButtonClass}`)).toBe(null);
-        expect(page.querySelector(`.${kCreatePagesButtonClass}`)).toBe(null);
         expect(isBoxLinked(boxes(page)[0])).toBe(false);
     });
 });

@@ -5,17 +5,10 @@
 // work happens: now, with the button here, or whenever they change pages, if the checkbox here
 // says so.
 //
-// The panel belongs to the family of bubbles that sit in the dark area to the right of the page,
-// and it is drawn in the source bubbles' own palette. It is NOT a qtip, although those bubbles
-// are. Both jquery.qtip.js and jquery.qtipSecondary.js keep their one API object per element
-// under the same `qtip` jQuery data key, and a second bind to an element that already has one
-// destroys the first (see `init` in lib/jquery.qtip.js): a bubble put on a group with a source
-// bubble would take the source bubble away.
-//
-// It goes in #page-scaling-container, which is where the source-bubble qtips are placed as well
-// (bloomQtipUtils.qtipZoomContainer). That container carries the page zoom, so the panel scales
-// with the page, and it is outside the page's own content, so it cannot reach the saved page or
-// disturb CKEditor.
+// The panel is one of the family of panels that sit in the dark area to the right of the page
+// (flowSideBubble.ts), which is what puts it there and draws it in the source bubbles' own
+// palette. It takes the bottom place in its group's stack, so a group that is also offering to
+// create pages shows that offer above this.
 //
 // This module must not import flowTrigger: the trigger calls into here, and the two importing
 // each other is the cycle the comment on FlowPassRunner is about. The trigger hands over the one
@@ -29,6 +22,7 @@ import * as React from "react";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 import { renderRootSync, unmountRoot } from "../../utils/reactRender";
 import { waitForBoundaryQueue } from "./flowBoundaryClient";
+import { FlowDrawing } from "./flowDrawing";
 import { isFlowTextAvailable } from "./flowTextAvailable";
 import {
     kAutoPagesEnglish,
@@ -55,25 +49,20 @@ import {
     postReflowNow,
     postReflowOnPageChange,
 } from "./flowReflowClient";
+import {
+    attachSideBubble,
+    detachSideBubble,
+    kSideBubbleClass,
+    placeSideBubblesFor,
+} from "./flowSideBubble";
 
 const kPageSelector = ".bloom-page";
 const kTranslationGroupSelector = ".bloom-translationGroup";
 const kVisibleEditableSelector = ".bloom-editable.bloom-visibility-code-on";
 const kBubbleSelector = `.${kReflowBubbleClass}`;
-// Where the source bubbles are placed, and so where this panel is placed: the element that
-// carries the page zoom.
-const kScalingContainerSelector = "#page-scaling-container";
-
-// How far clear of the page's right edge the panel sits. It is the width of the source bubbles'
-// own tip (BloomSourceBubbles.MakeSourceBubblesIntoQtips, style.tip.width), so that the two
-// stand off the page by the same amount and the arrows are the same length.
-const kGapFromPage = 10;
-// How far below a source bubble the panel sits when the group is too short for the panel's
-// bottom to clear it.
-const kGapFromSourceBubble = 6;
-// What a source bubble is usually tall, for the case where the group says it has one but there
-// is nothing to measure. Erring high keeps the panel clear of it.
-const kTypicalSourceBubbleHeight = 160;
+// Where this panel sits in its group's stack: at the bottom, so that it keeps the same place
+// whether or not the group is also offering to create pages.
+const kReflowBubbleRank = 0;
 
 // The panel of each group that has one. It is not a child of its group -- it lives beside the
 // page -- so the link between the two is held here.
@@ -89,10 +78,6 @@ let settleWaiter: (() => Promise<void>) | undefined;
 let refreshing = false;
 let wantedAgain = false;
 let refreshTail: Promise<void> = Promise.resolve();
-
-// The window whose resize we are watching, while any panel is up. A resize moves the page and
-// changes its zoom, and the panel is placed against both.
-let watchedWindow: Window | undefined;
 
 /**
  * Hand over the wait for this page to finish its own moves. The trigger calls this as it takes
@@ -148,7 +133,6 @@ export function removeReflowBubbles(root: ParentNode): void {
     Array.from(
         (doc ?? root).querySelectorAll<HTMLElement>(kBubbleSelector),
     ).forEach(removeBubble);
-    stopWatchingForResize();
 }
 
 /** The panel beside this group, if it has one. */
@@ -221,7 +205,7 @@ function showBubble(
     const existing = bubbleByGroup.get(group);
     const bubble = existing ?? makeBubble(group.ownerDocument);
     if (!existing) {
-        getBubbleHome(page).appendChild(bubble);
+        attachSideBubble(group, bubble, kReflowBubbleRank);
         bubbleByGroup.set(group, bubble);
     }
 
@@ -240,31 +224,15 @@ function showBubble(
 
     // renderRootSync has committed, so the panel has the height its placement is worked out
     // from.
-    placeBubble(group, bubble);
-    startWatchingForResize(group.ownerDocument.defaultView ?? undefined);
+    placeSideBubblesFor(group);
 }
 
 function makeBubble(document: Document): HTMLElement {
     const bubble = document.createElement("div");
-    bubble.className = `bloom-ui ${kReflowBubbleClass}`;
+    bubble.className = `bloom-ui ${kSideBubbleClass} ${kReflowBubbleClass}`;
     bubble.setAttribute("contenteditable", "false");
     bubble.setAttribute("data-testid", kReflowBubbleTestId);
     return bubble;
-}
-
-/**
- * Where the panel is put: beside the page, in the element that carries the page zoom, which is
- * where the source bubbles go too. A document without that container, such as a test's, gets
- * the page's own parent.
- */
-function getBubbleHome(page: HTMLElement): HTMLElement {
-    return (
-        page.ownerDocument.querySelector<HTMLElement>(
-            kScalingContainerSelector,
-        ) ??
-        page.parentElement ??
-        page.ownerDocument.body
-    );
 }
 
 function takeBubbleFrom(group: HTMLElement): void {
@@ -275,156 +243,11 @@ function takeBubbleFrom(group: HTMLElement): void {
 
     bubbleByGroup.delete(group);
     removeBubble(bubble);
-    if (!bubbleByGroup.size) {
-        stopWatchingForResize();
-    }
 }
 
 function removeBubble(bubble: HTMLElement): void {
     unmountRoot(bubble);
-    bubble.remove();
-}
-
-/**
- * Put the panel to the right of the page, beside the box it belongs to.
- *
- * The panel is in the page's zoom container and positioned absolutely, so its left and top are
- * that container's own coordinates, which the page's zoom multiplies. Every measurement here is
- * a viewport rectangle, so each one is turned into a container coordinate the way
- * audioRecording's icon marker does it: take the container's own corner off, then divide by the
- * zoom the container's transform carries.
- */
-function placeBubble(group: HTMLElement, bubble: HTMLElement): void {
-    const page = group.closest<HTMLElement>(kPageSelector);
-    const container = bubble.parentElement;
-    if (!page || !container) {
-        return;
-    }
-
-    const containerRect = container.getBoundingClientRect();
-    const pageRect = page.getBoundingClientRect();
-    const groupRect = group.getBoundingClientRect();
-    const placement = computeReflowBubblePlacement({
-        containerLeft: containerRect.left,
-        containerTop: containerRect.top,
-        zoom: getZoom(container),
-        pageRight: pageRect.right,
-        groupTop: groupRect.top,
-        groupBottom: groupRect.bottom,
-        bubbleHeight: bubble.offsetHeight,
-        sourceBubbleHeight: getSourceBubbleHeight(group),
-    });
-    bubble.style.left = `${placement.left}px`;
-    bubble.style.top = `${placement.top}px`;
-}
-
-/** Where a panel sits, in the coordinates of the container it is placed in. */
-export interface IReflowBubblePlacement {
-    left: number;
-    top: number;
-}
-
-/**
- * Where the panel goes.
- *
- * Across: clear of the page's right edge by the same gap the source bubbles keep, so the panel
- * is in the dark area beside the page rather than over the text.
- *
- * Down: its BOTTOM lined up with the bottom of the group it belongs to. A source bubble hangs
- * from the TOP of the same group, so on any group taller than the two of them together that
- * alone keeps the panel clear of it. On a shorter group it would not, so the panel goes below
- * where the source bubble ends instead. A group with no source bubble is only ever
- * bottom-aligned; pass 0 for sourceBubbleHeight to say there is none.
- */
-export function computeReflowBubblePlacement(args: {
-    /** The container's own top left corner, in viewport pixels. */
-    containerLeft: number;
-    containerTop: number;
-    /** The zoom the container's transform carries; its coordinates are multiplied by this. */
-    zoom: number;
-    /** The page's right edge, and the group's top and bottom, in viewport pixels. */
-    pageRight: number;
-    groupTop: number;
-    groupBottom: number;
-    /** The panel's own height, in the container's coordinates. */
-    bubbleHeight: number;
-    /** The height of the source bubble on this group, or 0 when it has none. */
-    sourceBubbleHeight: number;
-}): IReflowBubblePlacement {
-    const zoom = args.zoom || 1;
-    const left = (args.pageRight - args.containerLeft) / zoom + kGapFromPage;
-    const groupTop = (args.groupTop - args.containerTop) / zoom;
-    const groupBottom = (args.groupBottom - args.containerTop) / zoom;
-    const bottomAligned = groupBottom - args.bubbleHeight;
-    if (!args.sourceBubbleHeight) {
-        return { left, top: bottomAligned };
-    }
-
-    const belowSourceBubble =
-        groupTop + args.sourceBubbleHeight + kGapFromSourceBubble;
-    return { left, top: Math.max(bottomAligned, belowSourceBubble) };
-}
-
-/**
- * How tall the source bubble on this group is, or 0 when it has none.
- *
- * A group's aria-describedby is saved with the page and can name a tooltip that no longer
- * exists, and a group can be marked as having a bubble before that bubble has been rendered
- * (BloomHintBubbles says as much), so a typical height stands in when the group says it has one
- * and there is nothing to measure.
- */
-function getSourceBubbleHeight(group: HTMLElement): number {
-    if (!group.hasAttribute("data-hasqtip")) {
-        return 0;
-    }
-
-    const tipId = group.getAttribute("aria-describedby");
-    const tip = tipId ? group.ownerDocument.getElementById(tipId) : undefined;
-    return tip?.offsetHeight || kTypicalSourceBubbleHeight;
-}
-
-/** The zoom the page's container carries, or 1 when it carries none. */
-function getZoom(container: HTMLElement): number {
-    const view = container.ownerDocument.defaultView;
-    const transform = view?.getComputedStyle(container).transform;
-    if (!view || !transform || transform === "none") {
-        return 1;
-    }
-
-    // jsdom has no DOMMatrix, and a transform we cannot read is one we cannot allow for.
-    if (!view.DOMMatrix) {
-        return 1;
-    }
-
-    try {
-        return new view.DOMMatrix(transform).a || 1;
-    } catch {
-        return 1;
-    }
-}
-
-function startWatchingForResize(view: Window | undefined): void {
-    if (!view || watchedWindow === view) {
-        return;
-    }
-
-    stopWatchingForResize();
-    watchedWindow = view;
-    view.addEventListener("resize", placeEveryBubble);
-}
-
-function stopWatchingForResize(): void {
-    watchedWindow?.removeEventListener("resize", placeEveryBubble);
-    watchedWindow = undefined;
-}
-
-/** Put every panel back where it belongs, because the page has moved or changed size. */
-function placeEveryBubble(): void {
-    bubbleByGroup.forEach((bubble, group) => {
-        if (group.isConnected && bubble.isConnected) {
-            placeBubble(group, bubble);
-        }
-    });
+    detachSideBubble(bubble);
 }
 
 /**
@@ -537,9 +360,14 @@ export const ReflowBubble: React.FunctionComponent<{
         >
             <div
                 css={css`
+                    display: flex;
+                    flex-direction: column;
+                    align-items: flex-start;
+                    gap: 2px;
                     font-weight: bold;
                 `}
             >
+                <FlowDrawing height={14} />
                 {pendingLabel}
             </div>
             <SettingCheckbox

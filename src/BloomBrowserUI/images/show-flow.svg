@@ -1,0 +1,8 @@
+<!-- White because it is drawn on the blue title bar of the flow progress dialogs; every
+     other use is a CSS mask, which takes the shape and not the colour. -->
+<svg width="204" height="52" viewBox="0 0 204 52" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M50 15L37 2H2V50H50V15ZM37 2V15H50M126 15L113 2H78V50H126V15ZM113 2V15H126M202 15L189 2H154V50H202V15ZM189 2V15H202" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M11 13H28M11 22H41M11 30H41M11 38H31M87 13H104M87 22H117M87 30H117M87 38H107M163 13H180M163 22H193M163 30H183" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M54 38H59C61.6667 38 63 36.6667 63 34V22C63 19.3333 64.3333 18 67 18H74M69 23L74 18L69 13" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M130 38H135C137.667 38 139 36.6667 139 34V22C139 19.3333 140.333 18 143 18H150M145 23L150 18L145 13" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

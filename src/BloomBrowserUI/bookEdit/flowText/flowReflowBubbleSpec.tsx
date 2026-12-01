@@ -51,12 +51,12 @@ import {
     kReflowPendingEnglish,
 } from "./flowConstants";
 import {
-    computeReflowBubblePlacement,
     getReflowBubbleFor,
     refreshReflowBubbles,
     removeReflowBubbles,
     setFlowSettleWaiter,
 } from "./flowReflowBubble";
+import { computeSideBubblePlacement } from "./flowSideBubble";
 import { setFlowTextAvailableForTesting } from "./flowTextAvailable";
 
 /**
@@ -456,29 +456,30 @@ describe("flowReflowBubble", () => {
     });
 });
 
-describe("computeReflowBubblePlacement", () => {
+describe("computeSideBubblePlacement", () => {
     // A container at the viewport origin, so that a viewport pixel and a container pixel are
     // the same thing and the numbers below read as the rule they are testing.
     const atOrigin = { containerLeft: 0, containerTop: 0, zoom: 1 };
 
-    it("puts the panel clear of the page's right edge", () => {
-        const placement = computeReflowBubblePlacement({
+    it("puts the panel's arrow on the box's right edge", () => {
+        const placement = computeSideBubblePlacement({
             ...atOrigin,
-            pageRight: 500,
+            groupRight: 500,
             groupTop: 100,
             groupBottom: 400,
             bubbleHeight: 80,
             sourceBubbleHeight: 0,
         });
 
-        // The gap is the source bubbles' own tip width.
-        expect(placement.left).toBe(510);
+        // The offset is the width of the panel's own arrow, so the arrow's point lands on the
+        // box's edge.
+        expect(placement.left).toBe(512);
     });
 
     it("lines the panel's bottom up with the bottom of the group", () => {
-        const placement = computeReflowBubblePlacement({
+        const placement = computeSideBubblePlacement({
             ...atOrigin,
-            pageRight: 500,
+            groupRight: 500,
             groupTop: 100,
             groupBottom: 400,
             bubbleHeight: 80,
@@ -490,9 +491,9 @@ describe("computeReflowBubblePlacement", () => {
     });
 
     it("leaves a tall group's source bubble alone, because the bottom is already clear of it", () => {
-        const withoutSourceBubble = computeReflowBubblePlacement({
+        const withoutSourceBubble = computeSideBubblePlacement({
             ...atOrigin,
-            pageRight: 500,
+            groupRight: 500,
             groupTop: 100,
             groupBottom: 500,
             bubbleHeight: 80,
@@ -502,9 +503,9 @@ describe("computeReflowBubblePlacement", () => {
         // which is what makes this the tall-group case.
         expect(withoutSourceBubble.top).toBeGreaterThan(100 + 160);
 
-        const withSourceBubble = computeReflowBubblePlacement({
+        const withSourceBubble = computeSideBubblePlacement({
             ...atOrigin,
-            pageRight: 500,
+            groupRight: 500,
             groupTop: 100,
             groupBottom: 500,
             bubbleHeight: 80,
@@ -515,9 +516,9 @@ describe("computeReflowBubblePlacement", () => {
     });
 
     it("moves the panel below a short group's source bubble", () => {
-        const bottomAligned = computeReflowBubblePlacement({
+        const bottomAligned = computeSideBubblePlacement({
             ...atOrigin,
-            pageRight: 500,
+            groupRight: 500,
             groupTop: 100,
             groupBottom: 200,
             bubbleHeight: 80,
@@ -527,9 +528,9 @@ describe("computeReflowBubblePlacement", () => {
         // which occupies the 160 pixels below the group's top.
         expect(bottomAligned.top).toBeLessThan(100 + 160);
 
-        const placement = computeReflowBubblePlacement({
+        const placement = computeSideBubblePlacement({
             ...atOrigin,
-            pageRight: 500,
+            groupRight: 500,
             groupTop: 100,
             groupBottom: 200,
             bubbleHeight: 80,
@@ -542,19 +543,19 @@ describe("computeReflowBubblePlacement", () => {
     });
 
     it("turns viewport pixels into the zoomed container's own coordinates", () => {
-        const placement = computeReflowBubblePlacement({
+        const placement = computeSideBubblePlacement({
             containerLeft: 40,
             containerTop: 20,
             zoom: 2,
-            pageRight: 540,
+            groupRight: 540,
             groupTop: 220,
             groupBottom: 820,
             bubbleHeight: 80,
             sourceBubbleHeight: 0,
         });
 
-        // (540 - 40) / 2 = 250, plus the gap; (820 - 20) / 2 = 400, less the panel's height.
-        expect(placement.left).toBe(260);
+        // (540 - 40) / 2 = 250, plus the arrow; (820 - 20) / 2 = 400, less the panel's height.
+        expect(placement.left).toBe(262);
         expect(placement.top).toBe(320);
     });
 });

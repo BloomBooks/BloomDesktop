@@ -437,6 +437,47 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void DropChainIfOneGroupLeft_OneGroupLeft_TakesItOutOfTheChain()
+        {
+            // What a refit that has taken away the pages the text no longer needs leaves behind:
+            // the run is back in the box it started in, and a chain of one box is no chain.
+            var dom = MakeBookDom(
+                Page(
+                    "p1",
+                    Group(
+                        Editable($"<p {FlowTextChains.kContinuationAttrName}='true'>one</p>"),
+                        "chain"
+                    )
+                )
+            );
+            // Sanity check: the group is in the chain to start with.
+            Assert.That(FlowTextChains.GetChainGroups(dom, "chain").Count, Is.EqualTo(1));
+
+            var dropped = FlowTextChains.DropChainIfOneGroupLeft(dom, "chain");
+
+            Assert.That(dropped, Is.Not.Null);
+            Assert.That(dropped.PageId, Is.EqualTo("p1"));
+            Assert.That(FlowTextChains.GetChainGroups(dom, "chain"), Is.Empty);
+            // The paragraph was the tail of a paragraph that began in the box before, and there
+            // is no box before it any more.
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasNoMatchForXpath($"//p[@{FlowTextChains.kContinuationAttrName}]");
+        }
+
+        [Test]
+        public void DropChainIfOneGroupLeft_TwoGroupsLeft_ChangesNothing()
+        {
+            var dom = MakeBookDom(
+                Page("p1", Group(Editable("<p>one</p>"), "chain"))
+                    + Page("p2", Group(Editable("<p>two</p>"), "chain"))
+            );
+
+            Assert.That(FlowTextChains.DropChainIfOneGroupLeft(dom, "chain"), Is.Null);
+            Assert.That(FlowTextChains.GetChainGroups(dom, "chain").Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void ContinueInto_SavesTheSourcePageWithSaveForPageChangedAndNeverSaves()
         {
             SetDom(

@@ -566,7 +566,9 @@ namespace Bloom.web.controllers
                                 finished.Set();
                             }
                             return Task.CompletedTask;
-                        }
+                        },
+                        BrowserProgressDialog.kFlowDrawingUrl,
+                        titleIconAbove: true
                     );
                 });
                 if (!opened)

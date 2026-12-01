@@ -252,6 +252,9 @@ export const DialogTitle: FunctionComponent<{
     // text as a title icon, and any other way I thought of to enhance this component
     // to show an arbitrary React thing for the icon seemed uglier.)
     icon?: React.ReactNode | string;
+    // true: the icon sits above the title instead of beside it. For a wide icon -- a small
+    // drawing rather than a symbol -- beside the title pushes the words across the bar.
+    iconAbove?: boolean;
     title: string; // note, this is prop instead of just a child so that we can ensure vertical alignment and bar height, which are easy to mess up.
     // true: no close button. otherwise: close button iff BloomDialogContext has onCancel.
     preventCloseButton?: boolean;
@@ -265,6 +268,12 @@ export const DialogTitle: FunctionComponent<{
     // This is lame, but it's really what looks right to me. When there is a color bar, it looks better to have less padding at the top.
     const titleTopPadding =
         background === "transparent" ? kDialogTopPadding : kDialogPadding;
+    // Where the icon stands off from the title: beside it, or above it when the caller asks.
+    // An icon above is a drawing rather than a symbol, so it is given a height: left to itself
+    // it comes in at whatever the file says, which for a drawing is far wider than the bar.
+    const iconSpacing = props.iconAbove
+        ? `margin-bottom: ${kDialogPadding}; height: 20px; width: auto;`
+        : `margin-right: ${kDialogPadding};`;
     let icon = props.icon;
     if (typeof icon === "string") {
         icon = (
@@ -272,7 +281,7 @@ export const DialogTitle: FunctionComponent<{
                 src={icon}
                 alt="Decorative Icon"
                 css={css`
-                    margin-right: ${kDialogPadding};
+                    ${iconSpacing}
                     color: ${color};
                 `}
             />
@@ -281,7 +290,7 @@ export const DialogTitle: FunctionComponent<{
         icon = (
             <div
                 css={css`
-                    margin-right: ${kDialogPadding};
+                    ${iconSpacing}
                 `}
             >
                 {icon}
@@ -314,19 +323,30 @@ export const DialogTitle: FunctionComponent<{
                 }
             `}
         >
-            {icon}
-            <h1
+            {/* The icon and the title are one block, so that whatever else the bar holds --
+                a spinner, say -- stays at its end however the two are arranged. */}
+            <div
                 css={css`
-                    margin-top: auto;
-                    margin-bottom: auto;
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
+                    display: flex;
+                    flex-direction: ${props.iconAbove ? "column" : "row"};
+                    align-items: ${props.iconAbove ? "flex-start" : "center"};
                     min-width: 0;
                 `}
             >
-                {props.title}
-            </h1>
+                {icon}
+                <h1
+                    css={css`
+                        margin-top: auto;
+                        margin-bottom: auto;
+                        white-space: nowrap;
+                        overflow: hidden;
+                        text-overflow: ellipsis;
+                        min-width: 0;
+                    `}
+                >
+                    {props.title}
+                </h1>
+            </div>
             {/* Example child would be a Spinner in a progress dialog. */}
             {props.children}
             {context.onCancel && !props.preventCloseButton && (

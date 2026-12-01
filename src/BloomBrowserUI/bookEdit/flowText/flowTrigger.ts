@@ -20,9 +20,9 @@ import {
     kReflowingAttr,
 } from "./flowConstants";
 import {
-    removeCreatePagesButtons,
-    updateCreatePagesButtons,
-} from "./flowCreatePagesButton";
+    removeOverflowPanels,
+    updateOverflowPanels,
+} from "../OverflowChecker/overflowPanel";
 import {
     applyRefitResult,
     areBoundaryRetriesWaiting,
@@ -268,7 +268,7 @@ export function suspendFlowText(): void {
     resetFlowToCache();
     isComposing = false;
     removeContinueButtons(document);
-    removeCreatePagesButtons(document);
+    removeOverflowPanels(document);
     removeFlowFromLabels(document);
     removeFlowToLabels(document);
     removeReflowBubbles(document);
@@ -815,9 +815,9 @@ function flowOneChain(trigger: HTMLElement, chain: HTMLElement[]): void {
 function refreshContinueButtons(): void {
     const root = observedContainer ?? document;
     updateContinueButtons(root);
-    // The same changes decide which box, if any, is where the run of text ends with more still
-    // to place, and so offers to make the pages the rest of it needs.
-    updateCreatePagesButtons(root);
+    // The same changes decide which box holds more text than it shows, and so which box wears
+    // the panel that says so and offers to make the pages the rest of the text needs.
+    updateOverflowPanels(root);
     // The same changes decide which box, if any, says its text flows in from an earlier page or
     // out to a later one: a group joins or leaves a chain, or another group of its chain arrives
     // on this page.

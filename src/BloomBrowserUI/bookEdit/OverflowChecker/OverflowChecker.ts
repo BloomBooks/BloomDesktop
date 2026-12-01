@@ -13,7 +13,7 @@ import $ from "jquery";
 import { kBloomButtonClass } from "../toolbox/canvas/canvasElementPageBridge";
 import { pageScrollsInsteadOfOverflowing } from "../js/scrollingLayouts";
 import { updateContinueButtons } from "../flowText/flowContinueButton";
-import { updateCreatePagesButtons } from "../flowText/flowCreatePagesButton";
+import { removeOverflowPanels, updateOverflowPanels } from "./overflowPanel";
 import { suppressesOverflowMarking } from "../flowText/flowIndicators";
 import {
     placeOverflowMarker,
@@ -79,6 +79,11 @@ export default class OverflowChecker {
     // When a div is overfull, these handlers will add the overflow class so it gets a red background or something
     // But this function should just do some basic checks and ADD the HANDLERS!
     public AddOverflowHandlers(container: HTMLElement) {
+        // The panels of the page before this one are not inside any page -- they sit beside it,
+        // in the container that carries the page zoom -- so nothing that empties the page takes
+        // them away.
+        removeOverflowPanels(container.ownerDocument);
+
         const $editablePageElements = $(
             getElementsThatCanOverflowOrNeedToBeResized(container),
         );
@@ -563,36 +568,8 @@ export default class OverflowChecker {
             } else {
                 removeOverflowMarker(editable);
             }
-            const isButton =
-                $editable.closest("." + kBloomButtonClass).length > 0;
-            // don't show an overflow warning if we have scrolling available (unless it's a button)
-            const scrollingWillBeAvailable =
-                !!page[0] &&
-                OverflowChecker.GetScrollInsteadOfOverflow(page[0]);
-            if (!scrollingWillBeAvailable || isButton) {
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "EditTab.Overflow",
-                        "This box has more text than will fit",
-                        "",
-                    )
-                    .done((overflowText) => {
-                        $editable.qtip({
-                            content:
-                                '<img data-overflow="true" height="20" width="20" style="vertical-align:middle" src="/bloom/images/Attention.svg">' +
-                                overflowText,
-                            show: { event: "mouseenter" },
-                            hide: { event: "mouseleave" },
-                            position: {
-                                // Anchor the tooltip at the top left of buttons to avoid overlap with the canvas-element-context-controls
-                                // and avoid getting cut off by the left edge of the editing pane
-                                my: isButton ? "bottom left" : "top right",
-                                at: isButton ? "left top" : "right bottom",
-                                container: bloomQtipUtils.qtipZoomContainer(),
-                            },
-                        });
-                    });
-            }
+            // What the author is told about a box that holds more than it shows is the panel
+            // beside it (overflowPanel.tsx), put up below with every other box's.
         } else {
             $editable.removeClass("overflow");
             removeOverflowMarker(editable);
@@ -609,9 +586,10 @@ export default class OverflowChecker {
         const pageOfEditable = editable.closest(".bloom-page");
         if (pageOfEditable) {
             updateContinueButtons(pageOfEditable);
-            // And which box, if any, is where the run of text ends with more still to place,
-            // and so offers to make the pages the rest of it needs.
-            updateCreatePagesButtons(pageOfEditable);
+            // And which boxes hold more text than they show, which is what the panel beside a
+            // box says -- with, where the run of text ends there, the offer to make the pages
+            // the rest of it needs.
+            updateOverflowPanels(pageOfEditable);
         }
     }
 

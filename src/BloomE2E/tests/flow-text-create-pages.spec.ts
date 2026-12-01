@@ -28,9 +28,11 @@ import {
     addJustTextPage,
     assertRunIsIntact,
     buildLongText,
+    clearBox,
     clickCreatePagesAndContinue,
     enableFlowTextFeature,
     getBookChains,
+    getBoxTexts,
     getCreatePagesButtonLabel,
     hasOverflowMarker,
     hasOverflowWarning,
@@ -42,6 +44,7 @@ import {
     kParagraphsForSeveralPages,
     kTextForSeveralPages,
     pagesWithWarningTriangles,
+    pasteText,
     runPendingReflow,
     typeParagraphAtEnd,
     typeParagraphs,
@@ -342,5 +345,85 @@ test.describe("making the pages a run of text needs", () => {
             "More text than the chain could hold has to have been given more pages.",
         ).toBeGreaterThan(pagesBefore);
         assertRunIsIntact(readRun(after), textThatWentIn);
+    });
+
+    test("a run that shrinks back into one box stops being a flow [Test Case ID TBD]", async ({
+        page,
+    }) => {
+        test.setTimeout(300000);
+        // An author who pastes a little more than a page, takes the offer, and then changes
+        // their mind: once the text fits one page again, the page Bloom made goes, and with it
+        // the flow. A page carrying the one box that is left looks exactly like a page the text
+        // never flowed through, so Bloom going on saying it is part of a run would be a flow the
+        // author could see no reason for and no way out of.
+        const chainsBefore = (await getBookChains(page)).map(
+            (chain) => chain.chainId,
+        );
+        const startPageId = await addJustTextPage(page);
+        await pasteText(
+            page,
+            0,
+            buildLongText(Math.round(kCharactersPerPage * 1.3)),
+        );
+        expect(
+            await isCreatePagesButtonShown(page, 0),
+            "A page and a bit of text has to leave the box offering to make the page the rest " +
+                "of it needs, or this test starts from nothing.",
+        ).toBe(true);
+        await clickCreatePagesAndContinue(page, 0);
+
+        const chain = (await getBookChains(page)).find(
+            (candidate) => !chainsBefore.includes(candidate.chainId),
+        );
+        if (!chain) {
+            throw new Error(
+                "Taking the offer made no chain, so there is no flow to shrink.",
+            );
+        }
+        expect(
+            chain.groups.length,
+            "A page and a bit of text needs one page more than it was pasted into.",
+        ).toBe(2);
+        const pageBloomMade = chain.groups[1].pageId;
+
+        // THE ACTION UNDER TEST: the author shortens the text until it fits one page again. What
+        // had gone on to the page Bloom made comes back into the room this frees.
+        await goToPage(page, startPageId);
+        await waitForReflowIdle(page);
+        await clearBox(page, 0);
+        await runPendingReflow(page);
+
+        expect(
+            (await getPages(page)).map((candidate) => candidate.id),
+            `Page ${pageBloomMade} was made to carry text that has come back, and holds ` +
+                `nothing else, so it has to be gone from the book.`,
+        ).not.toContain(pageBloomMade);
+        await expect
+            .poll(
+                async () =>
+                    (await getBookChains(page)).some(
+                        (candidate) => candidate.chainId === chain.chainId,
+                    ),
+                {
+                    timeout: 30000,
+                    message:
+                        "The run is back in the one box it started in, so Bloom must not go " +
+                        "on saying that box is part of a flow.",
+                },
+            )
+            .toBe(false);
+
+        // The text itself is untouched by the flow ending: what the author was left with after
+        // the deletion is still there, on the page they were on.
+        await goToPage(page, startPageId);
+        await waitForReflowIdle(page);
+        expect(
+            (await getBoxTexts(page))[0].length,
+            "The text that came back from the page Bloom made has to still be in the box.",
+        ).toBeGreaterThan(0);
+        expect(
+            await isCreatePagesButtonShown(page, 0),
+            "The text fits the page now, so there is nothing left to offer to make pages for.",
+        ).toBe(false);
     });
 });

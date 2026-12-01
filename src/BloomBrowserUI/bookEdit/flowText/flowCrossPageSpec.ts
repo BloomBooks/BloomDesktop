@@ -739,6 +739,64 @@ describe("applyRefitResult", () => {
         );
     });
 
+    it("takes the group out of the chain when the refit says the chain is over", () => {
+        // The refit emptied and took away every other page of the chain, so the run is back in
+        // one box and there is no chain left for it to be part of.
+        const { page, groups } = makeMultiGroupPage();
+        groups[1]
+            .querySelector('[lang="en"]')!
+            .querySelector("p")!
+            .setAttribute("data-flow-continuation", "true");
+
+        const changed = applyRefitResult(
+            page,
+            [
+                {
+                    chainId: "chain-1",
+                    lang: "en",
+                    indexInPage: 1,
+                    unchained: true,
+                },
+            ],
+            options,
+        );
+
+        expect(groups[1].hasAttribute("data-flow-chain")).toBe(false);
+        // The paragraph was the tail of a paragraph that began in the box before, and there is
+        // no box before it any more.
+        expect(page.querySelector("p[data-flow-continuation]")).toBe(null);
+        // No text changed, so there is nothing for the caller to settle and nothing was written.
+        expect(changed).toEqual([]);
+        expect(writeCount).toBe(0);
+        expect(groups[1].querySelector('[lang="en"]')!.textContent).toBe(
+            "en text",
+        );
+    });
+
+    it("takes the group out of the chain and puts the refit's content in, together", () => {
+        const { page, groups } = makeMultiGroupPage();
+
+        const changed = applyRefitResult(
+            page,
+            [
+                {
+                    chainId: "chain-1",
+                    lang: "en",
+                    indexInPage: 1,
+                    html: "<p>all of it</p>",
+                    unchained: true,
+                },
+            ],
+            options,
+        );
+
+        expect(groups[1].hasAttribute("data-flow-chain")).toBe(false);
+        expect(changed).toEqual([groups[1].querySelector('[lang="en"]')]);
+        expect(groups[1].querySelector('[lang="en"]')!.innerHTML).toBe(
+            "<p>all of it</p>",
+        );
+    });
+
     it("leaves a group whose chain is not the one the refit named alone", () => {
         // The page's chains can have changed since the refit began, and then the content it made
         // is not for this box.

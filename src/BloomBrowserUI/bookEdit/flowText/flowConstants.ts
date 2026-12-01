@@ -98,7 +98,8 @@ export const kFlowToNextPageEnglish = "flows to the next page";
 
 // The button the LAST box of a flow offers when its text still does not fit and there is no box
 // after it to take the rest: it makes the pages the rest of the text needs and flows into them.
-// It is a bloom-ui element, so HtmlDom takes it out of the page Bloom saves.
+// It is a row of the panel a box wears while it holds more text than it shows
+// (OverflowChecker/overflowPanel.tsx), which is beside the page rather than in it.
 export const kCreatePagesButtonClass = "bloom-flow-createPages";
 export const kCreatePagesButtonTestId = "flow-text-create-pages";
 export const kCreatePagesButtonL10nId =

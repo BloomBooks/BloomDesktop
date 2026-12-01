@@ -33,6 +33,8 @@ export interface IProgressDialogProps {
     title: string;
     titleColor?: string;
     titleIcon?: string;
+    // true: the icon goes above the title rather than beside it.
+    titleIconAbove?: boolean;
     titleBackgroundColor?: string;
     // defaults to "never"
     showReportButton?: "always" | "if-error" | "never";
@@ -238,6 +240,7 @@ export const ProgressDialog: React.FunctionComponent<IProgressDialogProps> = (
             <DialogTitle
                 title={props.title}
                 icon={props.titleIcon}
+                iconAbove={props.titleIconAbove}
                 backgroundColor={titleBackground}
                 color={titleColor}
             >
@@ -434,6 +437,8 @@ interface IEmbeddedProgressDialogConfig {
     title: string;
     titleColor?: string;
     titleIcon?: string;
+    // true: the icon goes above the title rather than beside it.
+    titleIconAbove?: boolean;
     titleBackgroundColor?: string;
     // defaults means "never"
     showReportButton?: "always" | "if-error" | "never";

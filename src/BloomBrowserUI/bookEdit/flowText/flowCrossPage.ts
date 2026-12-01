@@ -33,6 +33,7 @@ import {
 import { getFlowGroupsOfPage, getLanguageChainOnPage } from "./flowChain";
 import type { IRefitBox } from "./flowReflowClient";
 import { waitForEditorReady } from "./flowEditorReady";
+import { unlinkGroup } from "./flowCommands";
 import { kFlowChainAttr } from "./flowConstants";
 import {
     getCombinedTextAcrossPages,
@@ -152,7 +153,18 @@ export function applyRefitResult(
         const editable = group.querySelector<HTMLElement>(
             `:scope > .bloom-editable[lang="${box.lang}"]`,
         );
-        if (!editable || editable.innerHTML === box.html) {
+        if (!editable) {
+            return;
+        }
+
+        // The refit emptied and took away every other page of this chain, so the box left is on
+        // its own and the chain is over. The box's own text is untouched by that; a refit that
+        // also rewrote the text says so with html of its own.
+        if (box.unchained) {
+            unlinkGroup(group);
+        }
+
+        if (typeof box.html !== "string" || editable.innerHTML === box.html) {
             return;
         }
 

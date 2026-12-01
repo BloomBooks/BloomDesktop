@@ -31,20 +31,8 @@ vi.mock("./flowBoundaryClient", () => ({
     continueInto: () => Promise.resolve(undefined),
 }));
 
-import {
-    canOfferCreatePages,
-    createPagesFor,
-    getCreatePagesButtonLabel,
-    hasCreatePagesButton,
-    removeCreatePagesButtons,
-    updateCreatePagesButtons,
-} from "./flowCreatePagesButton";
-import {
-    kCreatePagesButtonEnglish,
-    kCreatePagesButtonTestId,
-    kFlowChainAttr,
-    kOverflowStartClass,
-} from "./flowConstants";
+import { canOfferCreatePages, createPagesFor } from "./flowCreatePagesButton";
+import { kFlowChainAttr, kOverflowStartClass } from "./flowConstants";
 import { setFlowPassRunner } from "./flowContinueButton";
 import { resetNextBoxCache } from "./flowNextBox";
 import { setFlowTextAvailableForTesting } from "./flowTextAvailable";
@@ -70,6 +58,9 @@ function makePage(
     pageClasses = "",
     pageId = "page-1",
 ): HTMLElement {
+    const scalingContainer = document.createElement("div");
+    scalingContainer.id = "page-scaling-container";
+
     const page = document.createElement("div");
     page.className = `bloom-page ${pageClasses}`.trim();
     page.id = pageId;
@@ -112,7 +103,8 @@ function makePage(
         marginBox.appendChild(pane);
     });
 
-    document.body.appendChild(page);
+    scalingContainer.appendChild(page);
+    document.body.appendChild(scalingContainer);
     return page;
 }
 
@@ -127,14 +119,6 @@ function groupOf(editable: HTMLElement): HTMLElement {
     return editable.closest<HTMLElement>(".bloom-translationGroup")!;
 }
 
-function buttonsOn(page: HTMLElement): HTMLElement[] {
-    return Array.from(
-        page.querySelectorAll<HTMLElement>(
-            `[data-testid="${kCreatePagesButtonTestId}"]`,
-        ),
-    );
-}
-
 /** Let the round trip to C# and the update it schedules finish. */
 async function flushAnswers(): Promise<void> {
     for (let tick = 0; tick < 5; tick++) {
@@ -142,21 +126,9 @@ async function flushAnswers(): Promise<void> {
     }
 }
 
-/**
- * Give a box a place and a size, which jsdom does not work out for itself. The button is placed
- * from these, so a test about placement has to say what they are.
- */
-function giveBoxABox(
-    editable: HTMLElement,
-    left: number,
-    top: number,
-    width: number,
-    height: number,
-): void {
-    Object.defineProperty(editable, "offsetLeft", { value: left });
-    Object.defineProperty(editable, "offsetTop", { value: top });
-    Object.defineProperty(editable, "offsetWidth", { value: width });
-    Object.defineProperty(editable, "offsetHeight", { value: height });
+/** Does this box offer to have Bloom make the pages the rest of its text needs? */
+function offers(page: HTMLElement, index: number, language = "en"): boolean {
+    return canOfferCreatePages(box(page, index, language), page);
 }
 
 describe("flowCreatePagesButton", () => {
@@ -176,28 +148,19 @@ describe("flowCreatePagesButton", () => {
         setFlowPassRunner(undefined);
     });
 
-    describe("which boxes get the offer", () => {
+    describe("which boxes make the offer", () => {
         it("offers an unlinked box whose text does not fit", () => {
             const page = makePage([
                 { text: { en: "more than fits" }, overflowing: ["en"] },
             ]);
 
-            updateCreatePagesButtons(page);
-
-            const buttons = buttonsOn(page);
-            expect(buttons.length).toBe(1);
-            expect(buttons[0].textContent).toBe(kCreatePagesButtonEnglish);
-            expect(getCreatePagesButtonLabel(box(page, 0))).toBe(
-                kCreatePagesButtonEnglish,
-            );
+            expect(offers(page, 0)).toBe(true);
         });
 
         it("does not offer a box whose text fits", () => {
             const page = makePage([{ text: { en: "short" } }]);
 
-            updateCreatePagesButtons(page);
-
-            expect(buttonsOn(page).length).toBe(0);
+            expect(offers(page, 0)).toBe(false);
         });
 
         it("does not offer a box with a later box of its chain on this page", () => {
@@ -210,12 +173,10 @@ describe("flowCreatePagesButton", () => {
                 { text: { en: "" }, chainId: "chain" },
             ]);
 
-            updateCreatePagesButtons(page);
-
-            // The first box's extra text goes to the second box, so the run does not end here.
-            expect(hasCreatePagesButton(box(page, 0))).toBe(false);
+            // The first box extra text goes to the second box, so the run does not end here.
+            expect(offers(page, 0)).toBe(false);
             // The second box holds no mark, so it is not where the run ends either.
-            expect(hasCreatePagesButton(box(page, 1))).toBe(false);
+            expect(offers(page, 1)).toBe(false);
         });
 
         it("offers the last box of a chain once Bloom says no page after this one holds one", async () => {
@@ -227,14 +188,13 @@ describe("flowCreatePagesButton", () => {
                 },
             ]);
 
-            // The first call starts the round trip, so it cannot know yet: an offer that
+            // The first ask starts the round trip, so it cannot know yet: an offer that
             // appeared and then vanished would be worse than one a moment late.
-            updateCreatePagesButtons(page);
-            expect(buttonsOn(page).length).toBe(0);
+            expect(offers(page, 0)).toBe(false);
 
             await flushAnswers();
 
-            expect(buttonsOn(page).length).toBe(1);
+            expect(offers(page, 0)).toBe(true);
         });
 
         it("does not offer a linked box whose chain runs on to a later page", async () => {
@@ -252,21 +212,32 @@ describe("flowCreatePagesButton", () => {
                 },
             ]);
 
-            updateCreatePagesButtons(page);
+            offers(page, 0);
             await flushAnswers();
 
-            expect(buttonsOn(page).length).toBe(0);
+            expect(offers(page, 0)).toBe(false);
         });
 
-        it("does not offer a box on a layout that scrolls instead of overflowing", () => {
+        it("offers a box on a layout the reader scrolls, when the box is overfull", () => {
+            // Such a layout runs out of no room, so nothing marks where the text stops fitting;
+            // what says the box holds more than it shows is the class the overflow checker puts
+            // on it. The offer stands, because the author may still want the text over pages.
             const page = makePage(
-                [{ text: { en: "more than fits" }, overflowing: ["en"] }],
+                [{ text: { en: "more than fits" } }],
+                "Device16x9Portrait",
+            );
+            box(page, 0).classList.add("overflow");
+
+            expect(offers(page, 0)).toBe(true);
+        });
+
+        it("does not offer a box on a scrolling layout that is not overfull", () => {
+            const page = makePage(
+                [{ text: { en: "short" } }],
                 "Device16x9Portrait",
             );
 
-            updateCreatePagesButtons(page);
-
-            expect(buttonsOn(page).length).toBe(0);
+            expect(offers(page, 0)).toBe(false);
         });
 
         it("does not offer a box the flow refuses", () => {
@@ -283,9 +254,7 @@ describe("flowCreatePagesButton", () => {
                 null,
             );
 
-            updateCreatePagesButtons(page);
-
-            expect(buttonsOn(page).length).toBe(0);
+            expect(offers(page, 0)).toBe(false);
         });
 
         it("does not offer a box in the front matter", () => {
@@ -294,105 +263,31 @@ describe("flowCreatePagesButton", () => {
                 "bloom-frontMatter",
             );
 
-            expect(canOfferCreatePages(box(page, 0), page)).toBe(false);
+            expect(offers(page, 0)).toBe(false);
         });
 
-        it("takes the offer away when the box stops overflowing", () => {
+        it("stops offering when the box stops overflowing", () => {
             const page = makePage([
                 { text: { en: "more than fits" }, overflowing: ["en"] },
             ]);
-            updateCreatePagesButtons(page);
-            expect(hasCreatePagesButton(box(page, 0))).toBe(true);
+            expect(offers(page, 0)).toBe(true);
 
-            page.querySelector(`span.${kOverflowStartClass}`)!.remove();
-            updateCreatePagesButtons(page);
+            page.querySelector(`span.${kOverflowStartClass}`).remove();
 
-            expect(hasCreatePagesButton(box(page, 0))).toBe(false);
+            expect(offers(page, 0)).toBe(false);
         });
 
-        it("gives each language of a group its own offer", () => {
+        it("answers for each language of a group on its own", () => {
             const page = makePage([
                 {
-                    text: { en: "more than fits", fr: "plus qu'il n'en tient" },
-                    overflowing: ["en", "fr"],
+                    text: { en: "more than fits", fr: "et encore" },
+                    overflowing: ["en"],
                 },
             ]);
 
-            updateCreatePagesButtons(page);
-
-            expect(buttonsOn(page).length).toBe(2);
-            expect(hasCreatePagesButton(box(page, 0, "en"))).toBe(true);
-            expect(hasCreatePagesButton(box(page, 0, "fr"))).toBe(true);
-        });
-
-        it("removeCreatePagesButtons takes every offer out", () => {
-            const page = makePage([
-                { text: { en: "more than fits" }, overflowing: ["en"] },
-            ]);
-            updateCreatePagesButtons(page);
-            expect(buttonsOn(page).length).toBe(1);
-
-            removeCreatePagesButtons(page);
-
-            expect(buttonsOn(page).length).toBe(0);
-        });
-    });
-
-    describe("where the offer sits", () => {
-        it("sits below its own box, ending at the box's right edge", () => {
-            const page = makePage([
-                { text: { en: "short" } },
-                { text: { en: "more than fits" }, overflowing: ["en"] },
-            ]);
-            giveBoxABox(box(page, 1), 30, 200, 400, 150);
-
-            updateCreatePagesButtons(page);
-
-            // The box's right edge as the left; the stylesheet's translate is what pulls the
-            // button's own width back from there, so it ends flush with that edge. The top is
-            // below the box, so the button covers none of the text.
-            const button = buttonsOn(page)[0];
-            expect(button.style.left).toBe(`${30 + 400}px`);
-            expect(button.style.top).toBe(`${200 + 150 + 4}px`);
-        });
-
-        it("sits inside the box when there is no room below it on the page", () => {
-            const page = makePage([
-                { text: { en: "more than fits" }, overflowing: ["en"] },
-            ]);
-            const editable = box(page, 0);
-            giveBoxABox(editable, 30, 200, 400, 150);
-
-            // Place it once to have a button to measure, then say that below the box is off the
-            // page and place it again. jsdom lays nothing out, so both the button's height and
-            // every rectangle have to be said here.
-            updateCreatePagesButtons(page);
-            const button = buttonsOn(page)[0];
-            Object.defineProperty(button, "offsetHeight", { value: 20 });
-            button.getBoundingClientRect = () => ({ bottom: 900 }) as DOMRect;
-            page.getBoundingClientRect = () => ({ bottom: 500 }) as DOMRect;
-
-            updateCreatePagesButtons(page);
-
-            expect(
-                button.style.top,
-                "The button has to stay on the page, so it sits inside the box's bottom edge.",
-            ).toBe(`${200 + 150 - 20}px`);
-        });
-
-        it("is a bloom-ui element that takes no part in the text", () => {
-            const page = makePage([
-                { text: { en: "more than fits" }, overflowing: ["en"] },
-            ]);
-
-            updateCreatePagesButtons(page);
-
-            const button = buttonsOn(page)[0];
-            expect(button.classList.contains("bloom-ui")).toBe(true);
-            expect(button.getAttribute("contenteditable")).toBe("false");
-            expect(button.getAttribute("role")).toBe("button");
-            // It hangs off the group, not inside the contenteditable box.
-            expect(button.parentElement).toBe(groupOf(box(page, 0)));
+            expect(offers(page, 0, "en")).toBe(true);
+            // The French box holds what fits it, so it has nothing to make pages for.
+            expect(offers(page, 0, "fr")).toBe(false);
         });
     });
 
@@ -426,7 +321,7 @@ describe("flowCreatePagesButton", () => {
                 "made-here",
             );
             // The box now holds only what fits, so it makes no offer any more.
-            expect(hasCreatePagesButton(editable)).toBe(false);
+            expect(canOfferCreatePages(editable, page)).toBe(false);
             // The author is taken to where the text now ends.
             expect(pagesShown).toEqual(["made-last"]);
         });
@@ -502,25 +397,6 @@ describe("flowCreatePagesButton", () => {
             await createPagesFor(box(page, 0));
 
             expect(createPagesCalls[0].chainId).toBe("chain");
-        });
-
-        it("clicking the button is what takes the offer", async () => {
-            createPagesResult = {
-                chainId: "made-here",
-                sourceHtml: "<p>what fits</p>",
-                pagesCreated: 2,
-                lastPageId: "made-last",
-            };
-            const page = makePage([
-                { text: { en: "more than fits" }, overflowing: ["en"] },
-            ]);
-            updateCreatePagesButtons(page);
-
-            buttonsOn(page)[0].click();
-            await flushAnswers();
-
-            expect(createPagesCalls.length).toBe(1);
-            expect(box(page, 0).innerHTML).toBe("<p>what fits</p>");
         });
 
         it("changes nothing when Bloom made no pages", async () => {

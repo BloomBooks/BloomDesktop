@@ -994,8 +994,8 @@ export async function clickContinueText(
 
 /**
  * Is this box offering to have Bloom make the pages the rest of its text needs? The offer is a
- * button at the bottom right inside the box, and it appears only where a run of text ends with
- * more text still to place.
+ * panel beside the page, level with the bottom of the box, and it appears only where a run of
+ * text ends with more text still to place.
  */
 export async function isCreatePagesButtonShown(
     page: Page,
@@ -1580,13 +1580,46 @@ function createPagesButton(
     boxIndex: number,
     language: string,
 ): Locator {
-    // The button is a sibling of the box inside the translation group, and it says which
-    // language's box it belongs to, because a group can hold one box per language.
-    return flowBox(page, boxIndex, language)
+    // The offer is a row of the panel a box wears while it holds more text than it shows, and
+    // that panel is not inside the box group: it sits beside the page, in the container that
+    // carries the page zoom, where the source bubbles go. So the panel says which box it is
+    // about -- the group place in the page flow order -- and which language box, because a group
+    // can hold one box per language.
+    return overflowPanel(page, boxIndex, language)
+        .locator(`[data-testid="flow-text-create-pages"]`)
+        .first();
+}
+
+/** The panel beside this box, which is there while the box holds more text than it shows. */
+function overflowPanel(
+    page: Page,
+    boxIndex: number,
+    language: string,
+): Locator {
+    return editablePageFrame(page)
         .locator(
-            `xpath=following-sibling::*[@data-testid="flow-text-create-pages" and @data-flow-create-pages-lang="${language}"]`,
+            `[data-testid="overflow-panel"][data-overflow-panel-lang="${language}"][data-overflow-panel-box="${boxIndex}"]`,
         )
         .first();
+}
+
+/**
+ * What the panel beside this box says, or undefined when the box wears none. The panel is what
+ * tells the author that a box holds more text than it shows -- or, on a layout the reader
+ * scrolls, that the scrolling is fine.
+ */
+export async function getOverflowPanelText(
+    page: Page,
+    boxIndex: number,
+    language = "en",
+): Promise<string | undefined> {
+    await waitForReflowIdle(page);
+    const panel = overflowPanel(page, boxIndex, language);
+    if ((await panel.count()) === 0) {
+        return undefined;
+    }
+
+    return (await panel.textContent()) ?? undefined;
 }
 
 /** The titles of the progress dialogs the flow-text work shows; see BloomMediumPriority.xlf. */

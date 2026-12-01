@@ -107,7 +107,12 @@ function unlinkOnLaterPages(chainId: string, fromGroup: HTMLElement): void {
     void unlinkFrom(chainId, page.id, indexInPage);
 }
 
-function unlinkGroup(group: HTMLElement): void {
+/**
+ * Take one group out of its chain: the chain id goes, and the paragraph it began with as the tail
+ * of the box before becomes an ordinary paragraph again. The text stays where it is.
+ * FlowTextChains.UnlinkGroup does the same to a group on a page the browser is not editing.
+ */
+export function unlinkGroup(group: HTMLElement): void {
     group.removeAttribute(kFlowChainAttr);
     group.classList.remove(kHasNextClass);
     group.classList.remove(kHasPrevClass);
