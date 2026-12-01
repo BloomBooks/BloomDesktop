@@ -39,8 +39,12 @@ export type PaletteItem =
     | "caption"
     | "sound"
     | "none"
-    // A picture button, in the Navigation section; see openCanvasToolNavigationSection.
-    | "navigation-image-button";
+    // The buttons in the Navigation section; see openCanvasToolNavigationSection.
+    | "navigation-image-button"
+    | "navigation-label-button"
+    | "navigation-image-with-label-button"
+    // The grid of links to other books, also in the Navigation section.
+    | "book-link-grid";
 
 /** The controls the Canvas tool shows once it is open. */
 const CANVAS_TOOL_CONTROLS = "#canvasToolControls";
