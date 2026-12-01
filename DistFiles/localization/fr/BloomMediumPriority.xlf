@@ -1390,6 +1390,11 @@
         <target xml:lang="fr" state="final">Cette fonctionnalité n'est disponible que sur la version Windows de Bloom. Nous nous excusons pour le désagrément.</target>
         <note>ID: PublishTab.RecordVideo.ApologiesForNoLinux</note>
       </trans-unit>
+      <trans-unit id="PublishTab.RecordVideo.PauseAfterNarration" translate="no">
+        <source xml:lang="en">Pause after narration before turning the page:</source>
+        <target xml:lang="fr" state="needs-translation">Pause after narration before turning the page:</target>
+        <note>ID: PublishTab.RecordVideo.PauseAfterNarration</note>
+      </trans-unit>
       <trans-unit id="PublishTab.Upload.WhyShareOnBlorg" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Why you should publish on the Web</source>
         <target xml:lang="fr" state="final">Pourquoi publier sur le Web</target>
