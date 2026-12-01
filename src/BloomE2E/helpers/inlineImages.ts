@@ -2264,10 +2264,12 @@ async function clearTextPoint(
                 return { point, lines };
             };
             let search = findClearPoint();
-            // Scrolled into view, a block taller than the window has its top at the top of the
-            // window, where an element of the editing page's own UI covers the first line (seen
-            // at the nightly runner's window size). A block of one line then has nowhere clear,
-            // so bring the first line to the middle of the window and look again.
+            // scrollIntoViewIfNeeded does not move a block taller than the window that is already
+            // partly in view, and brings one from above the window down only until its bottom
+            // shows. Either way its first line can be under the bar of controls across the top
+            // of the page frame, or above the window (seen at the nightly runner's window size).
+            // A block of one line then has nowhere clear, so bring the first line to the middle
+            // of the window and look again.
             if (!search.point && search.lines.length) {
                 const first = search.lines[0];
                 window.scrollBy(
