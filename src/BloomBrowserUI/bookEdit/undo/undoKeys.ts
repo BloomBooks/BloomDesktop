@@ -25,8 +25,11 @@
 // tools, in a text block, while one of their markup tools is selected: they keep their own
 // history of the marked text and take both keys on the editable. That history starts again after
 // a picture change (see restartTypingHistories), so their Ctrl+Z cannot put an old picture back.
-// A form field keeps both keys for its own undo of what was typed in it.
+// A form field keeps both keys for its own undo of what was typed in it. So does a cell of a table
+// in a box's text, which has no CKEditor: its Ctrl+Z and Ctrl+Y are the browser's own
+// (keepPlainKeysInTable in tablesInText.ts).
 
+import { kTableInTextClass } from "../js/tableInTextConstants";
 import { getToolboxBundleExports } from "../js/workspaceFrames";
 import { getCkeditorToUndo } from "./ckeditorChanges";
 import { theOneUndoStack } from "./UndoStack";
@@ -55,6 +58,16 @@ export function installUndoKeys(
     );
 }
 
+/**
+ * Whether this key event is Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z (Cmd on a Mac), the keys that undo and
+ * redo. The physical key (e.code) is checked too, so it works whatever the keyboard layout.
+ */
+export function isUndoOrRedoKey(e: KeyboardEvent): boolean {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;
+    const key = e.key?.toLowerCase();
+    return key === "z" || key === "y" || e.code === "KeyZ" || e.code === "KeyY";
+}
+
 /** Whether the page is in Change Layout mode, where origami owns Ctrl+Z and Ctrl+Y. */
 export function isInChangeLayoutMode(doc: Document): boolean {
     return !!doc.querySelector(".marginBox.origami-layout-mode");
@@ -68,6 +81,7 @@ function onUndoOrRedoKeyDown(event: KeyboardEvent, redo: () => void): void {
     const doc = (event.target as Node).ownerDocument ?? document;
     if (isInChangeLayoutMode(doc)) return;
     if ((event.target as Element).closest?.("input, textarea, select")) return;
+    if ((event.target as Element).closest?.(`.${kTableInTextClass}`)) return;
     if (
         (event.target as Element).closest?.(".bloom-editable") &&
         getToolboxBundleExports()?.readerToolsHandleUndoKeys()
