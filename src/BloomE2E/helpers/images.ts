@@ -21,13 +21,20 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiPost } from "./api";
-import { editablePageFrame } from "./bookMaking";
+import { editablePageFrame, waitForEditablePage } from "./bookMaking";
 import {
     clickCanvasElementMenuItem,
     selectCanvasElementAt,
 } from "./canvasElements";
+import { setCopyrightHolder } from "./copyrightAndLicense";
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick } from "./realClick";
+
+/**
+ * The localization id of "Set Image Information...", the command on a picture's "..." menu that
+ * opens the Copyright and License dialog for the picture.
+ */
+const kSetImageInformationCommand = "EditTab.Image.EditMetadataOverlay";
 
 /** The first image on the page: the background picture of the page's first image slot. */
 export const FIRST_IMAGE =
@@ -212,6 +219,39 @@ export async function selectImage(page: Page, within?: Locator): Promise<void> {
     await editablePageFrame(page)
         .locator(SIDE_HANDLE.e)
         .waitFor({ state: "visible", timeout: 30000 });
+}
+
+/**
+ * Give the first picture on the page being edited (or the one in `within`) a copyright holder, the
+ * way a person does: select the picture, choose "Set Image Information..." on its "..." menu, type
+ * the holder in the Copyright and License dialog and click OK. Bloom saves the credits into the
+ * image file, copies them onto the page's <img> as data-copyright, and reloads the page; this
+ * returns once the reloaded page shows the picture with the holder in its credits.
+ *
+ * The credits belong to the image file, so every page that shows the same file has them too.
+ */
+export async function setImageCopyrightHolder(
+    page: Page,
+    holder: string,
+    within?: Locator,
+): Promise<void> {
+    await selectImage(page, within);
+    await clickCanvasElementMenuItem(page, kSetImageInformationCommand);
+    await setCopyrightHolder(page, holder);
+    await expect
+        .poll(
+            async () =>
+                imageIn(page, within)
+                    .getAttribute("data-copyright", { timeout: 1000 })
+                    .then((value) => value ?? "")
+                    .catch(() => ""),
+            {
+                timeout: 30000,
+                message: `After Set Image Information, the picture's credits never named "${holder}".`,
+            },
+        )
+        .toContain(holder);
+    await waitForEditablePage(page);
 }
 
 /**
