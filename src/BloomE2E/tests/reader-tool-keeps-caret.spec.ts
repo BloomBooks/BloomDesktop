@@ -182,38 +182,18 @@ async function typeClickAwayAndBack(
     ).toHaveText("one two sixZ three four five");
 }
 
-type EditableWithCkEditor = HTMLElement & {
-    bloomCkEditor: {
-        getData: () => string;
-        _: { savedSelection?: unknown };
-    };
-};
-
 /**
- * Switch to another program and back again, without clicking, as a person does with Alt+Tab.
+ * Take the focus away from the box's window, or give it back, as switching to another program and
+ * back (Alt+Tab) does.
  *
- * A test cannot really do that without taking the developer's foreground, and Playwright makes the
- * pages it drives behave as if their window always had the focus anyway. So this does to the text
- * box what the browser does when its window loses the focus, as logged in a running Bloom: the box
- * stays the page's active element and keeps its selection, it gets blur, focusout and (the one
- * CKEditor listens for) DOMFocusOut, and while those run the document already reports that it does
- * not have the focus. Coming back, it gets focus, focusin and DOMFocusIn, and the document has the
- * focus again.
+ * A test cannot really switch programs without taking the developer's foreground, and Playwright
+ * makes the pages it drives behave as if their window always had the focus anyway. So this does to
+ * the text box what the browser does when its window loses the focus, as logged in a running Bloom:
+ * the box stays the page's active element and keeps its selection, it gets blur, focusout and (the
+ * one CKEditor listens for) DOMFocusOut, and while those run the document already reports that it
+ * does not have the focus. Coming back, it gets focus, focusin and DOMFocusIn, and the document has
+ * the focus again.
  */
-async function leaveBloomAndComeBack(box: Locator) {
-    await setWindowFocus(box, false);
-    expect(
-        await box.evaluate(
-            (element) =>
-                !!(element as EditableWithCkEditor).bloomCkEditor._
-                    .savedSelection,
-        ),
-        "test setup: CKEditor should keep the selection while Bloom's window is away",
-    ).toBe(true);
-    await setWindowFocus(box, true);
-}
-
-/** Give the box's window the focus or take it away, as leaveBloomAndComeBack describes. */
 async function setWindowFocus(box: Locator, hasFocus: boolean) {
     await box.evaluate((element, focused) => {
         const document = element.ownerDocument;
@@ -232,6 +212,11 @@ async function setWindowFocus(box: Locator, hasFocus: boolean) {
     }, hasFocus);
 }
 
+type CaretNodeHolder = HTMLElement & {
+    caretNodeBeforeLeaving?: Node;
+    bloomCkEditor: { _: { savedSelection?: unknown } };
+};
+
 test("switching to another program and back leaves the caret where it was (BL-16916)", async ({
     page,
 }) => {
@@ -249,17 +234,6 @@ test("switching to another program and back leaves the caret where it was (BL-16
     await page.keyboard.type(second);
     await expect(box).toHaveText(first + second);
     await waitForWordsOnPage(page, 19, "after the typing");
-    // The blank line is what makes the difference: the browser holds it as <p><br></p>, which
-    // CKEditor reports as <p>&nbsp;</p>, and that difference makes the Leveled Reader replace the
-    // box's content with CKEditor's version when the box loses the focus.
-    expect(
-        await box.evaluate(
-            (element) =>
-                (element as EditableWithCkEditor).bloomCkEditor.getData() ===
-                element.innerHTML,
-        ),
-        "test setup: CKEditor's version of the text should differ from the page's",
-    ).toBe(false);
 
     // Put the caret just after "this.", in the middle of the first paragraph.
     const afterThis = "First sentence goes like this.".length;
@@ -270,7 +244,26 @@ test("switching to another program and back leaves the caret where it was (BL-16
         "test setup: the click should put the caret just after 'this.'",
     ).toBe(afterThis);
 
-    await leaveBloomAndComeBack(box);
+    await box.evaluate((element) => {
+        (element as CaretNodeHolder).caretNodeBeforeLeaving =
+            element.ownerDocument.getSelection()!.focusNode!;
+    });
+    await setWindowFocus(box, false);
+    // The blank line is what makes the difference: the browser holds it as <p><br></p>, which
+    // CKEditor reports as <p>&nbsp;</p>, and that difference makes the Leveled Reader replace the
+    // box's content with CKEditor's version when the box loses the focus. CKEditor meanwhile keeps
+    // a copy of the selection, to put back when the focus returns.
+    expect(
+        await box.evaluate((element) => {
+            const holder = element as CaretNodeHolder;
+            return {
+                caretNodeReplaced: !holder.caretNodeBeforeLeaving!.isConnected,
+                selectionKept: !!holder.bloomCkEditor._.savedSelection,
+            };
+        }),
+        "test setup: leaving the window should replace the text the caret was in, and CKEditor should keep the selection",
+    ).toEqual({ caretNodeReplaced: true, selectionKept: true });
+    await setWindowFocus(box, true);
 
     expect(
         await getCaretOffset(box),
