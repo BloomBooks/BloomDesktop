@@ -1,0 +1,118 @@
+{
+    "about": "Approved open-font replacements for fonts the harvester rejects. An entry with \"scripts\" applies only to text in those ISO 15924 scripts; one without applies to all other text in that font. metricCompatible is information only: the overflow check runs on every book. Fonts under noReplacement are listed for a person.",
+    "replacements": [
+        {
+            "from": "Comic Sans MS",
+            "to": "Comic Relief",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Comic+Relief",
+            "metricCompatible": true,
+            "basis": "Comic Relief sets 100.0% of Comic Sans MS's width on sample text."
+        },
+        {
+            "from": "Arial",
+            "to": "Arimo",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Arimo",
+            "metricCompatible": true,
+            "basis": "Arimo sets 100.3% of Arial's width on sample text."
+        },
+        {
+            "from": "Arial",
+            "scripts": ["Arab"],
+            "to": "Noto Naskh Arabic",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Noto+Naskh+Arabic",
+            "metricCompatible": false,
+            "basis": "Arimo has no Arabic letters. Noto Naskh Arabic sets 102.8% of Arial's width on sample Urdu text."
+        },
+        {
+            "from": "Arial Kyrg",
+            "to": "Arimo",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Arimo",
+            "metricCompatible": true,
+            "basis": "A Kyrgyz build of Arial; the text is Unicode Cyrillic, which Arimo covers. Width not measured."
+        },
+        {
+            "from": "Times New Roman",
+            "to": "Tinos",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Tinos",
+            "metricCompatible": true,
+            "basis": "Tinos sets 100.0% of Times New Roman's width on sample text."
+        },
+        {
+            "from": "Century Gothic",
+            "to": "TeX Gyre Adventor",
+            "license": "GUST Font License",
+            "url": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/adventor",
+            "metricCompatible": true,
+            "basis": "TeX Gyre Adventor sets 99.6% of Century Gothic's width on sample text."
+        },
+        {
+            "from": "Calibri",
+            "to": "Carlito",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Carlito",
+            "metricCompatible": true,
+            "basis": "Carlito sets 99.7% of Calibri's width on sample text."
+        },
+        {
+            "from": "Bookman Old Style",
+            "to": "TeX Gyre Bonum",
+            "license": "GUST Font License",
+            "url": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/bonum",
+            "metricCompatible": true,
+            "basis": "TeX Gyre Bonum sets 100.4% of Bookman Old Style's width on sample text."
+        },
+        {
+            "from": "DigitalStrip",
+            "to": "Short Stack",
+            "extraCss": "text-transform: uppercase",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Short+Stack",
+            "metricCompatible": false,
+            "basis": "DigitalStrip is all capitals; Short Stack in capitals sets 95.0% of its width on sample text."
+        },
+        {
+            "from": "Latha",
+            "to": "Noto Sans Tamil",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Noto+Sans+Tamil",
+            "metricCompatible": false,
+            "basis": "Width not measured."
+        },
+        {
+            "from": "Google Sans",
+            "to": "Google Sans Flex",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Google+Sans+Flex",
+            "metricCompatible": false,
+            "basis": "Width not measured."
+        },
+        {
+            "from": "Bailey",
+            "to": "Noto Serif Malayalam",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Noto+Serif+Malayalam",
+            "metricCompatible": false,
+            "basis": "Width not measured; Bailey was not available to compare."
+        },
+        {
+            "from": "Mangal",
+            "to": "Noto Sans Devanagari",
+            "license": "SIL Open Font License 1.1",
+            "url": "https://fonts.google.com/specimen/Noto+Sans+Devanagari",
+            "metricCompatible": false,
+            "basis": "Width not measured."
+        }
+    ],
+    "noReplacement": [
+        {
+            "font": "Angsana New",
+            "considered": "Noto Serif Thai",
+            "reason": "Angsana's letters are small for their point size; every open Thai font measured sets 40-65% wider."
+        }
+    ]
+}

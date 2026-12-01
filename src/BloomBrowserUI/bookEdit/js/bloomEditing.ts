@@ -1587,10 +1587,16 @@ function resizeCanvasElementsToFitContent(): void {
 // elements to fit their content (see
 // resizeCanvasElementsToFitContent), since that auto-height adjustment is otherwise deferred on a
 // timer the wait loop does not track.
+// When reportOverflow is true, it also stashes on window.__bloomExternalPageOverflow (as JSON) the text
+// boxes the editor would mark as overflowing (OverflowChecker.getOverflowReport). For that it first waits
+// for the page's fonts to load, so the measurements use the fonts the text is really shown in. Normal
+// processing leaves it false and so does not wait for fonts.
 export function captureContentForExternalProcessing(
     fitImageTextSplits?: boolean,
+    reportOverflow?: boolean,
 ): void {
     window.__bloomExternalPageContent = undefined;
+    window.__bloomExternalPageOverflow = undefined;
 
     // Optionally auto-fit image/text origami pages so the fitted split persists into the saved HTML.
     // This handles two-pane image-above-text and image-left-of-text (image in the first pane), plus
@@ -1622,6 +1628,15 @@ export function captureContentForExternalProcessing(
     const finish = () => {
         try {
             resizeCanvasElementsToFitContent();
+            if (reportOverflow) {
+                // Measure before extractAndStripPageContentForSave(), which strips the live page.
+                const page = document.getElementsByClassName(
+                    "bloom-page",
+                )[0] as HTMLElement;
+                window.__bloomExternalPageOverflow = JSON.stringify(
+                    OverflowChecker.getOverflowReport(page),
+                );
+            }
             window.__bloomExternalPageContent =
                 extractAndStripPageContentForSave();
         } catch (e) {
@@ -1629,9 +1644,13 @@ export function captureContentForExternalProcessing(
                 "ERROR: " + (e && e.message) + "\n" + (e && e.stack);
         }
     };
+    const finishWhenReady = () => {
+        if (reportOverflow) document.fonts.ready.then(finish);
+        else finish();
+    };
     const waitForDelaysThenFinish = () => {
         if (activeDelays.length === 0) {
-            finish();
+            finishWhenReady();
             return;
         }
         if (Date.now() - start > kExternalCaptureMaxWaitMs) {
@@ -1645,7 +1664,7 @@ export function captureContentForExternalProcessing(
                     ", ",
                 )}]. Proceeding anyway.`,
             );
-            finish();
+            finishWhenReady();
             return;
         }
         setTimeout(waitForDelaysThenFinish, 50);

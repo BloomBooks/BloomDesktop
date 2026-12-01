@@ -43,8 +43,71 @@ function getElementsThatCanOverflowOrNeedToBeResized(
     return results;
 }
 
+// One text box that overflows, as reported by OverflowChecker.getOverflowReport.
+// Keep in sync with PageOverflow in BookProcessor.cs.
+export interface IOverflowReportEntry {
+    // "self": the box has more text than fits in it (Type I in AdjustSizeOrMarkOverflow).
+    // "ancestor": the box spills out of a container on the page (Type II).
+    kind: "self" | "ancestor";
+    lang: string;
+    style: string;
+    text: string;
+    overflowX: number;
+    overflowY: number;
+}
+
 export default class OverflowChecker {
     private;
+
+    // Reports, without changing the page, every text box on the page that the editor would mark as
+    // overflowing (with the "overflow" or "thisOverflowingParent" class). It applies the same tests and
+    // exceptions as AdjustSizeAndMarkSelfOverflow and CheckPageAncestorOverflow, so a change to the
+    // exceptions there must be made here too. Used by the off-screen whole-book processing
+    // (captureContentForExternalProcessing) when the caller asks for overflow information.
+    public static getOverflowReport(page: HTMLElement): IOverflowReportEntry[] {
+        const report: IOverflowReportEntry[] = [];
+        const isQuizPage = page.closest(".simple-comprehension-quiz") !== null;
+        for (const editable of getElementsThatCanOverflowOrNeedToBeResized(
+            page,
+        )) {
+            if (isInDragActivity(editable)) continue; // see BL-14783 in AdjustSizeAndMarkSelfOverflow
+            const describe = (
+                kind: "self" | "ancestor",
+                overflowX: number,
+                overflowY: number,
+            ): IOverflowReportEntry => ({
+                kind,
+                lang: editable.getAttribute("lang") ?? "",
+                style:
+                    Array.from(editable.classList).find((c) =>
+                        c.endsWith("-style"),
+                    ) ?? "",
+                text: (editable.textContent ?? "").trim().slice(0, 80),
+                overflowX: Math.round(overflowX),
+                overflowY: Math.round(overflowY),
+            });
+            const [overflowX, measuredOverflowY] =
+                OverflowChecker.getSelfOverflowAmounts(editable);
+            // AdjustSizeAndMarkSelfOverflow pads bloom-padForOverflow boxes to fit their descent and
+            // then never treats them as overflowing vertically.
+            const overflowY = editable.classList.contains(
+                "bloom-padForOverflow",
+            )
+                ? 0
+                : measuredOverflowY;
+            if (overflowX > 0 || overflowY > 0)
+                report.push(describe("self", overflowX, overflowY));
+            if (isQuizPage) continue; // CheckPageAncestorOverflow ignores quiz pages (BL-9952)
+            const ancestor = OverflowChecker.overflowingAncestor(editable);
+            if (ancestor) {
+                const amount =
+                    editable.getBoundingClientRect().bottom -
+                    ancestor.getBoundingClientRect().bottom;
+                report.push(describe("ancestor", 0, amount));
+            }
+        }
+        return report;
+    }
 
     // When a div is overfull, these handlers will add the overflow class so it gets a red background or something
     // But this function should just do some basic checks and ADD the HANDLERS!

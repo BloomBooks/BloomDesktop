@@ -483,6 +483,9 @@ declare global {
         __bloomEditablePageReady?: boolean;
         // Step 2/3's mailbox: the combined "body<SPLIT-DATA>userCss" string, or "ERROR: <message>".
         __bloomExternalPageContent?: string;
+        // Only when C# asks for overflow information: the JSON array from
+        // OverflowChecker.getOverflowReport, set just before __bloomExternalPageContent.
+        __bloomExternalPageOverflow?: string;
     }
 }
 

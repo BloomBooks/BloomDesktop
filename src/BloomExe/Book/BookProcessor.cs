@@ -105,11 +105,17 @@ namespace Bloom.Book
         /// the dialog's log (BL-16893). A caller that wants the dialog to say what is happening
         /// writes that itself before calling (see UpdatePageLayoutIfNeededThen). It may be called on
         /// whatever thread this runs on; the progress objects we use marshal for themselves.
+        ///
+        /// When <paramref name="overflowReport"/> is given, each page also reports the text boxes the
+        /// editor would mark as overflowing once its layout update is done, and they are added to the
+        /// list. Leave it null unless the caller needs that: measuring has to wait for each page's
+        /// fonts to load.
         /// </summary>
         public static int ProcessBook(
             Book book,
             bool fitImageTextSplits = false,
-            IProgress progress = null
+            IProgress progress = null,
+            List<PageOverflow> overflowReport = null
         )
         {
             // Drop the status lines (see the summary); the percent, warnings and errors still get
@@ -191,6 +197,7 @@ namespace Bloom.Book
             );
 
             var pageIndex = 0;
+            var pageNumber = 0;
 
             // Process the pages with an off-screen browser that lives on its own dedicated thread, so we
             // can drive it with blocking calls that never pump the main UI message loop.
@@ -209,7 +216,21 @@ namespace Bloom.Book
                     foreach (var page in pages)
                     {
                         pageIndex++;
-                        ProcessOnePage(book, browser, page, fitImageTextSplits);
+                        // The label the page list shows: the page number, or the caption of an
+                        // unnumbered page. Only an overflow report needs it.
+                        var pageLabel =
+                            overflowReport == null
+                                ? null
+                                : page.GetCaptionOrPageNumber(ref pageNumber, out _);
+                        ProcessOnePage(
+                            book,
+                            browser,
+                            page,
+                            pageIndex,
+                            pageLabel,
+                            fitImageTextSplits,
+                            overflowReport
+                        );
 
                         // We deliberately do NOT write a per-page status message here. The progress
                         // dialog is determinate, so the percent bar already shows how far we are; a
@@ -552,11 +573,38 @@ namespace Bloom.Book
             SIL.Reporting.Logger.WriteEvent(line);
         }
 
+        /// <summary>
+        /// One text box that overflows on a processed page, as reported by
+        /// OverflowChecker.getOverflowReport. Keep the fields from the browser in sync with
+        /// IOverflowReportEntry in OverflowChecker.ts.
+        /// </summary>
+        public class PageOverflow
+        {
+            public string pageId;
+
+            // 1-based position of the page in the book, counting every page (xmatter included).
+            public int pageIndex;
+
+            // What the page list shows for the page: its number, or the caption of an unnumbered page.
+            public string pageLabel;
+
+            // "self": more text than fits in the box; "ancestor": the box spills out of a container.
+            public string kind;
+            public string lang;
+            public string style;
+            public string text;
+            public int overflowX;
+            public int overflowY;
+        }
+
         private static void ProcessOnePage(
             Book book,
             OffScreenBrowser browser,
             IPage page,
-            bool fitImageTextSplits
+            int pageIndex,
+            string pageLabel,
+            bool fitImageTextSplits,
+            List<PageOverflow> overflowReport
         )
         {
             var dom = book.GetEditableHtmlDomForPage(page);
@@ -591,7 +639,7 @@ namespace Bloom.Book
             // page sets them again: the ready flag is set once, as it loads, and the content only when
             // asked to capture.
             browser.RunJavascript(
-                "window.__bloomEditablePageReady = false; window.__bloomExternalPageContent = ''; window.editablePageBundle = undefined; 'cleared'"
+                "window.__bloomEditablePageReady = false; window.__bloomExternalPageContent = ''; window.__bloomExternalPageOverflow = ''; window.editablePageBundle = undefined; 'cleared'"
             );
             browser.NavigateWithoutWaitingForLoad(dom, InMemoryHtmlFileSource.Frame);
 
@@ -613,7 +661,7 @@ namespace Bloom.Book
             // Fire-and-forget: capture is asynchronous (it stashes onto window.__bloomExternalPageContent
             // when it finishes) and we poll for that below, so there is no result to wait for here.
             browser.RunJavascriptFireAndForget(
-                $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")})"
+                $"window.editablePageBundle.captureContentForExternalProcessing({(fitImageTextSplits ? "true" : "false")}, {(overflowReport != null ? "true" : "false")})"
             );
 
             var pageContent = WaitForJavascriptResult(
@@ -628,6 +676,22 @@ namespace Bloom.Book
                 throw new ApplicationException(
                     $"process-book: failed to capture page {page.Id}: {pageContent}"
                 );
+            }
+
+            if (overflowReport != null)
+            {
+                // Set by the browser just before the page content, so it is there by now.
+                var overflowJson = browser.RunJavascript("window.__bloomExternalPageOverflow");
+                var entries = Newtonsoft.Json.JsonConvert.DeserializeObject<List<PageOverflow>>(
+                    overflowJson
+                );
+                foreach (var entry in entries)
+                {
+                    entry.pageId = page.Id;
+                    entry.pageIndex = pageIndex;
+                    entry.pageLabel = pageLabel;
+                    overflowReport.Add(entry);
+                }
             }
 
             var editedDom = EditingModel.GetEditedPageDomFromBrowserContent(pageContent);

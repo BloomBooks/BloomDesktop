@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
@@ -67,6 +68,9 @@ namespace Bloom.web.controllers
             public string BookFolderPath;
             public string HtmPath;
             public string Error;
+
+            // Null unless the request asked for reportOverflow.
+            public List<BookProcessor.PageOverflow> Overflow;
         }
 
         private struct ProcessBookResult
@@ -344,6 +348,7 @@ namespace Bloom.web.controllers
             string id = null;
             string folderPath = null;
             bool fitImageTextSplits = false;
+            bool reportOverflow = false;
             try
             {
                 var data = Newtonsoft.Json.Linq.JObject.Parse(request.RequiredPostJson());
@@ -353,6 +358,10 @@ namespace Bloom.web.controllers
                 // image-above-text and image-left-of-text; grow the image pane to fill the space the
                 // text doesn't need). Defaults to false.
                 fitImageTextSplits = (bool?)data["fitImageTextSplits"] ?? false;
+                // Optional: report each text box the editor would mark as overflowing once the pages
+                // are processed (returned by process-book-status). Defaults to false, because it makes
+                // each page wait for its fonts to load before it is measured.
+                reportOverflow = (bool?)data["reportOverflow"] ?? false;
                 if (string.IsNullOrEmpty(id) && string.IsNullOrEmpty(folderPath))
                 {
                     request.Failed(
@@ -413,7 +422,7 @@ namespace Bloom.web.controllers
             // The parts of the job that touch WinForms (the editor/collection refresh) are marshaled
             // back to the UI thread via InvokeOnUiThread.
             _ = System.Threading.Tasks.Task.Run(() =>
-                RunProcessBookJob(jobId, folderPath, id, fitImageTextSplits)
+                RunProcessBookJob(jobId, folderPath, id, fitImageTextSplits, reportOverflow)
             );
         }
 
@@ -427,7 +436,8 @@ namespace Bloom.web.controllers
             string jobId,
             string folderPath,
             string id,
-            bool fitImageTextSplits
+            bool fitImageTextSplits,
+            bool reportOverflow
         )
         {
             try
@@ -459,9 +469,10 @@ namespace Bloom.web.controllers
                         );
                     }
 
+                    var overflow = reportOverflow ? new List<BookProcessor.PageOverflow>() : null;
                     var result = !string.IsNullOrEmpty(folderPath)
-                        ? ProcessBookByPath(folderPath, fitImageTextSplits, progress)
-                        : ProcessBookById(id, fitImageTextSplits, progress);
+                        ? ProcessBookByPath(folderPath, fitImageTextSplits, progress, overflow)
+                        : ProcessBookById(id, fitImageTextSplits, progress, overflow);
 
                     lock (_processBookJobLock)
                     {
@@ -471,6 +482,7 @@ namespace Bloom.web.controllers
                             _processBookJob.Processed = result.Processed;
                             _processBookJob.BookFolderPath = result.BookFolderPath;
                             _processBookJob.HtmPath = result.HtmPath;
+                            _processBookJob.Overflow = overflow;
                         }
                     }
                 }
@@ -555,6 +567,7 @@ namespace Bloom.web.controllers
                         bookFolderPath = _processBookJob.BookFolderPath,
                         htmPath = _processBookJob.HtmPath,
                         error = _processBookJob.Error,
+                        overflow = _processBookJob.Overflow,
                     }
                 );
             }
@@ -570,7 +583,8 @@ namespace Bloom.web.controllers
         private ProcessBookResult ProcessBookByPath(
             string folderPath,
             bool fitImageTextSplits,
-            IProgress progress
+            IProgress progress,
+            List<BookProcessor.PageOverflow> overflowReport
         )
         {
             if (
@@ -606,7 +620,12 @@ namespace Bloom.web.controllers
 
             var bookInfo = new BookInfo(folderPath, true, new AlwaysEditSaveContext());
             var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
+            var pageCount = BookProcessor.ProcessBook(
+                book,
+                fitImageTextSplits,
+                progress,
+                overflowReport
+            );
 
             // If the folder we just rewrote is the book currently open in the Edit tab, the live
             // EditingModel still holds the pre-processed in-memory DOM; the next time the user leaves the
@@ -680,7 +699,8 @@ namespace Bloom.web.controllers
         private ProcessBookResult ProcessBookById(
             string id,
             bool fitImageTextSplits,
-            IProgress progress
+            IProgress progress,
+            List<BookProcessor.PageOverflow> overflowReport
         )
         {
             // Look up the book's BookInfo in the editable collection. Read _collectionModel's collection
@@ -716,7 +736,12 @@ namespace Bloom.web.controllers
             // Process a fresh Book read from disk rather than any in-memory selection, so we
             // don't disturb the state of the currently-selected book object.
             var book = _bookServer.GetBookFromBookInfo(bookInfo);
-            var pageCount = BookProcessor.ProcessBook(book, fitImageTextSplits, progress);
+            var pageCount = BookProcessor.ProcessBook(
+                book,
+                fitImageTextSplits,
+                progress,
+                overflowReport
+            );
 
             // The book is now processed and saved on disk: the operation the caller asked for has
             // succeeded. Everything below only reconciles in-memory UI state, so wrap it so a refresh
