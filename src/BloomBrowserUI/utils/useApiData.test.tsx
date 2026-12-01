@@ -4,11 +4,16 @@ import axios from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoot, unmountRoot } from "./reactRender";
 import { useApiData, useWatchApiData } from "./bloomApi";
+import WebSocketManager from "./WebSocketManager";
 
 const ShowApiData: React.FunctionComponent<{ url: string }> = (props) => {
     const value = useApiData<string>(props.url, "nothing yet");
     return <div data-testid="value">{value}</div>;
 };
+
+// The websocket event that makes ShowWatchedApiData ask again.
+const watchedContext = "book";
+const watchedEventId = "indicatorInfo";
 
 const ShowWatchedApiData: React.FunctionComponent<{ url: string }> = (
     props,
@@ -16,64 +21,96 @@ const ShowWatchedApiData: React.FunctionComponent<{ url: string }> = (
     const value = useWatchApiData<string>(
         props.url,
         "nothing yet",
-        "book",
-        "indicatorInfo",
+        watchedContext,
+        watchedEventId,
     );
     return <div data-testid="value">{value}</div>;
 };
+
+// Each request that a hook makes, with a way to answer it when the test chooses.
+type PendingRequest = { url: string; answer: (data: string) => void };
+let requests: PendingRequest[];
+let container: HTMLDivElement;
+
+const render = async (
+    Component: React.FunctionComponent<{ url: string }>,
+    url: string,
+) => {
+    await act(async () => {
+        renderRoot(<Component url={url} />, container);
+    });
+};
+const shown = () =>
+    container.querySelector('[data-testid="value"]')?.textContent;
+const requestsFor = (url: string) =>
+    requests.filter((r) => r.url.endsWith(url));
+const answer = async (request: PendingRequest, data: string) => {
+    await act(async () => {
+        request.answer(data);
+    });
+};
+const fireWatchedEvent = async () => {
+    await act(async () => {
+        WebSocketManager.mockSend(watchedContext, {
+            clientContext: watchedContext,
+            id: watchedEventId,
+        });
+    });
+};
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    requests = [];
+    vi.spyOn(axios, "get").mockImplementation(
+        (url: string) =>
+            new Promise((resolve) => {
+                requests.push({
+                    url,
+                    answer: (data) => resolve({ data }),
+                });
+            }) as ReturnType<typeof axios.get>,
+    );
+});
+
+afterEach(() => {
+    unmountRoot(container);
+    container.remove();
+    vi.restoreAllMocks();
+});
 
 describe.each([
     ["useApiData", ShowApiData],
     ["useWatchApiData", ShowWatchedApiData],
 ])("%s", (_name, Component) => {
-    let container: HTMLDivElement;
-    // Each request that the hook makes, with a way to answer it when the test chooses.
-    let requests: { url: string; answer: (data: string) => void }[];
-
-    const render = async (url: string) => {
-        await act(async () => {
-            renderRoot(<Component url={url} />, container);
-        });
-    };
-    const shown = () =>
-        container.querySelector('[data-testid="value"]')?.textContent;
-    const answer = async (url: string, data: string) => {
-        const request = requests.find((r) => r.url.endsWith(url));
-        if (!request) throw new Error(`no request was made for ${url}`);
-        await act(async () => {
-            request.answer(data);
-        });
-    };
-
-    beforeEach(() => {
-        container = document.createElement("div");
-        document.body.appendChild(container);
-        requests = [];
-        vi.spyOn(axios, "get").mockImplementation(
-            (url: string) =>
-                new Promise((resolve) => {
-                    requests.push({
-                        url,
-                        answer: (data) => resolve({ data }),
-                    });
-                }) as ReturnType<typeof axios.get>,
-        );
-    });
-
-    afterEach(() => {
-        unmountRoot(container);
-        container.remove();
-        vi.restoreAllMocks();
-    });
-
     it("shows the answer for its current url when the answer for an earlier url comes last", async () => {
-        await render("book/info?id=first");
-        await render("book/info?id=second");
+        await render(Component, "book/info?id=first");
+        await render(Component, "book/info?id=second");
 
-        await answer("book/info?id=second", "second book");
+        await answer(requestsFor("book/info?id=second")[0], "second book");
         expect(shown()).toBe("second book");
 
-        await answer("book/info?id=first", "first book");
+        await answer(requestsFor("book/info?id=first")[0], "first book");
         expect(shown()).toBe("second book");
+    });
+});
+
+describe("useWatchApiData", () => {
+    it("asks again when its event comes, and shows the answer to the latest ask when an earlier one comes last", async () => {
+        const url = "book/info?id=first";
+        await render(ShowWatchedApiData, url);
+        await answer(requestsFor(url)[0], "facts before the change");
+        expect(shown()).toBe("facts before the change");
+
+        await fireWatchedEvent();
+        await fireWatchedEvent();
+        const [, earlierAsk, latestAsk] = requestsFor(url);
+        expect(latestAsk, "each event should ask again").toBeDefined();
+
+        await answer(latestAsk, "facts after the second change");
+        expect(shown()).toBe("facts after the second change");
+
+        await answer(earlierAsk, "facts after the first change");
+        expect(shown()).toBe("facts after the second change");
     });
 });
