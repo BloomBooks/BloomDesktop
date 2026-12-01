@@ -20,7 +20,7 @@ attribution line.
 Triage the run the developer names. When they name none, take the newest scheduled run:
 
 ```
-gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --event schedule --limit 5 --json databaseId,createdAt,conclusion,headSha
+gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --event schedule --limit 5 --json databaseId,createdAt,conclusion,headSha,attempt
 ```
 
 If it passed, say so, close the cards that step 7 says to close, and stop.
@@ -60,7 +60,8 @@ Then decide which of these it is:
 - **Same test, new symptom:** a card covers this test but it failed in a different way. Comment
   on the card with the new symptom. Make a new card only if the cause is clearly different.
 - **The fix did not hold:** the card is Closed. Comment that it failed again after the fix, and
-  set its State to **Incoming** so it is looked at again.
+  set its State to **Incoming** so it is looked at again. When step 7 closed the card, no fix was
+  made: say instead that it failed again after the nightlies that closed it passed.
 - **New:** no card covers it. Make one (step 4).
 
 One cause can break several tests at once; give them one card and list each test on its
@@ -163,14 +164,22 @@ applies from its first failure.
 
 A card tagged Nightly Failure that is not resolved, whose test failed in a scheduled nightly and
 has passed in every scheduled nightly after it, at least one, is closed, unless someone is at work
-on it: it is In Progress, or a pull request that it links is open. A nightly passed a test only
-when that run's results name the test itself as passed: the Playwright report of the shard that
-ran it, or the C# test results. A test that was skipped, left out of the run, or missing from its
-results did not pass, and neither did any test of a shard that was cancelled or timed out; a run
-that succeeded does not count on its own. Add a comment that names the run
-that failed and each later run in which the test passed, then set the card's State to **Closed**.
-When the test fails again, step 3 reopens the card. A rerun of the failing run is not a later
-nightly.
+on it: it is In Progress, or a pull request that it links is open. When its `**Test:**` line names
+several tests, every one of them must have passed in each of those nightlies.
+
+A nightly passed a test only when that run's results name the test itself as passed. The results
+are uploaded on every run and kept 14 days: `e2e-junit-shard-<n>` for each BloomE2E shard, and
+`nightly-test-results` for the C#, vitest, visual-regression and component tests
+(`TestResults.xml` and the `*-junit.xml` files). The HTML report is uploaded only when a shard
+fails, so it is not where a pass is read. A test that was skipped, left out of the run, or missing
+from its results did not pass, and neither did any test of a shard that was cancelled or timed out;
+a run that succeeded does not count on its own. A run that was rerun (its `attempt` is more than 1)
+does not count either: GitHub keeps one run id across attempts, so a green rerun can hide a red
+first attempt. A nightly whose results have expired cannot show a pass, so a card whose later
+nightlies are not all still readable stays open; say so in the report.
+
+Add a comment that names the run that failed and each later run in which the test passed, then
+set the card's State to **Closed**. When the test fails again, step 3 reopens the card.
 
 ## Limits
 
