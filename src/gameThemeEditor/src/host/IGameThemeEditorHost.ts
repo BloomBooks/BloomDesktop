@@ -19,6 +19,26 @@ export interface Theme {
     variables: Record<string, string>;
 }
 
+/** Whether the host can run AI requests at all, and whether it already has a key to do it with. */
+export interface AiAvailability {
+    /** False hides the whole AI section (in Bloom: not running from source). */
+    available: boolean;
+    /** When false the editor offers a field to paste an API key, which it hands to saveAiKey. */
+    hasKey: boolean;
+    /** Shown beside the key field, e.g. "OpenRouter"; the editor never assumes a provider. */
+    providerName: string;
+}
+
+/** One completed AI request, with what it cost. */
+export interface AiCompletionResult {
+    /** the model's raw reply text; the editor parses the theme out of it. */
+    text: string;
+    /** what this request charged the user's account, in US dollars, or null if unreported. */
+    costUsd: number | null;
+    promptTokens: number | null;
+    completionTokens: number | null;
+}
+
 export interface IGameThemeEditorHost {
     /** The slug of the theme currently applied to the page when the editor opens. */
     getCurrentThemeName(): string;
@@ -93,6 +113,23 @@ export interface IGameThemeEditorHost {
 
     /** Whether the developer "save to factory themes" path is available (running from source). */
     canSaveToFactorySource(): Promise<boolean>;
+
+    /** Whether AI theme generation can be offered, and whether a key is already stored. */
+    getAiAvailability(): Promise<AiAvailability>;
+
+    /** Store an API key the user pasted into the editor (the host owns where it lives). */
+    saveAiKey(apiKey: string): Promise<void>;
+
+    /**
+     * Run one AI request and report what it cost. The editor supplies the prompts (only it knows
+     * the theme model); the host owns the credentials, the network call, and reading the charge
+     * back off the provider's response.
+     */
+    requestAiCompletion(
+        model: string,
+        systemPrompt: string,
+        userPrompt: string,
+    ): Promise<AiCompletionResult>;
 
     /** Tear down the editor (host removes the container and reverts unsaved live overrides). */
     close(): void;

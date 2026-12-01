@@ -739,6 +739,15 @@ export default defineConfig(async ({ command }) => {
         server: {
             port: devServerPort,
             strictPort: true, // Fail if port is already in use (don't try other ports)
+            fs: {
+                // The game theme editor's source is a sibling project (../gameThemeEditor), which
+                // is outside the directory Vite serves by default. Without this, loading one of
+                // its files fails with "Cannot find module '/@fs/.../gameThemeEditor/...'".
+                allow: [
+                    __dirname,
+                    path.resolve(__dirname, "../gameThemeEditor"),
+                ],
+            },
             hmr: {
                 protocol: "ws",
                 host: "localhost", // The host where your Vite server is running
@@ -901,7 +910,13 @@ export default defineConfig(async ({ command }) => {
         // See vitest.dev for full documentation
         test: {
             setupFiles: ["./vitest.setup.ts"], // Run this file before each test file
-            include: ["./**/*{test,spec,Spec}.{js,ts,jsx,tsx}"], // Which files are tests
+            include: [
+                "./**/*{test,spec,Spec}.{js,ts,jsx,tsx}", // Which files are tests
+                // The game theme editor is its own project alongside BloomBrowserUI rather than
+                // inside it (see src/gameThemeEditor/README.md), so its specs need naming here
+                // or the glob above would never reach them.
+                "../gameThemeEditor/src/**/*{test,spec,Spec}.{ts,tsx}",
+            ],
             reporters: globalThis.process?.env?.TEAMCITY_VERSION
                 ? ["default", "junit"]
                 : ["default"],

@@ -13,7 +13,12 @@
 // name list, and we hand it a concrete IGameThemeEditorHost. The editor imports nothing from Bloom.
 
 import { mount, unmount, themeVariableNames } from "gameThemeEditor";
-import type { IGameThemeEditorHost, Theme } from "gameThemeEditor";
+import type {
+    AiAvailability,
+    AiCompletionResult,
+    IGameThemeEditorHost,
+    Theme,
+} from "gameThemeEditor";
 import { getAsync, postJsonAsync } from "../../../utils/bloomApi";
 import { ToolBox } from "../toolbox";
 
@@ -269,6 +274,15 @@ const applySavedTheme = (page: HTMLElement, theme: Theme) => {
     themeToRestoreOnClose = null;
 };
 
+// Turn a failed bloomApi call into the message our C# actually sent. request.Failed() writes
+// its text as the plain-text response body, so that is where the explanation lives; axios's own
+// message only names the status code.
+const describeApiFailure = (error: unknown): string => {
+    const body = (error as { response?: { data?: unknown } })?.response?.data;
+    if (typeof body === "string" && body.trim()) return body.trim();
+    return (error as Error)?.message ?? "The request failed.";
+};
+
 // opts.newName is set when the editor was opened via "New": the editor seeds its colors from
 // the current theme but presents this name, treats the theme as custom (renamable), and saves
 // under a new slug without deleting the original.
@@ -393,6 +407,37 @@ const makeHost = (
     canSaveToFactorySource: async () => {
         const result = await getAsync("gameThemeEditor/canSaveToFactorySource");
         return !!(result && (result as { data?: boolean }).data);
+    },
+
+    // The three AI methods just relay to C#, which holds the OpenRouter key (shared with the
+    // "Edit with AI" image feature) and makes the call. The key never reaches this browser.
+    getAiAvailability: async () => {
+        const result = await getAsync("gameThemeEditor/aiAvailability");
+        return (result as { data: AiAvailability }).data;
+    },
+
+    saveAiKey: async (apiKey: string) => {
+        await postJsonAsync("gameThemeEditor/saveAiKey", { apiKey });
+    },
+
+    requestAiCompletion: async (
+        model: string,
+        systemPrompt: string,
+        userPrompt: string,
+    ) => {
+        try {
+            const result = await postJsonAsync("gameThemeEditor/aiGenerate", {
+                model,
+                systemPrompt,
+                userPrompt,
+            });
+            return (result as { data: AiCompletionResult }).data;
+        } catch (e) {
+            // The editor shows this message to the user, and the useful part of it (which model
+            // refused, whether the account is out of credit) is in the response body that our C#
+            // wrote; axios's own message is only "Request failed with status code 402".
+            throw new Error(describeApiFailure(e));
+        }
     },
 
     close: () => hideGameThemeEditor(),

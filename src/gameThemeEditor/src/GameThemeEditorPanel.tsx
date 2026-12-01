@@ -12,6 +12,7 @@ import {
 import { DraggableResizableFrame } from "./DraggableResizableFrame";
 import { ColorsOutline } from "./ColorsOutline";
 import { ContrastChecker } from "./ContrastChecker";
+import { AiThemePrompt } from "./AiThemePrompt";
 import { parseColorToRgba } from "./contrastUtils";
 import { buildThemeSwatches } from "./colorUtils";
 import { bloom } from "./bloomTheme";
@@ -171,16 +172,27 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const handleChange = (name: string, hex: string) => {
-        host.setLiveVariable(name, hex);
+    // Apply a batch of color changes as one edit. Everything that sets colors goes through here,
+    // whether it is one picker change or a whole theme arriving from the AI, because the pruning
+    // and the re-read have to happen once over the finished set: doing them per color would let
+    // each call overwrite the previous call's "explicit" set with a stale copy, so only the last
+    // color of a batch would be remembered as part of the theme.
+    const applyColors = (colors: Record<string, string>) => {
+        const names = Object.keys(colors);
+        names.forEach((name) => host.setLiveVariable(name, colors[name]));
         // Re-read all values: changing a root cascades to its derived descendants on the
         // live page, and we want those new colors reflected in the outline/preview/contrast.
-        // Then drop any color (the one just set, or a descendant) that now matches what it
+        // Then drop any color (one just set, or a descendant) that now matches what it
         // would derive to anyway.
-        setExplicit(dropRedundantColors(new Set(explicit).add(name)));
+        const next = new Set(explicit);
+        names.forEach((name) => next.add(name));
+        setExplicit(dropRedundantColors(next));
         setValues(host.readAppliedVariables());
         setStatus("");
     };
+
+    const handleChange = (name: string, hex: string) =>
+        applyColors({ [name]: hex });
 
     const handleReset = (name: string) => {
         // Make the variable derive from its parent again. We override it to var(--parent) rather
@@ -281,8 +293,9 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
                     border-bottom: 1px solid #e0e0e0;
                     flex-shrink: 0;
                     display: flex;
+                    flex-wrap: wrap;
                     align-items: flex-end;
-                    gap: 8px;
+                    gap: 8px 16px;
                 `}
             >
                 <div>
@@ -318,6 +331,14 @@ export const GameThemeEditorPanel: React.FunctionComponent<{
                         `}
                     />
                 </div>
+                {/* Developer-only: describe a theme in words and let a model color it. Renders
+                    nothing unless the host says AI is available. Its colors arrive through the
+                    same handleChange the pickers use, so they are ordinary, resettable edits. */}
+                <AiThemePrompt
+                    host={host}
+                    currentColors={values}
+                    onApplyColors={applyColors}
+                />
             </div>
 
             {/* The three panes flow: a wide (short) dialog lays them out side by side; a tall,

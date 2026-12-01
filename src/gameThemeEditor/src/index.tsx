@@ -8,7 +8,12 @@ import { CacheProvider } from "@emotion/react";
 import type { IGameThemeEditorHost } from "./host/IGameThemeEditorHost";
 import { GameThemeEditorPanel } from "./GameThemeEditorPanel";
 
-export type { IGameThemeEditorHost, Theme } from "./host/IGameThemeEditorHost";
+export type {
+    AiAvailability,
+    AiCompletionResult,
+    IGameThemeEditorHost,
+    Theme,
+} from "./host/IGameThemeEditorHost";
 export { themeVariableNames } from "./themeModel";
 
 // The React root and the Emotion cache are kept together: the cache owns the <style> elements
