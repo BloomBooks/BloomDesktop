@@ -759,16 +759,17 @@ export async function findEditorLeftovers(
                 if (document.getElementById(id))
                     findings.push(`the #${id} element`);
             }
-            // A gradient or clip path in Comical's SVG keeps an id, "comical-" and a hash of its
-            // content, so that it is the same on every save (stabilizeComicalSvgIds in
+            // A gradient or clip path in Comical's SVG keeps an id, "comical-" then the page id and
+            // a hash of its content, so that it is the same on every save (stabilizeComicalSvgIds in
             // editorChromeCleanup.ts); any other id there is one that changes every redraw.
             for (const element of [
-                ...document.querySelectorAll("svg.comical-generated [id]"),
+                ...document.querySelectorAll(
+                    "svg.comical-generated [id]:not([id^='comical-'])",
+                ),
             ])
-                if (!element.id.startsWith("comical-"))
-                    findings.push(
-                        `a regenerated id on Comical's SVG: ${element.id}`,
-                    );
+                findings.push(
+                    `a regenerated id on Comical's SVG: ${element.id}`,
+                );
             return findings;
         },
         { source: html, allowed: allowedClasses },

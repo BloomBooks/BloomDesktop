@@ -60,13 +60,18 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
 // background is a <linearGradient> in <defs> that the bubble's shape fills with
 // fill="url(#...)", and a clip path is referenced the same way; dropping those ids leaves the
 // reference dangling and the browser fills the bubble black. So each referenced id is renamed,
-// and its references with it, to one made from the referenced element's own content, which is
-// the same on every save. Preview and publishing put every page in one document, where a
-// reference resolves to the first element with that id; since two elements share an id only
-// when their content is the same, it doesn't matter which one that is. (An id made from the page
-// id would not do: Duplicate Page copies a page's SVG as it is, so a copy not saved since would
-// go on sharing the original's ids after the original's gradient changed.)
+// and its references with it, to one that is the same on every save:
+//   comical-<page id>-<hash of the element's content>[-<n>]
+// - The page id keeps ids unique across pages. Preview and publishing put every page in one
+//   document, where a reference resolves to the first element with that id, and Chromium paints
+//   nothing from a gradient that sits under display:none, as a hidden page would be.
+// - The content hash keeps a page copied by Duplicate Page, and not saved since, from taking on
+//   the original's colors: it keeps the original's page id in its ids, but those name the old
+//   content, while the original's ids change with its gradient.
+// - The ordinal keeps ids unique within the page (as EPUB's XHTML requires) when two elements have
+//   the same content, as the gradients of a thought bubble and its tail dots do.
 function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
+    const timesUsedOnPage = new Map<string, number>();
     for (const svg of Array.from(
         clonedPage.querySelectorAll("svg.comical-generated"),
     )) {
@@ -92,16 +97,19 @@ function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
 
         // Only now that no element in the SVG has an id can an element's content be hashed
         // without the GUIDs in it.
-        for (const element of referencedElements.values())
-            element.setAttribute("id", `comical-${getMd5(element.outerHTML)}`);
+        const pageId = svg.closest(".bloom-page")!.id;
+        for (const element of referencedElements.values()) {
+            const baseId = `comical-${pageId}-${getMd5(element.outerHTML)}`;
+            const n = (timesUsedOnPage.get(baseId) ?? 0) + 1;
+            timesUsedOnPage.set(baseId, n);
+            element.setAttribute("id", n === 1 ? baseId : `${baseId}-${n}`);
+        }
 
-        for (const attr of attrs) {
-            const renamed = mapIdReferences(
+        for (const attr of attrs)
+            attr.value = mapIdReferences(
                 attr,
                 (id) => referencedElements.get(id)?.id ?? id,
             );
-            if (renamed !== attr.value) attr.value = renamed;
-        }
     }
 }
 

@@ -127,17 +127,21 @@ describe("removeEditorChromeFromClone", () => {
     const guidOfFirstDraw = "39f5d0ed-c643-4bab-b1aa-a1b0095cce95";
     const guidOfSecondDraw = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
 
-    // What Comical (paper.js, then Comical's uniqueIds) saves for a bubble with a gradient
-    // background: the shape is filled from a <linearGradient> in <defs> by id.
+    // A gradient background as Comical (paper.js, then Comical's uniqueIds) saves it.
+    function gradient(id: string, bottomColor = "#dfb28b"): string {
+        return `<linearGradient x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse" id="${id}">
+            <stop offset="0" stop-color="#ffffff"></stop><stop offset="1" stop-color="${bottomColor}"></stop>
+        </linearGradient>`;
+    }
+
+    // A page with a bubble whose shape is filled from a gradient in <defs> by id.
     function pageWithGradientBubble(
         guid: string,
-        bottomColor = "#dfb28b",
+        options: { bottomColor?: string; pageId?: string } = {},
     ): string {
-        return `<div class="bloom-page" id="page-1"><div class="bloom-canvas">
+        return `<div class="bloom-page" id="${options.pageId ?? "page-1"}"><div class="bloom-canvas">
             <svg class="comical-generated" width="469" height="325">
-                <defs><linearGradient x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse" id="i${guid}color-1">
-                    <stop offset="0" stop-color="#ffffff"></stop><stop offset="1" stop-color="${bottomColor}"></stop>
-                </linearGradient></defs>
+                <defs>${gradient(`i${guid}color-1`, options.bottomColor)}</defs>
                 <path d="M327,136v-109h146v109z" id="i${guid}outlineShape 1" fill="url(#i${guid}color-1)"></path>
             </svg></div></div>`;
     }
@@ -189,10 +193,9 @@ describe("removeEditorChromeFromClone", () => {
         expect(copy).toContain('id="page-2"'); // sanity: the copy is a separate page
 
         // The original is edited to a new gradient and saved again.
-        original.innerHTML = pageWithGradientBubble(
-            guidOfSecondDraw,
-            "#4a90d9",
-        );
+        original.innerHTML = pageWithGradientBubble(guidOfSecondDraw, {
+            bottomColor: "#4a90d9",
+        });
         removeEditorChromeFromClone(original);
 
         document.body.innerHTML = original.innerHTML + copy;
@@ -204,6 +207,46 @@ describe("removeEditorChromeFromClone", () => {
                 ?.getAttribute("stop-color"),
         );
         expect(bottomColors).toEqual(["#4a90d9", "#dfb28b"]);
+    });
+
+    it("gives the same gradient on two pages different ids", () => {
+        // In one document, a fill finds the first element with its id, and Chromium paints
+        // nothing from a gradient on a page hidden with display:none.
+        document.body.innerHTML =
+            pageWithGradientBubble(guidOfFirstDraw) +
+            pageWithGradientBubble(guidOfSecondDraw, { pageId: "page-2" });
+
+        for (const page of Array.from(document.querySelectorAll(".bloom-page")))
+            removeEditorChromeFromClone(page as HTMLElement);
+
+        const paths = Array.from(document.querySelectorAll("path"));
+        const gradients = Array.from(
+            document.querySelectorAll("linearGradient"),
+        );
+        expect(gradients.length).toBe(2);
+        expect(gradients[0].id).not.toBe(gradients[1].id);
+        expect(paths.map(fillTarget)).toEqual(gradients);
+    });
+
+    it("gives identical gradients on one page different ids", () => {
+        // A thought bubble's tail dots each get a gradient just like the bubble's. A page is an
+        // XHTML file in an ePUB, where ids must be unique.
+        const id = (n: number) => `i${guidOfFirstDraw}color-${n}`;
+        const shape = (n: number) =>
+            `<path d="M${n},1v1h1z" fill="url(#${id(n)})"></path>`;
+        document.body.innerHTML = `<div class="bloom-page" id="page-1"><div class="bloom-canvas">
+            <svg class="comical-generated"><defs>${gradient(id(1))}${gradient(id(2))}${gradient(id(3))}</defs>
+                ${shape(1)}${shape(2)}${shape(3)}
+            </svg></div></div>`;
+
+        removeEditorChromeFromClone(document.body);
+
+        const gradients = Array.from(
+            document.querySelectorAll("linearGradient"),
+        );
+        expect(new Set(gradients.map((g) => g.id)).size).toBe(3);
+        const paths = Array.from(document.querySelectorAll("path"));
+        expect(paths.map(fillTarget)).toEqual(gradients);
     });
 
     it("leaves ids alone on an svg that is not Comical's", () => {
