@@ -367,3 +367,84 @@ export function pageMenuItem(page: Page, command: PageMenuCommand): Locator {
         name: new RegExp("^" + command + "(\\.\\.\\.)?$"),
     });
 }
+
+/** A box on the screen, in CSS pixels of the thumbnail pane's document. */
+export interface IScreenBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+/** How one thumbnail in the page list draws its page. */
+export interface IThumbnailDrawing {
+    /** The page's id, which is the thumbnail's element id. */
+    pageId: string;
+    /** The layout classes (e.g. "A5Landscape") on the thumbnail's frame, which sizes it. */
+    frameLayouts: string[];
+    /** The layout classes on the page drawn inside it. */
+    pageLayouts: string[];
+    /** The part of the frame that shows the page: its box inside the border. */
+    shownArea: IScreenBox;
+    /** Where the page is drawn, scaled down, and so how much of it the frame could show. */
+    drawnPage: IScreenBox;
+    /** The page's own size before the thumbnail scales it, in CSS pixels. */
+    unscaledWidth: number;
+    unscaledHeight: number;
+    /** The page's text, as the thumbnail holds it. */
+    text: string;
+}
+
+const kLayoutClass = /^[A-Za-z0-9]+(Portrait|Landscape|Square)$/;
+
+/**
+ * Read how every page thumbnail draws its page, once each one has been filled with its page's
+ * content (a thumbnail starts as an empty page of the book's size, and asks Bloom for the page
+ * itself afterwards; the real page carries the page's id). Returns undefined while any thumbnail
+ * is still empty, or while Bloom is reloading the pane, so that a poll can ask again.
+ */
+export async function readThumbnailDrawings(
+    page: Page,
+): Promise<IThumbnailDrawing[] | undefined> {
+    return readUnlessDocumentReplaced(async () => {
+        const items = thumbnails(page);
+        if ((await items.count()) === 0) return undefined;
+        const drawings = await items.evaluateAll((elements, layoutPattern) => {
+            const layoutClasses = (element: Element) =>
+                [...element.classList].filter((c) =>
+                    new RegExp(layoutPattern).test(c),
+                );
+            return elements.map((item) => {
+                const frame = item.querySelector(".pageContainer");
+                const drawn = frame?.querySelector(".bloom-page[id]");
+                if (!frame || !(drawn instanceof HTMLElement)) return null;
+                // The frame's overflow: hidden clips the page at its padding box, so that is
+                // the part of the frame that shows.
+                const frameBox = frame.getBoundingClientRect();
+                const drawnBox = drawn.getBoundingClientRect();
+                return {
+                    pageId: item.id,
+                    frameLayouts: layoutClasses(frame),
+                    pageLayouts: layoutClasses(drawn),
+                    shownArea: {
+                        x: frameBox.left + frame.clientLeft,
+                        y: frameBox.top + frame.clientTop,
+                        width: frame.clientWidth,
+                        height: frame.clientHeight,
+                    },
+                    drawnPage: {
+                        x: drawnBox.left,
+                        y: drawnBox.top,
+                        width: drawnBox.width,
+                        height: drawnBox.height,
+                    },
+                    unscaledWidth: drawn.offsetWidth,
+                    unscaledHeight: drawn.offsetHeight,
+                    text: drawn.textContent ?? "",
+                };
+            });
+        }, kLayoutClass.source);
+        if (drawings.some((d) => d === null)) return undefined;
+        return drawings as IThumbnailDrawing[];
+    });
+}
