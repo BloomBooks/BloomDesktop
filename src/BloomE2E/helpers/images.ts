@@ -331,9 +331,13 @@ export async function getPictureInlineLayout(
  * Paste the picture on Bloom's clipboard into the empty first image slot of the page being
  * edited, such as a new book's cover picture, the way a person does: select the picture's box,
  * then choose Paste image from its menu. Returns the file name the slot shows once the picture
- * has loaded. Put the picture on the clipboard first, with copyToClipboard.
+ * has loaded. Put the picture on the clipboard first, with copyToClipboard. `timeoutMs` is how long
+ * to wait for the picture to show, which for a very large picture includes Bloom shrinking it.
  */
-export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
+export async function pasteImageIntoEmptySlot(
+    page: Page,
+    timeoutMs = 120000,
+): Promise<string> {
     const before = await getImagePlacement(page);
     expect(
         before.fileName,
@@ -348,7 +352,7 @@ export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 120000,
+                timeout: timeoutMs,
                 message: "The page never showed the pasted picture.",
             },
         )
