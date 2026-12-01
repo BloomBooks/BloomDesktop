@@ -177,6 +177,12 @@ interface IBloomWorkerFixtures {
      */
     fakeCamera: boolean;
     /**
+     * Set with test.use() to have this Bloom's browser draw at a display scaling such as 1.25
+     * (Windows' 125%), whatever the monitor's own. See ILaunchBloomOptions.displayScaling.
+     * Honoured only for a Bloom launched on a collection.
+     */
+    displayScaling: number | undefined;
+    /**
      * Set with test.use() to give this Bloom a temp folder of its own by this name, such as one
      * with a space in it. See ILaunchBloomOptions.tempFolderName. Honoured only for a Bloom
      * launched on a collection.
@@ -429,6 +435,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     collectionSpec: [undefined, { scope: "worker", option: true }],
     experimentalFeatures: [undefined, { scope: "worker", option: true }],
     fakeCamera: [false, { scope: "worker", option: true }],
+    displayScaling: [undefined, { scope: "worker", option: true }],
     tempFolderName: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
@@ -439,6 +446,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 collectionSpec,
                 experimentalFeatures,
                 fakeCamera,
+                displayScaling,
                 tempFolderName,
                 startAtChooser,
             },
@@ -460,7 +468,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 await browser?.close();
                 browser = await connectOverCdpWithRetry(cdpPort);
                 const page = await find(browser);
-                await applyRequestedViewport(page);
+                await applyRequestedViewport(page, displayScaling);
                 return page;
             };
 
@@ -515,6 +523,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     collectionSpec,
                     experimentalFeatures,
                     fakeCamera,
+                    displayScaling,
                     tempFolderName,
                 });
                 const app: IBloomApp = {
