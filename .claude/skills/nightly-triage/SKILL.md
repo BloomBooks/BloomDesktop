@@ -162,21 +162,33 @@ applies from its first failure.
 
 ## 7. Close a card whose test has passed since
 
-A card tagged Nightly Failure that is not resolved, whose test failed in a scheduled nightly and
-has passed in every scheduled nightly after it, at least one, is closed, unless someone is at work
-on it: it is In Progress, or a pull request that it links is open. When its `**Test:**` line names
-several tests, every one of them must have passed in each of those nightlies.
+A card tagged Nightly Failure that is not resolved is closed when its test passed in every
+scheduled nightly after the last one that failed it or could not show a pass, and there is at
+least one such nightly, unless someone is at work on the card: it is In Progress, or a pull
+request that it links is open. When its `**Test:**` line names several tests, every one of them
+must have passed in each of those nightlies. A nightly that cannot show a pass is no failure, so it
+does not reopen anything; it only means that the count of passing nightlies starts after it. Every
+earlier failure is already a comment on the card.
 
-A nightly passed a test only when that run's results name the test itself as passed. The results
-are uploaded on every run and kept 14 days: `e2e-junit-shard-<n>` for each BloomE2E shard, and
-`nightly-test-results` for the C#, vitest, visual-regression and component tests
-(`TestResults.xml` and the `*-junit.xml` files). The HTML report is uploaded only when a shard
-fails, so it is not where a pass is read. A test that was skipped, left out of the run, or missing
-from its results did not pass, and neither did any test of a shard that was cancelled or timed out;
-a run that succeeded does not count on its own. A run that was rerun (its `attempt` is more than 1)
-does not count either: GitHub keeps one run id across attempts, so a green rerun can hide a red
-first attempt. A nightly whose results have expired cannot show a pass, so a card whose later
-nightlies are not all still readable stays open; say so in the report.
+A nightly passed a test only when all of these hold:
+
+- Its results name the test itself as passed. The results are uploaded on every run and kept 14
+  days: `e2e-junit-shard-<n>` for each BloomE2E shard, and `nightly-test-results` for the C#,
+  vitest, visual-regression and component tests (`TestResults.xml` and the `*-junit.xml` files).
+  The HTML report is uploaded only when a shard fails, so it is not where a pass is read. A test
+  that was skipped, left out of the run, or missing from its results did not pass, and a run that
+  succeeded does not count on its own. A nightly whose results have expired cannot show a pass.
+- The job that ran it finished on its own: in `gh run view <id> --json jobs`, its conclusion is
+  `success` or `failure`, not `cancelled` or `timed_out`, and its log does not show Playwright's
+  global time limit. A shard that was cut off still uploads pass entries for the tests that
+  finished, so the results file alone cannot show this.
+- That job was not rerun. GitHub keeps one run id across attempts, so a green rerun can hide a red
+  first attempt. Compare the job with the same job in `gh run view <id> --attempt 1 --json jobs`:
+  when its id is the same, it ran once, and the run counts however many times other jobs, such as
+  the report job, were rerun.
+- The test is not marked to fail (`test.fail()`) or to be skipped in the commit that the nightly
+  ran (its `headSha`). An expected failure shows no failure in the results, so it looks like a
+  pass there.
 
 Add a comment that names the run that failed and each later run in which the test passed, then
 set the card's State to **Closed**. When the test fails again, step 3 reopens the card.
