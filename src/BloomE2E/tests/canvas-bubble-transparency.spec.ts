@@ -4,8 +4,8 @@
 // CanvasToolControls.tsx), and its Background Color picker then offers no transparency: no alpha
 // slider and no transparent swatch. An element whose background was fully transparent becomes a
 // Caption with the white-to-calico gradient, since fully transparent made opaque would be black.
-// The test checks that gradient in the element's data-bubble only, not in the saved drawing: the
-// saved drawing loses the link from the caption's shape to its gradient (BL-17215).
+// The test checks that gradient both in the element's data-bubble and in the saved drawing, where
+// the caption's shape must still find its gradient by id, or a reader draws it black.
 //
 // The test reads what Bloom saved after each change: the element's data-bubble, which holds its
 // type and background, and the drawing ComicalJS saved for the page (svg.comical-generated), which
@@ -34,6 +34,7 @@ import {
     openCanvasElementBackgroundColorPicker,
     readSavedBubbleSpecs,
     readSavedCanvasShapes,
+    readSavedGradientFills,
     type CanvasElementType,
 } from "../helpers/canvasToolOptions";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -436,6 +437,16 @@ test("A fully transparent Just Text becomes a Caption with the white-to-calico b
                     "",
                     "An opaque background's color bar should say nothing about transparency.",
                 );
+                const gradientFills = await readSavedGradientFills(
+                    page,
+                    bookFolder,
+                    pageId,
+                );
+                expect(
+                    // ComicalJS writes a color as "#ffffff" in one drawing, "rgb(…)" in another.
+                    gradientFills.map((stops) => stops?.map(cssColorToHex)),
+                    "The caption's shape in the saved drawing should be filled from the white-to-calico gradient; null means its fill points at a gradient the saved book does not have, which a reader draws black (BL-17215).",
+                ).toEqual([["#ffffff", "#dfb28b"]]);
             },
         );
 
