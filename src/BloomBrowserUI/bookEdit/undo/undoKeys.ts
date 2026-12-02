@@ -27,7 +27,7 @@
 // a picture change (see restartTypingHistories), so their Ctrl+Z cannot put an old picture back.
 // A form field keeps both keys for its own undo of what was typed in it. So does a cell of a table
 // in a box's text, which has no CKEditor: its Ctrl+Z and Ctrl+Y are the browser's own
-// (keepPlainKeysInTable in tablesInText.ts).
+// (handleKeysAndPastesInCells in tablesInText.ts).
 
 import { kTableInTextClass } from "../js/tableInTextConstants";
 import { getToolboxBundleExports } from "../js/workspaceFrames";

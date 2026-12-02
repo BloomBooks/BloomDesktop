@@ -32,6 +32,9 @@ interface ITableDropTarget {
     // "line" for a drop at the start or end of a paragraph, or between paragraphs; "split" for one
     // inside a paragraph.
     kind: "line" | "split";
+    // For a drop at the start or end of a paragraph, that paragraph, and whether the table goes
+    // above it.
+    beside?: { paragraph: HTMLElement; above: boolean };
 }
 
 /**
@@ -56,10 +59,11 @@ export function dropTargetFor(
     if (node === editable) return { caret, kind: "line" };
     const paragraph = paragraphOf(editable, caret);
     if (!paragraph) return undefined;
-    const atAnEdge =
-        isAtEdgeOf(paragraph, caret, "start") ||
-        isAtEdgeOf(paragraph, caret, "end");
-    return { caret, kind: atAnEdge ? "line" : "split" };
+    if (isAtEdgeOf(paragraph, caret, "start"))
+        return { caret, kind: "line", beside: { paragraph, above: true } };
+    if (isAtEdgeOf(paragraph, caret, "end"))
+        return { caret, kind: "line", beside: { paragraph, above: false } };
+    return { caret, kind: "split" };
 }
 
 /**
@@ -160,14 +164,14 @@ function placeGrips(doc: Document, mark: HTMLElement): void {
     const placements = Array.from(
         doc.querySelectorAll<HTMLElement>(`.bloom-page .${kTableInTextClass}`),
     )
-        .map((table) => ({
-            table,
-            rect: table.getBoundingClientRect(),
-            firstCell: table
+        .map((table) => ({ table, rect: table.getBoundingClientRect() }))
+        .filter((placement) => placement.rect.width > 0)
+        .map((placement) => ({
+            ...placement,
+            firstCell: placement.table
                 .querySelector(".bloom-cell")!
                 .getBoundingClientRect(),
-        }))
-        .filter((placement) => placement.rect.width > 0);
+        }));
     const shown = new Set<HTMLElement>();
     placements.forEach(({ table, rect, firstCell }) => {
         shown.add(table);
@@ -235,18 +239,16 @@ function startDrag(
         );
         showDropMark(mark, editable, target, view);
     };
+    const listening = new AbortController();
     const finish = (drop: boolean) => {
-        grip.removeEventListener("pointermove", onMove);
-        grip.removeEventListener("pointerup", onUp);
-        grip.removeEventListener("pointercancel", onCancel);
+        listening.abort();
         mark.style.display = "none";
         if (drop && target) moveTableInText(editable, table, target.caret);
     };
-    const onUp = () => finish(true);
-    const onCancel = () => finish(false);
-    grip.addEventListener("pointermove", onMove);
-    grip.addEventListener("pointerup", onUp);
-    grip.addEventListener("pointercancel", onCancel);
+    const signal = listening.signal;
+    grip.addEventListener("pointermove", onMove, { signal });
+    grip.addEventListener("pointerup", () => finish(true), { signal });
+    grip.addEventListener("pointercancel", () => finish(false), { signal });
 }
 
 function showDropMark(
@@ -272,13 +274,10 @@ function showDropMark(
     }
     // A line across the box, above the paragraph whose start the caret is at, or below the one
     // whose end it is at.
-    const paragraph = paragraphOf(editable, target.caret);
     let lineY = caretRect.top;
-    if (paragraph) {
-        const paragraphRect = paragraph.getBoundingClientRect();
-        lineY = isAtEdgeOf(paragraph, target.caret, "start")
-            ? paragraphRect.top
-            : paragraphRect.bottom;
+    if (target.beside) {
+        const paragraphRect = target.beside.paragraph.getBoundingClientRect();
+        lineY = target.beside.above ? paragraphRect.top : paragraphRect.bottom;
     }
     mark.style.left = `${boxRect.left + view.scrollX}px`;
     mark.style.top = `${lineY + view.scrollY - 2}px`;

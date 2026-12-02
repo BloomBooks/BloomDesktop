@@ -176,6 +176,53 @@ describe("moveTableInText", () => {
         ]);
     });
 
+    it("does not join a paragraph that the person chose not to indent, which no split made", () => {
+        // A table between two whole paragraphs; the second has "Do Not Indent This Paragraph".
+        element("text").innerHTML =
+            `<p id="above">Above.</p><p id="below" class="bloom-noIndent">Below.</p><p id="last">Last paragraph.</p>`;
+        element("above").after(table);
+        expect(childrenOfText()).toEqual([
+            "P:Above.",
+            "[table]",
+            "P:Below.",
+            "P:Last paragraph.",
+        ]);
+
+        moveTableInText(element("text"), table, caretIn("last", 15));
+
+        expect(childrenOfText()).toEqual([
+            "P:Above.",
+            "P:Below.",
+            "P:Last paragraph.",
+            "[table]",
+            "P:",
+        ]);
+    });
+
+    it("does not join the second half once the person has turned its indent back on", () => {
+        (table.nextElementSibling as HTMLElement).classList.remove(
+            "bloom-noIndent",
+        );
+
+        moveTableInText(element("text"), table, caretIn("last", 15));
+
+        expect(childrenOfText()).toEqual([
+            "P:First half ",
+            "P:and second half.",
+            "P:Last paragraph.",
+            "[table]",
+            "P:",
+        ]);
+    });
+
+    it("joining a second half to a first half whose text was deleted leaves no empty line", () => {
+        element("first").innerHTML = "<br>";
+
+        moveTableInText(element("text"), table, caretIn("last", 15));
+
+        expect(element("first").innerHTML).toBe("and second half.");
+    });
+
     it("does not join a paragraph after the table to a heading before it", () => {
         element("text").innerHTML =
             `<h2 id="heading">A heading</h2><p id="body" class="bloom-noIndent">Unindented text.</p><p id="last">Last paragraph.</p>`;

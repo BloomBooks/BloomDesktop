@@ -8,7 +8,12 @@
 import * as React from "react";
 import { default as InsertTableIcon } from "@mui/icons-material/TableChartOutlined";
 import { refreshStructuralChrome } from "bloom-table";
-import { elementOf, kTableInTextClass } from "./tableInTextConstants";
+import {
+    elementOf,
+    kTableInTextClass,
+    tablesInTextOf,
+} from "./tableInTextConstants";
+import { removeScrollOffsets } from "./scrollOffset";
 import { isUndoOrRedoKey } from "../undo/undoKeys";
 import { kBlockElementSelector } from "../bloomField/BloomField";
 import { kNoIndentClass } from "../textContextMenu/noIndent";
@@ -18,7 +23,10 @@ import {
 } from "./tableEditing";
 import { removeEditorChromeFromClone } from "./editorChromeCleanup";
 import { setupTableInTextDragging } from "./tableInTextDrag";
-import { getInlineImageActionTarget } from "./inlineImageInteractions";
+import {
+    getInlineImageActionTarget,
+    isSelectAllKey,
+} from "./inlineImageInteractions";
 import { IMenuItemWithSubmenu } from "./canvasElementManager/canvasControlMenuRendering";
 
 /**
@@ -35,11 +43,8 @@ export function getInsertTableMenuItem(
     clickedElement: HTMLElement | undefined,
     closeMenu: () => void,
 ): IMenuItemWithSubmenu | undefined {
-    const target = getInlineImageActionTarget(clickedElement);
-    if (target.kind !== "add") return undefined;
-    // Not in a table's cells, and not on the lines between them, which are in the outer box.
-    if (clickedElement?.closest(".bloom-table")) return undefined;
-    const editable = target.editable;
+    const editable = editableForNewTable(clickedElement);
+    if (!editable) return undefined;
     const selection = editable.ownerDocument.getSelection();
     const caret =
         selection && selection.rangeCount > 0
@@ -58,9 +63,8 @@ export function getInsertTableMenuItem(
 }
 
 /**
- * Put `table` into `editable`'s text at `caret`, and set it up for editing. Returns the table.
- * Without `table`, this makes a new two-by-two table; a table given here comes from
- * tableFromClipboardText.
+ * Put a new two-by-two table into `editable`'s text at `caret`, and set it up for editing. Returns
+ * the table.
  *
  * The table goes between paragraphs: a caret inside a paragraph splits it, with the table between
  * the two halves. A caret at the start or end of a paragraph puts the table before or after it,
@@ -74,23 +78,57 @@ export function getInsertTableMenuItem(
 export function insertTableInText(
     editable: HTMLElement,
     caret: Range | undefined,
-    table: HTMLElement = editable.ownerDocument.createElement("div"),
 ): HTMLElement {
-    const doc = editable.ownerDocument;
+    const table = editable.ownerDocument.createElement("div");
+    changeWithCkEditorSnapshots(editable, () =>
+        putTableInText(editable, caret, table),
+    );
+    setUpTableInTextEvents(table);
+    return table;
+}
+
+// What insertTableInText does to the box's content, without the editor's snapshots around it, so
+// that a caller can make it part of a larger step.
+function putTableInText(
+    editable: HTMLElement,
+    caret: Range | undefined,
+    table: HTMLElement,
+): void {
     table.classList.add("bloom-table", kTableInTextClass);
     // So that the table can be focused, as for a table in a canvas element.
     table.setAttribute("tabindex", "0");
     // So that the browser and the box's editor treat the table as one thing in the text. The table
     // library makes each cell's text boxes editable again.
     table.setAttribute("contenteditable", "false");
-    changeWithCkEditorSnapshots(editable, () => {
-        placeBetweenParagraphs(editable, table, caret);
-        ensureParagraphOnEachSide(table);
-        AttachNewTableAndSetUpItsCells(table);
-    });
-    keepPlainKeysInTable(table);
-    setupTableInTextDragging(doc);
-    return table;
+    placeBetweenParagraphs(editable, table, caret);
+    setUpPlacedTable(table);
+}
+
+// Give `table`, now in the box's text, a paragraph on each side, and set up the table and its cells.
+function setUpPlacedTable(table: HTMLElement): void {
+    ensureParagraphOnEachSide(table);
+    AttachNewTableAndSetUpItsCells(table);
+}
+
+// The listeners a table in text needs once it is in the box: its cells' keys and pastes, and its
+// grip.
+function setUpTableInTextEvents(table: HTMLElement): void {
+    handleKeysAndPastesInCells(table);
+    setupTableInTextDragging(table.ownerDocument);
+}
+
+/**
+ * The text box that a table goes into for `element`, where Insert Table is offered for it
+ * (getInsertTableMenuItem), otherwise undefined.
+ */
+function editableForNewTable(
+    element: HTMLElement | undefined,
+): HTMLElement | undefined {
+    const target = getInlineImageActionTarget(element);
+    if (target.kind !== "add") return undefined;
+    // Not in a table's cells, and not on the lines between them, which are in the outer box.
+    if (element?.closest(".bloom-table")) return undefined;
+    return target.editable;
 }
 
 /**
@@ -102,10 +140,12 @@ export function insertTableInText(
  * anything else; the paste is then the caller's to do. Returns true when it pasted the table.
  */
 export function pasteTableIntoText(clipboardText: string): boolean {
-    const focused = document.activeElement as HTMLElement | null;
-    const target = getInlineImageActionTarget(focused ?? undefined);
-    if (target.kind !== "add" || focused?.closest(".bloom-table")) return false;
-    const editable = target.editable;
+    // Almost no paste is a table, so this cheap test comes before finding the box.
+    if (!clipboardText.includes("bloom-table")) return false;
+    const editable = editableForNewTable(
+        (document.activeElement as HTMLElement | null) ?? undefined,
+    );
+    if (!editable) return false;
     const table = tableFromClipboardText(editable.ownerDocument, clipboardText);
     if (!table) return false;
     const selection = editable.ownerDocument.getSelection();
@@ -119,8 +159,9 @@ export function pasteTableIntoText(clipboardText: string): boolean {
                 caret.collapse(true);
             } else caret = undefined;
         }
-        insertTableInText(editable, caret, table);
+        putTableInText(editable, caret, table);
     });
+    setUpTableInTextEvents(table);
     return true;
 }
 
@@ -172,9 +213,7 @@ function makeCopiedTableReadyToSetUp(
     table: HTMLElement,
     idIsTaken: (withId: Element) => boolean,
 ): void {
-    removeTableEditingMarkupFromClone(table);
-    table.removeAttribute("data-table-attached");
-    removeEditorChromeFromClone(table);
+    removeTableEditing(table);
     // Setting up a cell's text box (wireBloomContentOfNewCells) skips one that already has this.
     table
         .querySelectorAll(".bloom-editable")
@@ -184,6 +223,14 @@ function makeCopiedTableReadyToSetUp(
     });
 }
 
+// Take out of `table`, a copy of a live table, what the table library and the page's editing put
+// in it: selection and pointer marks, anchor names, the mark that it is attached, and chrome.
+function removeTableEditing(table: HTMLElement): void {
+    removeTableEditingMarkupFromClone(table);
+    table.removeAttribute("data-table-attached");
+    removeEditorChromeFromClone(table);
+}
+
 // The overflow checker's marks on a cell's text box, which come and go as the text and the page
 // change (OverflowChecker.ts).
 const kOverflowMarkClasses = [
@@ -191,6 +238,9 @@ const kOverflowMarkClasses = [
     "thisOverflowingParent",
     "childOverflowingThis",
 ];
+
+// The last HTML that removeTableEditingFromSnapshotHtml was given, and what it returned.
+let lastSnapshotFiltered = { html: "", result: "" };
 
 /**
  * The HTML of a box's text, `html`, without what editing a table in it adds and changes as the
@@ -202,23 +252,21 @@ const kOverflowMarkClasses = [
  * it. The text outside the tables is left as it is (the box's format button, for one, stays).
  */
 export function removeTableEditingFromSnapshotHtml(html: string): string {
+    // CKEditor asks for a snapshot on every key down and key up, mostly of the same HTML.
+    if (html === lastSnapshotFiltered.html) return lastSnapshotFiltered.result;
     const template = document.createElement("template");
     template.innerHTML = html;
     template.content
         .querySelectorAll<HTMLElement>(`.${kTableInTextClass}`)
         .forEach((table) => {
-            removeTableEditingMarkupFromClone(table);
-            table.removeAttribute("data-table-attached");
-            removeEditorChromeFromClone(table);
+            removeTableEditing(table);
+            removeScrollOffsets(table);
             table.querySelectorAll<HTMLElement>("*").forEach((element) => {
                 element.classList.remove(...kOverflowMarkClasses);
                 if (element.classList.length === 0)
                     element.removeAttribute("class");
                 // Setting up a cell's text boxes can leave an empty style attribute that
-                // something later takes away, so an empty one counts as none. (Touching an
-                // element's style gives it an empty attribute too.)
-                if (element.style.getPropertyValue("--bloom-scroll-top"))
-                    element.style.removeProperty("--bloom-scroll-top");
+                // something later takes away, so an empty one counts as none.
                 if (element.getAttribute("style") === "")
                     element.removeAttribute("style");
             });
@@ -230,11 +278,12 @@ export function removeTableEditingFromSnapshotHtml(html: string): string {
             );
             while (walker.nextNode()) {
                 const text = walker.currentNode as Text;
-                if (text.data.includes("​"))
-                    text.data = text.data.replace(/​/g, "");
+                if (text.data.includes("\u200B"))
+                    text.data = text.data.replace(/\u200B/g, "");
             }
         });
-    return template.innerHTML;
+    lastSnapshotFiltered = { html, result: template.innerHTML };
+    return lastSnapshotFiltered.result;
 }
 
 /**
@@ -273,24 +322,24 @@ export function keepTableEditingOutOfCkeditorSnapshots(editor: {
  * original is still there) is taken out, as tableFromClipboardText does.
  */
 export function setUpCopiedTablesInText(editable: HTMLElement): void {
-    const doc = editable.ownerDocument;
-    const copies = Array.from(
-        editable.querySelectorAll<HTMLElement>(
-            `:scope > .${kTableInTextClass}`,
-        ),
-    ).filter((table) => !tablesWithKeyListeners.has(table));
+    const copies = tablesInTextOf(editable).filter(
+        (table) => !tablesWithKeyListeners.has(table),
+    );
+    if (copies.length === 0) return;
+    const idCounts = new Map<string, number>();
+    editable.ownerDocument
+        .querySelectorAll("[id]")
+        .forEach((withId) =>
+            idCounts.set(withId.id, (idCounts.get(withId.id) ?? 0) + 1),
+        );
     copies.forEach((table) => {
         makeCopiedTableReadyToSetUp(
             table,
-            (withId) =>
-                doc.querySelectorAll(`[id="${CSS.escape(withId.id)}"]`).length >
-                1,
+            (withId) => idCounts.get(withId.id)! > 1,
         );
-        ensureParagraphOnEachSide(table);
-        AttachNewTableAndSetUpItsCells(table);
-        keepPlainKeysInTable(table);
+        setUpPlacedTable(table);
+        setUpTableInTextEvents(table);
     });
-    if (copies.length > 0) setupTableInTextDragging(doc);
 }
 
 /**
@@ -344,10 +393,11 @@ export function placeBetweenParagraphs(
     paragraph.after(table);
     if (!isBlank(restOfParagraph)) {
         // The same kind of paragraph (a heading stays a heading), with the same style. It goes on
-        // with the paragraph above the table, so it gets no first-line indent from its style.
+        // with the paragraph above the table, so it gets no first-line indent from its style, and
+        // it is marked as made by the split, so that moving the table away joins it up again.
         const secondHalf = paragraph.cloneNode(false) as HTMLElement;
         secondHalf.removeAttribute("id");
-        secondHalf.classList.add(kNoIndentClass);
+        secondHalf.classList.add(kNoIndentClass, kSplitByTableClass);
         secondHalf.appendChild(restOfParagraph);
         table.after(secondHalf);
     }
@@ -374,11 +424,16 @@ function moveLeadingSpaceToEndOf(rest: Node, paragraph: HTMLElement): void {
     else paragraph.appendChild(doc.createTextNode(moved));
 }
 
+// Put on the second half of a paragraph that a table split (placeBetweenParagraphs), so that
+// rejoinSplitParagraph can tell it from a paragraph that has no indent because the person chose
+// "Do Not Indent This Paragraph".
+const kSplitByTableClass = "bloom-splitByTable";
+
 /**
- * If `second` looks like the second half of a paragraph that placeBetweenParagraphs split around a
- * table (it has no first-line indent of its own, and is the same kind of paragraph as `first`, with
- * the same style), and it now follows `first` directly, move its content to the end of `first` and
- * remove it. Returns true when it joined them.
+ * If `second` is the second half of a paragraph that placeBetweenParagraphs split around a table,
+ * still with no first-line indent of its own (turning the indent back on makes it a paragraph of
+ * its own), and it now follows `first` directly, the same kind of paragraph with the same style,
+ * move its content to the end of `first` and remove it. Returns true when it joined them.
  */
 export function rejoinSplitParagraph(
     first: Element | null,
@@ -390,14 +445,23 @@ export function rejoinSplitParagraph(
         first.tagName !== second.tagName
     )
         return false;
-    if (!second.classList.contains(kNoIndentClass)) return false;
-    const classesOtherThanNoIndent = (paragraph: Element) =>
+    if (
+        !second.classList.contains(kSplitByTableClass) ||
+        !second.classList.contains(kNoIndentClass)
+    )
+        return false;
+    const styleClasses = (paragraph: Element) =>
         Array.from(paragraph.classList)
-            .filter((name) => name !== kNoIndentClass)
+            .filter(
+                (name) =>
+                    name !== kNoIndentClass && name !== kSplitByTableClass,
+            )
             .sort()
             .join(" ");
-    if (classesOtherThanNoIndent(first) !== classesOtherThanNoIndent(second))
-        return false;
+    if (styleClasses(first) !== styleClasses(second)) return false;
+    // A first half whose text was all deleted holds only the browser's placeholder line break,
+    // which would show as an empty line before the joined text.
+    if (isBlank(first)) first.replaceChildren();
     first.append(...Array.from(second.childNodes));
     second.remove();
     return true;
@@ -464,7 +528,7 @@ export function ensureParagraphOnEachSide(table: HTMLElement): void {
 /**
  * Set up the tables in text in `container`: give each a paragraph above and below it (a saved page
  * has no empty paragraph below a table that ends the text, see removeUnusedParagraphsBelowTables),
- * keep the plain keys typed in their cells to the cells (keepPlainKeysInTable), and set up dragging
+ * handle the keys and pastes in their cells (handleKeysAndPastesInCells), and set up dragging
  * them. Once per document, also guard the tables from
  * keys typed in the text around them, and refresh the tables' buttons when the focus moves.
  */
@@ -474,10 +538,9 @@ export function setupTablesInText(container: HTMLElement): void {
     );
     tables.forEach((table) => {
         ensureParagraphOnEachSide(table);
-        keepPlainKeysInTable(table);
+        setUpTableInTextEvents(table);
     });
     const doc = container.ownerDocument;
-    if (tables.length > 0) setupTableInTextDragging(doc);
     if (!documentsWithTableGuard.has(doc)) {
         documentsWithTableGuard.add(doc);
         // Capture on the document, so that it runs before the box's CKEditor sees the key.
@@ -532,19 +595,14 @@ export function decideTableGuard(
         if (!isDeleteKey) return "allow";
         const paragraph = paragraphOf(editable, range);
         if (!paragraph) return "allow";
-        if (
-            key === "Backspace" &&
-            isTableInText(paragraph.previousElementSibling) &&
-            isAtEdgeOf(paragraph, range, "start")
-        )
-            return "block";
-        if (
-            key === "Delete" &&
-            isTableInText(paragraph.nextElementSibling) &&
-            isAtEdgeOf(paragraph, range, "end")
-        )
-            return "block";
-        return "allow";
+        const backspace = key === "Backspace";
+        const neighbor = backspace
+            ? paragraph.previousElementSibling
+            : paragraph.nextElementSibling;
+        return isTableInText(neighbor) &&
+            isAtEdgeOf(paragraph, range, backspace ? "start" : "end")
+            ? "block"
+            : "allow";
     }
     if (tablesTouchedBy(editable, range).length === 0) return "allow";
     if (isDeleteKey) return "deleteAroundTables";
@@ -560,7 +618,7 @@ function guardTablesInTextFromKey(e: KeyboardEvent): void {
     // Keys typed in a cell are the cell's business.
     if (!target || target.closest?.(`.${kTableInTextClass}`)) return;
     const editable = target.closest?.(".bloom-editable") as HTMLElement | null;
-    if (!editable?.querySelector(`:scope > .${kTableInTextClass}`)) return;
+    if (!editable || tablesInTextOf(editable).length === 0) return;
     const selection = editable.ownerDocument.getSelection();
     if (!selection || selection.rangeCount === 0) return;
     const range = selection.getRangeAt(0);
@@ -668,11 +726,9 @@ function isTableInText(element: Element | null | undefined): boolean {
 function tablesTouchedBy(editable: HTMLElement, range: Range): HTMLElement[] {
     const startCell = cellOf(range.startContainer);
     if (startCell && startCell === cellOf(range.endContainer)) return [];
-    return Array.from(
-        editable.querySelectorAll<HTMLElement>(
-            `:scope > .${kTableInTextClass}`,
-        ),
-    ).filter((table) => range.intersectsNode(table));
+    return tablesInTextOf(editable).filter((table) =>
+        range.intersectsNode(table),
+    );
 }
 
 function cellOf(node: Node): Element | null {
@@ -708,9 +764,11 @@ const tablesWithKeyListeners = new WeakSet<HTMLElement>();
  * of the Enter the table library has already handled, and the cell gets two new paragraphs.
  *
  * A key held with Ctrl, Alt or the Windows key goes on up, because page-wide shortcuts listen for it
- * on the document (Ctrl+V for pictures, Ctrl+Y for Redo, and others in bloomEditing.ts).
+ * on the document (Ctrl+V for pictures, Ctrl+Y for Redo, and others in bloomEditing.ts), except
+ * Select All, which selects the cell's text. A paste into a cell puts in only text
+ * (pasteTextOnlyIntoCell).
  */
-function keepPlainKeysInTable(table: HTMLElement): void {
+function handleKeysAndPastesInCells(table: HTMLElement): void {
     if (tablesWithKeyListeners.has(table)) return;
     tablesWithKeyListeners.add(table);
     // The table library handles Enter in a cell by inserting a new paragraph at the caret, which
@@ -766,16 +824,6 @@ function keepPlainKeysInTable(table: HTMLElement): void {
     table.addEventListener("keypress", stopPlainKey);
     table.addEventListener("keyup", stopPlainKey);
     table.addEventListener("paste", pasteTextOnlyIntoCell, true);
-}
-
-/** Whether `e` is Ctrl+A (or Cmd+A), the Select All key. */
-function isSelectAllKey(e: KeyboardEvent): boolean {
-    return (
-        (e.ctrlKey || e.metaKey) &&
-        !e.altKey &&
-        !e.shiftKey &&
-        e.key.toLowerCase() === "a"
-    );
 }
 
 /**

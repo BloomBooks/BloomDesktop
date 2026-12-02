@@ -808,6 +808,17 @@ export function setupInlineImageInteractions(container: HTMLElement): void {
     });
 }
 
+/** Whether `event` is Ctrl+A, the Select All key. */
+export function isSelectAllKey(event: KeyboardEvent): boolean {
+    return (
+        event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        (event.key === "a" || event.key === "A" || event.keyCode === 65)
+    );
+}
+
 // Ctrl+A in a text block that holds an inline image. Left to the browser, Ctrl+A in a block
 // whose first child is a picture (contenteditable=false) with its image showing leaves a
 // collapsed selection at the end of the text, so Ctrl+A then Delete deletes nothing. (With the
@@ -817,14 +828,7 @@ export function setupInlineImageInteractions(container: HTMLElement): void {
 // then Delete clears the text and keeps them, as it does when the browser selects the text.
 // It does not stop the event, so the other key handlers still see it.
 function onSelectAllKeyDown(event: KeyboardEvent): void {
-    if (
-        !event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        !(event.key === "a" || event.key === "A" || event.keyCode === 65)
-    )
-        return;
+    if (!isSelectAllKey(event)) return;
     const editable = (event.target as Element).closest?.(
         ".bloom-editable",
     ) as HTMLElement | null;

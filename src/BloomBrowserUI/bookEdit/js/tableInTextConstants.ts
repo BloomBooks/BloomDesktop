@@ -16,8 +16,8 @@ export const kTableInTextClass = "bloom-tableInText";
 export function unusedParagraphBelowLastTable(
     box: HTMLElement,
 ): HTMLElement | undefined {
-    const paragraphs = box.querySelectorAll<HTMLElement>(":scope > p");
-    const last = paragraphs[paragraphs.length - 1];
+    let last = box.lastElementChild;
+    while (last && last.tagName !== "P") last = last.previousElementSibling;
     if (!last?.previousElementSibling?.classList.contains(kTableInTextClass)) {
         return undefined;
     }
@@ -26,7 +26,7 @@ export function unusedParagraphBelowLastTable(
     const isEmpty =
         (last.textContent ?? "").trim() === "" &&
         !last.querySelector(":not(br, span)");
-    return isEmpty ? last : undefined;
+    return isEmpty ? (last as HTMLElement) : undefined;
 }
 
 /**

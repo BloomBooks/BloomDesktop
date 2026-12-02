@@ -858,6 +858,40 @@ describe("insertTableInText and undo", () => {
     });
 });
 
+describe("pasteTableIntoText and undo", () => {
+    beforeEach(setupPage);
+    afterEach(() => (document.body.innerHTML = ""));
+
+    it("has the box's editor save its content only before and after, so a paste over selected text is one step to undo", () => {
+        const saved: string[] = [];
+        (
+            element("text") as unknown as {
+                bloomCkEditor: { fire: (name: string) => void };
+            }
+        ).bloomCkEditor = {
+            fire: (name: string) => {
+                if (name === "saveSnapshot")
+                    saved.push(childrenOfText().join("|"));
+            },
+        };
+        focusTextWithCaretIn("first", 10);
+        const selection = document.getSelection()!;
+        const range = selection.getRangeAt(0);
+        range.setEnd(element("first").firstChild!, 14); // " and"
+        expect(selection.toString()).toBe(" and"); // sanity check
+
+        expect(pasteTableIntoText(copiedTableHtml("newSentence"))).toBe(true);
+
+        // No snapshot of the text with " and" deleted and no table yet.
+        expect(new Set(saved)).toEqual(
+            new Set([
+                "P:First half and second half.|P:Last paragraph.",
+                "P:First half |[table]|P:second half.|P:Last paragraph.",
+            ]),
+        );
+    });
+});
+
 describe("keys and pastes in a cell of a table in text", () => {
     let table: HTMLElement;
     beforeEach(() => {
@@ -975,7 +1009,7 @@ describe("removeTableEditingFromSnapshotHtml", () => {
         const cell = (classes: string, style: string, text: string) =>
             `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable${classes}" lang="en"${style}><p>${text}</p></div></div></div>`;
         const plain = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false">${cell("", "", "Bird")}${cell("", "", "")}</div><p>Below</p>`;
-        const whileEditing = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false" data-table-attached="1">${cell(" overflow", ' style="--bloom-scroll-top: 3px;"', "Bird")}${cell("", ' style=""', "​")}</div><p>Below</p>`;
+        const whileEditing = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false" data-table-attached="1">${cell(" overflow", ' style="--bloom-scroll-top: 3px;"', "Bird")}${cell("", ' style=""', "\u200B")}</div><p>Below</p>`;
         expect(whileEditing).not.toBe(plain); // sanity check
 
         expect(removeTableEditingFromSnapshotHtml(whileEditing)).toBe(
@@ -984,7 +1018,7 @@ describe("removeTableEditingFromSnapshotHtml", () => {
     });
 
     it("leaves the text outside the tables alone", () => {
-        const html = `<p class="overflow" style="">Above​</p><div class="bloom-table bloom-tableInText"></div>`;
+        const html = `<p class="overflow" style="">Above\u200B</p><div class="bloom-table bloom-tableInText"></div>`;
 
         expect(removeTableEditingFromSnapshotHtml(html)).toBe(html);
     });
