@@ -810,14 +810,15 @@ export async function chooseBookMetadataA11yLevel(
 }
 
 /**
- * Tick a top-level Thema subject in the Book Metadata dialog's Subjects chooser, by its label in
- * ThemaData.json, the way a person does: open the chooser's tree and tick the subject. The chooser
- * then shows the subject as a tag. Only the top of the tree can be reached: the chooser hides its
- * search box (SubjectChooser.less), and its toggles that expand a subject are not drawn (BL-17241).
+ * Tick a Thema subject in the Book Metadata dialog's Subjects chooser the way a person does: open
+ * the chooser's tree, expand each subject above it with its toggle, and tick it. `path` holds the
+ * labels in ThemaData.json from the top of the tree down to the subject, such as
+ * ["Fiction & Related items", "Biographical fiction"]. The chooser then shows the subject as a tag.
+ * The chooser hides its search box (SubjectChooser.less), so the toggles are the only way down.
  */
 export async function chooseBookMetadataSubject(
     page: Page,
-    label: string,
+    path: string[],
 ): Promise<void> {
     const chooser = page
         .locator(BOOK_METADATA_DIALOG)
@@ -829,13 +830,22 @@ export async function chooseBookMetadataSubject(
         content,
         "The Subjects chooser should open its tree of subjects.",
     ).toBeVisible();
-    await content
-        .locator('li.node[aria-level="1"]')
-        .filter({
-            has: page.locator(".node-label").getByText(label, { exact: true }),
-        })
-        .locator("input.checkbox-item")
-        .check();
+    const nodeAt = (level: number) =>
+        content.locator(`li.node[aria-level="${level}"]`).filter({
+            has: page
+                .locator(".node-label")
+                .getByText(path[level - 1], { exact: true }),
+        });
+    for (let level = 1; level < path.length; level++) {
+        const collapsedToggle = nodeAt(level).locator("i.toggle.collapsed");
+        if (await collapsedToggle.count()) await collapsedToggle.click();
+        await expect(
+            nodeAt(level + 1),
+            `Expanding "${path[level - 1]}" should show "${path[level]}" under it.`,
+        ).toBeVisible();
+    }
+    const label = path[path.length - 1];
+    await nodeAt(path.length).locator("input.checkbox-item").check();
     await expect(
         chooser.locator(".tag-list").getByLabel(label, { exact: true }),
         `The Subjects chooser should show "${label}" as chosen.`,
