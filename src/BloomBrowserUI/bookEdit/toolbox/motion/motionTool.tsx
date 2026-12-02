@@ -82,8 +82,43 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         return false;
     }
 
+    /**
+     * Shows rectangles 1 and 2 on the page's picture. The toolbox calls this a second time
+     * soon after the first (see useToolLifecycle); by then the user may have started dragging
+     * a rectangle or clicked Preview, so if the page is already set up we leave it alone.
+     */
     public newPageReady() {
+        if (this.isAlreadySetUpForThisPage()) {
+            return;
+        }
         this.makeRectsVisible();
+    }
+
+    // The page document that makeRectsVisible() last set up.
+    private pageSetUp: Document | undefined;
+
+    // True if makeRectsVisible() has already done its work on the current page and nothing
+    // it depends on has changed since: either a preview is playing (it was started on this
+    // page, and has moved the rectangles out of the canvas), or both rectangles are still in
+    // the canvas and the canvas is the size they were made for.
+    private isAlreadySetUpForThisPage(): boolean {
+        const page = getPageIframeDocument();
+        if (!page || page !== this.pageSetUp || !this.rootControl) {
+            return false;
+        }
+        if (this.rootControl.state.playing) {
+            return true;
+        }
+        const bloomCanvas = this.getBloomCanvasToAnimate();
+        return (
+            !!bloomCanvas &&
+            page.getElementById("animationStart")?.parentElement ===
+                bloomCanvas &&
+            page.getElementById("animationEnd")?.parentElement ===
+                bloomCanvas &&
+            bloomCanvas.offsetWidth === this.resizeOldWidth &&
+            bloomCanvas.offsetHeight === this.resizeOldHeight
+        );
     }
 
     public showTool() {
@@ -114,6 +149,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         if (!rootControl) {
             return; // our panel isn't mounted, so there is nothing to show anything in.
         }
+        this.pageSetUp = getPageIframeDocument();
         // First, abort any preview that's in progress.
         if (rootControl.state.playing) {
             this.toggleMotionPreviewPlaying();
