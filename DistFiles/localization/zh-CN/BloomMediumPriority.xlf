@@ -1391,9 +1391,14 @@
         <note>ID: PublishTab.RecordVideo.ApologiesForNoLinux</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.PauseAfterNarration" translate="no">
-        <source xml:lang="en">Pause after narration before turning the page:</source>
-        <target xml:lang="zh-CN" state="needs-translation">Pause after narration before turning the page:</target>
+        <source xml:lang="en">After playing narration on a page, pause for:</source>
+        <target xml:lang="zh-CN" state="needs-translation">After playing narration on a page, pause for:</target>
         <note>ID: PublishTab.RecordVideo.PauseAfterNarration</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.RecordVideo.TurnPageAfterNoNarration" translate="no">
+        <source xml:lang="en">If a page does not have any narration, turn after:</source>
+        <target xml:lang="zh-CN" state="needs-translation">If a page does not have any narration, turn after:</target>
+        <note>ID: PublishTab.RecordVideo.TurnPageAfterNoNarration</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.WhyShareOnBlorg" sil:dynamic="true">
         <source xml:lang="en">Why you should publish on the Web</source>
