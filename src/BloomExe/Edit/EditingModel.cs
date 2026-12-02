@@ -2007,6 +2007,24 @@ namespace Bloom.Edit
         public int PageLoadAnnouncements => _pageLoadAnnouncements;
 
         /// <summary>
+        /// The user clicked a page (in the page list or the All Pages grid). If another page is
+        /// still loading, there is no settled page to save and leave (see
+        /// MergeCurrentPageThenSave), so load the clicked page in place of the one loading, rather
+        /// than drop the click (BL-17258), and return true. Nothing is lost: the browser sends
+        /// nothing of a page to save until Bloom has answered its report that it has loaded, and
+        /// the late report of the abandoned load is ignored (see EditingStateMachine.ToEditing).
+        /// Returns false, doing nothing, when no page is loading, or while the page layout update
+        /// has the book, when no page of it may be loaded.
+        /// </summary>
+        public bool TryGoToPageInsteadOfTheOneLoading(string pageId)
+        {
+            if (!_stateMachine.Navigating || CannotSavePage())
+                return false;
+            _stateMachine.ToNavigating(pageId);
+            return true;
+        }
+
+        /// <summary>
         /// Show the page with this id in the Edit tab. The page being left is saved on the way,
         /// which is how anything typed on it reaches the file.
         ///

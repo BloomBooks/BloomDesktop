@@ -90,6 +90,54 @@ export async function readSavedTextBoxStyles(
 }
 
 /**
+ * The text of each language's box in the translation groups that `groupSelector` picks on one page
+ * of the book saved in `bookFolder`, as the saved file has it: e.g. {en: "I cried a lot.", fr: ""},
+ * with its paragraphs joined by one space and each run of white space made one space. A language with a box in more than one of those
+ * groups gets the text of the first. `page` is used only as a DOM parser. Throws if the file has
+ * no page with that id.
+ */
+export async function readSavedTextBoxTexts(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+    groupSelector: string,
+): Promise<Record<string, string>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id, group }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const pageDiv = document.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            const texts: Record<string, string> = {};
+            for (const box of pageDiv.querySelectorAll(
+                `${group} .bloom-editable[lang]`,
+            )) {
+                const lang = box.getAttribute("lang")!;
+                // A group keeps template boxes ("z", "*") that are never shown; skip those.
+                if (lang === "z" || lang === "*" || lang in texts) continue;
+                // The file's formatting decides what white space lies between a box's paragraphs,
+                // so each paragraph is read on its own and they are joined with one space.
+                const paragraphs = box.querySelectorAll("p");
+                const parts =
+                    paragraphs.length > 0 ? Array.from(paragraphs) : [box];
+                texts[lang] = parts
+                    .map((part) =>
+                        (part.textContent ?? "").replace(/\s+/g, " ").trim(),
+                    )
+                    .filter((part) => part !== "")
+                    .join(" ");
+            }
+            return texts;
+        },
+        { source: html, id: pageId, group: groupSelector },
+    );
+}
+
+/**
  * The paragraph indent (`text-indent`) that the book saved in `bookFolder` gives each of these
  * styles, by style id (e.g. {normal: "20pt", Flush: "0px"}), as the CSS serializes it, or "" for a
  * style whose saved rules set none. Read from the style rules the Format dialog writes into the
