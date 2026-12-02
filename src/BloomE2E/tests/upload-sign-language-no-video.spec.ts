@@ -119,11 +119,12 @@ test.describe("Sign Language in a book with no video [Test Case ID 171]", () => 
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
 
+        // The book goes up with the Sign Language row as the first test sees it.
+        await openWebAndExpectNoVideoSignLanguage(page);
         // A copyright, which an upload needs, through Publish: Web's "Click to fix".
-        await openPublishToWeb(page);
         await clickToFixMissingItem(page, "Copyright");
         await setCopyrightHolder(page, "Bloom Automated Test");
-        await openWebAndExpectNoVideoSignLanguage(page);
+        await openPublishToWeb(page);
         await acceptAllAgreements(page);
 
         await uploadBookForReal(page);
