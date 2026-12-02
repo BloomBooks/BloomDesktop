@@ -2290,10 +2290,11 @@ function continueResize(
     const tryWidth = (candidate: number): boolean => {
         applyResizeWidth(state, candidate);
         applied = candidate;
-        const fits = !shouldRevertInlineImageMove(
-            state.startOverflowLayoutPx,
-            measureBlockOverflowLayoutPx(state.editable),
-        );
+        const fits =
+            !shouldRevertInlineImageMove(
+                state.startOverflowLayoutPx,
+                measureBlockOverflowLayoutPx(state.editable),
+            ) && !resizedPictureHangsBelowBlock(state);
         if (fits) state.fittingPercent = candidate;
         else state.tooBigPercent = candidate;
         return fits;
@@ -2310,6 +2311,22 @@ function continueResize(
     }
     if (applied !== state.fittingPercent)
         applyResizeWidth(state, state.fittingPercent);
+}
+
+// Whether the picture being resized reaches below the bottom of its block, in a block that fitted
+// its text when the resize began. The rounding allowance in shouldRevertInlineImageMove would
+// let the picture hang up to a pixel below the block, and Bloom marks a block that overflows by
+// any amount, so a picture that grows down to the bottom is stopped by the block's exact edge,
+// as a dragged one is. A block that already overflowed scrolls, and the resize leaves it alone.
+function resizedPictureHangsBelowBlock(
+    state: IInlineImageResizeState,
+): boolean {
+    if (state.startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx)
+        return false;
+    const block = getBox(state.editable);
+    return (
+        state.wrapper.getBoundingClientRect().bottom > block.top + block.height
+    );
 }
 
 // How many times continueResize may halve the gap while looking for the largest width that

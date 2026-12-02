@@ -374,15 +374,17 @@ describe("inlineImageInteractions", () => {
     };
 
     describe("computeBlockContentBox", () => {
-        it("gives a block that fits its text its own rectangle", () => {
-            const box = { left: 71, top: 87, width: 353, height: 200 };
-            expect(computeBlockContentBox(box, 200, 200, 0, 1)).toEqual(box);
-        });
-
-        it("keeps the exact height of a block that fits, which its whole-pixel scrollHeight rounds up", () => {
-            const box = { left: 71, top: 87, width: 353, height: 300.5 };
-            expect(computeBlockContentBox(box, 301, 301, 0, 1)).toEqual(box);
-        });
+        // A block 300.5px tall has a whole-pixel scrollHeight of 301, which would reach past it.
+        it.each([200, 300.5])(
+            "gives a block %spx tall that fits its text its own rectangle",
+            (heightPx) => {
+                const box = { left: 71, top: 87, width: 353, height: heightPx };
+                const wholePx = Math.round(heightPx);
+                expect(
+                    computeBlockContentBox(box, wholePx, wholePx, 0, 1),
+                ).toEqual(box);
+            },
+        );
 
         it("reaches past the bottom of a block whose text overflows", () => {
             const content = computeBlockContentBox(
