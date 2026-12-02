@@ -14,6 +14,10 @@ import {
 import { pageScrollsInsteadOfOverflowing } from "../js/scrollingLayouts";
 import { removeScrollOffset } from "../js/scrollOffset";
 import {
+    kTableInTextClass,
+    unusedParagraphBelowLastTable,
+} from "../js/tableInTextConstants";
+import {
     kBoxSelector,
     refreshOverflowIndicatorsSoon,
 } from "./overflowIndicators";
@@ -486,6 +490,17 @@ export default class OverflowChecker {
         // The clone is not scrolled, so it must not keep the original's scroll offset, which would
         // move its language label down and add to its height.
         removeScrollOffset(elementClone);
+        // A table that ends the text may have an empty paragraph after it, so that the user can type
+        // below it. Until they do, that paragraph is not text that has to fit, and a box whose
+        // table reaches the bottom must not be reported as overflowing because of it. Nor
+        // must the table's margin below, which is there to separate it from that paragraph.
+        const unusedParagraph = unusedParagraphBelowLastTable(elementClone);
+        if (unusedParagraph) {
+            (
+                unusedParagraph.previousElementSibling as HTMLElement
+            ).style.marginBottom = "0";
+            unusedParagraph.remove();
+        }
         elementClone.style.position = "absolute"; // prevent any inadvertent layout effects
         // position:absolute is not enough for accurate layout, we also need to make sure the width
         // of the cloned element is the same as the original.  This is because position:absolute
@@ -630,6 +645,9 @@ export default class OverflowChecker {
             (editable as any).overflowCheckTimeout = undefined;
             this.CheckOnMinHeight(editable);
             OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable);
+            OverflowChecker.boxesHoldingTablesAround(editable).forEach((box) =>
+                OverflowChecker.AdjustSizeAndMarkSelfOverflow(box),
+            );
             OverflowChecker.CheckPageAncestorOverflowSoon(editable);
         }, 1000);
     }
@@ -697,8 +715,29 @@ export default class OverflowChecker {
             doNotShrink,
             growAsMuchAsPossible,
         );
+        OverflowChecker.boxesHoldingTablesAround(editable).forEach((box) =>
+            OverflowChecker.AdjustSizeAndMarkSelfOverflow(box),
+        );
         OverflowChecker.CheckPageAncestorOverflow(editable);
     } // end AdjustSizeOrMarkOverflow
+
+    // The text boxes whose text holds a table that `editable` is in, nearest first. Text typed in
+    // a cell of a table in a box's text can make that box overflow, so a check of the cell's box
+    // checks these too.
+    private static boxesHoldingTablesAround(
+        editable: HTMLElement,
+    ): HTMLElement[] {
+        const boxes: HTMLElement[] = [];
+        let table = editable.closest<HTMLElement>("." + kTableInTextClass);
+        while (table) {
+            const box = table.parentElement!;
+            boxes.push(box);
+            table = box.parentElement!.closest<HTMLElement>(
+                "." + kTableInTextClass,
+            );
+        }
+        return boxes;
+    }
 
     // AdjustSizeOrMarkOverflow for every element of `editables`, which must all be on the same
     // page, quickly enough to do on every frame of a drag: the page-wide check runs once rather

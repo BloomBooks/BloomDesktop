@@ -465,6 +465,90 @@ describe("OverflowChecker.overflowingAncestor in a table cell", () => {
     });
 });
 
+// A table that ends the text of a box has an empty paragraph after it, for typing below it.
+describe("OverflowChecker.IsOverflowingSelf with a table in the text", () => {
+    // A 100px box holding a 24px line of text, a 60px table with half a line (12px) of margin
+    // above and below it, and then `afterTable`, which is what the box ends with. The text and
+    // the table fit, but not with the margin below the table as well.
+    function loadBoxEndingWithTable(afterTable: string): HTMLElement {
+        // Bloom's paragraphs have no margins; the browser's default ones would add to the height.
+        const [element] = loadFixture(`
+            <style>.boxEndingWithTable p { margin: 0 }</style>
+            <div class="myTest bloom-editable boxEndingWithTable" style="height: 100px; font: 20px/1.2 Arial; overflow: hidden"><p>Text</p><div class="bloom-table bloom-tableInText" style="height: 60px; margin-block: 0.5lh"></div>${afterTable}</div>`);
+        return element;
+    }
+
+    it("does not count the empty paragraph below a table that ends the text, nor the margin above it", () => {
+        const element = loadBoxEndingWithTable("<p><br></p>");
+        expect(
+            element.scrollHeight,
+            "The empty paragraph should run past the bottom of the box, or this tests nothing.",
+        ).toBeGreaterThan(element.clientHeight);
+        expect(OverflowChecker.IsOverflowingSelf(element)).toBe(false);
+    });
+
+    it("counts that paragraph once something is typed in it", () => {
+        const element = loadBoxEndingWithTable("<p>Typed</p>");
+        expect(OverflowChecker.IsOverflowingSelf(element)).toBe(true);
+    });
+
+    it("counts an empty paragraph between two tables, which takes up room in the text", () => {
+        const element = loadBoxEndingWithTable(
+            `<p><br></p><div class="bloom-table bloom-tableInText" style="height: 0"></div><p><br></p>`,
+        );
+        expect(OverflowChecker.IsOverflowingSelf(element)).toBe(true);
+    });
+});
+
+describe("OverflowChecker.AdjustSizeOrMarkOverflow in a cell of a table in a box's text", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    // A 100px box on a page, holding a line of text and a table whose one cell holds
+    // `linesInCell` lines. The cell grows with its text, so it is the box around the table that
+    // runs out of room.
+    function loadCellInTableInText(linesInCell: number): {
+        outerBox: HTMLElement;
+        cellBox: HTMLElement;
+    } {
+        loadFixture(`
+            <style>.tableInTextPage p { margin: 0 }</style>
+            <div class="bloom-page tableInTextPage"><div class="marginBox" style="width: 25em; height: 400px">
+                <div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="outerBox" style="height: 100px; font: 20px/1.2 Arial; overflow: hidden">
+                    <p>Above</p>
+                    <div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup">
+                        <div class="bloom-editable bloom-visibility-code-on" id="cellBox">${"<p>Line</p>".repeat(linesInCell)}</div>
+                    </div></div></div>
+                </div></div>
+            </div></div>`);
+        initializeCanvasElementManager();
+        // The boxes are not in a canvas element, so their sizes stay as they are.
+        vi.spyOn(
+            theOneCanvasElementManager,
+            "adjustSizeOfContainingCanvasElementToMatchContent",
+        ).mockImplementation((_element, overflowY) => overflowY);
+        return {
+            outerBox: document.getElementById("outerBox")!,
+            cellBox: document.getElementById("cellBox")!,
+        };
+    }
+
+    it("marks the box that holds the table as overflowing when the cell's text makes it too full, and unmarks it when it fits again", () => {
+        const { outerBox, cellBox } = loadCellInTableInText(10);
+        expect(
+            outerBox.scrollHeight,
+            "The cell's text should run past the bottom of the outer box, or this tests nothing.",
+        ).toBeGreaterThan(outerBox.clientHeight);
+        expect(outerBox.classList.contains("overflow")).toBe(false);
+
+        OverflowChecker.AdjustSizeOrMarkOverflow(cellBox);
+        expect(outerBox.classList.contains("overflow")).toBe(true);
+
+        cellBox.innerHTML = "<p>Line</p>";
+        OverflowChecker.AdjustSizeOrMarkOverflow(cellBox);
+        expect(outerBox.classList.contains("overflow")).toBe(false);
+    });
+});
+
 describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
     afterEach(() => {
         vi.clearAllTimers();

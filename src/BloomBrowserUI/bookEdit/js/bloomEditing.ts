@@ -30,6 +30,12 @@ import {
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
 import {
+    kTableInTextClass,
+    removeUnusedParagraphsBelowTables,
+    selectionIsInTableInText,
+} from "./tableInTextConstants";
+import { keepTablesOutOfCkeditor } from "./tablesOutOfCkeditor";
+import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
     inlineImagePictureChanged,
@@ -892,7 +898,8 @@ export function SetupElements(
         .find(".bloom-translationGroup")
         .each(function () {
             //in bilingual/trilingual situation, re-order the boxes to match the content languages, so that stylesheets don't have to
-            const contentElements = $(this).find(
+            // Only the group's own boxes: a table in a box's text holds groups of its own.
+            const contentElements = $(this).children(
                 "textarea, div.bloom-editable",
             );
             const originalOrder = contentElements.toArray();
@@ -1633,6 +1640,7 @@ function cleanCloneOfPageForSave(
 
     removeNiceScrollArtifacts(clonedPage);
     removeScrollOffsets(clonedPage);
+    removeUnusedParagraphsBelowTables(clonedPage);
 
     removeEditingDebrisFromClone(clonedPage);
 }
@@ -2154,11 +2162,30 @@ function updateCkEditorButtonStatus(editor: CKEDITOR.editor) {
     // This method is a placeholder for future use.
 }
 
+/**
+ * A shortcut typed in a cell of a table in the box's text (Ctrl+B, say) reaches the box's editor,
+ * which would apply its command to the selection in the cell. The cells' text cannot be formatted,
+ * so the editor refuses any command while the selection is in such a table. A refused key that the
+ * editor blocks anyway (Ctrl+B, Ctrl+I, Ctrl+U, in CKEditor's blockedKeystrokes) then does nothing;
+ * any other goes on to the page's own handlers, such as Ctrl+Y for Redo.
+ */
+function keepEditorCommandsOutOfTables(editor: CKEDITOR.editor): void {
+    editor.on("beforeCommandExec", (evt) => {
+        if (editor.document && selectionIsInTableInText(editor.document.$))
+            evt.cancel();
+    });
+}
+
 export function attachToCkEditor(element) {
     // Map from ckeditor id strings to the div the ckeditor is wrapping.
     const mapCkeditDiv = new Object();
 
     if (!element) {
+        return;
+    }
+    // The text boxes in the cells of a table in a box's text get no editor of their own, so their
+    // text cannot be formatted. CKEditor does not support an editor inside another editor's box.
+    if (element.closest("." + kTableInTextClass)) {
         return;
     }
 
@@ -2173,6 +2200,8 @@ export function attachToCkEditor(element) {
     // see bl-12448. Here we add a rule blocking visibility of the toolbar
     $("body").addClass("hideAllCKEditors");
     const ckedit = CKEDITOR.inline(element);
+    keepTablesOutOfCkeditor(ckedit, element);
+    keepEditorCommandsOutOfTables(ckedit);
     keepTypingWhenCkEditorLoads(ckedit, element);
     // Registered here, before the undo plugin's own instanceReady listener, so that CKEditor's
     // first undo snapshot is taken without the attributes this removes.

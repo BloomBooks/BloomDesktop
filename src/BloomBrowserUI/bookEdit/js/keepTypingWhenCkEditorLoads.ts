@@ -21,6 +21,11 @@
 // CKEditor takes no undo snapshot until it is ready, and our instanceReady listener is registered
 // before the undo plugin's, so no snapshot ever holds the marker.
 
+import {
+    htmlWithTablePlaceholders,
+    putTablesInPlaceOfPlaceholders,
+} from "./tablesOutOfCkeditor";
+
 /** The part of a CKEditor instance this module uses. */
 export interface ILoadingCkEditor {
     on(
@@ -39,7 +44,9 @@ const kCaretMarkerAttribute = "data-bloom-caret-marker";
 /**
  * Make sure that whatever `element` holds when `editor` finishes loading, which may include text
  * typed after CKEDITOR.inline(), is what the editor starts with, and that the caret stays put.
- * Call it straight after CKEDITOR.inline(element).
+ * The editor gets a placeholder for each table in the box's text (tablesOutOfCkeditor.ts), and the
+ * live tables go back in place of the placeholders when it is ready, before the caret goes back,
+ * since the caret may be in a cell. Call it straight after CKEDITOR.inline(element).
  */
 export function keepTypingWhenCkEditorLoads(
     editor: ILoadingCkEditor,
@@ -48,9 +55,10 @@ export function keepTypingWhenCkEditorLoads(
     let caretWasInBox = false;
     editor.on("loaded", () => {
         caretWasInBox = markCaretIn(element);
-        editor.setData(element.innerHTML, null, true);
+        editor.setData(htmlWithTablePlaceholders(element), null, true);
     });
     editor.on("instanceReady", () => {
+        putTablesInPlaceOfPlaceholders(element);
         if (caretWasInBox) restoreCaretIn(element);
         caretWasInBox = false;
     });

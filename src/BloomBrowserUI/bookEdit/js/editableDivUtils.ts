@@ -3,6 +3,7 @@ import { get, postString } from "../../utils/bloomApi";
 import $ from "jquery";
 import { getPageIFrame, getPageIframeBody } from "../../utils/shared";
 import { kInlineImageClass, kInlineImageIdAttr } from "./inlineImageConstants";
+import { tablesInTextOf } from "./tableInTextConstants";
 import {
     postAfterSendingSnapshot,
     saveChangesAndRethinkPage,
@@ -459,8 +460,8 @@ export class EditableDivUtils {
 
         // Inline images (inlineImages.ts) are contenteditable=false, so CKEditor cannot have
         // changed anything inside them, and with the Decodable or Leveled Reader open this runs
-        // whenever the text loses focus. See replaceContentKeepingLiveInlineImages.
-        EditableDivUtils.replaceContentKeepingLiveInlineImages(
+        // whenever the text loses focus. See replaceContentKeepingLiveImagesAndTables.
+        EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
             div,
             ckEditorData,
         );
@@ -496,6 +497,27 @@ export class EditableDivUtils {
     }
 
     /**
+     * After something has rewritten `box`'s content from HTML, put `liveTables` (from tablesInTextOf
+     * before the rewrite) back in place of the copies the HTML made. Tables have no id, so they are
+     * matched by their order in the box. A box that had no live tables, such as an empty scratch div
+     * that Talking Book fills with CKEditor's data, has nothing to keep and takes the HTML as it is.
+     */
+    private static putBackLiveTables(
+        box: HTMLElement,
+        liveTables: HTMLElement[],
+    ): void {
+        if (liveTables.length === 0) return;
+        const copies = tablesInTextOf(box);
+        if (copies.length !== liveTables.length)
+            throw new Error(
+                `The new content of the text box has ${copies.length} tables, but it had ${liveTables.length}`,
+            );
+        copies.forEach((copy, index) => {
+            if (copy !== liveTables[index]) copy.replaceWith(liveTables[index]);
+        });
+    }
+
+    /**
      * Sets the content of an editable to the HTML passed in, but keeps the inline images that are
      * on the page now in place of their copies in that HTML, matched by kInlineImageIdAttr.
      *
@@ -515,16 +537,24 @@ export class EditableDivUtils {
      * takes them off when the editor is ready, before its first undo snapshot. After that, Bloom
      * inserts and changes pictures in the page itself, and CKEditor's undo puts back copies of the
      * page taken after the removal.
+     *
+     * A table in the editable's text (kTableInTextClass) is kept the same way, for the same reason:
+     * the table library and the cells' own text boxes hold the live elements. The cells have no
+     * CKEditor (see attachToCkEditor), so the live table, not the HTML, has what was last typed in
+     * them. Tables have no id, so they are matched by their order in the editable.
      */
-    public static replaceContentKeepingLiveInlineImages(
+    public static replaceContentKeepingLiveImagesAndTables(
         div: HTMLElement,
         html: string,
     ): void {
         const liveInlineImages = Array.from(
             div.querySelectorAll<HTMLElement>(`:scope > .${kInlineImageClass}`),
         );
+        const liveTables = tablesInTextOf(div);
 
         div.innerHTML = html;
+
+        EditableDivUtils.putBackLiveTables(div, liveTables);
 
         liveInlineImages.forEach((live) => {
             // Every wrapper is given an id when it is inserted or when the page is set up, and the
@@ -919,6 +949,59 @@ export class EditableDivUtils {
         });
     }
 
+    /**
+     * Whether `element` is in `box`'s own text, rather than in a text box nested in it (the text box
+     * of a cell of a table in `box`'s text, which has its own recordings, keys and editor).
+     */
+    public static belongsToBox(element: Element, box: Element): boolean {
+        return element.closest(".bloom-editable") === box;
+    }
+
+    /**
+     * The elements in `box`'s own text that match `selector`, in document order: like
+     * `box.querySelectorAll(selector)`, but without the elements in a text box nested in `box` (the
+     * text box of a cell of a table in `box`'s text, which has its own sentences, recordings and
+     * groups), and without such nested text boxes themselves (see belongsToBox).
+     */
+    public static ownMatches<E extends Element = Element>(
+        box: Element,
+        selector: string,
+    ): E[] {
+        return Array.from(box.querySelectorAll<E>(selector)).filter((element) =>
+            EditableDivUtils.belongsToBox(element, box),
+        );
+    }
+
+    /**
+     * Whether `element`, a child of a text box, is a part of its text that the box's editor cannot
+     * edit (contenteditable="false"): an inline image, or a table in the text, whose cells are text
+     * boxes of their own. Neither holds text of the box's own.
+     */
+    public static isUneditablePartOfText(element: Element): boolean {
+        return element.getAttribute("contenteditable") === "false";
+    }
+
+    /**
+     * The HTML of `editable`'s own text: its innerHTML without the children that its editor cannot
+     * edit (isUneditablePartOfText).
+     */
+    public static htmlOfOwnText(editable: HTMLElement): string {
+        if (!editable.querySelector(":scope > [contenteditable='false']"))
+            return editable.innerHTML;
+        // A shallow copy holding copies of the other children, so that the text is serialized as
+        // innerHTML serializes it, without copying the uneditable parts.
+        const copy = editable.cloneNode(false) as HTMLElement;
+        editable.childNodes.forEach((child) => {
+            if (
+                child.nodeType === Node.ELEMENT_NODE &&
+                EditableDivUtils.isUneditablePartOfText(child as Element)
+            )
+                return;
+            copy.appendChild(child.cloneNode(true));
+        });
+        return copy.innerHTML;
+    }
+
     public static isInHiddenLanguageBlock(elem: Element) {
         // Spans (and probably other inline elements?) can have display=inline even if they're inside a div that's display=none
         let elemToCheck: Element | null = elem;
@@ -935,6 +1018,21 @@ export class EditableDivUtils {
             );
             elemToCheck = parentEditable || elem;
         }
+        // A text box inside another one (in a cell of a table in the outer box's text) is hidden
+        // when its own language is hidden in its cell, or when the outermost box is hidden, which
+        // may be more levels up than isInDisplayNone looks.
+        let outermost = elemToCheck;
+        let outer = outermost.parentElement?.closest(".bloom-editable");
+        while (outer) {
+            outermost = outer;
+            outer = outer.parentElement?.closest(".bloom-editable");
+        }
+        if (
+            outermost !== elemToCheck &&
+            EditableDivUtils.isInDisplayNone(elemToCheck)
+        )
+            return true;
+        elemToCheck = outermost;
         // elemToCheck is typically a bloom-editable. Originally, this check was used to consider
         // which languages were hidden. But with drag-activity, there are cases where a containing
         // text-over-picture element is hidden. Checking a small number of ancestors is usually

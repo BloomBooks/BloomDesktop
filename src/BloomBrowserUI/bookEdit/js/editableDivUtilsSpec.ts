@@ -824,3 +824,181 @@ describe("EditableDivUtils.unlockOriginalCredits", () => {
         expect(saveChangesAndRethinkPage).toHaveBeenCalled();
     });
 });
+
+describe("EditableDivUtils.isInHiddenLanguageBlock", () => {
+    it("counts a sentence in a cell of a table in a box's text as hidden when that box is hidden", () => {
+        document.body.innerHTML = `
+            <div class="bloom-translationGroup">
+                <div class="bloom-editable" id="outer" style="display: none">
+                    <p>Above</p>
+                    <div class="bloom-table bloom-tableInText"><div class="bloom-cell"><div class="bloom-translationGroup">
+                        <div class="bloom-editable" id="cellBox"><p><span id="inCell" class="audio-sentence">In the cell.</span></p></div>
+                    </div></div></div>
+                </div>
+            </div>`;
+        const inCell = document.getElementById("inCell")!;
+        // Sanity check: the cell's own box is not itself display: none.
+        expect(
+            window.getComputedStyle(document.getElementById("cellBox")!)
+                .display,
+        ).not.toBe("none");
+
+        expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(true);
+
+        document.getElementById("outer")!.style.display = "";
+        expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(false);
+        document.body.innerHTML = "";
+    });
+
+    it("counts a sentence in a cell of a table in a box's text as hidden when its cell hides that language", () => {
+        document.body.innerHTML = `
+            <div class="bloom-translationGroup">
+                <div class="bloom-editable" id="outer">
+                    <p>Above</p>
+                    <div class="bloom-table bloom-tableInText"><div class="bloom-cell"><div class="bloom-translationGroup">
+                        <div class="bloom-editable" id="cellBox" style="display: none"><p><span id="inCell" class="audio-sentence">In the cell.</span></p></div>
+                    </div></div></div>
+                </div>
+            </div>`;
+        const inCell = document.getElementById("inCell")!;
+        // Sanity check: the outer box is shown.
+        expect(
+            window.getComputedStyle(document.getElementById("outer")!).display,
+        ).not.toBe("none");
+
+        expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(true);
+
+        document.getElementById("cellBox")!.style.display = "";
+        expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(false);
+        document.body.innerHTML = "";
+    });
+});
+
+describe("EditableDivUtils.ownMatches", () => {
+    it("finds the box's own matches and skips those in a cell's text box", () => {
+        const box = document.createElement("div");
+        box.className = "bloom-editable";
+        box.innerHTML = `<p><span id="before" class="audio-sentence">Above</span></p>
+            <div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup">
+                <div id="cellBox" class="bloom-editable audio-sentence"><p><span id="inCell" class="audio-sentence">Cell</span></p></div>
+            </div></div></div>
+            <p><span id="after" class="audio-sentence">Below</span></p>`;
+        // Sanity check: a plain search finds the cell's box and its sentence as well.
+        expect(
+            Array.from(box.querySelectorAll(".audio-sentence"), (e) => e.id),
+        ).toEqual(["before", "cellBox", "inCell", "after"]);
+
+        const matches = EditableDivUtils.ownMatches<HTMLElement>(
+            box,
+            ".audio-sentence",
+        );
+
+        expect(matches.map((e) => e.id)).toEqual(["before", "after"]);
+    });
+});
+
+describe("EditableDivUtils.htmlOfOwnText", () => {
+    it("leaves out a table in the text and an inline image, and keeps the rest", () => {
+        const box = document.createElement("div");
+        box.innerHTML =
+            "<p>Above</p><div class='bloom-table bloom-tableInText' contenteditable='false'><p>Cell</p></div><div class='bloom-inlineImage' contenteditable='false'><img src='a.png'></div><p>Below</p>";
+        // Sanity check: the box's own HTML has both.
+        expect(box.innerHTML).toContain("Cell");
+        expect(box.innerHTML).toContain("a.png");
+
+        const html = EditableDivUtils.htmlOfOwnText(box);
+
+        expect(html).toBe("<p>Above</p><p>Below</p>");
+        // The box itself is unchanged.
+        expect(box.querySelectorAll("[contenteditable='false']").length).toBe(
+            2,
+        );
+    });
+
+    it("gives the box's own HTML when there is nothing to leave out", () => {
+        const box = document.createElement("div");
+        box.innerHTML = "<p>Just <b>text</b></p>";
+
+        expect(EditableDivUtils.htmlOfOwnText(box)).toBe(
+            "<p>Just <b>text</b></p>",
+        );
+    });
+});
+
+describe("EditableDivUtils.replaceContentKeepingLiveImagesAndTables", () => {
+    // A text box whose text a table split, as it is saved: the table between the halves of the
+    // first paragraph, its one cell holding a text box of its own.
+    const kBoxWithTable =
+        '<p>First half </p><div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="en"><p id="cellText">Bird</p></div></div></div></div><p>and second half.</p><p>Last paragraph.</p>';
+
+    function makeBox(html: string): HTMLElement {
+        document.body.innerHTML = `<div class="bloom-editable" lang="en" id="text">${html}</div>`;
+        return document.getElementById("text")!;
+    }
+
+    /** The children of `box`, a table shown as [table] and a paragraph as its tag and text. */
+    function childrenOf(box: HTMLElement): string[] {
+        return Array.from(box.children).map((child) =>
+            child.classList.contains("bloom-tableInText")
+                ? "[table]"
+                : `${child.tagName}:${child.textContent}`,
+        );
+    }
+
+    it("fills an empty scratch div with HTML that holds a table, as Talking Book does with CKEditor's data", () => {
+        const scratch = document.createElement("div");
+        // Sanity check: the scratch div has no table to keep.
+        expect(scratch.children.length).toBe(0);
+
+        EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
+            scratch,
+            kBoxWithTable,
+        );
+
+        expect(childrenOf(scratch)).toEqual([
+            "P:First half ",
+            "[table]",
+            "P:and second half.",
+            "P:Last paragraph.",
+        ]);
+        document.body.innerHTML = "";
+    });
+
+    it("keeps the live table, with what was typed in its cells, in place of the copy in the new HTML", () => {
+        const box = makeBox(kBoxWithTable);
+        const table = box.querySelector<HTMLElement>(".bloom-tableInText")!;
+        // HTML from before the cell was typed in, as the reader tools' saved copy of the box would be.
+        const olderHtml = box.innerHTML;
+        document.getElementById("cellText")!.textContent = "Bird typed";
+        expect(olderHtml).not.toContain("Bird typed"); // sanity check
+
+        EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
+            box,
+            olderHtml.replace("Last paragraph.", "Last paragraph, edited."),
+        );
+
+        // The same element is back, so the table library and the cells' setup still work on it.
+        expect(box.querySelector(".bloom-tableInText")).toBe(table);
+        expect(table.textContent).toBe("Bird typed");
+        // And the rest of the HTML did replace the box's content.
+        expect(childrenOf(box)).toEqual([
+            "P:First half ",
+            "[table]",
+            "P:and second half.",
+            "P:Last paragraph, edited.",
+        ]);
+        document.body.innerHTML = "";
+    });
+
+    it("refuses HTML whose tables do not match the box's", () => {
+        const box = makeBox(kBoxWithTable);
+
+        expect(() =>
+            EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
+                box,
+                "<p>No table here</p>",
+            ),
+        ).toThrow();
+        document.body.innerHTML = "";
+    });
+});

@@ -679,7 +679,9 @@ export default class AudioRecording implements IAudioRecorder {
         if (!includeCheckForText) {
             return true;
         }
-        return this.stringToSentences(element!.innerHTML).some((frag) => {
+        return this.stringToSentences(
+            EditableDivUtils.htmlOfOwnText(element!),
+        ).some((frag) => {
             return this.isRecordable(frag);
         });
     }
@@ -723,9 +725,11 @@ export default class AudioRecording implements IAudioRecorder {
             if (div.classList.contains(kAudioSentence)) {
                 result.push(div);
             } else {
-                const childElems = Array.from(
-                    div.getElementsByClassName(kAudioSentence),
-                    (elem) => <HTMLElement>elem,
+                // Not the sentences of the cells of a table in the box's text: each cell's text
+                // box is a recordable div of its own, so they are in the list already.
+                const childElems = EditableDivUtils.ownMatches<HTMLElement>(
+                    div,
+                    kAudioSentenceClassSelector,
                 );
                 result = result.concat(childElems);
             }
@@ -3825,19 +3829,16 @@ export default class AudioRecording implements IAudioRecorder {
                         this.persistRecordingMode(root, audioRecordingMode);
 
                         // Cleanup markup from AudioRecordingMode=Sentence
-                        $(root)
-                            .find(kAudioSentenceClassSelector)
-                            .each((index, element) => {
-                                if (
-                                    !element.classList.contains(
-                                        "bloom-editable",
-                                    )
-                                ) {
-                                    this.deleteElementAndPushChildNodesIntoParent(
-                                        element,
-                                    );
-                                }
-                            });
+                        // Not the sentences of the cells of a table in the box's text, nor the
+                        // cells' text boxes: each cell's text box keeps its own recordings.
+                        EditableDivUtils.ownMatches(
+                            root,
+                            kAudioSentenceClassSelector,
+                        ).forEach((element) =>
+                            this.deleteElementAndPushChildNodesIntoParent(
+                                element,
+                            ),
+                        );
 
                         // Add the markup for AudioRecordingMode = TextBox
                         root.classList.add(kAudioSentence);
@@ -3902,7 +3903,7 @@ export default class AudioRecording implements IAudioRecorder {
                         // as an inline image (bloom-inlineImage). They hold no text to record,
                         // and recursing into one reaches the img element, which this code would
                         // then treat as a leaf and add audio markup to.
-                        child.getAttribute("contenteditable") !== "false"
+                        !EditableDivUtils.isUneditablePartOfText(child)
                     ) {
                         processedChild = true;
                         updateFuncs.push(

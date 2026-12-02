@@ -100,6 +100,10 @@ import {
     syncInlineImagesFromEditable,
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
+import {
+    filterCkeditorSnapshots,
+    ICkeditorEventSource,
+} from "./ckeditorSnapshotFilter";
 
 // Classes for the four resize handles and the frame they are positioned in. Both are bloom-ui,
 // so Cleanup() removes them before the page is saved, and syncInlineImagesFromEditable leaves
@@ -1153,25 +1157,13 @@ function updateProtectedPictureCounts(translationGroup: HTMLElement): void {
 // listener (priority 10) has put the snapshot in. CKEditor fires afterUndo and afterRedo on its
 // undo and redo commands, not on the editor, and the Undo button calls the undo manager
 // directly, without the command; every one of those restores goes through loadSnapshot.
-export function keepInlineImageSelectionOutOfCkeditorSnapshots(editor: {
-    on(
-        eventName: string,
-        listener: (evt: { data?: unknown }) => void,
-        scope?: unknown,
-        listenerData?: unknown,
-        priority?: number,
-    ): void;
-}): void {
-    editor.on(
-        "getSnapshot",
-        (evt) => {
-            if (typeof evt.data !== "string") return;
-            if (!evt.data.includes(kInlineImageClass)) return;
-            evt.data = removeInlineImageSelectionFromHtml(evt.data);
-        },
-        undefined,
-        undefined,
-        20,
+export function keepInlineImageSelectionOutOfCkeditorSnapshots(
+    editor: ICkeditorEventSource,
+): void {
+    filterCkeditorSnapshots(
+        editor,
+        kInlineImageClass,
+        removeInlineImageSelectionFromHtml,
     );
     const deselectIfSelectionWasReplaced = () => {
         if (!document.querySelector("." + kInlineImageSelectedClass))
