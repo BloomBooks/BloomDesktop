@@ -32,10 +32,9 @@ import { kInlineImageClass } from "./inlineImageConstants";
 import {
     elementOf,
     kTableInTextClass,
-    putBackLiveTables,
     removeUnusedParagraphsBelowTables,
-    tablesInTextOf,
 } from "./tableInTextConstants";
+import { keepTablesOutOfCkeditor } from "./tablesOutOfCkeditor";
 import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
@@ -60,7 +59,6 @@ import {
     pasteTableIntoText,
     pasteTableIntoTextFromEvent,
     selectionTouchesTableInText,
-    keepTableEditingOutOfCkeditorSnapshots,
     setUpCopiedTablesInText,
     setupTablesInText,
 } from "./tablesInText";
@@ -2185,30 +2183,6 @@ function updateCkEditorButtonStatus(editor: CKEDITOR.editor) {
 }
 
 /**
- * When CKEditor finishes loading a box, it writes its copy of the box's content back into the box
- * (see keepTypingWhenCkEditorLoads.ts), which replaces every element in it. For a table in the
- * box's text that would leave the table library and the cells' text boxes, all set up by
- * SetupElements before the editor loads, holding elements that are no longer on the page. So this
- * puts the live tables back in place of CKEditor's copies, before the editor's first undo
- * snapshot.
- */
-function keepLiveTablesWhenCkEditorLoads(
-    editor: CKEDITOR.editor,
-    element: HTMLElement,
-): void {
-    let liveTables: HTMLElement[] = [];
-    // At the default priority, this runs before the "loaded" handler that CKEDITOR.inline()
-    // registered at priority 10000, which does the rewrite.
-    editor.on("loaded", () => {
-        liveTables = tablesInTextOf(element);
-    });
-    editor.on("instanceReady", () => {
-        putBackLiveTables(element, liveTables);
-        liveTables = [];
-    });
-}
-
-/**
  * A shortcut typed in a cell of a table in the box's text (Ctrl+B, say) reaches the box's editor,
  * which would apply its command to the selection in the cell. The cells' text cannot be formatted,
  * so the editor refuses any command while the selection is in such a table. A refused key that the
@@ -2249,21 +2223,11 @@ export function attachToCkEditor(element) {
     const ckedit = CKEDITOR.inline(element);
     // Registered before keepTypingWhenCkEditorLoads, so that the live tables are back in the box
     // before it looks for its caret marker, which may be in a cell.
-    keepLiveTablesWhenCkEditorLoads(ckedit, element);
+    keepTablesOutOfCkeditor(ckedit, element);
     keepEditorCommandsOutOfTables(ckedit);
-    // A paste of text that took in a table, and an undo or redo, put copies of tables' HTML in the
-    // box, which need setting up. Undo and redo restore a saved copy of the box by loadSnapshot,
-    // whether they come from Ctrl+Z, Ctrl+Y or the Undo button (which calls the undo manager
-    // directly, without the undo command's afterUndo); the editable writes the copy in its own
-    // loadSnapshot listener, at the default priority, and this one runs after it.
+    // A paste of text that took in a table puts a copy of the table's HTML in the box, which needs
+    // setting up.
     ckedit.on("afterPaste", () => setUpCopiedTablesInText(element));
-    ckedit.on(
-        "loadSnapshot",
-        () => setUpCopiedTablesInText(element),
-        null,
-        null,
-        999,
-    );
     keepTypingWhenCkEditorLoads(ckedit, element);
     // Registered here, before the undo plugin's own instanceReady listener, so that CKEditor's
     // first undo snapshot is taken without the attributes this removes.
@@ -2370,7 +2334,6 @@ export function attachToCkEditor(element) {
     // abandons anything the stack could redo. See undo/ckeditorChanges.ts.
     trackCkeditorChanges(ckedit);
     keepInlineImageSelectionOutOfCkeditorSnapshots(ckedit);
-    keepTableEditingOutOfCkeditorSnapshots(ckedit);
 
     // hide the toolbar when ckeditor starts
     ckedit.on("instanceReady", (evt) => {

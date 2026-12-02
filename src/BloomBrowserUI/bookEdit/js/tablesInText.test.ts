@@ -13,7 +13,6 @@ import {
     getInsertTableMenuItem,
     insertTableInText,
     pasteTableIntoText,
-    removeTableEditingFromSnapshotHtml,
     setUpCopiedTablesInText,
     selectionTouchesTableInText,
     setupTablesInText,
@@ -1136,34 +1135,5 @@ describe("setUpCopiedTablesInText", () => {
         expect(vi.mocked(AttachNewTableAndSetUpItsCells).mock.calls).toEqual([
             [pasted],
         ]);
-    });
-});
-
-describe("removeTableEditingFromSnapshotHtml", () => {
-    it("gives the same HTML for a box whose table differs only in editing state", () => {
-        const cell = (classes: string, style: string, text: string) =>
-            `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable${classes}" lang="en"${style}><p>${text}</p></div></div></div>`;
-        const plain = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false">${cell("", "", "Bird")}${cell("", "", "")}</div><p>Below</p>`;
-        const whileEditing = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false" data-table-attached="1">${cell(" overflow", ' style="--bloom-scroll-top: 3px;"', "Bird")}${cell("", ' style=""', "\u200B")}</div><p>Below</p>`;
-        expect(whileEditing).not.toBe(plain); // sanity check
-
-        expect(removeTableEditingFromSnapshotHtml(whileEditing)).toBe(
-            removeTableEditingFromSnapshotHtml(plain),
-        );
-    });
-
-    it("keeps the zero-width spaces between words in a cell", () => {
-        // Khmer text, for one, has them between its words.
-        const html = `<p>Above</p><div class="bloom-table bloom-tableInText"><div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="km"><p>one\u200Btwo</p></div></div></div></div>`;
-
-        expect(removeTableEditingFromSnapshotHtml(html)).toContain(
-            "one\u200Btwo",
-        );
-    });
-
-    it("leaves the text outside the tables alone", () => {
-        const html = `<p class="overflow" style="">Above\u200B</p><div class="bloom-table bloom-tableInText"></div>`;
-
-        expect(removeTableEditingFromSnapshotHtml(html)).toBe(html);
     });
 });

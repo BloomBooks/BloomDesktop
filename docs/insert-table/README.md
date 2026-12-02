@@ -175,10 +175,12 @@ DOM (no user action can do this yet), then saved and reloaded.
 
 The outer text box keeps its CKEditor; the cells' text boxes get none (`attachToCkEditor` skips
 them), so their text cannot be formatted. CKEditor 4 does not support an editor inside another
-editor's box, and the trial showed that two levels of editor lose the cells' text on save. When
-the outer editor loads it rewrites its box, so `keepLiveTablesWhenCkEditorLoads` puts the live
-table back in place of the editor's copy, and `replaceContentKeepingLiveImagesAndTables` does the
-same whenever other code rewrites the box.
+editor's box, and the trial showed that two levels of editor lose the cells' text on save. The
+outer editor never sees a table's HTML (`tablesOutOfCkeditor.ts`): the copy of the box it loads
+from, and each of its undo snapshots, has an empty placeholder for each table, and when it writes
+such HTML back into the box (finishing its load, Undo, Redo) the live table goes back in place of
+its placeholder. `replaceContentKeepingLiveImagesAndTables` keeps the live table whenever other
+code rewrites the box.
 
 ## TODO
 
@@ -188,9 +190,8 @@ same whenever other code rewrites the box.
   middle of it. Insert Table can ship without this.
 - **Undo.** Left for Bloom's new undo, which is due in the same version, so little is done here.
   Insert Table, a drag and a paste of a table are each one step of the outer box's CKEditor undo.
-  Its undo and redo put back a saved copy of the box, whose tables are then set up again
-  (`setUpCopiedTablesInText`), and what editing a table changes without changing its content
-  (selection marks, overflow marks) is kept out of those copies. Ctrl+Z and Ctrl+Y in a cell are
+  Its undo and redo put back the box's text around the live tables and never change what a table
+  holds, so typing in a cell is never one of its steps. Ctrl+Z and Ctrl+Y in a cell are
   the browser's own undo and redo, whose history is the whole page's; the Undo button does
-  nothing for typing in a cell, and the outer box's undo after typing in a cell is untested.
+  nothing for typing in a cell.
 - **Spreadsheet export and import.** Import replaces a box's content, table included.

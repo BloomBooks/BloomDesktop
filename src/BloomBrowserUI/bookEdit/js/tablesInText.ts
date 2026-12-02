@@ -1,9 +1,9 @@
 // Setting up tables that sit in the text of a text box (see docs/insert-table/README.md). The table
 // is a direct child of a bloom-editable, between its paragraphs, and its cells hold text boxes of
 // their own. Most of what that needs is done elsewhere: the table library sets up the table itself
-// (SetupTableEditing), attachToCkEditor gives the cells no editor and keeps the live table when
-// the outer box's editor loads, and replaceContentKeepingLiveImagesAndTables keeps it whenever
-// something rewrites the outer box.
+// (SetupTableEditing), attachToCkEditor gives the cells no editor, tablesOutOfCkeditor.ts keeps
+// the table out of the outer box's editor, and replaceContentKeepingLiveImagesAndTables keeps the
+// live table whenever something rewrites the outer box.
 
 import * as React from "react";
 import { default as InsertTableIcon } from "@mui/icons-material/TableChartOutlined";
@@ -14,7 +14,6 @@ import {
     kTableInTextClass,
     tablesInTextOf,
 } from "./tableInTextConstants";
-import { removeScrollOffsets } from "./scrollOffset";
 import { postJsonAsync } from "../../utils/bloomApi";
 import { createValidXhtmlUniqueId } from "./xhtmlIdUtils";
 import { wrapWithRequestPageContentDelay } from "./pageContentDelays";
@@ -33,10 +32,6 @@ import {
 } from "./inlineImageInteractions";
 import { IMenuItemWithSubmenu } from "./canvasElementManager/canvasControlMenuRendering";
 import { getEditorOfBox } from "../toolbox/markupSelectionPreservation";
-import {
-    filterCkeditorSnapshots,
-    ICkeditorEventSource,
-} from "./ckeditorSnapshotFilter";
 
 /**
  * The Insert Table command for a right-click on `clickedElement`, or undefined where it is not
@@ -285,82 +280,10 @@ function removeTableEditing(table: HTMLElement): void {
     removeEditorChromeFromClone(table);
 }
 
-// The overflow checker's marks on a cell's text box, which come and go as the text and the page
-// change (OverflowChecker.ts).
-const kOverflowMarkClasses = [
-    "overflow",
-    "thisOverflowingParent",
-    "childOverflowingThis",
-];
-
-// The last HTML that removeTableEditingFromSnapshotHtml was given, and what it returned.
-let lastSnapshotFiltered = { html: "", result: "" };
-
-/**
- * The HTML of a box's text, `html`, without what editing a table in it adds and changes as the
- * person works: the table library's selection and pointer marks, its anchor names, the mark that a
- * table is attached, chrome inside the table, the overflow checker's marks on its cells, and how
- * far a cell's text is scrolled. CKEditor's undo snapshots are the box's HTML, so these must not
- * differ between snapshots: CKEditor would count each such change as an edit, and Undo would step
- * through changes of selection instead of reaching the person's edits. The text outside the tables
- * is left as it is (the box's format button, for one, stays).
- */
-export function removeTableEditingFromSnapshotHtml(html: string): string {
-    // CKEditor asks for a snapshot on every key down and key up, mostly of the same HTML.
-    if (html === lastSnapshotFiltered.html) return lastSnapshotFiltered.result;
-    const template = document.createElement("template");
-    template.innerHTML = html;
-    template.content
-        .querySelectorAll<HTMLElement>(`.${kTableInTextClass}`)
-        .forEach((table) => {
-            removeTableEditing(table);
-            removeScrollOffsets(table);
-            table.querySelectorAll<HTMLElement>("*").forEach((element) => {
-                element.classList.remove(...kOverflowMarkClasses);
-                if (element.classList.length === 0)
-                    element.removeAttribute("class");
-                // Setting up a cell's text boxes can leave an empty style attribute that
-                // something later takes away, so an empty one counts as none.
-                if (element.getAttribute("style") === "")
-                    element.removeAttribute("style");
-            });
-            // The browser puts a zero-width space in an empty paragraph of a cell to hold the
-            // caret there. (Not the zero-width non-joiner, which Shift+Enter puts in the text.)
-            // Only a text that is nothing else is that: Khmer text, for one, has zero-width
-            // spaces between its words.
-            const walker = document.createTreeWalker(
-                table,
-                NodeFilter.SHOW_TEXT,
-            );
-            while (walker.nextNode()) {
-                const text = walker.currentNode as Text;
-                if (/^\u200B+$/.test(text.data)) text.data = "";
-            }
-        });
-    lastSnapshotFiltered = { html, result: template.innerHTML };
-    return lastSnapshotFiltered.result;
-}
-
-/**
- * Keep what editing a table in the box's text adds out of `editor`'s undo snapshots
- * (removeTableEditingFromSnapshotHtml). It listens after the editable's own getSnapshot listener
- * (priority 10), which fills in the HTML, as keepInlineImageSelectionOutOfCkeditorSnapshots does.
- */
-export function keepTableEditingOutOfCkeditorSnapshots(
-    editor: ICkeditorEventSource,
-): void {
-    filterCkeditorSnapshots(
-        editor,
-        kTableInTextClass,
-        removeTableEditingFromSnapshotHtml,
-    );
-}
-
 /**
  * Set up the tables in `editable`'s text that are copies of a table's HTML, as page load sets up
- * every table in text. The box's CKEditor puts such copies in: a paste of text that took in a table,
- * and an undo or redo, which puts back the box's HTML as the editor saved it. Until a copy is set
- * up, the table library knows nothing of it, and keys typed in its cells reach the editor around
+ * every table in text. The box's CKEditor puts such a copy in when a paste of text took in a table.
+ * Until a copy is set up, the table library knows nothing of it, and keys typed in its cells reach the editor around
  * it. An element in it whose id the page already has (a recorded sentence, when a copy was pasted
  * and the original is still there) gets a new id, as in tableFromClipboardText.
  */

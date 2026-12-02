@@ -3,6 +3,7 @@ import {
     ILoadingCkEditor,
     keepTypingWhenCkEditorLoads,
 } from "./keepTypingWhenCkEditorLoads";
+import { keepTablesOutOfCkeditor } from "./tablesOutOfCkeditor";
 
 /**
  * Remove the whitespace-only text nodes CKEditor's parser leaves out: those next to the start or
@@ -259,5 +260,24 @@ describe("keepTypingWhenCkEditorLoads", () => {
         expect(window.getSelection()!.rangeCount).toBe(0);
         expect(markerLeft()).toBe(false);
         expect(elsewhere.innerHTML).toBe("<p>elsewhere</p>");
+    });
+
+    it("keeps the live table in the box's text, and the caret in its cell, when the editor loads", () => {
+        const html = `<p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-editable" contenteditable="true"><p>Bird</p></div></div><p>Below</p>`;
+        const box = makeBox(html);
+        const table = box.querySelector(".bloom-tableInText")!;
+        const cellText = table.querySelector("p")!.firstChild!;
+        const editor = new FakeInlineEditor(box);
+        keepTablesOutOfCkeditor(editor, box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        putCaret(cellText, 2);
+
+        editor.fire("loaded");
+
+        expect(box.querySelector(".bloom-tableInText")).toBe(table);
+        expect(box.innerHTML).toBe(html);
+        const selection = window.getSelection()!;
+        expect(selection.focusNode).toBe(cellText);
+        expect(selection.focusOffset).toBe(2);
     });
 });

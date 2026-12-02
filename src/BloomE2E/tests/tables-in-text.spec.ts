@@ -4,7 +4,8 @@
 // The table is part of the text, so everything that edits the text around it has to leave it
 // alone: Backspace and Delete next to it, a selection across it that is deleted, typed over, cut
 // or pasted over. Only the table's own menu deletes it. Its grip drags it elsewhere in the text,
-// and it and what was typed in its cells survive leaving the page and coming back. Its cells have
+// Undo of the drag leaves what was typed in its cells, and it and what was typed in its cells
+// survive leaving the page and coming back. Its cells have
 // no formatting, and Ctrl+Z in a cell is the browser's own undo.
 //
 // Each test makes its own one-page book, so that none depends on what another did.
@@ -25,6 +26,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { pressKeys } from "../helpers/keys";
 import { waitForClickToSettle } from "../helpers/realClick";
 import { getCellText, typeInCellKeyByKey } from "../helpers/tables";
+import { clickUndoButton } from "../helpers/undo";
 import {
     cellTextIsBold,
     clickTopBarButton,
@@ -279,6 +281,54 @@ test("Dragging a table by its grip moves it in the text, and it stays there", as
         reloadPageBeingEdited(page),
     );
     expect(await getTextBoxLayout(page, GROUP, LANG)).toEqual(moved);
+});
+
+test("Undo of a drag puts the table back where it was, keeping what was typed in it since", async ({
+    page,
+    step,
+}) => {
+    test.setTimeout(300000);
+    await step("Make a page with a table in its text", async () =>
+        makePageWithTableInText(page),
+    );
+
+    await step(
+        "Drag the table to just after the second sentence, then type in a cell",
+        async () => {
+            await dragTableToAfterText(page, GROUP, LANG, "heron fishes.");
+            await typeInCellKeyByKey(page, 0, 0, LANG, "Bird");
+        },
+    );
+    expect(await getTextBoxLayout(page, GROUP, LANG)).toEqual([
+        "P:The kingfisher waits. The heron fishes.",
+        TABLE,
+        "P:The otter swims.",
+    ]); // sanity check
+
+    await step("Click the Undo button", async () => clickUndoButton(page));
+    await expect
+        .poll(async () => getTextBoxLayout(page, GROUP, LANG), {
+            message: "Undo should take back the drag.",
+        })
+        .toEqual(LAYOUT_AFTER_INSERT);
+    expect(
+        await getCellText(page, 0, 0, LANG),
+        "Undo of the drag must not take back typing in the table.",
+    ).toBe("Bird");
+
+    // The table on the page is still the one the table library set up, so typing in it works as
+    // before, and what was typed is saved.
+    await step(
+        "Type in the cell again, leave the page and come back",
+        async () => {
+            await typeInCellKeyByKey(page, 0, 0, LANG, "Owl");
+            await reloadPageBeingEdited(page);
+        },
+    );
+    expect(await getTextBoxLayout(page, GROUP, LANG)).toEqual(
+        LAYOUT_AFTER_INSERT,
+    );
+    expect(await getCellText(page, 0, 0, LANG)).toBe("Owl");
 });
 
 test("Ctrl+B in a cell does not format its text, and Ctrl+Z undoes typing in the cell", async ({
