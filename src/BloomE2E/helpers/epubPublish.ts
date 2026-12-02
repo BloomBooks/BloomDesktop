@@ -96,14 +96,10 @@ export async function chooseEpubMode(
     // mode it stands for in data-value.
     const choice = page.locator(`li[role="option"][data-value="${mode}"]`);
     await choice.waitFor({ state: "visible", timeout: 15000 });
-    const isDisabled = async () =>
-        (await choice.getAttribute("aria-disabled")) === "true";
-    const disabledMessage = `The ePUB screen offers the "${mode}" mode only as a disabled choice for this book.`;
-    if (mode === "flowable" && !(await isFlowableOnlyDisabled(page)))
-        await expect
-            .poll(isDisabled, { timeout: 10000, message: disabledMessage })
-            .toBe(false);
-    if (await isDisabled()) throw new Error(disabledMessage);
+    if ((await choice.getAttribute("aria-disabled")) === "true")
+        throw new Error(
+            `The ePUB screen offers the "${mode}" mode only as a disabled choice for this book.`,
+        );
     await choice.click();
     await expect
         .poll(() => getEpubMode(page), {
