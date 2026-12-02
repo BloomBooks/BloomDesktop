@@ -99,8 +99,8 @@ export class MotionTool extends ToolboxToolReactAdaptor {
 
     // True if makeRectsVisible() has already done its work on the current page and nothing
     // it depends on has changed since: either a preview is playing (it was started on this
-    // page, and has moved the rectangles out of the canvas), or both rectangles are still in
-    // the canvas and the canvas is the size they were made for.
+    // page, after the rectangles were made), or both rectangles are still in the canvas and
+    // the canvas is the size they were made for.
     private isAlreadySetUpForThisPage(): boolean {
         const page = getPageIframeDocument();
         if (!page || page !== this.pageSetUp || !this.rootControl) {
@@ -116,6 +116,13 @@ export class MotionTool extends ToolboxToolReactAdaptor {
                 bloomCanvas &&
             page.getElementById("animationEnd")?.parentElement ===
                 bloomCanvas &&
+            this.isSizeRectanglesWereMadeFor(bloomCanvas)
+        );
+    }
+
+    // True if the canvas is the size it was when makeRectsVisible() last made the rectangles.
+    private isSizeRectanglesWereMadeFor(bloomCanvas: HTMLElement): boolean {
+        return (
             bloomCanvas.offsetWidth === this.resizeOldWidth &&
             bloomCanvas.offsetHeight === this.resizeOldHeight
         );
@@ -351,6 +358,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
             this.removeElt(page.getElementById("animationStart"));
             this.removeElt(page.getElementById("animationEnd"));
         }
+        this.pageSetUp = undefined;
         super.detachFromPage();
 
         // enhance: if more than one image...do what??
@@ -609,8 +617,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         const bloomCanvasToAnimate = this.getBloomCanvasToAnimate();
         if (
             !bloomCanvasToAnimate ||
-            (bloomCanvasToAnimate.offsetHeight === this.resizeOldHeight &&
-                bloomCanvasToAnimate.offsetWidth === this.resizeOldWidth)
+            this.isSizeRectanglesWereMadeFor(bloomCanvasToAnimate)
         )
             return;
         // We don't actually need to redo everything this does, but it's the easiest way

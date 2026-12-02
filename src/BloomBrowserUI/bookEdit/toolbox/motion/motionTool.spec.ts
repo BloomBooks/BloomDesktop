@@ -56,8 +56,8 @@ class FakeMotionControl {
     }
 }
 
-// The toolbox calls newPageReady() and then, a little later, calls it again
-// (useToolLifecycle's kRepeatNewPageReadyDelayMs).
+// The toolbox's first newPageReady() on a page; each test then makes the repeat call that
+// useToolLifecycle makes kRepeatNewPageReadyDelayMs later.
 async function newPageReadyAndWait(tool: MotionTool) {
     tool.newPageReady();
     // The first call waits for the subscription's feature status before doing anything.
