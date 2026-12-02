@@ -24,6 +24,7 @@ House rules:
 - **Cut:** The `browser` vitest project serves on vitest's default port 63315. Once WSL or Hyper-V has started, Windows can reserve 63300–63399 (`netsh int ipv4 show excludedportrange protocol=tcp`), and every `*.browser.spec.ts` run then reports "no tests" with `listen EACCES ::1:63315`; `--browser.api.port` on the command line does not reach the project.
 - **Idea:** Give the browser project an explicit `browser.api.port` outside the ranges Windows hands out, or let an env var set it.
 - **Context:** BL-17157 preflight, after a stray WSL launch. Claude Opus 5.5.
+- seen again: 2026-12-02, BL-17178 preflight (reserved range 63301–63400). Adding `api: { port: 51733 }` to the project's `browser` block for one run worked.
 
 ## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
 
