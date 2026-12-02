@@ -17,7 +17,7 @@ import { NoteBox, WarningBox } from "../../react_components/boxes";
 import { Div, P } from "../../react_components/l10nComponents";
 import { useL10n } from "../../react_components/l10nHooks";
 import { PWithLink } from "../../react_components/pWithLink";
-import { ConfigrSubscriptionBadge } from "../../react_components/ConfigrDialogMiddle";
+import { RowWithSubscriptionBadge } from "../../react_components/RowWithSubscriptionBadge";
 import { BloomPalette } from "../../react_components/color-picking/bloomPalette";
 import {
     ColorDisplayButton,
@@ -542,7 +542,10 @@ export const useBookSettingsAreaDefinition = (
                 pageKey="printPublishing"
             >
                 <ConfigrGroup>
-                    <div>
+                    <RowWithSubscriptionBadge
+                        subscriptionFeature="PrintshopReady"
+                        alignWithCheckbox={true}
+                    >
                         <ConfigrBoolean
                             label={fullBleedLabel}
                             description={fullBleedDescription}
@@ -552,11 +555,7 @@ export const useBookSettingsAreaDefinition = (
                                 !props.pageSizeSupportsFullBleed
                             }
                         />
-                        <ConfigrSubscriptionBadge
-                            feature="PrintshopReady"
-                            alignWithCheckbox={true}
-                        />
-                    </div>
+                    </RowWithSubscriptionBadge>
                 </ConfigrGroup>
             </ConfigrPage>,
             <ConfigrPage

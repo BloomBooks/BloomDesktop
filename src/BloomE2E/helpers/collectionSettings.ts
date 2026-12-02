@@ -1,17 +1,12 @@
 // Change the settings of the collection Bloom has open: its languages, its front/back matter
 // pack, its branding.
 //
-// A person changes these in the collection Settings dialog. That dialog is a WinForms surface CDP
-// cannot reach, and the settings have no API while it is closed (see AUTOMATION-DEBT.md, "WinForms
-// surfaces are invisible to CDP"), so every helper here takes the route that IS open to a test:
-// rewrite the .bloomCollection while Bloom is stopped, or use an E2eTestingApi hook. None of this
-// is the behavior any test measures; a test that wanted to measure the Settings dialog itself could
-// not be written today.
-//
-// The exception is the NEW, React Collection Settings dialog (the "Settings" button beside "Old
-// Settings" while the two coexist), which lives in the shell document and so is reachable. The
-// helpers at the bottom of this file drive it; only the pages that have real content so far can
-// change anything.
+// A person changes these in the Collection Settings dialog, a React dialog in the shell document,
+// which the helpers from collectionSettingsDialog on drive; the collection-settings-*.spec.ts files
+// use them to test its journeys. The helpers above that are for a test whose subject is something
+// else and that just needs the collection set up: they rewrite the .bloomCollection while Bloom is
+// stopped, or use an E2eTestingApi hook, which is quicker than a trip through the dialog and its
+// restart. None of that is the behavior any test measures.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -21,8 +16,15 @@ import {
     makeCollectionXml,
     type IRelaunchChanges,
 } from "../fixtures/launchBloom";
-import { apiGetJson, apiPost } from "./api";
+import { apiGetJson, apiPost, getUiString } from "./api";
 import { waitForCollectionReady } from "./collection";
+import type { IFontChooserPlace } from "./fontChooser";
+import {
+    confirmLanguageChooser,
+    pickLanguageInChooser,
+    waitForLanguageChooser,
+    type IChooserLanguage,
+} from "./languageChooser";
 import { realClick } from "./realClick";
 
 /** The collection settings a test can rewrite. Everything else keeps Bloom's defaults. */
@@ -41,6 +43,14 @@ export interface ICollectionSettings {
     subscriptionCode?: string;
     /** The Bloom Library bookshelf, by url key; see ICollectionSpec.bookshelf. Left out, none. */
     bookshelf?: string;
+    /** Those of `languages` that are written right to left; see ICollectionSpec.rightToLeftLanguages. */
+    rightToLeftLanguages?: string[];
+    /** The sign language, by tag, or "" for none; see ICollectionSpec.signLanguage. */
+    signLanguage?: string;
+    /** The progress bar's goal of books on Bloom Library; see ICollectionXmlExtras.booksOnWebGoal. */
+    booksOnWebGoal?: number;
+    /** Each language's Default Font; see ICollectionSpec.fonts. Left out, Andika for all. */
+    fonts?: string[];
 }
 
 /**
@@ -96,7 +106,8 @@ export async function restartWithCollectionSettings(
  * Put the collection under this branding, e.g. "Story-Producer-App", and bring the selected book up
  * to date with it. This stands for entering that branding's subscription code on the Subscription
  * page of the Settings dialog, which a test cannot do: a real code carries a checksum, and the
- * only code tests may use is kEnterpriseSubscriptionCode. The e2e/setBranding hook exists for
+ * only codes tests may use are the ones Bloom's unit tests already use, such as
+ * kEnterpriseSubscriptionCode. The e2e/setBranding hook exists for
  * exactly this.
  *
  * The change lives in memory only. A restart puts the collection back under the branding its
@@ -132,6 +143,21 @@ export type SubscriptionTier =
  * this one stops serving, ask.
  */
 export const kEnterpriseSubscriptionCode = "Test-727011-1339";
+
+/**
+ * A subscription code that puts a collection on the Pro tier, for a test whose subject is what Pro
+ * allows and what it still withholds. Like kEnterpriseSubscriptionCode it is a code Bloom's own
+ * unit tests already use (SubscriptionTests.cs, Tier_ReturnsCorrectEnum), so it adds no new code
+ * to the repository. The Pro tier has no brandings, so the collection keeps the Default branding. It expires in 2036.
+ */
+export const kProSubscriptionCode = "Fake-Pro-009926-2146";
+
+/**
+ * A subscription code that puts a collection on the Local Community tier, which includes Pro. It is
+ * another code from SubscriptionTests.cs, and its descriptor gives it the Local-Community branding.
+ * It expires in 2036.
+ */
+export const kLocalCommunitySubscriptionCode = "Fake-LC-009926-1483";
 
 /**
  * The bookshelves the Test subscription (kEnterpriseSubscriptionCode) owns on Bloom Library, by
@@ -196,22 +222,27 @@ export function describeCollectionFolder(
     };
 }
 
-/** The new (React) Collection Settings dialog, by the title it shows. */
+/**
+ * The Collection Settings dialog, by its Help button, whose id no other dialog has; its title
+ * would tie the helpers to the UI language.
+ */
 function collectionSettingsDialog(page: Page): Locator {
-    // Not getByRole's name option: the dialog's aria-labelledby="title" does not give it the
-    // accessible name "Collection Settings".
-    return page.getByRole("dialog").filter({ hasText: "Collection Settings" });
+    return page
+        .getByRole("dialog")
+        .filter({ has: page.locator("#collectionSettingsHelpButton") });
 }
 
 /**
- * Open the new Collection Settings dialog the way a person does: click "Settings" on the
- * Collections tab's top bar (not "Old Settings", the WinForms dialog CDP cannot reach). Returns
- * once the dialog shows its pages.
+ * Open the Collection Settings dialog the way a person does: click "Settings" on the Collections
+ * tab's top bar. Returns once the dialog shows its pages.
  */
 export async function openCollectionSettings(page: Page): Promise<void> {
-    await realClick(
-        page.getByRole("button", { name: "Settings", exact: true }),
+    const settings = await getUiString(
+        page,
+        "CollectionTab.SettingsButton",
+        "Settings",
     );
+    await realClick(page.getByRole("button", { name: settings, exact: true }));
     await expect(
         collectionSettingsDialog(page).getByRole("tab").first(),
         "the Collection Settings dialog never showed its pages",
@@ -309,6 +340,155 @@ export async function typeSubscriptionCode(
     const box = subscriptionCodeBox(page);
     await box.fill(code);
     await expect(box).toHaveValue(code);
+}
+
+/**
+ * Click the Copy or the Paste button beside the Subscription Code box on the Subscription page of
+ * the Collection Settings dialog, which must be showing. Copy puts the box's code on Bloom's
+ * clipboard; Paste replaces the box's code with the clipboard's text, trimmed (Editor in
+ * subscriptionCodeControl.tsx). Both go through Bloom's C# (common/clipboardText), so under --e2e
+ * they use the clipboard that helpers/clipboard.ts reads and fills. Returns once the click landed;
+ * what it should do is the caller's question.
+ */
+export async function clickSubscriptionCodeButton(
+    page: Page,
+    button: "Copy" | "Paste",
+): Promise<void> {
+    await expect(
+        subscriptionCodeBox(page),
+        "the Collection Settings dialog is not showing its Subscription page",
+    ).toHaveCount(1);
+    const label = await getUiString(
+        page,
+        button === "Copy" ? "EditTab.CopyButton" : "EditTab.PasteButton",
+        button,
+    );
+    await collectionSettingsDialog(page)
+        .getByRole("button", { name: label, exact: true })
+        .click();
+}
+
+/**
+ * The drawn labels that the Subscription page of the Collection Settings dialog, which must be
+ * showing, gives under the Subscription Code box about the code typed there (StatusText in
+ * subscriptionCodeControl.tsx): a message such as "That code has expired.", or for a good code the
+ * "Tier:" and "Expires:" captions.
+ */
+export async function getSubscriptionCodeMessages(
+    page: Page,
+): Promise<string[]> {
+    const box = subscriptionCodeBox(page);
+    await expect(
+        box,
+        "the Collection Settings dialog is not showing its Subscription page",
+    ).toHaveCount(1);
+    const messages = await box.evaluate((input) => {
+        // The box's row holds its caption, the box and the Copy and Paste buttons; the messages
+        // are labels in the element that follows that row, which is there even when it is empty.
+        let row: Element | null = input.parentElement;
+        while (row && !row.querySelector("button")) row = row.parentElement;
+        const container = row?.nextElementSibling;
+        if (!container) return undefined;
+        return Array.from(container.querySelectorAll("label"))
+            .filter((label) =>
+                label.checkVisibility({
+                    opacityProperty: true,
+                    visibilityProperty: true,
+                }),
+            )
+            .map((label) =>
+                (label.textContent ?? "").replace(/\s+/g, " ").trim(),
+            );
+    });
+    if (messages === undefined)
+        throw new Error(
+            "could not find where the Subscription page shows its messages about the code: no element follows the row of the Subscription Code box",
+        );
+    return messages;
+}
+
+/** A box in which Bloom warns that the collection's subscription has expired or soon will. */
+export interface ISubscriptionExpiryNotice {
+    /** "expired" when the box shows the expired icon (a cross), "expiring" for the warning icon. */
+    kind: "expired" | "expiring";
+    /** The box's text, with runs of white space made single spaces. */
+    text: string;
+    /** Where the box's links go. */
+    links: string[];
+}
+
+/**
+ * The drawn boxes inside `scope` in which Bloom warns that a subscription has expired or soon will
+ * (SubscriptionStatus.tsx): the Collections tab shows one above the collection's books, and the
+ * Subscription page of the Collection Settings dialog shows one under the code. Each such box asks
+ * the person to renew by email, which is how this tells them from Bloom's other warning boxes.
+ */
+export async function readSubscriptionExpiryNotices(
+    scope: Locator,
+): Promise<ISubscriptionExpiryNotice[]> {
+    return scope.evaluate((root) => {
+        const notices: {
+            kind: "expired" | "expiring";
+            text: string;
+            links: string[];
+        }[] = [];
+        const drawn = (element: Element) => {
+            const rect = element.getBoundingClientRect();
+            return (
+                element.checkVisibility({
+                    opacityProperty: true,
+                    visibilityProperty: true,
+                }) &&
+                rect.width > 0 &&
+                rect.height > 0
+            );
+        };
+        const icons = root.querySelectorAll(
+            "svg[data-testid='CancelIcon'], svg[data-testid='WarningIcon']",
+        );
+        for (const icon of Array.from(icons)) {
+            // A box counts only with its icon drawn, since the icon is what tells expired from
+            // expiring.
+            if (!drawn(icon)) continue;
+            // The box is the nearest ancestor of the icon that also holds a renewal email link.
+            let box: Element | null = icon.parentElement;
+            while (
+                box &&
+                box !== root.parentElement &&
+                !box.querySelector("a[href^='mailto:']")
+            ) {
+                box = box.parentElement;
+            }
+            if (!box || box === root.parentElement) continue;
+            if (!drawn(box)) continue;
+            notices.push({
+                kind:
+                    icon.getAttribute("data-testid") === "CancelIcon"
+                        ? "expired"
+                        : "expiring",
+                text: ((box as HTMLElement).innerText ?? "")
+                    .replace(/\s+/g, " ")
+                    .trim(),
+                links: Array.from(box.querySelectorAll("a")).map(
+                    (link) => link.getAttribute("href") ?? "",
+                ),
+            });
+        }
+        return notices;
+    });
+}
+
+/**
+ * The left part of the Collections tab, which lists the collections and their books, with the
+ * collection's subscription status above them.
+ */
+export function collectionsTabCollectionsPane(page: Page): Locator {
+    return page.getByTestId("collections-tab-collections-pane");
+}
+
+/** The Collection Settings dialog, for reading what its showing page shows. */
+export function getCollectionSettingsDialog(page: Page): Locator {
+    return collectionSettingsDialog(page);
 }
 
 /**
@@ -435,6 +615,47 @@ export async function setCollectionSettingsText(
     const box = collectionSettingsTextBox(page, label);
     await box.fill(text);
     await expect(box).toHaveValue(text);
+}
+
+/**
+ * Click the text setting with this label and type `text`, as a person does, without expecting the
+ * box to take it: for checking that a box which should refuse typing does. Clicks with the mouse
+ * where the box is, since Playwright's own click and fill refuse a disabled box.
+ */
+export async function tryTypingInCollectionSettingsText(
+    page: Page,
+    label: string,
+    text: string,
+): Promise<void> {
+    const box = collectionSettingsTextBox(page, label);
+    const where = await box.boundingBox();
+    if (!where) {
+        throw new Error(`the text box labelled "${label}" is not showing`);
+    }
+    await page.mouse.click(
+        where.x + where.width / 2,
+        where.y + where.height / 2,
+    );
+    await page.keyboard.type(text);
+}
+
+/**
+ * The explanation that the dialog shows under the text setting with this label, or undefined when
+ * it shows none (an explanation that is there but hidden counts as none).
+ */
+export async function getCollectionSettingsTextDescription(
+    page: Page,
+    label: string,
+): Promise<string | undefined> {
+    // Config-R puts the explanation under the row as an MUI caption, after the label and control
+    // (a validation message would be a second caption).
+    const description = collectionSettingsDialog(page)
+        .locator("li")
+        .filter({ has: page.locator("h4").getByText(label, { exact: true }) })
+        .locator(".MuiTypography-caption")
+        .first();
+    if (!(await description.isVisible())) return undefined;
+    return (await description.innerText()).trim();
 }
 
 /** The drop-down list of the setting with this label on the showing page of the dialog. */
@@ -572,10 +793,49 @@ export async function chooseCollectionSettingsListChoice(
 }
 
 /**
- * Open a drop-down list in the dialog, click `choice` in it, and return once the list shows it.
- * `label` names the list in failure messages.
+ * Choose the choice whose value is `value` (e.g. the front/back matter pack "SuperPaperSaver") in
+ * the drop-down list setting with this label, as a person does by opening the list and clicking
+ * it, whatever language the choice is shown in. Returns the label the choice showed, once the list
+ * shows it. Nothing is saved until OK.
  */
-async function chooseInList(
+export async function chooseCollectionSettingsListChoiceByValue(
+    page: Page,
+    label: string,
+    value: string,
+): Promise<string> {
+    const list = collectionSettingsList(page, label);
+    const menusBeforeOpening = await countMenus(page);
+    await realClick(list);
+    const choices = openListChoices(page);
+    await expect(
+        choices.first(),
+        `the "${label}" list did not open`,
+    ).toBeVisible();
+    const choice = choices.and(page.locator(`[data-value="${value}"]`));
+    if ((await choice.count()) !== 1) {
+        const offered = await choices.evaluateAll((options) =>
+            options.map((option) => option.getAttribute("data-value")),
+        );
+        await page.keyboard.press("Escape");
+        throw new Error(
+            `The "${label}" list has no choice with the value ${value}; it offers: ${offered.join(", ")}.`,
+        );
+    }
+    const choiceLabel = ((await choice.textContent()) ?? "").trim();
+    await realClick(choice);
+    await waitForListToClose(page, menusBeforeOpening);
+    await expect
+        .poll(async () => (await readList(list, label)).shown)
+        .toBe(choiceLabel);
+    return choiceLabel;
+}
+
+/**
+ * Open a drop-down list in the dialog, click `choice` in it, and return once the list shows it.
+ * `label` names the list in failure messages. Book and Page Settings is a Config-R dialog too,
+ * with the same lists, so bookSettings.ts chooses in its lists with this.
+ */
+export async function chooseInList(
     page: Page,
     list: Locator,
     label: string,
@@ -767,7 +1027,11 @@ export async function restartFromCollectionSettings(
 ): Promise<Page> {
     const page = bloomApp.page;
     const restart = collectionSettingsDialog(page).getByRole("button", {
-        name: "Restart",
+        name: await getUiString(
+            page,
+            "CollectionSettingsDialog.Restart",
+            "Restart",
+        ),
         exact: true,
     });
     await expect(
@@ -824,6 +1088,8 @@ function languageGroup(page: Page, heading: string): Locator {
 /**
  * Press Remove beside the heading of an optional language (Written Language 3 or Sign Language),
  * on the Languages page or in search results, as a person does to take it out of the collection.
+ * Returns once the button has gone, as it does when the group no longer has a language. Nothing is
+ * saved until OK.
  */
 export async function removeCollectionSettingsLanguage(
     page: Page,
@@ -904,6 +1170,18 @@ export async function chooseCollectionSettingsLanguageFont(
         `${heading}: Default Font`,
         font,
     );
+}
+
+/**
+ * The Default Font picker of one language on the Languages page, as the font chooser's helpers
+ * (fontChooser.ts) take it, for a test of the chooser itself: its marks and information pane.
+ */
+export async function collectionSettingsFontChooser(
+    page: Page,
+    heading: string,
+): Promise<IFontChooserPlace> {
+    await expectLanguageGroup(page, heading);
+    return { scope: page, chooser: languageFontList(page, heading) };
 }
 
 /** The "More" row at the bottom of one language's group, which opens its page of more settings. */
@@ -1079,4 +1357,38 @@ export async function getCollectionSettingsSearchResults(
         area.innerText(),
     ]);
     return { pages, groups, settings, text };
+}
+
+/**
+ * Pick a language for one language group on the Languages page, as a person does: click its
+ * Change… (or Set…, when the collection has none), then search, click the result, pick a script if
+ * the chooser asks for one, optionally give it a custom name, and click OK. Returns once the
+ * chooser has closed. Nothing is saved until the Collection Settings dialog's OK.
+ */
+export async function chooseCollectionSettingsLanguage(
+    page: Page,
+    heading: string,
+    language: IChooserLanguage,
+): Promise<void> {
+    await openCollectionSettingsLanguageChooser(page, heading);
+    await pickLanguageInChooser(page, language);
+    await confirmLanguageChooser(page);
+}
+
+/**
+ * Open the language chooser for one language group on the Languages page, as a person does by
+ * clicking its Change… (or Set…, when the collection has none). Returns once the chooser shows;
+ * the helpers in languageChooser.ts drive it from there.
+ */
+export async function openCollectionSettingsLanguageChooser(
+    page: Page,
+    heading: string,
+): Promise<void> {
+    await expectLanguageGroup(page, heading);
+    await realClick(
+        languageGroup(page, heading).getByRole("button", {
+            name: /^(Change|Set)/,
+        }),
+    );
+    await waitForLanguageChooser(page);
 }

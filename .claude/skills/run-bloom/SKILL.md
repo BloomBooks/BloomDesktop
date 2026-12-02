@@ -59,6 +59,9 @@ inside the iframe named `page`. Drive the UI by clicking and typing; use Bloom's
 scripted batch setup, from inside the page (`reference.md`, "Driving Bloom HTTP APIs over CDP").
 To build an Android app on Publish > Apps (Build stays disabled until Customize's required
 settings are filled in), follow `reference.md`, "Building an app (Publish > Apps)".
+`driveCollectionSettings.mjs` has helpers for driving the Collection Settings dialog (its pages,
+More pages, lists, checkboxes, the language chooser, OK/Restart), the Edit tab's page list and the
+reader tools; its header shows how to import them.
 **Never guess an endpoint name**, not even a plausible one like `book/info`, and never send a
 request just to see whether an endpoint exists: an unknown endpoint raises a modal "Cannot Find API
 Endpoint" dialog on the developer's screen. Before calling any endpoint, find where it is
@@ -111,7 +114,7 @@ it runs alongside.
 The "Edit with AI…" image editor spans a third frame and has a free dummy model for zero-cost
 runs: `ai-image-editor-driving.md` in this folder and `driveAiImageEditor.mjs`.
 
-WinForms dialogs (the collection Settings dialog's tabs and buttons) and native OS dialogs (the
+WinForms dialogs (e.g. `JpegWarningDialog`'s buttons and radio buttons) and native OS dialogs (the
 file picker, a raw `MessageBox`) are outside CDP's reach; `winformsUia.ps1` in this folder drives
 them over Windows UI Automation with no pointer or keyboard input (`reference.md`, "Driving
 WinForms and OS dialogs").
