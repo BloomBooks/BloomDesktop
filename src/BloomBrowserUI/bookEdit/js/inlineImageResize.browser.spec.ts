@@ -351,13 +351,13 @@ function expectFullWidthWithoutOverflow(
     expect(OverflowChecker.IsOverflowingSelf(editable)).toBe(false);
 }
 
-// Checks that the picture is at the very bottom of the block: a side-docked picture keeps its
-// 8px (0.5em) bottom margin inside the block.
+// Checks that the picture is at the very bottom of the block, with nothing between them but the
+// pixel that the offset's rounding down may leave.
 function expectAtBottomOfBlock(group: HTMLElement, wrapper: HTMLElement): void {
     const blockBottom = group.getBoundingClientRect().bottom;
     const picture = imgOf(wrapper).getBoundingClientRect();
     expect(picture.bottom).toBeLessThanOrEqual(blockBottom);
-    expect(picture.bottom).toBeGreaterThan(blockBottom - 12);
+    expect(picture.bottom).toBeGreaterThan(blockBottom - 2);
     expect(overflowPx(group)).toBeLessThanOrEqual(1);
 }
 
@@ -385,10 +385,9 @@ function bottomOfBlock(group: HTMLElement): number {
     return group.getBoundingClientRect().bottom - 3;
 }
 
-// The picture on the left takes 88px with its bottom margin, with the English beside it, and
-// the other languages take 20 lines between them, 400px: 488px, which fits in 496px. Moved to
-// the full-width band, the picture pushes the English below it, 100px, and the block is 4px
-// short.
+// The picture on the left takes 80px, with the English beside it, and the other languages take
+// 20 lines between them, 400px: 480px, which fits in 496px. Moved to the full-width band, the
+// picture pushes the English below it, 100px, and the block is 4px short.
 const kSecondAndThirdLanguages = [
     {
         languages: "two",
@@ -534,10 +533,10 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
                 imgOf(wrapper).getBoundingClientRect().bottom,
             ).toBeLessThanOrEqual(blockBottom + 2);
             // Every corner stops at the same place: the 120px block holds a 3:2 picture up to
-            // 112px tall (with its 8px bottom margin), 168px wide, which is 42%.
+            // 120px tall, 180px wide, which is 45%.
             const widthPercent = widthPercentOf(wrapper);
-            expect(widthPercent).toBeGreaterThan(41);
-            expect(widthPercent).toBeLessThan(43);
+            expect(widthPercent).toBeGreaterThan(44);
+            expect(widthPercent).toBeLessThan(46);
             expectLargestWidthThatFits(wrapper, () => overflowPx(group));
 
             // The resize may have left a pixel of overflow, which shouldRevertInlineImageMove
@@ -549,7 +548,7 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
                 imgOf(wrapper).getBoundingClientRect().bottom,
                 "the second resize went past the bottom of the block",
             ).toBeLessThanOrEqual(blockBottom + 2);
-            expect(widthPercentOf(wrapper)).toBeLessThan(43);
+            expect(widthPercentOf(wrapper)).toBeLessThan(46);
         },
     );
 
@@ -588,7 +587,7 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
         "stops before the text beside a picture in $dockClass is pushed out of the block",
         async ({ dockClass, corner }) => {
             const group = makeTextBlock(400, 200, [
-                Array(10).fill("The bird waits by the pool.").join(" "),
+                Array(11).fill("The bird waits by the pool.").join(" "),
             ]);
             const wrapper = await setUpImage(group, dockClass);
             const blockBottom = group.getBoundingClientRect().bottom;
@@ -696,8 +695,8 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
 
 describe("dragging an inline image to the bottom of its block", () => {
     // BL-17078: dragged to the bottom of the block, a picture in each third of its width rests on
-    // the bottom in that third's dock. A side dock has a bottom margin, which the drag has to keep
-    // inside the block, or the move is undone.
+    // the bottom in that third's dock. The drag has to keep the whole picture inside the block,
+    // or the move is undone.
     it.each([
         { x: 60, dockClass: kInlineImageLeftClass },
         { x: 200, dockClass: kInlineImageMiddleClass },
@@ -723,6 +722,37 @@ describe("dragging an inline image to the bottom of its block", () => {
                 expect(Math.round(picture.left)).toBe(Math.round(block.left));
             else if (dockClass === kInlineImageRightClass)
                 expect(Math.round(picture.right)).toBe(Math.round(block.right));
+        },
+    );
+
+    // Bloom's pages are rarely a whole number of pixels tall, and Bloom marks a block that
+    // overflows by any amount, even a fraction of a pixel. A picture dragged to the bottom of
+    // such a block has to stop inside it.
+    it.each([
+        { heightPx: 300.5, dockClass: kInlineImageLeftClass, x: 60 },
+        { heightPx: 300.75, dockClass: kInlineImageLeftClass, x: 60 },
+        { heightPx: 300.5, dockClass: kInlineImageMiddleClass, x: 200 },
+        { heightPx: 300.75, dockClass: kInlineImageRightClass, x: 340 },
+    ])(
+        "does not make a block $heightPx px tall overflow when a picture is dragged to its bottom, in $dockClass",
+        async ({ heightPx, dockClass, x }) => {
+            const group = makeTextBlock(400, heightPx, ["The end."]);
+            const wrapper = await setUpImage(group, kInlineImageMiddleClass);
+            const editable = editableOf(group);
+            // Sanity check: the block really has a fractional height, and fits its text.
+            expect(editable.getBoundingClientRect().height).toBe(heightPx);
+            expect(OverflowChecker.IsOverflowingSelf(editable)).toBe(false);
+
+            await dragPictureTo(wrapper, { x, y: bottomOfBlock(group) });
+
+            expect(wrapper.classList.contains(dockClass)).toBe(true);
+            expectAtBottomOfBlock(group, wrapper);
+            expect(
+                imgOf(wrapper).getBoundingClientRect().bottom,
+            ).toBeLessThanOrEqual(editable.getBoundingClientRect().bottom);
+            expect(
+                OverflowChecker.getSelfOverflowAmounts(editable)[1],
+            ).toBeLessThanOrEqual(0);
         },
     );
 
