@@ -43,7 +43,9 @@ export interface SavedMarkupSelection {
 }
 
 /** The editor object CKEditor attaches to each editable div, if it attached one. */
-function getEditorOfBox(editableDiv: HTMLElement): CKEDITOR.editor | undefined {
+export function getEditorOfBox(
+    editableDiv: HTMLElement,
+): CKEDITOR.editor | undefined {
     return (editableDiv as HTMLElement & { bloomCkEditor?: CKEDITOR.editor })
         .bloomCkEditor;
 }

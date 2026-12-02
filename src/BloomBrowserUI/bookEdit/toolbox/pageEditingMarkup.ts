@@ -611,10 +611,13 @@ export function cleanUpNbsps(editableDiv: HTMLElement) {
     // out here: an nbsp in a cell would otherwise make every pass rewrite the box for nothing.
     // The emptied copies of the tables mark where the live ones go back.
     let boxWithEmptyTables = editableDiv;
-    if (tablesInTextOf(editableDiv).length > 0) {
-        boxWithEmptyTables = editableDiv.cloneNode(true) as HTMLElement;
-        tablesInTextOf(boxWithEmptyTables).forEach((table) =>
-            table.replaceChildren(),
+    const tables = tablesInTextOf(editableDiv);
+    if (tables.length > 0) {
+        boxWithEmptyTables = editableDiv.cloneNode(false) as HTMLElement;
+        editableDiv.childNodes.forEach((child) =>
+            boxWithEmptyTables.appendChild(
+                child.cloneNode(!tables.includes(child as HTMLElement)),
+            ),
         );
     }
     let editableDivHtml = boxWithEmptyTables.innerHTML;

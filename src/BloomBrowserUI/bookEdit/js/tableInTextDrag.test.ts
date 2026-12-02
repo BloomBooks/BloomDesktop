@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { dropTargetFor, moveTableInText } from "./tableInTextDrag";
 import { insertTableInText } from "./tablesInText";
 import { kTableInTextClass } from "./tableInTextConstants";
+import { caretIn, childrenOfText, element } from "./tablesInTextTestUtils";
 
 // Attaching a table needs the bloom-table library and Bloom's page setup, which these tests are
 // not about; they check where a dragged table goes.
@@ -29,28 +30,6 @@ beforeEach(() => {
     table.innerHTML = `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="en" tabindex="0" id="cellBox"><p id="cellText">In the cell</p></div></div></div>`;
 });
 afterEach(() => (document.body.innerHTML = ""));
-
-function element(id: string): HTMLElement {
-    const result = document.getElementById(id);
-    if (!result)
-        throw new Error(`test setup is broken: no element with id ${id}`);
-    return result;
-}
-
-function caretIn(id: string, offset: number): Range {
-    const range = document.createRange();
-    range.setStart(element(id).firstChild!, offset);
-    range.collapse(true);
-    return range;
-}
-
-function childrenOfText(): string[] {
-    return Array.from(element("text").children).map((child) =>
-        child.classList.contains(kTableInTextClass)
-            ? "[table]"
-            : `${child.tagName}:${child.textContent}`,
-    );
-}
 
 describe("dropTargetFor", () => {
     it("splits a paragraph for a caret in the middle of it", () => {

@@ -31,6 +31,11 @@ import {
     isSelectAllKey,
 } from "./inlineImageInteractions";
 import { IMenuItemWithSubmenu } from "./canvasElementManager/canvasControlMenuRendering";
+import { getEditorOfBox } from "../toolbox/markupSelectionPreservation";
+import {
+    filterCkeditorSnapshots,
+    ICkeditorEventSource,
+} from "./ckeditorSnapshotFilter";
 
 /**
  * The Insert Table command for a right-click on `clickedElement`, or undefined where it is not
@@ -223,17 +228,13 @@ export function pasteTableIntoTextFromEvent(e: ClipboardEvent): void {
 }
 
 /**
- * The table that `text` is the HTML of, made ready to go into `doc`, or undefined if `text` is not
- * the HTML of one table. The HTML is a copy of a live table (see pasteTableIntoText), so this takes
- * out what the live table's editing put in it, which would stop it being set up again, and gives a
- * new id to each element whose id `doc` already has (a recorded sentence's, say), which must stay
- * unique. A table that was cut keeps its ids, and with them its recordings.
+ * The table that `text` is the HTML of, made ready to go into `doc` (makeCopiedTableReadyToSetUp,
+ * with the ids that `doc` already has taken), or undefined if `text` is not the HTML of one table.
  */
-export function tableFromClipboardText(
+function tableFromClipboardText(
     doc: Document,
     text: string,
 ): HTMLElement | undefined {
-    if (!text.includes("bloom-table")) return undefined;
     // A template's content is parsed without running scripts or loading pictures.
     const template = doc.createElement("template");
     template.innerHTML = text.trim();
@@ -291,10 +292,10 @@ let lastSnapshotFiltered = { html: "", result: "" };
  * The HTML of a box's text, `html`, without what editing a table in it adds and changes as the
  * person works: the table library's selection and pointer marks, its anchor names, the mark that a
  * table is attached, chrome inside the table, the overflow checker's marks on its cells, and how
- * far a cell's text is scrolled. CKEditor's undo snapshots are the box's HTML, so to CKEditor each of
- * those changes looked like an edit: an Undo first took back the change of selection, and the next
- * Undo found the pointer had added it again, so it never reached the insert or the typing before
- * it. The text outside the tables is left as it is (the box's format button, for one, stays).
+ * far a cell's text is scrolled. CKEditor's undo snapshots are the box's HTML, so these must not
+ * differ between snapshots: CKEditor would count each such change as an edit, and Undo would step
+ * through changes of selection instead of reaching the person's edits. The text outside the tables
+ * is left as it is (the box's format button, for one, stays).
  */
 export function removeTableEditingFromSnapshotHtml(html: string): string {
     // CKEditor asks for a snapshot on every key down and key up, mostly of the same HTML.
@@ -337,25 +338,13 @@ export function removeTableEditingFromSnapshotHtml(html: string): string {
  * (removeTableEditingFromSnapshotHtml). It listens after the editable's own getSnapshot listener
  * (priority 10), which fills in the HTML, as keepInlineImageSelectionOutOfCkeditorSnapshots does.
  */
-export function keepTableEditingOutOfCkeditorSnapshots(editor: {
-    on(
-        eventName: string,
-        listener: (evt: { data?: unknown }) => void,
-        scope?: unknown,
-        listenerData?: unknown,
-        priority?: number,
-    ): void;
-}): void {
-    editor.on(
-        "getSnapshot",
-        (evt) => {
-            if (typeof evt.data !== "string") return;
-            if (!evt.data.includes(kTableInTextClass)) return;
-            evt.data = removeTableEditingFromSnapshotHtml(evt.data);
-        },
-        undefined,
-        undefined,
-        20,
+export function keepTableEditingOutOfCkeditorSnapshots(
+    editor: ICkeditorEventSource,
+): void {
+    filterCkeditorSnapshots(
+        editor,
+        kTableInTextClass,
+        removeTableEditingFromSnapshotHtml,
     );
 }
 
@@ -404,8 +393,8 @@ export function placeBetweenParagraphs(
         );
         return;
     }
-    const paragraph = caret ? paragraphOf(editable, caret) : undefined;
-    if (!caret || !paragraph) {
+    const paragraph = caret && paragraphOf(editable, caret);
+    if (!paragraph) {
         editable.appendChild(table);
         return;
     }
@@ -624,7 +613,7 @@ export function decideTableGuard(
         const neighbor = backspace
             ? paragraph.previousElementSibling
             : paragraph.nextElementSibling;
-        return isTableInText(neighbor) &&
+        return !!neighbor?.classList.contains(kTableInTextClass) &&
             isAtEdgeOf(paragraph, range, backspace ? "start" : "end")
             ? "block"
             : "allow";
@@ -672,11 +661,7 @@ export function changeWithCkEditorSnapshots(
     editable: HTMLElement,
     change: () => void,
 ): void {
-    const editor = (
-        editable as unknown as {
-            bloomCkEditor?: { fire: (name: string) => void };
-        }
-    ).bloomCkEditor;
+    const editor = getEditorOfBox(editable);
     editor?.fire("saveSnapshot");
     change();
     editor?.fire("saveSnapshot");
@@ -693,12 +678,12 @@ export function deleteAllButTables(editable: HTMLElement, range: Range): void {
     // table (in one of its cells) starts after it or ends before it.
     const parts: Range[] = [];
     let start: [Node, number] = [range.startContainer, range.startOffset];
-    const startsInFirstTable = tables[0]?.contains(range.startContainer);
-    tables.forEach((table, index) => {
-        if (index === 0 && startsInFirstTable) {
-            start = afterNode(table);
-            return;
-        }
+    let tablesAfterStart = tables;
+    if (tables[0]?.contains(range.startContainer)) {
+        start = afterNode(tables[0]);
+        tablesAfterStart = tables.slice(1);
+    }
+    tablesAfterStart.forEach((table) => {
         const part = doc.createRange();
         part.setStart(start[0], start[1]);
         part.setEndBefore(table);
@@ -742,10 +727,6 @@ export function selectionTouchesTableInText(): boolean {
 function afterNode(node: Node): [Node, number] {
     const parent = node.parentNode!;
     return [parent, Array.prototype.indexOf.call(parent.childNodes, node) + 1];
-}
-
-function isTableInText(element: Element | null | undefined): boolean {
-    return !!element?.classList.contains(kTableInTextClass);
 }
 
 // The tables in `editable`'s text that `range` takes in, wholly or partly, in document order. A
@@ -860,7 +841,7 @@ function handleKeysAndPastesInCells(table: HTMLElement): void {
  * table, ids and all, in the cell. The cells' text cannot be formatted, so the text is all that
  * belongs there. A clipboard with no text (a picture, say) is left to the other paste handlers.
  */
-export function pasteTextOnlyIntoCell(e: ClipboardEvent): void {
+function pasteTextOnlyIntoCell(e: ClipboardEvent): void {
     const cellBox = (e.target as Element | null)?.closest?.(".bloom-editable");
     if (!cellBox?.closest(`.${kTableInTextClass}`)) return;
     const text = e.clipboardData?.getData("text/plain") ?? "";

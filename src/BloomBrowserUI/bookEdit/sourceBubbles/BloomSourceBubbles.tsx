@@ -15,7 +15,6 @@ import StyleEditor from "../StyleEditor/StyleEditor";
 import bloomQtipUtils from "../js/bloomQtipUtils";
 import "../../lib/jquery.easytabs.js"; //load into global space
 import BloomHintBubbles from "../js/BloomHintBubbles";
-import { EditableDivUtils } from "../js/editableDivUtils";
 import { postJson, postString } from "../../utils/bloomApi";
 import CopyContentButton from "../../react_components/CopyContentButton";
 
@@ -114,10 +113,7 @@ export default class BloomSourceBubbles {
         // take each of the table's divs for a source text), and inline images.
         divForBubble
             .find(".bloom-editable")
-            .children()
-            .filter((index, child) =>
-                EditableDivUtils.isUneditablePartOfText(child),
-            )
+            .children("[contenteditable='false']")
             .remove();
 
         //make the source texts in the bubble read-only and remove any user font size adjustments

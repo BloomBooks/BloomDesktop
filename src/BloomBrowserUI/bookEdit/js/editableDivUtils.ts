@@ -950,16 +950,19 @@ export class EditableDivUtils {
      * edit (isUneditablePartOfText).
      */
     public static htmlOfOwnText(editable: HTMLElement): string {
-        if (
-            !Array.from(editable.children).some(
-                EditableDivUtils.isUneditablePartOfText,
-            )
-        )
+        if (!editable.querySelector(":scope > [contenteditable='false']"))
             return editable.innerHTML;
-        const copy = editable.cloneNode(true) as HTMLElement;
-        Array.from(copy.children)
-            .filter(EditableDivUtils.isUneditablePartOfText)
-            .forEach((child) => child.remove());
+        // A shallow copy holding copies of the other children, so that the text is serialized as
+        // innerHTML serializes it, without copying the uneditable parts.
+        const copy = editable.cloneNode(false) as HTMLElement;
+        editable.childNodes.forEach((child) => {
+            if (
+                child.nodeType === Node.ELEMENT_NODE &&
+                EditableDivUtils.isUneditablePartOfText(child as Element)
+            )
+                return;
+            copy.appendChild(child.cloneNode(true));
+        });
         return copy.innerHTML;
     }
 

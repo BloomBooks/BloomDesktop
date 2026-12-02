@@ -13,7 +13,7 @@
 import * as fs from "node:fs";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { clickAndWaitForApiPost } from "./api";
-import { editablePageFrame } from "./bookMaking";
+import { editablePageFrame, groupTextBox } from "./bookMaking";
 import { bookHtmlPath } from "./bookHtml";
 import {
     clickContextMenuCommand,
@@ -28,19 +28,6 @@ const kInsertTableCommand = "EditTab.TableInText.InsertTable";
 const kTableInTextClass = "bloom-tableInText";
 const kGripClass = "bloom-tableInTextGrip";
 const kWaitMs = 30000;
-
-/** One language's text box in a translation group, e.g. ".bloom-translationGroup" and "en". */
-function textBox(
-    page: Page,
-    groupSelector: string,
-    languageTag: string,
-): Locator {
-    return editablePageFrame(page)
-        .locator(groupSelector)
-        .first()
-        .locator(`.bloom-editable[lang="${languageTag}"]`)
-        .first();
-}
 
 /** Turn a point measured inside the page's frame into one in Bloom's window, for the mouse. */
 async function pointInWindow(
@@ -105,7 +92,7 @@ export async function getTextBoxLayout(
     groupSelector: string,
     languageTag: string,
 ): Promise<string[]> {
-    return textBox(page, groupSelector, languageTag).evaluate(
+    return groupTextBox(page, groupSelector, languageTag).evaluate(
         (box, tableClass) =>
             Array.from(box.children)
                 .filter((child) => !child.classList.contains("bloom-ui"))
@@ -124,7 +111,7 @@ export async function countTablesInText(
     groupSelector: string,
     languageTag: string,
 ): Promise<number> {
-    return textBox(page, groupSelector, languageTag)
+    return groupTextBox(page, groupSelector, languageTag)
         .locator(`> .${kTableInTextClass}`)
         .count();
 }
@@ -186,7 +173,7 @@ export async function insertTableInTextAfter(
     afterText: string,
 ): Promise<void> {
     const before = await countTablesInText(page, groupSelector, languageTag);
-    const box = textBox(page, groupSelector, languageTag);
+    const box = groupTextBox(page, groupSelector, languageTag);
     const at = await pointInWindow(page, await pointAfterText(box, afterText));
     // A left click first, as a person's first click puts the caret in the text; then the right
     // click at the same place opens the menu without moving it.
@@ -215,7 +202,7 @@ export async function putCaretBesideTable(
     languageTag: string,
     where: "startOfParagraphAfter" | "endOfParagraphBefore",
 ): Promise<void> {
-    const box = textBox(page, groupSelector, languageTag);
+    const box = groupTextBox(page, groupSelector, languageTag);
     await box.focus();
     await box.evaluate(
         (element, args) => {
@@ -286,7 +273,7 @@ export async function selectText(
     fromText: string,
     toText: string,
 ): Promise<void> {
-    const box = textBox(page, groupSelector, languageTag);
+    const box = groupTextBox(page, groupSelector, languageTag);
     await box.focus();
     const selected = await box.evaluate(
         (element, args) => {
@@ -356,7 +343,7 @@ export async function dragTableToAfterText(
     afterText: string,
 ): Promise<void> {
     const before = await getTextBoxLayout(page, groupSelector, languageTag);
-    const box = textBox(page, groupSelector, languageTag);
+    const box = groupTextBox(page, groupSelector, languageTag);
     // Found first, because finding it scrolls the text, which moves the table and its grip. The
     // table is in the same text box, so it is in view with the place it is dropped.
     const drop = await pointInWindow(

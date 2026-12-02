@@ -96,7 +96,7 @@ export function menuLanguages(languages: ICellLanguage[]): ICellLanguage[] {
  * language; CL1, as for every other new cell, for any other table, or when the box's language is
  * none of the collection's.
  */
-export function roleForNewCellsOf(table: HTMLElement): LanguageRole {
+function roleForNewCellsOf(table: HTMLElement): LanguageRole {
     if (!table.classList.contains(kTableInTextClass)) return "CL1";
     const lang = table.parentElement?.getAttribute("lang");
     return (

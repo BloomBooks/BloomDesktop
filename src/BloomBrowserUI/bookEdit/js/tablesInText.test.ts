@@ -25,10 +25,8 @@ import {
     removeUnusedParagraphsBelowTables,
     tableInTextMayShowItsButtons,
 } from "./tableInTextConstants";
+import { caretIn, childrenOfText, element } from "./tablesInTextTestUtils";
 
-// Attaching a table needs the bloom-table library and Bloom's page setup, which these tests are
-// not about; they check where the table goes and what the menu offers. A pasted table loses the
-// mark that it is attached, as a saved one does.
 // Which ids the book's other pages use, as Bloom answers editView/idsUsedOnOtherPages; each test
 // that needs some sets it.
 let idsUsedOnOtherPages: string[] = [];
@@ -42,6 +40,9 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
         };
     }),
 }));
+// Attaching a table needs the bloom-table library and Bloom's page setup, which these tests are
+// not about; they check where the table goes and what the menu offers. A pasted table loses the
+// mark that it is attached, as a saved one does.
 vi.mock("./tableEditing", () => ({
     AttachNewTableAndSetUpItsCells: vi.fn(),
     removeTableEditingMarkupFromClone: (clone: HTMLElement) =>
@@ -64,31 +65,6 @@ function setupPage(): void {
                 </div>
             </div>
         </div>`;
-}
-
-function element(id: string): HTMLElement {
-    const result = document.getElementById(id);
-    if (!result)
-        throw new Error(`test setup is broken: no element with id ${id}`);
-    return result;
-}
-
-// A caret at `offset` characters into the text of the paragraph with this id.
-function caretIn(paragraphId: string, offset: number): Range {
-    const text = element(paragraphId).firstChild as Text;
-    const range = document.createRange();
-    range.setStart(text, offset);
-    range.collapse(true);
-    return range;
-}
-
-// The editable's children, with a table shown as [table] and a paragraph as its text.
-function childrenOfText(): string[] {
-    return Array.from(element("text").children).map((child) =>
-        child.classList.contains(kTableInTextClass)
-            ? "[table]"
-            : `${child.tagName}:${child.textContent}`,
-    );
 }
 
 describe("insertTableInText", () => {
