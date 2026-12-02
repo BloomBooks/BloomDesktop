@@ -89,7 +89,8 @@ export function putTablesInPlaceOfPlaceholders(box: HTMLElement): void {
 /**
  * Keep the tables in `box`'s text out of the undo history of `editor`, the box's CKEditor: its undo
  * snapshots get a placeholder for each table, and Undo and Redo put the live tables back in place
- * of theirs. (keepTypingWhenCkEditorLoads keeps them out of the editor's load.)
+ * of theirs, then pass the box's tables to `whenTablesPutBack`. (keepTypingWhenCkEditorLoads keeps
+ * the tables out of the editor's load.)
  *
  * A snapshot also records where the selection was, as a path of child positions and an offset,
  * and Undo and Redo put the selection back there. A selection in a table would be recorded inside
@@ -102,6 +103,7 @@ export function putTablesInPlaceOfPlaceholders(box: HTMLElement): void {
 export function keepTablesOutOfCkeditor(
     editor: ICkeditorEventSource & { getSelection(): unknown },
     box: HTMLElement,
+    whenTablesPutBack: (tables: HTMLElement[]) => void,
 ): void {
     // CKEditor's getSelection is on its prototype, so taking away this own one restores it.
     const editorAsObject = editor as { getSelection?: () => unknown };
@@ -123,7 +125,10 @@ export function keepTablesOutOfCkeditor(
     // the box, and before the listeners that look at what it wrote.
     editor.on(
         "loadSnapshot",
-        () => putTablesInPlaceOfPlaceholders(box),
+        () => {
+            putTablesInPlaceOfPlaceholders(box);
+            whenTablesPutBack(tablesInTextOf(box));
+        },
         undefined,
         undefined,
         15,

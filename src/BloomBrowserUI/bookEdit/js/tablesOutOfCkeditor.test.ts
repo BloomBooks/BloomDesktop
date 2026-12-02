@@ -100,7 +100,7 @@ describe("keepTablesOutOfCkeditor", () => {
     it("gives the editor's snapshots a placeholder for each table, so that what changes in a table does not change them", () => {
         const { box, table } = makeBoxWithTable();
         const editor = new FakeEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
+        keepTablesOutOfCkeditor(editor, box, () => {});
         const before = editor.getSnapshot();
 
         document.getElementById("cellText")!.textContent = "Bird typed";
@@ -118,7 +118,7 @@ describe("keepTablesOutOfCkeditor", () => {
         document.body.innerHTML = `<div class="bloom-editable" id="box"><p>Only text</p></div>`;
         const box = document.getElementById("box")!;
         const editor = new FakeEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
+        keepTablesOutOfCkeditor(editor, box, () => {});
 
         expect(editor.getSnapshot()).toBe("<p>Only text</p>");
     });
@@ -126,7 +126,7 @@ describe("keepTablesOutOfCkeditor", () => {
     it("puts the live table back where the snapshot had it, as it is now, when Undo puts back a snapshot", () => {
         const { box, table } = makeBoxWithTable();
         const editor = new FakeEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
+        keepTablesOutOfCkeditor(editor, box, () => {});
         const snapshot = editor.getSnapshot();
         // Drag the table below the last paragraph, and type in a cell and in the text.
         box.appendChild(table);
@@ -141,10 +141,11 @@ describe("keepTablesOutOfCkeditor", () => {
         expect(table.textContent).toBe("Bird typed");
     });
 
-    it("puts back a table that has left the box since the snapshot", () => {
+    it("puts back a table that has left the box since the snapshot, and passes the tables it put back on", () => {
         const { box, table } = makeBoxWithTable();
         const editor = new FakeEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
+        const putBack: HTMLElement[][] = [];
+        keepTablesOutOfCkeditor(editor, box, (tables) => putBack.push(tables));
         const snapshot = editor.getSnapshot();
         table.remove();
 
@@ -152,6 +153,7 @@ describe("keepTablesOutOfCkeditor", () => {
 
         expect(childrenOf(box)).toEqual(["Above", "[table]", "Below"]);
         expect(box.querySelector(".bloom-tableInText")).toBe(table);
+        expect(putBack).toEqual([[table]]);
     });
 });
 
@@ -161,7 +163,7 @@ describe("keepTablesOutOfCkeditor and the selection in undo images", () => {
     it("gives an undo image taken while the selection is in a table no selection", () => {
         const { box } = makeBoxWithTable();
         const editor = new FakeEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
+        keepTablesOutOfCkeditor(editor, box, () => {});
         selectRange(caretIn("cellText", 4));
 
         expect(editor.makeUndoImage().selection).toBeNull();
@@ -172,7 +174,7 @@ describe("keepTablesOutOfCkeditor and the selection in undo images", () => {
     it("gives an undo image taken while the selection is in the box's own text the editor's selection", () => {
         const { box } = makeBoxWithTable();
         const editor = new FakeEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
+        keepTablesOutOfCkeditor(editor, box, () => {});
         selectRange(caretIn("below", 2));
 
         expect(editor.makeUndoImage().selection).toBe("the editor's selection");

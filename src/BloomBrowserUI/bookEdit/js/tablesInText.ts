@@ -269,6 +269,14 @@ function makeCopiedTableReadyToSetUp(
     table
         .querySelectorAll(".bloom-editable")
         .forEach((box) => box.removeAttribute("contenteditable"));
+    giveNewIdsWhere(table, idIsTaken);
+}
+
+// Give a new id (giveNewId) to each element of `table` whose id `idIsTaken` says is taken.
+function giveNewIdsWhere(
+    table: HTMLElement,
+    idIsTaken: (withId: Element) => boolean,
+): void {
     table.querySelectorAll("[id]").forEach((withId) => {
         if (idIsTaken(withId)) giveNewId(withId);
     });
@@ -286,20 +294,34 @@ export function setUpCopiedTablesInText(editable: HTMLElement): void {
         (table) => !tablesWithCellListeners.has(table),
     );
     if (copies.length === 0) return;
-    const idCounts = new Map<string, number>();
-    editable.ownerDocument
-        .querySelectorAll("[id]")
-        .forEach((withId) =>
-            idCounts.set(withId.id, (idCounts.get(withId.id) ?? 0) + 1),
-        );
+    const idIsTaken = idIsElsewhereOnPage(editable.ownerDocument);
     copies.forEach((table) => {
-        makeCopiedTableReadyToSetUp(
-            table,
-            (withId) => idCounts.get(withId.id)! > 1,
-        );
+        makeCopiedTableReadyToSetUp(table, idIsTaken);
         setUpPlacedTable(table);
         setUpTableInTextEvents(table);
     });
+}
+
+/**
+ * Give a new id (giveNewId) to each element of `tables`, the live tables in a box whose undo or redo
+ * has just put them back, whose id another element of the page has. A table that was cut with its
+ * Table menu and pasted elsewhere keeps its ids, so when an undo of earlier typing brings the
+ * original back, the two would otherwise share their recordings. A table that never left the box
+ * has no such id: every copy got new ids where they were taken when it came in.
+ */
+export function giveNewIdsWhereTaken(tables: HTMLElement[]): void {
+    if (tables.length === 0) return;
+    const idIsTaken = idIsElsewhereOnPage(tables[0].ownerDocument);
+    tables.forEach((table) => giveNewIdsWhere(table, idIsTaken));
+}
+
+// A test of whether another element of `doc` has the id of an element of `doc`, as it is now.
+function idIsElsewhereOnPage(doc: Document): (withId: Element) => boolean {
+    const idCounts = new Map<string, number>();
+    doc.querySelectorAll("[id]").forEach((withId) =>
+        idCounts.set(withId.id, (idCounts.get(withId.id) ?? 0) + 1),
+    );
+    return (withId) => idCounts.get(withId.id)! > 1;
 }
 
 /**

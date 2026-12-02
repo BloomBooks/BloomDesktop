@@ -14,6 +14,7 @@ import {
     insertTableInText,
     pasteTableIntoText,
     setUpCopiedTablesInText,
+    giveNewIdsWhereTaken,
     selectionTouchesTableInText,
     setupTablesInText,
 } from "./tablesInText";
@@ -1135,5 +1136,33 @@ describe("setUpCopiedTablesInText", () => {
         expect(vi.mocked(AttachNewTableAndSetUpItsCells).mock.calls).toEqual([
             [pasted],
         ]);
+    });
+});
+
+describe("giveNewIdsWhereTaken", () => {
+    beforeEach(setupPage);
+    afterEach(() => (document.body.innerHTML = ""));
+
+    it("gives a new id, without its recording, to each element of a table that undo brought back whose id the page already has", () => {
+        // A table cut from this box and pasted into another keeps its ids; undo then brings the
+        // original back.
+        const table = insertTableInText(element("text"), caretIn("first", 10));
+        table.innerHTML = `<div class="bloom-cell"><p><span id="recorded" class="audio-sentence" recordingmd5="abc" data-duration="1.5">Bird</span><span id="onlyHere" class="audio-sentence" data-duration="2">Owl</span></p></div>`;
+        element("second").insertAdjacentHTML(
+            "afterend",
+            `<div id="pasted"><span id="recorded" class="audio-sentence" data-duration="1.5">Bird</span></div>`,
+        );
+        expect(document.querySelectorAll("#recorded").length).toBe(2); // sanity check
+
+        giveNewIdsWhereTaken([table]);
+
+        const restored = table.querySelector(".audio-sentence")!;
+        expect(restored.id).not.toBe("recorded");
+        expect(restored.hasAttribute("recordingmd5")).toBe(false);
+        expect(restored.hasAttribute("data-duration")).toBe(false);
+        expect(element("pasted").querySelector("#recorded")).not.toBeNull();
+        expect(
+            table.querySelector("#onlyHere")?.getAttribute("data-duration"),
+        ).toBe("2");
     });
 });

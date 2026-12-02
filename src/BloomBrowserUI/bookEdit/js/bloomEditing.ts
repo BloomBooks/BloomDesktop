@@ -56,6 +56,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import {
+    giveNewIdsWhereTaken,
     pasteTableIntoText,
     pasteTableIntoTextFromEvent,
     selectionTouchesTableInText,
@@ -2220,7 +2221,7 @@ export function attachToCkEditor(element) {
     // see bl-12448. Here we add a rule blocking visibility of the toolbar
     $("body").addClass("hideAllCKEditors");
     const ckedit = CKEDITOR.inline(element);
-    keepTablesOutOfCkeditor(ckedit, element);
+    keepTablesOutOfCkeditor(ckedit, element, giveNewIdsWhereTaken);
     keepEditorCommandsOutOfTables(ckedit);
     // A paste of text that took in a table puts a copy of the table's HTML in the box, which needs
     // setting up.
