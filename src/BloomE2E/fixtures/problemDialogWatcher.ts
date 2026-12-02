@@ -20,6 +20,7 @@
 // test until its timeout, and the failure would say "timed out" instead of naming the exception.
 
 import type { Browser, Page } from "@playwright/test";
+import { closeReactDialog } from "../helpers/api";
 
 /** One problem Bloom reported while a test was running. */
 export interface IBloomProblem {
@@ -44,6 +45,12 @@ export interface IProblemDialogWatcher {
      * or blamed on the next test.
      */
     scanNow: () => Promise<void>;
+    /**
+     * Stop scanning until the returned function is called, for a test that raises a problem
+     * dialog on purpose and closes it itself. Resolves once no scan is in progress, so a dialog
+     * raised after that is left alone.
+     */
+    pause: () => Promise<() => void>;
     /** Stop polling. */
     stop: () => void;
 }
@@ -115,23 +122,6 @@ async function gatherProblemDetail(
 }
 
 /**
- * Close the dialog the same way its own Close button does. This does NOT submit the report.
- * The API call goes through the page so the Host header is "localhost" (see helpers/api.ts).
- */
-async function closeProblemDialog(page: Page): Promise<void> {
-    const status = await page.evaluate(async () => {
-        const response = await fetch("/bloom/api/common/closeReactDialog", {
-            method: "POST",
-        });
-        return response.status;
-    });
-    if (status >= 400)
-        throw new Error(
-            `Could not close Bloom's problem dialog: common/closeReactDialog returned ${status}.`,
-        );
-}
-
-/**
  * Start polling for problem dialogs. The connection comes from a getter rather than a Browser,
  * because bloomApp.restart() replaces it: a watcher holding the first connection would silently
  * stop seeing dialogs after a restart. The getter returns undefined while a restart is in flight,
@@ -145,6 +135,7 @@ export function startProblemDialogWatcher(
 ): IProblemDialogWatcher {
     const problems: IBloomProblem[] = [];
     let stopped = false;
+    let pauses = 0;
 
     // Pages whose dialog we recorded but could not close. The dialog is still showing there, so
     // later scans would find and record the same problem again; skip such a page instead.
@@ -153,6 +144,7 @@ export function startProblemDialogWatcher(
     // One scan: find a dialog, record it, close it. Never throws: a failure to gather the
     // detail or to close still gets recorded as a problem, and the watcher keeps running.
     const checkOnce = async (): Promise<boolean> => {
+        if (pauses > 0) return false;
         const browser = getBrowser();
         if (!browser) return false;
         const found = await findProblemDialog(browser).catch(() => undefined);
@@ -169,7 +161,7 @@ export function startProblemDialogWatcher(
             };
         }
         try {
-            await closeProblemDialog(found.page);
+            await closeReactDialog(found.page);
         } catch (error) {
             unclosable.add(found.page);
             gathered = {
@@ -212,6 +204,17 @@ export function startProblemDialogWatcher(
         takeProblems: () => problems.splice(0, problems.length),
         scanNow: async () => {
             await scanExclusively();
+        },
+        pause: async () => {
+            pauses++;
+            await chain;
+            let resumed = false;
+            return () => {
+                if (!resumed) {
+                    resumed = true;
+                    pauses--;
+                }
+            };
         },
         stop: () => {
             stopped = true;

@@ -83,13 +83,18 @@ async function makeBookWithTwoLanguageTable(
     page: Page,
     english: string,
 ): Promise<void> {
-    // A new table's cells show only L1 (BL-17105), whatever the toolbar shows, so French is
-    // ticked for the whole table in its Languages menu, as a person does.
     await makeBookWithTableOnCanvasPage(page, ["en"]);
-    await openTableMenu(page, "table");
+    // A new text cell shows L1 only. Tick L2 for the whole column, since a later test types French
+    // into the row below as well.
+    await clickCell(page, ROW, COLUMN);
+    await openTableMenu(page, "column", COLUMN);
     await toggleMenuCellLanguage(page, "L2");
     await closeAnyMenu(page);
-    expect(await getCellLanguages(page, ROW, COLUMN)).toEqual(["en", "fr"]);
+    for (const row of [ROW, ROW + 1])
+        expect(
+            await getCellLanguages(page, row, COLUMN),
+            `The cell in row ${row} should show L1 and L2 once L2 is ticked in its column's menu.`,
+        ).toEqual(["en", "fr"]);
     // Text to see: an empty box draws nothing, cut off or not. French first: English that takes
     // several lines can push the French box out of the cell, where a click cannot reach it.
     await typeInCell(page, ROW, COLUMN, "fr", "Français");

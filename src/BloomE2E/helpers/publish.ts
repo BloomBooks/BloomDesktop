@@ -12,7 +12,11 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { apiGetJson, apiPost } from "./api";
+import { apiGetJson, apiPost, getUiString } from "./api";
+import { isPreviewOnLastPage, waitForPreviewTurnToFinish } from "./bloomPlayer";
+import { readImageFileSize, type IPixelSize } from "./images";
+import { waitForLanguageChooser } from "./languageChooser";
+import { kPageLayoutUpdateTimeout } from "./pageLayoutUpdate";
 import { switchTab } from "./workspace";
 
 /** The publish destinations, by the label each one shows in the left-hand column. */
@@ -77,6 +81,32 @@ export interface ILanguageRow {
     disabled: boolean;
 }
 
+// The testId of each destination in PublishTabPane.tsx's publishTabs; its tab's data-testid is
+// "publish-destination-<testId>".
+const kPublishDestinationTestIds: Record<PublishDestination, string> = {
+    "PDF & Print": "pdf",
+    Web: "web",
+    BloomPUB: "bloompub",
+    Apps: "apps",
+    ePUB: "epub",
+    "Audio or Video": "video",
+};
+
+/**
+ * One of the destinations down the left of the Publish tab. Found by its test id rather than its
+ * accessible name: each destination carries a tooltip, and while the tooltip is open (the pointer
+ * resting on the destination just clicked, for one) MUI names the destination after the tooltip's
+ * text instead, so a lookup by name stops finding it.
+ */
+function publishDestinationTab(
+    page: Page,
+    destination: PublishDestination,
+): Locator {
+    return page.getByTestId(
+        `publish-destination-${kPublishDestinationTestIds[destination]}`,
+    );
+}
+
 /**
  * Go to the Publish tab and click one of its destinations, without waiting for what that screen
  * shows. Each screen's own module waits for its own content; they do not all show the same things
@@ -87,9 +117,47 @@ export async function selectPublishDestination(
     destination: PublishDestination,
 ): Promise<void> {
     await switchTab(page, "publish");
-    const target = page.getByRole("tab", { name: destination, exact: true });
+    const target = publishDestinationTab(page, destination);
     await target.waitFor({ state: "visible", timeout: 30000 });
     await target.click();
+}
+
+/**
+ * The title in the banner at the top of a Publish destination's screen (PublishScreenBanner.tsx),
+ * such as "Publish as BloomPUB", localized.
+ */
+export function publishScreenBannerTitle(page: Page): Locator {
+    return page.locator("#publishScreenBanner h4");
+}
+
+/**
+ * Close the progress dialog that the ePUB and BloomPUB screens show while they save, once it offers
+ * its Close button (PublishProgressDialogInner.tsx), if it has not gone by itself. Its Close button
+ * is its only filled button; its label is localized, so it is found by how it is drawn.
+ */
+export async function closePublishProgressDialog(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    const dialog = page.locator(".MuiDialog-root.progress-dialog");
+    const close = dialog.locator(
+        ".MuiDialogActions-root button.MuiButton-contained",
+    );
+    await expect
+        .poll(
+            async () =>
+                (await dialog.count()) === 0 || (await close.isVisible()),
+            {
+                timeout: 60000,
+                message: `The ${destination} progress dialog neither went away nor offered its Close button.`,
+            },
+        )
+        .toBe(true);
+    if ((await dialog.count()) > 0) await close.click();
+    await expect(
+        dialog,
+        `The ${destination} progress dialog should be gone.`,
+    ).toHaveCount(0, { timeout: 30000 });
 }
 
 /**
@@ -109,6 +177,27 @@ export async function openPublishDestination(
     await languagesGroup(page, "text").waitFor({
         state: "visible",
         timeout: 60000,
+    });
+}
+
+/**
+ * Go to the Publish tab, choose one of its destinations, and wait until Publish shows that
+ * destination's screen. A book's pages need bringing up to date after a change of page size or
+ * appearance (the page layout update, which loads every page off-screen behind a progress dialog),
+ * and Publish holds the chosen destination back until that is done, so when this returns the
+ * update has finished. Use it when the screen's contents are not the point; a book with no text,
+ * for one, shows no Text Languages list for openPublishDestination to wait for.
+ */
+export async function openPublishDestinationScreen(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    await selectPublishDestination(page, destination);
+    await expect(
+        publishDestinationTab(page, destination),
+        `Publish never showed its ${destination} screen; it may still be bringing the book's pages up to date.`,
+    ).toHaveAttribute("aria-selected", "true", {
+        timeout: kPageLayoutUpdateTimeout,
     });
 }
 
@@ -166,6 +255,14 @@ export async function isPublishingBlockedNoticeShowing(
             .locator('[data-testid="publishing-blocked-notice"]')
             .count()) > 0
     );
+}
+
+/**
+ * The notice that says the book uses a feature the collection's subscription tier does not
+ * include, for a test that checks a person can see it (`toBeVisible`), not only that it is there.
+ */
+export function publishingBlockedNotice(page: Page): Locator {
+    return page.locator('[data-testid="publishing-blocked-notice"]');
 }
 
 /** What the notice says, for a failure message. Empty when it is not showing. */
@@ -341,6 +438,111 @@ export async function showBloomPubPreview(page: Page): Promise<Frame> {
 }
 
 /**
+ * Click the BloomPUB screen's refresh button again, as a person does to rebuild the preview, and
+ * return bloom-player's frame once it is showing the rebuilt book. `player` is the frame the preview
+ * showed before; the rebuilt book is recognized by being a different document, so nothing read
+ * from the old one is mistaken for the new.
+ */
+export async function refreshBloomPubPreview(
+    page: Page,
+    player: Frame,
+): Promise<Frame> {
+    await player.evaluate(() => {
+        (window as unknown as { e2eStalePreview?: boolean }).e2eStalePreview =
+            true;
+    });
+    await page.locator('[aria-label="refresh preview"]').click();
+    let rebuilt: Frame | undefined;
+    await expect
+        .poll(
+            async () => {
+                for (const frame of page.frames()) {
+                    if (!frame.url().includes("bloomplayer.htm")) continue;
+                    const ready = await frame
+                        .evaluate(
+                            () =>
+                                !(
+                                    window as unknown as {
+                                        e2eStalePreview?: boolean;
+                                    }
+                                ).e2eStalePreview &&
+                                document.querySelectorAll(".bloom-page")
+                                    .length > 0,
+                        )
+                        .catch(() => false);
+                    if (ready) {
+                        rebuilt = frame;
+                        return true;
+                    }
+                }
+                return false;
+            },
+            {
+                timeout: 120000,
+                message: "The BloomPUB preview never showed the rebuilt book.",
+            },
+        )
+        .toBe(true);
+    return rebuilt!;
+}
+
+/**
+ * Turn the pages of a BloomPUB preview (the frame showBloomPubPreview returns) forward with
+ * bloom-player's own next-page button until it is showing the book page with id `pageId`, and
+ * return that page. bloom-player finishes a page only when it is the one showing (a text box gets
+ * its scroll bar then), so a test of how a page looks to a reader goes to it first.
+ *
+ * Only forward: the preview opens on the cover, so every other page is ahead of it.
+ */
+export async function showPreviewPage(
+    player: Frame,
+    pageId: string,
+): Promise<Locator> {
+    const shown = player.locator(
+        `.swiper-slide-active .bloom-page[id="${pageId}"]`,
+    );
+    const next = player.locator(".swiper-button-next").first();
+    const idOfShownPage = async () =>
+        player
+            .locator(".swiper-slide-active .bloom-page")
+            .first()
+            .getAttribute("id");
+    // A book has far fewer pages than this; the bound only stops a preview that is not turning.
+    for (let turns = 0; turns < 500; turns++) {
+        if ((await shown.count()) > 0) return shown;
+        if (await isPreviewOnLastPage(player))
+            throw new Error(
+                `The BloomPUB preview reached its last page without showing page "${pageId}".`,
+            );
+        const before = await idOfShownPage();
+        await next.click();
+        await expect
+            .poll(idOfShownPage, {
+                timeout: 30000,
+                message:
+                    "The BloomPUB preview's next-page button did not turn the page.",
+            })
+            .not.toBe(before);
+        // A second turn asked for while the first is still sliding goes wrong
+        // (waitForPreviewTurnToFinish says how).
+        await waitForPreviewTurnToFinish(player);
+    }
+    throw new Error(
+        `The BloomPUB preview never showed page "${pageId}", after 500 page turns.`,
+    );
+}
+
+/**
+ * The text box holding `text` on a page of a BloomPUB preview (a page showPreviewPage returned):
+ * the language box that the reader sees, whose text contains `text`.
+ */
+export function getPreviewTextBox(previewPage: Locator, text: string): Locator {
+    return previewPage
+        .locator(".bloom-editable.bloom-visibility-code-on")
+        .filter({ hasText: text });
+}
+
+/**
  * The languages bloom-player offers in its "Languages in this book:" menu, in the order shown.
  * Each is the name the language calls itself, which is not the name the check box list shows.
  *
@@ -413,17 +615,283 @@ export async function getTooltipForLanguage(
     group: LanguageGroup,
     name: string,
 ): Promise<string> {
+    const tooltip = await hoverForTooltip(page, languageRow(page, group, name));
+    return (await tooltip.innerText()).trim();
+}
+
+/**
+ * Hover `target` and return its tooltip once it shows. The pointer moves off everything first and
+ * the previous tooltip has to go, because reading a tooltip while the last one is still leaving
+ * returns the last one's words.
+ */
+export async function hoverForTooltip(
+    page: Page,
+    target: Locator,
+): Promise<Locator> {
     const tooltip = page.locator('[role="tooltip"]');
     await page.mouse.move(0, 0);
     await expect
         .poll(async () => tooltip.count(), {
             timeout: 30000,
-            message: "The tooltip from the row hovered before never went away.",
+            message:
+                "The tooltip from what was hovered before never went away.",
         })
         .toBe(0);
-
-    const row = languageRow(page, group, name);
-    await row.hover();
+    await target.hover();
     await tooltip.first().waitFor({ state: "visible", timeout: 30000 });
-    return (await tooltip.first().innerText()).trim();
+    return tooltip.first();
+}
+
+/** The Sign Language row of a Publish screen's Features list, as a person sees it. */
+export interface ISignLanguageFeature {
+    /** Whether the Sign Language checkbox can be changed. */
+    enabled: boolean;
+    checked: boolean;
+    /** The words of its tooltip, e.g. "The videos in this book contain American Sign Language". */
+    tooltip: string;
+}
+
+/**
+ * The Sign Language row of the Features list on the Publish screen showing (BloomPUB, Web, ...).
+ * The tooltip needs a real pointer over the row, so this moves the pointer away and back, as
+ * getTooltipForLanguage does, to be sure it reads this tooltip and not a previous one.
+ */
+export async function getSignLanguageFeature(
+    page: Page,
+): Promise<ISignLanguageFeature> {
+    const checkbox = page.getByRole("checkbox", {
+        name: await getSignLanguageLabel(page),
+    });
+    await checkbox.waitFor({ state: "attached", timeout: 30000 });
+    const tooltip = await hoverSignLanguageFeature(page);
+    return {
+        enabled: await checkbox.isEnabled(),
+        checked: await checkbox.isChecked(),
+        tooltip: (await tooltip.innerText()).trim(),
+    };
+}
+
+/**
+ * Wait until the Sign Language row of the Publish screen showing is as expected. Use this rather
+ * than a bare expect on getSignLanguageFeature: the row is filled in from requests the screen makes
+ * after it shows (whether the book has video, the sign language's name), and after a sign
+ * language is chosen the checkbox asks Bloom for its value again.
+ */
+export async function expectSignLanguageFeature(
+    page: Page,
+    expected: ISignLanguageFeature,
+): Promise<void> {
+    await expect
+        .poll(() => getSignLanguageFeature(page), {
+            timeout: 30000,
+            message: "The Sign Language feature never showed as expected.",
+        })
+        .toEqual(expected);
+}
+
+/**
+ * Open the language chooser from the link in the Sign Language row's tooltip on a Publish screen,
+ * the way a person sets the collection's sign language from there: the link is the sign
+ * language's name, or "no sign language selected" when the collection has none. Returns once the
+ * chooser shows (see helpers/languageChooser.ts to drive it).
+ */
+export async function openSignLanguageChooserFromPublish(
+    page: Page,
+): Promise<void> {
+    const tooltip = await hoverSignLanguageFeature(page);
+    await tooltip.locator("a, .MuiLink-root").first().click();
+    await waitForLanguageChooser(page);
+}
+
+/**
+ * The collection's sign language as the Publish tab knows it, `{ tag, name }`, both "" for none.
+ * Poll this after choosing one: the choice reaches Bloom after the chooser closes.
+ */
+export async function getCollectionSignLanguage(
+    page: Page,
+): Promise<{ tag: string; name: string }> {
+    return apiGetJson<{ tag: string; name: string }>(
+        page,
+        "publish/collectionSignLanguage",
+    );
+}
+
+/** The Game row of a Publish screen's Features list, as a person sees it. */
+export interface IGameFeature {
+    /** Whether the check mark beside the Game label shows. */
+    checked: boolean;
+    /** Whether the row is dimmed, as Bloom shows a feature this book's publication will not have. */
+    disabled: boolean;
+    /** The words of its tooltip, e.g. "This book has games." */
+    tooltip: string;
+}
+
+/**
+ * The Game row of the Features list on the Publish screen showing (Web, BloomPUB).
+ *
+ * The row is never a real check box (PublishFeaturesGroup.tsx gives it BloomCheckbox's hideBox),
+ * so there is no input to ask. What a person sees is read instead: the check mark is always in the
+ * DOM and is either visible or `visibility: hidden`, and a disabled row's label is dimmed to
+ * kBloomDisabledOpacity.
+ */
+export async function getGameFeature(page: Page): Promise<IGameFeature> {
+    const label = page.getByText(await getGameLabel(page), { exact: true });
+    await label.waitFor({ state: "visible", timeout: 30000 });
+    const row = page.locator(".bloom-checkbox").filter({ has: label });
+    const checked = await row.locator('[data-testid="CheckIcon"]').isVisible();
+    const opacity = await row
+        .locator(".bloom-checkbox-label")
+        .evaluate((e) => Number(getComputedStyle(e).opacity));
+    const tooltip = await hoverForTooltip(page, label);
+    return {
+        checked,
+        disabled: opacity < 1,
+        tooltip: (await tooltip.innerText()).trim(),
+    };
+}
+
+/**
+ * Wait until the Game row of the Publish screen showing is as expected. The row is filled in from
+ * requests the screen makes after it shows (whether the book has games, what the subscription
+ * allows), so reading it once races them.
+ */
+export async function expectGameFeature(
+    page: Page,
+    expected: IGameFeature,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(() => getGameFeature(page), { timeout: 30000, message })
+        .toEqual(expected);
+}
+
+/**
+ * What the Game row's tooltip says, in the UI language: the book has games it may publish, it has
+ * none, or it has games that need the subscription tier `needsTier`, e.g. { needsTier: "Pro" }.
+ * The tier is named by the caller, not asked of Bloom, so a tooltip naming the wrong tier fails.
+ */
+export async function getGameTooltipText(
+    page: Page,
+    tooltip: "hasGames" | "noGames" | { needsTier: string },
+): Promise<string> {
+    if (tooltip === "hasGames")
+        return getUiString(
+            page,
+            "PublishTab.Feature.Games.Present",
+            "This book has games.",
+        );
+    if (tooltip === "noGames")
+        return getUiString(
+            page,
+            "PublishTab.Feature.Games.None",
+            "This book does not have any games.",
+        );
+    // Bloom names a tier by this key (FeatureStatus.ToJson); "LocalCommunity" is the one tier
+    // whose English name is not its id.
+    const tierName = await getUiString(
+        page,
+        `Subscription.Tier.${tooltip.needsTier}`,
+        tooltip.needsTier.replace("LocalCommunity", "Local Community"),
+    );
+    const sentence = await getUiString(
+        page,
+        "Subscription.RequiredTierForFeatureSentence",
+        'This feature requires a Bloom subscription tier of at least "{0}".',
+    );
+    return sentence.replace("{0}", tierName);
+}
+
+/**
+ * The Game row's label in the UI language. A test Bloom starts in the Windows UI language, so the
+ * row is found by what Bloom calls it, not by its English name.
+ */
+function getGameLabel(page: Page): Promise<string> {
+    return getUiString(page, "PublishTab.Game", "Game");
+}
+
+/**
+ * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, or
+ * when its videos are in the sign language named `signLanguageName`.
+ */
+export async function getSignLanguageTooltipText(
+    page: Page,
+    tooltip: "noVideos" | { signLanguageName: string },
+): Promise<string> {
+    if (tooltip === "noVideos")
+        return getUiString(
+            page,
+            "PublishTab.Feature.SignLanguage.NoVideos",
+            "This is disabled because this book does not have any videos.",
+        );
+    const present = await getUiString(
+        page,
+        "PublishTab.Feature.SignLanguage.Present",
+        "The videos in this book contain {N}",
+    );
+    return present.replace("{N}", tooltip.signLanguageName);
+}
+
+/**
+ * The Sign Language row's label in the UI language. A test Bloom starts in the Windows UI
+ * language, so the row is found by what Bloom calls it, not by its English name.
+ */
+export function getSignLanguageLabel(page: Page): Promise<string> {
+    return getUiString(page, "PublishTab.Upload.SignLanguage", "Sign Language");
+}
+
+/** Hover the Sign Language row and return its tooltip once it shows. */
+async function hoverSignLanguageFeature(page: Page): Promise<Locator> {
+    return hoverForTooltip(
+        page,
+        page
+            .getByText(await getSignLanguageLabel(page), { exact: true })
+            .first(),
+    );
+}
+
+/**
+ * Whether `publishedName` is the name a BloomPUB gives the book's picture file `bookName`. A
+ * picture Bloom resized or converted is published under a new name: the book's name with a suffix
+ * for what was done to it ("_r" resized, "_t" or "_tf" made transparent), perhaps a number to keep
+ * it unique, and perhaps another extension (BloomPubMaker.CompressImages). Any other picture keeps
+ * its name.
+ */
+export function isPublishedNameOf(
+    publishedName: string,
+    bookName: string,
+): boolean {
+    const base = Path.basename(bookName, Path.extname(bookName));
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return (
+        publishedName === bookName ||
+        new RegExp(`^${escaped}_(r|t|tf)\\d*\\.(jpe?g|png)$`, "i").test(
+            publishedName,
+        )
+    );
+}
+
+/**
+ * The size in pixels of one picture in a staged BloomPUB (see stageBloomPub), by the name of its
+ * file in the book. This is the picture as a reader's device gets it, after Bloom has reduced it to
+ * the book's BloomPUB image resolution.
+ *
+ * The picture is found by the name the BloomPUB gives it (isPublishedNameOf). Fails, listing the
+ * pictures the BloomPUB does carry, unless exactly one file matches.
+ */
+export function getStagedImageSize(
+    stagedFolder: string,
+    imageFileName: string,
+): IPixelSize {
+    const pictures = fs
+        .readdirSync(stagedFolder)
+        .filter((name) => /\.(jpe?g|png)$/i.test(name));
+    const matches = pictures.filter((name) =>
+        isPublishedNameOf(name, imageFileName),
+    );
+    if (matches.length !== 1)
+        throw new Error(
+            `The staged BloomPUB has ${matches.length} pictures that could be ${imageFileName}` +
+                ` (${matches.join(", ")}). It has: ${pictures.join(", ")}.`,
+        );
+    return readImageFileSize(Path.join(stagedFolder, matches[0]));
 }

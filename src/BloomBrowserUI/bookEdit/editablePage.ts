@@ -49,6 +49,8 @@ import {
     setUpPageUndo,
 } from "./undo/pageUndo";
 import { tableCanUndo } from "./undo/tableUndo";
+import { getCkeditorsToUndo, undoCkeditorTyping } from "./undo/ckeditorChanges";
+import { isInChangeLayoutMode } from "./undo/undoKeys";
 
 function getPageId(): string {
     const page = document.querySelector(".bloom-page");
@@ -68,14 +70,29 @@ function getPageId(): string {
 //
 // The load id goes with it: once C# answers, it accepts snapshots only from this load (see
 // getPageLoadId()), so the page snapshot waits for that answer before it starts.
+//
+// So does the navigation number C# put in the URL of a page it loads into the Edit tab (see
+// EditingModel.GetUrlForCurrentPage). C# acts on the notification only when that number is the
+// navigation it is waiting for. Pages loaded any other way have none: the page layout update
+// loads every page of the book off-screen, and they must not be taken for the page being edited
+// (BL-17089). C# answers them all the same, so everything here carries on as usual.
 let pageDomLoadedAnswered: Promise<unknown> | undefined;
 function tellCSharpPageDomLoaded(): Promise<unknown> {
     if (!pageDomLoadedAnswered)
         pageDomLoadedAnswered = postJson("editView/pageDomLoaded", {
             pageId: getPageId(),
             loadId: getPageLoadId(),
+            // Left out of the JSON when undefined.
+            navigationNumber: getNavigationNumber(),
         });
     return pageDomLoadedAnswered;
+}
+
+// The navigation number in this page's URL, if it has one (see tellCSharpPageDomLoaded). The
+// parameter name matches EditingModel.kNavigationNumberUrlParam.
+function getNavigationNumber(): number | undefined {
+    const value = new URLSearchParams(window.location.search).get("navigation");
+    return value === null ? undefined : Number(value);
 }
 document.addEventListener("DOMContentLoaded", () => {
     void tellCSharpPageDomLoaded();
@@ -149,6 +166,7 @@ export interface IPageFrameExports {
     attachToCkEditor(element: any): void;
     showLanguagesInTranslationGroup: typeof showLanguagesInTranslationGroup;
     setUpBoxesBuiltAfterLoad: typeof setUpBoxesBuiltAfterLoad;
+    languagesShownBySetting: typeof languagesShownBySetting;
 
     origamiCanUndo(): boolean;
     origamiUndo(): void;
@@ -227,6 +245,7 @@ import {
 import {
     showLanguagesInTranslationGroup,
     setUpBoxesBuiltAfterLoad,
+    languagesShownBySetting,
 } from "./js/translationGroupLanguages";
 import {
     addRequestPageContentDelay,
@@ -259,6 +278,7 @@ export {
     attachToCkEditor,
     showLanguagesInTranslationGroup,
     setUpBoxesBuiltAfterLoad,
+    languagesShownBySetting,
     removeImageId,
     changeImage,
     changeImageByElement,
@@ -424,40 +444,20 @@ function e2eClearCanExpandToFillSpaceOverride(): void {
 // be the only way to get at whether ckeditor thinks there is something it can undo.
 // And we really NEED to get at the ckeditor undo mechanism, since ckeditor intercepts paste
 // in such a way that after a paste the C# browser object answers false to CanUndo.
+// Which box's typing an Undo takes back is decided in undo/ckeditorChanges.ts (getCkeditorsToUndo):
+// the box typed in most recently, wherever the focus is now.
 export function ckeditorCanUndo(): boolean {
-    // review: do we need to examine all instances?
-    // C# may apparently call this before the module that defines the variable CKEDITOR
-    // is even loaded. To avoid an error, we have to check both that it is defined AND
-    // that it has a value.
-    if (
-        typeof CKEDITOR !== "undefined" &&
-        CKEDITOR &&
-        CKEDITOR.currentInstance &&
-        (<any>CKEDITOR.currentInstance).undoManager &&
-        (<any>CKEDITOR.currentInstance).undoManager.undoable() &&
-        // Not an editor whose box has gone from the page (a table undo rebuilds its cells, for
-        // instance): undoing there would change nothing anyone can see, and would stop the Undo
-        // button reaching whatever comes next.
-        (<any>CKEDITOR.currentInstance).element.$.isConnected
-    ) {
-        return true;
-    }
-    return false;
+    return getCkeditorsToUndo().length > 0 && typingUndoIsAvailable();
 }
 
-/**
- * Undo the most recent change ckeditor knows about, and say whether it undid anything.
- *
- * undo() answers false when it finds nothing to restore, which happens even after
- * ckeditorCanUndo() said yes: ckeditor sets its hasUndo flag on the first keystroke of a
- * group and clears it only when it next refreshes its state, so a manager whose snapshots
- * have already been restored keeps claiming an undo it cannot perform. The caller needs to
- * know, so that an Undo the person pressed is not swallowed here. (See the CKEditor provider in
- * undo/legacyUndoProviders.ts.)
- */
+/** Undo typing (see undoCkeditorTyping), and say whether anything was undone. */
 export function ckeditorUndo(): boolean {
-    // review: do we need to examine all instances?
-    return (<any>CKEDITOR.currentInstance).undoManager.undo();
+    return typingUndoIsAvailable() && undoCkeditorTyping();
+}
+
+// Not in Change Layout mode, where the text cannot be edited and an Undo belongs to the layout.
+function typingUndoIsAvailable(): boolean {
+    return !isInChangeLayoutMode(document);
 }
 
 // The bloom-table library's undo is an entry on the one undo stack (undo/tableUndo.ts). This is
@@ -581,6 +581,7 @@ interface EditablePageBundleApi {
     attachToCkEditor: typeof attachToCkEditor;
     showLanguagesInTranslationGroup: typeof showLanguagesInTranslationGroup;
     setUpBoxesBuiltAfterLoad: typeof setUpBoxesBuiltAfterLoad;
+    languagesShownBySetting: typeof languagesShownBySetting;
     removeImageId: typeof removeImageId;
     changeImage: typeof changeImage;
     changeImageByElement: typeof changeImageByElement;
@@ -672,6 +673,7 @@ window.editablePageBundle = {
     attachToCkEditor,
     showLanguagesInTranslationGroup,
     setUpBoxesBuiltAfterLoad,
+    languagesShownBySetting,
     removeImageId,
     changeImage,
     changeImageByElement,
