@@ -7,6 +7,11 @@
 // rather than filling a page-layout section or a canvas element.
 export const kTableInTextClass = "bloom-tableInText";
 
+// Put on the second half of a paragraph that a table split (placeBetweenParagraphs in
+// tablesInText.ts), so that rejoinSplitParagraph can tell it from a paragraph that has no indent
+// because the person chose "Do Not Indent This Paragraph".
+export const kSplitByTableClass = "bloom-splitByTable";
+
 /**
  * The empty paragraph at the end of `box` that comes right after a table in text, if there is one
  * and nothing has been typed in it. ensureParagraphOnEachSide in tablesInText.ts adds it so that
@@ -23,11 +28,13 @@ export function unusedParagraphBelowLastTable(
     }
     // A <br> is what keeps an empty paragraph one line high; a span may be left empty by
     // the editor. Anything else, such as a picture, is content. A class is the author's choice
-    // too, such as Do Not Indent This Paragraph, which the next session should keep.
+    // too, such as Do Not Indent This Paragraph, which the next session should keep, except on
+    // the second half of a split, whose classes the split put there.
     const isEmpty =
         (last.textContent ?? "").trim() === "" &&
         !last.querySelector(":not(br, span)") &&
-        last.classList.length === 0;
+        (last.classList.length === 0 ||
+            last.classList.contains(kSplitByTableClass));
     return isEmpty ? (last as HTMLElement) : undefined;
 }
 

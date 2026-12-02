@@ -838,6 +838,26 @@ describe("the empty paragraph below a table that ends the text", () => {
         ]);
     });
 
+    it("is removed when it is the emptied second half of a paragraph that the table split", () => {
+        const last = element("second").firstChild as Text;
+        const caret = document.createRange();
+        caret.setStart(last, 4);
+        caret.collapse(true);
+        const table = insertTableInText(element("text"), caret);
+        const below = table.nextElementSibling as HTMLElement;
+        expect(below.classList.length).toBeGreaterThan(0); // sanity check: the split marked it
+        below.innerHTML = "<br>";
+
+        removeUnusedParagraphsBelowTables(document.body);
+
+        expect(childrenOfText()).toEqual([
+            "P:First half and second half.",
+            // The split moves the space between the halves to the end of the first.
+            "P:Last ",
+            "[table]",
+        ]);
+    });
+
     it("is put back when the page is set up", () => {
         insertTableAtEnd();
         removeUnusedParagraphsBelowTables(document.body);

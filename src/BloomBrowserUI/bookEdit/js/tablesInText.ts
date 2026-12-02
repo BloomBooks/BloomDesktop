@@ -10,6 +10,7 @@ import { default as InsertTableIcon } from "@mui/icons-material/TableChartOutlin
 import { refreshStructuralChrome } from "bloom-table";
 import {
     elementOf,
+    kSplitByTableClass,
     kTableInTextClass,
     tablesInTextOf,
 } from "./tableInTextConstants";
@@ -424,11 +425,6 @@ function moveLeadingSpaceToEndOf(rest: Node, paragraph: HTMLElement): void {
     if (last) last.data += moved;
     else paragraph.appendChild(doc.createTextNode(moved));
 }
-
-// Put on the second half of a paragraph that a table split (placeBetweenParagraphs), so that
-// rejoinSplitParagraph can tell it from a paragraph that has no indent because the person chose
-// "Do Not Indent This Paragraph".
-const kSplitByTableClass = "bloom-splitByTable";
 
 /**
  * If `second` is the second half of a paragraph that placeBetweenParagraphs split around a table,
