@@ -105,13 +105,17 @@ export function roleForNewCellsOf(table: HTMLElement): LanguageRole {
     );
 }
 
+// Marks the translation group of a text cell that the table library has just made from the template
+// in SetupTableEditing (tableEditing.ts), until giveNewCellsTheirTextsLanguage gives it its role.
+export const kNewCellAttribute = "data-new-cell";
+
 /**
  * Give the new text cells in `roots` (cells and tables the table library has just made) the role
  * roleForNewCellsOf gives their table, where that is not the CL1 that every new cell starts with
- * (see SetupTableEditing in tableEditing.ts). A cell counts as new while its group is as the
- * library made it: CL1, nothing typed, and no box set up yet; so a pasted copy, a table that an undo
- * put back, and a cell whose languages the user chose keep theirs. Returns the boxes it added, to be
- * set up with the rest of the new boxes.
+ * (see SetupTableEditing in tableEditing.ts). A new cell's group carries kNewCellAttribute from
+ * that template, which this removes, so a pasted copy, a table that an undo put back, and a cell
+ * whose languages the user chose keep theirs. Returns the boxes it added, to be set up with the rest
+ * of the new boxes.
  */
 export function giveNewCellsTheirTextsLanguage(
     roots: HTMLElement[],
@@ -119,26 +123,17 @@ export function giveNewCellsTheirTextsLanguage(
     const groups = roots.flatMap((root) =>
         Array.from(
             root.querySelectorAll<HTMLElement>(
-                ".bloom-cell > .bloom-translationGroup[data-default-languages='CL1']",
+                `.bloom-cell > .bloom-translationGroup[${kNewCellAttribute}]`,
             ),
         ),
     );
-    return groups
-        .filter((group) =>
-            Array.from(
-                group.querySelectorAll<HTMLElement>(":scope > .bloom-editable"),
-            ).every(
-                (box) =>
-                    !box.hasAttribute("contenteditable") &&
-                    (box.textContent ?? "").trim() === "",
-            ),
-        )
-        .flatMap((group) => {
-            const role = roleForNewCellsOf(
-                group.closest<HTMLElement>(".bloom-table")!,
-            );
-            return role === "CL1" ? [] : showSettingInGroup(group, role).added;
-        });
+    return groups.flatMap((group) => {
+        group.removeAttribute(kNewCellAttribute);
+        const role = roleForNewCellsOf(
+            group.closest<HTMLElement>(".bloom-table")!,
+        );
+        return role === "CL1" ? [] : showSettingInGroup(group, role).added;
+    });
 }
 
 /** The translation group of a text cell, or undefined when the cell holds something else. */

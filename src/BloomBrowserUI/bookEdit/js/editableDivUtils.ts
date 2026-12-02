@@ -979,13 +979,21 @@ export class EditableDivUtils {
             );
             elemToCheck = parentEditable || elem;
         }
-        // A text box inside another one (in a cell of a table in the outer box's text) is shown or
-        // hidden with the outermost box, which may be more levels up than isInDisplayNone looks.
-        let outer = elemToCheck.parentElement?.closest(".bloom-editable");
+        // A text box inside another one (in a cell of a table in the outer box's text) is hidden
+        // when its own language is hidden in its cell, or when the outermost box is hidden, which
+        // may be more levels up than isInDisplayNone looks.
+        let outermost = elemToCheck;
+        let outer = outermost.parentElement?.closest(".bloom-editable");
         while (outer) {
-            elemToCheck = outer;
+            outermost = outer;
             outer = outer.parentElement?.closest(".bloom-editable");
         }
+        if (
+            outermost !== elemToCheck &&
+            EditableDivUtils.isInDisplayNone(elemToCheck)
+        )
+            return true;
+        elemToCheck = outermost;
         // elemToCheck is typically a bloom-editable. Originally, this check was used to consider
         // which languages were hidden. But with drag-activity, there are cases where a containing
         // text-over-picture element is hidden. Checking a small number of ancestors is usually

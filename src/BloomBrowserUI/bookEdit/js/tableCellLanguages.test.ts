@@ -168,7 +168,7 @@ describe("giveNewCellsTheirTextsLanguage", () => {
         lang: string,
         tableClass = "bloom-tableInText",
     ): HTMLElement {
-        document.body.innerHTML = `<div class="bloom-editable" lang="${lang}"><p>Above</p><div class="bloom-table ${tableClass}"><div class="bloom-cell"><div class="bloom-translationGroup" data-default-languages="CL1"><div class="bloom-editable normal-style bloom-visibility-code-on" lang="tpi"><p></p></div></div></div></div><p>Below</p></div>`;
+        document.body.innerHTML = `<div class="bloom-editable" lang="${lang}"><p>Above</p><div class="bloom-table ${tableClass}"><div class="bloom-cell"><div class="bloom-translationGroup" data-default-languages="CL1" data-new-cell="true"><div class="bloom-editable normal-style bloom-visibility-code-on" lang="tpi"><p></p></div></div></div></div><p>Below</p></div>`;
         return document.querySelector<HTMLElement>(".bloom-table")!;
     }
     const groupOf = (table: HTMLElement) =>
@@ -212,22 +212,23 @@ describe("giveNewCellsTheirTextsLanguage", () => {
         );
     });
 
-    it("leaves a cell that has text, or a box that is set up, as it is", () => {
-        const typed = tableInTextWithNewCell("en");
-        groupOf(typed).querySelector("p")!.textContent = "Bird";
-        giveNewCellsTheirTextsLanguage([typed]);
-        expect(groupOf(typed).getAttribute("data-default-languages")).toBe(
-            "CL1",
-        );
+    it("takes the new-cell mark off, so the cell is not changed again", () => {
+        const table = tableInTextWithNewCell("en");
+        giveNewCellsTheirTextsLanguage([table]);
+        expect(groupOf(table).hasAttribute("data-new-cell")).toBe(false);
+        expect(giveNewCellsTheirTextsLanguage([table])).toEqual([]);
+    });
 
-        const setUp = tableInTextWithNewCell("en");
-        groupOf(setUp)
-            .querySelector(".bloom-editable")!
-            .setAttribute("contenteditable", "true");
-        giveNewCellsTheirTextsLanguage([setUp]);
-        expect(groupOf(setUp).getAttribute("data-default-languages")).toBe(
+    it("leaves an empty CL1 cell without the new-cell mark, as in a pasted copy or a table an undo put back, as it is", () => {
+        const copy = tableInTextWithNewCell("en");
+        groupOf(copy).removeAttribute("data-new-cell");
+        expect(groupOf(copy).textContent).toBe(""); // sanity check: empty, like a new cell
+
+        expect(giveNewCellsTheirTextsLanguage([copy])).toEqual([]);
+        expect(groupOf(copy).getAttribute("data-default-languages")).toBe(
             "CL1",
         );
+        expect(visibleTagsOf(groupOf(copy))).toEqual(["tpi"]);
     });
 });
 

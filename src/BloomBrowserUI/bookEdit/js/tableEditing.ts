@@ -46,6 +46,7 @@ import { ILanguageNameValues } from "../toolbox/canvas/canvasControlTypes";
 import {
     cellLanguagesOfCollection,
     giveNewCellsTheirTextsLanguage,
+    kNewCellAttribute,
     ICellLanguage,
     showSettingInGroup,
     textGroupOfCell,
@@ -114,7 +115,7 @@ function ensureTableLibrarySetUp(): void {
     const languageClasses = languageClassesOf(collectionLanguage1).join(" ");
     replaceCellContentType(
         "text",
-        "<div class='bloom-translationGroup bloom-trailingElement normal-style' data-default-languages='CL1'>" +
+        `<div class='bloom-translationGroup bloom-trailingElement normal-style' data-default-languages='CL1' ${kNewCellAttribute}='true'>` +
             `<div class='bloom-editable normal-style ${languageClasses} bloom-visibility-code-on' lang='${collectionLanguage1}'><p></p></div>` +
             "</div>",
         /bloom-translationGroup/,
@@ -736,6 +737,9 @@ export function removeTableEditingMarkupFromClone(
     clonedPage
         .querySelectorAll<HTMLElement>(".bloom-table")
         .forEach((table) => table.removeAttribute("data-table-attached"));
+    clonedPage
+        .querySelectorAll(`[${kNewCellAttribute}]`)
+        .forEach((group) => group.removeAttribute(kNewCellAttribute));
 }
 
 /**

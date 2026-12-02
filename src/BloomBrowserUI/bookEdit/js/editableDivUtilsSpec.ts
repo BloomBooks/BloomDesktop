@@ -849,6 +849,29 @@ describe("EditableDivUtils.isInHiddenLanguageBlock", () => {
         expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(false);
         document.body.innerHTML = "";
     });
+
+    it("counts a sentence in a cell of a table in a box's text as hidden when its cell hides that language", () => {
+        document.body.innerHTML = `
+            <div class="bloom-translationGroup">
+                <div class="bloom-editable" id="outer">
+                    <p>Above</p>
+                    <div class="bloom-table bloom-tableInText"><div class="bloom-cell"><div class="bloom-translationGroup">
+                        <div class="bloom-editable" id="cellBox" style="display: none"><p><span id="inCell" class="audio-sentence">In the cell.</span></p></div>
+                    </div></div></div>
+                </div>
+            </div>`;
+        const inCell = document.getElementById("inCell")!;
+        // Sanity check: the outer box is shown.
+        expect(
+            window.getComputedStyle(document.getElementById("outer")!).display,
+        ).not.toBe("none");
+
+        expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(true);
+
+        document.getElementById("cellBox")!.style.display = "";
+        expect(EditableDivUtils.isInHiddenLanguageBlock(inCell)).toBe(false);
+        document.body.innerHTML = "";
+    });
 });
 
 describe("EditableDivUtils.htmlOfOwnText", () => {
