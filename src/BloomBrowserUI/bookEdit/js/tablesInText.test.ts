@@ -26,6 +26,7 @@ import {
     tableInTextMayShowItsButtons,
 } from "./tableInTextConstants";
 import { caretIn, childrenOfText, element } from "./tablesInTextTestUtils";
+import { getActiveDelayIds } from "./pageContentDelays";
 
 // Which ids the book's other pages use, as Bloom answers editView/idsUsedOnOtherPages; each test
 // that needs some sets it.
@@ -465,6 +466,23 @@ describe("pasteTableIntoText", () => {
         expect(sentence.id).not.toBe("");
         expect(sentence.hasAttribute("data-duration")).toBe(false);
         expect(sentence.hasAttribute("recordingmd5")).toBe(false);
+    });
+
+    it("keeps the page from being saved until the table is in", async () => {
+        focusTextWithCaretIn("first", 10);
+        expect(getActiveDelayIds()).toEqual([]); // sanity check
+
+        const pasting = pasteTableIntoText(copiedTableHtml("newSentence"));
+        expect(getActiveDelayIds()).toEqual(["pasteTableIntoText"]);
+        expect(
+            element("text").querySelector("." + kTableInTextClass),
+        ).toBeNull();
+
+        await pasting;
+        expect(getActiveDelayIds()).toEqual([]);
+        expect(
+            element("text").querySelector("." + kTableInTextClass),
+        ).not.toBeNull();
     });
 
     it("puts the table in place of the selected text", async () => {

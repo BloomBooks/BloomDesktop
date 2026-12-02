@@ -17,6 +17,7 @@ import {
 import { removeScrollOffsets } from "./scrollOffset";
 import { postJsonAsync } from "../../utils/bloomApi";
 import { createValidXhtmlUniqueId } from "./xhtmlIdUtils";
+import { wrapWithRequestPageContentDelay } from "./pageContentDelays";
 import { isUndoOrRedoKey } from "../undo/undoKeys";
 import { kBlockElementSelector } from "../bloomField/BloomField";
 import { kNoIndentClass } from "../textContextMenu/noIndent";
@@ -175,15 +176,22 @@ export function pasteTableIntoText(
         if (editable.contains(range.commonAncestorContainer))
             place = range.cloneRange();
     }
-    return giveNewIdsToThoseUsedOnOtherPages(table).then(() => {
-        // Deleting the selected text and putting the table there are one step for the box's undo.
-        changeWithCkEditorSnapshots(editable, () => {
-            place?.deleteContents();
-            place?.collapse(true);
-            putTableInText(editable, place, table);
-        });
-        setUpTableInTextEvents(table);
-    });
+    // Saving the page waits until the table is in, so that leaving the page while Bloom answers
+    // which ids are taken does not save it without the table.
+    return wrapWithRequestPageContentDelay(
+        () =>
+            giveNewIdsToThoseUsedOnOtherPages(table).then(() => {
+                // Deleting the selected text and putting the table there are one step for the
+                // box's undo.
+                changeWithCkEditorSnapshots(editable, () => {
+                    place?.deleteContents();
+                    place?.collapse(true);
+                    putTableInText(editable, place, table);
+                });
+                setUpTableInTextEvents(table);
+            }),
+        "pasteTableIntoText",
+    );
 }
 
 // Give each element of `table`, a copy about to be pasted, whose id an element on another page of
