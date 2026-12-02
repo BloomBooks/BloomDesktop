@@ -644,24 +644,49 @@ describe("audio recording tests", () => {
                 expect(spans[i].getAttribute("recordingmd5")).toBeNull();
             });
         });
-        it("keeps id with a recorded sentence that has no final punctuation and ends in a line break when a new sentence is added before it", () => {
-            // The checksum was made from the span's innerText, where a <br> is a newline.
-            const recordedMd5 = getChecksum("The dog ran\n");
-            const div = $(
-                `<div><p>First new. <span id="dog" recordingmd5="${recordedMd5}" class="audio-sentence">The <strong>dog</strong> ran<br></span></p></div>`,
-            );
-            const recording = new AudioRecording();
-            recording.makeAudioSentenceElementsTest(
-                div,
-                RecordingMode.Sentence,
-            );
-            const spans = div.find("span.audio-sentence");
-            expect(spans.length).toBe(2);
-            expect(spans[1].innerHTML).toBe("The <strong>dog</strong> ran<br>");
-            expect(spans[1].getAttribute("id")).toBe("dog");
-            expect(spans[1].getAttribute("recordingmd5")).toBe(recordedMd5);
-            expect(spans[0].getAttribute("id")).not.toBe("dog");
-            expect(spans[0].getAttribute("recordingmd5")).toBeNull();
+        // A sentence with no final punctuation keeps a <br> that follows it. The checksum was made
+        // from the span's innerText, where a <br> is a newline; the break may have been there when
+        // the sentence was recorded, or been added after it.
+        [
+            {
+                when: "was recorded with it",
+                recordedText: "The dog ran\n",
+                afterSpan: "",
+                inSpan: "<br>",
+            },
+            {
+                when: "got it after it was recorded",
+                recordedText: "The dog ran",
+                afterSpan: "<br>Last new.",
+                inSpan: "",
+            },
+        ].forEach((testCase) => {
+            it(`keeps id with a recorded sentence that has no final punctuation and ends in a line break that ${testCase.when}`, () => {
+                const recordedMd5 = getChecksum(testCase.recordedText);
+                const div = $(
+                    `<div><p>First new. <span id="dog" recordingmd5="${recordedMd5}" class="audio-sentence">The <strong>dog</strong> ran${testCase.inSpan}</span>${testCase.afterSpan}</p></div>`,
+                );
+                const recording = new AudioRecording();
+                recording.makeAudioSentenceElementsTest(
+                    div,
+                    RecordingMode.Sentence,
+                );
+                const spans = div.find("span.audio-sentence").toArray();
+                const recorded = spans.filter(
+                    (span) =>
+                        span.innerHTML === "The <strong>dog</strong> ran<br>",
+                );
+                expect(recorded.length).toBe(1);
+                expect(recorded[0].getAttribute("id")).toBe("dog");
+                expect(recorded[0].getAttribute("recordingmd5")).toBe(
+                    recordedMd5,
+                );
+                expect(
+                    spans.filter((span) => span.getAttribute("id") === "dog")
+                        .length,
+                ).toBe(1);
+                expect(spans[0].getAttribute("recordingmd5")).toBeNull();
+            });
         });
         it("keeps each take of a repeated sentence with its own sentence when a sentence is added inside the first one's span", () => {
             const goMd5 = getChecksum("Go.");

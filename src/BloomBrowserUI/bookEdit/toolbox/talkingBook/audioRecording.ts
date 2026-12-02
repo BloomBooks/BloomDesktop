@@ -4000,59 +4000,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
-        // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
-        // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
-        let fragmentStart = 0;
-        const fragmentTexts = htmlFragments.map((fragment) => {
-            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
-            const { text, textLength } = AudioRecording.fragmentText(
-                fragment.text,
-            );
-            const start = fragmentStart;
-            fragmentStart += textLength;
-            return {
-                fragment,
-                md5: getChecksum(text),
-                start,
-                end: fragmentStart,
-            };
-        });
-        const recordableFragments = fragmentTexts.filter((candidate) =>
-            this.isRecordable(candidate.fragment),
-        );
-        // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
-        // When several sentences have the same words, the recording goes first to the one that lies inside
-        // the span it was recorded in, so that a sentence edited to read like another recorded one does not
-        // take its recording. That needs the sentences to hold exactly the element's text, which they should.
-        const rangesAreReliable = fragmentStart === rootTextLength;
-        const claimMatches = (
-            matches: (
-                candidate: (typeof recordableFragments)[number],
-                saved: any,
-            ) => boolean,
-        ) => {
-            recordableFragments.forEach((candidate) => {
-                if ((<any>candidate.fragment).matchingAudioSpan) {
-                    return;
-                }
-                const j = reuse.findIndex((saved) => matches(candidate, saved));
-                if (j >= 0) {
-                    // It's convenient here (very locally) to add a field to fragment which is not part
-                    // of its spec in theOneLibSynphony.
-                    (<any>candidate.fragment).matchingAudioSpan = reuse[j];
-                    reuse.splice(j, 1); // don't reuse again
-                }
-            });
-        };
-        if (rangesAreReliable) {
-            claimMatches(
-                (candidate, saved) =>
-                    candidate.md5 === saved.md5 &&
-                    candidate.start >= saved.start &&
-                    candidate.end <= saved.end,
-            );
-        }
-        claimMatches((candidate, saved) => candidate.md5 === saved.md5);
+        this.attachSavedRecordings(htmlFragments, reuse, rootTextLength);
 
         // Assemble the new HTML, reusing old IDs where possible and generating new ones where needed.
         let newHtml = "";
@@ -4621,16 +4569,83 @@ export default class AudioRecording implements IAudioRecorder {
         return theOneLibSynphony.stringToSentences(text);
     }
 
+    // Sets matchingAudioSpan on each recordable fragment that gets one of the saved recordings in reuse
+    // (removing it from reuse). rootTextLength is the length of the text the fragments were split from,
+    // in which each saved recording's start and end were measured.
+    private attachSavedRecordings(
+        htmlFragments: TextFragment[],
+        reuse: any[],
+        rootTextLength: number,
+    ): void {
+        // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
+        // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
+        let fragmentStart = 0;
+        const fragmentTexts = htmlFragments.map((fragment) => {
+            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
+            const { text, textWithoutBreaks } = AudioRecording.fragmentText(
+                fragment.text,
+            );
+            const start = fragmentStart;
+            fragmentStart += textWithoutBreaks.length;
+            return {
+                fragment,
+                md5: getChecksum(text),
+                md5WithoutBreaks: getChecksum(textWithoutBreaks),
+                start,
+                end: fragmentStart,
+            };
+        });
+        const recordableFragments = fragmentTexts.filter((candidate) =>
+            this.isRecordable(candidate.fragment),
+        );
+        // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
+        // When several sentences have the same words, the recording goes first to the one that lies inside
+        // the span it was recorded in, so that a sentence edited to read like another recorded one does not
+        // take its recording. That needs the sentences to hold exactly the element's text, which they should.
+        // Inside its span, a sentence also matches without its line breaks, since a <br> added after a
+        // sentence with no final punctuation joins that sentence without changing its words.
+        const rangesAreReliable = fragmentStart === rootTextLength;
+        const claimMatches = (
+            matches: (
+                candidate: (typeof recordableFragments)[number],
+                saved: any,
+            ) => boolean,
+        ) => {
+            recordableFragments.forEach((candidate) => {
+                if ((<any>candidate.fragment).matchingAudioSpan) {
+                    return;
+                }
+                const j = reuse.findIndex((saved) => matches(candidate, saved));
+                if (j >= 0) {
+                    // It's convenient here (very locally) to add a field to fragment which is not part
+                    // of its spec in theOneLibSynphony.
+                    (<any>candidate.fragment).matchingAudioSpan = reuse[j];
+                    reuse.splice(j, 1); // don't reuse again
+                }
+            });
+        };
+        if (rangesAreReliable) {
+            claimMatches(
+                (candidate, saved) =>
+                    (candidate.md5 === saved.md5 ||
+                        candidate.md5WithoutBreaks === saved.md5) &&
+                    candidate.start >= saved.start &&
+                    candidate.end <= saved.end,
+            );
+        }
+        claimMatches((candidate, saved) => candidate.md5 === saved.md5);
+    }
+
     // A document that is not displayed, made the first time fragmentText needs it.
     private static inertDocument: Document | undefined;
 
     // Returns the text that an HTML fragment shows, without its markup and with its entities decoded,
     // as innerText gives it for a recorded sentence: "The <strong>dog</strong> &amp; cat<br>" gives
-    // "The dog & cat\n". Also returns the length of the fragment's textContent, in which a <br> is empty.
+    // "The dog & cat\n". Also returns its textContent, in which a <br> is empty: "The dog & cat".
     // The fragment is parsed in an inert document, so that an inline image in it is not fetched.
     private static fragmentText(html: string): {
         text: string;
-        textLength: number;
+        textWithoutBreaks: string;
     } {
         if (!AudioRecording.inertDocument) {
             AudioRecording.inertDocument =
@@ -4638,10 +4653,10 @@ export default class AudioRecording implements IAudioRecorder {
         }
         const holder = AudioRecording.inertDocument.createElement("span");
         holder.innerHTML = html;
-        const textLength = (holder.textContent ?? "").length;
+        const textWithoutBreaks = holder.textContent ?? "";
         // innerText, which recorded checksums are made from, gives a newline for each <br>.
         holder.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
-        return { text: holder.textContent ?? "", textLength };
+        return { text: holder.textContent ?? "", textWithoutBreaks };
     }
 
     // Return the html of the element broken up into sentences. Each sentence is a complete
