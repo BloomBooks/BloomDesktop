@@ -874,6 +874,29 @@ describe("EditableDivUtils.isInHiddenLanguageBlock", () => {
     });
 });
 
+describe("EditableDivUtils.ownMatches", () => {
+    it("finds the box's own matches and skips those in a cell's text box", () => {
+        const box = document.createElement("div");
+        box.className = "bloom-editable";
+        box.innerHTML = `<p><span id="before" class="audio-sentence">Above</span></p>
+            <div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup">
+                <div id="cellBox" class="bloom-editable audio-sentence"><p><span id="inCell" class="audio-sentence">Cell</span></p></div>
+            </div></div></div>
+            <p><span id="after" class="audio-sentence">Below</span></p>`;
+        // Sanity check: a plain search finds the cell's box and its sentence as well.
+        expect(
+            Array.from(box.querySelectorAll(".audio-sentence"), (e) => e.id),
+        ).toEqual(["before", "cellBox", "inCell", "after"]);
+
+        const matches = EditableDivUtils.ownMatches<HTMLElement>(
+            box,
+            ".audio-sentence",
+        );
+
+        expect(matches.map((e) => e.id)).toEqual(["before", "after"]);
+    });
+});
+
 describe("EditableDivUtils.htmlOfOwnText", () => {
     it("leaves out a table in the text and an inline image, and keeps the rest", () => {
         const box = document.createElement("div");

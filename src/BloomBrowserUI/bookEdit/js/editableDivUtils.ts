@@ -937,6 +937,21 @@ export class EditableDivUtils {
     }
 
     /**
+     * The elements in `box`'s own text that match `selector`, in document order: like
+     * `box.querySelectorAll(selector)`, but without the elements in a text box nested in `box` (the
+     * text box of a cell of a table in `box`'s text, which has its own sentences, recordings and
+     * groups), and without such nested text boxes themselves (see belongsToBox).
+     */
+    public static ownMatches<E extends Element = Element>(
+        box: Element,
+        selector: string,
+    ): E[] {
+        return Array.from(box.querySelectorAll<E>(selector)).filter((element) =>
+            EditableDivUtils.belongsToBox(element, box),
+        );
+    }
+
+    /**
      * Whether `element`, a child of a text box, is a part of its text that the box's editor cannot
      * edit (contenteditable="false"): an inline image, or a table in the text, whose cells are text
      * boxes of their own. Neither holds text of the box's own.
