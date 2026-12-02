@@ -355,6 +355,25 @@ export async function expectPageDrawnAtZoom(
         .toBe(percent);
 }
 
+/**
+ * Run `body` with the Edit tab zoomed to `percent`, and put the zoom back as it was afterwards,
+ * whether `body` succeeds or fails, since Bloom saves the zoom as a user setting.
+ */
+export async function withZoom<T>(
+    page: Page,
+    percent: number,
+    body: () => Promise<T>,
+): Promise<T> {
+    const zoomWas = (await getZoom(page)).zoom;
+    try {
+        // Inside the try: setZoom can fail after Bloom has saved the new zoom.
+        await setZoom(page, percent);
+        return await body();
+    } finally {
+        await setZoom(page, zoomWas);
+    }
+}
+
 /** The width and height on screen of the page being edited, in the page frame's pixels. */
 export async function getSizeOfPageBeingEdited(
     page: Page,
