@@ -13,6 +13,7 @@ import {
     type IBookPage,
 } from "./bookMaking";
 import { clickInPageFrameAt } from "./formatDialog";
+import { type IRect } from "./geometry";
 
 // The most pages the grid of All Pages lays out: kMaxPagesInGrid in
 // src/BloomBrowserUI/bookEdit/js/bookGridLayout.ts. Change the two together.
@@ -169,6 +170,16 @@ export async function getPagePlacement(
             },
         };
     }, pageId);
+}
+
+/**
+ * The part of the page frame a person can see, on screen in the shell's coordinates (the ones
+ * Playwright's boundingBox() reports): the page frame's whole box.
+ */
+export async function getVisiblePartOfPageFrame(page: Page): Promise<IRect> {
+    const frameBox = await page.locator("#page").boundingBox();
+    if (!frameBox) throw new Error("The page frame has no box on screen.");
+    return frameBox;
 }
 
 /** True when every part of the page is inside the visible part of the view. */
