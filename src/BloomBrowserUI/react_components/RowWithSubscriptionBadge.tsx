@@ -10,6 +10,10 @@ import { BloomSubscriptionIndicatorIconAndText } from "./requiresSubscription";
 export const RowWithSubscriptionBadge: React.FunctionComponent<{
     // The feature name features/status knows it by, e.g. "Bookshelf".
     subscriptionFeature: string;
+    // True when the control is a checkbox. Config-R's rows inset their controls by 16px, but a
+    // checkbox's drawn box ends 12px further in (MUI's 9px padding around it and the 3px inside
+    // its icon). The badge ends at the same right edge as the control.
+    alignWithCheckbox?: boolean;
     children: React.ReactNode;
 }> = (props) => (
     // One element around both keeps Config-R from drawing a divider between them.
@@ -19,6 +23,7 @@ export const RowWithSubscriptionBadge: React.FunctionComponent<{
             css={css`
                 display: flex;
                 padding-bottom: 5px;
+                padding-right: ${props.alignWithCheckbox ? 28 : 16}px;
                 font-size: 12px;
                 font-weight: bold;
             `}

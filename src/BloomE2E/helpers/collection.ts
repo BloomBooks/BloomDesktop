@@ -513,6 +513,14 @@ export async function closeCollectionMenu(page: Page): Promise<void> {
     }, "the collection menu did not close").toPass({ timeout: 10000 });
 }
 
+/** Check that no collection menu is showing: a command chosen from it closes it. */
+export async function expectCollectionMenuClosed(page: Page): Promise<void> {
+    await expect(
+        page.locator(kShowingBookMenuEntries),
+        "The collection menu should close when one of its commands is chosen",
+    ).toHaveCount(0);
+}
+
 /**
  * Choose a command from the collection's own menu on the Collections tab, which must be showing:
  * open the menu, hover each submenu entry of `testIds` but the last, and click the last. Each is

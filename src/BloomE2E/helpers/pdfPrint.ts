@@ -797,6 +797,12 @@ export interface IPdfFill {
     color?: number[];
 }
 
+/** A straight line a PDF page draws, from one point to another, in millimetres from the paper's bottom left. */
+export interface IPdfLineSegment {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+}
+
 /** A shape a PDF page outlines with a line of colour, such as the border of a box. */
 export interface IPdfStroke {
     /** Its bounding box, cut to the clipping region (the line's own width is not counted). */
@@ -806,6 +812,12 @@ export interface IPdfStroke {
      * same form as IPdfFill's `color`. Undefined when the page set none, or used a pattern.
      */
     color?: number[];
+    /**
+     * The straight lines of the outline, not cut to the clipping region: each side of a
+     * rectangle, each line segment, and the line that closes a subpath. Curves are left out, so
+     * a rounded corner leaves a gap between the lines on either side of it.
+     */
+    lines: IPdfLineSegment[];
 }
 
 /** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
@@ -993,6 +1005,10 @@ function followPdfInstructions(
     // The points of the path being built, and whether W or W* asked for it to become the clip.
     let path: { x: number; y: number }[] = [];
     let clipToPath = false;
+    // The straight lines of the path being built, its current point, and where its subpath began.
+    let pathLines: IPdfLineSegment[] = [];
+    let current: { x: number; y: number } | undefined;
+    let subpathStart: { x: number; y: number } | undefined;
     let textLine: PdfMatrix = [1, 0, 0, 1, 0, 0];
     let font = "";
     const operands: string[] = [];
@@ -1050,23 +1066,40 @@ function followPdfInstructions(
                 break;
             case "re": {
                 const [x, y, w, h] = numbers.slice(-4);
-                path.push(
+                const corners = [
                     toMillimetres(ctm, x, y),
                     toMillimetres(ctm, x + w, y),
-                    toMillimetres(ctm, x, y + h),
                     toMillimetres(ctm, x + w, y + h),
+                    toMillimetres(ctm, x, y + h),
+                ];
+                path.push(...corners);
+                corners.forEach((corner, i) =>
+                    pathLines.push({
+                        from: corner,
+                        to: corners[(i + 1) % corners.length],
+                    }),
                 );
+                current = subpathStart = corners[0];
                 break;
             }
             case "m":
             case "l":
             case "c":
             case "v":
-            case "y":
+            case "y": {
                 for (let i = 0; i + 1 < numbers.length; i += 2)
                     path.push(toMillimetres(ctm, numbers[i], numbers[i + 1]));
+                const end = path[path.length - 1];
+                if (token === "m") subpathStart = end;
+                else if (token === "l" && current)
+                    pathLines.push({ from: current, to: end });
+                current = end;
                 break;
+            }
             case "h":
+                if (current && subpathStart)
+                    pathLines.push({ from: current, to: subpathStart });
+                current = subpathStart;
                 break;
             case "W":
             case "W*":
@@ -1097,13 +1130,19 @@ function followPdfInstructions(
                 if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
                     const outlined = intersect(clip, boundingBox(path));
                     if (!isEmpty(outlined))
-                        strokes.push({ box: outlined, color: strokeColor });
+                        strokes.push({
+                            box: outlined,
+                            color: strokeColor,
+                            lines: pathLines,
+                        });
                 }
                 // A path ends with the operator that paints it (n paints nothing), and it is
                 // only then that a W or W* before it takes effect.
                 if (clipToPath && path.length > 0)
                     clip = intersect(clip, boundingBox(path));
                 path = [];
+                pathLines = [];
+                current = subpathStart = undefined;
                 clipToPath = false;
                 break;
             case "cm":
