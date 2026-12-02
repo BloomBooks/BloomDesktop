@@ -12,8 +12,8 @@
 // test imports into the exported book, which is where the case looks.
 //
 // The case also clicks the Motion tool's Preview and checks that the motion plays. The test leaves
-// that out: playing the preview makes Bloom report "A JavaScript error occurred" when it saves the
-// page (BL-17213), and the test checks that Bloom reports no problem.
+// that out: motion-preview-saves-page.spec.ts plays the preview and checks that Bloom still saves
+// the page with no problem.
 //
 // Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
 // front, under --dont-disturb too, so the test does not run where it would take a developer's

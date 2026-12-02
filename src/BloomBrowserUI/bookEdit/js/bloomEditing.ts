@@ -1621,10 +1621,13 @@ function cleanCloneOfPageForSave(
     // live page and writes into the clone.
     //
     // Only when canvas-element editing is on: otherwise this would write balloon position and tail
-    // data on pages where editing is suspended (the Image Description and Motion tools, a game page
-    // in Play mode), whose balloon data a save must leave as it found it.
+    // data on pages where editing is suspended (the Image Description tool, a game page in Play
+    // mode), whose balloon data a save must leave as it found it.
     if (theOneCanvasElementManager.isCanvasElementEditingOn) {
-        theOneCanvasElementManager.prepareCloneOfPageForSave(clonedPage);
+        theOneCanvasElementManager.prepareCloneOfPageForSave(
+            livePage,
+            clonedPage,
+        );
     }
 
     // The toolbox is in a separate iframe, hence the call to getToolboxBundleExports(). (Off-screen,

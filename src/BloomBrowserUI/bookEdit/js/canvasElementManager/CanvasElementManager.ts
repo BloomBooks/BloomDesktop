@@ -2665,8 +2665,15 @@ export class CanvasElementManager {
     //    reads and writes attributes, so it works on a clone, which has no layout.
     //  * The bloom-focusedCanvasElement class comes off; it is not bloom-ui, so C# would keep it.
     // The rest (control frame, image editing buttons, listeners) is bloom-ui or live-only.
-    public prepareCloneOfPageForSave(clonedPage: HTMLElement): void {
-        const liveBloomCanvases = this.getAllBloomCanvasesOnPage();
+    // The live bloom-canvases are those inside 'livePage', the element that was cloned: the
+    // document can hold others outside it, such as the copy that the Motion tool's Preview shows.
+    public prepareCloneOfPageForSave(
+        livePage: HTMLElement,
+        clonedPage: HTMLElement,
+    ): void {
+        const liveBloomCanvases = Array.from(
+            livePage.getElementsByClassName(kBloomCanvasClass),
+        ) as HTMLElement[];
         const clonedBloomCanvases = Array.from(
             clonedPage.getElementsByClassName(kBloomCanvasClass),
         ) as HTMLElement[];
