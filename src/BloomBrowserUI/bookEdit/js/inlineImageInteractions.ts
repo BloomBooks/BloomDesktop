@@ -35,8 +35,6 @@ import { default as DeleteIcon } from "@mui/icons-material/DeleteOutline";
 import { getFeatureStatusAsync } from "../../react_components/featureStatus";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
-import { isInChangeLayoutMode } from "../undo/redoKeyBinding";
-import { theOneUndoStack } from "../undo/UndoStack";
 import { EditableDivUtils } from "./editableDivUtils";
 import { getToolboxBundleExports } from "./workspaceFrames";
 import { isInCanvasElementOutsideTableCell } from "../toolbox/canvas/canvasElementConstants";
@@ -82,9 +80,7 @@ import {
     getInlineImageOffsetBasedOn,
     getInlineImagesInEditable,
     getTranslationGroupsWithInlineImages,
-    inlineImageCanUndo,
     InlineImageDock,
-    inlineImageUndo,
     insertInlineImage,
     kInlineImageBottomClass,
     handleInlineImageChanged,
@@ -143,10 +139,12 @@ export const kInlineImageFrameCroppedClass = "bloom-ui-inlineImage-cropped";
 // below also apply to a crop from the left or right.
 const kMinInlineImageCropKeptPercent = 10;
 
-// Limits on an image's width, as percentages of the editable's width. A wider image leaves no
-// room for text to wrap beside it, and a narrower one is too small to be worth wrapping around.
+// Limits on an image's width, as percentages of the editable's width. A narrower image is too
+// small to be worth wrapping around. The widest an image can be is the width of the text, so
+// that dragging a corner stops at the edge of the text, as it stops at the bottom of the block
+// (see continueResize) (BL-17078).
 export const kMinInlineImageWidthPercent = 10;
-export const kMaxInlineImageWidthPercent = 95;
+export const kMaxInlineImageWidthPercent = 100;
 
 // The pointer often moves a pixel or two during a click. A movement smaller than this is
 // treated as a click, so nothing changes and no undo point is recorded.
@@ -375,11 +373,15 @@ export function computeInlineImageDragScrollLayoutPx(
     return 0;
 }
 
+// How much overflow shouldRevertInlineImageMove takes for rounding in the layout.
+const kOverflowRoundingAllowanceLayoutPx = 1;
+
 /**
  * Whether a move has to be undone because it left the text with no room: the block fitted its
- * text before the drag began, and the move made it overflow.
+ * text before the drag began, to within kOverflowRoundingAllowanceLayoutPx, and the move made it
+ * overflow by more than that.
  *
- * A block that already overflowed when the drag began never has its moves undone, and that is
+ * A block that already overflowed by more than that when the drag began never has its moves undone, and that is
  * the reason this is a separate function. Moving an image anywhere changes how much room the
  * text needs, because an image higher up pushes more text below it. So in a block whose text
  * does not fit, undoing every move that added overflow would undo most moves, including every
@@ -389,15 +391,18 @@ export function computeInlineImageDragScrollLayoutPx(
  * clampInlineImageOffset is what keeps the image somewhere the user can reach, by keeping the
  * whole wrapper inside the block's content.
  *
- * The one pixel of allowance covers rounding in the layout, which would otherwise look like
- * overflow caused by the move.
+ * The allowance covers rounding in the layout, which would otherwise look like overflow caused
+ * by the move. It applies at the start of the drag too: a move or resize that used the allowance
+ * leaves a pixel of overflow, and the next gesture must not take that for a block that already
+ * overflowed, or it would have no limit at all.
  */
 export function shouldRevertInlineImageMove(
     startOverflowLayoutPx: number,
     currentOverflowLayoutPx: number,
 ): boolean {
-    if (startOverflowLayoutPx > 0) return false;
-    return currentOverflowLayoutPx > startOverflowLayoutPx + 1;
+    if (startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx)
+        return false;
+    return currentOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx;
 }
 
 /**
@@ -740,7 +745,7 @@ function fitInlineImageOffsetsToBlock(
     editable: HTMLElement,
     wrappers: HTMLElement[],
 ): void {
-    const measureOverflow = () => editable.scrollHeight - editable.clientHeight;
+    const measureOverflow = () => measureBlockOverflowLayoutPx(editable);
     const readOffsets = () => wrappers.map(getInlineImageOffsetLayoutPx);
     const startingOffsets = readOffsets();
     let best = {
@@ -792,7 +797,6 @@ export function setupInlineImageInteractions(container: HTMLElement): void {
     doc.addEventListener("pointerdown", onPointerDown, true);
     doc.addEventListener("mousedown", onMouseDown, true);
     doc.addEventListener("focusin", onFocusIn);
-    doc.addEventListener("keydown", onUndoOrRedoKeyDown, true);
     doc.addEventListener("keydown", onSelectAllKeyDown, true);
     // inlineImages.ts sends this event when an undo or redo replaces the wrappers, and afterwards the
     // selection has to be updated. It bubbles, so one listener on the document covers the page.
@@ -802,92 +806,6 @@ export function setupInlineImageInteractions(container: HTMLElement): void {
     void getFeatureStatusAsync("AiImageEditing").then((status) => {
         aiImageEditingIsAvailable = status?.visible ?? false;
     });
-}
-
-// Ctrl+Z and Ctrl+Y for picture changes. Inside a text block, CKEditor's undo plugin claims both
-// keys: it prevents their default on keydown and runs its own "undo" or "redo" command, which
-// restores the saved HTML of the focused editable alone. An inline image has a copy in every
-// language's editable in the group, so CKEditor would put back the copy in the focused block and
-// leave the others, including the lang="z" one that a language added later is copied from. And
-// when CKEditor has nothing of its own to undo or redo, it runs no command at all, so the key
-// would do nothing. Outside a text block (a picture clicked when the caret was never in its
-// block), nothing handles Ctrl+Z.
-//
-// So this listens on the page's document in the capture phase, which runs before CKEditor's
-// listeners on the editable. It takes Ctrl+Z when the one undo stack's next undo is a picture
-// change (inlineImageCanUndo, which leaves the key to CKEditor while typing is newer). It takes
-// Ctrl+Y (or Ctrl+Shift+Z) when the stack has something to redo and the focused block's CKEditor
-// has nothing of its own: typing discards what the stack could redo, and a picture change
-// clears the history of the CKEditors in its group (see restartTypingHistories). Either way it
-// stops the event, so CKEditor and the other key handlers never see it.
-// In Change Layout mode origami owns both keys, so this leaves them alone. So do the reader
-// tools, in a text block, while one of their markup tools is selected: they keep their own
-// history of the marked text and take both keys on the editable. That history starts again after
-// a picture change (see restartTypingHistories), so their Ctrl+Z cannot put an old picture back.
-function onUndoOrRedoKeyDown(event: KeyboardEvent): void {
-    const doc = (event.target as Node).ownerDocument ?? document;
-    if (isInChangeLayoutMode(doc)) return;
-    // A form field has its own undo of what was typed in it.
-    if ((event.target as Element).closest?.("input, textarea, select")) return;
-    if (
-        (event.target as Element).closest?.(".bloom-editable") &&
-        getToolboxBundleExports()?.readerToolsHandleUndoKeys()
-    )
-        return;
-    if (isUndoKeystroke(event)) {
-        if (!inlineImageCanUndo()) return;
-        claimKeystroke(event);
-        inlineImageUndo();
-    } else if (isRedoKeystroke(event) || isShiftedUndoKeystroke(event)) {
-        if (!theOneUndoStack.canRedo()) return;
-        if (focusedCkeditorCanRedo(doc)) return;
-        claimKeystroke(event);
-        void theOneUndoStack.redo();
-    }
-}
-
-// Whether this is the Z (or Y) key. CKEditor recognizes its undo and redo keys by keyCode, which
-// is the key's place on the keyboard, so it gets Ctrl+Z on any layout; on a Russian layout, for
-// one, event.key is "я". This has to recognize every Ctrl+Z that CKEditor would, or CKEditor
-// would undo the focused copy of a picture alone.
-function isZKey(event: KeyboardEvent): boolean {
-    return event.key === "z" || event.key === "Z" || event.keyCode === 90;
-}
-function isYKey(event: KeyboardEvent): boolean {
-    return event.key === "y" || event.key === "Y" || event.keyCode === 89;
-}
-
-// Ctrl+Z with no other modifier.
-function isUndoKeystroke(event: KeyboardEvent): boolean {
-    return (
-        event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        isZKey(event)
-    );
-}
-
-// Ctrl+Y with no other modifier.
-function isRedoKeystroke(event: KeyboardEvent): boolean {
-    return (
-        event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        isYKey(event)
-    );
-}
-
-// Ctrl+Shift+Z, which CKEditor also treats as Redo.
-function isShiftedUndoKeystroke(event: KeyboardEvent): boolean {
-    return (
-        event.ctrlKey &&
-        event.shiftKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        isZKey(event)
-    );
 }
 
 // Ctrl+A in a text block that holds an inline image. Left to the browser, Ctrl+A in a block
@@ -922,30 +840,6 @@ function onSelectAllKeyDown(event: KeyboardEvent): void {
     const selection = editable.ownerDocument.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-}
-
-function claimKeystroke(event: KeyboardEvent): void {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-}
-
-// Whether the CKEditor of the text block that has the focus has a redo of its own: a snapshot
-// after the current one. This reads the snapshots rather than CKEditor's redoable(), whose flag
-// can say there is a redo after a save has dropped it.
-function focusedCkeditorCanRedo(doc: Document): boolean {
-    const editable = (doc.activeElement as HTMLElement | null)?.closest(
-        ".bloom-editable",
-    ) as
-        | (HTMLElement & {
-              bloomCkEditor?: {
-                  undoManager?: { index: number; snapshots: object[] };
-              };
-          })
-        | null;
-    const undoManager = editable?.bloomCkEditor?.undoManager;
-    return (
-        !!undoManager && undoManager.index < undoManager.snapshots.length - 1
-    );
 }
 
 /**
@@ -1645,7 +1539,7 @@ interface IInlineImageDragState {
     // shouldRevertInlineImageMove checks whether the move added overflow to the whole block,
     // because the dragged image can fit while pushing another image out. Floats cannot
     // overlap, so a full-width band dragged to another image's level pushes that image down.
-    startScrollOverflowLayoutPx: number;
+    startOverflowLayoutPx: number;
     // The last position of the pointer, so that the timer started by startEdgeScrollTimer can
     // apply the user's move again when there is no new pointer event.
     lastPointViewportPx: { x: number; y: number };
@@ -1661,6 +1555,14 @@ interface IInlineImageResizeState {
     startWidthViewportPx: number;
     editableWidthViewportPx: number;
     horizontalSign: number;
+    // How much the block overflowed when the resize began. See continueResize.
+    startOverflowLayoutPx: number;
+    // The largest width, as a percentage of the editable, that this resize has found to fit (at
+    // first the width the picture started at), and the smallest it has found not to fit
+    // (Infinity until one fails). The picture is always left at fittingPercent after a move that
+    // went too far. See continueResize.
+    fittingPercent: number;
+    tooBigPercent: number;
     started: boolean;
     // The pointer this gesture captured; see captureGesturePointer.
     pointerId: number;
@@ -1832,8 +1734,7 @@ function startDrag(
         dock: getInlineImageDock(wrapper),
         started: false,
         neighborImageTopsInContent: getImageTopsInContent(editable, wrapper),
-        startScrollOverflowLayoutPx:
-            editable.scrollHeight - editable.clientHeight,
+        startOverflowLayoutPx: measureBlockOverflowLayoutPx(editable),
         lastPointViewportPx: { x: event.clientX, y: event.clientY },
         edgeScrollTimerId: undefined,
         pointerId: event.pointerId,
@@ -2108,8 +2009,8 @@ function applyMove(
     // be clicked.
     if (
         shouldRevertInlineImageMove(
-            state.startScrollOverflowLayoutPx,
-            state.editable.scrollHeight - state.editable.clientHeight,
+            state.startOverflowLayoutPx,
+            measureBlockOverflowLayoutPx(state.editable),
         )
     ) {
         restoreArrangement(state, before);
@@ -2374,6 +2275,13 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
         startWidthViewportPx: getImageBox(wrapper).width,
         editableWidthViewportPx,
         horizontalSign: getInlineImageHandleHorizontalSign(corner),
+        startOverflowLayoutPx: measureBlockOverflowLayoutPx(editable),
+        fittingPercent: getInlineImageWidthPercent(
+            wrapper,
+            getImageBox(wrapper).width,
+            editableWidthViewportPx,
+        ),
+        tooBigPercent: Number.POSITIVE_INFINITY,
         started: false,
         pointerId: event.pointerId,
         imageTopsInContent: getImageTopsInContent(editable, undefined),
@@ -2403,7 +2311,54 @@ function continueResize(
         state.horizontalSign,
         state.editableWidthViewportPx,
     );
-    state.wrapper.style.setProperty(kInlineImageWidthVar, `${percent}%`);
+    // A resize follows the rule a drag follows (shouldRevertInlineImageMove): in a block that
+    // fitted its text when the resize began (within the rounding allowance), a width that makes
+    // it overflow is not kept. That
+    // stops the picture at the bottom of the block, which on a wide, short (landscape) block
+    // comes long before the width limit (BL-17078), and before it pushes the text that follows
+    // it out of the block. The picture stops at the largest width that still fits, found by
+    // halving the gap between the largest width known to fit and the smallest known not to, so
+    // that a fast movement of the pointer does not leave it short. Only the width changes during
+    // a resize, so what a width did once holds for the rest of the gesture: a pointer held past
+    // where the picture stopped costs no layout at all.
+    let applied = state.fittingPercent;
+    const tryWidth = (candidate: number): boolean => {
+        applyResizeWidth(state, candidate);
+        applied = candidate;
+        const fits = !shouldRevertInlineImageMove(
+            state.startOverflowLayoutPx,
+            measureBlockOverflowLayoutPx(state.editable),
+        );
+        if (fits) state.fittingPercent = candidate;
+        else state.tooBigPercent = candidate;
+        return fits;
+    };
+    if (percent < state.tooBigPercent && tryWidth(percent)) return;
+    for (let step = 0; step < kMaxResizeFitSteps; step++) {
+        const middle =
+            Math.round(
+                ((state.fittingPercent + state.tooBigPercent) / 2) * 10,
+            ) / 10;
+        if (middle === state.fittingPercent || middle === state.tooBigPercent)
+            break;
+        tryWidth(middle);
+    }
+    if (applied !== state.fittingPercent)
+        applyResizeWidth(state, state.fittingPercent);
+}
+
+// How many times continueResize may halve the gap while looking for the largest width that
+// fits. Each step measures the layout once. Eight steps narrow a gap of 90% (the whole range
+// of widths) to well under 1%.
+const kMaxResizeFitSteps = 8;
+
+// Gives the resized image a width and puts every picture back where it was when the resize
+// began.
+function applyResizeWidth(
+    state: IInlineImageResizeState,
+    percent: number,
+): void {
+    setInlineImageWidthPercent(state.wrapper, percent);
     // A taller picture can push the one below it on the same side down; see
     // computeInlineImageFloatOrder for why that must not move the pictures on the other side.
     // Reordering can move the resized wrapper in the DOM too, which changes where its offset is
@@ -2417,6 +2372,47 @@ function continueResize(
         state.editable,
         state.imageTopsInContent,
         state.viewportPxPerLayoutPx,
+    );
+}
+
+// Sets the image's width, as a percentage of the editable's width.
+function setInlineImageWidthPercent(
+    wrapper: HTMLElement,
+    percent: number,
+): void {
+    wrapper.style.setProperty(kInlineImageWidthVar, `${percent}%`);
+}
+
+// The image's width as a percentage of the editable's width: the width it was given, or, for an
+// image that has none, the width it is shown at.
+function getInlineImageWidthPercent(
+    wrapper: HTMLElement,
+    shownWidthViewportPx: number,
+    editableWidthViewportPx: number,
+): number {
+    const widthVar = parseFloat(
+        wrapper.style.getPropertyValue(kInlineImageWidthVar),
+    );
+    return Number.isNaN(widthVar)
+        ? (shownWidthViewportPx / editableWidthViewportPx) * 100
+        : widthVar;
+}
+
+// How much text the block has that it cannot show, in layout pixels: how much its editables
+// together would need to scroll. The editables of a block that shows more than one language
+// share its height (basePage.less lets each shrink to a line), so when the picture's editable
+// grows, the others shrink too, and the text pushed out can be another language's. Drag, resize
+// and fitInlineImageOffsetsToBlock all keep the text inside the block by this measure.
+function measureBlockOverflowLayoutPx(editable: HTMLElement): number {
+    const group = editable.closest(".bloom-translationGroup");
+    const editables = group
+        ? (Array.from(
+              group.querySelectorAll(".bloom-editable"),
+          ) as HTMLElement[])
+        : [editable];
+    return editables.reduce(
+        (total, each) => total + each.scrollHeight - each.clientHeight,
+        0,
     );
 }
 
@@ -2446,9 +2442,6 @@ function startCrop(event: PointerEvent, handle: HTMLElement): void {
     const shown = getImageBox(wrapper);
     if (!(shown.width > 0) || !(shown.height > 0)) return;
     const viewportPxPerLayoutPx = getViewportPxPerLayoutPx(editable);
-    const widthVar = parseFloat(
-        wrapper.style.getPropertyValue(kInlineImageWidthVar),
-    );
     cropState = {
         wrapper,
         editable,
@@ -2458,10 +2451,11 @@ function startCrop(event: PointerEvent, handle: HTMLElement): void {
         startXViewportPx: event.clientX,
         startYViewportPx: event.clientY,
         startCrop: getInlineImageCrop(wrapper),
-        startWidthPercent: Number.isNaN(widthVar)
-            ? (shown.width / (editable.clientWidth * viewportPxPerLayoutPx)) *
-              100
-            : widthVar,
+        startWidthPercent: getInlineImageWidthPercent(
+            wrapper,
+            shown.width,
+            editable.clientWidth * viewportPxPerLayoutPx,
+        ),
         startOffsetLayoutPx: getInlineImageOffsetLayoutPx(wrapper),
         shownWidthViewportPx: shown.width,
         shownHeightViewportPx: shown.height,
@@ -2511,11 +2505,7 @@ function continueCrop(state: IInlineImageCropState, event: PointerEvent): void {
             state.startWidthPercent,
         );
         setInlineImageCrop(state.wrapper, crop);
-        if (!vertical)
-            state.wrapper.style.setProperty(
-                kInlineImageWidthVar,
-                `${widthPercent}%`,
-            );
+        if (!vertical) setInlineImageWidthPercent(state.wrapper, widthPercent);
         // On a canvas, cropping the top leaves the rest of the picture where it was. Here the
         // image's top is where its offset puts it, so the offset grows by as much as was cut
         // away. The bottom dock has no offset; there, and when the offset is already zero and

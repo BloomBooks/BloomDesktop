@@ -474,10 +474,8 @@ export class CanvasElementManager {
             return overflowY; // paranoia; canvas element should always be in bloom-canvas
         }
 
-        // The +4 is based on experiment. It may relate to a couple of 'fudge factors'
-        // in OverflowChecker.getSelfOverflowAmounts, which I don't want to mess with
-        // as a lot of work went into getting overflow reporting right. We seem to
-        // need a bit of extra space to make sure the last line of text fits.
+        // The +4 is based on experiment. We seem to need a bit of extra space to make sure
+        // the last line of text fits.
         // The 27 is the minimumSize that CSS imposes on canvas elements; it may cause
         // Comical some problems if we try to set the actual size smaller.
         // (I think I saw background gradients behaving strangely, for example.)
@@ -503,13 +501,9 @@ export class CanvasElementManager {
             return overflowY;
         }
 
-        // Some weird things happen to when the bloom-editable is empty and line-height is small
-        // (e.g., less than 1.3 for Andika). In this case, a paragraph whose height is unconstrained
-        // will not be high enough to show the font descenders, resulting in a scrollHeight larger than
-        // the clientHeight. When the text has no actual descenders, we compute a large overflowY and
-        // which corrects for the excessive scrollHeight to give us a good height for the canvas element.
-        // However, if the text is empty, we don't get the extra scrollHeight, but still compute a large
-        // excess descent, and can easily make the canvas element so small that our overflow checker
+        // When the bloom-editable is empty, there is no text whose descenders we can measure, so
+        // OverflowChecker takes its content as ending at the last baseline, well above the bottom
+        // of its line box, and can easily make the canvas element so small that our overflow checker
         // reports that a child is overflowing. This fudge makes sure that we at least don't make it
         // small enough to cause that problem. There may be a better fix (currently in at least one case
         // we're making an empty box a pixel shorter than one with some content), but I think this might
@@ -3196,10 +3190,10 @@ export class CanvasElementManager {
         this.editingSuspension.endDraggingSplitter();
     }
 
-    public suspendComicEditing(
+    public suspendCanvasElementEditing(
         forWhat: "forDrag" | "forTool" | "forGamePlayMode" | "forJqueryResize",
     ) {
-        this.editingSuspension.suspendComicEditing(forWhat);
+        this.editingSuspension.suspendCanvasElementEditing(forWhat);
     }
 
     public checkActiveElementIsVisible() {
@@ -3208,13 +3202,19 @@ export class CanvasElementManager {
         );
     }
 
-    public resumeComicEditing() {
-        this.editingSuspension.resumeComicEditing();
+    // Ends any suspension of canvas element editing except one for a game's Play mode.
+    public resumeCanvasElementEditing() {
+        this.editingSuspension.resumeCanvasElementEditing();
+    }
+
+    // Ends the suspension of canvas element editing for a game's Play mode, and no other.
+    public endGamePlayModeSuspension() {
+        this.editingSuspension.endGamePlayModeSuspension();
     }
 
     public adjustAfterOrigamiDoubleClick() {
         // make sure we're not still in a dragging-the-splitter state
-        theOneCanvasElementManager.resumeComicEditing();
+        theOneCanvasElementManager.resumeCanvasElementEditing();
         // this is automatic for changes that happen while we're dragging,
         // but dragging gets stopped by mouse up, so we need to do it here.
         theOneCanvasElementManager.handleResizeAdjustments();
@@ -3252,16 +3252,16 @@ export class CanvasElementManager {
     public initializeCanvasElementEditing(): void {
         clearImageOperationUndoState();
 
-        // This gets called in bloomEditable's SetupElements method. This is how it gets set up on page
-        // load, so that canvas element editing works even when the Canvas element tool is not active. So it definitely
-        // needs to be called there when we're calling SetupElements during page load. It's possible
-        // that's the only time it needs to be called from there, but I'm not sure so I'm leaving it
-        // called always. However, there's at least one situation where we call SetupElements but do
-        // NOT want comic editing turned on: when we're creating an image description translation group
-        // in the process of switching to the image description tool. Comic editing is deliberately
-        // suspended while that tool is active. For now I'm going with a more-or-less minimal change:
-        // if comic editing is not only already initialized, but suspended, we won't turn it on again
-        // here.
+        // This gets called in bloomEditable's SetupElements method. This is how it gets set up on
+        // page load, so that canvas element editing works even when the Canvas element tool is not
+        // active. So it definitely needs to be called there when we're calling SetupElements during
+        // page load. It's possible that's the only time it needs to be called from there, but I'm
+        // not sure so I'm leaving it called always. However, there's at least one situation where
+        // we call SetupElements but do NOT want canvas element editing turned on: when we're
+        // creating an image description translation group in the process of switching to the image
+        // description tool. Canvas element editing is deliberately suspended while that tool is
+        // active. For now I'm going with a more-or-less minimal change: if canvas element editing
+        // is not only already initialized, but suspended, we won't turn it on again here.
         if (this.editingSuspension.isSuspended()) {
             return;
         }

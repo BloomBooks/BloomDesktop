@@ -1,7 +1,7 @@
 // Choosing which languages a table's text cells show (BL-17105). Each of the table's menus (Cell,
 // Row, Column, Table) has a Languages section with one check box per collection language,
-// labelled "L1 - English" and so on. A new cell shows L1, the first language ticked in the
-// toolbar, and no other, until the user ticks other languages.
+// labelled "L1 - English" and so on. A new cell shows L1, the collection's first language, and no
+// other, whatever the toolbar shows, until the user ticks other languages.
 //
 // The tests are serial and share one book: each starts from the state the one before it left, so
 // the first failure is the one to read. Tables are a Pro-tier feature behind the "tables"
@@ -9,7 +9,11 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { getShownPageId, reloadPageBeingEdited } from "../helpers/bookMaking";
+import {
+    getShownPageId,
+    reloadPageBeingEdited,
+    waitForEditablePage,
+} from "../helpers/bookMaking";
 import {
     deleteCanvasElement,
     dragPaletteItemOntoCanvas,
@@ -449,6 +453,9 @@ test.describe("the languages of a table's text cells", () => {
 
         await step("Go back to the Edit tab", async () => {
             await switchTab(page, "edit");
+            // Bloom reports the Edit tab active before the tab has made the frame of the page it
+            // edits, and waitForTableAttached needs that frame to be there already.
+            await waitForEditablePage(page);
             await waitForTableAttached(page);
         });
     });

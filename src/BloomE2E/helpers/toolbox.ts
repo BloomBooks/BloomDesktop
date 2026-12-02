@@ -17,8 +17,9 @@
 // posts the same setting they do.
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { apiPost } from "./api";
+import { apiPost, getUiString } from "./api";
 import { editBook } from "./bookMaking";
+import { realClick, waitForClickToSettle } from "./realClick";
 
 /** The tool ids Bloom's toolbox uses, as the accordion headers carry them in data-toolid. */
 export type ToolId =
@@ -86,6 +87,16 @@ export async function hideToolbox(page: Page): Promise<void> {
             message: "Clicking the toolbox toggle did not shut the toolbox.",
         })
         .toBe(false);
+}
+
+/**
+ * Click the toolbox toggle with a real mouse click and wait only for the click to settle, not for
+ * the toolbox to open or shut. For a test of whether the toggle responds at all, such as while a
+ * game is being played and it is disabled.
+ */
+export async function pressToolboxToggle(page: Page): Promise<void> {
+    await realClick(page.locator(TOOLBOX_LABEL));
+    await waitForClickToSettle(page);
 }
 
 /**
@@ -212,6 +223,14 @@ export async function getExpandedToolName(
     return (await expandedHeader.first().innerText()).trim();
 }
 
+/**
+ * One tool's accordion header in the toolbox, found by the `data-toolid` it carries, so in any UI
+ * language. For a test that reads what the header shows, such as the tool's localized name.
+ */
+export function toolHeaderLocator(page: Page, tool: ToolId): Locator {
+    return toolboxFrame(page).locator(toolHeader(tool)).first();
+}
+
 /** The selector for one tool's accordion header, by the `data-toolid` it carries. */
 function toolHeader(tool: ToolId): string {
     return `.MuiAccordionSummary-root:has([data-toolid="${tool}"])`;
@@ -233,20 +252,12 @@ export async function getExpandedTool(page: Page): Promise<ToolId | undefined> {
 }
 
 /**
- * Wait until the toolbox has finished reacting to what just happened in it: two animation frames
- * in the toolbox's own document, by which time React has committed any re-render a click caused.
- * This is for a test that has to show a click changed NOTHING, where there is no new state to
- * wait for.
+ * Wait until the toolbox has finished reacting to what just happened in it (waitForClickToSettle
+ * in the toolbox's own document). This is for a test that has to show a click changed NOTHING,
+ * where there is no new state to wait for.
  */
 async function waitForToolboxToSettle(page: Page): Promise<void> {
-    await toolboxFrame(page).evaluate(
-        () =>
-            new Promise<void>((resolve) =>
-                requestAnimationFrame(() =>
-                    requestAnimationFrame(() => resolve()),
-                ),
-            ),
-    );
+    await waitForClickToSettle(toolboxFrame(page));
 }
 
 /**
@@ -260,6 +271,19 @@ export async function clickToolHeader(page: Page, tool: ToolId): Promise<void> {
     const frame = await showToolbox(page);
     const header = await waitForToolHeader(page, frame, tool);
     await header.click();
+    await waitForToolboxToSettle(page);
+}
+
+/**
+ * Press a tool's header with a real mouse click and wait only for the toolbox to settle, not for
+ * anything to change. For a test of whether the toolbox responds at all, such as while a game is
+ * being played and the toolbox is disabled (inert, so a Playwright click would wait for it to be
+ * clickable and time out).
+ */
+export async function pressToolHeader(page: Page, tool: ToolId): Promise<void> {
+    const frame = await showToolbox(page);
+    const header = await waitForToolHeader(page, frame, tool);
+    await realClick(header);
     await waitForToolboxToSettle(page);
 }
 
@@ -284,6 +308,34 @@ export async function expandToolByHeader(
         `Clicking the "${tool}" header did not make it the expanded tool.`,
     );
     return frame;
+}
+
+/**
+ * Expand a tool (expandToolByHeader) and press the "Help" link at the bottom of its panel, which
+ * asks Bloom to open the tool's help topic. The link is the help link (an anchor to Bloom's help
+ * API) in that tool's own panel (the accordion's div with the tool's data-toolid, so a panel
+ * still closing after the last tool cannot answer) with the label Common.Help, in the UI's
+ * language; a help icon inside a panel has no such label.
+ */
+export async function clickToolHelpLink(
+    page: Page,
+    tool: ToolId,
+): Promise<void> {
+    const frame = await expandToolByHeader(page, tool);
+    const label = await getUiString(page, "Common.Help", "Help");
+    const link = frame
+        .locator(`div[data-toolid="${tool}"]`)
+        .locator('a[href^="/bloom/api/help?topic="]')
+        .filter({ hasText: new RegExp(`^\\s*${escapeRegExp(label)}\\s*$`) });
+    await expect(
+        link,
+        `the "${tool}" tool shows exactly one Help link`,
+    ).toHaveCount(1);
+    await link.click();
+}
+
+function escapeRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** The row under the toolbox's "More..." tool that holds one tool's on/off check box. */
