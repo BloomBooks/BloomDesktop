@@ -82,8 +82,56 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         return false;
     }
 
+    /**
+     * Shows rectangles 1 and 2 on the page's picture. The toolbox calls this a second time
+     * soon after the first (see useToolLifecycle); by then the user may have started dragging
+     * a rectangle or clicked Preview, so if the page is already set up we leave it alone.
+     */
     public newPageReady() {
+        if (this.isAlreadySetUpForThisPage()) {
+            return;
+        }
         this.makeRectsVisible();
+    }
+
+    // The page document that makeRectsVisible() last began setting up (it may have found
+    // nothing to show, e.g. Motion turned off), cleared when the tool leaves the page.
+    private pageSetUp: Document | undefined;
+
+    // True if makeRectsVisible() has already done its work on the current page and nothing
+    // it depends on has changed since: either a preview is playing (it was started on this
+    // page, after the rectangles were made), or both rectangles are still in the canvas, and
+    // the canvas and the page's zoom are what they were made for.
+    private isAlreadySetUpForThisPage(): boolean {
+        const page = getPageIframeDocument();
+        if (!page || page !== this.pageSetUp || !this.rootControl) {
+            return false;
+        }
+        if (this.rootControl.state.playing) {
+            return true;
+        }
+        const bloomCanvas = this.getBloomCanvasToAnimate();
+        return (
+            !!bloomCanvas &&
+            page.getElementById("animationStart")?.parentElement ===
+                bloomCanvas &&
+            page.getElementById("animationEnd")?.parentElement ===
+                bloomCanvas &&
+            this.isSizeRectanglesWereMadeFor(bloomCanvas) &&
+            // The rectangles' drag handler works in the zoom they were made at.
+            EditableDivUtils.getPageScale() === this.rectsScale
+        );
+    }
+
+    // The page zoom that makeRectsVisible() last made the rectangles for.
+    private rectsScale = 0;
+
+    // True if the canvas is the size it was when makeRectsVisible() last made the rectangles.
+    private isSizeRectanglesWereMadeFor(bloomCanvas: HTMLElement): boolean {
+        return (
+            bloomCanvas.offsetWidth === this.resizeOldWidth &&
+            bloomCanvas.offsetHeight === this.resizeOldHeight
+        );
     }
 
     public showTool() {
@@ -94,11 +142,19 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         }
     }
 
-    private subscriptionAllowsMotion: boolean | undefined = undefined;
+    // Whether the subscription allows Motion, once we know.
+    private subscriptionAllowsMotion: "unknown" | "asking" | boolean =
+        "unknown";
 
     private makeRectsVisible() {
-        if (this.subscriptionAllowsMotion === undefined) {
+        if (this.subscriptionAllowsMotion === "asking") {
+            // Only one question at a time: two answers would each make the rectangles,
+            // and the second would replace ones the user may already be dragging.
+            return;
+        }
+        if (this.subscriptionAllowsMotion === "unknown") {
             // Find out if we're really allowed to show them, then do it or not.
+            this.subscriptionAllowsMotion = "asking";
             getFeatureStatusAsync("motion").then((featureStatus) => {
                 this.subscriptionAllowsMotion = !!(
                     featureStatus && featureStatus.enabled
@@ -114,6 +170,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         if (!rootControl) {
             return; // our panel isn't mounted, so there is nothing to show anything in.
         }
+        this.pageSetUp = getPageIframeDocument();
         // First, abort any preview that's in progress.
         if (rootControl.state.playing) {
             this.toggleMotionPreviewPlaying();
@@ -134,6 +191,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         this.removeElt(page.getElementById("animationStart"));
         this.removeElt(page.getElementById("animationEnd"));
         const scale = EditableDivUtils.getPageScale();
+        this.rectsScale = scale;
         let needToSaveRectangles = false;
         const makeResizeRect = (
             handleLabel: string,
@@ -315,6 +373,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
             this.removeElt(page.getElementById("animationStart"));
             this.removeElt(page.getElementById("animationEnd"));
         }
+        this.pageSetUp = undefined;
         super.detachFromPage();
 
         // enhance: if more than one image...do what??
@@ -573,8 +632,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         const bloomCanvasToAnimate = this.getBloomCanvasToAnimate();
         if (
             !bloomCanvasToAnimate ||
-            (bloomCanvasToAnimate.offsetHeight === this.resizeOldHeight &&
-                bloomCanvasToAnimate.offsetWidth === this.resizeOldWidth)
+            this.isSizeRectanglesWereMadeFor(bloomCanvasToAnimate)
         )
             return;
         // We don't actually need to redo everything this does, but it's the easiest way
