@@ -155,7 +155,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/formatDialog.ts` — the format gear beside the text box being edited, and the Format
   dialog it opens: `openFormatDialog`, `clickOutsideFormatDialog`, `dragFormatDialog`,
   `getFormatDialogPlacement`, and the scrolling and zooming that put the gear at the edge of the
-  screen.
+  screen; `readSpacingListShown` reads a list of numbers (line or paragraph spacing) as the
+  dialog writes them for the UI language.
 - `helpers/selectionToolbar.ts` — the toolbar that shows above a text box while text in it is
   selected: `selectLastWordIn`, `selectTextIn`, `toggleSelectionFormatting` (bold, italic, underline,
   superscript), `chooseSelectionTextColor`, and `getTextRunFormatting`, which reads how one run
