@@ -34,6 +34,8 @@ import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
 export type PaletteItem =
     | "table"
     | "image"
+    // The Game tool's GIF item, which makes an image element marked bloom-gif.
+    | "gif"
     | "video"
     | "speech"
     | "caption"
