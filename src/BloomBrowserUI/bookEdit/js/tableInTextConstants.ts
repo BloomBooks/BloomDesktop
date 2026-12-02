@@ -22,10 +22,12 @@ export function unusedParagraphBelowLastTable(
         return undefined;
     }
     // A <br> is what keeps an empty paragraph one line high; a span may be left empty by
-    // the editor. Anything else, such as a picture, is content.
+    // the editor. Anything else, such as a picture, is content. A class is the author's choice
+    // too, such as Do Not Indent This Paragraph, which the next session should keep.
     const isEmpty =
         (last.textContent ?? "").trim() === "" &&
-        !last.querySelector(":not(br, span)");
+        !last.querySelector(":not(br, span)") &&
+        last.classList.length === 0;
     return isEmpty ? (last as HTMLElement) : undefined;
 }
 

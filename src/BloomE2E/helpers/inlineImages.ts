@@ -2556,7 +2556,7 @@ export async function copyInlineImage(
         "application/json",
     );
     await openInlineImageMenu(page, groupSelector, languageTag, id);
-    await clickInlineImageMenuCommand(page, kCopyImageCommand);
+    await clickContextMenuCommand(page, kCopyImageCommand);
     let picture: string | undefined;
     await expect
         .poll(
@@ -2589,7 +2589,7 @@ export async function pasteIntoInlineImage(
 ): Promise<void> {
     const before = await getInlineImageInEveryLanguage(page, groupSelector, id);
     await openInlineImageMenu(page, groupSelector, languageTag, id);
-    await clickInlineImageMenuCommand(page, kPasteImageCommand);
+    await clickContextMenuCommand(page, kPasteImageCommand);
     const priorFiles = new Set(before.map((copy) => copy.fileName));
     await expect
         .poll(

@@ -640,6 +640,19 @@ describe("decideTableGuard", () => {
         );
     });
 
+    it("blocks Shift+Insert, which pastes, over a selection that takes in the table", () => {
+        const range = document.createRange();
+        range.setStart(element("first").firstChild!, 5);
+        range.setEnd(paragraphAfter().firstChild!, 4);
+        expect(decideTableGuard(element("text"), range, "Insert", false)).toBe(
+            "block",
+        );
+        // Ctrl+Insert copies.
+        expect(decideTableGuard(element("text"), range, "Insert", true)).toBe(
+            "allow",
+        );
+    });
+
     it("leaves a selection inside one cell alone", () => {
         const cellText = element("cellParagraph").firstChild!;
         const range = document.createRange();
@@ -808,6 +821,20 @@ describe("the empty paragraph below a table that ends the text", () => {
             "P:Last paragraph.",
             "[table]",
             "P:Typed below.",
+        ]);
+    });
+
+    it("is kept when the author has given it a class, such as Do Not Indent", () => {
+        const table = insertTableAtEnd();
+        table.nextElementSibling!.classList.add("bloom-noIndent");
+
+        removeUnusedParagraphsBelowTables(document.body);
+
+        expect(childrenOfText()).toEqual([
+            "P:First half and second half.",
+            "P:Last paragraph.",
+            "[table]",
+            "P:",
         ]);
     });
 
@@ -1014,6 +1041,15 @@ describe("removeTableEditingFromSnapshotHtml", () => {
 
         expect(removeTableEditingFromSnapshotHtml(whileEditing)).toBe(
             removeTableEditingFromSnapshotHtml(plain),
+        );
+    });
+
+    it("keeps the zero-width spaces between words in a cell", () => {
+        // Khmer text, for one, has them between its words.
+        const html = `<p>Above</p><div class="bloom-table bloom-tableInText"><div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="km"><p>one\u200Btwo</p></div></div></div></div>`;
+
+        expect(removeTableEditingFromSnapshotHtml(html)).toContain(
+            "one\u200Btwo",
         );
     });
 

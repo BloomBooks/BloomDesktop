@@ -263,9 +263,9 @@ test("Dragging a table by its grip moves it in the text, and it stays there", as
     await step("Make a page with a table in its text", async () =>
         makePageWithTableInText(page),
     );
+    // Moving the table away joins up the paragraph that it had split.
     const moved = [
-        FIRST_SENTENCE,
-        "P:The heron fishes.",
+        "P:The kingfisher waits. The heron fishes.",
         TABLE,
         "P:The otter swims.",
     ];

@@ -272,14 +272,15 @@ export function removeTableEditingFromSnapshotHtml(html: string): string {
             });
             // The browser puts a zero-width space in an empty paragraph of a cell to hold the
             // caret there. (Not the zero-width non-joiner, which Shift+Enter puts in the text.)
+            // Only a text that is nothing else is that: Khmer text, for one, has zero-width
+            // spaces between its words.
             const walker = document.createTreeWalker(
                 table,
                 NodeFilter.SHOW_TEXT,
             );
             while (walker.nextNode()) {
                 const text = walker.currentNode as Text;
-                if (text.data.includes("\u200B"))
-                    text.data = text.data.replace(/\u200B/g, "");
+                if (/^\u200B+$/.test(text.data)) text.data = "";
             }
         });
     lastSnapshotFiltered = { html, result: template.innerHTML };
@@ -609,7 +610,9 @@ export function decideTableGuard(
     const replacesSelection =
         key === "Enter" ||
         (key.length === 1 && !withCommandKey) ||
-        (withCommandKey && (key === "x" || key === "v"));
+        (withCommandKey && (key === "x" || key === "v")) ||
+        // Shift+Insert pastes.
+        (key === "Insert" && !withCommandKey);
     return replacesSelection ? "block" : "allow";
 }
 
