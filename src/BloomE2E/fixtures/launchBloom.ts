@@ -124,6 +124,13 @@ export interface IRelaunchChanges {
      * Node.js (pathWithoutNodeJs).
      */
     path?: string;
+    /**
+     * Environment variables the restarted Bloom runs with besides the test runner's own, replacing
+     * whatever the last restart gave. Bloom passes its environment on to the programs it runs, so
+     * this is how a test points one of them somewhere: helpers/accessibilityChecker.ts points npm
+     * at a copy of Ace by DAISY the test installed (aceByDaisyEnvironment).
+     */
+    environment?: Record<string, string>;
 }
 
 /**
@@ -1081,6 +1088,7 @@ async function startBloomOn(
     fakeCamera?: boolean,
     proxy?: string,
     path?: string,
+    environment?: Record<string, string>,
     tempDir?: string,
     displayScaling?: number,
 ): Promise<IRunningBloom> {
@@ -1142,6 +1150,14 @@ async function startBloomOn(
         for (const name of Object.keys(env))
             if (name.toUpperCase() === "PATH") delete env[name];
         env.PATH = path;
+    }
+    // Variables for the programs Bloom runs (IRelaunchChanges.environment). As for PATH, replace
+    // every spelling of each: Windows treats them as one variable.
+    for (const [name, value] of Object.entries(environment ?? {})) {
+        for (const existing of Object.keys(env))
+            if (existing.toUpperCase() === name.toUpperCase())
+                delete env[existing];
+        env[name] = value;
     }
     // Bloom's own temp folder (ILaunchBloomOptions.tempFolderName).
     if (tempDir) {
@@ -1470,10 +1486,11 @@ export async function launchBloom(
     // The experimental features the Bloom running now was given. A restart may replace them
     // (ILaunchedBloom.restart), so this is a variable rather than a read of the options.
     let experimentalFeatures = options.experimentalFeatures;
-    // Likewise the proxy for Bloom's own internet traffic, and the PATH Bloom runs with, which only
-    // a restart sets.
+    // Likewise the proxy for Bloom's own internet traffic, the PATH Bloom runs with, and the
+    // variables it passes on to the programs it runs, which only a restart sets.
     let proxy: string | undefined;
     let path: string | undefined;
+    let environment: Record<string, string> | undefined;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -1494,6 +1511,7 @@ export async function launchBloom(
             readyTimeoutMs,
             experimentalFeatures,
             options.fakeCamera,
+            undefined,
             undefined,
             undefined,
             tempDir,
@@ -1525,6 +1543,8 @@ export async function launchBloom(
                 experimentalFeatures = changes.experimentalFeatures;
             if (changes?.proxy !== undefined) proxy = changes.proxy;
             if (changes?.path !== undefined) path = changes.path;
+            if (changes?.environment !== undefined)
+                environment = changes.environment;
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
@@ -1533,6 +1553,7 @@ export async function launchBloom(
                 options.fakeCamera,
                 proxy,
                 path,
+                environment,
                 tempDir,
                 options.displayScaling,
             );
@@ -1566,6 +1587,7 @@ export async function launchBloom(
                 options.fakeCamera,
                 proxy,
                 path,
+                environment,
                 tempDir,
                 options.displayScaling,
             );
