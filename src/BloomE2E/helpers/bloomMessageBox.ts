@@ -3,15 +3,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { closeReactDialog } from "./api";
-
-/** Every page of Bloom's browser but DevTools. */
-function bloomPages(page: Page): Page[] {
-    const browser = page.context().browser();
-    const pages = browser
-        ? browser.contexts().flatMap((c) => c.pages())
-        : page.context().pages();
-    return pages.filter((p) => !p.url().startsWith("devtools://"));
-}
+import { bloomPages } from "./problemDialogs";
 
 /** The text of every Bloom message box showing in any page of Bloom's browser. */
 async function readBloomMessageBoxes(page: Page): Promise<string[]> {
