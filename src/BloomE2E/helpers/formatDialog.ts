@@ -654,6 +654,55 @@ async function openSelect2(frame: Frame, selectId: string): Promise<void> {
     ).toBeVisible({ timeout: 15000 });
 }
 
+/** The dialog's lists of numbers: line spacing on the Characters tab, paragraph spacing on the Paragraph tab. */
+export type SpacingList = "lineSpacing" | "paragraphSpacing";
+const SPACING_LIST_SELECT: Record<SpacingList, string> = {
+    lineSpacing: "line-height-select",
+    paragraphSpacing: "para-spacing-select",
+};
+
+/** What a person sees in one of the dialog's lists of numbers. */
+export interface ISpacingListShown {
+    /** The entry the closed control shows. */
+    chosen: string;
+    /** Every entry of the open dropdown, top to bottom. */
+    entries: string[];
+}
+
+/**
+ * Read one of the dialog's lists of numbers as a person sees it: the entry the closed control
+ * shows, then every entry of its dropdown, which this opens with a click and closes again with
+ * another. The list's tab must be showing. The numbers are written as Bloom writes them for the
+ * UI language, so in French with a comma (StyleEditor.populateSelect).
+ */
+export async function readSpacingListShown(
+    page: Page,
+    list: SpacingList,
+): Promise<ISpacingListShown> {
+    const frame = editablePageFrame(page);
+    const selectId = SPACING_LIST_SELECT[list];
+    // Wait for the dialog to fill the list before reading what its control shows.
+    await getSelectOptions(frame, selectId);
+    const selection = frame.locator(
+        `#${selectId} + .select2 .select2-selection`,
+    );
+    const chosen = (
+        await selection.locator(".select2-selection__rendered").innerText()
+    ).trim();
+    await openSelect2(frame, selectId);
+    const entries = (
+        await frame
+            .locator(".select2-container--open .select2-results__option")
+            .allInnerTexts()
+    ).map((t) => t.trim());
+    await selection.click();
+    await expect(
+        frame.locator(".select2-container--open"),
+        `The dropdown for #${selectId} did not close.`,
+    ).toHaveCount(0, { timeout: 15000 });
+    return { chosen, entries };
+}
+
 /**
  * Choose, in one of the dialog's select2 dropdowns, the entry that `matches`, by opening the
  * dropdown and clicking the entry as a person does, then wait until the <select> holds it.
