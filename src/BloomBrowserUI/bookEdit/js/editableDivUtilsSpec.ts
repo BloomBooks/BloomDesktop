@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import $ from "jquery";
 import { EditableDivUtils } from "./editableDivUtils";
+import { childrenOfText, element } from "./tablesInTextTestUtils";
 import {
     postAfterSendingSnapshot,
     saveChangesAndRethinkPage,
@@ -933,16 +934,7 @@ describe("EditableDivUtils.replaceContentKeepingLiveImagesAndTables", () => {
 
     function makeBox(html: string): HTMLElement {
         document.body.innerHTML = `<div class="bloom-editable" lang="en" id="text">${html}</div>`;
-        return document.getElementById("text")!;
-    }
-
-    /** The children of `box`, a table shown as [table] and a paragraph as its tag and text. */
-    function childrenOf(box: HTMLElement): string[] {
-        return Array.from(box.children).map((child) =>
-            child.classList.contains("bloom-tableInText")
-                ? "[table]"
-                : `${child.tagName}:${child.textContent}`,
-        );
+        return element("text");
     }
 
     it("fills an empty scratch div with HTML that holds a table, as Talking Book does with CKEditor's data", () => {
@@ -955,7 +947,7 @@ describe("EditableDivUtils.replaceContentKeepingLiveImagesAndTables", () => {
             kBoxWithTable,
         );
 
-        expect(childrenOf(scratch)).toEqual([
+        expect(childrenOfText(scratch)).toEqual([
             "P:First half ",
             "[table]",
             "P:and second half.",
@@ -981,7 +973,7 @@ describe("EditableDivUtils.replaceContentKeepingLiveImagesAndTables", () => {
         expect(box.querySelector(".bloom-tableInText")).toBe(table);
         expect(table.textContent).toBe("Bird typed");
         // And the rest of the HTML did replace the box's content.
-        expect(childrenOf(box)).toEqual([
+        expect(childrenOfText(box)).toEqual([
             "P:First half ",
             "[table]",
             "P:and second half.",

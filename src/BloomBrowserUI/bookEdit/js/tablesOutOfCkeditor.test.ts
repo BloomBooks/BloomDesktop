@@ -3,7 +3,12 @@ import {
     htmlWithTablePlaceholders,
     keepTablesOutOfCkeditor,
 } from "./tablesOutOfCkeditor";
-import { caretIn } from "./tablesInTextTestUtils";
+import {
+    caretIn,
+    childrenOfText,
+    element,
+    select,
+} from "./tablesInTextTestUtils";
 
 type Listener = (evt: { data?: unknown }) => void;
 
@@ -70,28 +75,13 @@ class FakeEditor {
     }
 }
 
-/** Make `range` the document's selection. */
-function selectRange(range: Range): void {
-    document.getSelection()!.removeAllRanges();
-    document.getSelection()!.addRange(range);
-}
-
 function makeBoxWithTable(): { box: HTMLElement; table: HTMLElement } {
     document.body.innerHTML = `<div class="bloom-editable" id="box"><p>Above</p><div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="en"><p id="cellText">Bird</p></div></div></div></div><p id="below">Below</p></div>`;
-    const box = document.getElementById("box")!;
+    const box = element("box");
     return {
         box,
         table: box.querySelector<HTMLElement>(".bloom-tableInText")!,
     };
-}
-
-/** The children of `box`, a table shown as [table] and anything else as its text. */
-function childrenOf(box: HTMLElement): string[] {
-    return Array.from(box.children).map((child) =>
-        child.classList.contains("bloom-tableInText")
-            ? "[table]"
-            : child.textContent!,
-    );
 }
 
 describe("keepTablesOutOfCkeditor", () => {
@@ -132,11 +122,15 @@ describe("keepTablesOutOfCkeditor", () => {
         box.appendChild(table);
         document.getElementById("cellText")!.textContent = "Bird typed";
         document.getElementById("below")!.textContent = "Below typed";
-        expect(childrenOf(box)).toEqual(["Above", "Below typed", "[table]"]); // sanity check
+        expect(childrenOfText(box)).toEqual([
+            "P:Above",
+            "P:Below typed",
+            "[table]",
+        ]); // sanity check
 
         editor.loadSnapshot(snapshot);
 
-        expect(childrenOf(box)).toEqual(["Above", "[table]", "Below"]);
+        expect(childrenOfText(box)).toEqual(["P:Above", "[table]", "P:Below"]);
         expect(box.querySelector(".bloom-tableInText")).toBe(table);
         expect(table.textContent).toBe("Bird typed");
     });
@@ -151,7 +145,7 @@ describe("keepTablesOutOfCkeditor", () => {
 
         editor.loadSnapshot(snapshot);
 
-        expect(childrenOf(box)).toEqual(["Above", "[table]", "Below"]);
+        expect(childrenOfText(box)).toEqual(["P:Above", "[table]", "P:Below"]);
         expect(box.querySelector(".bloom-tableInText")).toBe(table);
         expect(putBack).toEqual([[table]]);
     });
@@ -164,7 +158,7 @@ describe("keepTablesOutOfCkeditor and the selection in undo images", () => {
         const { box } = makeBoxWithTable();
         const editor = new FakeEditor(box);
         keepTablesOutOfCkeditor(editor, box);
-        selectRange(caretIn("cellText", 4));
+        select(caretIn("cellText", 4));
 
         expect(editor.makeUndoImage().selection).toBeNull();
         // Only while the image is made.
@@ -175,7 +169,7 @@ describe("keepTablesOutOfCkeditor and the selection in undo images", () => {
         const { box } = makeBoxWithTable();
         const editor = new FakeEditor(box);
         keepTablesOutOfCkeditor(editor, box);
-        selectRange(caretIn("below", 2));
+        select(caretIn("below", 2));
 
         expect(editor.makeUndoImage().selection).toBe("the editor's selection");
     });

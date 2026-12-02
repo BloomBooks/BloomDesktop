@@ -4,6 +4,10 @@ import {
     editableMightBeRewritten,
     removeCommentsFromEditableHtml,
 } from "./pageEditingMarkup";
+import {
+    kInlineImageClass,
+    kInlineImageIdAttr,
+} from "../js/inlineImageConstants";
 
 describe("pageEditingMarkup tests", () => {
     // This gate decides whether we take a ckeditor bookmark, which splits the text node the
@@ -210,6 +214,86 @@ describe("pageEditingMarkup tests", () => {
 
         expect(div.innerHTML).not.toContain("<!--");
         expect(div.querySelector(".bloom-tableInText")).toBe(liveTable);
+    });
+
+    // Neither clean-up changes what a table in the box's text holds, so what is in its cells must
+    // not make every pass bookmark or rewrite the box.
+    it("editableMightBeRewritten says no when the only comment and nbsp are in a table's cell", () => {
+        const div = document.createElement("div");
+        div.innerHTML =
+            "<p>Before</p><div class='bloom-table bloom-tableInText'><p>A&nbsp;b<!-- a comment --></p></div><p>After</p>";
+        // Sanity check: the box's HTML does hold both, inside the table.
+        expect(div.innerHTML).toContain("&nbsp;");
+        expect(div.innerHTML).toContain("<!--");
+
+        expect(
+            editableMightBeRewritten(div),
+            "A comment or an nbsp in a cell should not count: the clean-ups leave the table alone.",
+        ).toBe(false);
+    });
+
+    it("removeCommentsFromEditableHtml leaves the box alone when the only comment is in a table's cell", () => {
+        const div = document.createElement("div");
+        div.innerHTML =
+            "<p>Before</p><div class='bloom-table bloom-tableInText'><p>cell<!-- a comment --></p></div>";
+        const textNodeBefore = div.querySelector("p")!.firstChild;
+        // Sanity check: we mean to be watching the text node of the box's own paragraph.
+        expect(textNodeBefore?.nodeType).toBe(Node.TEXT_NODE);
+
+        removeCommentsFromEditableHtml(div);
+
+        expect(
+            div.querySelector("p")!.firstChild,
+            "The box was rewritten, for a comment that the rewrite could not take out of the table.",
+        ).toBe(textNodeBefore);
+        expect(div.innerHTML).toContain("<!-- a comment -->");
+    });
+
+    // An inline image's menus, toolbar and handles hold the live wrapper, so a rewrite of the box
+    // must leave that wrapper on the page rather than a copy of it.
+    describe("in a box with an inline image", () => {
+        function makeBoxWithInlineImage(paragraphHtml: string): HTMLElement {
+            const div = document.createElement("div");
+            div.innerHTML =
+                `<div class="${kInlineImageClass}" contenteditable="false" ${kInlineImageIdAttr}="pic1"><img src="flower.png"></div>` +
+                paragraphHtml;
+            return div;
+        }
+
+        it("cleanUpNbsps keeps the live inline image when it rebuilds the content", () => {
+            const div = makeBoxWithInlineImage("<p>A&nbsp;b c</p>");
+            const liveWrapper = div.querySelector(`.${kInlineImageClass}`);
+            const textNodeBefore = div.querySelector("p")!.firstChild;
+
+            cleanUpNbsps(div);
+
+            expect(
+                div.querySelector("p")!.firstChild,
+                "The nbsp should have been converted, which rebuilds the box, or this tests nothing.",
+            ).not.toBe(textNodeBefore);
+            expect(div.querySelector("p")!.textContent).toBe("A b c");
+            expect(
+                div.querySelector(`.${kInlineImageClass}`),
+                "The rebuilt box should hold the live inline image, not a copy.",
+            ).toBe(liveWrapper);
+        });
+
+        it("removeCommentsFromEditableHtml keeps the live inline image", () => {
+            const div = makeBoxWithInlineImage(
+                "<p>Before<!-- a comment --></p>",
+            );
+            const liveWrapper = div.querySelector(`.${kInlineImageClass}`);
+            // Sanity check: there is a comment to remove, so the box is rebuilt.
+            expect(div.innerHTML).toContain("<!--");
+
+            removeCommentsFromEditableHtml(div);
+
+            expect(div.innerHTML).not.toContain("<!--");
+            expect(
+                div.querySelector(`.${kInlineImageClass}`),
+                "The rebuilt box should hold the live inline image, not a copy.",
+            ).toBe(liveWrapper);
+        });
     });
 
     it("cleanUpNbsps does rebuild the content when there is something to convert", () => {

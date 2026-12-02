@@ -3,6 +3,7 @@ import {
     ILoadingCkEditor,
     keepTypingWhenCkEditorLoads,
 } from "./keepTypingWhenCkEditorLoads";
+import { select } from "./tablesInTextTestUtils";
 
 /**
  * Remove the whitespace-only text nodes CKEditor's parser leaves out: those next to the start or
@@ -100,8 +101,7 @@ function putCaret(node: Node, offset: number) {
     const range = document.createRange();
     range.setStart(node, offset);
     range.collapse(true);
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
+    select(range);
 }
 
 /** Whether anything in the document still carries the caret marker. */

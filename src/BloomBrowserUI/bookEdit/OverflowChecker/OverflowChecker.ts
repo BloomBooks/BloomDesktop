@@ -645,9 +645,7 @@ export default class OverflowChecker {
             (editable as any).overflowCheckTimeout = undefined;
             this.CheckOnMinHeight(editable);
             OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable);
-            OverflowChecker.boxesHoldingTablesAround(editable).forEach((box) =>
-                OverflowChecker.AdjustSizeAndMarkSelfOverflow(box),
-            );
+            OverflowChecker.checkBoxesHoldingTablesAround(editable);
             OverflowChecker.CheckPageAncestorOverflowSoon(editable);
         }, 1000);
     }
@@ -715,28 +713,22 @@ export default class OverflowChecker {
             doNotShrink,
             growAsMuchAsPossible,
         );
-        OverflowChecker.boxesHoldingTablesAround(editable).forEach((box) =>
-            OverflowChecker.AdjustSizeAndMarkSelfOverflow(box),
-        );
+        OverflowChecker.checkBoxesHoldingTablesAround(editable);
         OverflowChecker.CheckPageAncestorOverflow(editable);
     } // end AdjustSizeOrMarkOverflow
 
-    // The text boxes whose text holds a table that `editable` is in, nearest first. Text typed in
-    // a cell of a table in a box's text can make that box overflow, so a check of the cell's box
-    // checks these too.
-    private static boxesHoldingTablesAround(
-        editable: HTMLElement,
-    ): HTMLElement[] {
-        const boxes: HTMLElement[] = [];
+    // AdjustSizeAndMarkSelfOverflow for each text box whose text holds a table that `editable` is
+    // in, nearest first. Text typed in a cell of a table in a box's text can make that box
+    // overflow, so a check of the cell's box checks these too.
+    private static checkBoxesHoldingTablesAround(editable: HTMLElement): void {
         let table = editable.closest<HTMLElement>("." + kTableInTextClass);
         while (table) {
             const box = table.parentElement!;
-            boxes.push(box);
+            OverflowChecker.AdjustSizeAndMarkSelfOverflow(box);
             table = box.parentElement!.closest<HTMLElement>(
                 "." + kTableInTextClass,
             );
         }
-        return boxes;
     }
 
     // AdjustSizeOrMarkOverflow for every element of `editables`, which must all be on the same

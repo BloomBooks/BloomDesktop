@@ -199,9 +199,9 @@ describe("SourceBubbles", () => {
     // Inline (Word-style) images live inside each bloom-editable, so they are also inside the
     // copy that becomes the source bubble. They must not show up in the bubble, which is for
     // reading another language's text, and the picture is the same in every language anyway.
-    // No code removes them on purpose. MakeSourceTextDivForGroup removes every div for which
-    // hasNoText is true, and the wrapper div has no text, so it goes and takes the img with it.
-    // This test makes sure that keeps happening.
+    // MakeSourceTextDivForGroup removes each box's contenteditable="false" children, which include
+    // the wrapper, and every div for which hasNoText is true, which the wrapper, having no text,
+    // also is. This test makes sure the picture stays out of the bubble.
     it("MakeSourceTextDivForGroup drops inline images from the bubble", () => {
         const inlineImage =
             "<div class='bloom-inlineImage bloom-inlineImageRight bloom-keepFirstInField bloom-preventRemoval' contenteditable='false'><img src='flower.jpg'/></div>";

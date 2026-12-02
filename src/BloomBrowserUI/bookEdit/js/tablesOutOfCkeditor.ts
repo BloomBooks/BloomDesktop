@@ -21,24 +21,19 @@ import {
     tablesInTextOf,
 } from "./tableInTextConstants";
 
-// The attribute of a table's placeholder, whose value is the table's number (tableNumbers).
+// The attribute of a table's placeholder, whose value is the table's number: its index in
+// numberedTables.
 const kPlaceholderAttribute = "data-bloom-table-placeholder";
 
-// The number each table has in its placeholders, and the table each number stands for. A number
-// is never reused, so an old snapshot's placeholder still finds its table, even one that has left
-// the box since.
-const tableNumbers = new WeakMap<HTMLElement, number>();
-const tablesByNumber = new Map<number, HTMLElement>();
-let lastTableNumber = 0;
+// Every table that has had a placeholder, in the order each first got one. A table keeps its
+// number for as long as the page is open, so an old snapshot's placeholder still finds its table,
+// even one that has left the box since.
+const numberedTables: HTMLElement[] = [];
 
 // An empty placeholder for `table`, which putTablesInPlaceOfPlaceholders replaces with it.
 function placeholderFor(table: HTMLElement): HTMLElement {
-    let tableNumber = tableNumbers.get(table);
-    if (tableNumber === undefined) {
-        tableNumber = ++lastTableNumber;
-        tableNumbers.set(table, tableNumber);
-        tablesByNumber.set(tableNumber, table);
-    }
+    let tableNumber = numberedTables.indexOf(table);
+    if (tableNumber < 0) tableNumber = numberedTables.push(table) - 1;
     const placeholder = table.ownerDocument.createElement("div");
     placeholder.setAttribute(kPlaceholderAttribute, String(tableNumber));
     return placeholder;
@@ -76,7 +71,7 @@ export function putTablesInPlaceOfPlaceholders(box: HTMLElement): void {
             const tableNumber = Number(
                 placeholder.getAttribute(kPlaceholderAttribute),
             );
-            const table = tablesByNumber.get(tableNumber);
+            const table = numberedTables[tableNumber];
             if (!table)
                 throw new Error(
                     `No table has the number ${tableNumber} in a placeholder`,

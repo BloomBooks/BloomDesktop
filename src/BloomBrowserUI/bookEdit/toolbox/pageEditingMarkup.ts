@@ -11,6 +11,7 @@ import { isLongPressEvaluating } from "../longPressShared";
 import type { ToolBox } from "./toolbox";
 import { EditableDivUtils } from "../js/editableDivUtils";
 import { tablesInTextOf } from "../js/tableInTextConstants";
+import { htmlWithTablePlaceholders } from "../js/tablesOutOfCkeditor";
 import {
     boxParticipatesInMarkup,
     restoreAndResaveSelectionForMarkup,
@@ -727,9 +728,12 @@ function setCkeditorBookmarkContent(
 // because the only cost of a false yes is that we take a ckeditor bookmark we didn't need,
 // which is what the code did unconditionally before. A false NO would be a bug: we'd lose the
 // user's insertion point when one of them did rewrite the box.
+// Neither step changes what a table in the box's text holds (its cells are text boxes of their
+// own), so this does not look in the tables either: a comment or an nbsp in a cell would
+// otherwise say yes on every pass.
 // (exported for testing)
 export function editableMightBeRewritten(editable: HTMLElement): boolean {
-    const html = editable.innerHTML;
+    const html = htmlWithTablePlaceholders(editable);
     return html.includes("<!--") || html.includes("&nbsp;");
 }
 
@@ -741,8 +745,10 @@ export function removeCommentsFromEditableHtml(editable: HTMLElement) {
     // [\s\S] is a hack representing every character (including newline)
     const commentRegex = /<!--[\s\S]*?-->/g;
     // This test makes it less likely we will move the selection. But you should still allow for
-    // the possibility.
-    if (editable.innerHTML.replace(commentRegex, "") !== editable.innerHTML) {
+    // the possibility. A table in the box's text is left out (a placeholder stands in for it), as
+    // the rewrite keeps the live table and a comment in a cell would never go away.
+    const html = htmlWithTablePlaceholders(editable);
+    if (html.replace(commentRegex, "") !== html) {
         // Don't bake ckeditor's zero-width filling char into the html we write back, where it
         // would be orphaned and saved into the book (BL-16490). See
         // removeTrackedCkEditorFillingChar, and the same step in cleanUpNbsps. Taking it out
@@ -750,7 +756,7 @@ export function removeCommentsFromEditableHtml(editable: HTMLElement) {
         EditableDivUtils.removeTrackedCkEditorFillingChar(editable);
         EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
             editable,
-            editable.innerHTML.replace(commentRegex, ""),
+            htmlWithTablePlaceholders(editable).replace(commentRegex, ""),
         );
     }
 }

@@ -215,7 +215,7 @@ test("with the Leveled Reader open, Delete on the inline image's menu removes it
 // HTML that they kept from before, and that copy holds the block's pictures as they were then.
 // Every language's block has its own copy of each picture, so putting an old copy back would undo
 // a picture change in one language alone. The reader tools' undo and redo now keep the pictures
-// that are on the page (replaceContentKeepingLiveInlineImages), and a picture change starts their
+// that are on the page (replaceContentKeepingLiveImagesAndTables), and a picture change starts their
 // history again (restartHistoryIn), as it does CKEditor's.
 //
 // A resize is the picture change used here because dragging a handle leaves the caret in the

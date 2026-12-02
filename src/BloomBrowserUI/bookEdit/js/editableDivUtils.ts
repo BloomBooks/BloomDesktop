@@ -4,6 +4,7 @@ import $ from "jquery";
 import { getPageIFrame, getPageIframeBody } from "../../utils/shared";
 import { kInlineImageClass, kInlineImageIdAttr } from "./inlineImageConstants";
 import { tablesInTextOf } from "./tableInTextConstants";
+import { putTablesInPlaceOfPlaceholders } from "./tablesOutOfCkeditor";
 import {
     postAfterSendingSnapshot,
     saveChangesAndRethinkPage,
@@ -541,7 +542,8 @@ export class EditableDivUtils {
      * A table in the editable's text (kTableInTextClass) is kept the same way, for the same reason:
      * the table library and the cells' own text boxes hold the live elements. The cells have no
      * CKEditor (see attachToCkEditor), so the live table, not the HTML, has what was last typed in
-     * them. Tables have no id, so they are matched by their order in the editable.
+     * them. Tables have no id, so they are matched by their order in the editable. The HTML may
+     * instead hold the placeholders of htmlWithTablePlaceholders, which name their tables.
      */
     public static replaceContentKeepingLiveImagesAndTables(
         div: HTMLElement,
@@ -554,6 +556,7 @@ export class EditableDivUtils {
 
         div.innerHTML = html;
 
+        putTablesInPlaceOfPlaceholders(div);
         EditableDivUtils.putBackLiveTables(div, liveTables);
 
         liveInlineImages.forEach((live) => {
@@ -1027,18 +1030,16 @@ export class EditableDivUtils {
             outermost = outer;
             outer = outer.parentElement?.closest(".bloom-editable");
         }
-        if (
-            outermost !== elemToCheck &&
-            EditableDivUtils.isInDisplayNone(elemToCheck)
-        )
-            return true;
-        elemToCheck = outermost;
         // elemToCheck is typically a bloom-editable. Originally, this check was used to consider
         // which languages were hidden. But with drag-activity, there are cases where a containing
         // text-over-picture element is hidden. Checking a small number of ancestors is usually
         // enough, and less expensive than looking all the way up to the document.
         // (I think getComputedStyle is quite slow.)
-        return EditableDivUtils.isInDisplayNone(elemToCheck);
+        return (
+            EditableDivUtils.isInDisplayNone(elemToCheck) ||
+            (outermost !== elemToCheck &&
+                EditableDivUtils.isInDisplayNone(outermost))
+        );
     }
 
     public static isInDisplayNone(elem: Element, maxLevelsToCheck = 4) {

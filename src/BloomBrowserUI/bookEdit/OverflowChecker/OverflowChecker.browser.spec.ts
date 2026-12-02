@@ -547,6 +547,33 @@ describe("OverflowChecker.AdjustSizeOrMarkOverflow in a cell of a table in a box
         OverflowChecker.AdjustSizeOrMarkOverflow(cellBox);
         expect(outerBox.classList.contains("overflow")).toBe(false);
     });
+
+    // Typing in a cell asks for the check that waits a second (AdjustSizeOrMarkOverflowSoon).
+    it("marks the box that holds the table when the check that waits runs for the cell's box", () => {
+        vi.useFakeTimers();
+        try {
+            const { outerBox, cellBox } = loadCellInTableInText(10);
+            expect(
+                outerBox.scrollHeight,
+                "The cell's text should run past the bottom of the outer box, or this tests nothing.",
+            ).toBeGreaterThan(outerBox.clientHeight);
+
+            OverflowChecker.AdjustSizeOrMarkOverflowSoon(cellBox);
+            expect(
+                outerBox.classList.contains("overflow"),
+                "Nothing should be marked until the check's timer runs.",
+            ).toBe(false);
+            vi.advanceTimersByTime(1000);
+
+            expect(
+                outerBox.classList.contains("overflow"),
+                "The waiting check of the cell's box should also check the box that holds the table.",
+            ).toBe(true);
+        } finally {
+            vi.clearAllTimers();
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {

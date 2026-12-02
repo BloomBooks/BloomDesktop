@@ -18,12 +18,19 @@ export function caretIn(paragraphId: string, offset: number): Range {
     return range;
 }
 
+/** Make `range` the document's selection. */
+export function select(range: Range): void {
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+}
+
 /**
- * The children of the editable whose id is "text", with a table shown as [table] and a paragraph
- * as its text.
+ * The children of `box` (by default the editable whose id is "text"), with a table shown as
+ * [table] and anything else as its tag and text, such as "P:Above".
  */
-export function childrenOfText(): string[] {
-    return Array.from(element("text").children).map((child) =>
+export function childrenOfText(box: HTMLElement = element("text")): string[] {
+    return Array.from(box.children).map((child) =>
         child.classList.contains(kTableInTextClass)
             ? "[table]"
             : `${child.tagName}:${child.textContent}`,
