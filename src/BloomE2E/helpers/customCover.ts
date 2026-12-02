@@ -50,6 +50,13 @@ export async function choosePageLayout(
     await waitForEditablePage(page);
 }
 
+/** Whether the bar of controls above the page is showing the page layout menu. */
+export async function isPageLayoutMenuShowing(page: Page): Promise<boolean> {
+    return editablePageFrame(page)
+        .locator('[data-testid="page-layout-menu-button"]')
+        .isVisible();
+}
+
 /** Whether the page being edited has a custom layout. */
 async function isCustomLayout(page: Page): Promise<boolean> {
     return (

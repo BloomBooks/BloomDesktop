@@ -23,6 +23,7 @@ import {
     clickInGroup,
     getContentPages,
     goToPage,
+    groupTextBox,
     makeBookFromTemplate,
     type IBookPage,
 } from "../helpers/bookMaking";
@@ -31,7 +32,7 @@ import {
     getImagePlacement,
     selectImage,
 } from "../helpers/images";
-import { pressKey, typeWithKeys } from "../helpers/keys";
+import { moveCaretToEnd, pressKey, typeWithKeys } from "../helpers/keys";
 import {
     sections,
     setChangeLayoutMode,
@@ -169,6 +170,35 @@ test.describe("undo reaches the mechanism that owns the change", () => {
             "clicking Undo in Change Layout mode",
         );
         await setChangeLayoutMode(page, false);
+    });
+
+    // Clicking the Change Layout switch is the last thing done before this Ctrl+Z, so the keyboard
+    // has not been put back in the page by a click there. The typing before the mode was turned on
+    // belongs to the page as it was, and an undo in Change Layout mode must not reach it.
+    test("Ctrl+Z pressed straight after turning Change Layout on does not undo typing from before", async ({
+        page,
+    }) => {
+        await goToPage(page, picturePage.id);
+        const box = await clickInGroup(page, TEXT_BOX, "en");
+        await moveCaretToEnd(box);
+        await typeWithKeys(page, "fox");
+        await expect(box).toHaveText(/fox$/);
+        const typed = (await box.textContent())!;
+        await waitForUndoAvailableFrom(page, "ckeditor");
+        await setChangeLayoutMode(page, true);
+        await watchUndoMechanisms(page);
+
+        await pressKey(page, "Control+z");
+        await expectUndoMechanismCalls(
+            page,
+            { ...NOTHING_REACHED, stackRedo: 0, ckeditorCommands: [] },
+            "pressing Ctrl+Z straight after clicking the Change Layout switch on",
+        );
+        await setChangeLayoutMode(page, false);
+        await expect(
+            groupTextBox(page, TEXT_BOX, "en"),
+            "Ctrl+Z in Change Layout mode undid typing done before the mode was turned on.",
+        ).toHaveText(typed);
     });
 
     test("the Undo button undoes a picture change through the picture undo", async ({

@@ -42,6 +42,13 @@ export function changeLayoutSwitch(page: Page): Locator {
     return editablePageFrame(page).locator(".change-layout-mode-toggle");
 }
 
+/** Whether the bar of controls above the page is showing the Change Layout switch. */
+export async function isChangeLayoutSwitchShowing(
+    page: Page,
+): Promise<boolean> {
+    return changeLayoutSwitch(page).isVisible();
+}
+
 /** True when the page being edited is in Change Layout mode. */
 export async function isChangeLayoutMode(page: Page): Promise<boolean> {
     return (

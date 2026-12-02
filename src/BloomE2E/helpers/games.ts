@@ -40,6 +40,26 @@ function gameTab(page: Page, tab: GameTab): Locator {
     return gameTabControl(page).getByRole("button", { name: tab, exact: true });
 }
 
+/** Whether the bar of controls above the page is showing the game tabs. */
+export async function areGameTabsShowing(page: Page): Promise<boolean> {
+    return gameTab(page, "Play").isVisible();
+}
+
+/**
+ * Whether a game tab can be chosen. Waits for the tabs to show. Play cannot be chosen while image
+ * descriptions show.
+ */
+export async function isGameTabEnabled(
+    page: Page,
+    tab: GameTab,
+): Promise<boolean> {
+    await expect(
+        gameTab(page, tab),
+        "The page being edited shows no game tabs.",
+    ).toBeVisible({ timeout: 30000 });
+    return gameTab(page, tab).isEnabled();
+}
+
 /**
  * Where each game tab is, and the bar of controls across the top of the page frame that holds
  * them, in the page frame's view. Waits for the tabs to show.
