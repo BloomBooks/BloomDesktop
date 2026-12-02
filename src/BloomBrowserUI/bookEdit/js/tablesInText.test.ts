@@ -29,6 +29,19 @@ import {
 // Attaching a table needs the bloom-table library and Bloom's page setup, which these tests are
 // not about; they check where the table goes and what the menu offers. A pasted table loses the
 // mark that it is attached, as a saved one does.
+// Which ids the book's other pages use, as Bloom answers editView/idsUsedOnOtherPages; each test
+// that needs some sets it.
+let idsUsedOnOtherPages: string[] = [];
+vi.mock("../../utils/bloomApi", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../utils/bloomApi")>()),
+    postJsonAsync: vi.fn(async (url: string, data: { ids: string[] }) => {
+        if (url !== "editView/idsUsedOnOtherPages")
+            throw new Error(`Unexpected post to ${url}`);
+        return {
+            data: data.ids.filter((id) => idsUsedOnOtherPages.includes(id)),
+        };
+    }),
+}));
 vi.mock("./tableEditing", () => ({
     AttachNewTableAndSetUpItsCells: vi.fn(),
     removeTableEditingMarkupFromClone: (clone: HTMLElement) =>
@@ -395,7 +408,7 @@ describe("getInsertTableMenuItem", () => {
 // editing leaves it (attached, its cell's box editable, CKEditor's classes on it), with a recorded
 // sentence whose id is `sentenceId`.
 function copiedTableHtml(sentenceId: string): string {
-    return `<div class="bloom-table" data-table-attached="1" data-column-widths="fill" data-row-heights="fill"><div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable cke_editable cke_focus" contenteditable="true" lang="en"><p><span id="${sentenceId}" class="audio-sentence">Cell text</span></p></div></div></div></div>`;
+    return `<div class="bloom-table" data-table-attached="1" data-column-widths="fill" data-row-heights="fill"><div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable cke_editable cke_focus" contenteditable="true" lang="en"><p><span id="${sentenceId}" class="audio-sentence" data-duration="1.5" recordingmd5="abc">Cell text</span></p></div></div></div></div>`;
 }
 
 // Put the focus in the box with id "text", with the caret `offset` characters into the paragraph
@@ -410,13 +423,18 @@ function focusTextWithCaretIn(paragraphId: string, offset: number): void {
 }
 
 describe("pasteTableIntoText", () => {
-    beforeEach(setupPage);
+    beforeEach(() => {
+        setupPage();
+        idsUsedOnOtherPages = [];
+    });
     afterEach(() => (document.body.innerHTML = ""));
 
-    it("puts a copied table into the text at the caret, ready to be set up again", () => {
+    it("puts a copied table into the text at the caret, ready to be set up again", async () => {
         focusTextWithCaretIn("first", 10);
 
-        expect(pasteTableIntoText(copiedTableHtml("newSentence"))).toBe(true);
+        const pasting = pasteTableIntoText(copiedTableHtml("newSentence"));
+        expect(pasting).toBeDefined();
+        await pasting;
 
         expect(childrenOfText()).toEqual([
             "P:First half ",
@@ -435,31 +453,52 @@ describe("pasteTableIntoText", () => {
         expect(box.hasAttribute("contenteditable")).toBe(false);
         expect(box.className).toBe("bloom-editable");
         expect(box.textContent).toBe("Cell text");
-        // No other element on the page has this id, so the sentence keeps it, and its recording.
-        expect(table.querySelector(".audio-sentence")!.id).toBe("newSentence");
+        // No element of the book has this id (a table that was cut), so the sentence keeps it, and
+        // its recording.
+        const sentence = table.querySelector(".audio-sentence")!;
+        expect(sentence.id).toBe("newSentence");
+        expect(sentence.getAttribute("data-duration")).toBe("1.5");
     });
 
-    it("takes off an id that something on the page already has", () => {
+    it("gives a new id, without its recording, to a sentence whose id something on the page has", async () => {
         focusTextWithCaretIn("first", 10);
         expect(document.getElementById("second")).not.toBeNull();
 
-        pasteTableIntoText(copiedTableHtml("second"));
+        await pasteTableIntoText(copiedTableHtml("second"));
 
         const table = element("text").querySelector("." + kTableInTextClass)!;
-        expect(table.querySelector(".audio-sentence")!.hasAttribute("id")).toBe(
-            false,
-        );
+        const sentence = table.querySelector(".audio-sentence")!;
+        expect(sentence.id).not.toBe("");
+        expect(sentence.id).not.toBe("second");
+        expect(sentence.hasAttribute("data-duration")).toBe(false);
+        expect(sentence.hasAttribute("recordingmd5")).toBe(false);
         expect(document.querySelectorAll("#second").length).toBe(1);
     });
 
-    it("puts the table in place of the selected text", () => {
+    it("gives a new id, without its recording, to a sentence whose id another page of the book has", async () => {
+        focusTextWithCaretIn("first", 10);
+        idsUsedOnOtherPages = ["onAnotherPage"];
+        expect(document.getElementById("onAnotherPage")).toBeNull(); // sanity check
+
+        await pasteTableIntoText(copiedTableHtml("onAnotherPage"));
+
+        const sentence = element("text").querySelector(
+            `.${kTableInTextClass} .audio-sentence`,
+        )!;
+        expect(sentence.id).not.toBe("onAnotherPage");
+        expect(sentence.id).not.toBe("");
+        expect(sentence.hasAttribute("data-duration")).toBe(false);
+        expect(sentence.hasAttribute("recordingmd5")).toBe(false);
+    });
+
+    it("puts the table in place of the selected text", async () => {
         focusTextWithCaretIn("first", 10);
         const selection = document.getSelection()!;
         const range = selection.getRangeAt(0);
         range.setEnd(element("first").firstChild!, 14);
         expect(range.toString()).toBe(" and");
 
-        pasteTableIntoText(copiedTableHtml("newSentence"));
+        await pasteTableIntoText(copiedTableHtml("newSentence"));
 
         expect(childrenOfText()).toEqual([
             "P:First half ",
@@ -473,10 +512,10 @@ describe("pasteTableIntoText", () => {
         focusTextWithCaretIn("first", 10);
         expect(
             pasteTableIntoText(`<p class="bloom-table-ish">Some text</p>`),
-        ).toBe(false);
+        ).toBeUndefined();
         expect(
             pasteTableIntoText(`Before ${copiedTableHtml("newSentence")}`),
-        ).toBe(false);
+        ).toBeUndefined();
         expect(childrenOfText()).toEqual([
             "P:First half and second half.",
             "P:Last paragraph.",
@@ -490,7 +529,9 @@ describe("pasteTableIntoText", () => {
         canvasBox.focus();
         expect(document.activeElement).toBe(canvasBox);
 
-        expect(pasteTableIntoText(copiedTableHtml("newSentence"))).toBe(false);
+        expect(
+            pasteTableIntoText(copiedTableHtml("newSentence")),
+        ).toBeUndefined();
         expect(document.querySelector(".bloom-table")).toBeNull();
     });
 });
@@ -941,7 +982,7 @@ describe("pasteTableIntoText and undo", () => {
     beforeEach(setupPage);
     afterEach(() => (document.body.innerHTML = ""));
 
-    it("has the box's editor save its content only before and after, so a paste over selected text is one step to undo", () => {
+    it("has the box's editor save its content only before and after, so a paste over selected text is one step to undo", async () => {
         const saved: string[] = [];
         (
             element("text") as unknown as {
@@ -959,7 +1000,7 @@ describe("pasteTableIntoText and undo", () => {
         range.setEnd(element("first").firstChild!, 14); // " and"
         expect(selection.toString()).toBe(" and"); // sanity check
 
-        expect(pasteTableIntoText(copiedTableHtml("newSentence"))).toBe(true);
+        await pasteTableIntoText(copiedTableHtml("newSentence"));
 
         // No snapshot of the text with " and" deleted and no table yet.
         expect(new Set(saved)).toEqual(

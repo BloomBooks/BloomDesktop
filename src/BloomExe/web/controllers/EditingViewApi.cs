@@ -94,6 +94,11 @@ namespace Bloom.web.controllers
             );
             apiHandler.RegisterEndpointHandler("editView/topics", HandleTopics, false);
             apiHandler.RegisterEndpointHandler("editView/copyImage", HandleCopyImage, true);
+            apiHandler.RegisterEndpointHandler(
+                "editView/idsUsedOnOtherPages",
+                HandleIdsUsedOnOtherPages,
+                true
+            );
             apiHandler.RegisterEndpointHandler("editView/pasteImage", HandlePasteImage, true);
             apiHandler.RegisterEndpointHandler("editView/paste", HandlePaste, true);
             apiHandler.RegisterEndpointHandler(
@@ -483,6 +488,41 @@ namespace Bloom.web.controllers
                 }
             }
             request.PostSucceeded();
+        }
+
+        /// <summary>
+        /// What the page posts to editView/idsUsedOnOtherPages.
+        /// </summary>
+        private class IdsUsedOnOtherPagesQuery
+        {
+            public string pageId;
+            public string[] ids;
+        }
+
+        /// <summary>
+        /// Reply with those of the posted ids that an element on a page of the current book other
+        /// than the posted page already has. A table pasted into text gives such ids new values, so
+        /// that a copy of a table on another page never shares a recording with its original
+        /// (pasteTableIntoText in tablesInText.ts). A table that was cut has left its page, so its
+        /// ids are free and it keeps them.
+        /// </summary>
+        private void HandleIdsUsedOnOtherPages(ApiRequest request)
+        {
+            var query = request.RequiredPostObject<IdsUsedOnOtherPagesQuery>();
+            var wanted = new HashSet<string>(query.ids);
+            var used = new HashSet<string>();
+            foreach (var page in request.CurrentBook.OurHtmlDom.GetPageElements())
+            {
+                if (page.GetAttribute("id") == query.pageId)
+                    continue;
+                foreach (var element in page.SafeSelectNodes(".//*[@id]").Cast<SafeXmlElement>())
+                {
+                    var id = element.GetAttribute("id");
+                    if (wanted.Contains(id))
+                        used.Add(id);
+                }
+            }
+            request.ReplyWithJson(used.ToArray());
         }
 
         private void HandlePasteImage(ApiRequest request)

@@ -2066,7 +2066,9 @@ async function pasteImpl(imageAvailable: boolean) {
         return;
     }
     if (selectionTouchesTableInText()) return;
-    if (pasteTableIntoText(textToPaste)) {
+    const pastingTable = pasteTableIntoText(textToPaste);
+    if (pastingTable) {
+        await pastingTable;
         scheduleMarkupUpdateAfterPaste();
         return;
     }

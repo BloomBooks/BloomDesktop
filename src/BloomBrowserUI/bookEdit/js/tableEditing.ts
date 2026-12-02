@@ -45,6 +45,7 @@ import { noteTableHistoryUpdate } from "../undo/tableUndo";
 import { ILanguageNameValues } from "../toolbox/canvas/canvasControlTypes";
 import {
     cellLanguagesOfCollection,
+    giveNewCellsTheirTextsLanguage,
     ICellLanguage,
     showSettingInGroup,
     textGroupOfCell,
@@ -281,6 +282,9 @@ function wireBloomContentOfNewCells(allRoots: HTMLElement[]): void {
             !allRoots.some((other) => other !== root && other.contains(root)),
     );
     if (roots.length === 0) return;
+    // A new cell of a table in a box's text shows that box's language. The boxes this adds are
+    // new, so the query below finds them.
+    giveNewCellsTheirTextsLanguage(roots);
     const within = (selector: string) =>
         roots.flatMap((root) =>
             Array.from(root.querySelectorAll<HTMLElement>(selector)),

@@ -15,6 +15,8 @@ import {
     tablesInTextOf,
 } from "./tableInTextConstants";
 import { removeScrollOffsets } from "./scrollOffset";
+import { postJsonAsync } from "../../utils/bloomApi";
+import { createValidXhtmlUniqueId } from "./xhtmlIdUtils";
 import { isUndoOrRedoKey } from "../undo/undoKeys";
 import { kBlockElementSelector } from "../bloomField/BloomField";
 import { kNoIndentClass } from "../textContextMenu/noIndent";
@@ -137,33 +139,75 @@ function editableForNewTable(
  * clipboard, paste it into the text of the box that has the focus, as Insert Table would put a new
  * one there, in place of any text that is selected. Those commands put the table's HTML on the
  * clipboard as plain text, which a paste would otherwise put in the box as text. Does nothing, and
- * returns false, where Insert Table is not offered (in a table's cells, say) or the clipboard holds
- * anything else; the paste is then the caller's to do. Returns true when it pasted the table.
+ * returns undefined, where Insert Table is not offered (in a table's cells, say) or the clipboard
+ * holds anything else; the paste is then the caller's to do. Otherwise it returns at once, so that
+ * the caller can stop the browser's own paste, with a promise that settles once the table is in.
+ *
+ * A copied table must not share recordings with its original, wherever that is: two sentences with
+ * one id play one recording, clearing either one's recording deletes the other's, and Bloom gives
+ * one of them a new id the next time the book opens, with a warning to record again. So each id
+ * that this page or another page of the book already has gets a new value, without its recording
+ * marks (giveNewId). The table menu puts the same HTML on the clipboard for Copy Table and Cut
+ * Table, but a table that was cut has left its page, so its ids are free and it keeps them, and its
+ * recordings with them. Bloom answers which ids its other pages use (editView/idsUsedOnOtherPages).
  */
-export function pasteTableIntoText(clipboardText: string): boolean {
+export function pasteTableIntoText(
+    clipboardText: string,
+): Promise<void> | undefined {
     // Almost no paste is a table, so this cheap test comes before finding the box.
-    if (!clipboardText.includes("bloom-table")) return false;
+    if (!clipboardText.includes("bloom-table")) return undefined;
     const editable = editableForNewTable(
         (document.activeElement as HTMLElement | null) ?? undefined,
     );
-    if (!editable) return false;
+    if (!editable) return undefined;
     const table = tableFromClipboardText(editable.ownerDocument, clipboardText);
-    if (!table) return false;
+    if (!table) return undefined;
+    // Where the table goes, taken now, before anything can move the selection.
     const selection = editable.ownerDocument.getSelection();
-    // Deleting the selected text and putting the table there are one step for the box's undo.
-    changeWithCkEditorSnapshots(editable, () => {
-        let caret: Range | undefined;
-        if (selection && selection.rangeCount > 0) {
-            caret = selection.getRangeAt(0);
-            if (editable.contains(caret.commonAncestorContainer)) {
-                caret.deleteContents();
-                caret.collapse(true);
-            } else caret = undefined;
-        }
-        putTableInText(editable, caret, table);
+    let place: Range | undefined;
+    if (selection && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        if (editable.contains(range.commonAncestorContainer))
+            place = range.cloneRange();
+    }
+    return giveNewIdsToThoseUsedOnOtherPages(table).then(() => {
+        // Deleting the selected text and putting the table there are one step for the box's undo.
+        changeWithCkEditorSnapshots(editable, () => {
+            place?.deleteContents();
+            place?.collapse(true);
+            putTableInText(editable, place, table);
+        });
+        setUpTableInTextEvents(table);
     });
-    setUpTableInTextEvents(table);
-    return true;
+}
+
+// Give each element of `table`, a copy about to be pasted, whose id an element on another page of
+// the book has, a new id (giveNewId).
+async function giveNewIdsToThoseUsedOnOtherPages(
+    table: HTMLElement,
+): Promise<void> {
+    const withIds = Array.from(table.querySelectorAll("[id]"));
+    if (withIds.length === 0) return;
+    const response = await postJsonAsync("editView/idsUsedOnOtherPages", {
+        pageId: document.querySelector(".bloom-page")?.id,
+        ids: withIds.map((element) => element.id),
+    });
+    const used = new Set<string>((response as { data: string[] }).data);
+    withIds.filter((element) => used.has(element.id)).forEach(giveNewId);
+}
+
+// The attributes that tie a recorded sentence, or a text box recorded as a whole, to its recording.
+const kRecordingAttributes = [
+    "data-duration",
+    "recordingmd5",
+    "data-audiorecordingendtimes",
+];
+
+// Give `element`, in a copy of a table, a new id, and take off the marks of the recording that went
+// with its old one, which the copy does not have.
+function giveNewId(element: Element): void {
+    element.id = createValidXhtmlUniqueId();
+    kRecordingAttributes.forEach((name) => element.removeAttribute(name));
 }
 
 /**
@@ -181,9 +225,9 @@ export function pasteTableIntoTextFromEvent(e: ClipboardEvent): void {
 /**
  * The table that `text` is the HTML of, made ready to go into `doc`, or undefined if `text` is not
  * the HTML of one table. The HTML is a copy of a live table (see pasteTableIntoText), so this takes
- * out what the live table's editing put in it, which would stop it being set up again, and the ids
- * that are already in `doc` (a recorded sentence's, say), which must stay unique. A table that was
- * cut keeps its ids, and with them its recordings.
+ * out what the live table's editing put in it, which would stop it being set up again, and gives a
+ * new id to each element whose id `doc` already has (a recorded sentence's, say), which must stay
+ * unique. A table that was cut keeps its ids, and with them its recordings.
  */
 export function tableFromClipboardText(
     doc: Document,
@@ -207,8 +251,8 @@ export function tableFromClipboardText(
 
 /**
  * Take out of `table`, a copy of a live table, what the live table's editing put in it (which would
- * stop it being set up again, or leave it looking selected), and the ids for which `idIsTaken` is
- * true.
+ * stop it being set up again, or leave it looking selected), and give a new id to each element whose
+ * id `idIsTaken` says is taken (giveNewId).
  */
 function makeCopiedTableReadyToSetUp(
     table: HTMLElement,
@@ -220,7 +264,7 @@ function makeCopiedTableReadyToSetUp(
         .querySelectorAll(".bloom-editable")
         .forEach((box) => box.removeAttribute("contenteditable"));
     table.querySelectorAll("[id]").forEach((withId) => {
-        if (idIsTaken(withId)) withId.removeAttribute("id");
+        if (idIsTaken(withId)) giveNewId(withId);
     });
 }
 
@@ -320,8 +364,8 @@ export function keepTableEditingOutOfCkeditorSnapshots(editor: {
  * every table in text. The box's CKEditor puts such copies in: a paste of text that took in a table,
  * and an undo or redo, which puts back the box's HTML as the editor saved it. Until a copy is set
  * up, the table library knows nothing of it, and keys typed in its cells reach the editor around
- * it. An id in it that the page already has (a recorded sentence's, when a copy was pasted and the
- * original is still there) is taken out, as tableFromClipboardText does.
+ * it. An element in it whose id the page already has (a recorded sentence, when a copy was pasted
+ * and the original is still there) gets a new id, as in tableFromClipboardText.
  */
 export function setUpCopiedTablesInText(editable: HTMLElement): void {
     const copies = tablesInTextOf(editable).filter(

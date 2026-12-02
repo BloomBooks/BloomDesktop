@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     cellLanguagesOfCollection,
+    giveNewCellsTheirTextsLanguage,
     ICellLanguage,
     menuLanguages,
     roleState,
@@ -158,6 +159,75 @@ describe("rolesFromSetting", () => {
         expect(rolesFromSetting("auto")).toEqual([]);
         expect(rolesFromSetting("V")).toEqual([]);
         expect(rolesFromSetting("V,L2,N1")).toEqual(["N1"]);
+    });
+});
+
+describe("giveNewCellsTheirTextsLanguage", () => {
+    // A table in the text of a box in `lang`, with one new text cell as the table library makes it.
+    function tableInTextWithNewCell(
+        lang: string,
+        tableClass = "bloom-tableInText",
+    ): HTMLElement {
+        document.body.innerHTML = `<div class="bloom-editable" lang="${lang}"><p>Above</p><div class="bloom-table ${tableClass}"><div class="bloom-cell"><div class="bloom-translationGroup" data-default-languages="CL1"><div class="bloom-editable normal-style bloom-visibility-code-on" lang="tpi"><p></p></div></div></div></div><p>Below</p></div>`;
+        return document.querySelector<HTMLElement>(".bloom-table")!;
+    }
+    const groupOf = (table: HTMLElement) =>
+        table.querySelector<HTMLElement>(".bloom-translationGroup")!;
+
+    it("gives a new cell of a table in the second language's text the second language", () => {
+        const table = tableInTextWithNewCell("en");
+        expect(visibleTagsOf(groupOf(table))).toEqual(["tpi"]); // sanity check
+
+        const added = giveNewCellsTheirTextsLanguage([table]);
+
+        expect(groupOf(table).getAttribute("data-default-languages")).toBe(
+            "N1",
+        );
+        expect(visibleTagsOf(groupOf(table))).toEqual(["en"]);
+        expect(added.map((box) => box.getAttribute("lang"))).toEqual(["en"]);
+    });
+
+    it("gives a new cell of a table in the third language's text the third language", () => {
+        const table = tableInTextWithNewCell("es");
+
+        giveNewCellsTheirTextsLanguage([table]);
+
+        expect(groupOf(table).getAttribute("data-default-languages")).toBe(
+            "N2",
+        );
+        expect(visibleTagsOf(groupOf(table))).toEqual(["es"]);
+    });
+
+    it("leaves a new cell of a table in the first language's text, or not in a box's text, as it is", () => {
+        const inFirst = tableInTextWithNewCell("tpi");
+        expect(giveNewCellsTheirTextsLanguage([inFirst])).toEqual([]);
+        expect(groupOf(inFirst).getAttribute("data-default-languages")).toBe(
+            "CL1",
+        );
+
+        const elsewhere = tableInTextWithNewCell("en", "");
+        expect(giveNewCellsTheirTextsLanguage([elsewhere])).toEqual([]);
+        expect(groupOf(elsewhere).getAttribute("data-default-languages")).toBe(
+            "CL1",
+        );
+    });
+
+    it("leaves a cell that has text, or a box that is set up, as it is", () => {
+        const typed = tableInTextWithNewCell("en");
+        groupOf(typed).querySelector("p")!.textContent = "Bird";
+        giveNewCellsTheirTextsLanguage([typed]);
+        expect(groupOf(typed).getAttribute("data-default-languages")).toBe(
+            "CL1",
+        );
+
+        const setUp = tableInTextWithNewCell("en");
+        groupOf(setUp)
+            .querySelector(".bloom-editable")!
+            .setAttribute("contenteditable", "true");
+        giveNewCellsTheirTextsLanguage([setUp]);
+        expect(groupOf(setUp).getAttribute("data-default-languages")).toBe(
+            "CL1",
+        );
     });
 });
 
