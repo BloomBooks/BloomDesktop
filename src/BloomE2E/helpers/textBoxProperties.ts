@@ -165,8 +165,9 @@ export type TextBoxBackground = "none" | "gray";
  * Give the first text box on the page being edited this border style and background, the way a
  * person does: turn Change Layout on, open the box's Text Box Properties, click the border style
  * and the background on the Borders & Background tab, click outside the dialog to close it, and
- * turn Change Layout off again. Choosing a border style turns on all four sides of the border.
- * Returns once Bloom has rebuilt the page.
+ * turn Change Layout off again. The sides of the border are left as the dialog sets them: on a box
+ * that had no sides turned off, which is every box until someone turns one off, choosing a style
+ * draws all four. Returns once Bloom has rebuilt the page.
  */
 export async function setTextBoxBorderAndBackground(
     page: Page,

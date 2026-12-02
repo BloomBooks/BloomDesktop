@@ -67,27 +67,34 @@ function isBlack(color: number[] | undefined): boolean {
 }
 
 /**
- * The sides of `box` along which one of `strokes` draws a black line that runs most of the side's
- * length. A stroked rectangle draws all four sides; a single line draws one.
+ * The sides of `box` along which one of `strokes` draws a straight black line that runs most of
+ * the side's length. Each side is found by a line of its own, so two parallel lines do not pass
+ * for a rectangle just because they share its bounding box.
  */
 function sidesOutlinedInBlack(box: IPdfBox, strokes: IPdfStroke[]): string[] {
     const near = (a: number, b: number) => Math.abs(a - b) < kEdgeTolerance;
-    const width = box.right - box.left;
-    const height = box.top - box.bottom;
-    const black = strokes.filter((stroke) => isBlack(stroke.color));
-    const spansWidth = (s: IPdfStroke) =>
-        s.box.right - s.box.left > width * 0.9;
-    const spansHeight = (s: IPdfStroke) =>
-        s.box.top - s.box.bottom > height * 0.9;
+    const lines = strokes
+        .filter((stroke) => isBlack(stroke.color))
+        .flatMap((stroke) => stroke.lines);
+    const alongHorizontal = (y: number) =>
+        lines.some(
+            ({ from, to }) =>
+                near(from.y, y) &&
+                near(to.y, y) &&
+                Math.abs(to.x - from.x) > (box.right - box.left) * 0.9,
+        );
+    const alongVertical = (x: number) =>
+        lines.some(
+            ({ from, to }) =>
+                near(from.x, x) &&
+                near(to.x, x) &&
+                Math.abs(to.y - from.y) > (box.top - box.bottom) * 0.9,
+        );
     const sides: string[] = [];
-    if (black.some((s) => near(s.box.top, box.top) && spansWidth(s)))
-        sides.push("top");
-    if (black.some((s) => near(s.box.bottom, box.bottom) && spansWidth(s)))
-        sides.push("bottom");
-    if (black.some((s) => near(s.box.left, box.left) && spansHeight(s)))
-        sides.push("left");
-    if (black.some((s) => near(s.box.right, box.right) && spansHeight(s)))
-        sides.push("right");
+    if (alongHorizontal(box.top)) sides.push("top");
+    if (alongHorizontal(box.bottom)) sides.push("bottom");
+    if (alongVertical(box.left)) sides.push("left");
+    if (alongVertical(box.right)) sides.push("right");
     return sides;
 }
 
