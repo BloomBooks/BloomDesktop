@@ -3959,12 +3959,18 @@ export default class AudioRecording implements IAudioRecorder {
             `${kAudioSentenceClassSelector},.${kSegmentClass}`,
         );
         //  TODO: Shouldn't re-use audio if the text box has a different lang associated. "Jesus" pronounced differently in differently langs.
-        const reuse: any[] = []; // an array of id/md5 pairs for any existing sentences marked up for audio in the element.
+        // An array of id/md5 pairs for any existing sentences marked up for audio in the element,
+        // each with the text its span holds now and how many earlier spans hold that same text.
+        const reuse: any[] = [];
+        const spansWithText = new Map<string, number>();
         // If caller has manually specified a custom ID list, then let's say (for now) that we won't allow IDs to be re-used
         markedSentences.each(function (index) {
+            const text = this.textContent ?? "";
             reuse.push({
                 id: $(this).attr("id"),
                 md5: $(this).attr("recordingmd5"),
+                text,
+                occurrence: AudioRecording.countOccurrence(spansWithText, text),
             });
             $(this).replaceWith($(this).contents()); // strip out the audio-sentence wrapper so we can re-partition.
         });
@@ -3990,27 +3996,56 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
+        // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
+        // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
+        const fragmentsWithText = new Map<string, number>();
+        const recordableFragments = htmlFragments
+            .filter((fragment) => {
+                (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
+                return this.isRecordable(fragment);
+            })
+            .map((fragment) => {
+                const text = AudioRecording.htmlToPlainText(fragment.text);
+                return {
+                    fragment,
+                    text,
+                    md5: getChecksum(text),
+                    occurrence: AudioRecording.countOccurrence(
+                        fragmentsWithText,
+                        text,
+                    ),
+                };
+            });
         // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
-        for (let i = 0; i < htmlFragments.length; i++) {
-            const fragment = htmlFragments[i];
-            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
-            if (this.isRecordable(fragment)) {
-                // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
-                // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
-                const currentMd5 = getChecksum(
-                    AudioRecording.htmlToPlainText(fragment.text),
-                );
-                for (let j = 0; j < reuse.length; j++) {
-                    if (currentMd5 === reuse[j].md5) {
-                        // It's convenient here (very locally) to add a field to fragment which is not part
-                        // of its spec in theOneLibSynphony.
-                        (<any>fragment).matchingAudioSpan = reuse[j];
-                        reuse.splice(j, 1); // don't reuse again
-                        break;
-                    }
+        // When several sentences have the same words, the recording goes first to the one that is still in
+        // its span's place among them: the first pass matches a span that held this text at the same
+        // occurrence, so that a sentence edited to read like a later recorded one does not take its recording.
+        const claimMatches = (
+            matches: (
+                candidate: (typeof recordableFragments)[number],
+                saved: any,
+            ) => boolean,
+        ) => {
+            recordableFragments.forEach((candidate) => {
+                if ((<any>candidate.fragment).matchingAudioSpan) {
+                    return;
                 }
-            }
-        }
+                const j = reuse.findIndex((saved) => matches(candidate, saved));
+                if (j >= 0) {
+                    // It's convenient here (very locally) to add a field to fragment which is not part
+                    // of its spec in theOneLibSynphony.
+                    (<any>candidate.fragment).matchingAudioSpan = reuse[j];
+                    reuse.splice(j, 1); // don't reuse again
+                }
+            });
+        };
+        claimMatches(
+            (candidate, saved) =>
+                candidate.md5 === saved.md5 &&
+                candidate.text === saved.text &&
+                candidate.occurrence === saved.occurrence,
+        );
+        claimMatches((candidate, saved) => candidate.md5 === saved.md5);
 
         // Assemble the new HTML, reusing old IDs where possible and generating new ones where needed.
         let newHtml = "";
@@ -4577,6 +4612,16 @@ export default class AudioRecording implements IAudioRecorder {
         //
         // The caching feature, if returned, should ideally only be live when you are running AutoSegment.
         return theOneLibSynphony.stringToSentences(text);
+    }
+
+    // Returns how many times text has been counted in seen before, and counts it once more.
+    private static countOccurrence(
+        seen: Map<string, number>,
+        text: string,
+    ): number {
+        const occurrence = seen.get(text) ?? 0;
+        seen.set(text, occurrence + 1);
+        return occurrence;
     }
 
     // A document that is not displayed, made the first time htmlToPlainText needs it.

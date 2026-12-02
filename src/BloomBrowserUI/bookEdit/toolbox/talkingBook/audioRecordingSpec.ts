@@ -644,6 +644,31 @@ describe("audio recording tests", () => {
                 expect(spans[i].getAttribute("recordingmd5")).toBeNull();
             });
         });
+        [
+            ["formatted", "The <strong>dog</strong> ran."],
+            ["plain", "The dog ran."],
+        ].forEach(([kind, editedHtml]) => {
+            it(`keeps a recording with its own sentence when an earlier ${kind} sentence is edited to the same words`, () => {
+                // "The dog sat." was recorded, then edited to read the same as the later recorded sentence.
+                const satMd5 = getChecksum("The dog sat.");
+                const ranMd5 = getChecksum("The dog ran.");
+                const div = $(
+                    `<div><p><span id="sat" recordingmd5="${satMd5}" class="audio-sentence">${editedHtml}</span> <span id="ran" recordingmd5="${ranMd5}" class="audio-sentence">The dog ran.</span></p></div>`,
+                );
+                const recording = new AudioRecording();
+                recording.makeAudioSentenceElementsTest(
+                    div,
+                    RecordingMode.Sentence,
+                );
+                const spans = div.find("span.audio-sentence");
+                expect(spans.length).toBe(2);
+                expect(spans[0].innerHTML).toBe(editedHtml);
+                expect(spans[1].getAttribute("id")).toBe("ran");
+                expect(spans[1].getAttribute("recordingmd5")).toBe(ranMd5);
+                expect(spans[0].getAttribute("id")).toBe("sat");
+                expect(spans[0].getAttribute("recordingmd5")).toBe(satMd5);
+            });
+        });
         it("keeps ids and md5s when inserted between", () => {
             const div = $(
                 '<div><p><span id="abcd" recordingmd5="qed" class="audio-sentence">This is the first sentence.</span> This is inserted. <span id="abc" recordingmd5="d15ba5f31fa7c797c093931328581664" class="audio-sentence">This is a sentence.</span> Inserted after.</p></div>',
