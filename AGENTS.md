@@ -30,6 +30,15 @@ The front-end uses pnpm 11.5.2. Never ever use npm or yarn.
 
 # Testing
 
+- **Every PR comes with e2e coverage of what it changes.** The team rule ("A PR comes with a test
+  of every behavior that a test can check" in bloom-team-skills' `TEAM-AGENTS.md`) applies here
+  as follows. Each behavior that a PR adds or changes, and that depends on how Bloom's UI and the
+  code behind it work together, gets an e2e test in `src/BloomE2E` in the same PR (the
+  `add-e2e-test` skill). Logic that a unit or component test can reach gets that kind of test
+  instead. Before deciding that a behavior is out of the e2e suite's reach, read
+  `src/BloomE2E/AUTOMATION-DEBT.md` and the helpers in `src/BloomE2E/README.md`. When the test
+  needs a helper, a fixture or a test hook that does not exist yet, add it in the PR. Only the
+  developer can decide to leave such a behavior without a test.
 - Fail Fast. Don't write code that silently works around failed dependencies. If a dependency is missing we should fail. Javascript itself will fail if we try to use a missing dependency, and that's fine. E.g. if you expect a foo to be defined, don't write "if(foo){}". Just use foo and if it's null, fine, we'll get an error, which is good.
 - Try to make it so that test failures indicate what went wrong. For example, `fail("An error occurred in setup; we should not have gotten here")` would be better than `expect(false).toBeTruthy();` and `expect(foo).toBe(3);` would be better than `expect(foo === 3).toBe(true);`.
 - Add sanity checks to guard against falsely passing tests. For example, when unit testing a method, sanity check that the test data values are as expected before you call the method, and then after you call the method you can verify that those values have changed as expected.
