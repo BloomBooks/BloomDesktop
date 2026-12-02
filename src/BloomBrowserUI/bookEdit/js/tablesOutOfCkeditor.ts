@@ -11,8 +11,15 @@
 // a snapshot, so CKEditor does not count them as edits, and its Undo and Redo never change what a
 // table holds.
 
-import { ICkeditorEventSource } from "./ckeditorSnapshotFilter";
-import { kTableInTextClass } from "./tableInTextConstants";
+import {
+    filterCkeditorSnapshots,
+    ICkeditorEventSource,
+} from "./ckeditorSnapshotFilter";
+import {
+    kTableInTextClass,
+    selectionIsInTableInText,
+    tablesInTextOf,
+} from "./tableInTextConstants";
 
 // The attribute of a table's placeholder, whose value is the table's number (tableNumbers).
 const kPlaceholderAttribute = "data-bloom-table-placeholder";
@@ -24,49 +31,39 @@ const tableNumbers = new WeakMap<HTMLElement, number>();
 const tablesByNumber = new Map<number, HTMLElement>();
 let lastTableNumber = 0;
 
-function placeholderFor(table: HTMLElement): string {
+// An empty placeholder for `table`, which putTablesInPlaceOfPlaceholders replaces with it.
+function placeholderFor(table: HTMLElement): HTMLElement {
     let tableNumber = tableNumbers.get(table);
     if (tableNumber === undefined) {
         tableNumber = ++lastTableNumber;
         tableNumbers.set(table, tableNumber);
         tablesByNumber.set(tableNumber, table);
     }
-    return `<div ${kPlaceholderAttribute}="${tableNumber}"></div>`;
-}
-
-/** Whether `box` has a table in its own text. */
-function hasTableInText(box: HTMLElement): boolean {
-    return !!box.querySelector(`:scope > .${kTableInTextClass}`);
+    const placeholder = table.ownerDocument.createElement("div");
+    placeholder.setAttribute(kPlaceholderAttribute, String(tableNumber));
+    return placeholder;
 }
 
 /**
  * The HTML of `box`'s content, as its innerHTML gives it, with an empty placeholder in place of each
- * table in its text. It is put together a child at a time, so that a table is never written out.
+ * table in its text.
  */
 export function htmlWithTablePlaceholders(box: HTMLElement): string {
-    if (!hasTableInText(box)) return box.innerHTML;
+    if (tablesInTextOf(box).length === 0) return box.innerHTML;
+    // Each child as innerHTML writes it: an element's outerHTML is that, and the rare text or
+    // comment directly in the box is written out by a scratch element. Nothing is copied but those.
+    const scratch = box.ownerDocument.createElement("div");
     return Array.from(box.childNodes)
         .map((child) => {
-            if (child instanceof HTMLElement)
-                return child.classList.contains(kTableInTextClass)
-                    ? placeholderFor(child)
-                    : child.outerHTML;
-            if (child.nodeType === Node.TEXT_NODE)
-                return escapeText((child as Text).data);
-            if (child.nodeType === Node.COMMENT_NODE)
-                return `<!--${(child as Comment).data}-->`;
-            return "";
+            if (!(child instanceof HTMLElement)) {
+                scratch.replaceChildren(child.cloneNode());
+                return scratch.innerHTML;
+            }
+            return child.classList.contains(kTableInTextClass)
+                ? placeholderFor(child).outerHTML
+                : child.outerHTML;
         })
         .join("");
-}
-
-// `text` as innerHTML writes a text node.
-function escapeText(text: string): string {
-    return text
-        .replace(/&/g, "&amp;")
-        .replace(/ /g, "&nbsp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
 }
 
 /**
@@ -90,28 +87,36 @@ export function putTablesInPlaceOfPlaceholders(box: HTMLElement): void {
 }
 
 /**
- * Keep the tables in `box`'s text out of `editor`, the box's CKEditor: its undo snapshots get a
- * placeholder for each table, and Undo and Redo put the live tables back in place of theirs. Also
- * puts the tables back when the editor is ready, in place of the placeholders that the editor's
- * load wrote into the box; for that, the editor must load from htmlWithTablePlaceholders(box) (see
- * keepTypingWhenCkEditorLoads). Call it before anything else listens for the editor's
- * instanceReady, so that the tables are back before anything looks for them.
+ * Keep the tables in `box`'s text out of the undo history of `editor`, the box's CKEditor: its undo
+ * snapshots get a placeholder for each table, and Undo and Redo put the live tables back in place
+ * of theirs. (keepTypingWhenCkEditorLoads keeps them out of the editor's load.)
+ *
+ * A snapshot also records where the selection was, as a path of child positions and an offset,
+ * and Undo and Redo put the selection back there. A selection in a table would be recorded inside
+ * the live table, which Undo does not change back, so by then a cell may hold less text than the
+ * offset, and putting the selection back would throw, leaving the editor's undo locked. So a
+ * snapshot taken while the selection is in a table records none: while CKEditor makes the snapshot
+ * (between its beforeUndoImage and afterUndoImage events), the editor has no selection to give it.
+ * The Undo or Redo of such a snapshot leaves the selection where it is.
  */
 export function keepTablesOutOfCkeditor(
-    editor: ICkeditorEventSource,
+    editor: ICkeditorEventSource & { getSelection(): unknown },
     box: HTMLElement,
 ): void {
-    editor.on("instanceReady", () => putTablesInPlaceOfPlaceholders(box));
-    // After the editable's own getSnapshot listener (priority 10), which fills in the box's HTML,
-    // and before the other filters (priority 20), which then work on HTML without tables.
-    editor.on(
-        "getSnapshot",
-        (evt) => {
-            if (typeof evt.data !== "string" || !hasTableInText(box)) return;
-            evt.data = htmlWithTablePlaceholders(box);
-        },
-        undefined,
-        undefined,
+    // CKEditor's getSelection is on its prototype, so taking away this own one restores it.
+    const editorAsObject = editor as { getSelection?: () => unknown };
+    editor.on("beforeUndoImage", () => {
+        if (selectionIsInTableInText(box.ownerDocument, box))
+            editorAsObject.getSelection = () => null;
+    });
+    editor.on("afterUndoImage", () => delete editorAsObject.getSelection);
+    // After the editable's own getSnapshot listener (priority 10), and before the other filters
+    // (priority 20), which then work on HTML without tables. The snapshot is made again from the
+    // live box, rather than from the HTML the editable gave it, so that no table is parsed.
+    filterCkeditorSnapshots(
+        editor,
+        kTableInTextClass,
+        () => htmlWithTablePlaceholders(box),
         15,
     );
     // After the editable's own loadSnapshot listener (priority 10), which writes the snapshot into

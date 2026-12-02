@@ -3,7 +3,6 @@ import {
     ILoadingCkEditor,
     keepTypingWhenCkEditorLoads,
 } from "./keepTypingWhenCkEditorLoads";
-import { keepTablesOutOfCkeditor } from "./tablesOutOfCkeditor";
 
 /**
  * Remove the whitespace-only text nodes CKEditor's parser leaves out: those next to the start or
@@ -268,7 +267,6 @@ describe("keepTypingWhenCkEditorLoads", () => {
         const table = box.querySelector(".bloom-tableInText")!;
         const cellText = table.querySelector("p")!.firstChild!;
         const editor = new FakeInlineEditor(box);
-        keepTablesOutOfCkeditor(editor, box);
         keepTypingWhenCkEditorLoads(editor, box);
         putCaret(cellText, 2);
 

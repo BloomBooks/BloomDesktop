@@ -30,9 +30,9 @@ import {
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
 import {
-    elementOf,
     kTableInTextClass,
     removeUnusedParagraphsBelowTables,
+    selectionIsInTableInText,
 } from "./tableInTextConstants";
 import { keepTablesOutOfCkeditor } from "./tablesOutOfCkeditor";
 import {
@@ -2191,8 +2191,7 @@ function updateCkEditorButtonStatus(editor: CKEDITOR.editor) {
  */
 function keepEditorCommandsOutOfTables(editor: CKEDITOR.editor): void {
     editor.on("beforeCommandExec", (evt) => {
-        const anchor = editor.document?.$.getSelection()?.anchorNode;
-        if (anchor && elementOf(anchor)?.closest("." + kTableInTextClass))
+        if (editor.document && selectionIsInTableInText(editor.document.$))
             evt.cancel();
     });
 }
@@ -2221,8 +2220,6 @@ export function attachToCkEditor(element) {
     // see bl-12448. Here we add a rule blocking visibility of the toolbar
     $("body").addClass("hideAllCKEditors");
     const ckedit = CKEDITOR.inline(element);
-    // Registered before keepTypingWhenCkEditorLoads, so that the live tables are back in the box
-    // before it looks for its caret marker, which may be in a cell.
     keepTablesOutOfCkeditor(ckedit, element);
     keepEditorCommandsOutOfTables(ckedit);
     // A paste of text that took in a table puts a copy of the table's HTML in the box, which needs

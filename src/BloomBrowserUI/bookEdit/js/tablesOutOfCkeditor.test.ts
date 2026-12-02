@@ -3,6 +3,7 @@ import {
     htmlWithTablePlaceholders,
     keepTablesOutOfCkeditor,
 } from "./tablesOutOfCkeditor";
+import { caretIn } from "./tablesInTextTestUtils";
 
 type Listener = (evt: { data?: unknown }) => void;
 
@@ -42,6 +43,24 @@ class FakeEditor {
         return evt.data;
     }
 
+    public getSelection(): unknown {
+        return "the editor's selection";
+    }
+
+    /**
+     * Make an undo image as CKEditor's undo plugin does: the snapshot, and the selection that the
+     * editor gives it, between beforeUndoImage and afterUndoImage.
+     */
+    public makeUndoImage(): { contents: string; selection: unknown } {
+        this.fire("beforeUndoImage");
+        const image = {
+            contents: this.getSnapshot(),
+            selection: this.getSelection(),
+        };
+        this.fire("afterUndoImage");
+        return image;
+    }
+
     public getSnapshot(): string {
         return this.fire("getSnapshot") as string;
     }
@@ -49,6 +68,12 @@ class FakeEditor {
     public loadSnapshot(snapshot: string): void {
         this.fire("loadSnapshot", snapshot);
     }
+}
+
+/** Make `range` the document's selection. */
+function selectRange(range: Range): void {
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
 }
 
 function makeBoxWithTable(): { box: HTMLElement; table: HTMLElement } {
@@ -127,6 +152,30 @@ describe("keepTablesOutOfCkeditor", () => {
 
         expect(childrenOf(box)).toEqual(["Above", "[table]", "Below"]);
         expect(box.querySelector(".bloom-tableInText")).toBe(table);
+    });
+});
+
+describe("keepTablesOutOfCkeditor and the selection in undo images", () => {
+    afterEach(() => (document.body.innerHTML = ""));
+
+    it("gives an undo image taken while the selection is in a table no selection", () => {
+        const { box } = makeBoxWithTable();
+        const editor = new FakeEditor(box);
+        keepTablesOutOfCkeditor(editor, box);
+        selectRange(caretIn("cellText", 4));
+
+        expect(editor.makeUndoImage().selection).toBeNull();
+        // Only while the image is made.
+        expect(editor.getSelection()).toBe("the editor's selection");
+    });
+
+    it("gives an undo image taken while the selection is in the box's own text the editor's selection", () => {
+        const { box } = makeBoxWithTable();
+        const editor = new FakeEditor(box);
+        keepTablesOutOfCkeditor(editor, box);
+        selectRange(caretIn("below", 2));
+
+        expect(editor.makeUndoImage().selection).toBe("the editor's selection");
     });
 });
 

@@ -554,7 +554,7 @@ describe("replaceContentKeepingLiveImagesAndTables", () => {
     it("keeps the live table, with what was typed in its cells, in place of the copy in the new HTML", () => {
         const table = insertTableInText(element("text"), caretIn("first", 10));
         table.innerHTML = `<div class="bloom-cell"><p>typed in the cell</p></div>`;
-        // HTML from before the cell was typed in, as CKEditor's copy of the box would be.
+        // HTML from before the cell was typed in, as the reader tools' saved copy of the box would be.
         const olderHtml = element("text").innerHTML.replace(
             "typed in the cell",
             "",

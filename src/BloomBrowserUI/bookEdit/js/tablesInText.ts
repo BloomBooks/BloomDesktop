@@ -262,7 +262,9 @@ function makeCopiedTableReadyToSetUp(
     table: HTMLElement,
     idIsTaken: (withId: Element) => boolean,
 ): void {
-    removeTableEditing(table);
+    removeTableEditingMarkupFromClone(table);
+    table.removeAttribute("data-table-attached");
+    removeEditorChromeFromClone(table);
     // Setting up a cell's text box (wireBloomContentOfNewCells) skips one that already has this.
     table
         .querySelectorAll(".bloom-editable")
@@ -270,14 +272,6 @@ function makeCopiedTableReadyToSetUp(
     table.querySelectorAll("[id]").forEach((withId) => {
         if (idIsTaken(withId)) giveNewId(withId);
     });
-}
-
-// Take out of `table`, a copy of a live table, what the table library and the page's editing put
-// in it: selection and pointer marks, anchor names, the mark that it is attached, and chrome.
-function removeTableEditing(table: HTMLElement): void {
-    removeTableEditingMarkupFromClone(table);
-    table.removeAttribute("data-table-attached");
-    removeEditorChromeFromClone(table);
 }
 
 /**

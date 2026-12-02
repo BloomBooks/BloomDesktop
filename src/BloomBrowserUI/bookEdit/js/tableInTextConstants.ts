@@ -88,22 +88,16 @@ export function tablesInTextOf(box: HTMLElement): HTMLElement[] {
 }
 
 /**
- * After something has rewritten `box`'s content from HTML, put `liveTables` (from tablesInTextOf
- * before the rewrite) back in place of the copies the HTML made. Tables have no id, so they are
- * matched by their order in the box. A box that had no live tables, such as an empty scratch div
- * that Talking Book fills with CKEditor's data, has nothing to keep and takes the HTML as it is.
+ * Whether the selection in `doc` starts or ends in a table in text, or, given `box`, in a table in
+ * `box`'s own text.
  */
-export function putBackLiveTables(
-    box: HTMLElement,
-    liveTables: HTMLElement[],
-): void {
-    if (liveTables.length === 0) return;
-    const copies = tablesInTextOf(box);
-    if (copies.length !== liveTables.length)
-        throw new Error(
-            `The new content of the text box has ${copies.length} tables, but it had ${liveTables.length}`,
-        );
-    copies.forEach((copy, index) => {
-        if (copy !== liveTables[index]) copy.replaceWith(liveTables[index]);
+export function selectionIsInTableInText(
+    doc: Document,
+    box?: HTMLElement,
+): boolean {
+    const selection = doc.getSelection();
+    return [selection?.anchorNode, selection?.focusNode].some((node) => {
+        const table = node && elementOf(node)?.closest(`.${kTableInTextClass}`);
+        return !!table && (!box || table.parentElement === box);
     });
 }
