@@ -100,6 +100,7 @@ function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
         // without the GUIDs in it.
         const pageId = svg.closest(".bloom-page")!.id;
         for (const element of referencedElements.values()) {
+            // ComicalSvgIdPattern in BookStarter.cs parses this format; change both together.
             const baseId = `comical-${pageId}-${getMd5(element.outerHTML)}`;
             const n = (timesUsedOnPage.get(baseId) ?? 0) + 1;
             timesUsedOnPage.set(baseId, n);

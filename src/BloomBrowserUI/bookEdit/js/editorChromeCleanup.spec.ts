@@ -183,9 +183,11 @@ describe("removeEditorChromeFromClone", () => {
         expect(first.innerHTML).toBe(second.innerHTML);
     });
 
-    it("keeps an unsaved copy of a page on its own colors after the original's gradient changes", () => {
-        // Duplicate Page copies the saved page, ids and all. Preview and publishing then put
-        // both pages in one document, where url(#id) finds the first element with that id.
+    it("gives a gradient a new id when its colors change, so an older copy carrying the same page id keeps its own colors", () => {
+        // A page's saved drawing can end up beside an older copy of it whose ids carry the same
+        // page id: one copied by a route that does not rename them, or before copying did.
+        // Preview and publishing put both in one document, where url(#id) finds the first
+        // element with that id.
         const original = document.createElement("div");
         original.innerHTML = pageWithGradientBubble(guidOfFirstDraw);
         removeEditorChromeFromClone(original);

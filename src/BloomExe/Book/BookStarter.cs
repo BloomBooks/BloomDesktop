@@ -871,6 +871,9 @@ namespace Bloom.Book
             "^comical-.+-([0-9a-f]{32}(?:-[0-9]+)?)$"
         );
 
+        // A reference to an id inside an attribute value, as url(#id); group 1 is the id.
+        private static readonly Regex UrlIdReferencePattern = new Regex(@"url\(#([^)]+)\)");
+
         /// <summary>
         /// Give the ids in a copied page's bubble drawing (svg.comical-generated) the copy's own page
         /// id, and rename every url(#id) and href="#id" that refers to them. Otherwise the copy, until
@@ -882,11 +885,7 @@ namespace Bloom.Book
         internal static void RenameComicalSvgIdsForPage(SafeXmlElement pageDiv)
         {
             var pageId = pageDiv.GetAttribute("id");
-            foreach (
-                SafeXmlElement svg in pageDiv.SafeSelectNodes(
-                    ".//*[contains(@class,'comical-generated')]"
-                )
-            )
+            foreach (SafeXmlElement svg in pageDiv.SafeSelectNodes("." + BookStorage.ComicalXpath))
             {
                 var newIds = new Dictionary<string, string>();
                 foreach (SafeXmlElement element in svg.SafeSelectNodes(".//*[@id]"))
@@ -929,9 +928,8 @@ namespace Bloom.Book
                 && value.StartsWith("#", StringComparison.Ordinal)
             )
                 return newIds.TryGetValue(value.Substring(1), out var newId) ? "#" + newId : value;
-            return Regex.Replace(
+            return UrlIdReferencePattern.Replace(
                 value,
-                @"url\(#([^)]+)\)",
                 m =>
                     newIds.TryGetValue(m.Groups[1].Value, out var renamedId)
                         ? $"url(#{renamedId})"
