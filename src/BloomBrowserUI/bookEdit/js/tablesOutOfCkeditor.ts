@@ -47,19 +47,16 @@ export function htmlWithTablePlaceholders(box: HTMLElement): string {
     if (tablesInTextOf(box).length === 0) return box.innerHTML;
     // Each child as innerHTML writes it: an element's outerHTML is that, and the rare text or
     // comment directly in the box is written out by a scratch element. Nothing is copied but those.
-    // The box may be in another frame's document (the toolbox reads the page's boxes), so a child
-    // is told by its nodeType: `instanceof HTMLElement` is false for an element of another frame.
     const scratch = box.ownerDocument.createElement("div");
     return Array.from(box.childNodes)
         .map((child) => {
-            if (child.nodeType !== Node.ELEMENT_NODE) {
+            if (!(child instanceof HTMLElement)) {
                 scratch.replaceChildren(child.cloneNode());
                 return scratch.innerHTML;
             }
-            const element = child as HTMLElement;
-            return element.classList.contains(kTableInTextClass)
-                ? placeholderFor(element).outerHTML
-                : element.outerHTML;
+            return child.classList.contains(kTableInTextClass)
+                ? placeholderFor(child).outerHTML
+                : child.outerHTML;
         })
         .join("");
 }

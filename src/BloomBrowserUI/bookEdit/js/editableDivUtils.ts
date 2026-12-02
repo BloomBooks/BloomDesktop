@@ -4,7 +4,6 @@ import $ from "jquery";
 import { getPageIFrame, getPageIframeBody } from "../../utils/shared";
 import { kInlineImageClass, kInlineImageIdAttr } from "./inlineImageConstants";
 import { tablesInTextOf } from "./tableInTextConstants";
-import { putTablesInPlaceOfPlaceholders } from "./tablesOutOfCkeditor";
 import {
     postAfterSendingSnapshot,
     saveChangesAndRethinkPage,
@@ -542,8 +541,7 @@ export class EditableDivUtils {
      * A table in the editable's text (kTableInTextClass) is kept the same way, for the same reason:
      * the table library and the cells' own text boxes hold the live elements. The cells have no
      * CKEditor (see attachToCkEditor), so the live table, not the HTML, has what was last typed in
-     * them. Tables have no id, so they are matched by their order in the editable. The HTML may
-     * instead hold the placeholders of htmlWithTablePlaceholders, which name their tables.
+     * them. Tables have no id, so they are matched by their order in the editable.
      */
     public static replaceContentKeepingLiveImagesAndTables(
         div: HTMLElement,
@@ -556,7 +554,6 @@ export class EditableDivUtils {
 
         div.innerHTML = html;
 
-        putTablesInPlaceOfPlaceholders(div);
         EditableDivUtils.putBackLiveTables(div, liveTables);
 
         liveInlineImages.forEach((live) => {

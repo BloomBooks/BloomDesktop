@@ -249,6 +249,41 @@ describe("pageEditingMarkup tests", () => {
         expect(div.innerHTML).toContain("<!-- a comment -->");
     });
 
+    // The clean-ups run in the toolbox frame on the boxes of the page frame, whose elements are
+    // not instances of the toolbox's own HTMLElement.
+    describe("on a box with a table, in another frame's document", () => {
+        function makeBoxInOtherFrame(ownText: string): HTMLElement {
+            const iframe = document.createElement("iframe");
+            document.body.appendChild(iframe);
+            const pageDoc = iframe.contentDocument!;
+            pageDoc.body.innerHTML =
+                `<div class="bloom-editable" id="box"><p>${ownText}</p>` +
+                "<div class='bloom-table bloom-tableInText'><p>cell</p></div><p>After</p></div>";
+            const box = pageDoc.getElementById("box")!;
+            // Sanity check: this box's paragraphs belong to another frame.
+            expect(box.firstChild instanceof HTMLElement).toBe(false);
+            return box;
+        }
+
+        it("editableMightBeRewritten still sees an nbsp in the box's own text", () => {
+            const box = makeBoxInOtherFrame("A&nbsp;b");
+
+            expect(editableMightBeRewritten(box)).toBe(true);
+        });
+
+        it("removeCommentsFromEditableHtml keeps the box's text and its live table", () => {
+            const box = makeBoxInOtherFrame("Before<!-- a comment -->");
+            const liveTable = box.querySelector(".bloom-tableInText");
+
+            removeCommentsFromEditableHtml(box);
+
+            expect(box.innerHTML).toBe(
+                '<p>Before</p><div class="bloom-table bloom-tableInText"><p>cell</p></div><p>After</p>',
+            );
+            expect(box.querySelector(".bloom-tableInText")).toBe(liveTable);
+        });
+    });
+
     // An inline image's menus, toolbar and handles hold the live wrapper, so a rewrite of the box
     // must leave that wrapper on the page rather than a copy of it.
     describe("in a box with an inline image", () => {
