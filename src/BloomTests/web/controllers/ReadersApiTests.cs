@@ -251,6 +251,46 @@ namespace BloomTests.web
             );
         }
 
+        [Test]
+        public void GetTextOfContentPagesAsJson_TableInText_CountsCellTextOnceAsItsOwnBox()
+        {
+            // A text box whose text holds a table between its paragraphs. The table's cell holds
+            // a vernacular text box of its own, which is counted as a box of its own.
+            var html =
+                @"<html><head><meta charset='UTF-8'></meta></head>
+<body class='leveled-reader' data-l1='en'>
+    <div class='bloom-page numberedPage' id='page-with-table' data-page-number='1' lang=''>
+        <div class='marginBox'>
+            <div class='bloom-translationGroup' data-default-languages='auto'>
+                <div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='en'><p>Above.</p><div class='bloom-table bloom-tableInText' contenteditable='false'><div class='bloom-cell'><div class='bloom-translationGroup'><div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='en'><p>Cell.</p></div></div></div></div><p>Below.</p></div>
+            </div>
+        </div>
+    </div>
+</body></html>
+";
+            var doc = SafeXmlDocument.Create();
+            doc.LoadXml(html);
+            var dom = new HtmlDom(doc);
+            // Sanity check: the cell's box is a visible vernacular box inside the outer one.
+            Assert.That(
+                dom.RawDom.SafeSelectNodes(
+                    "//div[contains(@class,'bloom-tableInText')]//div[contains(@class,'bloom-content1') and contains(@class,'bloom-visibility-code-on')]"
+                ),
+                Has.Length.EqualTo(1)
+            );
+            var storage = CreateMockStorage(dom, "GetPagesForReaderTableInText");
+            var book = new Bloom.Book.Book(storage.Object.BookInfo, storage.Object);
+            _bookSelection.SelectBook(book);
+
+            var result = ApiTest.GetString(_server, "readers/io/textOfContentPages");
+
+            Assert.That(
+                result,
+                Is.EqualTo("{\"page-with-table\":\"<p>Above.</p><p>Below.</p> <p>Cell.</p>\"}"),
+                "The cell's text should be counted once, as its own box, and not again in the outer box's text"
+            );
+        }
+
         Mock<IBookStorage> CreateMockStorage(HtmlDom htmlDom, string subfolder)
         {
             var tempFolderPath = Path.Combine(Path.GetTempPath(), subfolder);
