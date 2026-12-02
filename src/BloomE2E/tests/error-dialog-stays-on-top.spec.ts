@@ -13,7 +13,7 @@
 import type { Page } from "@playwright/test";
 import type { IBloomWindow } from "../helpers/windowStacking";
 import { expect, test } from "../fixtures/bloomTest";
-import { apiPost } from "../helpers/api";
+import { apiPost, closeReactDialog } from "../helpers/api";
 import {
     findBloomMainWindow,
     findNearestOtherWindowAbove,
@@ -162,9 +162,7 @@ test("the problem dialog stays above Bloom's window when the user switches away 
             ).toBe(true);
         } finally {
             if (dialogClosed && !requestError) {
-                // The same action as the dialog's own Close button; never Submit, which would
-                // send the report.
-                await apiPost(page, "common/closeReactDialog");
+                await closeReactDialog(page);
                 await dialogClosed;
                 if (dialog) {
                     const closedWindow = dialog.hwnd;

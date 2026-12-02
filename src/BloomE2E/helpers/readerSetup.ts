@@ -654,6 +654,13 @@ export async function changeSavedReaderSettings(
 }
 
 /**
+ * An English alphabet with the letter combinations ch, ng, sh and th, for a test that gives the
+ * collection a known alphabet.
+ */
+export const kKnownEnglishLetters =
+    "a b c ch d e f g h i j k l m n ng o p q r s sh t th u v w x y z";
+
+/**
  * Give the collection a known alphabet and four decodable stages. This is SETUP, not a path under
  * test, and it must run after the book exists, because the settings endpoint needs a current book.
  *
@@ -663,8 +670,7 @@ export async function changeSavedReaderSettings(
  */
 export async function useKnownReaderStages(page: Page): Promise<void> {
     await changeSavedReaderSettings(page, (settings) => {
-        settings.letters =
-            "a b c ch d e f g h i j k l m n ng o p q r s sh t th u v w x y z";
+        settings.letters = kKnownEnglishLetters;
         settings.moreWords = "";
         settings.useAllowedWords = 0; // letters, not allowed-word lists
         settings.stages = [

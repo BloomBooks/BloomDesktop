@@ -2,7 +2,8 @@
 // instead of a Windows MessageBox. Its page is one of Bloom's browser's pages, so CDP reads it.
 
 import { expect, type Page } from "@playwright/test";
-import { bloomPages, closeReactDialogFromNode } from "./problemDialogs";
+import { closeReactDialog } from "./api";
+import { bloomPages } from "./problemDialogs";
 
 /** The text of every Bloom message box showing in any page of Bloom's browser. */
 async function readBloomMessageBoxes(page: Page): Promise<string[]> {
@@ -57,7 +58,7 @@ export async function readAndCloseBloomMessageBox(
             },
         )
         .toBe(1);
-    await closeReactDialogFromNode(page);
+    await closeReactDialog(page);
     await expect
         .poll(async () => (await readBloomMessageBoxes(page)).length, {
             timeout: 30000,
