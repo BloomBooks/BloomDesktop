@@ -37,6 +37,7 @@ import {
     kInlineImageRightClass,
     kInlineImageWidthVar,
     kInlineImageAspectRatioVar,
+    kInlineImageOffsetVar,
     syncInlineImagesFromEditable,
 } from "./inlineImages";
 import {
@@ -581,14 +582,18 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
 
     // A book saved before the resize stopped at the block's exact bottom can hold a picture that
     // hangs a fraction of a pixel below its block. Making that picture narrower is how the user
-    // fixes it, so each step inward has to shrink it, not hold it at the size it started.
+    // fixes it, so the first step inward has to shrink it, even when the picture still hangs
+    // below the block afterwards, as a wide, short one does.
     it("shrinks a picture that starts a fraction of a pixel below its block as soon as it is dragged inward", async () => {
-        const group = makeTextBlock(400, 120.5, ["Once upon a time."]);
+        const group = makeTextBlock(400, 120.25, ["Once upon a time."]);
         const wrapper = await setUpImage(group, kInlineImageLeftClass);
         const editable = editableOf(group);
-        // 45.4% of 400px is 181.6px wide, so the 3:2 picture is 121.07px tall: 0.57px below the
-        // block, which is within the rounding the overflow measure allows.
-        wrapper.style.setProperty(kInlineImageWidthVar, "45.4%");
+        // An 8:1 picture 82% of 400px wide is 328px wide and 41px tall. Starting 80px down, it
+        // ends at 121px: 0.75px below the block, which is within the rounding the overflow
+        // measure allows. Each 1% narrower raises its bottom by only half a pixel.
+        wrapper.style.setProperty(kInlineImageAspectRatioVar, "8 / 1");
+        wrapper.style.setProperty(kInlineImageWidthVar, "82%");
+        wrapper.style.setProperty(kInlineImageOffsetVar, "80px");
         const startPercent = widthPercentOf(wrapper);
         const hangPx =
             imgOf(wrapper).getBoundingClientRect().bottom -
@@ -604,18 +609,14 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
         ) as HTMLElement;
         await userEvent.hover(pageOf());
         const from = centerOf(handle);
-        const widths: number[] = [];
 
-        await dragSlowly(from, { x: from.x - 12, y: from.y }, 4, () =>
-            widths.push(widthPercentOf(wrapper)),
-        );
+        // One step of 4px, just past the 3px a gesture needs to begin, asks for about 81%.
+        await dragSlowly(from, { x: from.x - 4, y: from.y }, 1);
 
-        widths.forEach((percent, step) =>
-            expect(
-                percent,
-                `step ${step + 1} of the drag inward left the picture at ${percent}%; it started at ${startPercent}%`,
-            ).toBeLessThan(startPercent),
-        );
+        expect(
+            widthPercentOf(wrapper),
+            `the drag inward left the picture at the ${startPercent}% it started at`,
+        ).toBeLessThan(startPercent);
     });
 
     // BL-17078: on a portrait page the image stopped a little short of the edge of the text. In

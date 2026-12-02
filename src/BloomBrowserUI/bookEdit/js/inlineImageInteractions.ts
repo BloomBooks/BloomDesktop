@@ -1563,6 +1563,9 @@ interface IInlineImageResizeState {
     horizontalSign: number;
     // How much the block overflowed when the resize began. See continueResize.
     startOverflowLayoutPx: number;
+    // How far the picture reached below the bottom of its block when the resize began, or zero.
+    // See resizedPictureHangsFurtherBelowBlock.
+    startHangBelowBlockViewportPx: number;
     // The largest width, as a percentage of the editable, that this resize has found to fit (at
     // first the width the picture started at), and the smallest it has found not to fit
     // (Infinity until one fails). The picture is always left at fittingPercent after a move that
@@ -2233,6 +2236,7 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
     if (editableWidthViewportPx <= 0) return;
     const corner = (handle.getAttribute(kInlineImageCornerAttribute) ??
         "se") as InlineImageHandleCorner;
+    const startOverflowLayoutPx = measureBlockOverflowLayoutPx(editable);
     resizeState = {
         wrapper,
         editable,
@@ -2240,7 +2244,13 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
         startWidthViewportPx: getImageBox(wrapper).width,
         editableWidthViewportPx,
         horizontalSign: getInlineImageHandleHorizontalSign(corner),
-        startOverflowLayoutPx: measureBlockOverflowLayoutPx(editable),
+        startOverflowLayoutPx,
+        // A block that already overflowed scrolls, and the resize sets no limit on how far the
+        // picture reaches below it, as shouldRevertInlineImageMove sets none on its overflow.
+        startHangBelowBlockViewportPx:
+            startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx
+                ? Number.POSITIVE_INFINITY
+                : measureHangBelowBlockViewportPx(wrapper, editable),
         fittingPercent: getInlineImageWidthPercent(
             wrapper,
             getImageBox(wrapper).width,
@@ -2294,7 +2304,7 @@ function continueResize(
             !shouldRevertInlineImageMove(
                 state.startOverflowLayoutPx,
                 measureBlockOverflowLayoutPx(state.editable),
-            ) && !resizedPictureHangsBelowBlock(state);
+            ) && !resizedPictureHangsFurtherBelowBlock(state);
         if (fits) state.fittingPercent = candidate;
         else state.tooBigPercent = candidate;
         return fits;
@@ -2313,19 +2323,31 @@ function continueResize(
         applyResizeWidth(state, state.fittingPercent);
 }
 
-// Whether the picture being resized reaches below the bottom of its block, in a block that fitted
-// its text when the resize began. The rounding allowance in shouldRevertInlineImageMove would
-// let the picture hang up to a pixel below the block, and Bloom marks a block that overflows by
-// any amount, so a picture that grows down to the bottom is stopped by the block's exact edge,
-// as a dragged one is. A block that already overflowed scrolls, and the resize leaves it alone.
-function resizedPictureHangsBelowBlock(
+// Whether the picture being resized reaches further below the bottom of its block than it did when
+// the resize began. The rounding allowance in shouldRevertInlineImageMove would let the picture
+// hang up to a pixel below the block, and Bloom marks a block that overflows by any amount, so a
+// picture that grows down to the bottom is stopped by the block's exact edge, as a dragged one
+// is. A picture that already hung below the block (as one saved by an older Bloom can) may still
+// be made narrower, which brings it up, but not wider.
+function resizedPictureHangsFurtherBelowBlock(
     state: IInlineImageResizeState,
 ): boolean {
-    if (state.startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx)
-        return false;
-    const block = getBox(state.editable);
     return (
-        state.wrapper.getBoundingClientRect().bottom > block.top + block.height
+        measureHangBelowBlockViewportPx(state.wrapper, state.editable) >
+        state.startHangBelowBlockViewportPx
+    );
+}
+
+// How far a wrapper reaches below the bottom of its block on the screen, or zero when it is
+// inside.
+function measureHangBelowBlockViewportPx(
+    wrapper: HTMLElement,
+    editable: HTMLElement,
+): number {
+    return Math.max(
+        0,
+        wrapper.getBoundingClientRect().bottom -
+            editable.getBoundingClientRect().bottom,
     );
 }
 
