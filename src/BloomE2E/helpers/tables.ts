@@ -876,6 +876,21 @@ export async function getCellLanguages(
         );
 }
 
+/** The language tags that each cell of a table shows (getCellLanguages), cell by cell, row by row. */
+export async function getLanguagesOfEveryCell(
+    page: Page,
+    tableIndex = 0,
+): Promise<string[][]> {
+    const shape = await getTableShape(page, tableIndex);
+    const languages: string[][] = [];
+    for (let row = 0; row < shape.rows; row++)
+        for (let column = 0; column < shape.columns; column++)
+            languages.push(
+                await getCellLanguages(page, row, column, tableIndex),
+            );
+    return languages;
+}
+
 /** The video box inside a cell, which is what the Sign Language tool imports into. */
 export async function cellVideoBox(
     page: Page,
