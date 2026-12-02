@@ -3995,7 +3995,11 @@ export default class AudioRecording implements IAudioRecorder {
             const fragment = htmlFragments[i];
             (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
             if (this.isRecordable(fragment)) {
-                const currentMd5 = getChecksum(fragment.text);
+                // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
+                // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
+                const currentMd5 = getChecksum(
+                    AudioRecording.htmlToPlainText(fragment.text),
+                );
                 for (let j = 0; j < reuse.length; j++) {
                     if (currentMd5 === reuse[j].md5) {
                         // It's convenient here (very locally) to add a field to fragment which is not part
@@ -4573,6 +4577,22 @@ export default class AudioRecording implements IAudioRecorder {
         //
         // The caching feature, if returned, should ideally only be live when you are running AutoSegment.
         return theOneLibSynphony.stringToSentences(text);
+    }
+
+    // A document that is not displayed, made the first time htmlToPlainText needs it.
+    private static inertDocument: Document | undefined;
+
+    // Returns the text that an HTML fragment shows, without its markup and with its entities decoded:
+    // "The <strong>dog</strong> &amp; cat." gives "The dog & cat.".
+    // The fragment is parsed in an inert document, so that an inline image in it is not fetched.
+    private static htmlToPlainText(html: string): string {
+        if (!AudioRecording.inertDocument) {
+            AudioRecording.inertDocument =
+                document.implementation.createHTMLDocument("");
+        }
+        const holder = AudioRecording.inertDocument.createElement("span");
+        holder.innerHTML = html;
+        return holder.textContent ?? "";
     }
 
     // Return the html of the element broken up into sentences. Each sentence is a complete

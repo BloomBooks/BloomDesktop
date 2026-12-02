@@ -15,6 +15,7 @@ import AudioRecording, {
     theOneAudioRecorder,
 } from "./audioRecording";
 import { kAnyRecordingApiUrl } from "./audioUtils";
+import { getChecksum } from "./talkingBookChecksum";
 import { RecordingMode } from "./recordingMode";
 import axios from "axios";
 import $ from "jquery";
@@ -614,6 +615,34 @@ describe("audio recording tests", () => {
             );
             expect(spans.first().attr("class")).toBe("audio-sentence");
             expect(spans.last().attr("class")).toBe("audio-sentence");
+        });
+        it("keeps id with a recorded sentence that has inline markup when new sentences are added around it", () => {
+            // The recording was made before "dog" was bolded, so its checksum is of the plain text.
+            const recordedText = "The dog ran.";
+            const recordedMd5 = getChecksum(recordedText);
+            const div = $(
+                `<div><p>First new. <span id="cat" recordingmd5="${getChecksum("The cat sat.")}" class="audio-sentence">The cat sat.</span> Middle new. <span id="dog" recordingmd5="${recordedMd5}" class="audio-sentence">The <strong>dog</strong> ran.</span> Last new.</p></div>`,
+            );
+            expect(div.find("#dog").get(0).textContent).toBe(recordedText);
+            const recording = new AudioRecording();
+            recording.makeAudioSentenceElementsTest(
+                div,
+                RecordingMode.Sentence,
+            );
+            const spans = div.find("span.audio-sentence");
+            expect(spans.length).toBe(5);
+            expect(spans[3].innerHTML).toBe("The <strong>dog</strong> ran.");
+            expect(spans[3].getAttribute("id")).toBe("dog");
+            expect(spans[3].getAttribute("recordingmd5")).toBe(recordedMd5);
+            expect(spans[1].getAttribute("id")).toBe("cat");
+            // Each new sentence gets a new id and no recording checksum.
+            [0, 2, 4].forEach((i) => {
+                expect(
+                    ["cat", "dog"],
+                    `new sentence "${spans[i].innerHTML}" took a recorded sentence's id`,
+                ).not.toContain(spans[i].getAttribute("id"));
+                expect(spans[i].getAttribute("recordingmd5")).toBeNull();
+            });
         });
         it("keeps ids and md5s when inserted between", () => {
             const div = $(
