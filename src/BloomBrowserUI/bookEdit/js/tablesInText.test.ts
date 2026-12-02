@@ -1006,7 +1006,7 @@ describe("pasteTableIntoText and undo", () => {
     });
 });
 
-describe("keys and pastes in a cell of a table in text", () => {
+describe("keys, pastes and the format button in a cell of a table in text", () => {
     let table: HTMLElement;
     beforeEach(() => {
         setupPage();
@@ -1015,6 +1015,27 @@ describe("keys and pastes in a cell of a table in text", () => {
         table.innerHTML = `<div class="bloom-cell"><div class="bloom-translationGroup"><div class="bloom-editable" lang="en" contenteditable="true" id="cellBox"><p id="cellText">Cell text</p></div></div></div>`;
     });
     afterEach(() => (document.body.innerHTML = ""));
+
+    it("pressing the mouse on the cell's format button keeps the focus in the cell, and pressing it on the cell's text does not", () => {
+        // Where StyleEditor puts the format button: after the box, in its translation group.
+        const formatButton = document.createElement("div");
+        formatButton.id = "formatButton";
+        formatButton.innerHTML = "<img>";
+        element("cellBox").after(formatButton);
+        const press = (target: Element) => {
+            const event = new MouseEvent("mousedown", {
+                bubbles: true,
+                cancelable: true,
+            });
+            target.dispatchEvent(event);
+            return event;
+        };
+
+        expect(press(formatButton.querySelector("img")!).defaultPrevented).toBe(
+            true,
+        );
+        expect(press(element("cellText")).defaultPrevented).toBe(false);
+    });
 
     it("Ctrl+A selects the cell's text, and does not reach the box around the table", () => {
         let reachedOuterBox = false;

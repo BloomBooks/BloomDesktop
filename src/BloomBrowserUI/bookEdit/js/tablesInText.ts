@@ -122,7 +122,7 @@ function setUpPlacedTable(table: HTMLElement): void {
 // The listeners a table in text needs once it is in the box: its cells' keys and pastes, and its
 // grip.
 function setUpTableInTextEvents(table: HTMLElement): void {
-    handleKeysAndPastesInCells(table);
+    handleCellEvents(table);
     setupTableInTextDragging(table.ownerDocument);
 }
 
@@ -366,7 +366,7 @@ export function keepTableEditingOutOfCkeditorSnapshots(
  */
 export function setUpCopiedTablesInText(editable: HTMLElement): void {
     const copies = tablesInTextOf(editable).filter(
-        (table) => !tablesWithKeyListeners.has(table),
+        (table) => !tablesWithCellListeners.has(table),
     );
     if (copies.length === 0) return;
     const idCounts = new Map<string, number>();
@@ -566,7 +566,8 @@ export function ensureParagraphOnEachSide(table: HTMLElement): void {
 /**
  * Set up the tables in text in `container`: give each a paragraph above and below it (a saved page
  * has no empty paragraph below a table that ends the text, see removeUnusedParagraphsBelowTables),
- * handle the keys and pastes in their cells (handleKeysAndPastesInCells), and set up dragging
+ * handle the keys, pastes and format-button presses in their cells (handleCellEvents), and set
+ * up dragging
  * them. Once per document, also guard the tables from
  * keys typed in the text around them, and refresh the tables' buttons when the focus moves.
  */
@@ -771,7 +772,7 @@ export function isAtEdgeOf(
 
 // The tables that already have the listeners. A WeakSet, so that nothing about it reaches the
 // saved HTML and it does not keep the tables of pages we have left in memory.
-const tablesWithKeyListeners = new WeakSet<HTMLElement>();
+const tablesWithCellListeners = new WeakSet<HTMLElement>();
 
 /**
  * Keep the plain keys typed in a cell away from the handlers on the text box around the table.
@@ -783,10 +784,19 @@ const tablesWithKeyListeners = new WeakSet<HTMLElement>();
  * on the document (Ctrl+V for pictures, Ctrl+Y for Redo, and others in bloomEditing.ts), except
  * Select All, which selects the cell's text. A paste into a cell puts in only text
  * (pasteTextOnlyIntoCell).
+ *
+ * Pressing the mouse on a cell's format button (StyleEditor's #formatButton) keeps the focus in the
+ * cell. The table can take the focus (its tabindex), so without this the press moves the focus to
+ * the table, the format button moves to the box around the table, and the click that would open
+ * the cell's format dialog never reaches it.
  */
-function handleKeysAndPastesInCells(table: HTMLElement): void {
-    if (tablesWithKeyListeners.has(table)) return;
-    tablesWithKeyListeners.add(table);
+function handleCellEvents(table: HTMLElement): void {
+    if (tablesWithCellListeners.has(table)) return;
+    tablesWithCellListeners.add(table);
+    table.addEventListener("mousedown", (e) => {
+        if (e.target instanceof Element && e.target.closest("#formatButton"))
+            e.preventDefault();
+    });
     // The table library handles Enter in a cell by inserting a new paragraph at the caret, which
     // puts it inside the current paragraph. In other tables each cell's own CKEditor handles Enter
     // first; these cells have none, so the browser's own Enter, which splits the paragraph, is the
