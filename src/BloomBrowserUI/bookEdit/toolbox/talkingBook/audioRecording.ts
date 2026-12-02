@@ -3960,20 +3960,24 @@ export default class AudioRecording implements IAudioRecorder {
         );
         //  TODO: Shouldn't re-use audio if the text box has a different lang associated. "Jesus" pronounced differently in differently langs.
         // An array of id/md5 pairs for any existing sentences marked up for audio in the element,
-        // each with the text its span holds now and how many earlier spans hold that same text.
+        // each with where its span's text starts and ends in the element's text.
         const reuse: any[] = [];
-        const spansWithText = new Map<string, number>();
+        const root = copy.get(0);
         // If caller has manually specified a custom ID list, then let's say (for now) that we won't allow IDs to be re-used
         markedSentences.each(function (index) {
-            const text = this.textContent ?? "";
+            const textBefore = root.ownerDocument.createRange();
+            textBefore.setStart(root, 0);
+            textBefore.setEndBefore(this);
+            const start = textBefore.toString().length;
             reuse.push({
                 id: $(this).attr("id"),
                 md5: $(this).attr("recordingmd5"),
-                text,
-                occurrence: AudioRecording.countOccurrence(spansWithText, text),
+                start,
+                end: start + (this.textContent ?? "").length,
             });
             $(this).replaceWith($(this).contents()); // strip out the audio-sentence wrapper so we can re-partition.
         });
+        const rootTextLength = (root.textContent ?? "").length;
 
         const htmlFragments =
             AudioRecording.elementToSentencesWithCleanup(copy);
@@ -3998,28 +4002,29 @@ export default class AudioRecording implements IAudioRecorder {
 
         // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
         // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
-        const fragmentsWithText = new Map<string, number>();
-        const recordableFragments = htmlFragments
-            .filter((fragment) => {
-                (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
-                return this.isRecordable(fragment);
-            })
-            .map((fragment) => {
-                const text = AudioRecording.htmlToPlainText(fragment.text);
-                return {
-                    fragment,
-                    text,
-                    md5: getChecksum(text),
-                    occurrence: AudioRecording.countOccurrence(
-                        fragmentsWithText,
-                        text,
-                    ),
-                };
-            });
+        let fragmentStart = 0;
+        const fragmentTexts = htmlFragments.map((fragment) => {
+            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
+            const { text, textLength } = AudioRecording.fragmentText(
+                fragment.text,
+            );
+            const start = fragmentStart;
+            fragmentStart += textLength;
+            return {
+                fragment,
+                md5: getChecksum(text),
+                start,
+                end: fragmentStart,
+            };
+        });
+        const recordableFragments = fragmentTexts.filter((candidate) =>
+            this.isRecordable(candidate.fragment),
+        );
         // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
-        // When several sentences have the same words, the recording goes first to the one that is still in
-        // its span's place among them: the first pass matches a span that held this text at the same
-        // occurrence, so that a sentence edited to read like a later recorded one does not take its recording.
+        // When several sentences have the same words, the recording goes first to the one that lies inside
+        // the span it was recorded in, so that a sentence edited to read like another recorded one does not
+        // take its recording. That needs the sentences to hold exactly the element's text, which they should.
+        const rangesAreReliable = fragmentStart === rootTextLength;
         const claimMatches = (
             matches: (
                 candidate: (typeof recordableFragments)[number],
@@ -4039,12 +4044,14 @@ export default class AudioRecording implements IAudioRecorder {
                 }
             });
         };
-        claimMatches(
-            (candidate, saved) =>
-                candidate.md5 === saved.md5 &&
-                candidate.text === saved.text &&
-                candidate.occurrence === saved.occurrence,
-        );
+        if (rangesAreReliable) {
+            claimMatches(
+                (candidate, saved) =>
+                    candidate.md5 === saved.md5 &&
+                    candidate.start >= saved.start &&
+                    candidate.end <= saved.end,
+            );
+        }
         claimMatches((candidate, saved) => candidate.md5 === saved.md5);
 
         // Assemble the new HTML, reusing old IDs where possible and generating new ones where needed.
@@ -4614,30 +4621,27 @@ export default class AudioRecording implements IAudioRecorder {
         return theOneLibSynphony.stringToSentences(text);
     }
 
-    // Returns how many times text has been counted in seen before, and counts it once more.
-    private static countOccurrence(
-        seen: Map<string, number>,
-        text: string,
-    ): number {
-        const occurrence = seen.get(text) ?? 0;
-        seen.set(text, occurrence + 1);
-        return occurrence;
-    }
-
-    // A document that is not displayed, made the first time htmlToPlainText needs it.
+    // A document that is not displayed, made the first time fragmentText needs it.
     private static inertDocument: Document | undefined;
 
-    // Returns the text that an HTML fragment shows, without its markup and with its entities decoded:
-    // "The <strong>dog</strong> &amp; cat." gives "The dog & cat.".
+    // Returns the text that an HTML fragment shows, without its markup and with its entities decoded,
+    // as innerText gives it for a recorded sentence: "The <strong>dog</strong> &amp; cat<br>" gives
+    // "The dog & cat\n". Also returns the length of the fragment's textContent, in which a <br> is empty.
     // The fragment is parsed in an inert document, so that an inline image in it is not fetched.
-    private static htmlToPlainText(html: string): string {
+    private static fragmentText(html: string): {
+        text: string;
+        textLength: number;
+    } {
         if (!AudioRecording.inertDocument) {
             AudioRecording.inertDocument =
                 document.implementation.createHTMLDocument("");
         }
         const holder = AudioRecording.inertDocument.createElement("span");
         holder.innerHTML = html;
-        return holder.textContent ?? "";
+        const textLength = (holder.textContent ?? "").length;
+        // innerText, which recorded checksums are made from, gives a newline for each <br>.
+        holder.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+        return { text: holder.textContent ?? "", textLength };
     }
 
     // Return the html of the element broken up into sentences. Each sentence is a complete

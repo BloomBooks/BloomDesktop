@@ -644,6 +644,44 @@ describe("audio recording tests", () => {
                 expect(spans[i].getAttribute("recordingmd5")).toBeNull();
             });
         });
+        it("keeps id with a recorded sentence that has no final punctuation and ends in a line break when a new sentence is added before it", () => {
+            // The checksum was made from the span's innerText, where a <br> is a newline.
+            const recordedMd5 = getChecksum("The dog ran\n");
+            const div = $(
+                `<div><p>First new. <span id="dog" recordingmd5="${recordedMd5}" class="audio-sentence">The <strong>dog</strong> ran<br></span></p></div>`,
+            );
+            const recording = new AudioRecording();
+            recording.makeAudioSentenceElementsTest(
+                div,
+                RecordingMode.Sentence,
+            );
+            const spans = div.find("span.audio-sentence");
+            expect(spans.length).toBe(2);
+            expect(spans[1].innerHTML).toBe("The <strong>dog</strong> ran<br>");
+            expect(spans[1].getAttribute("id")).toBe("dog");
+            expect(spans[1].getAttribute("recordingmd5")).toBe(recordedMd5);
+            expect(spans[0].getAttribute("id")).not.toBe("dog");
+            expect(spans[0].getAttribute("recordingmd5")).toBeNull();
+        });
+        it("keeps each take of a repeated sentence with its own sentence when a sentence is added inside the first one's span", () => {
+            const goMd5 = getChecksum("Go.");
+            const div = $(
+                `<div><p><span id="take1" recordingmd5="${goMd5}" class="audio-sentence">Go. Go now.</span> <span id="take2" recordingmd5="${goMd5}" class="audio-sentence">Go.</span></p></div>`,
+            );
+            const recording = new AudioRecording();
+            recording.makeAudioSentenceElementsTest(
+                div,
+                RecordingMode.Sentence,
+            );
+            const spans = div.find("span.audio-sentence");
+            expect(spans.length).toBe(3);
+            expect(spans[0].innerHTML).toBe("Go.");
+            expect(spans[1].innerHTML).toBe("Go now.");
+            expect(spans[2].innerHTML).toBe("Go.");
+            expect(spans[0].getAttribute("id")).toBe("take1");
+            expect(spans[2].getAttribute("id")).toBe("take2");
+            expect(spans[1].getAttribute("recordingmd5")).toBeNull();
+        });
         [
             ["formatted", "The <strong>dog</strong> ran."],
             ["plain", "The dog ran."],
