@@ -67,6 +67,19 @@ export async function getEpubMode(page: Page): Promise<EpubMode> {
 }
 
 /**
+ * Whether Bloom has the ePUB screen offer Flowable only as a disabled choice, because the selected
+ * book has canvas elements. The screen shows Flowable disabled until its own request for this
+ * answer completes (ePUBSettingsGroup.tsx), so a helper that reads the list waits until the list
+ * agrees with this.
+ */
+async function isFlowableOnlyDisabled(page: Page): Promise<boolean> {
+    return (
+        (await apiGet(page, "publish/epub/canvasElements")).body.trim() ===
+        "true"
+    );
+}
+
+/**
  * Choose a mode in the ePUB screen's "ePUB mode" list, the way a person does, and wait until Bloom
  * has it as the book's mode. Does nothing when the list already shows that mode. The ePUB screen
  * must be showing (openEpubPublishScreen).
@@ -83,10 +96,14 @@ export async function chooseEpubMode(
     // mode it stands for in data-value.
     const choice = page.locator(`li[role="option"][data-value="${mode}"]`);
     await choice.waitFor({ state: "visible", timeout: 15000 });
-    if ((await choice.getAttribute("aria-disabled")) === "true")
-        throw new Error(
-            `The ePUB screen offers the "${mode}" mode only as a disabled choice for this book.`,
-        );
+    const isDisabled = async () =>
+        (await choice.getAttribute("aria-disabled")) === "true";
+    const disabledMessage = `The ePUB screen offers the "${mode}" mode only as a disabled choice for this book.`;
+    if (mode === "flowable" && !(await isFlowableOnlyDisabled(page)))
+        await expect
+            .poll(isDisabled, { timeout: 10000, message: disabledMessage })
+            .toBe(false);
+    if (await isDisabled()) throw new Error(disabledMessage);
     await choice.click();
     await expect
         .poll(() => getEpubMode(page), {
@@ -1446,18 +1463,12 @@ export async function getEpubModeChoices(
     // Each label is drawn in English first and gets its translation once the list has mounted, so
     // wait until every row shows one of the modes' labels in the UI language. When one never does,
     // its label comes back as it stands, and the caller's expectation names it.
-    //
-    // The screen also shows Flowable disabled until its own question to Bloom, whether the book has
-    // canvas elements, is answered (ePUBSettingsGroup.tsx). So wait, too, until the Flowable row
-    // agrees with Bloom's answer; when it never does, the last read stands, as above.
-    const flowableDisabledWhenSettled =
-        (await apiGet(page, "publish/epub/canvasElements")).body.trim() ===
-        "true";
-    const isKnownMode = (choice: EpubModeChoice) =>
-        choice.mode === "fixed" || choice.mode === "flowable";
-    const isSettled = (choice: EpubModeChoice) =>
-        choice.mode !== "flowable" ||
-        choice.disabled === flowableDisabledWhenSettled;
+    // Wait, too, until the Flowable row agrees with Bloom (isFlowableOnlyDisabled); when it never
+    // does, the last read stands, as above.
+    const flowableDisabled = await isFlowableOnlyDisabled(page);
+    const isReady = (choice: EpubModeChoice) =>
+        choice.mode === "fixed" ||
+        (choice.mode === "flowable" && choice.disabled === flowableDisabled);
     // A read that fails is not a label still waiting for its translation: its error is thrown.
     let choices: EpubModeChoice[] = [];
     let readError: unknown;
@@ -1472,13 +1483,7 @@ export async function getEpubModeChoices(
                         readError = error;
                         return false;
                     }
-                    return (
-                        choices.length > 0 &&
-                        choices.every(
-                            (choice) =>
-                                isKnownMode(choice) && isSettled(choice),
-                        )
-                    );
+                    return choices.length > 0 && choices.every(isReady);
                 },
                 { timeout: 10000 },
             )

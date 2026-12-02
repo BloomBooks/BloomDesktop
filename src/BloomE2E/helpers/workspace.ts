@@ -68,7 +68,7 @@ export async function waitForActiveTab(
         })
         .toBe("active");
     await expect(
-        page.getByTestId(tabTestId(tab)),
+        workspaceTab(page, tab),
         `The top bar never showed the '${tab}' tab as the active one.`,
     ).toHaveAttribute("aria-selected", "true", { timeout: timeoutMs });
 }

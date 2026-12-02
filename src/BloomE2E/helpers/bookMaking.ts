@@ -459,6 +459,20 @@ export function editablePageFrame(page: Page): Frame {
     return frame;
 }
 
+/** Wait until Bloom's Edit tab reports that it is editing a page (the e2e/isEditingPage hook). */
+export async function waitForBloomEditing(
+    page: Page,
+    timeoutMs: number,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
+            timeout: timeoutMs,
+            message,
+        })
+        .toBe("true");
+}
+
 /**
  * Wait until the Edit tab is showing a page, and Bloom has finished loading that page and is
  * editing it. Not every page has a text box (the "Image For Thumbnail" page a new template starts
@@ -501,13 +515,11 @@ export async function waitForEditablePage(
             },
         )
         .toBeGreaterThan(0);
-    await expect
-        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
-            timeout: timeoutMs,
-            message:
-                "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
-        })
-        .toBe("true");
+    await waitForBloomEditing(
+        page,
+        timeoutMs,
+        "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
+    );
     await expect
         .poll(
             async () => {
@@ -712,12 +724,11 @@ export async function addPage(
     const before = (await getPages(page)).length;
     // Bloom drops an add that comes before the Edit tab is editing (see below), and a test that
     // has just switched to the Edit tab gets here before then.
-    await expect
-        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
-            timeout: 90000,
-            message: `The Edit tab was never ready to add the "${templatePageLabel}" page(s): its editing state never became Editing.`,
-        })
-        .toBe("true");
+    await waitForBloomEditing(
+        page,
+        90000,
+        `The Edit tab was never ready to add the "${templatePageLabel}" page(s): its editing state never became Editing.`,
+    );
     await apiPost(
         page,
         "addPage",
