@@ -57,6 +57,7 @@ import {
     getEpubPreviewAudioDuration,
     getEpubPreviewAudioLoudness,
     getEpubPreviewPageReadAloud,
+    idInEpub,
     openEpubPublishScreen,
     playEpubPreviewReadAlong,
     showEpubPreview,
@@ -433,9 +434,9 @@ test("recordings in mono and stereo, at 44100 Hz and 48000 Hz, play correctly in
                 );
                 const log = JSON.stringify(read);
                 expect(
-                    read.length,
-                    `page ${p + 1} should read each of its two text boxes aloud: ${log}`,
-                ).toBe(2);
+                    read.map((clip) => clip.textId),
+                    `page ${p + 1} should read each of its two text boxes aloud, in page order: ${log}`,
+                ).toEqual(info.boxes.map((box) => idInEpub(box.id)));
                 // Publishing joins a page's recordings into one file, in page order
                 // (PublishEpubApi sets EpubMaker.OneAudioPerPage).
                 const pageFile = read[0].audioUrl;
