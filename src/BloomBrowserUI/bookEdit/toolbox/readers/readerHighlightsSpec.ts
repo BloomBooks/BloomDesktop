@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
     isPointOverRange,
     kWordNotDecodableHighlight,
+    mapReaderText,
     theOneReaderHighlightManager,
     trimSpan,
 } from "./readerHighlights";
@@ -147,6 +148,48 @@ describe("readerHighlights", () => {
         it("collapses a span that is all whitespace", () => {
             const span = trimSpan("a   b", { start: 1, end: 4 });
             expect(span.end).toBe(span.start);
+        });
+    });
+    // The reader tools analyze each text box on its own, the text boxes in the cells of a table in
+    // a box's text included, so the box's own text must leave out the table's.
+    describe("mapReaderText with a table in a box's text", () => {
+        function makeBoxWithTable(): {
+            box: HTMLElement;
+            cellBox: HTMLElement;
+        } {
+            const box = document.createElement("div");
+            box.className = "bloom-editable";
+            box.innerHTML =
+                "<p>The cat sat.</p>" +
+                '<div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><div class="bloom-translationGroup">' +
+                '<div class="bloom-editable" id="cellBox"><p>Bird</p></div>' +
+                "</div></div></div>" +
+                "<p>The dog ran.</p>";
+            return {
+                box,
+                cellBox: box.querySelector<HTMLElement>("#cellBox")!,
+            };
+        }
+
+        it("leaves the table's text out of the box's own text", () => {
+            const { box } = makeBoxWithTable();
+            // Sanity check: the box does hold the cell's text.
+            expect(box.textContent).toContain("Bird");
+
+            const text = mapReaderText(box).text;
+
+            expect(text).toContain("The cat sat.");
+            expect(text).toContain("The dog ran.");
+            expect(
+                text,
+                "The cell's text was read as part of the box around the table.",
+            ).not.toContain("Bird");
+        });
+
+        it("still reads the text of a cell's own text box", () => {
+            const { cellBox } = makeBoxWithTable();
+
+            expect(mapReaderText(cellBox).text.trim()).toBe("Bird");
         });
     });
 });

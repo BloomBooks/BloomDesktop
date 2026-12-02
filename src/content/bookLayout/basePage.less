@@ -1145,4 +1145,9 @@ The buffer would be absent if the marginBox had a border or the page has a backg
     // for readers that do not know the lh unit (0.5lh at the default line-height of 1.5).
     margin-block: 0.75em;
     margin-block: 0.5lh;
+    // A table that ends the text has nothing below it to separate it from once the page is saved
+    // (removeUnusedParagraphsBelowTables), and a margin there could make the box overflow.
+    &:last-child {
+        margin-block-end: 0;
+    }
 }

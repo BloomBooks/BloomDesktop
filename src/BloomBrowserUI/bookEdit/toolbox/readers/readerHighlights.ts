@@ -5,6 +5,7 @@ import {
     TextOffsetMap,
 } from "../../js/textHighlightManager";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
+import { kTableInTextClass } from "../../js/tableInTextConstants";
 
 // The decodable and leveled reader tools mark up violations (a word that is not decodable at
 // this stage, a sentence that is too long for this level, ...). They used to do that by wrapping
@@ -87,6 +88,11 @@ function shouldSkipElementForReaderText(element: Element): boolean {
     // CKEditor's bookmarks are hidden spans with ids like cke_bm_123S, holding a placeholder
     // character that would otherwise break a word in two.
     if (element.id.startsWith("cke_")) {
+        return true;
+    }
+    // A table in a box's text: its cells' text boxes are analyzed as boxes of their own, so
+    // reading the table here as well would count its text twice.
+    if (element.classList.contains(kTableInTextClass)) {
         return true;
     }
     const style = element.getAttribute("style");

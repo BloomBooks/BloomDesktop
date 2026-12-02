@@ -200,4 +200,25 @@ describe("htmlWithTablePlaceholders", () => {
             ),
         ).toBe(box.innerHTML);
     });
+
+    // The toolbox frame reads the boxes of the page frame, whose elements are not instances of the
+    // toolbox's own HTMLElement.
+    it("writes out the box's paragraphs with their text when the box is in another frame's document", () => {
+        const iframe = document.createElement("iframe");
+        document.body.appendChild(iframe);
+        const pageDoc = iframe.contentDocument!;
+        pageDoc.body.innerHTML =
+            '<div class="bloom-editable" id="box"><p>Above</p>' +
+            '<div class="bloom-table bloom-tableInText" contenteditable="false"><div class="bloom-cell"><p>Bird</p></div></div>' +
+            "<p>Below</p></div>";
+        const box = pageDoc.getElementById("box")!;
+        // Sanity check: this box's paragraphs belong to another frame.
+        expect(box.firstChild instanceof HTMLElement).toBe(false);
+
+        const html = htmlWithTablePlaceholders(box);
+
+        expect(html).toMatch(
+            /^<p>Above<\/p><div data-bloom-table-placeholder="\d+"><\/div><p>Below<\/p>$/,
+        );
+    });
 });
