@@ -512,9 +512,7 @@ export class EditableDivUtils {
             throw new Error(
                 `The new content of the text box has ${copies.length} tables, but it had ${liveTables.length}`,
             );
-        copies.forEach((copy, index) => {
-            if (copy !== liveTables[index]) copy.replaceWith(liveTables[index]);
-        });
+        copies.forEach((copy, index) => copy.replaceWith(liveTables[index]));
     }
 
     /**
