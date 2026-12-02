@@ -43,14 +43,16 @@ test.use({
     },
 });
 
-const fixtureImage = (name: string) =>
-    Path.resolve(
+/** The path of a picture in the suite's fixtures/images folder. */
+function fixtureImage(name: string): string {
+    return Path.resolve(
         Path.dirname(fileURLToPath(import.meta.url)),
         "..",
         "fixtures",
         "images",
         name,
     );
+}
 
 // Two different pictures, so that the book holds two image files, each with its own credits, and
 // the single line can only come from Bloom finding that the credits are the same. Neither file
