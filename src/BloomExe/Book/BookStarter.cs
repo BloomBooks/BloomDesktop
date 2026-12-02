@@ -705,9 +705,8 @@ namespace Bloom.Book
 
         /// <summary>
         /// Give childPageDiv a new page id, record parentPageDiv in its lineage, and give the ids in
-        /// its bubble drawing the new page id (see RenameComicalSvgIdsForPage). Every route that makes
-        /// a page from another one comes through here: copying a page, importing a spreadsheet, and
-        /// making a book from a shell.
+        /// its bubble drawing the new page id (RenameComicalSvgIdsForPage). Every route that makes a
+        /// page from another one comes through here, which is why the rename belongs here.
         /// </summary>
         public static void SetupIdAndLineage(
             SafeXmlElement parentPageDiv,
@@ -868,8 +867,6 @@ namespace Bloom.Book
             {
                 element.SetAttribute("id", Guid.NewGuid().ToString());
             }
-            // The ids in the page's bubble drawing were already renamed by SetupIdAndLineage, when
-            // the page got its new id.
         }
 
         // An id in the drawing Comical makes of a page's speech bubbles, as editorChromeCleanup.ts

@@ -2251,22 +2251,20 @@ namespace BloomTests.Spreadsheet
         }
     }
 
-    /// <summary>
-    /// The importer makes a page for each extra row by cloning the book's last content page, bubble
-    /// drawing and all. Each clone's drawing ids must carry its own page id, or the imported pages
-    /// share gradient ids and a reader may draw one page's bubble from another's gradient.
-    /// </summary>
     public class SpreadsheetImportClonesPageWithBubbleDrawingTests
     {
-        private const string kHash = "0123456789abcdef0123456789abcdef";
-        private const string kOriginalPageId = "dc90dbe0-7584-4d9f-bc06-0e0326060054";
-        private List<SafeXmlElement> _contentPages;
-        private TemporaryFolder _testFolder;
-
-        [OneTimeSetUp]
-        public async Task OneTimeSetUp()
+        /// <summary>
+        /// The importer makes a page for each extra row by cloning the book's last content page,
+        /// bubble drawing and all. Each clone's drawing ids must carry its own page id, or the
+        /// imported pages share gradient ids and a reader may draw one page's bubble from another's
+        /// gradient.
+        /// </summary>
+        [Test]
+        public async Task EachImportedPageHasItsOwnDrawingIds()
         {
-            var oldId = $"comical-{kOriginalPageId}-{kHash}";
+            const string hash = "0123456789abcdef0123456789abcdef";
+            // The page id PageWithJustText writes.
+            var oldId = $"comical-dc90dbe0-7584-4d9f-bc06-0e0326060054-{hash}";
             var drawing =
                 "<div class=\"bubble-holder\"><svg class=\"comical-generated\"><defs>"
                 + $"<linearGradient id=\"{oldId}\"><stop offset=\"0\" stop-color=\"#ffffff\"></stop></linearGradient>"
@@ -2279,18 +2277,19 @@ namespace BloomTests.Spreadsheet
                 );
             Assert.That(
                 page,
-                Does.Contain("comical-generated"),
-                "sanity check: the drawing went into the page"
+                Does.Contain(oldId),
+                "sanity check: the drawing went into the page with the page's id in its ids"
             );
-            var xml = string.Format(
-                SpreadsheetImageAndTextImportTests.templateDom,
-                SpreadsheetImageAndTextImportTests.coverPage
-                    + page
-                    + SpreadsheetImageAndTextImportTests.insideBackCoverPage
-                    + SpreadsheetImageAndTextImportTests.backCoverPage
+            var dom = new HtmlDom(
+                string.Format(
+                    SpreadsheetImageAndTextImportTests.templateDom,
+                    SpreadsheetImageAndTextImportTests.coverPage
+                        + page
+                        + SpreadsheetImageAndTextImportTests.insideBackCoverPage
+                        + SpreadsheetImageAndTextImportTests.backCoverPage
+                ),
+                true
             );
-            var dom = new HtmlDom(xml, true);
-
             var ss = new InternalSpreadsheet();
             var columnForEn = ss.AddColumnForLang("en", "English");
             for (var i = 1; i <= 3; i++)
@@ -2300,48 +2299,37 @@ namespace BloomTests.Spreadsheet
                 row.SetCell(columnForEn, $"this is page {i}");
             }
 
-            _testFolder = SpreadsheetTestFolders.MakeFolderFor(this);
-            var bookFolder = new TemporaryFolder(_testFolder, "Book");
-            var importer = new TestSpreadsheetImporter(null, dom, null, bookFolder.FolderPath);
-            await importer.ImportAsync(ss);
+            using (var testFolder = SpreadsheetTestFolders.MakeFolderFor(this))
+            using (var bookFolder = new TemporaryFolder(testFolder, "Book"))
+            {
+                var importer = new TestSpreadsheetImporter(null, dom, null, bookFolder.FolderPath);
+                await importer.ImportAsync(ss);
+            }
 
-            _contentPages = dom.SafeSelectNodes(
+            var contentPages = dom.SafeSelectNodes(
                     "//div[contains(@class, 'bloom-page') and contains(@class, 'numberedPage')]"
                 )
                 .Cast<SafeXmlElement>()
                 .ToList();
-        }
-
-        [OneTimeTearDown]
-        public void OneTimeTearDown()
-        {
-            _testFolder?.Dispose();
-        }
-
-        [Test]
-        public void EachImportedPageHasItsOwnDrawingIds()
-        {
             Assert.That(
-                _contentPages.Count,
+                contentPages.Count,
                 Is.EqualTo(3),
                 "sanity check: the importer made a page for each row, two of them clones"
             );
-            foreach (var page in _contentPages)
-            {
-                var pageId = page.GetAttribute("id");
-                var gradient = (SafeXmlElement)page.SafeSelectNodes(".//linearGradient").Single();
-                var expectedId = $"comical-{pageId}-{kHash}";
-                Assert.That(gradient.GetAttribute("id"), Is.EqualTo(expectedId));
-                Assert.That(
-                    ((SafeXmlElement)page.SafeSelectNodes(".//path").Single()).GetAttribute("fill"),
-                    Is.EqualTo($"url(#{expectedId})")
-                );
-            }
             Assert.That(
-                _contentPages.Select(p => p.GetAttribute("id")).Distinct().Count(),
+                contentPages.Select(p => p.GetAttribute("id")).Distinct().Count(),
                 Is.EqualTo(3),
                 "each imported page has its own page id"
             );
+            foreach (var contentPage in contentPages)
+            {
+                var expectedId = $"comical-{contentPage.GetAttribute("id")}-{hash}";
+                var gradient = (SafeXmlElement)
+                    contentPage.SafeSelectNodes(".//linearGradient").Single();
+                Assert.That(gradient.GetAttribute("id"), Is.EqualTo(expectedId));
+                var path = (SafeXmlElement)contentPage.SafeSelectNodes(".//path").Single();
+                Assert.That(path.GetAttribute("fill"), Is.EqualTo($"url(#{expectedId})"));
+            }
         }
     }
 }
