@@ -1,9 +1,8 @@
 // Checks duplicating a page that has a picture in its text.
 //
 // Duplicate Page goes through Book.InsertPageAfter, which calls BookStarter.UniqueifyIds. That
-// gives new ids only to .//img[@id] and to the ids in the page's bubble drawing, so the copy of
-// the page keeps the same data-bloom-inline-image-id as the page it came from. This is intended
-// and does no harm, because
+// gives new ids only to .//img[@id], so the copy of the page keeps the same
+// data-bloom-inline-image-id as the page it came from. This is intended and does no harm, because
 // this feature only ever looks up an inline image within one translation group:
 // syncInlineImagesFromEditable, getInlineImageById and normalizeInlineImages are all given a group
 // or an editable, and none of them searches the whole page or book. This test checks that

@@ -703,6 +703,12 @@ namespace Bloom.Book
             //			}
         }
 
+        /// <summary>
+        /// Give childPageDiv a new page id, record parentPageDiv in its lineage, and give the ids in
+        /// its bubble drawing the new page id (see RenameComicalSvgIdsForPage). Every route that makes
+        /// a page from another one comes through here: copying a page, importing a spreadsheet, and
+        /// making a book from a shell.
+        /// </summary>
         public static void SetupIdAndLineage(
             SafeXmlElement parentPageDiv,
             SafeXmlElement childPageDiv
@@ -712,6 +718,7 @@ namespace Bloom.Book
             //but not when we're adding an individual template page. (Later: Huh?)
 
             childPageDiv.SetAttribute("id", Guid.NewGuid().ToString());
+            RenameComicalSvgIdsForPage(childPageDiv);
 
             if (parentPageDiv != null) //until we get the xmatter also coming in, xmatter pages will have no parentDiv available
             {
@@ -861,7 +868,8 @@ namespace Bloom.Book
             {
                 element.SetAttribute("id", Guid.NewGuid().ToString());
             }
-            RenameComicalSvgIdsForPage(pageDiv);
+            // The ids in the page's bubble drawing were already renamed by SetupIdAndLineage, when
+            // the page got its new id.
         }
 
         // An id in the drawing Comical makes of a page's speech bubbles, as editorChromeCleanup.ts
@@ -875,9 +883,9 @@ namespace Bloom.Book
         private static readonly Regex UrlIdReferencePattern = new Regex(@"url\(#([^)]+)\)");
 
         /// <summary>
-        /// Give the ids in a copied page's bubble drawing (svg.comical-generated) the copy's own page
-        /// id, and rename every url(#id) and href="#id" that refers to them. Otherwise the copy, until
-        /// it is edited and saved, shares those ids with the page it was copied from. Preview and
+        /// Give the ids in a page's bubble drawing (svg.comical-generated) the page's own (new) id, and
+        /// rename every url(#id) and href="#id" that refers to them. Otherwise a page made from another
+        /// one, until it is edited and saved, shares those ids with the page it came from. Preview and
         /// publishing put every page in one document, where a reference finds the first element with
         /// its id: the copy's bubble would draw with the original's gradient, and with no fill at all
         /// when the original page is hidden.
