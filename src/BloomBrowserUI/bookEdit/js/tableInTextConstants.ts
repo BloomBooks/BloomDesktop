@@ -19,10 +19,11 @@ export const kSplitByTableClass = "bloom-splitByTable";
 export function unusedParagraphBelowLastTable(
     box: HTMLElement,
 ): HTMLElement | undefined {
-    // The last paragraph or heading; other children, such as the box's format button, do not
-    // count. A heading after the paragraph means the text does not end there.
+    // The last child that is part of the text: Bloom's editing controls, such as the box's format
+    // button, do not count. Anything else after the paragraph, such as a heading or another table,
+    // means the text does not end there.
     let last = box.lastElementChild;
-    while (last && !/^(P|H[1-6])$/.test(last.tagName))
+    while (last?.classList.contains("bloom-ui"))
         last = last.previousElementSibling;
     if (
         last?.tagName !== "P" ||

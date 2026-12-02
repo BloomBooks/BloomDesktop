@@ -87,6 +87,28 @@ describe("the empty paragraph below a table that ends the text", () => {
         ]);
     });
 
+    // The same for anything after it that is part of the text, such as another table.
+    it("is kept when another table follows it, since the text does not end there", () => {
+        setupPage(`<p>First.</p>${kTable}<p><br></p>${kTable}`);
+
+        removeUnusedParagraphsBelowTables(document.body);
+
+        expect(
+            childrenOfText(),
+            "The blank line between the two tables was taken out of the saved page.",
+        ).toEqual(["P:First.", "[table]", "P:", "[table]"]);
+    });
+
+    it("is removed when only the box's format button follows it", () => {
+        setupPage(
+            `<p>First.</p>${kTable}<p><br></p><div id="formatButton" class="bloom-ui" contenteditable="false"></div>`,
+        );
+
+        removeUnusedParagraphsBelowTables(document.body);
+
+        expect(childrenOfText()).toEqual(["P:First.", "[table]", "DIV:"]);
+    });
+
     it("leaves an empty paragraph that does not follow a table", () => {
         setupPage(`<p>First.</p>${kTable}<p>Below.</p><p><br></p>`);
 
