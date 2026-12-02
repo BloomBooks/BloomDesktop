@@ -115,6 +115,10 @@ import {
 } from "./CanvasElementDraggableIntegration";
 import { CanvasElementEditingSuspension } from "./CanvasElementEditingSuspension";
 import {
+    startClearingActiveElementOnClickOutside,
+    stopClearingActiveElementOnClickOutside,
+} from "./CanvasElementClickOutside";
+import {
     moveCanvasElementInZOrder,
     type ZOrderMove,
 } from "./CanvasElementZOrder";
@@ -771,9 +775,8 @@ export class CanvasElementManager {
             canvasElements.forEach((container) => {
                 this.addEventsToFocusableElements(container, false);
             });
-            document.addEventListener(
-                "click",
-                CanvasElementManager.onDocClickClearActiveElement,
+            startClearingActiveElementOnClickOutside(document, () =>
+                theOneCanvasElementManager.setActiveElement(undefined),
             );
             // If we have sign language video over picture elements that are so far only placeholders,
             // they are not focusable by default and so won't get the blue border that elements
@@ -1195,47 +1198,6 @@ export class CanvasElementManager {
         } else {
             theOneCanvasElementManager.setActiveElement(undefined);
         }
-    }
-
-    private static onDocClickClearActiveElement(event: Event) {
-        const clickedElement = event.target as Element; // most local thing clicked on
-        if (!clickedElement.closest) {
-            // About the only other possibility is that it's the top-level document.
-            // If that's the target, we didn't click in a bloom-canvas or button.
-            return;
-        }
-        if (clickedElement.classList.contains("MuiBackdrop-root")) {
-            return; // we clicked outside a popup menu to close it. Don't mess with focus.
-        }
-        if (
-            CanvasElementManager.getBloomCanvas(clickedElement) ||
-            clickedElement.closest(".source-copy-button")
-        ) {
-            // We have other code to handle setting and clearing Comical handles
-            // if the click is inside a Comical area.
-            // BL-9198 We also have code (in BloomSourceBubbles) to handle clicks on source bubble
-            // copy buttons.
-            return;
-        }
-        if (
-            clickedElement.closest("#canvas-element-control-frame") ||
-            clickedElement.closest("#canvas-element-context-controls") ||
-            clickedElement.closest(".MuiMenu-list") ||
-            clickedElement.closest(".above-page-control-container") ||
-            clickedElement.closest(".MuiDialog-container") ||
-            clickedElement.closest("[data-target-of]")
-        ) {
-            // clicking things in here (such as menu item in the pull-down, or a prompt dialog) should not
-            // clear the active element
-            return;
-        }
-        // If we clicked in the document outside a Comical picture
-        // we don't want anything Comical to be active.
-        // (We don't use a blur event for this because we don't want to unset
-        // the active element for clicks outside the content window, e.g., on the
-        // toolbox controls, or even in a debug window. This event handler is
-        // attached to the page frame document.)
-        theOneCanvasElementManager.setActiveElement(undefined);
     }
 
     public getActiveElement() {
@@ -2650,10 +2612,7 @@ export class CanvasElementManager {
                 );
             });
         });
-        document.removeEventListener(
-            "click",
-            CanvasElementManager.onDocClickClearActiveElement,
-        );
+        stopClearingActiveElementOnClickOutside(document);
     }
 
     // Put into 'clonedPage', a detached copy of the live .bloom-page, what
