@@ -62,7 +62,6 @@ import {
     kToolbarGap,
     toolbarFitsOnlyAbove,
 } from "./toolbarPlacement";
-import { getVisibleArea } from "./visibleArea";
 import { renderRoot } from "../../utils/reactRender";
 import {
     clearImageContentTransform,
@@ -1412,7 +1411,7 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
     // Everything is measured before the toolbar is moved, so the measuring shares one layout.
     const image = getImageBox(wrapper);
     const measuredHeight = root.getBoundingClientRect().height;
-    const visible = getVisibleArea(doc);
+    const viewportHeight = doc.documentElement.clientHeight;
     const editable = wrapper.closest(".bloom-editable") as HTMLElement | null;
     const viewportPxPerLayoutPx = editable
         ? getViewportPxPerLayoutPx(editable)
@@ -1428,7 +1427,7 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
         topIfBelow,
         topIfAbove,
         toolbarHeight,
-        visible,
+        viewportHeight,
     )
         ? topIfAbove
         : topIfBelow;

@@ -562,10 +562,9 @@ async function getCanvasElementToolbarRowRect(page: Page): Promise<IRect> {
 }
 
 /**
- * Scroll the page frame so the selected canvas element is at the bottom of the part a person can
- * see, its bottom edge just above the bottom of the frame, or in the middle of that part, below
- * the bar of controls across the top. A script's scroll takes effect at once, so this returns
- * with the frame scrolled.
+ * Scroll the page frame so the selected canvas element is at the bottom of the view, its bottom
+ * edge just above the bottom of the frame, or in the middle of the view. A script's scroll takes
+ * effect at once, so this returns with the frame scrolled.
  */
 export async function scrollSelectedCanvasElementTo(
     page: Page,
@@ -573,13 +572,11 @@ export async function scrollSelectedCanvasElementTo(
 ): Promise<void> {
     await activeCanvasElement(page).evaluate((element, where) => {
         const r = element.getBoundingClientRect();
-        const bar = document.querySelector("body > .bloom-controls-bar");
-        const visibleTop = bar ? bar.getBoundingClientRect().bottom : 0;
-        const visibleBottom = document.documentElement.clientHeight;
+        const viewHeight = document.documentElement.clientHeight;
         const dy =
             where === "bottom"
-                ? r.bottom - (visibleBottom - 15)
-                : (r.top + r.bottom) / 2 - (visibleTop + visibleBottom) / 2;
+                ? r.bottom - (viewHeight - 15)
+                : (r.top + r.bottom) / 2 - viewHeight / 2;
         window.scrollBy(0, dy);
     }, where);
 }

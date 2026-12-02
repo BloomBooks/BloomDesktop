@@ -9,7 +9,6 @@ import {
 } from "../toolbox/games/DragActivityTabControl";
 import { CogIcon } from "./CogIcon";
 import { tryGetWorkspaceBundleExports } from "./workspaceFrames";
-import { kControlsBarClass } from "./visibleArea";
 
 interface IAbovePageControlsState {
     isDragGamePage: boolean;
@@ -120,6 +119,10 @@ function getOrCreateAbovePageControlContainer(): HTMLElement {
     }
     return container;
 }
+
+// Marks the container of the controls shown above the page as the bar fixed across the top of the
+// page frame. pageRemovalMark.ts and the e2e tests find the bar by it.
+const kControlsBarClass = "bloom-controls-bar";
 
 // In the live Edit tab's page, the controls Bloom shows above the page live in a bar fixed across
 // the top of the page frame, so they are in the same place whichever page is being edited, and

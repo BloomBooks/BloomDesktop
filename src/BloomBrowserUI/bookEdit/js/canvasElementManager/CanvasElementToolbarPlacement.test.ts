@@ -34,11 +34,8 @@ function setUpSelectedPicture(options: {
     frame: IRect;
     rotateHandle?: IRect;
     isTable?: boolean;
-    // How tall the bar of controls fixed across the top of the window is, if there is one.
-    controlsBarHeight?: number;
 }): { controlFrame: HTMLElement; element: HTMLElement; toolbar: HTMLElement } {
     document.body.innerHTML = `
-        ${options.controlsBarHeight ? '<div class="bloom-controls-bar"></div>' : ""}
         <div class="bloom-canvas">
             <div class="bloom-canvas-element">
                 ${options.isTable ? '<div class="bloom-table"></div>' : ""}
@@ -62,12 +59,6 @@ function setUpSelectedPicture(options: {
     setRect(controlFrame, options.frame);
     setRect(document.querySelector(".bloom-canvas")!, options.frame);
     setRect(toolbar, { top: 0, height: kToolbarHeight });
-    if (options.controlsBarHeight) {
-        setRect(document.querySelector(".bloom-controls-bar")!, {
-            top: 0,
-            height: options.controlsBarHeight,
-        });
-    }
     // A handle that is not displayed reports an empty rectangle.
     const handle = document.querySelector(
         ".bloom-ui-canvas-element-rotate-handle",
@@ -115,28 +106,6 @@ describe("adjustContextControlPosition", () => {
         });
         adjustContextControlPosition(controlFrame, false, element);
         expect(toolbarTop(toolbar)).toBe(742 - 11 - kToolbarHeight);
-    });
-
-    it("does not put the toolbar above where the bar of controls across the top would cover it", () => {
-        // Above, the toolbar would start at y=63: on screen, but under a bar 80px tall.
-        const frame = { top: 100, height: 880 };
-        const withoutBar = setUpSelectedPicture({ frame });
-        adjustContextControlPosition(
-            withoutBar.controlFrame,
-            false,
-            withoutBar.element,
-        );
-        expect(
-            toolbarTop(withoutBar.toolbar),
-            "Sanity check: with no bar, there is room above",
-        ).toBe(100 - 11 - kToolbarHeight);
-
-        const { controlFrame, element, toolbar } = setUpSelectedPicture({
-            frame,
-            controlsBarHeight: 80,
-        });
-        adjustContextControlPosition(controlFrame, false, element);
-        expect(toolbarTop(toolbar)).toBe(980 + 11);
     });
 
     it("leaves the toolbar below when it fits neither below nor above", () => {
