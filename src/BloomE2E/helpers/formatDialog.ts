@@ -34,6 +34,7 @@ import {
     type IBookPage,
 } from "./bookMaking";
 import { cssColorToHex, cssPxToPt } from "./cssValues";
+import type { IRect as IGeometryRect } from "./geometry";
 import { realClickAt } from "./realClick";
 import { getZoom, setZoom } from "./workspace";
 
@@ -133,17 +134,30 @@ export async function waitForFormatGear(page: Page): Promise<IRect> {
     return gear!;
 }
 
+/** Where the format gear is, beside its text box and the page's page number. */
+export interface IFormatGearSurroundings {
+    /** How far the gear sits in from the left edge of its text box, in the page's own CSS pixels. */
+    insetFromTextBox: number;
+    /** The gear, in the page frame's client coordinates. */
+    gear: IGeometryRect;
+    /** The page number, in the same coordinates; undefined when the page shows none. */
+    pageNumber: IGeometryRect | undefined;
+    /** How many client pixels one of the page's own CSS pixels takes up at the current zoom. */
+    scale: number;
+}
+
 /**
- * How far the format gear sits in from the left edge of the text box it belongs to, in the page's
- * own CSS pixels, so the Edit tab's zoom does not change it. Waits for the gear first.
+ * Where the format gear of the focused text box is, and where the page's page number is, so a test
+ * can tell whether the number covers the gear. Waits for the gear first.
  *
- * Some themes move the gear to the right so the page number does not cover it (the "dodge" in
- * editMode.less, BL-13206 and BL-14901); this is how far that and the gear's own small margin
- * put it from the corner.
+ * The page number is the page's ::after box (pageNumbers.less). It is not an element, so its box is
+ * read from its computed style, the same way Bloom measures it to move the gear
+ * (getPageNumberRect in src/BloomBrowserUI/bookEdit/StyleEditor/pageNumberDodge.ts); change the two
+ * together.
  */
-export async function getFormatGearInsetFromTextBox(
+export async function getFormatGearSurroundings(
     page: Page,
-): Promise<number> {
+): Promise<IFormatGearSurroundings> {
     await waitForFormatGear(page);
     return editablePageFrame(page)
         .locator(GEAR)
@@ -152,7 +166,63 @@ export async function getFormatGearInsetFromTextBox(
             const boxRect = box.getBoundingClientRect();
             // The page is scaled by the zoom; offsetWidth is its unscaled width.
             const scale = boxRect.width / box.offsetWidth;
-            return (gear.getBoundingClientRect().left - boxRect.left) / scale;
+            const gearRect = gear.getBoundingClientRect();
+
+            const bloomPage = gear.closest(".bloom-page") as HTMLElement;
+            const after = getComputedStyle(bloomPage, "::after");
+            let pageNumber: IGeometryRect | undefined;
+            if (
+                bloomPage.classList.contains("numberedPage") &&
+                after.display !== "none" &&
+                after.content !== "none" &&
+                after.content !== "normal"
+            ) {
+                // left/top locate the margin edge and width/height are the content box, so add
+                // the margins, padding and border to get the box a person sees.
+                const px = (value: string) => parseFloat(value);
+                const pageRect = bloomPage.getBoundingClientRect();
+                pageNumber = {
+                    x:
+                        pageRect.left +
+                        (bloomPage.clientLeft +
+                            px(after.left) +
+                            px(after.marginLeft)) *
+                            scale,
+                    y:
+                        pageRect.top +
+                        (bloomPage.clientTop +
+                            px(after.top) +
+                            px(after.marginTop)) *
+                            scale,
+                    width:
+                        (px(after.width) +
+                            px(after.paddingLeft) +
+                            px(after.paddingRight) +
+                            px(after.borderLeftWidth) +
+                            px(after.borderRightWidth)) *
+                        scale,
+                    height:
+                        (px(after.height) +
+                            px(after.paddingTop) +
+                            px(after.paddingBottom) +
+                            px(after.borderTopWidth) +
+                            px(after.borderBottomWidth)) *
+                        scale,
+                };
+                if (Object.values(pageNumber).some((n) => isNaN(n)))
+                    pageNumber = undefined;
+            }
+            return {
+                insetFromTextBox: (gearRect.left - boxRect.left) / scale,
+                gear: {
+                    x: gearRect.left,
+                    y: gearRect.top,
+                    width: gearRect.width,
+                    height: gearRect.height,
+                },
+                pageNumber,
+                scale,
+            };
         });
 }
 
