@@ -149,3 +149,48 @@ export async function setTextBoxVerticalAlignment(
     await closeTextBoxProperties(page);
     await setChangeLayoutMode(page, false);
 }
+
+/** A border style on the Borders & Background tab, by the id of its button without "borderstyle-". */
+export type TextBoxBorderStyle =
+    | "none"
+    | "black"
+    | "black-round"
+    | "gray"
+    | "gray-round";
+
+/** A background on the Borders & Background tab, by the id of its button without "background-". */
+export type TextBoxBackground = "none" | "gray";
+
+/**
+ * Give the first text box on the page being edited this border style and background, the way a
+ * person does: turn Change Layout on, open the box's Text Box Properties, click the border style
+ * and the background on the Borders & Background tab, click outside the dialog to close it, and
+ * turn Change Layout off again. Choosing a border style turns on all four sides of the border.
+ * Returns once Bloom has rebuilt the page.
+ */
+export async function setTextBoxBorderAndBackground(
+    page: Page,
+    borderStyle: TextBoxBorderStyle,
+    background: TextBoxBackground,
+): Promise<void> {
+    await setChangeLayoutMode(page, true);
+    const dialog = await openTextBoxProperties(page);
+    await dialog
+        .locator(
+            'h2.tab[data-i18n="EditTab.TextBoxProperties.BordersAndBackground"]',
+        )
+        .click();
+    for (const id of [
+        `borderstyle-${borderStyle}`,
+        `background-${background}`,
+    ]) {
+        const button = dialog.locator(`#${id}`);
+        await button.click();
+        await expect(
+            button,
+            `The "${id}" button in Text Box Properties did not become selected.`,
+        ).toHaveClass(/selectedIcon/);
+    }
+    await closeTextBoxProperties(page);
+    await setChangeLayoutMode(page, false);
+}
