@@ -65,9 +65,10 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
 // - The page id keeps ids unique across pages. Preview and publishing put every page in one
 //   document, where a reference resolves to the first element with that id, and Chromium paints
 //   nothing from a gradient that sits under display:none, as a hidden page would be.
-// - The content hash keeps a page copied by Duplicate Page, and not saved since, from taking on
-//   the original's colors: it keeps the original's page id in its ids, but those name the old
-//   content, while the original's ids change with its gradient.
+// - The content hash means two elements share an id only when their content is the same. A page
+//   copied by Duplicate Page gets its own page id in these ids at once (RenameComicalSvgIdsForPage
+//   in BookStarter.cs, which also parses this format); the hash covers any other way a page's
+//   saved drawing might end up beside a different one with the same page id.
 // - The ordinal keeps ids unique within the page (as EPUB's XHTML requires) when two elements have
 //   the same content, as the gradients of a thought bubble and its tail dots do.
 function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
