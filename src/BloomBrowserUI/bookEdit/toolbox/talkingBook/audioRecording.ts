@@ -731,7 +731,7 @@ export default class AudioRecording implements IAudioRecorder {
                 ).filter(
                     // Not the sentences of the cells of a table in the box's text: each cell's text
                     // box is a recordable div of its own, so they are in the list already.
-                    (elem) => elem.closest(".bloom-editable") === div,
+                    (elem) => EditableDivUtils.belongsToBox(elem, div),
                 );
                 result = result.concat(childElems);
             }
@@ -3840,7 +3840,7 @@ export default class AudioRecording implements IAudioRecorder {
                                     ) &&
                                     // Not the sentences of the cells of a table in the box's
                                     // text: each cell's text box keeps its own recordings.
-                                    element.closest(".bloom-editable") === root
+                                    EditableDivUtils.belongsToBox(element, root)
                                 ) {
                                     this.deleteElementAndPushChildNodesIntoParent(
                                         element,

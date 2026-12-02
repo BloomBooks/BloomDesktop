@@ -200,11 +200,10 @@ import "./jquery.mousewheel.js";
         // key typed in a cell bubbles up to the outer box's handler too. activationKey is shared
         // by every box, so the outer handler would take the cell's key for one being held down
         // and cancel it. So a handler deals only with keys typed in its own box.
-        var boxTypedIn = $(e.target).closest(".bloom-editable")[0];
         if (
-            boxTypedIn &&
-            boxTypedIn !== e.currentTarget &&
-            e.currentTarget.contains(boxTypedIn)
+            e.target instanceof Element &&
+            e.currentTarget.classList?.contains("bloom-editable") &&
+            !EditableDivUtils.belongsToBox(e.target, e.currentTarget)
         )
             return;
         // A keystroke with Ctrl or the Windows/Cmd key held down is a shortcut, not

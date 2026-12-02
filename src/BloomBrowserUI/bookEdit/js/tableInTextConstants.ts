@@ -1,6 +1,6 @@
 // Names and small helpers for tables inserted into the text of a text box (see
 // docs/insert-table/README.md) that code which cannot import the table modules without an import
-// cycle, or without loading the table library, also needs, such as editableDivUtils.ts,
+// cycle, or without loading the table library, also needs, such as tableEditing.ts, editableDivUtils.ts,
 // bloomEditing.ts and OverflowChecker.ts.
 
 // The class of a bloom-table that sits in the text of a bloom-editable, between its paragraphs,
@@ -55,6 +55,22 @@ export function removeUnusedParagraphsBelowTables(root: HTMLElement): void {
     root.querySelectorAll<HTMLElement>(".bloom-editable").forEach((box) =>
         unusedParagraphBelowLastTable(box)?.remove(),
     );
+}
+
+/**
+ * Whether the table library may show its buttons (add a row or column, the table and row and
+ * column menus) on `table` now. A table in a box's text shows them only while it is selected, that
+ * is, while the focus is in it: in a cell's text, or on a cell the library has selected, which it
+ * gives the focus. (The library leaves a cell marked selected after the focus has gone elsewhere,
+ * so that mark is no sign that the table is still selected.) The buttons sit just
+ * outside the table, over the lines of text above and below it, so showing them whenever the
+ * pointer comes near would put them in the way of clicking that text. Every other table shows them
+ * as the library decides.
+ */
+export function tableInTextMayShowItsButtons(table: HTMLElement): boolean {
+    if (!table.classList.contains(kTableInTextClass)) return true;
+    const active = table.ownerDocument.activeElement;
+    return !!active && table.contains(active);
 }
 
 /** The element `node` is, or for a text node the element it is in. */

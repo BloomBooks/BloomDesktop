@@ -548,22 +548,6 @@ export function setupTablesInText(container: HTMLElement): void {
     }
 }
 
-/**
- * Whether the table library may show its buttons (add a row or column, the table and row and
- * column menus) on `table` now. A table in a box's text shows them only while it is selected, that
- * is, while the focus is in it: in a cell's text, or on a cell the library has selected, which it
- * gives the focus. (The library leaves a cell marked selected after the focus has gone elsewhere,
- * so that mark is no sign that the table is still selected.) The buttons sit just
- * outside the table, over the lines of text above and below it, so showing them whenever the
- * pointer comes near would put them in the way of clicking that text. Every other table shows them
- * as the library decides.
- */
-export function tableInTextMayShowItsButtons(table: HTMLElement): boolean {
-    if (!table.classList.contains(kTableInTextClass)) return true;
-    const active = table.ownerDocument.activeElement;
-    return !!active && table.contains(active);
-}
-
 const documentsWithTableGuard = new WeakSet<Document>();
 
 /** What a key typed in the text around a table should do. See guardTablesInTextFromKey. */

@@ -17,13 +17,13 @@ import {
     setUpCopiedTablesInText,
     selectionTouchesTableInText,
     setupTablesInText,
-    tableInTextMayShowItsButtons,
 } from "./tablesInText";
 import { EditableDivUtils } from "./editableDivUtils";
 import { AttachNewTableAndSetUpItsCells } from "./tableEditing";
 import {
     kTableInTextClass,
     removeUnusedParagraphsBelowTables,
+    tableInTextMayShowItsButtons,
 } from "./tableInTextConstants";
 
 // Attaching a table needs the bloom-table library and Bloom's page setup, which these tests are

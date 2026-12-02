@@ -3,11 +3,7 @@ import { get, postString } from "../../utils/bloomApi";
 import $ from "jquery";
 import { getPageIFrame, getPageIframeBody } from "../../utils/shared";
 import { kInlineImageClass, kInlineImageIdAttr } from "./inlineImageConstants";
-import {
-    kTableInTextClass,
-    putBackLiveTables,
-    tablesInTextOf,
-} from "./tableInTextConstants";
+import { putBackLiveTables, tablesInTextOf } from "./tableInTextConstants";
 import {
     postAfterSendingSnapshot,
     saveChangesAndRethinkPage,
@@ -933,6 +929,14 @@ export class EditableDivUtils {
     }
 
     /**
+     * Whether `element` is in `box`'s own text, rather than in a text box nested in it (the text box
+     * of a cell of a table in `box`'s text, which has its own recordings, keys and editor).
+     */
+    public static belongsToBox(element: Element, box: Element): boolean {
+        return element.closest(".bloom-editable") === box;
+    }
+
+    /**
      * Whether `element`, a child of a text box, is a part of its text that the box's editor cannot
      * edit (contenteditable="false"): an inline image, or a table in the text, whose cells are text
      * boxes of their own. Neither holds text of the box's own.
@@ -975,10 +979,13 @@ export class EditableDivUtils {
             );
             elemToCheck = parentEditable || elem;
         }
-        // The text box of a cell of a table in a box's text is shown or hidden with that box,
-        // which may be more levels up than isInDisplayNone looks.
-        const tableInText = elemToCheck.closest(`.${kTableInTextClass}`);
-        if (tableInText) elemToCheck = tableInText.parentElement!;
+        // A text box inside another one (in a cell of a table in the outer box's text) is shown or
+        // hidden with the outermost box, which may be more levels up than isInDisplayNone looks.
+        let outer = elemToCheck.parentElement?.closest(".bloom-editable");
+        while (outer) {
+            elemToCheck = outer;
+            outer = outer.parentElement?.closest(".bloom-editable");
+        }
         // elemToCheck is typically a bloom-editable. Originally, this check was used to consider
         // which languages were hidden. But with drag-activity, there are cases where a containing
         // text-over-picture element is hidden. Checking a small number of ancestors is usually

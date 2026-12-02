@@ -59,13 +59,11 @@ export function installUndoKeys(
 }
 
 /**
- * Whether this key event is Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z (Cmd on a Mac), the keys that undo and
- * redo. The physical key (e.code) is checked too, so it works whatever the keyboard layout.
+ * Whether this key event is Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z, the keys that undo and redo, on any
+ * keyboard layout (undoKeyAction).
  */
 export function isUndoOrRedoKey(e: KeyboardEvent): boolean {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;
-    const key = e.key?.toLowerCase();
-    return key === "z" || key === "y" || e.code === "KeyZ" || e.code === "KeyY";
+    return undoKeyAction(e) !== undefined;
 }
 
 /** Whether the page is in Change Layout mode, where origami owns Ctrl+Z and Ctrl+Y. */

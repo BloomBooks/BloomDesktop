@@ -52,7 +52,7 @@ import {
 import { TableCellLanguagesSection } from "./TableCellLanguagesSection";
 import { createElement } from "react";
 import { getLocalizations } from "../../lib/localizationManager/getLocalizations";
-import { tableInTextMayShowItsButtons } from "./tablesInText";
+import { tableInTextMayShowItsButtons } from "./tableInTextConstants";
 
 // The library's own "something changed in a table" notification. It fires on the
 // page's document at the end of every operation that goes through the table's
