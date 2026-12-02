@@ -23,6 +23,7 @@ import {
 } from "@playwright/test";
 import { apiGet } from "./api";
 import {
+    waitForBloomEditing,
     waitForBloomToHavePageAsItIs,
     waitForEditTabSettled,
 } from "./bookMaking";
@@ -218,12 +219,11 @@ export async function waitForEditablePage(
     // The document can be complete a moment before Bloom is, so ask Bloom itself: until its
     // editing model leaves Navigating, it silently ignores a command that starts by saving the
     // page, and Copy Page is one of those.
-    await expect
-        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
-            timeout: timeoutMs,
-            message: `Bloom never finished loading page ${pageId} in the Edit tab (its editing state never became Editing).`,
-        })
-        .toBe("true");
+    await waitForBloomEditing(
+        page,
+        timeoutMs,
+        `Bloom never finished loading page ${pageId} in the Edit tab (its editing state never became Editing).`,
+    );
 }
 
 // Property name put on the editable page's document so a later poll can tell whether it is still
