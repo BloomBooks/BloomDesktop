@@ -858,6 +858,38 @@ describe("the empty paragraph below a table that ends the text", () => {
         ]);
     });
 
+    it("is kept when it holds a Shift+Enter line break", () => {
+        const table = insertTableAtEnd();
+        table.nextElementSibling!.innerHTML =
+            '<span class="bloom-linebreak"></span><br>';
+
+        removeUnusedParagraphsBelowTables(document.body);
+
+        expect(childrenOfText()).toEqual([
+            "P:First half and second half.",
+            "P:Last paragraph.",
+            "[table]",
+            "P:",
+        ]);
+    });
+
+    it("is kept when a heading follows it, since the text does not end there", () => {
+        const table = insertTableAtEnd();
+        const heading = document.createElement("h2");
+        heading.textContent = "Heading";
+        table.nextElementSibling!.after(heading);
+
+        removeUnusedParagraphsBelowTables(document.body);
+
+        expect(childrenOfText()).toEqual([
+            "P:First half and second half.",
+            "P:Last paragraph.",
+            "[table]",
+            "P:",
+            "H2:Heading",
+        ]);
+    });
+
     it("is put back when the page is set up", () => {
         insertTableAtEnd();
         removeUnusedParagraphsBelowTables(document.body);

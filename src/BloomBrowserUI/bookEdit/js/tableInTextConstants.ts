@@ -21,18 +21,25 @@ export const kSplitByTableClass = "bloom-splitByTable";
 export function unusedParagraphBelowLastTable(
     box: HTMLElement,
 ): HTMLElement | undefined {
+    // The last paragraph or heading; other children, such as the box's format button, do not
+    // count. A heading after the paragraph means the text does not end there.
     let last = box.lastElementChild;
-    while (last && last.tagName !== "P") last = last.previousElementSibling;
-    if (!last?.previousElementSibling?.classList.contains(kTableInTextClass)) {
+    while (last && !/^(P|H[1-6])$/.test(last.tagName))
+        last = last.previousElementSibling;
+    if (
+        last?.tagName !== "P" ||
+        !last.previousElementSibling?.classList.contains(kTableInTextClass)
+    ) {
         return undefined;
     }
     // A <br> is what keeps an empty paragraph one line high; a span may be left empty by
-    // the editor. Anything else, such as a picture, is content. A class is the author's choice
+    // the editor. Anything else, such as a picture or a Shift+Enter line break (a
+    // bloom-linebreak span), is content. A class is the author's choice
     // too, such as Do Not Indent This Paragraph, which the next session should keep, except on
     // the second half of a split, whose classes the split put there.
     const isEmpty =
         (last.textContent ?? "").trim() === "" &&
-        !last.querySelector(":not(br, span)") &&
+        !last.querySelector(":not(br, span), span.bloom-linebreak") &&
         (last.classList.length === 0 ||
             last.classList.contains(kSplitByTableClass));
     return isEmpty ? (last as HTMLElement) : undefined;
