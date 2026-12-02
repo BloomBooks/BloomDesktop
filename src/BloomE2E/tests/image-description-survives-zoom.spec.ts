@@ -23,7 +23,12 @@ import {
     openImageDescriptionTool,
 } from "../helpers/imageDescription";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
-import { clickZoomButton, getZoom, setZoom } from "../helpers/workspace";
+import {
+    clickZoomButton,
+    expectPageDrawnAtZoom,
+    getZoom,
+    setZoom,
+} from "../helpers/workspace";
 
 test.use({
     collectionSpec: {
@@ -65,7 +70,7 @@ async function expectDescriptionShown(
 
 /**
  * Click the top bar's zoom button `clicks` times in `direction`, as a person does, and check after
- * each click that the page still shows its description.
+ * each click, once the page is drawn at the new zoom, that it still shows its description.
  */
 async function zoomAndExpectDescriptionShown(
     page: Page,
@@ -76,6 +81,8 @@ async function zoomAndExpectDescriptionShown(
 ): Promise<void> {
     for (let i = 0; i < clicks; i++) {
         const zoom = await clickZoomButton(page, direction);
+        // Bloom reports the new zoom a moment before the page is drawn at it.
+        await expectPageDrawnAtZoom(page, zoom);
         await expectDescriptionShown(
             page,
             text,
