@@ -92,8 +92,12 @@ test("with the UI in French, the Format dialog writes decimals with a comma [Tes
     const made = await step(
         "Make a book with a text page, in English",
         async () => {
-            if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
+            // On a machine where Bloom starts in another language, its web views keep that
+            // language until Bloom restarts, so the English baseline needs a restart too.
+            if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en") {
                 await setUiStateViaApi(bloomApp, "en", false);
+                await bloomApp.restart();
+            }
             const page = bloomApp.page;
             const folder = await makeBookFromTemplate(page, "Basic Book");
             const id = await addPageAndGetId(page, "Basic Text & Image");
