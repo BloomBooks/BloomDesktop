@@ -51,6 +51,8 @@ test.use({
 interface IScreenLink {
     l10nKey: string;
     english: string;
+    /** Whether the link is the part in square brackets of a sentence (PWithLink.tsx). */
+    inSentence: boolean;
 }
 
 /** The help links, each with what the title of the topic that it opens must name. */
@@ -58,17 +60,20 @@ const kHelpLinks: (IScreenLink & { about: RegExp })[] = [
     {
         l10nKey: "PublishTab.Epub.Help.AboutEpubs",
         english: "About ePUBs",
+        inSentence: false,
         about: /ePUB/i,
     },
     {
         l10nKey: "PublishTab.TasksOverview",
         english: "Publish tab tasks overview",
+        inSentence: false,
         about: /Publish/i,
     },
     {
         l10nKey: "PublishTab.Epub.FeatureLimitations",
         english:
             "[Some Bloom features] are not supported by most or all ePUB readers.",
+        inSentence: true,
         about: /ePUB/i,
     },
 ];
@@ -78,12 +83,14 @@ const kWebsiteLinks: (IScreenLink & { address: string })[] = [
     {
         l10nKey: "PublishTab.Epub.AboutReaders",
         english: "About ePUB Readers & Bloom",
+        inSentence: false,
         address: "https://docs.bloomlibrary.org/ePUB-notes/",
     },
     {
         l10nKey: "PublishTab.Epub.ReaderRecommendations",
         english:
             "Most ePUB readers are very low quality ([see our research and recommendations]).",
+        inSentence: true,
         address: "https://docs.bloomlibrary.org/ePUB-notes/",
     },
 ];
@@ -112,6 +119,7 @@ test("Every link of the ePUB screen opens what it is about [Test Case ID 159]", 
                 page,
                 link.l10nKey,
                 link.english,
+                link.inSentence,
             );
             await expect(anchor, `${what} is showing`).toBeVisible();
             const shown = await openHelpAndReadTopic(
@@ -141,6 +149,7 @@ test("Every link of the ePUB screen opens what it is about [Test Case ID 159]", 
                 page,
                 link.l10nKey,
                 link.english,
+                link.inSentence,
             );
             await expect(anchor, `${what} is showing`).toBeVisible();
             const startedBefore =

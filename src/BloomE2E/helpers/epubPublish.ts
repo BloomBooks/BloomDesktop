@@ -55,19 +55,32 @@ export async function openEpubPublishScreen(page: Page): Promise<void> {
 
 /**
  * A link of the ePUB screen, by the text that it shows in Bloom's UI language. The string of
- * `l10nKey` is either the link's whole text (the help links in the screen's Help group) or a
- * sentence whose link is the part in [square brackets] (the notes beside Save..., PWithLink.tsx).
+ * `l10nKey` is the link's whole text when `inSentence` is false (the help links in the screen's
+ * Help group), and a sentence whose link is the part in square brackets when it is true (the
+ * notes beside Save..., PWithLink.tsx).
  */
 export async function getEpubScreenLink(
     page: Page,
     l10nKey: string,
     englishText: string,
+    inSentence: boolean,
 ): Promise<Locator> {
     const text = await getUiString(page, l10nKey, englishText);
-    const bracketed = /\[([^\]]+)\]/.exec(text);
-    return page
-        .locator(PUBLISH_SCREEN)
-        .getByRole("link", { name: (bracketed ? bracketed[1] : text).trim() });
+    return page.locator(PUBLISH_SCREEN).getByRole("link", {
+        name: (inSentence ? linkTextInSentence(text) : text).trim(),
+    });
+}
+
+/**
+ * The part of a sentence that PWithLink shows as its link: from the first "]" back to the "["
+ * nearest before it, as splitAtLinkText (utils/textUtils.ts) finds it, so that a translation
+ * that wraps the whole sentence in brackets as well, as Pseudo-English does, still gives the
+ * link's own text. A sentence with no such pair is all link.
+ */
+function linkTextInSentence(text: string): string {
+    const close = text.indexOf("]");
+    const open = close < 0 ? -1 : text.lastIndexOf("[", close);
+    return open < 0 ? text : text.substring(open + 1, close);
 }
 
 /**
