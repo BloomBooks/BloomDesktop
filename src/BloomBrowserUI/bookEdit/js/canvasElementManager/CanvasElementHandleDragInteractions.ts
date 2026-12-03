@@ -1,6 +1,7 @@
 import {
     getImageFromCanvasElement,
-    kImageContainerClass,
+    getImageOrVideoFromCanvasElement,
+    getOwnCanvasElementContent,
 } from "../bloomImages";
 import {
     kBackgroundImageClass,
@@ -285,9 +286,7 @@ export class CanvasElementHandleDragInteractions {
         this.currentDragControl.classList.add("active");
         this.startMoveCropX = event.clientX;
         this.startMoveCropY = event.clientY;
-        const imgC =
-            activeElement.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
+        const img = getImageFromCanvasElement(activeElement);
         if (!img) return;
         this.oldImageTop = img.offsetTop;
         this.oldImageLeft = img.offsetLeft;
@@ -333,9 +332,7 @@ export class CanvasElementHandleDragInteractions {
             event.clientX - this.startMoveCropX,
             event.clientY - this.startMoveCropY,
         );
-        const imgC =
-            activeElement.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
+        const img = getImageFromCanvasElement(activeElement);
         if (!img) return;
         event.preventDefault();
         event.stopPropagation();
@@ -376,7 +373,7 @@ export class CanvasElementHandleDragInteractions {
         this.oldHeight = activeElement.clientHeight;
         this.oldTop = activeElement.offsetTop;
         this.oldLeft = activeElement.offsetLeft;
-        const imgOrVideo = this.getImageOrVideo(activeElement);
+        const imgOrVideo = getImageOrVideoFromCanvasElement(activeElement);
         if (imgOrVideo && imgOrVideo.style.width) {
             this.oldImageWidth = imgOrVideo.clientWidth;
             this.oldImageTop = imgOrVideo.offsetTop;
@@ -418,20 +415,6 @@ export class CanvasElementHandleDragInteractions {
         }
     };
 
-    private getImageOrVideo(
-        activeElement: HTMLElement,
-    ): HTMLElement | undefined {
-        const imgC =
-            activeElement.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
-        if (img) return img;
-        const videoC = activeElement.getElementsByClassName(
-            "bloom-videoContainer",
-        )[0];
-        const video = videoC?.getElementsByTagName("video")[0];
-        return video;
-    }
-
     private continueResizeDrag = (event: MouseEvent) => {
         // Resize flow:
         // 1) compute dragged corner target from current mouse delta,
@@ -456,9 +439,10 @@ export class CanvasElementHandleDragInteractions {
             event.clientY - this.startResizeDragY,
         );
         const style = activeElement.style;
-        const imgOrVideo = this.getImageOrVideo(activeElement);
+        const imgOrVideo = getImageOrVideoFromCanvasElement(activeElement);
         let slope = imgOrVideo ? this.oldHeight / this.oldWidth : 0;
-        if (!slope && activeElement.querySelector(".bloom-svg")) slope = 1;
+        if (!slope && getOwnCanvasElementContent(activeElement, "bloom-svg"))
+            slope = 1;
 
         let newWidth = this.oldWidth;
         let newHeight = this.oldHeight;

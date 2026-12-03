@@ -19,6 +19,7 @@ import {
     kImageContainerSelector,
 } from "../toolbox/canvas/canvasElementConstants";
 import { updateCanvasElementClass } from "../toolbox/canvas/canvasElementDomUtils";
+import { kVideoContainerClass } from "./videoUtils";
 
 import { farthest } from "../../utils/elementUtils";
 import { EditableDivUtils } from "./editableDivUtils";
@@ -956,13 +957,63 @@ export function getImageFromContainer(
     ) as HTMLImageElement;
 }
 
+/**
+ * The canvas element's own content of `className`: a child of the canvas element, which is
+ * where its picture, video or text box always sits. Content further down belongs to something
+ * the canvas element holds. A picture in a table cell, for instance, has a canvas element of its
+ * own inside the cell, so it must not make the canvas element holding the whole table act like a
+ * picture: keep its aspect ratio when resized, offer cropping, or have the picture's crop
+ * rewritten.
+ */
+export function getOwnCanvasElementContent(
+    canvasElement: HTMLElement,
+    className: string,
+): HTMLElement | undefined {
+    return Array.from(canvasElement.children).find((child) =>
+        child.classList.contains(className),
+    ) as HTMLElement | undefined;
+}
+
+/** Whether the canvas element has its own content of `className` (see getOwnCanvasElementContent). */
+export function isCanvasElementWithClass(
+    canvasElement: HTMLElement,
+    className: string,
+): boolean {
+    return !!getOwnCanvasElementContent(canvasElement, className);
+}
+
+/** Whether the canvas element is a picture: it has its own image container. */
+export function isPictureCanvasElement(canvasElement: HTMLElement): boolean {
+    return isCanvasElementWithClass(canvasElement, kImageContainerClass);
+}
+
+/** Whether the canvas element is a video: it has its own video container. */
+export function isVideoCanvasElement(canvasElement: HTMLElement): boolean {
+    return isCanvasElementWithClass(canvasElement, kVideoContainerClass);
+}
+
+/** The canvas element's own picture or video element, if it has one. */
+export function getImageOrVideoFromCanvasElement(
+    canvasElement: HTMLElement,
+): HTMLElement | undefined {
+    return (
+        getImageFromCanvasElement(canvasElement) ??
+        getOwnCanvasElementContent(
+            canvasElement,
+            kVideoContainerClass,
+        )?.getElementsByTagName("video")[0]
+    );
+}
+
 // Given a canvas element which may or may not be an image canvas element, if it IS an image canvas element,
 // find its image. Otherwise, return null.
 export function getImageFromCanvasElement(
     canvasElement: HTMLElement,
 ): HTMLImageElement | null {
-    const imageContainer =
-        canvasElement.getElementsByClassName(kImageContainerClass)[0];
+    const imageContainer = getOwnCanvasElementContent(
+        canvasElement,
+        kImageContainerClass,
+    );
     if (!imageContainer) {
         return null;
     }
