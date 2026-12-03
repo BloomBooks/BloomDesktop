@@ -342,16 +342,25 @@ export async function importNarration(
     mp3Path: string = sampleNarrationFile,
     groupIndex = 0,
 ): Promise<void> {
+    await clickInGroup(page, groupSelector, languageTag, groupIndex);
+    await importNarrationIntoCurrentBox(page, bookFolder, mp3Path);
+}
+
+/**
+ * Import `mp3Path` as the narration of the box that the Talking Book tool has current, as
+ * importNarration does after clicking in a box: switch to whole-text-box recording mode, open the
+ * Advanced section, and import. For a box that a test makes current some other way, such as a
+ * canvas element's, whose text Bloom does not give the focus on a click while the tool is open.
+ */
+export async function importNarrationIntoCurrentBox(
+    page: Page,
+    bookFolder: string,
+    mp3Path: string,
+): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
     const before = narrationFilesIn(audioFolder).length;
 
-    await clickImportRecording(
-        page,
-        groupSelector,
-        languageTag,
-        mp3Path,
-        groupIndex,
-    );
+    await pressImportRecording(page, mp3Path);
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
     // then write the markup -- so wait for its RESULT: one more narration file on disk than
@@ -472,6 +481,18 @@ async function clickImportRecording(
     groupIndex = 0,
 ): Promise<void> {
     await clickInGroup(page, groupSelector, languageTag, groupIndex);
+    await pressImportRecording(page, mp3Path);
+}
+
+/**
+ * Put the tool in whole-text-box mode for the box it has current, and press its Import Recording
+ * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
+ * import.
+ */
+async function pressImportRecording(
+    page: Page,
+    mp3Path: string,
+): Promise<void> {
     await setRecordingMode(page, "By Whole Text Box");
     await openAdvancedSection(page);
 
