@@ -17,6 +17,7 @@ import "../../lib/jquery.easytabs.js"; //load into global space
 import BloomHintBubbles from "../js/BloomHintBubbles";
 import { postJson, postString } from "../../utils/bloomApi";
 import CopyContentButton from "../../react_components/CopyContentButton";
+import { languageNameForBox } from "../js/aiLanguageName";
 
 declare function GetSettings(): any; // C# (or test code) injects this
 
@@ -175,9 +176,7 @@ export default class BloomSourceBubbles {
             const sourceElement = this as HTMLElement;
             const langTag = sourceElement.getAttribute("lang");
             if (langTag) {
-                const localizedLanguageName =
-                    theOneLocalizationManager.getLanguageName(langTag) ||
-                    langTag;
+                const localizedLanguageName = languageNameForBox(sourceElement);
                 // This is bizarre. The href ought to be referring to the element with the specified ID,
                 // which should be the tab CONTENT that should be shown for this language. But we have modified
                 // easytabs (see above) so that the target (main page content div) for a tab is the element whose

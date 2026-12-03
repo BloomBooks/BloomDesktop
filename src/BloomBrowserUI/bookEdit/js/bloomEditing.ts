@@ -50,6 +50,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { storedAiLanguageName } from "./aiLanguageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -511,7 +512,13 @@ export function AddLanguageTags(container) {
 // than once per box. (The tag is drawn by an absolutely positioned :after, so it does not change a
 // box's width.)
 export function addLanguageTagsToBoxes(boxes: JQuery) {
-    const editableBoxes = boxes.filter("[contentEditable=true]").toArray();
+    // An AI translation's box keeps the name stored with it (see aiLanguageName.ts), even where
+    // languageTagFor would give it no tag: removing the attribute would lose the name from the
+    // book when the page is saved.
+    const editableBoxes = boxes
+        .filter("[contentEditable=true]")
+        .toArray()
+        .filter((box) => !storedAiLanguageName(box));
     const tags = editableBoxes.map((box) => languageTagFor(box));
     editableBoxes.forEach((box, index) => {
         // If this DIV already had a language tag, remove the content in case we decide the situation has changed.

@@ -29,6 +29,7 @@ import "../../lib/jquery.alphanum";
 import axios from "axios";
 import { get, wrapAxios } from "../../utils/bloomApi";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import { languageNameForBox } from "../js/aiLanguageName";
 import { ensureFieldFitsOnCustomPage } from "../toolbox/canvas/derivedFieldFitting";
 import { renderRoot } from "../../utils/reactRender";
 import FontSelectComponent, { IFontMetaData } from "./fontSelectComponent";
@@ -1615,10 +1616,7 @@ export default class StyleEditor {
             return;
         }
         //BL-982 Use language name that appears on text windows
-        let lang = theOneLocalizationManager.getLanguageName(tag);
-        if (!lang) {
-            lang = tag;
-        }
+        const lang = languageNameForBox(this.boxBeingEdited);
         theOneLocalizationManager
             .asyncGetText(
                 "BookEditor.ForTextInLang",

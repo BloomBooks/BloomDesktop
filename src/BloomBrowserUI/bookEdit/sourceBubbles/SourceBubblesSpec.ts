@@ -1,8 +1,9 @@
 /// <reference path="./BloomSourceBubbles.tsx" />
 ///<reference path="../../typings/bundledFromTSC.d.ts"/>
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import $ from "jquery";
 import BloomSourceBubbles from "./BloomSourceBubbles";
+import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 describe("SourceBubbles", () => {
     // reset fixture
@@ -13,6 +14,7 @@ describe("SourceBubbles", () => {
         (BloomSourceBubbles as any).recentlyViewedSourceLangs = [];
     });
     afterEach(() => {
+        vi.restoreAllMocks();
         $("body").html("");
     });
     it("Run MakeSourceTextDivForGroup with pre-defined settings", () => {
@@ -230,6 +232,35 @@ describe("SourceBubbles", () => {
         // ...but no trace of the image.
         expect(result.find("img").length).toBe(0);
         expect(result.find(".bloom-inlineImage").length).toBe(0);
+    });
+
+    // BL-17156: see aiLanguageName.ts.
+    it("MakeSourceTextDivForGroup names an AI translation's tab by its stored name", () => {
+        const aiTag = "tum-x-senga-x-ai-alpha2";
+        const testHtml = $(
+            [
+                "<div id='testTarget' class='bloom-translationGroup'>",
+                "   <div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='en'>English text</div>",
+                `   <div class='bloom-editable' lang='${aiTag}' data-languagetipcontent='✨ Senga'>AI text</div>`,
+                "   <div class='bloom-editable' lang='fr' data-languagetipcontent='Tumbuka'>French text</div>",
+                "</div>",
+            ].join("\n"),
+        );
+        $("body").append(testHtml);
+        vi.spyOn(
+            theOneLocalizationManager,
+            "getLanguageName",
+        ).mockImplementation((langTag: string) =>
+            langTag === aiTag ? "Tumbuka" : "français",
+        );
+
+        const result = BloomSourceBubbles.MakeSourceTextDivForGroup(
+            $("body").find("#testTarget")[0],
+        );
+
+        expect(result.find(`li[id='${aiTag}'] a`).text()).toBe("✨ Senga");
+        // An ordinary language is still named by the lookup, whatever its box has stored.
+        expect(result.find("li#fr a").text()).toBe("français");
     });
 
     it("Run CreateDropdownIfNecessary with pre-defined settings", () => {
