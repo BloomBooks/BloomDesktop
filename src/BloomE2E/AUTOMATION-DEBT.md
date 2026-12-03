@@ -803,19 +803,6 @@ the labels they came with, and does not check a label typed by the template's au
 direction: fix BL-17185, then have that test type a label of its own on each page. (Found
 2026-11-25 while automating Test Case ID 79.)
 
-## Export to Spreadsheet opens the spreadsheet
-
-When More > Export to Spreadsheet... finishes, Bloom opens the spreadsheet in the program the
-machine opens `.xlsx` files with and brings that program's window to the front
-(`ProcessExtra.SafeStartInFront`, from `SpreadsheetApi.ExportToSpreadsheet`), under `--e2e` and
-`--dont-disturb` too. That takes the keyboard from whoever is at the machine, so
-`spreadsheet-roundtrip.spec.ts` (Test Case ID 626) skips itself under `--dont-disturb` and runs only
-where Bloom may take the foreground: on CI, or with `BLOOM_E2E_DONT_DISTURB=0`. The test reads the
-spreadsheet from disk, so nothing it checks depends on the window. Cost: no unattended local run,
-and a spreadsheet window left open on a machine with a spreadsheet program. Fix direction: skip
-opening the spreadsheet when `Program.RunningE2eTests` is true, or route it through a hook a test
-can read, as the file choosers are. (Found 2026-11-26 while automating Test Case ID 626.)
-
 ## Collection menu commands open Notepad and File Explorer
 
 Three commands of the collection's own menu on the Collections tab end by opening a window of
