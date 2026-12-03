@@ -142,8 +142,8 @@ async function waitForToolHeader(
 
 /**
  * Expand one of the tools the toolbox is showing, by clicking its accordion header the way a person
- * does, and wait until the tool's own controls are showing. Opens the toolbox drawer first if it is
- * shut. Does nothing but return the frame when the tool's controls are showing already.
+ * does (expandToolByHeader), and wait until the tool's own controls are showing. Opens the toolbox
+ * drawer first if it is shut. Clicks nothing when the tool is the expanded tool already.
  *
  * The tool is found by the `data-toolid` its header carries, not by its heading text, which is
  * localized. Throws, naming the tools on offer, when the book has not got this tool; see the note
@@ -154,18 +154,16 @@ export async function expandTool(
     tool: ToolId,
     controlsSelector: string,
 ): Promise<Frame> {
-    const frame = await showToolbox(page);
-    const controls = frame.locator(controlsSelector).first();
-    if (await controls.isVisible().catch(() => false)) return frame;
-    const header = await waitForToolHeader(
+    const frame = await expandToolByHeader(
         page,
-        frame,
         tool,
         " A tool is offered only once the book has it on; the page it belongs to turns it" +
             " on when clicked.",
     );
-    await header.click();
-    await controls.waitFor({ state: "visible", timeout: 30000 });
+    await frame
+        .locator(controlsSelector)
+        .first()
+        .waitFor({ state: "visible", timeout: 30000 });
     return frame;
 }
 
@@ -265,11 +263,15 @@ async function waitForToolboxToSettle(page: Page): Promise<void> {
  * tool is already expanded, and wait for the toolbox to settle. expandTool is the route for "expand
  * this tool"; this is for a test whose subject is what the click itself does, such as clicking
  * the header of the tool that is already expanded. Throws, naming the tools on offer, when the
- * toolbox is not offering this one.
+ * toolbox is not offering this one, with `extra` added to that message.
  */
-export async function clickToolHeader(page: Page, tool: ToolId): Promise<void> {
+export async function clickToolHeader(
+    page: Page,
+    tool: ToolId,
+    extra = "",
+): Promise<void> {
     const frame = await showToolbox(page);
-    const header = await waitForToolHeader(page, frame, tool);
+    const header = await waitForToolHeader(page, frame, tool, extra);
     await header.click();
     await waitForToolboxToSettle(page);
 }
@@ -290,7 +292,12 @@ export async function pressToolHeader(page: Page, tool: ToolId): Promise<void> {
 /**
  * Expand one of the tools the toolbox is showing, by clicking its accordion header the way a person
  * does, and wait until the toolbox reports it as the expanded one. Opens the toolbox drawer first if
- * it is shut, and does nothing but return when the tool is expanded already.
+ * it is shut, and does nothing but return when the tool is expanded already. `extra` is added to
+ * the error when the toolbox does not offer the tool.
+ *
+ * Whether the tool is expanded is read from its header, not from whether its controls are
+ * visible: a panel that the toolbox is collapsing, because another tool was just expanded, keeps
+ * its controls visible until its animation ends, so a tool just left would pass for expanded.
  *
  * Use this rather than expandTool() when the tool has no panel selector worth naming: it waits on
  * the toolbox's own answer to "which tool is expanded?" instead of on one control inside the panel.
@@ -298,10 +305,11 @@ export async function pressToolHeader(page: Page, tool: ToolId): Promise<void> {
 export async function expandToolByHeader(
     page: Page,
     tool: ToolId,
+    extra = "",
 ): Promise<Frame> {
     const frame = await showToolbox(page);
     if ((await getExpandedTool(page)) === tool) return frame;
-    await clickToolHeader(page, tool);
+    await clickToolHeader(page, tool, extra);
     await expectExpandedTool(
         page,
         tool,

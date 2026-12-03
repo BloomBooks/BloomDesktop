@@ -21,9 +21,8 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { goToPreviewPage } from "../helpers/bloomPlayer";
+import { expectPreviewPageToPlayRecordings } from "../helpers/bloomPlayer";
 import {
     addPage,
     getContentPages,
@@ -117,186 +116,6 @@ function recordSentence(
     );
     fs.writeFileSync(file, content);
     return { id, text, content };
-}
-
-/**
- * One thing that happened in Bloom Player: one of its media elements started a file ("play"),
- * played it to its end ("ended") or failed to load it ("error"), or what it highlights changed
- * ("highlight").
- */
-interface IPlaybackEvent {
-    event: string;
-    /** The file name of what the media element was playing; empty for "highlight". */
-    name: string;
-    /** The text of each element Bloom Player was highlighting as read, at that moment. */
-    highlighted: string[];
-}
-
-/**
- * Start noting, in Bloom Player's document, each IPlaybackEvent. Called again, it empties the
- * record.
- */
-async function startNotingPlayback(player: Frame): Promise<void> {
-    await player.evaluate(() => {
-        const w = window as unknown as { e2ePlayback?: unknown[] };
-        if (w.e2ePlayback) {
-            w.e2ePlayback.length = 0;
-            return;
-        }
-        const events: unknown[] = [];
-        w.e2ePlayback = events;
-        // Bloom Player marks the sentence it is reading ui-audioCurrent (bloom-player's
-        // narration.ts), on the page showing.
-        const highlighted = () =>
-            Array.from(
-                document.querySelectorAll(
-                    ".swiper-slide-active .ui-audioCurrent",
-                ),
-            ).map((e) => (e.textContent ?? "").trim());
-        let lastHighlight = "";
-        new MutationObserver(() => {
-            const now = highlighted();
-            if (JSON.stringify(now) === lastHighlight) return;
-            lastHighlight = JSON.stringify(now);
-            events.push({ event: "highlight", name: "", highlighted: now });
-        }).observe(document.body, {
-            attributes: true,
-            attributeFilter: ["class"],
-            subtree: true,
-        });
-        // A media element's events do not bubble, so they are caught on their way down, which is
-        // also before Bloom Player's own handlers move the highlight on.
-        for (const type of ["play", "ended", "error"])
-            document.addEventListener(
-                type,
-                (e) => {
-                    const media = e.target;
-                    if (!(media instanceof HTMLMediaElement)) return;
-                    events.push({
-                        event: type,
-                        name: decodeURIComponent(
-                            (media.currentSrc || media.src || "")
-                                .split("?")[0]
-                                .split("/")
-                                .pop() ?? "",
-                        ),
-                        highlighted: highlighted(),
-                    });
-                },
-                true,
-            );
-    });
-}
-
-async function getPlayback(player: Frame): Promise<IPlaybackEvent[]> {
-    return player.evaluate(
-        () =>
-            (window as unknown as { e2ePlayback: IPlaybackEvent[] })
-                .e2ePlayback,
-    );
-}
-
-/**
- * Whether Bloom Player has finished reading the page: every one of `expected` has ended, and since
- * the last of them Bloom Player has taken its highlight off the page, as it does when the page's
- * narration is over rather than moving it to another sentence.
- */
-function pageFinished(events: IPlaybackEvent[], expected: string[]): boolean {
-    const lastEnd = Math.max(
-        ...expected.map((name) =>
-            events.findIndex((e) => e.event === "ended" && e.name === name),
-        ),
-    );
-    if (
-        expected.some(
-            (name) =>
-                !events.some((e) => e.event === "ended" && e.name === name),
-        )
-    )
-        return false;
-    return events
-        .slice(lastEnd + 1)
-        .some((e) => e.event === "highlight" && e.highlighted.length === 0);
-}
-
-/**
- * Turn the preview to `pageId` and check that Bloom Player, as it does for a reader, plays each of
- * the page's `recordings` once, to its end, while highlighting that recording's sentence, and
- * plays nothing else before it finishes the page.
- */
-async function expectPageToPlayItsRecordings(
-    page: Page,
-    player: Frame,
-    pageId: string,
-    recordings: IRecording[],
-    what: string,
-): Promise<void> {
-    const expected = recordings.map((r) => `${r.id}.mp3`);
-    await startNotingPlayback(player);
-    await goToPreviewPage(page, player, pageId);
-    await expect
-        .poll(
-            async () => {
-                const events = await getPlayback(player);
-                // A file that fails to load can never end; stop waiting and let the checks below
-                // say which.
-                if (events.some((e) => e.event === "error")) return "error";
-                return pageFinished(events, expected) ? "finished" : "waiting";
-            },
-            {
-                timeout: 60000,
-                message: `Bloom Player never finished reading ${what}, playing each of its recordings to its end.`,
-            },
-        )
-        .not.toBe("waiting");
-    const events = await getPlayback(player);
-    expect(
-        events.filter((e) => e.event === "error").map((e) => e.name),
-        `no recording of ${what} should fail to load`,
-    ).toEqual([]);
-    expect(
-        events
-            .filter((e) => e.event === "play")
-            .map((e) => e.name)
-            .sort(),
-        `${what} should play each of its recordings once, and nothing else`,
-    ).toEqual([...expected].sort());
-    expect(
-        events
-            .filter((e) => e.event === "ended")
-            .map((e) => e.name)
-            .sort(),
-        `each recording of ${what} should play to its end once`,
-    ).toEqual([...expected].sort());
-    for (const recording of recordings)
-        expect(
-            events
-                .filter(
-                    (e) =>
-                        (e.event === "play" || e.event === "ended") &&
-                        e.name === `${recording.id}.mp3`,
-                )
-                .map((e) => `${e.event}: ${e.highlighted.join(" | ")}`),
-            `"${recording.text}" should be the sentence highlighted while its recording starts and ends`,
-        ).toEqual([`play: ${recording.text}`, `ended: ${recording.text}`]);
-    // Every change in what Bloom Player highlights is noted, so none between a recording's start
-    // and its end means its sentence stayed highlighted all the while it played.
-    for (const recording of recordings) {
-        const name = `${recording.id}.mp3`;
-        const start = events.findIndex(
-            (e) => e.event === "play" && e.name === name,
-        );
-        const end = events.findIndex(
-            (e) => e.event === "ended" && e.name === name,
-        );
-        expect(
-            events
-                .slice(start + 1, end)
-                .filter((e) => e.event === "highlight")
-                .map((e) => e.highlighted.join(" | ")),
-            `"${recording.text}" should stay highlighted, and nothing else be highlighted, while its recording plays`,
-        ).toEqual([]);
-    }
 }
 
 test("recorded speech bubbles, and a recorded text box beside one, all play in the BloomPUB [Test Case ID 321]", async ({
@@ -411,7 +230,7 @@ test("recorded speech bubbles, and a recorded text box beside one, all play in t
     await step(
         `Turn to the "Just an Image" page and check that the bubble's recording plays`,
         async () => {
-            await expectPageToPlayItsRecordings(
+            await expectPreviewPageToPlayRecordings(
                 page,
                 player,
                 book.imagePageId,
@@ -424,7 +243,7 @@ test("recorded speech bubbles, and a recorded text box beside one, all play in t
     await step(
         `Turn to the "Basic Text & Image" page and check that the bubble's and the text's recordings both play`,
         async () => {
-            await expectPageToPlayItsRecordings(
+            await expectPreviewPageToPlayRecordings(
                 page,
                 player,
                 book.textPageId,

@@ -519,7 +519,7 @@ $(document).ready(() => {
             tryGetWorkspaceBundleExports()?.pageFrameIsReadyToShow(
                 kPageLoadNumber,
             );
-            void replayTheClickThatOpenedThisPage();
+            replayTheClickThatOpenedThisPage();
             if (isShowingOtherPagesHere()) {
                 tryGetWorkspaceBundleExports()?.noteAllPagesShown();
                 updatePageLayoutForAllPages();

@@ -54,6 +54,55 @@ export async function openEpubPublishScreen(page: Page): Promise<void> {
 }
 
 /**
+ * A link of the ePUB screen, by the text that it shows in Bloom's UI language. The string of
+ * `l10nKey` is the link's whole text when `inSentence` is false (the help links in the screen's
+ * Help group), and a sentence whose link is the part in square brackets when it is true (the
+ * notes beside Save..., PWithLink.tsx).
+ */
+export async function getEpubScreenLink(
+    page: Page,
+    l10nKey: string,
+    englishText: string,
+    inSentence: boolean,
+): Promise<Locator> {
+    const text = await getUiString(page, l10nKey, englishText);
+    return page.locator(PUBLISH_SCREEN).getByRole("link", {
+        name: (inSentence ? linkTextInSentence(text) : text).trim(),
+    });
+}
+
+/**
+ * The part of a sentence that PWithLink shows as its link: from the first "]" back to the "["
+ * nearest before it, as splitAtLinkText (utils/textUtils.ts) finds it, so that a translation
+ * that wraps the whole sentence in brackets as well, as Pseudo-English does, still gives the
+ * link's own text. A sentence with no such pair is all link.
+ */
+function linkTextInSentence(text: string): string {
+    const close = text.indexOf("]");
+    const open = close < 0 ? -1 : text.lastIndexOf("[", close);
+    return open < 0 ? text : text.substring(open + 1, close);
+}
+
+/**
+ * Check that Bloom's window still shows the ePUB screen at the address that it had: a click on one
+ * of the screen's links must open what it links to somewhere else (the help window, the system
+ * browser, a dialog), and leave the screen where it was.
+ */
+export async function expectEpubScreenStillShown(
+    page: Page,
+    screenUrl: string,
+    afterWhat: string,
+): Promise<void> {
+    expect(page.url(), `Bloom's window left the ePUB screen ${afterWhat}`).toBe(
+        screenUrl,
+    );
+    await expect(
+        page.locator(PREVIEW_BUTTON),
+        `the ePUB screen's Preview button is not showing ${afterWhat}`,
+    ).toBeVisible();
+}
+
+/**
  * The mode Bloom will publish the selected book's ePUB in, which is the one the ePUB screen's
  * "ePUB mode" list shows. A book with comic bubbles is always "fixed", whatever was chosen for it.
  */
@@ -64,6 +113,19 @@ export async function getEpubMode(page: Page): Promise<EpubMode> {
             `Bloom reported the ePUB mode as "${mode}", which is neither fixed nor flowable.`,
         );
     return mode;
+}
+
+/**
+ * Whether Bloom has the ePUB screen offer Flowable only as a disabled choice, because the selected
+ * book has canvas elements. The screen shows Flowable disabled until its own request for this
+ * answer completes (ePUBSettingsGroup.tsx), so a helper that reads the list waits until the list
+ * agrees with this.
+ */
+async function isFlowableOnlyDisabled(page: Page): Promise<boolean> {
+    return (
+        (await apiGet(page, "publish/epub/canvasElements")).body.trim() ===
+        "true"
+    );
 }
 
 /**
@@ -797,14 +859,15 @@ export async function chooseBookMetadataA11yLevel(
 }
 
 /**
- * Tick a top-level Thema subject in the Book Metadata dialog's Subjects chooser, by its label in
- * ThemaData.json, the way a person does: open the chooser's tree and tick the subject. The chooser
- * then shows the subject as a tag. Only the top of the tree can be reached: the chooser hides its
- * search box (SubjectChooser.less), and its toggles that expand a subject are not drawn (BL-17241).
+ * Tick a Thema subject in the Book Metadata dialog's Subjects chooser the way a person does: open
+ * the chooser's tree, expand each subject above it with its toggle, and tick it. `path` holds the
+ * labels in ThemaData.json from the top of the tree down to the subject, such as
+ * ["Fiction & Related items", "Biographical fiction"]. The chooser then shows the subject as a tag.
+ * The chooser hides its search box (SubjectChooser.less), so the toggles are the only way down.
  */
 export async function chooseBookMetadataSubject(
     page: Page,
-    label: string,
+    path: string[],
 ): Promise<void> {
     const chooser = page
         .locator(BOOK_METADATA_DIALOG)
@@ -816,13 +879,22 @@ export async function chooseBookMetadataSubject(
         content,
         "The Subjects chooser should open its tree of subjects.",
     ).toBeVisible();
-    await content
-        .locator('li.node[aria-level="1"]')
-        .filter({
-            has: page.locator(".node-label").getByText(label, { exact: true }),
-        })
-        .locator("input.checkbox-item")
-        .check();
+    const nodeAt = (level: number) =>
+        content.locator(`li.node[aria-level="${level}"]`).filter({
+            has: page
+                .locator(".node-label")
+                .getByText(path[level - 1], { exact: true }),
+        });
+    for (let level = 1; level < path.length; level++) {
+        const collapsedToggle = nodeAt(level).locator("i.toggle.collapsed");
+        if (await collapsedToggle.count()) await collapsedToggle.click();
+        await expect(
+            nodeAt(level + 1),
+            `Expanding "${path[level - 1]}" should show "${path[level]}" under it.`,
+        ).toBeVisible();
+    }
+    const label = path[path.length - 1];
+    await nodeAt(path.length).locator("input.checkbox-item").check();
     await expect(
         chooser.locator(".tag-list").getByLabel(label, { exact: true }),
         `The Subjects chooser should show "${label}" as chosen.`,
@@ -1088,6 +1160,48 @@ export async function getEpubPreviewPageReadAloud(
             });
         },
         { text: smilText, smilAddress: overlayUrl, pageAddress: pageUrl },
+    );
+}
+
+/**
+ * Where sound first starts in an audio file of the ePUB preview (a clip's `audioUrl`, from
+ * getEpubPreviewPageReadAloud) at or after each of `fromSeconds`: the first moment, in seconds
+ * from the file's start, when a sample is louder than `loudness` (on a scale where 1 is full
+ * scale). Null for a start after which the file is silent to its end. The file is fetched and
+ * decoded as the reader plays it, so this tells what the audio holds, where the media overlay
+ * only says what it should hold.
+ */
+export async function getEpubAudioSoundOnsets(
+    page: Page,
+    audioUrl: string,
+    fromSeconds: number[],
+    loudness = 0.01,
+): Promise<(number | null)[]> {
+    return page.evaluate(
+        async ({ address, starts, threshold }) => {
+            const response = await fetch(address);
+            if (!response.ok)
+                throw new Error(
+                    `Fetching ${address} answered ${response.status}.`,
+                );
+            const audio = await new OfflineAudioContext(
+                1,
+                1,
+                44100,
+            ).decodeAudioData(await response.arrayBuffer());
+            const samples = audio.getChannelData(0);
+            return starts.map((start) => {
+                for (
+                    let i = Math.max(0, Math.floor(start * audio.sampleRate));
+                    i < samples.length;
+                    i++
+                )
+                    if (Math.abs(samples[i]) > threshold)
+                        return i / audio.sampleRate;
+                return null;
+            });
+        },
+        { address: audioUrl, starts: fromSeconds, threshold: loudness },
     );
 }
 
@@ -1446,8 +1560,12 @@ export async function getEpubModeChoices(
     // Each label is drawn in English first and gets its translation once the list has mounted, so
     // wait until every row shows one of the modes' labels in the UI language. When one never does,
     // its label comes back as it stands, and the caller's expectation names it.
-    const isKnownMode = (choice: EpubModeChoice) =>
-        choice.mode === "fixed" || choice.mode === "flowable";
+    // Wait, too, until the Flowable row agrees with Bloom (isFlowableOnlyDisabled); when it never
+    // does, the last read stands, as above.
+    const flowableDisabled = await isFlowableOnlyDisabled(page);
+    const isReady = (choice: EpubModeChoice) =>
+        choice.mode === "fixed" ||
+        (choice.mode === "flowable" && choice.disabled === flowableDisabled);
     // A read that fails is not a label still waiting for its translation: its error is thrown.
     let choices: EpubModeChoice[] = [];
     let readError: unknown;
@@ -1462,7 +1580,7 @@ export async function getEpubModeChoices(
                         readError = error;
                         return false;
                     }
-                    return choices.length > 0 && choices.every(isKnownMode);
+                    return choices.length > 0 && choices.every(isReady);
                 },
                 { timeout: 10000 },
             )

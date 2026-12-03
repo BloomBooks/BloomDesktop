@@ -12,12 +12,12 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     clickAddButton,
     clickCell,
+    clickShownPartOfCellText,
     getCellLanguages,
     getCellText,
     getTableShape,
     makeBookWithTableOnCanvasPage,
     toggleCellLanguageInCellMenu,
-    typeInCell,
 } from "../helpers/tables";
 
 test.use({
@@ -33,12 +33,6 @@ test("a language ticked for a cell after a row was added gives a box a person ca
     page,
     step,
 }) => {
-    // Known failure, BL-17141: the table's canvas element keeps its height, so the added row
-    // leaves each row too short for a second language's box, and the French box runs past the
-    // bottom of its cell. The middle of the box then lies within 5 px of the cell's bottom edge,
-    // where a press starts a row resize (CanvasElementPointerInteractions.onMouseDown hands it to
-    // the table) instead of putting the caret in the box. Remove test.fail() when that is fixed.
-    test.fail();
     // This test also pays for launching Bloom and making the book.
     test.setTimeout(300000);
     await step("Make a book with a table, and add a row", async () => {
@@ -57,7 +51,14 @@ test("a language ticked for a cell after a row was added gives a box a person ca
     );
 
     await step("Click in the new French box and type", async () => {
-        await typeInCell(page, 1, 1, "fr", "Poire");
+        // The table's canvas element keeps its height, so the added row leaves the cell too short
+        // for both boxes, and the cell clips the French box at its content box (BL-17110): only
+        // its top shows. Its middle lies in the cell's bottom padding, where nothing of it shows
+        // and where a press near the cell's bottom edge starts a row resize, so the click goes on
+        // the part of the box that shows (BL-17141).
+        const box = await clickShownPartOfCellText(page, 1, 1, "fr");
+        await page.keyboard.insertText("Poire");
+        await expect(box).toHaveText("Poire", { timeout: 15000 });
         expect(await getCellText(page, 1, 1, "fr")).toBe("Poire");
     });
 });

@@ -1318,9 +1318,14 @@
         <note>"Windows" and "Linux" are operating system names which may not translate.</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.PauseAfterNarration" translate="no">
-        <source xml:lang="en">Pause after narration before turning the page:</source>
+        <source xml:lang="en">After playing narration on a page, pause for:</source>
         <note>ID: PublishTab.RecordVideo.PauseAfterNarration</note>
-        <note>Label above a slider in the Audio/Video publish screen's options. It sets how many seconds a recorded video or MP3 stays on a page after the page's narration has finished, before going to the next page. A line below it shows the number of seconds.</note>
+        <note>Label above a slider in the Audio/Video publish screen's options. It sets how many seconds a recorded video or MP3 stays on a page after the page's narration has finished, before going to the next page. A line below the slider shows the number of seconds, which completes the sentence ("... pause for: 3 seconds").</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.RecordVideo.TurnPageAfterNoNarration" translate="no">
+        <source xml:lang="en">If a page does not have any narration, turn after:</source>
+        <note>ID: PublishTab.RecordVideo.TurnPageAfterNoNarration</note>
+        <note>Label above a slider in the Audio/Video publish screen's options, shown for video formats. It sets how many seconds a recorded video stays on a page that has no recorded narration before going to the next page. A line below the slider shows the number of seconds, which completes the sentence ("... turn after: 3 seconds").</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.WhyShareOnBlorg" sil:dynamic="true">
         <source xml:lang="en">Why you should publish on the Web</source>

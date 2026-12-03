@@ -200,6 +200,15 @@ export interface ILaunchBloomOptions {
      */
     fakeCamera?: boolean;
     /**
+     * The display scaling this Bloom's browser draws at, as Windows' Scale setting gives it (1.25
+     * for 125%), whatever the monitor's own scaling. Passed as Chromium's
+     * --force-device-scale-factor in WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, which WebView2 adds to
+     * the browser arguments Bloom gives it. Unlike CDP's device-metrics emulation, this lays the
+     * page out as a scaled monitor does, font metrics rounded to whole device pixels included.
+     * Left out, the browser draws at the monitor's scaling.
+     */
+    displayScaling?: number;
+    /**
      * A name for a folder of this Bloom's own, beside the collection in the temp folder, that it
      * gets as its TEMP and TMP, so every temporary file it makes (Path.GetTempPath) goes there.
      * A name with a space in it puts Bloom where a person whose Windows user name has a space is:
@@ -571,7 +580,7 @@ const PROBE_TIMEOUT_MS = 30000;
  * the same thing, and gets a window. A setting that names a monitor is left alone, because that
  * window IS visible.
  */
-function environmentForBloom(): NodeJS.ProcessEnv {
+export function environmentForBloom(): NodeJS.ProcessEnv {
     // Every Bloom a test launches talks to the sandbox, dev.bloomlibrary.org, never to
     // bloomlibrary.org: a test signs in there with a test account and uploads for real. A Debug
     // Bloom uses the sandbox anyway; a Release Bloom, which is what CI builds, uses bloomlibrary.org
@@ -1073,6 +1082,7 @@ async function startBloomOn(
     proxy?: string,
     path?: string,
     tempDir?: string,
+    displayScaling?: number,
 ): Promise<IRunningBloom> {
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
@@ -1137,6 +1147,15 @@ async function startBloomOn(
     if (tempDir) {
         env.TEMP = tempDir;
         env.TMP = tempDir;
+    }
+    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling).
+    if (displayScaling) {
+        env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
+            env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+            `--force-device-scale-factor=${displayScaling}`,
+        ]
+            .filter(Boolean)
+            .join(" ");
     }
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
@@ -1478,6 +1497,7 @@ export async function launchBloom(
             undefined,
             undefined,
             tempDir,
+            options.displayScaling,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -1514,6 +1534,7 @@ export async function launchBloom(
                 proxy,
                 path,
                 tempDir,
+                options.displayScaling,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -1546,6 +1567,7 @@ export async function launchBloom(
                 proxy,
                 path,
                 tempDir,
+                options.displayScaling,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;

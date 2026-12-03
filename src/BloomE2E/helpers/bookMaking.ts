@@ -253,7 +253,8 @@ export async function makeBookFromBookInCollectionWithItsMenu(
 async function makeBookFromSelectedBook(
     page: Page,
     sourceName: string,
-    askBloom: () => Promise<void> = () => postMakeFromSelectedBook(page),
+    askBloom: () => Promise<unknown> = () =>
+        apiPost(page, "app/makeFromSelectedBook"),
 ): Promise<string> {
     const before = await listEditableBooks(page);
     await askBloom();
@@ -278,23 +279,6 @@ async function makeBookFromSelectedBook(
         .toBe(true);
     await waitForEditablePage(page);
     return made!.folderPath;
-}
-
-/** Ask Bloom's API to make a book from the selected book, as the Make a book buttons do. */
-async function postMakeFromSelectedBook(page: Page): Promise<void> {
-    // Bloom answers this and then reloads the shell document into the Edit tab, and under load
-    // that reload can abort our fetch before the reply arrives. The request itself got through
-    // - the poll in makeBookFromSelectedBook is what confirms the book really appeared - and a
-    // retry would make a second book, so tolerate exactly the two lost-reply errors a reload
-    // produces.
-    await apiPost(page, "app/makeFromSelectedBook").catch((error) => {
-        if (
-            !/Failed to fetch|Execution context was destroyed/i.test(
-                String(error),
-            )
-        )
-            throw error;
-    });
 }
 
 /**
@@ -475,6 +459,20 @@ export function editablePageFrame(page: Page): Frame {
     return frame;
 }
 
+/** Wait until Bloom's Edit tab reports that it is editing a page (the e2e/isEditingPage hook). */
+export async function waitForBloomEditing(
+    page: Page,
+    timeoutMs: number,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
+            timeout: timeoutMs,
+            message,
+        })
+        .toBe("true");
+}
+
 /**
  * Wait until the Edit tab is showing a page, and Bloom has finished loading that page and is
  * editing it. Not every page has a text box (the "Image For Thumbnail" page a new template starts
@@ -517,13 +515,11 @@ export async function waitForEditablePage(
             },
         )
         .toBeGreaterThan(0);
-    await expect
-        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
-            timeout: timeoutMs,
-            message:
-                "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
-        })
-        .toBe("true");
+    await waitForBloomEditing(
+        page,
+        timeoutMs,
+        "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
+    );
     await expect
         .poll(
             async () => {
@@ -726,6 +722,13 @@ export async function addPage(
                 ".",
         );
     const before = (await getPages(page)).length;
+    // Bloom drops an add that comes before the Edit tab is editing (see below), and a test that
+    // has just switched to the Edit tab gets here before then.
+    await waitForBloomEditing(
+        page,
+        90000,
+        `The Edit tab was never ready to add the "${templatePageLabel}" page(s): its editing state never became Editing.`,
+    );
     await apiPost(
         page,
         "addPage",
@@ -885,6 +888,24 @@ export async function goToPage(page: Page, pageId: string): Promise<void> {
 }
 
 /**
+ * One language's box of one translation group on the page being shown. `groupSelector` picks the
+ * group, e.g. ".bookTitle" for the cover title; when the page has several groups that match,
+ * `groupIndex` says which one, in document order. Waits for nothing.
+ */
+export function groupTextBox(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    groupIndex = 0,
+): Locator {
+    return editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex)
+        .locator(`.bloom-editable[lang="${languageTag}"]`)
+        .first();
+}
+
+/**
  * Click in one language's box of one translation group on the page being shown, so that it has the
  * focus, the way a person starts editing it. `groupSelector` picks the group, e.g. ".bookTitle" for
  * the cover title; when the page has several groups that match, `groupIndex` says which one, in
@@ -898,11 +919,7 @@ export async function clickInGroup(
     languageTag: string,
     groupIndex = 0,
 ): Promise<Locator> {
-    const box = editablePageFrame(page)
-        .locator(groupSelector)
-        .nth(groupIndex)
-        .locator(`.bloom-editable[lang="${languageTag}"]`)
-        .first();
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
     await box.waitFor({ state: "visible", timeout: 30000 });
     await box.click();
     await expect(

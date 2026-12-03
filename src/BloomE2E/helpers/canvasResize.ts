@@ -12,14 +12,20 @@ import { editablePageFrame } from "./bookMaking";
 import { type Corner, type Side } from "./canvasElements";
 import { type IRect } from "./geometry";
 
-/** A handle of the selected canvas element: one of its four corners, or one of its four sides. */
-export type ResizeHandle = { corner: Corner } | { side: Side };
+/**
+ * A handle of the selected canvas element: one of its four corners, one of its four sides, or the
+ * round handle in the middle of a cropped picture, which moves the picture inside its box.
+ */
+export type ResizeHandle =
+    | { corner: Corner }
+    | { side: Side }
+    | { moveCrop: true };
 
 /** What a handle is called in a failure message. */
 export function describeHandle(handle: ResizeHandle): string {
-    return "corner" in handle
-        ? `${handle.corner} corner handle`
-        : `${handle.side} side handle`;
+    if ("corner" in handle) return `${handle.corner} corner handle`;
+    if ("side" in handle) return `${handle.side} side handle`;
+    return "move-crop handle";
 }
 
 /**
@@ -28,10 +34,9 @@ export function describeHandle(handle: ResizeHandle): string {
  * element does not have, so a test asks whether one is visible to ask whether the element has it.
  */
 export function resizeHandle(page: Page, handle: ResizeHandle): Locator {
-    const name =
-        "corner" in handle
-            ? `resize-handle-${handle.corner}`
-            : `side-handle-${handle.side}`;
+    let name = "move-crop-handle";
+    if ("corner" in handle) name = `resize-handle-${handle.corner}`;
+    else if ("side" in handle) name = `side-handle-${handle.side}`;
     return editablePageFrame(page).locator(
         `#canvas-element-control-frame .bloom-ui-canvas-element-${name}`,
     );

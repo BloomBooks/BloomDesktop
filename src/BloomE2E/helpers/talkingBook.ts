@@ -367,6 +367,38 @@ export async function importNarration(
 }
 
 /**
+ * Wait until the `languageTag` box of the first translation group `groupSelector` picks holds one
+ * whole-text-box recording, as Import Recording leaves it: the box itself is marked as the
+ * recording, and no sentence inside it is. Returns the box's id, which names its recording in
+ * audio/; fails when that file is missing.
+ */
+export async function waitForWholeBoxRecording(
+    page: Page,
+    bookFolder: string,
+    groupSelector: string,
+    languageTag: string,
+): Promise<string> {
+    const box = editablePageFrame(page)
+        .locator(groupSelector)
+        .first()
+        .locator(`.bloom-editable[lang="${languageTag}"]`);
+    await expect(
+        box,
+        `The ${languageTag} box of "${groupSelector}" is not marked as one whole-text-box recording.`,
+    ).toHaveClass(/\baudio-sentence\b/, { timeout: 15000 });
+    await expect(
+        box.locator(".audio-sentence"),
+        `The ${languageTag} box of "${groupSelector}" still holds sentence recordings.`,
+    ).toHaveCount(0, { timeout: 15000 });
+    const id = (await box.getAttribute("id")) ?? "";
+    expect(
+        fs.existsSync(narrationFilePath(bookFolder, id)),
+        `The ${languageTag} box of "${groupSelector}" has no recording at ${narrationFilePath(bookFolder, id)}.`,
+    ).toBe(true);
+    return id;
+}
+
+/**
  * Replace the whole-text-box recording of one language's box on the page being shown with
  * `mp3Path`, through the tool's real Import Recording button, answering "Replace" when Bloom asks
  * whether to replace the audio. This is how a test "records again" over narration the box already
