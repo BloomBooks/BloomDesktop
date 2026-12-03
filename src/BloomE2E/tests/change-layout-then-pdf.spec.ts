@@ -15,10 +15,11 @@
 //  - It has one sheet for each page of the book, and every sheet is A5 landscape.
 //  - Every picture it draws shows whole (nothing of it clipped), at the shape of its file, and lies
 //    on the paper; every piece of text lies on the paper.
-//  - The front cover and each content page draw the pictures that the page shows (one, or none on
-//    a quiz page), and no text inside them.
+//  - The front cover and each content page draw the picture files that the page shows (one, or
+//    none on a quiz page), known by their sizes in pixels, and no text inside them.
 //  - Each content page's picture is centred across the paper, as the page's layout places it, and
-//    the page draws the page's English text.
+//    the page draws the text of each of the page's English boxes (a quiz's question and answers
+//    too).
 //
 // Pages that the Edit tab has not shown since the change get their pictures fitted to the new size
 // by the page layout update that Book.SetLayout records (BL-16852); without it the front cover's
@@ -27,16 +28,17 @@
 // What stays manual: the case's note to turn on Performance Measuring and watch it, and whether the
 // PDF looks right to a person beyond those checks.
 
+import * as fs from "node:fs";
+import * as Path from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     getContentPages,
     getPages,
     makeBookFromSourceBook,
 } from "../helpers/bookMaking";
-import {
-    readSavedPagePictures,
-    readSavedTextBoxTexts,
-} from "../helpers/bookHtml";
+import { bookHtmlPath, readSavedPagePictures } from "../helpers/bookHtml";
+import { readImageFileSize } from "../helpers/images";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
 import {
     choosePdfMode,
@@ -89,6 +91,54 @@ const describeBox = (box: IPdfBox): string =>
 
 const withoutSpaces = (text: string): string => text.replace(/\s+/g, "");
 
+/**
+ * The text of every English box in the translation groups of one page of the book saved in
+ * `bookFolder` (a quiz page has its question and each answer in a box of its own), leaving out
+ * image descriptions and empty boxes. Each box's paragraphs are joined by one space.
+ */
+async function readSavedEnglishTexts(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+): Promise<string[]> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id }) => {
+            const dom = new DOMParser().parseFromString(source, "text/html");
+            const pageDiv = dom.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            return Array.from(
+                pageDiv.querySelectorAll(
+                    ".bloom-translationGroup:not(.bloom-imageDescription) .bloom-editable[lang='en']",
+                ),
+            )
+                .map((box) => {
+                    const paragraphs = box.querySelectorAll("p");
+                    const parts =
+                        paragraphs.length > 0 ? Array.from(paragraphs) : [box];
+                    return parts
+                        .map((part) =>
+                            (part.textContent ?? "")
+                                .replace(/\s+/g, " ")
+                                .trim(),
+                        )
+                        .filter((part) => part !== "")
+                        .join(" ");
+                })
+                .filter((text) => text !== "");
+        },
+        { source: html, id: pageId },
+    );
+}
+
+/** A picture file of the book, with its size in pixels. */
+interface IBookPicture {
+    file: string;
+    width: number;
+    height: number;
+}
+
 test("a shell book changed from A5 portrait to A5 landscape makes a landscape Simple PDF with nothing clipped, overlapping or misplaced [Test Case ID 147]", async ({
     bloomApp,
     step,
@@ -128,39 +178,40 @@ test("a shell book changed from A5 portrait to A5 landscape makes a landscape Si
                 contentPages.length,
                 `test setup: a book made from "${kShell}" should have content pages`,
             ).toBeGreaterThan(0);
-            // Each content page's English text, as the book has it.
-            const texts = new Map<string, string>();
+            // Each content page's English texts, as the book has them.
+            const texts = new Map<string, string[]>();
             for (const contentPage of contentPages) {
-                const text =
-                    (
-                        await readSavedTextBoxTexts(
-                            page,
-                            bookFolder,
-                            contentPage.id,
-                            ".bloom-translationGroup:not(.bloom-imageDescription)",
-                        )
-                    ).en ?? "";
-                expect(
-                    text,
-                    `test setup: content page ${contentPage.caption} should have English text`,
-                ).not.toBe("");
-                texts.set(contentPage.id, text);
-            }
-            // How many pictures the front cover and each content page show, as the book has it
-            // (a quiz page shows none).
-            const pictureCounts = new Map<string, number>();
-            for (const bookPage of [pages[0], ...contentPages])
-                pictureCounts.set(
-                    bookPage.id,
-                    (await readSavedPagePictures(page, bookFolder, bookPage.id))
-                        .elsewhere.length,
+                const pageTexts = await readSavedEnglishTexts(
+                    page,
+                    bookFolder,
+                    contentPage.id,
                 );
+                expect(
+                    pageTexts.length,
+                    `test setup: content page ${contentPage.caption} should have English text`,
+                ).toBeGreaterThan(0);
+                texts.set(contentPage.id, pageTexts);
+            }
+            // The pictures the front cover and each content page show, as the book has them (a
+            // quiz page shows none).
+            const pictures = new Map<string, IBookPicture[]>();
+            for (const bookPage of [pages[0], ...contentPages]) {
+                const files = (
+                    await readSavedPagePictures(page, bookFolder, bookPage.id)
+                ).elsewhere;
+                const pagePictures: IBookPicture[] = [];
+                for (const file of files) {
+                    const path = Path.join(bookFolder, file);
+                    pagePictures.push({ file, ...readImageFileSize(path) });
+                }
+                pictures.set(bookPage.id, pagePictures);
+            }
             expect(
-                pictureCounts.get(pages[0].id),
+                pictures.get(pages[0].id)!.length,
                 "test setup: the front cover should show a picture",
             ).toBe(1);
             expect(
-                contentPages.filter((p) => pictureCounts.get(p.id) === 1)
+                contentPages.filter((p) => pictures.get(p.id)!.length === 1)
                     .length,
                 "test setup: most content pages should show one picture",
             ).toBeGreaterThan(contentPages.length / 2);
@@ -232,10 +283,23 @@ test("a shell book changed from A5 portrait to A5 landscape makes a landscape Si
                 const mainPictures: IPdfPicture[] = drawing.pictures.filter(
                     (p) => !p.inForm,
                 );
+                const expectedPictures = pictures.get(bookPage.id)!;
                 expect(
                     mainPictures,
-                    `${sheetName} should draw the pictures that the page shows.`,
-                ).toHaveLength(pictureCounts.get(bookPage.id)!);
+                    `${sheetName} should draw the pictures that the page shows: ${expectedPictures.map((p) => p.file).join(", ") || "none"}.`,
+                ).toHaveLength(expectedPictures.length);
+                // The PDF puts a picture in at the size of its file, so the sizes say which files
+                // the sheet draws. (The PDF keeps these pictures as JPEG, whose colours
+                // getPdfPreviewPictureColors cannot read, so two files of one size are not told
+                // apart.)
+                expect(
+                    mainPictures.map((p) => `${p.width}x${p.height}`).sort(),
+                    `${sheetName} should draw ${expectedPictures.map((p) => p.file).join(", ") || "no picture"}, at the sizes of those files.`,
+                ).toEqual(
+                    expectedPictures
+                        .map((p) => `${p.width}x${p.height}`)
+                        .sort(),
+                );
                 for (const picture of mainPictures) {
                     const overlapping = drawing.texts.filter(
                         (run) =>
@@ -260,10 +324,11 @@ test("a shell book changed from A5 portrait to A5 landscape makes a landscape Si
                 const drawnText = withoutSpaces(
                     drawing.texts.map((run) => run.text).join(""),
                 );
-                expect(
-                    drawnText,
-                    `${sheetName} should draw the page's English text.`,
-                ).toContain(withoutSpaces(texts.get(bookPage.id)!));
+                for (const text of texts.get(bookPage.id)!)
+                    expect(
+                        drawnText,
+                        `${sheetName} should draw the page's English text "${text}".`,
+                    ).toContain(withoutSpaces(text));
             }
         },
     );
