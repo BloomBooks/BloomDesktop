@@ -1137,13 +1137,15 @@ function followPdfInstructions(
                 }
                 // S, s, B, B*, b and b* outline it.
                 if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
-                    // A line straight across or straight up the page has a box with no height or
-                    // no width, and still shows: only one that the clip leaves nothing of does not.
+                    // An outline shows when the clip leaves some of its box. A line straight
+                    // across or straight up the page shows too, though its box has no height or no
+                    // width, unless the clip leaves nothing of it.
                     const outlined = intersect(clip, boundingBox(path));
                     if (
-                        outlined.right >= outlined.left &&
-                        outlined.top >= outlined.bottom &&
-                        pathLines.length > 0
+                        !isEmpty(outlined) ||
+                        (pathLines.length > 0 &&
+                            outlined.right >= outlined.left &&
+                            outlined.top >= outlined.bottom)
                     )
                         strokes.push({
                             box: outlined,
