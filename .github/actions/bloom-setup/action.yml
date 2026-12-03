@@ -73,9 +73,7 @@ runs:
           id: binary_deps
           continue-on-error: true
           shell: bash
-          run: |
-              sed -i 's#https://build.palaso.org/#https://build.palaso.invalid/#' build/getDependencies-windows.sh
-              ./build/getDependencies-windows.sh
+          run: ./build/getDependencies-windows.sh
 
         - name: Copy binary dependencies for the cache
           id: binary_deps_copy
