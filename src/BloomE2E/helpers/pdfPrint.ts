@@ -811,7 +811,10 @@ export interface IPdfLineSegment {
 
 /** A shape a PDF page outlines with a line of colour, such as the border of a box. */
 export interface IPdfStroke {
-    /** Its bounding box, cut to the clipping region (the line's own width is not counted). */
+    /**
+     * Its bounding box, cut to the clipping region (the line's own width is not counted, so a
+     * line straight across the page has a box with no height, and one straight up it no width).
+     */
     box: IPdfBox;
     /**
      * The colour of the line, as the page last set its stroke colour before drawing it, in the
@@ -1134,8 +1137,14 @@ function followPdfInstructions(
                 }
                 // S, s, B, B*, b and b* outline it.
                 if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
+                    // A line straight across or straight up the page has a box with no height or
+                    // no width, and still shows: only one that the clip leaves nothing of does not.
                     const outlined = intersect(clip, boundingBox(path));
-                    if (!isEmpty(outlined))
+                    if (
+                        outlined.right >= outlined.left &&
+                        outlined.top >= outlined.bottom &&
+                        pathLines.length > 0
+                    )
                         strokes.push({
                             box: outlined,
                             color: strokeColor,

@@ -6,15 +6,16 @@
 // pictures can run past where the printer cuts, and records in each page two boxes that a print
 // shop reads from the file and that Acrobat draws as lines: the trim box, where the cut goes, which
 // is the size of the book's page; and the bleed box, 3mm outside the cut on every side. Outside
-// the bleed the paper has a white strip that holds the crop marks. Bloom's PDF maker has also been
-// known to put a blank page after each page of a full bleed book, so the PDF must have exactly one
-// page for each page of the book.
+// the bleed the paper has a white strip that holds the crop marks: two short lines at each corner
+// of the page, in line with the cuts, which show a printer where to cut. Bloom's PDF maker has also
+// been known to put a blank page after each page of a full bleed book, so the PDF must have exactly
+// one page for each page of the book.
 //
 // The manual case reads the paper size and the trim lines in Acrobat. This reads the same boxes
 // from the PDF file the screen previews. The case gives the paper as 6mm larger than A5, with the
 // trim lines 3mm inside its edge. That was so before Bloom drew crop marks (BL-15958); the strip
 // that holds them is outside those 3mm, so the test measures the 3mm from the bleed box, and
-// checks that the paper holds it.
+// checks that the paper holds it. The crop marks are read from each page's drawing instructions.
 //
 // Full bleed needs an Enterprise subscription, so the collection has one.
 //
@@ -44,8 +45,10 @@ import { getPageSize, setPageSize } from "../helpers/pageSize";
 import {
     choosePdfMode,
     getPdfPreviewPageBoxes,
+    getPdfPreviewPageDrawing,
     setExcludePrintBleed,
     type IPdfBox,
+    type IPdfLineSegment,
     type IPdfPageBoxes,
 } from "../helpers/pdfPrint";
 
@@ -66,6 +69,27 @@ const kA5PortraitMm = { width: 148, height: 210 };
  */
 const kToleranceMm = 0.3;
 
+/**
+ * How far a crop mark may be from the line of the cut that it marks. Bloom draws each mark at the
+ * figures of the trim box itself, so this allows only for how the PDF writes its numbers.
+ */
+const kCropMarkToleranceMm = 0.05;
+
+/**
+ * The crop marks of a page, each named by the cut that it is in line with and by where it lies:
+ * two at each corner of the page, in the strip of paper outside the bleed.
+ */
+const kCropMarks = [
+    "in line with the top cut, left of the bleed",
+    "in line with the top cut, right of the bleed",
+    "in line with the bottom cut, left of the bleed",
+    "in line with the bottom cut, right of the bleed",
+    "in line with the left cut, above the bleed",
+    "in line with the left cut, below the bleed",
+    "in line with the right cut, above the bleed",
+    "in line with the right cut, below the bleed",
+].sort();
+
 // A picture with detail in it, shipped with the suite.
 const kCoverPicture = Path.resolve(
     Path.dirname(fileURLToPath(import.meta.url)),
@@ -75,7 +99,7 @@ const kCoverPicture = Path.resolve(
     "house-landscape.png",
 );
 
-test("the PDF of a full bleed book marks the trim at the size of the page and the bleed 3mm outside it, and has one page for each page of the book [Test Case ID 152]", async ({
+test("the PDF of a full bleed book marks the trim at the size of the page and the bleed 3mm outside it, draws crop marks at the corners of the page, and has one page for each page of the book [Test Case ID 152]", async ({
     page,
     step,
 }) => {
@@ -188,7 +212,68 @@ test("the PDF of a full bleed book marks the trim at the size of the page and th
             }
         },
     );
+
+    await step("Check the crop marks of every page of the PDF", async () => {
+        // Every page of the book is the same size, so every page of the PDF has the same boxes,
+        // and the marks of each can be placed against the first page's.
+        for (const pdfPage of pdfPages) expect(pdfPage).toEqual(pdfPages[0]);
+        const trim = requireBox(pdfPages[0].trim, "trim", "the PDF");
+        const bleed = requireBox(pdfPages[0].bleed, "bleed", "the PDF");
+
+        for (let index = 0; index < pdfPages.length; index++) {
+            const { strokes } = await getPdfPreviewPageDrawing(page, index);
+            // A crop mark is a line in the strip of paper outside the bleed. What the book's own
+            // page draws is inside the bleed, and is not looked at here.
+            const linesOutsideBleed = strokes
+                .flatMap((stroke) => stroke.lines)
+                .filter((line) =>
+                    [line.from, line.to].every(
+                        (end) =>
+                            end.x < bleed.left ||
+                            end.x > bleed.right ||
+                            end.y < bleed.bottom ||
+                            end.y > bleed.top,
+                    ),
+                );
+            expect(
+                linesOutsideBleed
+                    .map((line) => describeCropMark(line, trim, bleed))
+                    .sort(),
+                `Page ${index + 1} of the PDF should have two crop marks at each corner of the page, each in line with a cut and outside the bleed, and nothing else outside the bleed.`,
+            ).toEqual(kCropMarks);
+        }
+    });
 });
+
+/**
+ * Where a line that a PDF page draws lies as a crop mark of a page with these trim and bleed boxes:
+ * one of kCropMarks, or a description of the line when it is not where a crop mark belongs.
+ */
+function describeCropMark(
+    line: IPdfLineSegment,
+    trim: IPdfBox,
+    bleed: IPdfBox,
+): string {
+    const isAt = (a: number, b: number) =>
+        Math.abs(a - b) <= kCropMarkToleranceMm;
+    const xs = [line.from.x, line.to.x];
+    const ys = [line.from.y, line.to.y];
+    const cuts: string[] = [];
+    if (ys.every((y) => isAt(y, trim.top))) cuts.push("top");
+    if (ys.every((y) => isAt(y, trim.bottom))) cuts.push("bottom");
+    if (xs.every((x) => isAt(x, trim.left))) cuts.push("left");
+    if (xs.every((x) => isAt(x, trim.right))) cuts.push("right");
+    const sides: string[] = [];
+    if (xs.every((x) => x < bleed.left)) sides.push("left of");
+    if (xs.every((x) => x > bleed.right)) sides.push("right of");
+    if (ys.every((y) => y > bleed.top)) sides.push("above");
+    if (ys.every((y) => y < bleed.bottom)) sides.push("below");
+    if (cuts.length === 1 && sides.length === 1)
+        return `in line with the ${cuts[0]} cut, ${sides[0]} the bleed`;
+    const point = (p: { x: number; y: number }) =>
+        `${p.x.toFixed(2)}, ${p.y.toFixed(2)}`;
+    return `a line from ${point(line.from)} to ${point(line.to)} (mm), which marks no cut`;
+}
 
 /** The box of a PDF page that the test needs, or a failure that says the PDF records none. */
 function requireBox(
