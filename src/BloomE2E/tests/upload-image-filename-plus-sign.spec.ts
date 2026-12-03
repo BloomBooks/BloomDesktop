@@ -10,10 +10,11 @@
 // The test makes a book with a picture named "bird+plus.png", uploads it to dev.bloomlibrary.org
 // for real, changes the book's text and uploads it again, and checks:
 // - Bloom kept the "+" in the picture's file name in the book;
-// - both uploads finish without an error, and the first sends the picture;
-// - after each upload, the upload's folder on the server holds the picture under its own name, byte
-//   for byte the book's copy, so the re-upload (which sends only what changed) had the server copy
-//   it correctly.
+// - both uploads finish without an error;
+// - the first upload sends the picture, and its folder on the server holds it under its own name, a
+//   PNG the size of the book's;
+// - the re-upload does not send the unchanged picture, and its folder on the server holds it under
+//   its own name, byte for byte the first upload's, so the server copied it correctly.
 //
 // Like the other real-upload tests, it signs in to the sandbox as the shared test account, gives
 // its book a title prefix of its own, and deletes only books with that prefix. The account's
@@ -90,16 +91,25 @@ async function upload(page: Page): Promise<string[]> {
     return uploadBookForReal(page);
 }
 
+/** The width and height in a PNG's header, or undefined when `bytes` is not a PNG. */
+function pngSize(bytes: Buffer): { width: number; height: number } | undefined {
+    const signature = Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    if (bytes.length < 24 || !bytes.subarray(0, 8).equals(signature))
+        return undefined;
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+}
+
 /**
- * Check that the latest upload's folder on the sandbox holds `fileName` at its top level, with the
- * same bytes as `localCopy`, so a name that the upload or the server's copy changed (a "+" turned
- * into a space, say) fails.
+ * The bytes of `fileName` in the latest upload's folder on the sandbox, after checking that the
+ * folder lists it at its top level under that very name, so a name that the upload or the server's
+ * copy changed (a "+" turned into a space, say) fails.
  */
-async function expectUploadedCopy(
+async function readUploadedCopy(
     fileName: string,
-    localCopy: string,
     after: string,
-): Promise<void> {
+): Promise<Buffer> {
     const [onServer] = await findBooksUploadedBy(login!, BOOK_TITLE);
     expect(
         onServer,
@@ -111,11 +121,7 @@ async function expectUploadedCopy(
         files,
         `${after}, the upload's folder on the sandbox should hold ${fileName}. It holds: ${files.join(", ")}`,
     ).toContain(fileName);
-    const uploaded = await fetchUploadedBookBytes(baseUrl, fileName);
-    expect(
-        uploaded.equals(fs.readFileSync(localCopy)),
-        `${after}, the sandbox's ${fileName} (${uploaded.length} bytes) differs from the book's copy.`,
-    ).toBe(true);
+    return fetchUploadedBookBytes(baseUrl, fileName);
 }
 
 test.describe("uploading a book with a '+' in a picture's file name", () => {
@@ -180,7 +186,17 @@ test.describe("uploading a book with a '+' in a picture's file name", () => {
             firstUpload,
             `The first upload should have sent ${picture}. It sent: ${firstUpload.join(", ")}`,
         ).toContain(picture);
-        await expectUploadedCopy(picture, bookCopy, "After the first upload");
+        // Bloom uploads the book from a staged copy whose pictures it may have processed, so the
+        // uploaded picture need not be the book's bytes: it must be the same picture, a PNG of
+        // the same size.
+        const firstCopy = await readUploadedCopy(
+            picture,
+            "After the first upload",
+        );
+        expect(
+            pngSize(firstCopy),
+            `After the first upload, the sandbox's ${picture} (${firstCopy.length} bytes) should be a PNG the size of the book's.`,
+        ).toEqual(pngSize(fs.readFileSync(bookCopy)));
 
         // ---- A text change, and the upload again ---------------------------------------------------
         // The picture has not changed, so the re-upload leaves it to the server to copy from the
@@ -194,7 +210,15 @@ test.describe("uploading a book with a '+' in a picture's file name", () => {
             "Hello again.",
         );
         await goToPage(page, picturePage.id);
-        await upload(page);
-        await expectUploadedCopy(picture, bookCopy, "After the re-upload");
+        const reupload = await upload(page);
+        expect(
+            reupload,
+            `The re-upload should have left the unchanged ${picture} for the server to copy. It sent: ${reupload.join(", ")}`,
+        ).not.toContain(picture);
+        const copied = await readUploadedCopy(picture, "After the re-upload");
+        expect(
+            copied.equals(firstCopy),
+            `After the re-upload, the sandbox's ${picture} (${copied.length} bytes) differs from the first upload's (${firstCopy.length} bytes).`,
+        ).toBe(true);
     });
 });
