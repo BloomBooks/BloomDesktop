@@ -131,6 +131,15 @@ export function publishScreenBannerTitle(page: Page): Locator {
 }
 
 /**
+ * The messages of the progress dialog that the ePUB and BloomPUB screens show while they save or
+ * share a book (PublishProgressDialogInner.tsx). It is not the shared progress box, so it has no
+ * "progress-box-log" test id.
+ */
+export function publishProgressMessages(page: Page): Locator {
+    return page.locator(".MuiDialog-root.progress-dialog .progress-messages");
+}
+
+/**
  * Close the progress dialog that the ePUB and BloomPUB screens show while they save, once it offers
  * its Close button (PublishProgressDialogInner.tsx), if it has not gone by itself. Its Close button
  * is its only filled button; its label is localized, so it is found by how it is drawn.
