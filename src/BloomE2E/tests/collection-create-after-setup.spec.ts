@@ -69,6 +69,7 @@ test("with a collection open, Other Collection makes a new collection and opens 
         fs.existsSync(newFolder),
         `${newFolder} must not exist before the test`,
     ).toBe(false);
+    let finishPressed = false;
 
     try {
         await step("Change Bloom's UI language to Tamil", async () => {
@@ -128,7 +129,10 @@ test("with a collection open, Other Collection makes a new collection and opens 
                 await followToOtherCollection(
                     bloomApp,
                     newSettingsFile,
-                    async () => pressNewCollectionFinish(bloomApp, finish),
+                    async () => {
+                        finishPressed = true;
+                        await pressNewCollectionFinish(bloomApp, finish);
+                    },
                 );
                 expect(
                     (await readNewCollectionWizard(bloomApp)).open,
@@ -146,12 +150,33 @@ test("with a collection open, Other Collection makes a new collection and opens 
                     await getCurrentUiLanguageTag(bloomApp.page),
                     "the new collection should open in the UI language chosen before",
                 ).toBe("ta");
+                // The language Bloom has selected is not enough: the new workspace must show it.
+                const otherCollection = await getUiString(
+                    bloomApp.page,
+                    "CollectionTab.Open/CreateCollectionButton",
+                    "Other Collection",
+                );
+                expect(
+                    otherCollection,
+                    "Other Collection should have a Tamil translation",
+                ).not.toBe("Other Collection");
+                await expect(
+                    bloomApp.page.getByRole("button", {
+                        name: otherCollection,
+                        exact: true,
+                    }),
+                    "the new collection's workspace should show Other Collection in Tamil",
+                ).toBeVisible({ timeout: 30000 });
             },
         );
     } finally {
         // Bloom must not have the new collection open while it is deleted.
         if (bloomApp.collectionDir === newFolder) {
             await openOtherCollection(bloomApp, startingCollection);
+        } else if (finishPressed) {
+            // Bloom may have opened the new collection without the test seeing it ready, so
+            // bloomApp.collectionDir was never moved; a restart reopens the starting collection.
+            await bloomApp.restart();
         }
         fs.rmSync(newFolder, { recursive: true, force: true });
     }
