@@ -83,6 +83,14 @@ real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fi
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
 
+No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
+sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
+it a Release build, which the nightly runs, would report every launch and every event of a test.
+Bloom still writes each event to its log, marked as not sent, and `helpers/analytics.ts` reads them
+there, so a test of what Bloom reports checks the log. A test that had to see an event leave Bloom
+would need a launch option that points Bloom at a test endpoint; there is none yet, and turning
+`FEEDBACK` back on is not it, because that sends to the real service.
+
 `restart(betweenStopAndStart)` is how a test changes something Bloom only reads at startup. The
 collection's languages are the case that needed it: a test whose subject is not the Collection
 Settings dialog changes a language by stopping Bloom, rewriting the `.bloomCollection` with
@@ -122,6 +130,8 @@ exception from behind the dialog's own "Learn More" link, closes the dialog the 
 button does, and fails the test with that text. It never clicks Submit, which would send a report,
 a screenshot, and the book to Bloom's servers. If the same problem keeps coming back, that is a
 real bug in the code under test; read the message and fix it rather than working around it.
+A test that opens the dialog on purpose, with Help > Report a Problem, does it through
+`withReportAProblemDialog` (`helpers/problemReport.ts`), which pauses the watcher meanwhile.
 
 ## The UI-vs-API policy
 
@@ -138,25 +148,66 @@ real bug in the code under test; read the message and fix it rather than working
 ## Helpers
 
 - `helpers/workspace.ts` — `switchTab`, `getTabs`, `waitForActiveTab`, and the zoom control's
-  `getZoom`, `setZoom`. Note that Bloom hides the Edit and Publish tabs until a book is selected.
+  `getZoom`, `setZoom`; for a test of the zoom itself, `clickZoomButton`, `turnWheelToZoom`
+  (Ctrl+mouse wheel over the page) and what they change (`getZoomShownInTopBar`,
+  `expectPageDrawnAtZoom`). Note that Bloom hides the Edit and Publish tabs until a book is
+  selected.
 - `helpers/formatDialog.ts` — the format gear beside the text box being edited, and the Format
   dialog it opens: `openFormatDialog`, `clickOutsideFormatDialog`, `dragFormatDialog`,
   `getFormatDialogPlacement`, and the scrolling and zooming that put the gear at the edge of the
-  screen.
-- `helpers/collection.ts` — `selectBook`, `waitForCollectionReady`, and the selected book's
-  right-click menu (`chooseFromSelectedBookMenu`, `closeBookMenu`).
+  screen; `readSpacingListShown` reads a list of numbers (line or paragraph spacing) as the
+  dialog writes them for the UI language.
+- `helpers/selectionToolbar.ts` — the toolbar that shows above a text box while text in it is
+  selected: `selectLastWordIn`, `selectTextIn`, `toggleSelectionFormatting` (bold, italic, underline,
+  superscript), `chooseSelectionTextColor`, and `getTextRunFormatting`, which reads how one run
+  of a box's text is drawn.
+- `helpers/colorPicker.ts` — Bloom's color picker dialog: `readColorPicker` reads every control
+  (hex box, sample, saturation box, hue and alpha sliders) so a test can check they agree;
+  `clickPaletteSwatch`, `clickHueSlider`, `clickSaturationBox`, `clickAlphaSliderMiddle`,
+  `typeInHexBox`, `appendToHexBox`; and closing it with OK, Cancel, Escape or a click outside.
+- `helpers/collection.ts` — `selectBook`, `clickBookTile`, `waitForCollectionReady`,
+  `listEditableBooks`, and the selected book's menu, opened by a right-click or by the triangle
+  on its tile (`openSelectedBookMenu`, `readSelectedBookMenu`, `chooseFromSelectedBookMenu`,
+  `chooseFromSelectedBookMenuByTestId`, `chooseFromSelectedBookMoreMenuByTestId`, `closeBookMenu`,
+  `getBooksShowingMenuTriangle`), `readBookId`/`findBookFolderById` to find a book again after
+  Bloom renames its folder, and `readBookTileThumbnail` (the picture a book's tile shows, once it
+  is the book's thumbnail.png), with `countDashes` and `countThumbnailPixelsDifferingInside` (a
+  template's thumbnail has a dashed border).
+- `helpers/spreadsheet.ts` — `exportSelectedBookToSpreadsheet` and
+  `importSpreadsheetIntoSelectedBook`, the More submenu's spreadsheet commands, with their choosers
+  answered through Bloom's e2e hook and what the progress box said.
+- `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
+  from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
+  for a test that needs a real book.
+- `helpers/appearanceMigration.ts` — `findAppearanceMigration` (the migration Bloom applies to a
+  pre-6.0 book's custom CSS), `copyBookKeepingItsOldCss` (a copy Bloom leaves on the legacy theme,
+  to compare with), and `readPageLayouts`/`waitForBookLaidOut` (where every page's margin box,
+  pictures and text boxes sit in mm, and which text overflows or picture failed to load). With
+  `collectionBookPreviewOf` (helpers/collection.ts), the preview of one given book.
+- `helpers/sourceBubbles.ts` — a text box's source bubble: `getSourceBubble` (the languages it
+  offers), `getSourceBubbleStates`/`expectSourceBubbleStates` (each group's bubble hidden, full,
+  or passive and cut short), `getFocusedGroupIndex`, the clicks that move the focus:
+  `clickIntoGroup` (two clicks for the text of a canvas element), `clickOnPicture` (clear of every
+  box and of ComicalJS's drawing) with `expectPictureSelected`, `clickOutsidePage`, and
+  `expectMouseMovesLeaveSourceBubbles`.
 - `helpers/bookMaking.ts` — make a book, add pages, type into it, read its pages.
 - `helpers/addPageDialog.ts` — open, read, scroll and close the real Add Page dialog, and add a
   page through it. Tests that only need a page in their book call `addPage` instead.
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
-- `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`. These run `fetch` inside the page with a
-  relative URL, which is not a style choice: Bloom's server rejects a `127.0.0.1` Host header, and
-  the CDP endpoint does not answer on `localhost`. The file explains it.
-- `helpers/realClick.ts` — `realClick`, `realClickAt`. Book tiles, Settings, and PREVIEW ignore a
+- `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
+  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
+- `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
+  send each call from Node to `localhost` (Bloom's server rejects a `127.0.0.1` Host header), on
+  the port of the page they are given, never from inside a page, whose connections a modal dialog
+  can use up. The file explains it.
+- `helpers/realClick.ts` — `realClick`, `realClickAt`, `realRightClick`. Book tiles, Settings, and PREVIEW ignore a
   synthetic `element.click()`. Never hand-roll `Input.dispatchMouseEvent` in a test; add the
   gesture here.
+- `helpers/aiImageEditor.ts` — open the AI image editor from a picture (`openAiImageEditorFromPicture`),
+  its look-around notice, `showAllAiImageTools`, `selectAiImageTool` (returns the tool's Go
+  button) and `cancelAiImageEditor`.
 - `helpers/screenshot.ts` — `captureCurrentBookPage`, `captureElement`, `readPngSize`. Captures an
   element taller than the window. `Page.captureScreenshot` with `captureBeyondViewport` hangs in
   WebView2, so this enlarges the window, clips, clears the override, and times out every CDP
@@ -178,10 +229,14 @@ real bug in the code under test; read the message and fix it rather than working
   `getShownTools`. Nothing here turns a tool on through the toolbox's own check boxes; the page
   does that when clicked (a Canvas page's canvas opens the Canvas tool, a video box the Sign
   Language tool), which is the route a person takes.
+- `helpers/imageDescription.ts` — the Image Description tool: `openImageDescriptionTool`, and
+  `kImageDescriptionGroup`, the translation group that holds a picture's descriptions.
 - `helpers/canvasToolOptions.ts` — the Canvas tool's options for the selected text element
-  (`setRoundedCorners`, `roundedCornersBox`, `chooseCanvasElementBackgroundColor`), and
-  `readSavedCanvasShapes`, which measures the shapes ComicalJS saved for a page
-  (svg.comical-generated), such as whether each covers the corners of its box.
+  (`setRoundedCorners`, `roundedCornersBox`, `chooseCanvasElementBackgroundColor`,
+  `typeCanvasElementBackgroundColor` for a color the background palette lacks,
+  `chooseCanvasElementType`/`getCanvasElementTypeShown` by ComicalJS style), `readSavedCanvasShapes`,
+  which measures the shapes ComicalJS saved for a page (svg.comical-generated), such as whether each
+  covers the corners of its box, and `readSavedBubbleSpecs`, each element's saved data-bubble.
 - `helpers/canvasElements.ts` — `openCanvasTool`, `dragPaletteItemOntoCanvas`,
   `selectCanvasElement`, the selected element's toolbar and "..." menu by localization id,
   `duplicateCanvasElement`, `deleteCanvasElement`, `dragCanvasElementCorner`; the menu's groups
@@ -192,7 +247,11 @@ real bug in the code under test; read the message and fix it rather than working
   and its results (`expectRotateHandleShown`, `dragRotateHandle`, `getCanvasElementRotation`,
   `getCanvasElementPlacement`). The palette drag is dispatched rather than pressed, for a reason the
   file and AUTOMATION-DEBT.md give.
-- `helpers/images.ts` — `chooseImageFile`, `cropImage`, `getImagePlacement`; `getPictureRotation`,
+- `helpers/speechBubbleTail.ts` — a speech bubble's tail as its data-bubble spec holds it
+  (`readTail`), and the handles ComicalJS draws for it: `dragTailMidpoint`,
+  `doubleClickTailMidpoint`, and `expectMidpointHandle`, which reads the drawing to tell a
+  filled midpoint handle from an open one or a missing one.
+- `helpers/images.ts` — `chooseImageFile`, `pasteImageIntoEmptySlot`, `cropImage`, `getImagePlacement`; `getPictureRotation`,
   which says how a picture is rotated and mirrored on screen, box and picture together, with
   `kUprightPicture` and `mirroredAboutOwnAxis` to build the expected answer; `getPictureInlineLayout`,
   the inline styles that lay out a picture and its box.
@@ -203,16 +262,45 @@ real bug in the code under test; read the message and fix it rather than working
 - `helpers/videos.ts` — `chooseVideoFile` puts a video into a video box through the Sign Language
   tool's own Import, with the native file picker alone answered by an `e2e/*` hook; ships
   `fixtures/videos/short.mp4`. `trimVideoStart` moves that tool's Trim slider, and
-  `getVideoTrim` and `getVideoFileName` read what a box holds.
+  `getVideoTrim` and `getVideoFileName` read what a box holds. `showVideoInFolder` presses the
+  tool's Show in Folder, and `closeExplorerShowing` (`helpers/fileExplorer.ts`) reads and closes
+  the File Explorer window that Bloom opens on the video.
 - `helpers/origami.ts` — the Edit tab's Change Layout mode: `setChangeLayoutMode`,
   `sections`, `splitSection`, `getSectionTypesOffered`, `chooseSectionType`.
 - `helpers/pageSize.ts` — `getPageSize`, `getPageSizeChoices`, `setPageSize`: read and change
   the book's page size and orientation through the Edit tab's layout-choice API.
+- `helpers/epubPublish.ts` — the Publish tab's ePUB screen: `openEpubPublishScreen`, `getEpubMode`,
+  `chooseEpubMode`, `setIncludeImageDescriptionsOnPage`, `getEpubPreviewImageDescriptions`,
+  `showEpubPreview`, which also closes the "Creating ePUB" dialog that otherwise stays over the
+  screen, and `showEpubPreviewPage`, which turns the preview's reader to one page of the book and
+  returns the frame that page is in; `getEpubPreviewPageReadAloud` reads what a reader app reads
+  aloud on that page, from its media overlay, `getEpubPreviewPictures` its pictures and their
+  alternative text, and `getEpubPreviewLayout` the layout the package declares. The preview
+  shows the files that Save... zips; Save... itself opens the operating system's save dialog.
+- `helpers/pageLayout.ts` — `getPageLayout` reads where a page's canvases, pictures, text boxes and
+  words are, relative to the page, from any document that draws the page; `expectSameLayout`
+  compares two such readings, such as the Edit tab's and a publication's.
 - `helpers/uiLanguage.ts` — the UI language menu, in the top bar and in the Choose Collection
   dialog: read what it offers (`getOfferedUiLanguages`, `getUiLanguageMenuEntries`,
   `getCurrentUiLanguageTag`), change the language through it (`chooseUiLanguage`,
   `chooseUiLanguageInChooser`), toggle unapproved translations (`setShowUnapprovedTranslations`),
   and check one string per localization pathway (`expectUiStrings`, `expectChooserStrings`).
+- `helpers/problemReport.ts` — the Report a Problem dialog as Help > Report a Problem opens it:
+  `withReportAProblemDialog`, `expectReporterEmail`, `showReportDiagnosticInfo`. Nothing there
+  submits a report.
+- `helpers/registration.ts` — `getRegistration`, and `withRegistration`, which registers Bloom
+  for the length of a callback and puts the earlier registration back. The registration is not
+  among the settings each launched Bloom gets a copy of: it is the machine's own.
+- `helpers/newCollectionWizard.ts` — the WinForms New Collection wizard, over UI Automation:
+  open it from the Choose Collection dialog (`startNewCollectionFromChooser`), get to its name
+  page (`goToNewCollectionNamePage`, which gives the language through the call the wizard's own
+  language chooser makes), type a name (`typeNewCollectionName`), read the name page
+  (`readNewCollectionWizard`, `getNameCheckLine`) and cancel (`cancelNewCollectionWizard`). The
+  wizard makes and checks collections only in the real Documents\Bloom
+  (`newCollectionParentFolder`), so a test that puts a collection there deletes it.
+- `helpers/winformsJpegWarning.ts` — the WinForms "JPEG Warning" box that Bloom shows for a JPEG
+  that looks like line art, over UI Automation: `answerJpegWarning` waits for it, reads it, takes
+  "Use the JPEG file" or "Cancel this import" and presses OK, or returns null when no box came.
 
 Two things a test must never do: trigger a native OS dialog (file pickers, the WinForms Image
 Toolbox, video capture), because Playwright cannot dismiss one and the run hangs; and wait on a
@@ -245,6 +333,17 @@ pnpm exec playwright test --debug    # step through it
 ```
 
 A run opens a real Bloom window on your desktop. That is expected; do not click in it.
+
+**Running a failed test again: keep the failure's evidence.** Each run empties `test-results/` as
+it starts, which deletes the trace, screenshot and Bloom log of the run that failed. When the next
+run passes, that was the only evidence of the race. So give each run of a test you are
+investigating its own output folder, outside the repo, and keep the folders until the cause is
+known:
+
+```bash
+pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-1"
+pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-2"
+```
 
 ### Tests that need a person: `*.manual.ts`
 
@@ -329,6 +428,60 @@ page lays out as it would in a window of that size. A value it cannot read fails
 runs every spec a branch adds or changes this way once; see "Preflight checks" in the root
 `AGENTS.md`.
 
+### Running on a busy machine: `scripts/run-under-load.mjs`
+
+The nightly runner is a busy machine, and a race that it loses every few nights may never be lost
+on an idle developer box: a test that "passes 10 times locally" says little about such a failure.
+To ask whether a spec fails when the machine is busy, run it under load:
+
+```bash
+node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10
+node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # the same, idle, as a control
+```
+
+The script first confines itself to a few logical cores (`--cores`, 4 by default, or all of a machine with fewer), through
+Windows processor affinity, and keeps those cores busy with spinning threads (`--load` sets how
+many; by default one per confined core) while it runs the spec `--runs` times, one after another,
+each with its own `--output` folder under `%TEMP%\bloom-e2e-load` (or `--out`, which must be new
+or empty, so a second invocation cannot overwrite the first one's evidence). It prints one line per run, with the log of each run that
+failed, and exits 1 when any did. Arguments after `--` go to `playwright test` as they are, so
+`-- -g "a title"` picks one test and `BLOOM_E2E_VIEWPORT=nightly` in front of the command combines
+the runner's load with its window size.
+
+A process that Windows starts takes the processor affinity of the process that started it, so
+Playwright, Bloom and the WebView2 processes that Bloom starts all run on the confined cores,
+sharing them with the spinning threads. That serves two ends. The rest of the machine stays free,
+so a developer can keep working through `--runs 10`, which a load on every core would not allow.
+And a few busy cores model the slow machines we look for races on better than a busy many-core
+machine does: on many cores, Bloom and WebView2 can still run many threads of their own side by
+side, which a machine with a few cores cannot. `--load 0` keeps the same cores, so the control run
+differs from the loaded one only in the load. The run takes the first `--cores` logical cores, so
+what they are (two hyperthreads of one physical core, performance or efficiency cores) depends
+on the CPU, and the same `--cores` loads one machine harder than another.
+
+It loads the CPU rather than throttling the renderer on purpose. CDP's
+`Emulation.setCPUThrottlingRate` slows the controls a test drives as much as the work under test:
+at 20x a radio button stayed disabled and a run died long before the step that raced, and six runs
+with the renderer throttled 6x found nothing. Load leaves the renderer at full speed whenever it
+gets the CPU and makes Bloom's own async work (a save, a thumbnail, a page load) wait its turn,
+which is what the runner does to it.
+
+Under load every step takes longer, so the script sets `BLOOM_E2E_SLOW=1`, which triples the
+timeouts in `playwright.config.ts`: each test's, `expect`'s, each action's and each navigation's
+(`fixtures/slowMode.ts`). A number instead of `1` multiplies them by that number; `--slow` passes
+one through. Which to use depends on the failure:
+
+- **A race in Bloom's own work** (a value that came out wrong, a step done in the wrong order):
+  keep the default. Stretched deadlines let the UI stay drivable, so the run reaches the step
+  that races.
+- **A deadline that ran out on the runner** (a `TimeoutError`): pass `--slow 0`, so the deadlines
+  are the runner's own. A stretched deadline would let exactly that failure pass.
+
+`BLOOM_E2E_SLOW` does not stretch a wait that names its own `timeout`, and most helpers' waits do,
+so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
+do not stretch under load"). When a run fails at such a wait, read the trace before calling it
+the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
+
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 
 Where a window goes and whether it takes the foreground are separate. On a developer's machine
@@ -410,8 +563,11 @@ So stop a Bloom that is already using 5173 before a run, rather than moving the 
 
 `.github/workflows/nightly.yml` runs the whole suite every night against the Release build it has
 just made, and reports it as its own check run, "Nightly run: BloomE2E tests". It splits the
-suite by spec file into three shards (Playwright's `--shard`), each on a runner of its own that
-makes its own build, because one runner could not fit the whole suite into the night's job.
+suite by spec file into shards (Playwright's `--shard`; the e2e job's matrix sets how many),
+each on a runner of its own that makes its own build, because one runner could not fit the whole
+suite into the night's job. A shard's tests stop shortly before its job's time limit
+(`--global-timeout`, from a deadline set at the job's start), which leaves room for the uploads
+after them, so even a shard that runs long uploads its results.
 A shard with a failing test uploads Playwright's HTML report and traces as the
 `e2e-report-shard-<n>` artifact. A manual run of
 that workflow can tick this suite alone, which is the quick way to see how a test behaves on the

@@ -61,6 +61,18 @@ export function originalCopyrightSentence(page: Page): Locator {
         .first();
 }
 
+/**
+ * The editable box of the sentence about the original book while it is unlocked (see
+ * unlockOriginalCopyrightSentence).
+ */
+export function unlockedOriginalCopyrightBox(page: Page): Locator {
+    return editablePageFrame(page)
+        .locator(
+            `${UNLOCKED_SENTENCE_GROUP} > [data-book="${USER_ORIGINAL_NOTICE_KEY}"]`,
+        )
+        .first();
+}
+
 /** What the credits page shows of the sentence about the original book. */
 export interface IOriginalCopyrightSentence {
     /** The sentence as the reader sees it, trimmed. Empty when there is no sentence. */

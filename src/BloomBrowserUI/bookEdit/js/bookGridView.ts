@@ -912,12 +912,12 @@ export function wasOpenedByClickingItInTheGrid(): boolean {
 /**
  * If the user opened this page by clicking it while it was one of the other pages, do what that
  * click would have done had the page been editable all along: put the text cursor where they
- * clicked, or select the picture or other canvas element they clicked. Call it once the page is
- * set up.
+ * clicked, or select the picture or other canvas element they clicked. Call it in the same task
+ * that shows the page, so that nothing the user types can arrive before the text cursor is there.
  */
-export async function replayTheClickThatOpenedThisPage(): Promise<void> {
+export function replayTheClickThatOpenedThisPage(): void {
     try {
-        await replayOpeningClick();
+        replayOpeningClick();
     } finally {
         // Marks, for tests, that the page has done all it will do about the click that opened it.
         document.documentElement.classList.add(kOpeningClickDoneClass);
@@ -925,8 +925,10 @@ export async function replayTheClickThatOpenedThisPage(): Promise<void> {
 }
 
 // Send the click that opened this page to whatever is under it now, and put the text cursor there
-// if it is text. See replayTheClickThatOpenedThisPage().
-async function replayOpeningClick(): Promise<void> {
+// if it is text. See replayTheClickThatOpenedThisPage(). The text box's CKEditor may still be
+// starting; when it finishes, it rewrites the box, and keepTypingWhenCkEditorLoads() keeps the
+// text cursor where this put it, or where the user's typing has since moved it.
+function replayOpeningClick(): void {
     if (!openingClick) return;
     const editedPage = getEditedPage();
     // Where the page is now, which is not necessarily where it was put when it loaded.
@@ -940,28 +942,6 @@ async function replayOpeningClick(): Promise<void> {
     // that page, whose own replay could open the next one, and so on through the book.
     if (!target || !editedPage.contains(target)) return;
     const editable = target.closest(".bloom-editable") as HTMLElement | null;
-    // CKEditor puts back the text it took over when it finishes starting, which would wipe out a
-    // cursor placed before then. The page is already showing during that wait, so if the user
-    // clicks or types in the meantime, they have moved on and the old click must not take the
-    // focus back. A click in another frame (the toolbox, the top bar, the page list) never reaches
-    // this document, but it takes the focus from this window, which blur reports.
-    if (editable) {
-        let userActedMeanwhile = false;
-        const noteUserAction = (event: Event) => {
-            if (event.isTrusted) userActedMeanwhile = true;
-        };
-        document.addEventListener("pointerdown", noteUserAction, true);
-        document.addEventListener("keydown", noteUserAction, true);
-        window.addEventListener("blur", noteUserAction);
-        try {
-            await whenCkEditorIsReady(editable);
-        } finally {
-            document.removeEventListener("pointerdown", noteUserAction, true);
-            document.removeEventListener("keydown", noteUserAction, true);
-            window.removeEventListener("blur", noteUserAction);
-        }
-        if (userActedMeanwhile) return;
-    }
     // A real click's events, so the canvas element code selects what was clicked.
     const init = {
         bubbles: true,
@@ -976,16 +956,6 @@ async function replayOpeningClick(): Promise<void> {
     target.dispatchEvent(new MouseEvent("mouseup", { ...init, buttons: 0 }));
     target.dispatchEvent(new MouseEvent("click", { ...init, buttons: 0 }));
     if (editable) placeCaretAt(editable, x, y);
-}
-
-// Resolves once CKEditor has finished starting up on the text box, at once if it has already.
-function whenCkEditorIsReady(editable: HTMLElement): Promise<void> {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const editor = (editable as any).bloomCkEditor;
-    if (!editor || editor.status === "ready") return Promise.resolve();
-    return new Promise((resolve) =>
-        editor.once("instanceReady", () => resolve()),
-    );
 }
 
 // Put the text cursor in this text box at this point in the viewport.

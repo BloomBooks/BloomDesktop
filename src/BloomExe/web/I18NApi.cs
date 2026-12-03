@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using Bloom.Collection;
@@ -292,6 +293,37 @@ namespace Bloom.Api
             return PseudoLocalizeIfPseudoLocale(uiLanguage, result2);
         }
 
+        /// <summary>
+        /// Whether L10nSharp would reject <paramref name="translation"/> and show the English
+        /// instead. This repeats L10nSharp's own check (XliffLocalizedStringCache.CheckForValidSubstitutionMarkers):
+        /// it counts the distinct numbered placeholders ({0}, {1}, ...) in the English, and only
+        /// when there are some does it try String.Format on the translation with that many
+        /// arguments. That defends against translators messing up data placeholders in a way
+        /// that would cause a crash, but it also bites us if the English itself mixes numbered
+        /// placeholders with other braces. Braces that are not numbered placeholders, like
+        /// {lang} or {here}, which our own code replaces, are fine as long as the English has no
+        /// numbered placeholder.
+        /// </summary>
+        internal static bool L10nSharpWouldRejectTranslation(string english, string translation)
+        {
+            var markerCount = Regex
+                .Matches(english, "{[0-9]+}")
+                .Select(m => m.Value)
+                .Distinct()
+                .Count();
+            if (markerCount == 0)
+                return false;
+            try
+            {
+                string.Format(translation, new object[markerCount]);
+                return false;
+            }
+            catch (FormatException)
+            {
+                return true;
+            }
+        }
+
         private static string GetLocalizedStringInOneLanguage(string id, string langId)
         {
             // tricky. It might be in Bloom, or BloomMediumPriority, or BloomLowPriority.
@@ -307,24 +339,21 @@ namespace Bloom.Api
                 langId
             );
 # if DEBUG
-            // Check for an error in the XLF content that can mess up localization.
-            // If L10nSharp finds braces in the string such that String.Format can't handle
-            // them, it will choke, and return the English. This is meant to defend against
-            // translators messing up data placeholders in a way that would cause a crash.
-            // However, it can bite us if we wanted to insert something other than placeholders,
-            // using braces, like some Markdown formatting, resulting in the English having
-            // braces that String.Format doesn't like. So we added this to warn us.
-            if (!string.IsNullOrEmpty(localizedString))
+            // Warn us about XLF content that L10nSharp will refuse to localize.
+            // A string with no braces cannot fail String.Format, so skip the English lookup for it.
+            if (
+                !string.IsNullOrEmpty(localizedString)
+                && localizedString.IndexOfAny(new[] { '{', '}' }) >= 0
+            )
             {
-                var braceCount = localizedString.Count(c => c == '{');
-                try
-                {
-                    // This is similar to the code that L10NSharp uses itself to check whether
-                    // the string is OK.
-                    object[] args = Enumerable.Repeat("ar" as object, braceCount).ToArray();
-                    string.Format(localizedString, args);
-                }
-                catch (Exception)
+                var english = LocalizationManager.GetDynamicStringOrEnglish(
+                    "Bloom",
+                    id,
+                    null,
+                    null,
+                    "en"
+                );
+                if (L10nSharpWouldRejectTranslation(english, localizedString))
                 {
                     ErrorReport.NotifyUserOfProblem(
                         "Debug Only: '"

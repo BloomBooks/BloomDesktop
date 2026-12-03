@@ -8,7 +8,10 @@ export enum GameType {
     CheckboxQuiz,
 }
 
-export function getGameType(activityType: string, page: HTMLElement): GameType {
+export function getGameType(
+    activityType: string,
+    page: HTMLElement | null,
+): GameType {
     switch (activityType) {
         case "drag-letter-to-target":
             return GameType.DragLetterToTarget;
@@ -17,7 +20,7 @@ export function getGameType(activityType: string, page: HTMLElement): GameType {
         case "drag-image-to-target":
             return GameType.DragImageToTarget;
         case "simple-dom-choice":
-            if (page?.getElementsByClassName("wordThenChoices")?.length > 0) {
+            if (page?.querySelector(".wordThenChoices")) {
                 return GameType.ChooseImageFromWord;
             }
             return GameType.ChooseWordFromImage;

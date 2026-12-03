@@ -145,7 +145,11 @@ namespace Bloom.Edit
                     {
                         _view.OnHideEditTab();
                     }
-                }
+                },
+                // canShowPage
+                () => Visible,
+                // showPageWhenVisible: OnBecomeVisible shows it, as it does for JumpToPage.
+                (string pageId) => _pageIdToShowWhenVisible = pageId
             );
 
             // A run has one EditingModel, and E2eTestingApi has no way to be handed it: the
@@ -1604,14 +1608,25 @@ namespace Bloom.Edit
             return newDiv;
         }
 
+        /// <summary>
+        /// The URL the Edit tab's page frame loads the current page from. It carries the state
+        /// machine's NavigationNumber as the "navigation" parameter, which the page hands back when
+        /// it reports that it has loaded (see HandlePageDomLoadedEvent), so that we can tell the
+        /// page we are waiting for from the same page loaded any other way. The server ignores the
+        /// parameter.
+        /// </summary>
         public string GetUrlForCurrentPage()
         {
             var url = BloomServer.UrlForCurrentBookPageEncodedForIframeSrc(
                 _bookSelection.CurrentSelection.FolderPath,
                 _pageSelection.CurrentSelection.Id
             );
+            // The debugging URL (see CURRENTPAGE in BloomServer) leaves out the navigation number.
+            // A CURRENTPAGE workspace opened in another browser still gets the number, through
+            // editView/frameSources, so a page it loads during a page change could be taken for
+            // the Edit tab's own. That is accepted as a risk only a developer debugging can meet.
             BloomServer.SetCurrentEditPageUrlForDebugging(url);
-            return url;
+            return url + "?" + kNavigationNumberUrlParam + "=" + _stateMachine.NavigationNumber;
         }
 
         /// <summary>
@@ -1894,6 +1909,10 @@ namespace Bloom.Edit
         /// </summary>
         public string EditTabStatePageId => _stateMachine.CurrentPageId;
 
+        // The parameter in the page's URL that carries the state machine's NavigationNumber (see
+        // GetUrlForCurrentPage). editablePage.ts reads it under the same name.
+        public const string kNavigationNumberUrlParam = "navigation";
+
         // How many times the page named by _announcedPageId has told us its DOM had loaded. See
         // HandlePageDomLoadedEvent.
         private string _announcedPageId;
@@ -1986,6 +2005,24 @@ namespace Bloom.Edit
         /// treats the page as loaded. For automation only.
         /// </summary>
         public int PageLoadAnnouncements => _pageLoadAnnouncements;
+
+        /// <summary>
+        /// The user clicked a page (in the page list or the All Pages grid). If another page is
+        /// still loading, there is no settled page to save and leave (see
+        /// MergeCurrentPageThenSave), so load the clicked page in place of the one loading, rather
+        /// than drop the click (BL-17258), and return true. Nothing is lost: the browser sends
+        /// nothing of a page to save until Bloom has answered its report that it has loaded, and
+        /// the late report of the abandoned load is ignored (see EditingStateMachine.ToEditing).
+        /// Returns false, doing nothing, when no page is loading, or while the page layout update
+        /// has the book, when no page of it may be loaded.
+        /// </summary>
+        public bool TryGoToPageInsteadOfTheOneLoading(string pageId)
+        {
+            if (!_stateMachine.Navigating || CannotSavePage())
+                return false;
+            _stateMachine.ToNavigating(pageId);
+            return true;
+        }
 
         /// <summary>
         /// Show the page with this id in the Edit tab. The page being left is saved on the way,
@@ -2802,19 +2839,33 @@ namespace Bloom.Edit
             return WidgetHelper.AddWidgetFilesToBookFolder(CurrentBook.FolderPath, fullWidgetPath);
         }
 
-        public void HandlePageDomLoadedEvent(string pageId, string loadId = null)
+        /// <summary>
+        /// A page has told us its DOM has loaded. <paramref name="navigationNumber"/> is the
+        /// navigation number from the URL it was loaded from (see GetUrlForCurrentPage), or null
+        /// if its URL had none. Pages loaded any other way report too: the page layout update
+        /// (BookProcessor.ProcessOnePage) loads every page of the book off-screen, and each runs
+        /// the same code as the Edit tab's page. Those must not be taken for the page being
+        /// edited (BL-17089), so only the load of the navigation the state machine is waiting
+        /// for is acted on.
+        /// </summary>
+        public void HandlePageDomLoadedEvent(string pageId, string loadId, int? navigationNumber)
         {
             // Count the announcement before acting on it. A page announces itself more than once,
             // and the e2e suite has to know that the last one has been and gone before it asks
             // this tab for anything (see the editState endpoint and PageLoadAnnouncements).
-            if (pageId != _announcedPageId)
+            // Only announcements from pages the Edit tab loaded count: the ones the page layout
+            // update's off-screen pages make say nothing about what the tab is showing.
+            if (navigationNumber != null)
             {
-                _announcedPageId = pageId;
-                _pageLoadAnnouncements = 0;
+                if (pageId != _announcedPageId)
+                {
+                    _announcedPageId = pageId;
+                    _pageLoadAnnouncements = 0;
+                }
+                _pageLoadAnnouncements++;
             }
-            _pageLoadAnnouncements++;
 
-            var nowEditing = _stateMachine.ToEditing(pageId);
+            var nowEditing = _stateMachine.ToEditing(pageId, navigationNumber);
             // Only for a notification we accepted, i.e. for the page we are now editing; see
             // PageSnapshot.AcceptSnapshotsFromLoad for why a late one must not be adopted.
             if (nowEditing)
