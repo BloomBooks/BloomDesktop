@@ -37,6 +37,7 @@ import {
     kInlineImageRightClass,
     kInlineImageWidthVar,
     kInlineImageAspectRatioVar,
+    kInlineImageOffsetVar,
     syncInlineImagesFromEditable,
 } from "./inlineImages";
 import {
@@ -351,14 +352,18 @@ function expectFullWidthWithoutOverflow(
     expect(OverflowChecker.IsOverflowingSelf(editable)).toBe(false);
 }
 
-// Checks that the picture is at the very bottom of the block: a side-docked picture keeps its
-// 8px (0.5em) bottom margin inside the block.
+// Checks that the picture is at the very bottom of the block, with nothing between them but the
+// pixel that the offset's rounding down may leave, and that Bloom would not mark the block as
+// overflowing, which it does for any amount, even a fraction of a pixel.
 function expectAtBottomOfBlock(group: HTMLElement, wrapper: HTMLElement): void {
     const blockBottom = group.getBoundingClientRect().bottom;
     const picture = imgOf(wrapper).getBoundingClientRect();
     expect(picture.bottom).toBeLessThanOrEqual(blockBottom);
-    expect(picture.bottom).toBeGreaterThan(blockBottom - 12);
+    expect(picture.bottom).toBeGreaterThan(blockBottom - 2);
     expect(overflowPx(group)).toBeLessThanOrEqual(1);
+    expect(
+        OverflowChecker.getSelfOverflowAmounts(editableOf(group))[1],
+    ).toBeLessThanOrEqual(0);
 }
 
 // Checks that the picture's top never went up by more than a pixel from one move of a slow drag
@@ -385,10 +390,9 @@ function bottomOfBlock(group: HTMLElement): number {
     return group.getBoundingClientRect().bottom - 3;
 }
 
-// The picture on the left takes 88px with its bottom margin, with the English beside it, and
-// the other languages take 20 lines between them, 400px: 488px, which fits in 496px. Moved to
-// the full-width band, the picture pushes the English below it, 100px, and the block is 4px
-// short.
+// The picture on the left takes 80px, with the English beside it, and the other languages take
+// 20 lines between them, 400px: 480px, which fits in 496px. Moved to the full-width band, the
+// picture pushes the English below it, 100px, and the block is 4px short.
 const kSecondAndThirdLanguages = [
     {
         languages: "two",
@@ -527,31 +531,93 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
 
             await dragCornerFarOut(wrapper, corner);
 
-            // The overflow check allows a pixel for rounding (shouldRevertInlineImageMove), and
-            // the block's height is measured in whole pixels, so the picture may end up to two
-            // pixels past the bottom.
+            // The picture stops at the bottom of the block, not past it.
             expect(
                 imgOf(wrapper).getBoundingClientRect().bottom,
-            ).toBeLessThanOrEqual(blockBottom + 2);
+            ).toBeLessThanOrEqual(blockBottom);
             // Every corner stops at the same place: the 120px block holds a 3:2 picture up to
-            // 112px tall (with its 8px bottom margin), 168px wide, which is 42%.
+            // 120px tall, 180px wide, which is 45%.
             const widthPercent = widthPercentOf(wrapper);
-            expect(widthPercent).toBeGreaterThan(41);
-            expect(widthPercent).toBeLessThan(43);
+            expect(widthPercent).toBeGreaterThan(44);
+            expect(widthPercent).toBeLessThan(46);
             expectLargestWidthThatFits(wrapper, () => overflowPx(group));
 
-            // The resize may have left a pixel of overflow, which shouldRevertInlineImageMove
-            // allows for rounding. A second resize must not take that pixel for a block that
-            // was already too full to protect.
+            // A second resize, starting from a picture that already fills the block's height,
+            // must stop it there again.
             await dragCornerFarOut(wrapper, corner);
 
             expect(
                 imgOf(wrapper).getBoundingClientRect().bottom,
                 "the second resize went past the bottom of the block",
-            ).toBeLessThanOrEqual(blockBottom + 2);
-            expect(widthPercentOf(wrapper)).toBeLessThan(43);
+            ).toBeLessThanOrEqual(blockBottom);
+            expect(widthPercentOf(wrapper)).toBeLessThan(46);
         },
     );
+
+    // Bloom marks a block that overflows by any amount, even a fraction of a pixel, so a picture
+    // resized until it meets the bottom of its block has to stop inside it.
+    it.each([120.25, 120.5, 120.75])(
+        "does not make a block %s px tall overflow when a picture is resized to its bottom",
+        async (heightPx) => {
+            const group = makeTextBlock(400, heightPx, ["Once upon a time."]);
+            const wrapper = await setUpImage(group, kInlineImageLeftClass);
+            const editable = editableOf(group);
+            // Sanity check: the block fits its text and the picture before the resize.
+            expect(OverflowChecker.IsOverflowingSelf(editable)).toBe(false);
+
+            await dragCornerFarOut(wrapper, "se");
+
+            // The resize grew the picture until the block stopped it, well short of the corner
+            // being dragged to the edge of the page.
+            expect(widthPercentOf(wrapper)).toBeGreaterThan(40);
+            expect(widthPercentOf(wrapper)).toBeLessThan(50);
+            expect(
+                imgOf(wrapper).getBoundingClientRect().bottom,
+            ).toBeLessThanOrEqual(editable.getBoundingClientRect().bottom);
+            expect(
+                OverflowChecker.getSelfOverflowAmounts(editable)[1],
+            ).toBeLessThanOrEqual(0);
+        },
+    );
+
+    // A book saved before the resize stopped at the block's exact bottom can hold a picture that
+    // hangs a fraction of a pixel below its block. Making that picture narrower is how the user
+    // fixes it, so the first step inward has to shrink it, even when the picture still hangs
+    // below the block afterwards, as a wide, short one does.
+    it("shrinks a picture that starts a fraction of a pixel below its block as soon as it is dragged inward", async () => {
+        const group = makeTextBlock(400, 120.25, ["Once upon a time."]);
+        const wrapper = await setUpImage(group, kInlineImageLeftClass);
+        const editable = editableOf(group);
+        // An 8:1 picture 82% of 400px wide is 328px wide and 41px tall. Starting 80px down, it
+        // ends at 121px: 0.75px below the block, which is within the rounding the overflow
+        // measure allows. Each 1% narrower raises its bottom by only half a pixel.
+        wrapper.style.setProperty(kInlineImageAspectRatioVar, "8 / 1");
+        wrapper.style.setProperty(kInlineImageWidthVar, "82%");
+        wrapper.style.setProperty(kInlineImageOffsetVar, "80px");
+        const startPercent = widthPercentOf(wrapper);
+        const hangPx =
+            imgOf(wrapper).getBoundingClientRect().bottom -
+            editable.getBoundingClientRect().bottom;
+        expect(
+            hangPx,
+            "the picture should start below the block",
+        ).toBeGreaterThan(0);
+        expect(hangPx).toBeLessThan(1);
+        expect(overflowPx(group)).toBeLessThanOrEqual(1);
+        const handle = wrapper.querySelector(
+            '[data-inline-image-corner="se"]',
+        ) as HTMLElement;
+        await userEvent.hover(pageOf());
+        const from = centerOf(handle);
+
+        // One step of 4px, just past the 3px a gesture needs to begin, asks for about 81%.
+        await dragSlowly(from, { x: from.x - 4, y: from.y }, 1);
+
+        expect(
+            widthPercentOf(wrapper),
+            `the drag inward left the picture at the ${startPercent}% it started at`,
+        ).toBeLessThan(startPercent);
+    });
 
     // BL-17078: on a portrait page the image stopped a little short of the edge of the text. In
     // the block as wide as the page, the corner is dragged to the edge of the text; in the narrow
@@ -588,7 +654,7 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
         "stops before the text beside a picture in $dockClass is pushed out of the block",
         async ({ dockClass, corner }) => {
             const group = makeTextBlock(400, 200, [
-                Array(10).fill("The bird waits by the pool.").join(" "),
+                Array(11).fill("The bird waits by the pool.").join(" "),
             ]);
             const wrapper = await setUpImage(group, dockClass);
             const blockBottom = group.getBoundingClientRect().bottom;
@@ -696,18 +762,28 @@ describe("resizing an inline image from any corner, in any dock, quickly or slow
 
 describe("dragging an inline image to the bottom of its block", () => {
     // BL-17078: dragged to the bottom of the block, a picture in each third of its width rests on
-    // the bottom in that third's dock. A side dock has a bottom margin, which the drag has to keep
-    // inside the block, or the move is undone.
+    // the bottom in that third's dock. The drag has to keep the whole picture inside the block,
+    // or the move is undone. Bloom's pages are rarely a whole number of pixels tall, and Bloom
+    // marks a block that overflows by any amount, even a fraction of a pixel, so the picture has
+    // to stop inside blocks of fractional height too.
     it.each([
-        { x: 60, dockClass: kInlineImageLeftClass },
-        { x: 200, dockClass: kInlineImageMiddleClass },
-        { x: 340, dockClass: kInlineImageRightClass },
+        { x: 60, dockClass: kInlineImageLeftClass, heightPx: 300 },
+        { x: 200, dockClass: kInlineImageMiddleClass, heightPx: 300 },
+        { x: 340, dockClass: kInlineImageRightClass, heightPx: 300 },
+        { x: 60, dockClass: kInlineImageLeftClass, heightPx: 300.5 },
+        { x: 60, dockClass: kInlineImageLeftClass, heightPx: 300.75 },
+        { x: 200, dockClass: kInlineImageMiddleClass, heightPx: 300.5 },
+        { x: 340, dockClass: kInlineImageRightClass, heightPx: 300.75 },
     ])(
-        "leaves a picture dragged to the bottom of the block at x=$x at the bottom, in $dockClass",
-        async ({ x, dockClass }) => {
-            const group = makeTextBlock(400, 300, ["The end."]);
+        "leaves a picture dragged to the bottom of a $heightPx px block at x=$x at the bottom, in $dockClass",
+        async ({ x, dockClass, heightPx }) => {
+            const group = makeTextBlock(400, heightPx, ["The end."]);
             const wrapper = await setUpImage(group, kInlineImageMiddleClass);
-            // Sanity check: the picture starts at the top of the block, in the middle dock.
+            // Sanity checks: the block has the height asked for, and the picture starts at its
+            // top, in the middle dock.
+            expect(editableOf(group).getBoundingClientRect().height).toBe(
+                heightPx,
+            );
             expect(Math.round(imgOf(wrapper).getBoundingClientRect().top)).toBe(
                 Math.round(group.getBoundingClientRect().top),
             );

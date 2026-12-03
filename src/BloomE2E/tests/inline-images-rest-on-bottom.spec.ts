@@ -2,8 +2,7 @@
 // (BL-16822).
 //
 // There are two places near the bottom. A picture dragged down as far as it goes stops with its
-// bottom edge on the bottom of the block, in the middle third, and half a line above it in the left
-// or right third, where the picture keeps its bottom margin. The other place is the dock after the
+// bottom edge on the bottom of the block, in every third. The other place is the dock after the
 // text (the bottom dock), which puts the picture straight after the last line, below any picture
 // that hangs below the text, and after the pictures already in that dock. A picture dragged down
 // the middle third is put there while its top is within one line below where that dock would put
@@ -143,8 +142,7 @@ async function restingPlace(
 
 /**
  * Check that a picture has stopped at the bottom of its block in this third: in the same dock, with
- * its bottom edge on the bottom edge of the block in the middle third, or within a line above it
- * in the left or right third, and with nothing pushed out of the block.
+ * its bottom edge on the bottom edge of the block, and with nothing pushed out of the block.
  */
 async function expectAtBottomOfBlock(
     page: Page,
@@ -164,14 +162,11 @@ async function expectAtBottomOfBlock(
         `${how}, the picture's bottom edge is ${Math.round(-place.gapBelowPx)}px below the ` +
             `bottom of its block.`,
     ).toBeGreaterThanOrEqual(-SAME_PLACE_PX);
-    // In the middle third the picture stops on the bottom edge. In the left and right thirds it
-    // stops half an em higher, which is less than a line.
-    const allowed = third === "middle" ? line / 4 : line;
     expect(
         place.gapBelowPx,
         `${how}, the picture stopped ${Math.round(place.gapBelowPx)}px ` +
             `(${(place.gapBelowPx / line).toFixed(1)} lines) above the bottom of its block.`,
-    ).toBeLessThanOrEqual(allowed);
+    ).toBeLessThanOrEqual(line / 4);
     expect(
         await getBlockScrollOverflowPx(page, BLOCK, LANG),
         `${how}, the block holds more than it has room for.`,

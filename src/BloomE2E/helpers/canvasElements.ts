@@ -1358,6 +1358,36 @@ export async function dragCanvasElementBy(
 }
 
 /**
+ * With the button already held, move the pointer to `to` in steps of about `step` screen pixels, as
+ * a person's drag does, and let Bloom act on where it ended before the caller does anything else.
+ *
+ * Bloom moves a dragged element once per animation frame, for the first pointer move of that frame,
+ * and ignores the moves that come while that frame is pending (handleMouseMoveDragCanvasElement in
+ * CanvasElementPointerInteractions.ts). Steps sent faster than frames can therefore leave the
+ * element where an earlier step put it. So once the steps are done, this waits for a frame to pass
+ * and moves the pointer a pixel further, which Bloom then handles on its own, and waits for that
+ * frame as well, as a person's hand coming to rest does.
+ */
+export async function dragPointerTo(
+    page: Page,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    step = 3,
+): Promise<void> {
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    await page.mouse.move(to.x, to.y, {
+        steps: Math.max(1, Math.ceil(distance / step)),
+    });
+    const pageFrame = editablePageFrame(page);
+    await waitForClickToSettle(pageFrame);
+    await page.mouse.move(
+        to.x + Math.sign(to.x - from.x),
+        to.y + Math.sign(to.y - from.y),
+    );
+    await waitForClickToSettle(pageFrame);
+}
+
+/**
  * Right-click the selected canvas element's own frame, outside anything inside it. Use this to ask
  * what a right-click on the element's edge does, as opposed to a right-click on what it holds.
  *
