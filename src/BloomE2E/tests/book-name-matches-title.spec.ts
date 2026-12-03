@@ -27,9 +27,50 @@ test.use({
 const kFirstTitle = "Sunrise Hills";
 const kSecondTitle = "Moon Over Sea";
 
-/** `text` with everything but its letters and digits left out. */
-function lettersAndDigits(text: string): string {
-    return text.replace(/[^\p{L}\p{N}]/gu, "");
+/** `text` cut to at most `maxLength` UTF-16 units, without splitting a surrogate pair. */
+function truncateSafely(text: string, maxLength: number): string {
+    if (text.length <= maxLength) return text;
+    const cut = text.substring(0, maxLength);
+    return /[\uD800-\uDBFF]$/.test(cut) ? cut.substring(0, maxLength - 1) : cut;
+}
+
+/**
+ * The folder name that Bloom makes from `name`, as BookStorage.SanitizeNameForFileSystem does
+ * for a name that is not empty: NFC, each character that a file name cannot hold (or that
+ * bothers bloom-player) replaced by a space, leading and trailing spaces and periods trimmed,
+ * and at most 50 characters (BookStorage.kMaxFilenameLength).
+ */
+function sanitizeNameForFileSystem(name: string): string {
+    const dangerous = /[\u0000-\u001f<>:"/\\|?* &'{},;()$@]/g;
+    let result = name
+        .normalize("NFC")
+        .replace(dangerous, " ")
+        .replace(/^[\s.]*/, "")
+        .replace(/[\s.]*$/, "");
+    result = truncateSafely(result, 50);
+    return result.replace(/[\s.]+$/, "");
+}
+
+/**
+ * The name of the folder that Bloom gives a new, untitled book (BookStarter.GetInitialName):
+ * the untitled name made safe for a file name, then "-" and up to 8 hex digits
+ * (BookStorage.GetUniqueBookFolderName, which normally takes them from the book's id, and takes
+ * a new GUID's when that folder exists). Returns whether `folderName` is such a name.
+ */
+function isUntitledBookFolderName(
+    folderName: string,
+    untitledName: string,
+): boolean {
+    const separator = "-";
+    // BookStorage.GetBaseForUniqueFolderName leaves room for the separator and 8 hex digits.
+    const base = truncateSafely(
+        sanitizeNameForFileSystem(untitledName),
+        50 - separator.length - 8,
+    ).replace(/[\s.]+$/, "");
+    if (!folderName.startsWith(base + separator)) return false;
+    return /^[0-9a-f]{1,8}$/.test(
+        folderName.substring(base.length + separator.length),
+    );
 }
 
 /** The words under the book's tile on the Collections tab. */
@@ -75,19 +116,19 @@ test("the book's name on the Collections tab, its folder and its file follow its
     await step("Make a new book and see its placeholder name", async () => {
         placeholderFolder = await makeBookFromTemplate(page, "Basic Book");
         bookId = readBookId(placeholderFolder);
-        // The placeholder is Bloom's name for an untitled book in its UI language, with any
-        // character a folder name cannot hold replaced, and a suffix when that folder already
-        // exists. So only its letters and digits are compared.
+        // The placeholder is Bloom's name for an untitled book in its UI language, made safe for
+        // a folder name, followed by Bloom's unique-name suffix.
         const untitledName = await getUiString(
             page,
             "EditTab.NewBookName",
             "Book",
         );
         expect(
-            lettersAndDigits(Path.basename(placeholderFolder)).startsWith(
-                lettersAndDigits(untitledName),
+            isUntitledBookFolderName(
+                Path.basename(placeholderFolder),
+                untitledName,
             ),
-            `Sanity check: a book with no title yet should be in a folder named for an untitled book ("${untitledName}"), not "${Path.basename(placeholderFolder)}"`,
+            `Sanity check: a book with no title yet should be in a folder named for an untitled book ("${untitledName}" plus Bloom's unique-name suffix), not "${Path.basename(placeholderFolder)}"`,
         ).toBe(true);
         await switchTab(page, "collection");
         await expect(
