@@ -20,11 +20,15 @@ cd "$(dirname "$0")"
 # *** Functions ***
 force=0
 clean=0
+# -o: download nothing; check that every dependency is on disk and unzip the zips. CI uses it after
+# build/binary-deps-fallback.sh has put back cached copies of downloads that failed.
+offline=0
 
-while getopts fc opt; do
+while getopts fco opt; do
 	case $opt in
 		f) force=1 ;;
 		c) clean=1 ;;
+		o) offline=1 ;;
 	esac
 done
 
@@ -348,6 +352,14 @@ copy_auto() {
 		rm -f ""$2""
 	else
 		destinations+=("$2")
+		if [ "$offline" == "1" ]
+		then
+			if [ ! -s "$2" ] || looks_like_html "$2"
+			then
+				note_failure "$2 is not on disk, and -o downloads nothing"
+			fi
+			return
+		fi
 		seeded_dest=""
 		seeded_source=""
 		# Borrowing needs no network, so do it even when the server has stopped answering: it leaves
