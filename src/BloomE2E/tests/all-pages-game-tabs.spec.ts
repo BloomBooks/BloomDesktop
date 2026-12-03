@@ -17,6 +17,7 @@ import {
     kGameTabs,
 } from "../helpers/games";
 import { expectInside, expectNoOverlap, type IRect } from "../helpers/geometry";
+import { pageFrameOrigin } from "../helpers/formatDialog";
 import { choosePageView, type IViewRect } from "../helpers/pageView";
 import {
     getWindowSize,
@@ -82,11 +83,11 @@ test("on two kinds of game page, in both views and in a narrow window, the game 
                     })),
                     `${where}: the game tabs`,
                 );
-                const frameBox = await page.locator("#page").boundingBox();
+                const frameTop = (await pageFrameOrigin(page)).y;
                 expect(
                     bar.bottom,
                     `${where}: the bar of controls overlaps the page frame.`,
-                ).toBeLessThanOrEqual(frameBox!.y + 1);
+                ).toBeLessThanOrEqual(frameTop + 1);
 
                 // The tabs still work.
                 await clickGameTab(page, "Correct");

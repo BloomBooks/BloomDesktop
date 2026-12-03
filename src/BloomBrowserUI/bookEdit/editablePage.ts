@@ -206,6 +206,14 @@ export interface IPageFrameExports {
 
     SayHello(): void;
     showGamePromptDialog: (onlyIfEmpty: boolean) => void;
+    // The bar of controls above the page calls these (see AbovePageControls.tsx).
+    getPageId(): string;
+    toggleChangeLayoutMode(): void;
+    chooseCoverLayout(
+        selection: "standard" | "custom",
+        keepCustomLayoutDataWhenSwitchingToStandard: boolean,
+    ): Promise<void>;
+    setTemplatePageLabel(text: string): string;
     changeImage(imageInfo: IImageInfo): void;
     changeImageByElement(
         imgOrImageContainer: HTMLElement,
@@ -247,6 +255,9 @@ import {
     removeRequestPageContentDelay,
 } from "./js/pageContentDelays";
 import { showGamePromptDialog } from "./toolbox/games/GameTool";
+import { toggleChangeLayoutMode } from "./js/origami";
+import { chooseCoverLayout } from "./toolbox/canvas/customXmatterPage";
+import { setTemplatePageLabel } from "./js/bloomEditing";
 // Called from the AI Image Editor overlay in the top window, which owns the session but
 // cannot touch this page itself; see aiImageEditorPageCommands.ts and aiImageEditorOverlay.ts.
 import {
@@ -283,6 +294,10 @@ export {
     removeRequestPageContentDelay,
     getTheOneCanvasElementManager,
     showGamePromptDialog,
+    getPageId,
+    toggleChangeLayoutMode,
+    chooseCoverLayout,
+    setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
 };
@@ -502,12 +517,6 @@ window["RelockOriginalCredits"] = () => {
 
 $(document).ready(() => {
     $("body").find("*[data-i18n]").localize();
-    // This page decides what the bar of controls above it shows (see AbovePageControls.tsx), as it
-    // sets itself up in bootstrap(). Nothing from whatever the page frame showed before may stay
-    // there. (Off-screen, where pages are loaded to process them, there is no bar.)
-    if (isLiveEditTabPage()) {
-        tryGetWorkspaceBundleExports()?.resetAbovePageControls();
-    }
     bootstrap();
     // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
     // same code also loads pages off-screen to process them.
@@ -613,6 +622,10 @@ interface EditablePageBundleApi {
     isSnapshotStreamIdle: typeof isSnapshotStreamIdle;
     SayHello: typeof SayHello;
     showGamePromptDialog: typeof showGamePromptDialog;
+    getPageId: typeof getPageId;
+    toggleChangeLayoutMode: typeof toggleChangeLayoutMode;
+    chooseCoverLayout: typeof chooseCoverLayout;
+    setTemplatePageLabel: typeof setTemplatePageLabel;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
     getAiImageEditorPageMetrics: typeof getAiImageEditorPageMetrics;
 }
@@ -704,6 +717,10 @@ window.editablePageBundle = {
     isSnapshotStreamIdle,
     SayHello,
     showGamePromptDialog,
+    getPageId,
+    toggleChangeLayoutMode,
+    chooseCoverLayout,
+    setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
 };

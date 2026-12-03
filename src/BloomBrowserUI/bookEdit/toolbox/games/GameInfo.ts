@@ -42,6 +42,14 @@ export function isPageBloomGame(page: HTMLElement): boolean {
     return activityTypesForGames.indexOf(activityType) >= 0;
 }
 
+// True for a game page whose game is played by dragging, which shows the game tabs (Start,
+// Correct, Wrong, Play) in the bar of controls above the page.
+export function isDragGamePage(page: HTMLElement): boolean {
+    return (
+        page.getAttribute("data-tool-id") === "game" && isInDragActivity(page)
+    );
+}
+
 export function isInDragActivity(element: HTMLElement): boolean {
     const page = element.closest(".bloom-page");
     return page?.getAttribute("data-activity")?.startsWith("drag-") ?? false;

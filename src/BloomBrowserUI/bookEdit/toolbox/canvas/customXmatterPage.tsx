@@ -538,55 +538,61 @@ function renderPageLayoutMenu(page: HTMLElement): void {
     if (!isLiveEditTabPage()) {
         return;
     }
-    const isCustomPage = page.classList.contains("bloom-customLayout");
-    const usingLegacyTheme = isLegacyThemeCssLoaded();
     getWorkspaceBundleExports().updateAbovePageControls({
         showPageLayoutMenu: true,
-        isCustomPageLayout: isCustomPage,
-        disableCustomPage: usingLegacyTheme,
-        onSetCustom: async (
-            selection,
-            keepCustomLayoutDataWhenSwitchingToStandard,
-        ) => {
-            if (usingLegacyTheme && selection !== "standard") {
-                return;
-            }
-            const response = await setCustomPageLayout(
-                page.getAttribute("id")!,
-                selection,
-                keepCustomLayoutDataWhenSwitchingToStandard,
-                true,
-            );
-            if (
-                selection === "custom" &&
-                response &&
-                // C# returns the string "false" if we don't have any saved state for custom mode,
-                // but currently something in axios converts that to a boolean false.
-                // I'm not sure that might not change one day, so we check for both.
-                (response.data === "false" || response.data === false)
-            ) {
-                // making a custom cover for the first time
-                await wrapWithRequestPageContentDelay(
-                    () => convertXmatterPageToCustom(page),
-                    "customPageLayout-convertFirstTime",
-                );
-                // Persist the newly created custom layout state so a later switch back
-                // to standard has matching server-side state to work from.
-                // report: false — the edit tab declines a jump it cannot do (it is mid-save), and
-                // that is not something to raise a problem report about. See
-                // EditingModel.JumpToPage.
-                await postString(
-                    "editView/jumpToPage",
-                    page.getAttribute("id")!,
-                    false,
-                );
-                renderPageLayoutMenu(page);
-            } else if (selection === "custom" && response) {
-                showCanvasTool(); // otherwise called from convertXmatterPageToCustom()/finishReactivatingPage()
-                renderPageLayoutMenu(page);
-            } else if (response) {
-                renderPageLayoutMenu(page);
-            }
-        },
+        isCustomPageLayout: page.classList.contains("bloom-customLayout"),
+        disableCustomPage: isLegacyThemeCssLoaded(),
     });
+}
+
+/**
+ * Put the cover being edited into the layout the user chose on the page layout menu in the bar
+ * above the page. Called by the bar, through the page frame's exports.
+ */
+export async function chooseCoverLayout(
+    selection: "standard" | "custom",
+    keepCustomLayoutDataWhenSwitchingToStandard: boolean,
+): Promise<void> {
+    const page = document.getElementsByClassName(
+        "bloom-page",
+    )[0] as HTMLElement;
+    if (isLegacyThemeCssLoaded() && selection !== "standard") {
+        return;
+    }
+    const response = await setCustomPageLayout(
+        page.getAttribute("id")!,
+        selection,
+        keepCustomLayoutDataWhenSwitchingToStandard,
+        true,
+    );
+    if (
+        selection === "custom" &&
+        response &&
+        // C# returns the string "false" if we don't have any saved state for custom mode,
+        // but currently something in axios converts that to a boolean false.
+        // I'm not sure that might not change one day, so we check for both.
+        (response.data === "false" || response.data === false)
+    ) {
+        // making a custom cover for the first time
+        await wrapWithRequestPageContentDelay(
+            () => convertXmatterPageToCustom(page),
+            "customPageLayout-convertFirstTime",
+        );
+        // Persist the newly created custom layout state so a later switch back
+        // to standard has matching server-side state to work from.
+        // report: false — the edit tab declines a jump it cannot do (it is mid-save), and
+        // that is not something to raise a problem report about. See
+        // EditingModel.JumpToPage.
+        await postString(
+            "editView/jumpToPage",
+            page.getAttribute("id")!,
+            false,
+        );
+        renderPageLayoutMenu(page);
+    } else if (selection === "custom" && response) {
+        showCanvasTool(); // otherwise called from convertXmatterPageToCustom()/finishReactivatingPage()
+        renderPageLayoutMenu(page);
+    } else if (response) {
+        renderPageLayoutMenu(page);
+    }
 }

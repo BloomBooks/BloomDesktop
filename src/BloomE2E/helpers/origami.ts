@@ -71,11 +71,9 @@ export async function setChangeLayoutMode(
     on: boolean,
 ): Promise<void> {
     if ((await isChangeLayoutMode(page)) === on) return;
-    const label = changeLayoutSwitch(page).locator(
-        'label[for="changeLayoutToggle"]',
-    );
-    const box = changeLayoutSwitch(page).locator("#changeLayoutToggle");
-    if ((await label.count()) === 0 && (await box.count()) === 0)
+    // The switch's root is the label element that holds the switch and its words.
+    const label = changeLayoutSwitch(page);
+    if ((await label.count()) === 0)
         throw new Error(
             "The Edit tab is not offering a Change Layout switch, so this page does not allow a " +
                 "custom layout. Origami is only offered for a page whose template is a customPage.",

@@ -785,7 +785,7 @@ export async function getChangeLayoutSwitchPlacement(
 ): Promise<IViewRect> {
     return page.evaluate(() => {
         const label = document.querySelector(
-            '.above-page-controls label[for="changeLayoutToggle"]',
+            ".above-page-controls .change-layout-mode-toggle",
         );
         if (!label)
             throw new Error(

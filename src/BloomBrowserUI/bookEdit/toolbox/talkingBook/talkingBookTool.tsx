@@ -8,7 +8,6 @@ import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { beginLoadSynphonySettings } from "../readers/readerTools";
 import { IToolboxSettings } from "../toolbox";
 import { getPageIframeBody } from "../../../utils/shared";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import { getAudioRecorder, getOrCreateAudioRecorder } from "./audioRecording";
 import * as AudioRecorder from "./audioRecording";
 import ToolboxToolReactAdaptor from "../toolboxToolReactAdaptor";

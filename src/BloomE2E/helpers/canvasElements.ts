@@ -1577,18 +1577,73 @@ export async function getPaletteItemTooltip(
     const toolbox = await openCanvasTool(page);
     const source = toolbox.locator(`[data-testid="palette-${item}"]:visible`);
     await source.first().waitFor({ state: "visible", timeout: 20000 });
+    // Mark the item hovered, and count the pointer events it gets, so that a failure can say
+    // whether the item was replaced under the pointer or never saw it arrive.
+    await source.first().evaluate((element) => {
+        const marked = element as HTMLElement & { e2ePointerEvents?: string[] };
+        marked.e2ePointerEvents = [];
+        for (const type of ["mouseover", "mouseenter", "mousemove"])
+            element.addEventListener(type, () =>
+                marked.e2ePointerEvents?.push(type),
+            );
+    });
+    const hoverBox = await requireBox(
+        source.first(),
+        `the ${item} palette item`,
+    );
     await source.first().hover();
     const tooltip = toolbox.locator('[role="tooltip"]:visible');
-    await expect(
-        tooltip,
-        `Resting the pointer on the ${item} palette item brought up no tooltip.`,
-    ).toHaveCount(1, { timeout: 10000 });
+    try {
+        await expect(tooltip).toHaveCount(1, { timeout: 10000 });
+    } catch {
+        throw new Error(
+            `Resting the pointer on the ${item} palette item brought up no tooltip. ` +
+                (await describePointerOverPaletteItem(toolbox, item, hoverBox)),
+        );
+    }
     const text = (await tooltip.innerText()).replace(/\s+/g, " ").trim();
     // Take the pointer off the item again, so the tooltip is not over the palette for whatever
     // the test does next.
     await page.mouse.move(0, 0);
     await expect(tooltip).toHaveCount(0, { timeout: 10000 });
     return text;
+}
+
+// For a palette item that showed no tooltip: whether the item the pointer rested on is still the
+// one in the palette (or was replaced), which pointer events it got, what is under the pointer
+// now, and what tooltips the toolbox holds.
+async function describePointerOverPaletteItem(
+    toolbox: Frame,
+    item: PaletteItem,
+    hoverBox: IRect,
+): Promise<string> {
+    return toolbox
+        .evaluate(
+            ({ selector, box }) => {
+                const items = Array.from(
+                    document.querySelectorAll(selector),
+                ) as Array<HTMLElement & { e2ePointerEvents?: string[] }>;
+                const hovered = items.find((e) => e.e2ePointerEvents);
+                const frame = window.frameElement!.getBoundingClientRect();
+                const under = document.elementFromPoint(
+                    box.x + box.width / 2 - frame.left,
+                    box.y + box.height / 2 - frame.top,
+                );
+                const tooltips = Array.from(
+                    document.querySelectorAll('[role="tooltip"]'),
+                ).map((t) => (t as HTMLElement).innerText.trim() || "(empty)");
+                return [
+                    hovered
+                        ? `The item hovered is still in the palette and got these pointer events: ${hovered.e2ePointerEvents!.join(", ") || "none"}.`
+                        : `The item hovered is no longer in the palette (it has ${items.length} such items now): it was replaced after the pointer arrived.`,
+                    `Under the pointer now: ${under ? `${under.tagName.toLowerCase()} in ${under.closest("[data-testid]")?.getAttribute("data-testid") ?? "nothing with a test id"}` : "nothing"}.`,
+                    `Tooltips in the toolbox: ${tooltips.join("; ") || "none"}.`,
+                    `The toolbox ${document.hasFocus() ? "has" : "does not have"} the focus.`,
+                ].join(" ");
+            },
+            { selector: `[data-testid="palette-${item}"]`, box: hoverBox },
+        )
+        .catch((error) => `(Could not describe the palette: ${error}.)`);
 }
 
 /**

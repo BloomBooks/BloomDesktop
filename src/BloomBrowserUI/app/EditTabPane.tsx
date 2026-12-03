@@ -4,6 +4,7 @@ import { get } from "../utils/bloomApi";
 import {
     editingDisabledCss,
     editingDisabledProps,
+    prepareForPageLoad,
     setToolboxEnabledHandler,
     useEditingDisabled,
 } from "../bookEdit/workspaceRoot";
@@ -66,6 +67,7 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
     // tab is (re)activated.
     const pageFrameHost = React.useRef<HTMLDivElement>(null);
     React.useEffect(() => {
+        prepareForPageLoad(sources.pageSrc);
         let pageFrame = document.getElementById("page") as
             | HTMLIFrameElement
             | undefined;

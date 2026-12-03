@@ -30,6 +30,7 @@ declare global {
         undo: unknown;
         setActiveDragActivityTab: unknown;
         isGamePageInPlay: unknown;
+        stopMotionPreview: unknown;
         getTheOneAudioRecorderForExportOnly: unknown;
         copyLeveledReaderStatsToClipboard: unknown;
         simulateBlurOnPageFrameMouseDown: unknown;

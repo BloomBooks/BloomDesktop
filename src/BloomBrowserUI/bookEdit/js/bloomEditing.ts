@@ -91,7 +91,6 @@ import {
     getToolboxBundleExports,
     getWorkspaceBundleExports,
     isLiveEditTabPage,
-    tryGetWorkspaceBundleExports,
 } from "./workspaceFrames";
 import { handleUndo } from "../undo/pageUndo";
 import { showInvisibles, hideInvisibles } from "./showInvisibles";
@@ -1270,22 +1269,31 @@ function SetupCustomMissingTitleStylesheet() {
 
 const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
 
-// A page of a template book (Bloom marks its label contenteditable) has a label that the template's
-// author can rename. The label is edited in the bar of controls above the page (see
-// AbovePageControls.tsx), which this keeps up to date.
+// The label of a page of a template book, which Bloom marks contenteditable: the template's author
+// can rename the page.
+function getTemplatePageLabel(): HTMLElement | null {
+    return document.querySelector(
+        ".bloom-page .pageLabel[contenteditable='true']",
+    );
+}
+
+// A page of a template book has a label that the template's author can rename. The label is edited
+// in the bar of controls above the page (see AbovePageControls.tsx), which this keeps up to date.
 function offerTemplatePageLabelAbovePage(): void {
     if (!isLiveEditTabPage()) return;
-    const pageLabel = document.querySelector(
-        ".bloom-page .pageLabel[contenteditable='true']",
-    ) as HTMLElement | null;
+    const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    const report = () =>
+    let reportedText: string | undefined;
+    const report = () => {
+        // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer
+        // the live page, and must not put its label back in the bar.
+        const text = pageLabel.textContent ?? "";
+        if (!isLiveEditTabPage() || text === reportedText) return;
+        reportedText = text;
         getWorkspaceBundleExports().updateAbovePageControls({
-            templatePageLabel: {
-                text: pageLabel.textContent ?? "",
-                setText: (text) => setPageLabel(pageLabel, text),
-            },
+            templatePageLabel: text,
         });
+    };
     report();
     // Localization fills in the label's text after the page has loaded.
     new MutationObserver(report).observe(pageLabel, {
@@ -1295,25 +1303,30 @@ function offerTemplatePageLabelAbovePage(): void {
     });
 }
 
-function setPageLabel(pageLabel: HTMLElement, text: string): void {
-    pageLabel.textContent = text
+/**
+ * Set the label of the page being edited, a page of a template book, to the text, less the
+ * characters a label may not have, and return the label the page now has. Called by the bar of
+ * controls above the page, through the page frame's exports.
+ */
+export function setTemplatePageLabel(text: string): string {
+    const pageLabel = getTemplatePageLabel()!;
+    const label = text
         // characters that cause problem in windows file names (linux is less picky, according to mono source)
         .split(/[\/\\*:?"<>|]/)
         .join("")
         // characters that mess something else up, found through experimentation
         .split(/[#%\r\n]/)
         .join("");
+    pageLabel.textContent = label;
     // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
     const localizationAttr = pageLabel.getAttribute("data-i18n");
     if (
         localizationAttr !== null &&
         localizationAttr.startsWith(pageLabelL18nPrefix)
     ) {
-        pageLabel.setAttribute(
-            "data-i18n",
-            pageLabelL18nPrefix + pageLabel.textContent,
-        );
+        pageLabel.setAttribute("data-i18n", pageLabelL18nPrefix + label);
     }
+    return label;
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1816,14 +1829,6 @@ export const pageUnloading = () => {
     getToolboxBundleExports()
         ?.getTheOneToolbox()
         ?.releaseElementsForTools(document.body);
-    // Take this page's controls out of the bar above the page, so that none linger while the next
-    // page loads, and re-enable the toolbox (the Change Layout toggle disables it). Off-screen (e.g.
-    // process-book) there is no workspace.
-    const workspace = tryGetWorkspaceBundleExports();
-    workspace?.resetAbovePageControls();
-    workspace?.setToolboxEnabled(true);
-    // A game page that was in Play is going away; the next page sets this again if it is one.
-    workspace?.setEditingDisabled(false);
 };
 
 export function topBarButtonClick(button: { command: string }) {

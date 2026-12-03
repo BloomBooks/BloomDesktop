@@ -6,11 +6,9 @@ import {
     kDarkestBackground,
     toolboxTheme,
 } from "../../../bloomMaterialUITheme";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { playTabIndex } from "./GameInfo";
 import BloomButton from "../../../react_components/bloomButton";
-import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { abovePageControlTypography } from "../../js/abovePageControlStyles";
 
 // The Game Setup mode tabs of a game page (Start, Correct, Wrong, Play). Although the code seems to
@@ -27,11 +25,8 @@ export const DragActivityTabControl: React.FunctionComponent<{
     // Play is not available while image descriptions are showing (see the note above
     // isGamePageInPlay in GameTool.tsx).
     isPlayDisabled: boolean;
+    onTabChosen: (tab: number) => void;
 }> = (props) => {
-    const changeHandler = (tab: number) => {
-        getToolboxBundleExports()?.setActiveDragActivityTab(tab);
-        getCanvasElementManager()?.setActiveElement(undefined);
-    };
     const setupMode = useL10n(
         "Game Setup mode:",
         "EditTab.Toolbox.DragActivity.SetupMode",
@@ -75,7 +70,7 @@ export const DragActivityTabControl: React.FunctionComponent<{
                 </div>
                 <Tabs
                     value={props.activeTab}
-                    onChange={changeHandler}
+                    onChange={props.onTabChosen}
                     labels={[startLabel, correctLabel, wrongLabel, playLabel]}
                     disabledTabs={props.isPlayDisabled ? [playTabIndex] : []}
                 />
@@ -85,7 +80,6 @@ export const DragActivityTabControl: React.FunctionComponent<{
 };
 
 const buttonCss = css`
-    color: white;
     width: auto; // override MUI's 100%
     height: 24px;
     min-width: 32px; // override MUI's 64px
@@ -94,15 +88,6 @@ const buttonCss = css`
     font-weight: 400;
     line-height: 16px;
     padding: 0px 6px;
-    & .MuiButton-startIcon {
-        top: -1px;
-        margin-right: 3px;
-        margin-left: 1px;
-        color: white;
-        svg {
-            font-size: 0.85rem;
-        }
-    }
 `;
 
 export const kIdForDragActivityTabControl = "drag-activity-tab-control";

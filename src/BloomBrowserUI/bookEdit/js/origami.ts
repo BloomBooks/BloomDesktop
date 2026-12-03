@@ -18,7 +18,7 @@ import {
     getWorkspaceBundleExports,
     isLiveEditTabPage,
 } from "./workspaceFrames";
-import { isInDragActivity } from "../toolbox/games/GameInfo";
+import { isDragGamePage } from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
 
 $(() => {
@@ -56,13 +56,10 @@ export function setupOrigami() {
                     "origami-layout-mode",
                 );
                 getWorkspaceBundleExports().updateAbovePageControls({
-                    isDragGamePage:
-                        bloomPage?.getAttribute("data-tool-id") === "game" &&
-                        isInDragActivity(bloomPage),
+                    isDragGamePage: isDragGamePage(bloomPage),
 
                     showChangeLayoutModeToggle: showChangeLayoutModeControls,
                     isChangeLayoutMode,
-                    onChangeLayoutModeToggle: handleChangeLayoutModeToggle,
                 });
                 getWorkspaceBundleExports().setToolboxEnabled(
                     !isChangeLayoutMode,
@@ -213,7 +210,11 @@ function changeLayoutModeToggleClickHandler() {
     }
 }
 
-function handleChangeLayoutModeToggle() {
+/**
+ * Turn Change Layout mode on or off, as the switch in the bar above the page asks. Called by the
+ * bar, through the page frame's exports.
+ */
+export function toggleChangeLayoutMode(): void {
     changeLayoutModeToggleClickHandler();
     const isChangeLayoutMode = $(".marginBox").hasClass("origami-layout-mode");
     getWorkspaceBundleExports().updateAbovePageControls({

@@ -60,8 +60,6 @@ body {
 @PageDragBorderColor: #c1e6ca;
 @PageDragInnerItemBorderColor: #787800;
 
-@PageLabelVerticalDisplacement: -33px;
-
 @imageDescriptionTopBorderWidth: 20px;
 
 body {
@@ -138,14 +136,12 @@ body:has(.qtip.topic-chooser-hint-bubble:hover)
 body:has(#canvas-element-context-controls:hover) .bloom-page,
 #promptDialog {
     textarea,
-    div.bloom-editable,
-    div.pageLabel[contenteditable="true"] {
+    div.bloom-editable {
         outline: thin solid var(--unselectedEdit-color);
         outline-offset: -1px; // else the white of an un-focussed box can just bleed into the white of the margin
     }
     textarea:focus,
-    div.bloom-editable:focus-within,
-    div.pageLabel[contenteditable="true"]:focus {
+    div.bloom-editable:focus-within {
         outline: 1px solid var(--selectedEdit-color) !important;
         outline-offset: -1px; // else the white of an un-focussed box can just bleed into the white of the margin
         // box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1),
@@ -287,14 +283,6 @@ body:has(#canvas-element-context-controls:hover) .bloom-page,
     display: none !important;
 }
 
-/*....NB: we have 2 rules because some pageLabels may be within the margin box, some outside*/
-.marginBox div.pageLabel {
-    /*+placement:anchor-top-left -1px -29px;*/
-    position: absolute;
-    left: -1px;
-    top: calc(@PageLabelVerticalDisplacement - 48);
-}
-
 // An icon in the top right corner of a hint bubble, floated so the text wraps beside it.
 // See BloomHintBubbles.getPossibleLinkIcon.
 .hintBubbleIcon {
@@ -358,29 +346,10 @@ a.hintBubbleIcon {
     }
 }
 
+// BL-7925. In a template book, the label is edited in the bar of controls above the page
+// (AbovePageControls.tsx).
 .bloom-page .pageLabel {
-    text-align: left;
-    color: @ControlColor;
-    position: absolute;
-    left: 5mm;
-    top: @PageLabelVerticalDisplacement;
-    float: left;
-    font-family: @UIFontStack;
-    font-size: 9pt;
-    line-height: 16px;
-    font-weight: 400;
-
-    // BL-7925. In a template book, the label is edited in the bar of controls above the page
-    // (AbovePageControls.tsx).
     display: none;
-}
-
-.evenPage div.pageLabel {
-    margin-left: 2.5cm;
-}
-
-.oddPage div.pageLabel {
-    margin-left: 1.3cm;
 }
 
 div.page {

@@ -66,7 +66,7 @@ import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
     getGameType,
-    isInDragActivity,
+    isDragGamePage,
     isPageBloomGame,
     playTabIndex,
     startTabIndex,
@@ -667,8 +667,6 @@ const stopDraggingTarget = (_: MouseEvent) => {
     page.removeEventListener("mouseup", stopDraggingTarget);
     page.removeEventListener("mousemove", dragTarget);
 };
-
-export { startTabIndex, correctTabIndex, wrongTabIndex, playTabIndex };
 
 // Set a class that CSS rules can use to modify the appearance of elements based on which
 // tab we are in.
@@ -1739,15 +1737,10 @@ export class GameTool extends ToolboxToolReactAdaptor {
         this.tab = tab;
         this.notifyPanel();
     }
-    // True when the page being edited is a game page that shows the game tabs above it (the
-    // same test as origami.ts makes for isDragGamePage).
+    // True when the page being edited is a game page that shows the game tabs above it.
     public static areGameTabsActive(): boolean {
         const page = getBloomPageElement();
-        return (
-            !!page &&
-            page.getAttribute("data-tool-id") === "game" &&
-            isInDragActivity(page)
-        );
+        return !!page && isDragGamePage(page);
     }
 
     // If we're on a game page, return which tab of the game tool is active (even if the game tool is not running).
