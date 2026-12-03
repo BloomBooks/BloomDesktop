@@ -711,11 +711,29 @@ export async function clickCellText(
     const textBox = target
         .locator(`.bloom-editable[lang="${languageTag}"]`)
         .first();
-    const box = await requireBox(
+    const what = `the "${languageTag}" text box in the cell at row ${row}, column ${column}`;
+    const box = await requireBox(textBox, what);
+    await pressToPutCaretIn(
+        page,
+        target,
         textBox,
-        `the "${languageTag}" text box in the cell at row ${row}, column ${column}`,
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        what,
     );
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    return textBox;
+}
+
+/**
+ * Press once at `at` (in Playwright's mouse coordinates) in the cell `target`, and wait until
+ * `textBox` has the focus. Throws a message naming `what` was pressed and what the press landed on.
+ */
+async function pressToPutCaretIn(
+    page: Page,
+    target: Locator,
+    textBox: Locator,
+    at: { x: number; y: number },
+    what: string,
+): Promise<void> {
     // A real press, for the same reason as in clickCell.
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
@@ -724,19 +742,16 @@ export async function clickCellText(
         await expect(textBox).toBeFocused({ timeout: 5000 });
     } catch {
         throw new Error(
-            `One click on the "${languageTag}" text box in the cell at row ${row}, column ` +
-                `${column} did not put the caret in it. ` +
+            `One click on ${what} did not put the caret in it. ` +
                 (await describePressPoint(page, target, at)),
         );
     }
-    return textBox;
 }
 
 /**
- * How close to a cell's bottom or right edge a press starts a row or column resize, in the pixels
- * of the cell's on-screen box (bloom-table's getResizeInfo `edgeThreshold`;
- * CanvasElementPointerInteractions.onMouseDown hands such a press to
- * dragToResize.beginResizeAtPoint).
+ * How close to a cell's bottom edge a press starts a row resize, in the pixels of the cell's
+ * on-screen box (bloom-table's getResizeInfo `edgeThreshold`; CanvasElementPointerInteractions
+ * .onMouseDown hands such a press to dragToResize.beginResizeAtPoint).
  */
 const kResizeBandPx = 5;
 
@@ -744,9 +759,9 @@ const kResizeBandPx = 5;
  * Press once in the middle of the part of one language's text box in a cell that shows, and wait
  * until the box has the focus. A text cell clips what does not fit at its content box, so of a
  * box that runs past the bottom of its cell only the part above the cell's bottom padding shows,
- * and that is the part a person can click. The point pressed is also kept out of the bands along
- * the cell's bottom and right edges where a press starts a resize. Throws when no part of the box
- * shows.
+ * and that is the part a person can click. The point pressed is also kept out of the band along
+ * the cell's bottom edge where a press starts a row resize. Use clickCellText to press the middle
+ * of the whole box. Throws when no part of the box shows.
  */
 export async function clickShownPartOfCellText(
     page: Page,
@@ -760,66 +775,37 @@ export async function clickShownPartOfCellText(
         .locator(`.bloom-editable[lang="${languageTag}"]`)
         .first();
     const what = `the "${languageTag}" text box in the cell at row ${row}, column ${column}`;
+    // Scrolls the box into view, so that the measurements below are of where it is pressed.
     await requireBox(textBox, what);
-    const cellBox = await requireBox(target, "the cell");
-    // Measured in the page, which is zoomed, and handed back as fractions of the cell's box.
-    const shown = await target.evaluate(
-        (cellElement, args) => {
-            const editable = cellElement.querySelector(
-                `.bloom-editable[lang="${args.languageTag}"]`,
-            );
-            if (!editable) return undefined;
-            const c = cellElement.getBoundingClientRect();
-            const b = editable.getBoundingClientRect();
-            const style = getComputedStyle(cellElement);
-            const scale =
-                (cellElement as HTMLElement).offsetWidth > 0
-                    ? c.width / (cellElement as HTMLElement).offsetWidth
-                    : 1;
-            const padding = (side: string) =>
-                parseFloat(style.getPropertyValue(`padding-${side}`)) * scale;
-            const left = Math.max(b.left, c.left + padding("left"));
-            const right = Math.min(
-                b.right,
-                c.right - padding("right"),
-                c.right - args.bandPx,
-            );
-            const top = Math.max(b.top, c.top + padding("top"));
-            const bottom = Math.min(
-                b.bottom,
-                c.bottom - padding("bottom"),
-                c.bottom - args.bandPx,
-            );
-            return {
-                x: ((left + right) / 2 - c.left) / c.width,
-                y: ((top + bottom) / 2 - c.top) / c.height,
-                shownWidth: right - left,
-                shownHeight: bottom - top,
-            };
-        },
-        { languageTag, bandPx: kResizeBandPx },
+    const [fit] = await measureCellsTextFit(target);
+    const box = fit.boxes.find((b) => b.lang === languageTag);
+    if (!box)
+        throw new Error(
+            `The cell at row ${row}, column ${column} has no text box in "${languageTag}".`,
+        );
+    // A box that does not fit runs past the cell's bottom, never its sides, so only the bottom
+    // limits the part that shows.
+    const shownBottom = Math.min(
+        bottom(box.rect),
+        fit.contentBottom,
+        fit.cellBottom - kResizeBandPx,
     );
-    if (!shown || shown.shownWidth <= 0 || shown.shownHeight <= 0)
+    if (shownBottom <= box.rect.y)
         throw new Error(
-            `No part of ${what} shows inside the cell, clear of its resize bands, so there is ` +
-                `nowhere a person could click it.`,
+            `No part of ${what} shows inside the cell, clear of its row-resize band, so there ` +
+                `is nowhere a person could click it.`,
         );
-    const at = {
-        x: cellBox.x + shown.x * cellBox.width,
-        y: cellBox.y + shown.y * cellBox.height,
-    };
-    // A real press, for the same reason as in clickCell.
-    await page.mouse.move(at.x, at.y);
-    await page.mouse.down();
-    await page.mouse.up();
-    try {
-        await expect(textBox).toBeFocused({ timeout: 5000 });
-    } catch {
-        throw new Error(
-            `One click on the part of ${what} that shows did not put the caret in it. ` +
-                (await describePressPoint(page, target, at)),
-        );
-    }
+    const offset = await pageFrameOffset(page);
+    await pressToPutCaretIn(
+        page,
+        target,
+        textBox,
+        {
+            x: offset.x + box.rect.x + box.rect.width / 2,
+            y: offset.y + (box.rect.y + shownBottom) / 2,
+        },
+        `the part of ${what} that shows`,
+    );
     return textBox;
 }
 
