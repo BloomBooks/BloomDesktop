@@ -1,6 +1,7 @@
 import {
     getImageFromCanvasElement,
     getImageOrVideoFromCanvasElement,
+    getOwnCanvasElementContent,
 } from "../bloomImages";
 import {
     kBackgroundImageClass,
@@ -440,7 +441,8 @@ export class CanvasElementHandleDragInteractions {
         const style = activeElement.style;
         const imgOrVideo = getImageOrVideoFromCanvasElement(activeElement);
         let slope = imgOrVideo ? this.oldHeight / this.oldWidth : 0;
-        if (!slope && activeElement.querySelector(".bloom-svg")) slope = 1;
+        if (!slope && getOwnCanvasElementContent(activeElement, "bloom-svg"))
+            slope = 1;
 
         let newWidth = this.oldWidth;
         let newHeight = this.oldHeight;

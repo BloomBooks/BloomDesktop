@@ -205,8 +205,10 @@ export function setupControlFrame(
         eltToPutControlsOn,
         kImageContainerClass,
     );
-    const hasSvg =
-        eltToPutControlsOn.getElementsByClassName("bloom-svg").length > 0;
+    const hasSvg = !!getOwnCanvasElementContent(
+        eltToPutControlsOn,
+        "bloom-svg",
+    );
     const hasText =
         eltToPutControlsOn.getElementsByClassName(
             "bloom-editable bloom-visibility-code-on",

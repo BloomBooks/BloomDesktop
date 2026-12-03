@@ -225,6 +225,23 @@ describe("a canvas element's own picture", () => {
         ).toBe("flower.png");
     });
 
+    it("is none for a canvas element holding a table with a sound button in a cell, which is the button's own", () => {
+        const { tableElement, cellPictureElement } = makeTableCanvasElement();
+        const button = document.createElement("div");
+        button.className = "bloom-canvas-element";
+        button.innerHTML = `<div class="bloom-svg bloom-imageContainer"><svg></svg></div>`;
+        cellPictureElement.parentElement!.appendChild(button);
+        // Sanity check: the button is inside the table's canvas element.
+        expect(tableElement.querySelector(".bloom-svg")).not.toBeNull();
+
+        expect(
+            getOwnCanvasElementContent(tableElement, "bloom-svg"),
+        ).toBeUndefined();
+        expect(getOwnCanvasElementContent(button, "bloom-svg")).toBe(
+            button.firstElementChild,
+        );
+    });
+
     it("is the picture of an ordinary picture canvas element", () => {
         const element = document.createElement("div");
         element.className = "bloom-canvas-element";
