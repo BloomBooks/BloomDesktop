@@ -80,11 +80,14 @@ export async function copyToClipboard(
  * once the Windows clipboard holds the text.
  */
 export async function copyTextInAnotherProgram(text: string): Promise<void> {
-    const held = await runPowerShell(
-        "Set-Clipboard -Value $env:E2E_CLIPBOARD_TEXT\nGet-Clipboard -Raw",
+    // runPowerShell trims what it prints, so the clipboard's text is read between brackets, which
+    // keep any space at either end of it.
+    const printed = await runPowerShell(
+        'Set-Clipboard -Value $env:E2E_CLIPBOARD_TEXT\n"[" + (Get-Clipboard -Raw) + "]"',
         { E2E_CLIPBOARD_TEXT: text },
         30000,
     );
+    const held = printed.slice(1, -1);
     if (held !== text)
         throw new Error(
             `The Windows clipboard should hold "${text}" after copying it, but it holds "${held}".`,
