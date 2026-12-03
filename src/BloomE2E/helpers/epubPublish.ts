@@ -1105,6 +1105,48 @@ export async function getEpubPreviewPageReadAloud(
 }
 
 /**
+ * Where sound first starts in an audio file of the ePUB preview (a clip's `audioUrl`, from
+ * getEpubPreviewPageReadAloud) at or after each of `fromSeconds`: the first moment, in seconds
+ * from the file's start, when a sample is louder than `loudness` (on a scale where 1 is full
+ * scale). Null for a start after which the file is silent to its end. The file is fetched and
+ * decoded as the reader plays it, so this tells what the audio holds, where the media overlay
+ * only says what it should hold.
+ */
+export async function getEpubAudioSoundOnsets(
+    page: Page,
+    audioUrl: string,
+    fromSeconds: number[],
+    loudness = 0.01,
+): Promise<(number | null)[]> {
+    return page.evaluate(
+        async ({ address, starts, threshold }) => {
+            const response = await fetch(address);
+            if (!response.ok)
+                throw new Error(
+                    `Fetching ${address} answered ${response.status}.`,
+                );
+            const audio = await new OfflineAudioContext(
+                1,
+                1,
+                44100,
+            ).decodeAudioData(await response.arrayBuffer());
+            const samples = audio.getChannelData(0);
+            return starts.map((start) => {
+                for (
+                    let i = Math.max(0, Math.floor(start * audio.sampleRate));
+                    i < samples.length;
+                    i++
+                )
+                    if (Math.abs(samples[i]) > threshold)
+                        return i / audio.sampleRate;
+                return null;
+            });
+        },
+        { address: audioUrl, starts: fromSeconds, threshold: loudness },
+    );
+}
+
+/**
  * The words of the element that a clip of the page's read-aloud reads (its `textId`, from
  * getEpubPreviewPageReadAloud), in the page of the ePUB preview in `frame`, whether or not the
  * element is shown. Undefined when the page has no element with that id, which is a read-aloud

@@ -10,8 +10,8 @@
 // sentence, where Bloom's own recording would go. Language 2's boxes get theirs through the tool's
 // real Import Recording, which Bloom offers only in whole-text-box mode, so the two languages are
 // recorded in different modes as the case asks. Every recording starts with a stretch of silence
-// of its own length, so the length of each part of the ePUB's joined page audio shows whose
-// recording the reader plays there.
+// of its own length, so the length of each clip of the ePUB's page audio, and where sound starts
+// in it, show whose recording the reader plays there.
 //
 // "Confirm playback is correct" is a person listening while the texts light up. What the test
 // reads instead is which recording each text plays, in what order, and what is highlighted while
@@ -42,6 +42,7 @@ import {
 } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
+    getEpubAudioSoundOnsets,
     getEpubPreviewPageReadAloud,
     idInEpub,
     openEpubPublishScreen,
@@ -112,6 +113,11 @@ const TEXTS = {
 const SILENCE_STEP = 0.5;
 /** How far, in seconds, a part of the ePUB's page audio may be from its recording's length. */
 const LENGTH_ALLOWANCE = 0.15;
+/**
+ * How far, in seconds, sound may start from where a clip's own recording puts it in the ePUB's
+ * joined page audio. Under half of SILENCE_STEP, so it still tells each recording from the next.
+ */
+const ONSET_ALLOWANCE = 0.2;
 
 /** One recording on the page: what Bloom Player should highlight while it plays, and its id. */
 interface IRecording extends IPreviewRecording {
@@ -269,6 +275,35 @@ test("a bilingual page recorded in a different mode for each language plays corr
                     Math.abs(length - lengths[0] - SILENCE_STEP * index),
                     `the ePUB should play the ${recordings[index].what}'s own recording for it, ${SILENCE_STEP * index} s longer than the first one's: ${clipLog}`,
                 ).toBeLessThan(LENGTH_ALLOWANCE),
+            );
+            // Those lengths are what the media overlay says. What the joined audio really plays
+            // in each clip shows in the silence that opens it: sound starts SILENCE_STEP later
+            // in each clip than in the one before it, counted from where the clip begins.
+            expect(
+                new Set(clips.map((clip) => clip.audioUrl)).size,
+                `the ePUB should join the page's recordings into one audio file: ${clipLog}`,
+            ).toBe(1);
+            const onsets = await getEpubAudioSoundOnsets(
+                page,
+                clips[0].audioUrl,
+                clips.map((clip) => clip.clipBegin),
+            );
+            const onsetLog = `sound starts at ${JSON.stringify(onsets)} s, after clips that begin at ${JSON.stringify(clips.map((clip) => clip.clipBegin))} s`;
+            if (onsets[0] === null)
+                throw new Error(
+                    `The ePUB's joined page audio has no sound in its first clip: ${onsetLog}`,
+                );
+            const lead = onsets[0] - clips[0].clipBegin;
+            onsets.forEach((onset, index) =>
+                expect(
+                    Math.abs(
+                        (onset ?? Infinity) -
+                            clips[index].clipBegin -
+                            lead -
+                            SILENCE_STEP * index,
+                    ),
+                    `in the ePUB's joined page audio, the ${recordings[index].what}'s clip should open with its own recording, whose sound starts ${SILENCE_STEP * index} s later than the first one's: ${onsetLog}`,
+                ).toBeLessThan(ONSET_ALLOWANCE),
             );
 
             const events = await playEpubPreviewReadAlong(page, shown.frame);
