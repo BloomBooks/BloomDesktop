@@ -810,13 +810,22 @@ function getGameLabel(page: Page): Promise<string> {
 }
 
 /**
- * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, or
+ * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, when
+ * the collection has no sign language (the words of its link without the braces around them), or
  * when its videos are in the sign language named `signLanguageName`.
  */
 export async function getSignLanguageTooltipText(
     page: Page,
-    tooltip: "noVideos" | { signLanguageName: string },
+    tooltip: "noVideos" | "noSignLanguage" | { signLanguageName: string },
 ): Promise<string> {
+    if (tooltip === "noSignLanguage")
+        return (
+            await getUiString(
+                page,
+                "PublishTab.Feature.SignLanguage.Unknown",
+                "This is disabled because this collection has {no sign language selected}.",
+            )
+        ).replace(/[{}]/g, "");
     if (tooltip === "noVideos")
         return getUiString(
             page,
