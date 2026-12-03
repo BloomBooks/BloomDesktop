@@ -11,6 +11,8 @@ const kSlowVariable = "BLOOM_E2E_SLOW";
 /**
  * The factor BLOOM_E2E_SLOW=1 means. With every core of a 12-core machine busy,
  * workspace-tabs.spec.ts took about 2.5 times as long as on the idle machine; 3 leaves some room.
+ * Confined to 4 busy cores of a 32-core machine (run-under-load.mjs's default), it took 28 to 56
+ * seconds, against 9 to 10 on the same 4 cores idle.
  */
 const kDefaultSlowFactor = 3;
 
