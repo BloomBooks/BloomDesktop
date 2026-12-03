@@ -627,6 +627,22 @@ export async function isRecordingModeEnabled(
 }
 
 /**
+ * Whether one of the Talking Book tool's recording modes is withheld for want of a subscription:
+ * below the feature's tier, RequiresSubscriptionAdjacentIconWrapper makes the radio inert (it takes
+ * no click; the badge beside it opens the subscription dialog). A radio disabled for any other
+ * reason (see setRecordingMode) is not withheld in this sense. Opens the Advanced section.
+ */
+export async function isRecordingModeWithheldBySubscription(
+    page: Page,
+    mode: RecordingModeLabel,
+): Promise<boolean> {
+    await openAdvancedSection(page);
+    const radio = recordingModeRadio(page, mode);
+    await radio.waitFor({ state: "visible", timeout: 30000 });
+    return radio.evaluate((element) => element.closest("[inert]") !== null);
+}
+
+/**
  * Assert that resting the pointer on one of the Talking Book tool's recording-mode radios shows a
  * tooltip reading `expected`. Moves the pointer onto the radio's label and waits for the tooltip
  * to appear with that text (Bloom's tooltips open after a short hover delay, and fetch their

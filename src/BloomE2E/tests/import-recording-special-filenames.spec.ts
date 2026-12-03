@@ -17,29 +17,57 @@
 //
 // Not checked: the case asks the tester to watch Bloom's Performance Measuring while doing this;
 // that is a person's look at memory and timing, not a pass/fail check of the import.
+//
+// Import Recording is a Pro feature, so the last test takes the subscriber's book below Pro, as
+// .claude/skills/add-e2e-test/SKILL.md asks for every gated feature: someone with no subscription
+// makes a book from it, translates its text, plays the imported narration and publishes it to
+// BloomPUB and PDF, while Import Recording stays out of reach; and the subscriber's own book still
+// publishes, with its narration, below Pro.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { expectPreviewPageToPlayRecordings } from "../helpers/bloomPlayer";
 import {
     addPage,
+    clickInGroup,
     getContentPages,
     goToPage,
+    makeBookFromBookInCollection,
     makeBookFromTemplate,
     setContentLanguages,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { setBranding } from "../helpers/collectionSettings";
+import { selectBook } from "../helpers/collection";
+import {
+    getFeatureStatus,
+    restartWithCollectionSettings,
+    setBranding,
+} from "../helpers/collectionSettings";
+import { closeFormatDialog, openFormatDialog } from "../helpers/formatDialog";
+import { choosePdfMode, getPdfPreviewPageCount } from "../helpers/pdfPrint";
+import {
+    isPublishingBlockedNoticeShowing,
+    openPublishDestination,
+    openPublishTab,
+    showBloomPubPreview,
+} from "../helpers/publish";
 import {
     expectNarrationToBe,
+    getCurrentAudioSegmentText,
     getNarrationSentences,
     importNarration,
+    isImportRecordingEnabled,
     measureMp3Duration,
     narrationFilePath,
     openToolboxWithTalkingBook,
     playCurrentNarration,
     sampleNarrationFile,
+    isRecordingModeWithheldBySubscription,
 } from "../helpers/talkingBook";
+import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { switchTab } from "../helpers/workspace";
 
 test.use({
     collectionSpec: {
@@ -163,4 +191,253 @@ test("imports and plays recordings whose file names hold special characters [Tes
             ).toBeCloseTo(durations[i], 1);
         });
     }
+});
+
+/**
+ * The id of the one recordable element in `languageTag` on the page being shown, which names its
+ * narration file. A text box with a whole-text-box recording is one such element: the box itself.
+ * Waits for the Talking Book tool, which must be open, to mark it.
+ */
+async function getOnlyRecordableId(
+    page: Page,
+    languageTag: string,
+): Promise<string> {
+    let id = "";
+    await expect
+        .poll(
+            async () => {
+                const ids = (await getNarrationSentences(page))
+                    .filter((s) => s.languageTag === languageTag)
+                    .map((s) => s.id);
+                id = ids.length === 1 ? ids[0] : "";
+                return ids;
+            },
+            {
+                timeout: 30000,
+                message: `The Talking Book tool should mark one recordable "${languageTag}" element on the page.`,
+            },
+        )
+        .toHaveLength(1);
+    return id;
+}
+
+// Below Pro, a book whose narration was imported keeps it: the narration plays in the Edit tab and
+// in the BloomPUB, the text translates, and the book publishes; only importing more is withheld
+// (audioRecording.ts: "If the feature is disabled, we can't record in TextBox mode, but can still
+// play back"). The subscriber imports the narration; Bloom then restarts on the same collection
+// with no subscription and French as its first language, as for a translator who received the
+// book, and puts the collection back as the spec made it at the end, for the tests that follow.
+//
+// Not checked: recording the translation. Recording needs a microphone (AUTOMATION-DEBT.md); the
+// test checks that the French text is offered for recording.
+test("below Pro, a book with an imported narration can be translated, played and published, but not given another import [Test Case ID 493]", async ({
+    page,
+    bloomApp,
+    step,
+}) => {
+    // Two books made, two restarts, two BloomPUB previews and a PDF.
+    test.setTimeout(600000);
+    const englishText = "This page was recorded somewhere else.";
+    const frenchText = "Cette page a été enregistrée ailleurs.";
+    // One of the special names, so that the narration taken below Pro is one such import.
+    const fileName = kFileNames[0];
+
+    const original = await step(
+        "As the subscriber, make a book and import a narration for its text",
+        async () => {
+            await setBranding(page, "Sample-Pro");
+            const sourceFolder = test.info().outputPath("audio+files & más");
+            fs.mkdirSync(sourceFolder, { recursive: true });
+            const source = Path.join(sourceFolder, fileName);
+            fs.copyFileSync(Path.resolve(sampleNarrationFile), source);
+
+            const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+            await addPage(page, "Just Text");
+            await setContentLanguages(page, ["en"]);
+            const [contentPage] = await getContentPages(page);
+            await goToPage(page, contentPage.id);
+            await typeInGroup(page, kGroup, "en", englishText);
+            await openToolboxWithTalkingBook(page);
+            await importNarration(page, bookFolder, kGroup, "en", source);
+            const boxId = await getOnlyRecordableId(page, "en");
+            await expectNarrationToBe(
+                bookFolder,
+                boxId,
+                source,
+                `The subscriber's narration should be the audio of "${fileName}".`,
+            );
+            const duration = await measureMp3Duration(page, source);
+            // Leaving the book writes it out; the restart kills Bloom rather than asking it to quit.
+            await switchTab(page, "collection");
+            return {
+                bookFolder,
+                pageId: contentPage.id,
+                boxId,
+                source,
+                duration,
+            };
+        },
+    );
+    if (!original) throw new Error("The subscriber's book was not made.");
+
+    const belowPro = await step(
+        "Restart the collection with no subscription and French first",
+        () =>
+            restartWithCollectionSettings(bloomApp, {
+                languages: ["fr", "en"],
+            }),
+    );
+    if (!belowPro) throw new Error("Bloom never restarted below Pro.");
+
+    await step(
+        "Check Import Recording is now above the collection's tier",
+        async () => {
+            const status = await getFeatureStatus(
+                belowPro,
+                "WholeTextBoxAudio",
+            );
+            expect(
+                status.enabled,
+                `With no subscription, whole-text-box audio should be above the collection's tier. Bloom's whole answer: ${JSON.stringify(status)}`,
+            ).toBe(false);
+            // The PDF check below finds the Print button by its English name.
+            await setUiStateViaApi(bloomApp, "en", false);
+        },
+    );
+
+    const derivative = await step(
+        "Make a book from the subscriber's book, as a translator does, with its narration",
+        async () => {
+            const folder = await makeBookFromBookInCollection(
+                belowPro,
+                original.bookFolder,
+            );
+            await expectNarrationToBe(
+                folder,
+                original.boxId,
+                original.source,
+                "The translator's book should hold the subscriber's narration, under the same name.",
+            );
+            // The new book's pages have ids of their own; its one content page is the copy.
+            const contentPages = await getContentPages(belowPro);
+            expect(
+                contentPages.length,
+                "The translator's book should have the subscriber's one content page.",
+            ).toBe(1);
+            return { folder, pageId: contentPages[0].id };
+        },
+    );
+    if (!derivative) throw new Error("The translator's book was not made.");
+
+    await step(
+        "On the page: the text takes a translation, the imported narration plays, and Import Recording is withheld",
+        async () => {
+            await goToPage(belowPro, derivative.pageId);
+            await setContentLanguages(belowPro, ["fr", "en"]);
+            await typeInGroup(belowPro, kGroup, "fr", frenchText);
+            // The format gear of the box being typed in works below Pro.
+            await openFormatDialog(belowPro);
+            await closeFormatDialog(belowPro);
+
+            await openToolboxWithTalkingBook(belowPro);
+            // The translation is there to be recorded.
+            await getOnlyRecordableId(belowPro, "fr");
+
+            await clickInGroup(belowPro, kGroup, "en");
+            await expect
+                .poll(() => getCurrentAudioSegmentText(belowPro), {
+                    timeout: 30000,
+                    message:
+                        "The Talking Book tool should move to the English text box when it is clicked.",
+                })
+                .toBe(englishText);
+            // What is frozen: whole-text-box mode, which Import Recording works in, is withheld
+            // behind the subscription badge, while By Sentence stays open for the translation.
+            expect(
+                await isRecordingModeWithheldBySubscription(
+                    belowPro,
+                    "By Whole Text Box",
+                ),
+                "Below Pro, whole-text-box mode should be withheld behind the subscription badge.",
+            ).toBe(true);
+            expect(
+                await isRecordingModeWithheldBySubscription(
+                    belowPro,
+                    "By Sentence",
+                ),
+                "Recording by sentence needs no subscription.",
+            ).toBe(false);
+            const plays = await playCurrentNarration(belowPro);
+            expect(
+                plays,
+                `Check should play the subscriber's narration of the English box to its end (${original.duration} s).`,
+            ).toEqual([
+                {
+                    file: original.boxId,
+                    duration: expect.closeTo(original.duration, 1),
+                },
+            ]);
+            expect(
+                await isImportRecordingEnabled(belowPro),
+                "Below Pro, Import Recording should not be offered.",
+            ).toBe(false);
+
+            // Leaving the page writes it out.
+            await switchTab(belowPro, "collection");
+        },
+    );
+
+    await step(
+        "Publish the translator's book: Publish is open, the BloomPUB plays the narration, and a PDF is made",
+        async () => {
+            await selectBook(belowPro, derivative.folder);
+            await openPublishTab(belowPro);
+            expect(
+                await isPublishingBlockedNoticeShowing(belowPro),
+                "Whole-text-box audio does not keep a book from being published, so the Publish tab should not block the translator's book.",
+            ).toBe(false);
+            await openPublishDestination(belowPro, "BloomPUB");
+            const player = await showBloomPubPreview(belowPro);
+            await expectPreviewPageToPlayRecordings(
+                belowPro,
+                player,
+                derivative.pageId,
+                [{ id: original.boxId, text: englishText }],
+                "the translator's page, with the subscriber's narration",
+            );
+
+            await choosePdfMode(belowPro, "Simple");
+            expect(
+                await getPdfPreviewPageCount(belowPro),
+                "Bloom should make a PDF of the translator's book.",
+            ).toBeGreaterThan(0);
+        },
+    );
+
+    await step(
+        "The subscriber's own book below Pro: Publish is open, and the BloomPUB plays the narration",
+        async () => {
+            await switchTab(belowPro, "collection");
+            await selectBook(belowPro, original.bookFolder);
+            await openPublishTab(belowPro);
+            expect(
+                await isPublishingBlockedNoticeShowing(belowPro),
+                "Whole-text-box audio does not keep a book from being published, so the Publish tab should not block the subscriber's book.",
+            ).toBe(false);
+            await openPublishDestination(belowPro, "BloomPUB");
+            const player = await showBloomPubPreview(belowPro);
+            await expectPreviewPageToPlayRecordings(
+                belowPro,
+                player,
+                original.pageId,
+                [{ id: original.boxId, text: englishText }],
+                "the subscriber's page",
+            );
+            await switchTab(belowPro, "collection");
+        },
+    );
+
+    await step("Put the collection back as the spec made it", async () => {
+        await restartWithCollectionSettings(bloomApp, { languages: ["en"] });
+    });
 });
