@@ -9,7 +9,11 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { getShownPageId, reloadPageBeingEdited } from "../helpers/bookMaking";
+import {
+    getShownPageId,
+    reloadPageBeingEdited,
+    waitForEditablePage,
+} from "../helpers/bookMaking";
 import {
     deleteCanvasElement,
     dragPaletteItemOntoCanvas,
@@ -449,6 +453,9 @@ test.describe("the languages of a table's text cells", () => {
 
         await step("Go back to the Edit tab", async () => {
             await switchTab(page, "edit");
+            // Bloom reports the Edit tab active before the tab has made the frame of the page it
+            // edits, and waitForTableAttached needs that frame to be there already.
+            await waitForEditablePage(page);
             await waitForTableAttached(page);
         });
     });

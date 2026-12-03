@@ -15,7 +15,7 @@ import {
     chooserButtonPadding,
 } from "./sharedStyles";
 import { useL10n } from "../l10nHooks";
-import { PageStylesInjector } from "./PageStylesInjector";
+import { usePageStyles } from "./usePageStyles";
 
 type PageWithXMatter = IPage & { isXMatter?: boolean; disabled?: boolean };
 
@@ -172,6 +172,9 @@ const PageChooserComponent: React.FunctionComponent<{
     const [bookAttributes, setBookAttributes] = useState<
         Record<string, string>
     >({});
+    // Loaded here rather than inside the grid, so that the "Loading" status below cannot
+    // unmount it partway through and restart the fetch.
+    const pageStyles = usePageStyles(props.bookId);
     // Keep the latest selected page without re-triggering the data fetch effect.
     const selectedPageIdRef = useRef<string | undefined>(props.selectedPageId);
     const onSelectPageRef = useRef(props.onSelectPage);
@@ -321,12 +324,14 @@ const PageChooserComponent: React.FunctionComponent<{
         });
     }
 
-    if (loading) {
-        return renderStatus(loadingPagesMessage);
-    }
-
     if (errorMessage) {
         return renderStatus(errorMessage, { color: "error" });
+    }
+
+    // Wait for the thumbnail styles too, so that the grid is laid out once, at its final
+    // size, before the selected page scrolls itself into view (see usePageStyles).
+    if (loading || pageStyles === undefined) {
+        return renderStatus(loadingPagesMessage);
     }
 
     return (
@@ -340,9 +345,15 @@ const PageChooserComponent: React.FunctionComponent<{
                 contain: layout; /* Isolate layout changes to prevent affecting parent dialog */
             `}
         >
-            {/* we could inject this in each individual page, but then we'd want to have caching and
-            then have to defeat it for different books. At the cost of some css bleed this seems adequate. */}
-            <PageStylesInjector bookId={props.bookId} />
+            {/* Because our embedded browser doesn't support @scope yet, we push the contents of the
+            page stylesheets into a style tag. We could inject this in each individual page, but then
+            we'd want to have caching and then have to defeat it for different books. At the cost of
+            some css bleed this seems adequate. */}
+            <style
+                dangerouslySetInnerHTML={{
+                    __html: `.page-chooser-scope { ${pageStyles} }`,
+                }}
+            />
             <div
                 id="wrapperForBodyAttributes"
                 {...(bookAttributes as Record<string, string>)}

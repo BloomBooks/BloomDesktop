@@ -59,6 +59,76 @@ export async function readSavedUserSetting(
 }
 
 /**
+ * Change one user setting that the user.config in `folder` already holds, as a person would by
+ * editing the file in a text editor while Bloom is closed: `value` is the text that goes in its
+ * `<value>` element. Throws when the file or the setting is missing, since then the test's setup,
+ * not Bloom, went wrong. Call it only while Bloom is stopped (inside a restart's callback), or
+ * Bloom's next save writes over it.
+ */
+export function writeSavedUserSetting(
+    folder: string,
+    name: string,
+    value: string,
+): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file))
+        throw new Error(`test setup: there is no ${file} to change`);
+    const xml = fs.readFileSync(file, "utf8");
+    const setting = new RegExp(
+        `(<setting name="${name}"[^>]*>\\s*<value>)[^<]*(</value>)`,
+    );
+    if (!setting.test(xml))
+        throw new Error(`test setup: ${file} holds no setting ${name}`);
+    const escaped = value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    fs.writeFileSync(
+        file,
+        xml.replace(setting, (_match, start, end) => start + escaped + end),
+        "utf8",
+    );
+}
+
+/**
+ * Give one user setting the value `value` in the user.config in `folder`, as writeSavedUserSetting
+ * does, adding the setting to the file when Bloom has not saved it there yet (Bloom saves a setting
+ * that still has its default value only once something has changed it). Throws when there is no
+ * user.config yet. Call it only while Bloom is stopped (inside a restart's callback).
+ */
+export function putSavedUserSetting(
+    folder: string,
+    name: string,
+    value: string,
+): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file))
+        throw new Error(`test setup: there is no ${file} to change`);
+    const xml = fs.readFileSync(file, "utf8");
+    if (new RegExp(`<setting name="${name}"`).test(xml)) {
+        writeSavedUserSetting(folder, name, value);
+        return;
+    }
+    const sectionEnd = "</Bloom.Properties.Settings>";
+    if (!xml.includes(sectionEnd))
+        throw new Error(`test setup: ${file} has no ${sectionEnd}`);
+    const escaped = value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    fs.writeFileSync(
+        file,
+        // A function, so that a "$" in the value is not read as a replacement pattern.
+        xml.replace(
+            sectionEnd,
+            () =>
+                `    <setting name="${name}" serializeAs="String">\n                <value>${escaped}</value>\n            </setting>\n        ${sectionEnd}`,
+        ),
+        "utf8",
+    );
+}
+
+/**
  * The text that XML text content stands for: user.config escapes `&`, `<` and `>` (a folder path
  * can hold an ampersand), and a test compares the setting with the value it expects.
  */

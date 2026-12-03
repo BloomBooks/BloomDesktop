@@ -410,6 +410,61 @@ export async function dragTailMidpoint(
 }
 
 /**
+ * Drag the selected bubble's tail tip handle by (dx, dy) in the drawing surface's coordinates,
+ * pressing on the handle and moving in small steps, as a person does. Every kind of tail has a tip
+ * handle (a straight tail has no midpoint handle). Returns the tail once ComicalJS has saved a tip
+ * that moved at least half the way asked.
+ */
+export async function dragTailTip(
+    page: Page,
+    element: Locator,
+    dx: number,
+    dy: number,
+): Promise<ITailSpec> {
+    const before = await readTail(element);
+    const start = await drawingPointOnScreen(page, before.tipX, before.tipY);
+    const end = await drawingPointOnScreen(
+        page,
+        before.tipX + dx,
+        before.tipY + dy,
+    );
+    const steps = 10;
+    await page.mouse.move(start.x, start.y);
+    try {
+        await page.mouse.down();
+        for (let i = 1; i <= steps; i++) {
+            await page.mouse.move(
+                start.x + ((end.x - start.x) * i) / steps,
+                start.y + ((end.y - start.y) * i) / steps,
+            );
+        }
+    } finally {
+        await page.mouse.up();
+    }
+    await expect
+        .poll(
+            async () => {
+                const tail = await readTail(element);
+                return (
+                    Math.hypot(
+                        tail.tipX - before.tipX,
+                        tail.tipY - before.tipY,
+                    ) >=
+                    Math.hypot(dx, dy) / 2
+                );
+            },
+            {
+                timeout: 15000,
+                message:
+                    "Dragging the tail's tip handle did not move the tip in the bubble's data-bubble " +
+                    `(the tail was ${JSON.stringify(before)}).`,
+            },
+        )
+        .toBe(true);
+    return readTail(element);
+}
+
+/**
  * Double-click the selected bubble's tail midpoint handle where its data-bubble says it is.
  */
 export async function doubleClickTailMidpoint(
@@ -420,4 +475,67 @@ export async function doubleClickTailMidpoint(
     const at = await drawingPointOnScreen(page, tail.midpointX, tail.midpointY);
     await page.mouse.move(at.x, at.y);
     await page.mouse.dblclick(at.x, at.y);
+}
+
+/** One pixel of ComicalJS's drawing, where it is on the screen and the colour drawn there. */
+export interface IDrawingPixel extends IScreenPoint {
+    color: { r: number; g: number; b: number; a: number };
+}
+
+/**
+ * The pixels of ComicalJS's drawing along the straight line from the screen point `from` to `to`,
+ * one for each screen pixel of the line's length, as the drawing last painted them (a pixel the
+ * drawing leaves empty has alpha 0). Each is the drawing's backing pixel under that point, so
+ * nothing in front of the drawing (text, handles' frame) affects it.
+ */
+export async function readDrawingAlong(
+    page: Page,
+    from: IScreenPoint,
+    to: IScreenPoint,
+): Promise<IDrawingPixel[]> {
+    const drawing = comicalDrawing(page);
+    const box = await drawing.boundingBox({ timeout: 15000 });
+    if (!box)
+        throw new Error(
+            "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
+        );
+    return drawing.evaluate(
+        (c, args) => {
+            const surface = c as HTMLCanvasElement;
+            const scale = args.box.width / surface.offsetWidth;
+            const ratio = surface.width / surface.offsetWidth;
+            const context = surface.getContext("2d")!;
+            const steps = Math.max(
+                1,
+                Math.ceil(
+                    Math.hypot(
+                        args.to.x - args.from.x,
+                        args.to.y - args.from.y,
+                    ),
+                ),
+            );
+            const pixels: {
+                x: number;
+                y: number;
+                color: { r: number; g: number; b: number; a: number };
+            }[] = [];
+            for (let i = 0; i <= steps; i++) {
+                const x = args.from.x + ((args.to.x - args.from.x) * i) / steps;
+                const y = args.from.y + ((args.to.y - args.from.y) * i) / steps;
+                const d = context.getImageData(
+                    Math.floor(((x - args.box.x) / scale) * ratio),
+                    Math.floor(((y - args.box.y) / scale) * ratio),
+                    1,
+                    1,
+                ).data;
+                pixels.push({
+                    x,
+                    y,
+                    color: { r: d[0], g: d[1], b: d[2], a: d[3] },
+                });
+            }
+            return pixels;
+        },
+        { from, to, box },
+    );
 }

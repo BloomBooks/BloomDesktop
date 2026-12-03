@@ -12,17 +12,12 @@
 // downloads it with the website's "Download into Bloom Editor" button, a trip through the system
 // browser that a test cannot drive; the test copies the book's files the way Bloom's download does
 // (helpers/bloomLibraryDownload.ts) and makes its book from that copy, as the case does.
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { downloadBookFromBloomLibrary } from "../helpers/bloomLibraryDownload";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
@@ -35,6 +30,7 @@ import {
     selectBook,
 } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { picturePixels } from "../helpers/images";
 import {
     exportSelectedBookToSpreadsheet,
     importSpreadsheetIntoSelectedBook,
@@ -152,34 +148,6 @@ async function readContentPages(
     }, html);
 }
 
-/**
- * The size of the picture in the file at `path` and a SHA-1 of its pixels, decoded by the
- * browser: equal for two files that show the same picture even when their metadata differs.
- * `page` is used only to decode it. The hash is made in the page, so only it comes back.
- */
-async function picturePixels(page: Page, path: string): Promise<string> {
-    return page.evaluate(async (base64) => {
-        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-        const bitmap = await createImageBitmap(new Blob([bytes]));
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext("2d")!;
-        context.drawImage(bitmap, 0, 0);
-        const data = context.getImageData(
-            0,
-            0,
-            bitmap.width,
-            bitmap.height,
-        ).data;
-        const digest = new Uint8Array(
-            await crypto.subtle.digest("SHA-1", data),
-        );
-        const hash = Array.from(digest, (b) =>
-            b.toString(16).padStart(2, "0"),
-        ).join("");
-        return `${bitmap.width}x${bitmap.height} ${hash}`;
-    }, fs.readFileSync(path).toString("base64"));
-}
-
 /** A SHA-1 of the file's bytes. */
 function fileHash(path: string): string {
     return crypto
@@ -187,12 +155,6 @@ function fileHash(path: string): string {
         .update(fs.readFileSync(path))
         .digest("hex");
 }
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 test("A Bloom Library book's content survives export to a spreadsheet and import into a new book [Test Case ID 626]", async ({
     bloomApp,

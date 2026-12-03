@@ -19,6 +19,7 @@ import markdownItAttrs from "markdown-it-attrs";
 import { playwright } from "@vitest/browser-playwright";
 import { compilePugFiles } from "./scripts/compilePug.mjs";
 import { compileLessFiles } from "./scripts/compileLess.mjs";
+import { createCssInjector } from "./scripts/cssInjector.mjs";
 
 // Custom plugin to compile Pug files to HTML
 // There are a couple of npm packages for pug, but as of October 2025, they are experimental
@@ -437,26 +438,6 @@ function reportBuildErrorPlugin(): Plugin {
             }
         },
     };
-}
-
-// Helper function to inject CSS into DOM
-function createCssInjector() {
-    return `
-function stripCssSourceMapComments(cssContent) {
-    return cssContent
-        .split('\\n')
-        .filter((line) => !line.includes('sourceMappingURL='))
-        .join('\\n');
-}
-
-function injectCss(cssContent, source) {
-    if (typeof window !== 'undefined' && window.document) {
-        const style = document.createElement('style');
-        style.setAttribute('data-source', source || 'inline');
-        style.textContent = stripCssSourceMapComments(cssContent);
-        document.head.appendChild(style);
-    }
-}`;
 }
 
 // Custom plugin to transform LESS imports to inline CSS injection (build only)

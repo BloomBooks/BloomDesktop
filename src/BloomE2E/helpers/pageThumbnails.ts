@@ -23,6 +23,7 @@ import {
 } from "@playwright/test";
 import { apiGet } from "./api";
 import {
+    waitForBloomEditing,
     waitForBloomToHavePageAsItIs,
     waitForEditTabSettled,
 } from "./bookMaking";
@@ -158,6 +159,27 @@ export async function selectPage(
 }
 
 /**
+ * Wait until the page list marks `pageId`'s thumbnail as the selected one, and no other. For a
+ * test that clicked thumbnails without selectPage(), which waits for this itself.
+ */
+export async function waitForThumbnailSelected(
+    page: Page,
+    pageId: string,
+    timeoutMs = 60000,
+): Promise<void> {
+    const selected = pageListFrame(page).locator(
+        "#pageGridWrapper .gridItem.gridSelected",
+    );
+    await expect(
+        selected,
+        `The page list never showed only page ${pageId} as selected.`,
+    ).toHaveCount(1, { timeout: timeoutMs });
+    await expect(selected).toHaveAttribute("id", pageId, {
+        timeout: timeoutMs,
+    });
+}
+
+/**
  * Wait until the Edit tab is actually showing `pageId` and has finished loading it.
  *
  * This matters more than it looks. While the page is still loading, Bloom's editing model is in
@@ -197,12 +219,11 @@ export async function waitForEditablePage(
     // The document can be complete a moment before Bloom is, so ask Bloom itself: until its
     // editing model leaves Navigating, it silently ignores a command that starts by saving the
     // page, and Copy Page is one of those.
-    await expect
-        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
-            timeout: timeoutMs,
-            message: `Bloom never finished loading page ${pageId} in the Edit tab (its editing state never became Editing).`,
-        })
-        .toBe("true");
+    await waitForBloomEditing(
+        page,
+        timeoutMs,
+        `Bloom never finished loading page ${pageId} in the Edit tab (its editing state never became Editing).`,
+    );
 }
 
 // Property name put on the editable page's document so a later poll can tell whether it is still

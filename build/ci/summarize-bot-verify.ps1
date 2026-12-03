@@ -49,7 +49,8 @@ function Get-FirstLines([string] $text) {
 
 # A new count record for one suite's results.
 function New-Counts {
-    return [pscustomobject]@{ Runs = 0; Passed = 0; Failed = 0; Failures = [System.Collections.Generic.List[object]]::new(); Files = 0 }
+    # Cases counts every JUnit test case listed, skipped ones included; Runs only those that ran.
+    return [pscustomobject]@{ Cases = 0; Runs = 0; Passed = 0; Failed = 0; Failures = [System.Collections.Generic.List[object]]::new(); Files = 0 }
 }
 
 # Adds one JUnit file (Playwright or vitest) to $counts. Skipped test cases are not runs: a test
@@ -61,6 +62,7 @@ function Add-JUnit([string] $path, $counts) {
     $xml = [xml] $raw
     $counts.Files++
     foreach ($case in $xml.SelectNodes("//testcase")) {
+        $counts.Cases++
         if ($case.SelectSingleNode("skipped")) { continue }
         $counts.Runs++
         $problem = $case.SelectSingleNode("failure")
@@ -114,7 +116,11 @@ function New-SuiteSummary([string] $suite, [string] $requested, [string] $outcom
     if (-not $outcome -or $outcome -eq "skipped" -or $outcome -eq "cancelled") {
         $problem = $whyNotRun
     } elseif ($counts.Files -eq 0) {
-        $problem = "the suite ran but wrote no results file, so it did not finish"
+        $problem = "the suite wrote no results file, so it did not finish or never started; see the step's log"
+    } elseif ($outcome -eq "failure" -and $counts.Failed -eq 0 -and $counts.Cases -gt $counts.Runs) {
+        # Some listed tests never ran, and none failed: most often Playwright reached the job's
+        # deadline (bot-verify.yml, DEADLINE_EPOCH), which records the unfinished tests as skipped.
+        $problem = "the test runner stopped before all its tests finished, probably at the job's deadline; see the step's log"
     } elseif ($counts.Runs -eq 0) {
         $problem = "no test matched '$requested'"
     } elseif ($outcome -eq "failure" -and $counts.Failed -eq 0) {
