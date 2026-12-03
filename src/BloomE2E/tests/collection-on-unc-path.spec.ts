@@ -15,7 +15,7 @@
 // "Try a few things" is, here: make a book in the collection, give it a picture and a title, and
 // go to another page, which saves the book and renames its folder on the share.
 
-import type { Page, Response } from "@playwright/test";
+import type { Page, Request, Response } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -202,23 +202,36 @@ test("a collection reached by a UNC path opens, and a book made in it saves to t
     );
 });
 
-/** Every request that failed while `body` ran, with the frame that asked for it. */
+/**
+ * Every request that failed while `body` ran, with the frame that asked for it: those that Bloom
+ * answered with an error, and those that got no answer at all. A request cancelled because its
+ * page went away (net::ERR_ABORTED, as when the Edit tab moves to another page) is not a failure.
+ */
 async function failedRequests(
     page: Page,
     body: () => Promise<void>,
 ): Promise<string[]> {
     const failed: string[] = [];
-    const listener = (response: Response) => {
+    const onResponse = (response: Response) => {
         if (response.status() >= 400)
             failed.push(
                 `${response.status()} ${decodeURI(response.url())} (asked for by the '${response.request().frame().name()}' frame)`,
             );
     };
-    page.on("response", listener);
+    const onRequestFailed = (request: Request) => {
+        const errorText = request.failure()?.errorText ?? "(no reason)";
+        if (!errorText.includes("ERR_ABORTED"))
+            failed.push(
+                `${errorText} ${decodeURI(request.url())} (asked for by the '${request.frame().name()}' frame)`,
+            );
+    };
+    page.on("response", onResponse);
+    page.on("requestfailed", onRequestFailed);
     try {
         await body();
     } finally {
-        page.off("response", listener);
+        page.off("response", onResponse);
+        page.off("requestfailed", onRequestFailed);
     }
     return failed;
 }
