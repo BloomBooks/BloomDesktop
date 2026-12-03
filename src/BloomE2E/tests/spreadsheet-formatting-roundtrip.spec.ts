@@ -14,16 +14,11 @@
 //
 // A person records with a microphone; the test gives each sentence the Talking Book tool marked a
 // recording file, as a recording would (addNarration in helpers/talkingBook.ts).
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -69,12 +64,6 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 const kGroup = ".bloom-translationGroup";
 

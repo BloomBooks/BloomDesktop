@@ -15,6 +15,7 @@ import AudioRecording, {
     theOneAudioRecorder,
 } from "./audioRecording";
 import { kAnyRecordingApiUrl } from "./audioUtils";
+import { getChecksum } from "./talkingBookChecksum";
 import { RecordingMode } from "./recordingMode";
 import axios from "axios";
 import $ from "jquery";
@@ -614,6 +615,143 @@ describe("audio recording tests", () => {
             );
             expect(spans.first().attr("class")).toBe("audio-sentence");
             expect(spans.last().attr("class")).toBe("audio-sentence");
+        });
+        it("keeps id with a recorded sentence that has inline markup when new sentences are added around it", () => {
+            // The recording was made before "dog" was bolded, so its checksum is of the plain text.
+            const recordedText = "The dog ran.";
+            const recordedMd5 = getChecksum(recordedText);
+            const div = $(
+                `<div><p>First new. <span id="cat" recordingmd5="${getChecksum("The cat sat.")}" class="audio-sentence">The cat sat.</span> Middle new. <span id="dog" recordingmd5="${recordedMd5}" class="audio-sentence">The <strong>dog</strong> ran.</span> Last new.</p></div>`,
+            );
+            expect(div.find("#dog").get(0).textContent).toBe(recordedText);
+            const recording = new AudioRecording();
+            recording.makeAudioSentenceElementsTest(
+                div,
+                RecordingMode.Sentence,
+            );
+            const spans = div.find("span.audio-sentence");
+            expect(spans.length).toBe(5);
+            expect(spans[3].innerHTML).toBe("The <strong>dog</strong> ran.");
+            expect(spans[3].getAttribute("id")).toBe("dog");
+            expect(spans[3].getAttribute("recordingmd5")).toBe(recordedMd5);
+            expect(spans[1].getAttribute("id")).toBe("cat");
+            // Each new sentence gets a new id and no recording checksum.
+            [0, 2, 4].forEach((i) => {
+                expect(
+                    ["cat", "dog"],
+                    `new sentence "${spans[i].innerHTML}" took a recorded sentence's id`,
+                ).not.toContain(spans[i].getAttribute("id"));
+                expect(spans[i].getAttribute("recordingmd5")).toBeNull();
+            });
+        });
+        // A sentence with no final punctuation keeps a <br> that follows it. The checksum was made
+        // from the span's innerText, where a <br> is a newline; the break may have been there when
+        // the sentence was recorded, or been added after it.
+        [
+            {
+                when: "was recorded with it",
+                recordedText: "The dog ran\n",
+                afterSpan: "",
+                inSpan: "<br>",
+            },
+            {
+                when: "got it after it was recorded",
+                recordedText: "The dog ran",
+                afterSpan: "<br>Last new.",
+                inSpan: "",
+            },
+        ].forEach((testCase) => {
+            it(`keeps id with a recorded sentence that has no final punctuation and ends in a line break that ${testCase.when}`, () => {
+                const recordedMd5 = getChecksum(testCase.recordedText);
+                const div = $(
+                    `<div><p>First new. <span id="dog" recordingmd5="${recordedMd5}" class="audio-sentence">The <strong>dog</strong> ran${testCase.inSpan}</span>${testCase.afterSpan}</p></div>`,
+                );
+                const recording = new AudioRecording();
+                recording.makeAudioSentenceElementsTest(
+                    div,
+                    RecordingMode.Sentence,
+                );
+                const spans = div.find("span.audio-sentence").toArray();
+                const recorded = spans.filter(
+                    (span) =>
+                        span.innerHTML === "The <strong>dog</strong> ran<br>",
+                );
+                expect(recorded.length).toBe(1);
+                expect(recorded[0].getAttribute("id")).toBe("dog");
+                expect(recorded[0].getAttribute("recordingmd5")).toBe(
+                    recordedMd5,
+                );
+                expect(
+                    spans.filter((span) => span.getAttribute("id") === "dog")
+                        .length,
+                ).toBe(1);
+                expect(spans[0].getAttribute("recordingmd5")).toBeNull();
+            });
+        });
+        it("keeps a recording with the sentence that matches it exactly when a copy that differs only by a line break is pasted before it in its span", () => {
+            // "Go now" was recorded with no final punctuation, then "Go now<br>" was pasted before it,
+            // inside its span. The pasted line matches the recording only if its <br> is ignored.
+            const recordedMd5 = getChecksum("Go now");
+            const div = $(
+                `<div><p><span id="goNow" recordingmd5="${recordedMd5}" class="audio-sentence">Go now<br>Go now</span></p></div>`,
+            );
+            const recording = new AudioRecording();
+            recording.makeAudioSentenceElementsTest(
+                div,
+                RecordingMode.Sentence,
+            );
+            const spans = div.find("span.audio-sentence");
+            expect(spans.length).toBe(2);
+            expect(spans[0].innerHTML).toBe("Go now<br>");
+            expect(spans[1].innerHTML).toBe("Go now");
+            expect(spans[1].getAttribute("id")).toBe("goNow");
+            expect(spans[1].getAttribute("recordingmd5")).toBe(recordedMd5);
+            expect(spans[0].getAttribute("id")).not.toBe("goNow");
+            expect(spans[0].getAttribute("recordingmd5")).toBeNull();
+        });
+        it("keeps each take of a repeated sentence with its own sentence when a sentence is added inside the first one's span", () => {
+            const goMd5 = getChecksum("Go.");
+            const div = $(
+                `<div><p><span id="take1" recordingmd5="${goMd5}" class="audio-sentence">Go. Go now.</span> <span id="take2" recordingmd5="${goMd5}" class="audio-sentence">Go.</span></p></div>`,
+            );
+            const recording = new AudioRecording();
+            recording.makeAudioSentenceElementsTest(
+                div,
+                RecordingMode.Sentence,
+            );
+            const spans = div.find("span.audio-sentence");
+            expect(spans.length).toBe(3);
+            expect(spans[0].innerHTML).toBe("Go.");
+            expect(spans[1].innerHTML).toBe("Go now.");
+            expect(spans[2].innerHTML).toBe("Go.");
+            expect(spans[0].getAttribute("id")).toBe("take1");
+            expect(spans[2].getAttribute("id")).toBe("take2");
+            expect(spans[1].getAttribute("recordingmd5")).toBeNull();
+        });
+        [
+            ["formatted", "The <strong>dog</strong> ran."],
+            ["plain", "The dog ran."],
+        ].forEach(([kind, editedHtml]) => {
+            it(`keeps a recording with its own sentence when an earlier ${kind} sentence is edited to the same words`, () => {
+                // "The dog sat." was recorded, then edited to read the same as the later recorded sentence.
+                const satMd5 = getChecksum("The dog sat.");
+                const ranMd5 = getChecksum("The dog ran.");
+                const div = $(
+                    `<div><p><span id="sat" recordingmd5="${satMd5}" class="audio-sentence">${editedHtml}</span> <span id="ran" recordingmd5="${ranMd5}" class="audio-sentence">The dog ran.</span></p></div>`,
+                );
+                const recording = new AudioRecording();
+                recording.makeAudioSentenceElementsTest(
+                    div,
+                    RecordingMode.Sentence,
+                );
+                const spans = div.find("span.audio-sentence");
+                expect(spans.length).toBe(2);
+                expect(spans[0].innerHTML).toBe(editedHtml);
+                expect(spans[1].getAttribute("id")).toBe("ran");
+                expect(spans[1].getAttribute("recordingmd5")).toBe(ranMd5);
+                expect(spans[0].getAttribute("id")).toBe("sat");
+                expect(spans[0].getAttribute("recordingmd5")).toBe(satMd5);
+            });
         });
         it("keeps ids and md5s when inserted between", () => {
             const div = $(

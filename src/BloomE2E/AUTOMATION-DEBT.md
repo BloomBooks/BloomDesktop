@@ -114,6 +114,17 @@ Still open on this entry: video capture is untouched, and it needs a camera, not
 cannot be automated at all, which is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
 where a recording would have gone) alongside the Import Recording path.
 
+seen again 2026-11-25 (Test Case ID 595, `publish-sign-language-epub.spec.ts`): Publish > ePUB's
+Save... asks for the file in a plain `SaveFileDialog`
+(`MiscUtils.GetOutputFilePathOutsideCollectionFolder`, which the PDF, BloomPUB and other save
+commands use too), and `e2e/nextFileToChoose` does not answer it. `helpers/epub.ts` (`saveEpub`)
+answers it over UI Automation instead, by the common dialog's control ids (1001 for the file
+name, 1 for Save), which needs the Win32 client-side proxies registered first. Windows activates
+the dialog whatever `--dont-disturb` says, so that test skips on a developer's machine and runs on
+CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
+`GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no native
+window.
+
 ## A Playwright worker occasionally dies at startup, before any test runs
 
 Seen three times on 2026-09-04, while building `publish-talking-book-languages.spec.ts`: a run
@@ -792,19 +803,6 @@ the labels they came with, and does not check a label typed by the template's au
 direction: fix BL-17185, then have that test type a label of its own on each page. (Found
 2026-11-25 while automating Test Case ID 79.)
 
-## Export to Spreadsheet opens the spreadsheet
-
-When More > Export to Spreadsheet... finishes, Bloom opens the spreadsheet in the program the
-machine opens `.xlsx` files with and brings that program's window to the front
-(`ProcessExtra.SafeStartInFront`, from `SpreadsheetApi.ExportToSpreadsheet`), under `--e2e` and
-`--dont-disturb` too. That takes the keyboard from whoever is at the machine, so
-`spreadsheet-roundtrip.spec.ts` (Test Case ID 626) skips itself under `--dont-disturb` and runs only
-where Bloom may take the foreground: on CI, or with `BLOOM_E2E_DONT_DISTURB=0`. The test reads the
-spreadsheet from disk, so nothing it checks depends on the window. Cost: no unattended local run,
-and a spreadsheet window left open on a machine with a spreadsheet program. Fix direction: skip
-opening the spreadsheet when `Program.RunningE2eTests` is true, or route it through a hook a test
-can read, as the file choosers are. (Found 2026-11-26 while automating Test Case ID 626.)
-
 ## Collection menu commands open Notepad and File Explorer
 
 Three commands of the collection's own menu on the Collections tab end by opening a window of
@@ -838,3 +836,19 @@ ended that for Close. Pressing the other buttons the same way (with `closedByRep
 `closedByAlternateButton` as the body) is untried, and needs one more change: after those buttons
 Bloom keeps the notice's page until what follows has ended, so "the notice has gone" has to be
 read from its window rather than its page. (Found 2026-11-27 while automating Test Case ID 52.)
+
+## The Apps screen installs Reading App Builder before it checks anything
+
+Publish > Apps runs Prepare, and Prepare's first steps make sure Reading App Builder is installed at
+the version Bloom wants, with its JDK and Android SDK, downloading and running installers when they
+are not (`RabProjectService.EnsureRabInstalledForPrepare`, `EnsureRabBuildPrerequisites`). Only
+after that does it export the books and refuse one whose language is not licensed
+(`EnsureBooksAreLicensedForPublishing`). A test must not run an installer, so a test of anything
+Prepare does reads `publish/rab/status` first and skips, saying why, on a machine where Prepare
+would have to install something. Cost: on such a machine (any CI agent without Reading App
+Builder) the Apps step of "Block Unlicensed Language Publish" does not run. Fix direction: under
+`--e2e`, an `E2eTestingApi` hook that lets Prepare skip the install checks, so the checks that come
+after them can run anywhere; or make the license check before the install, which is also what a
+user with an unlicensed book would want, since they would not have to wait for an install to learn
+that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 619,
+`publish-unlicensed-language.spec.ts`.)

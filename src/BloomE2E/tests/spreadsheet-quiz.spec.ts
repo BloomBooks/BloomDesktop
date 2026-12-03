@@ -13,18 +13,13 @@
 //
 // Automates the manual test "Spreadsheet Quiz Handling" (Test Case ID 638).
 //
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md. The test has
-// no spreadsheet program to drive, so it deletes the rows by rewriting the file
-// (helpers/spreadsheetEditing.ts). It exports only once: with Excel, a second export in the same
-// session waits for ever for Excel to open it while Excel still has the first.
+// The test has no spreadsheet program to drive, so it deletes the rows by rewriting the file
+// (helpers/spreadsheetEditing.ts).
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -280,12 +275,6 @@ async function importWithoutProblems(
         `Bloom should report no problem during ${what.toLowerCase()}`,
     ).toEqual([]);
 }
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 test("Comprehension Quiz pages survive export to a spreadsheet and import [Test Case ID 638]", async ({
     bloomApp,
