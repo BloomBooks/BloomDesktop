@@ -25,7 +25,11 @@ import {
     setBookAppearance,
     type PageNumberPosition,
 } from "../helpers/bookSettings";
-import { getPageNumberShown } from "../helpers/pageNumbers";
+import {
+    expectOwnPageNumberOnPage,
+    expectPageNumberCentered,
+    getPageNumberShown,
+} from "../helpers/pageNumbers";
 import {
     getPageSize,
     getPageSizeChoices,
@@ -99,11 +103,8 @@ async function expectPageNumber(
         ).toBe(false);
         return;
     }
-    expect(shown.drawn, `no page number is drawn. ${described}`).toBe(true);
-    expect(
-        shown.text,
-        `the page number is not the page's own. ${described}`,
-    ).toBe(shown.pageNumber);
+    // Drawn, the page's own number, and wholly on the page, where it is printed and shown.
+    expectOwnPageNumberOnPage(shown, described);
     expect(
         shown.fontSizePx,
         `the page number has no size. ${described}`,
@@ -112,23 +113,6 @@ async function expectPageNumber(
         shown.colorAlpha,
         `the page number is transparent. ${described}`,
     ).toBeGreaterThan(0);
-    // Wholly on the page, where it is printed and shown.
-    expect(
-        shown.box.left,
-        `the page number runs off the page. ${described}`,
-    ).toBeGreaterThanOrEqual(0);
-    expect(
-        shown.box.top,
-        `the page number runs off the page. ${described}`,
-    ).toBeGreaterThanOrEqual(0);
-    expect(
-        shown.box.right,
-        `the page number runs off the page. ${described}`,
-    ).toBeLessThanOrEqual(shown.pageWidth);
-    expect(
-        shown.box.bottom,
-        `the page number runs off the page. ${described}`,
-    ).toBeLessThanOrEqual(shown.pageHeight);
     expect(
         shown.onTop,
         `something is drawn over the page number. ${described}`,
@@ -149,16 +133,7 @@ async function expectPageNumber(
             ).toBeGreaterThan(middle);
             break;
         case "center":
-            // Only that the number covers the middle of the page: on paper sizes Center puts the
-            // number's left edge there, not its middle (BL-17167).
-            expect(
-                shown.box.left,
-                `the page number is not in the middle. ${described}`,
-            ).toBeLessThanOrEqual(middle + 1);
-            expect(
-                shown.box.right,
-                `the page number is not in the middle. ${described}`,
-            ).toBeGreaterThanOrEqual(middle - 1);
+            expectPageNumberCentered(shown, described);
             break;
     }
 }
