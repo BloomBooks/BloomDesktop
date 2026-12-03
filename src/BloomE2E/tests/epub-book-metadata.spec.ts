@@ -74,13 +74,17 @@ const TYPED = {
 };
 
 /**
- * Two top-level Thema subjects, by code and label (ThemaData.json), in the order Bloom keeps them:
- * by code. The test ticks them in the other order. Only top-level subjects can be reached in the
- * chooser for now (BL-17241).
+ * Two Thema subjects, by code, label and the labels of the subjects above it (ThemaData.json), in
+ * the order Bloom keeps them: by code. The test ticks them in the other order. One is under another
+ * subject, so the test has to expand the tree to reach it.
  */
 const SUBJECTS = [
-    { code: "A", label: "The Arts" },
-    { code: "F", label: "Fiction & Related items" },
+    { code: "A", label: "The Arts", parents: [] },
+    {
+        code: "FC",
+        label: "Biographical fiction",
+        parents: ["Fiction & Related items"],
+    },
 ];
 
 test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test Case ID 254]", async ({
@@ -153,7 +157,10 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                 await field.fill(text);
             }
             for (const subject of [...SUBJECTS].reverse())
-                await chooseBookMetadataSubject(page, subject.label);
+                await chooseBookMetadataSubject(page, [
+                    ...subject.parents,
+                    subject.label,
+                ]);
             // Close the tree of subjects, which covers the rows below it, by clicking outside it.
             await page
                 .locator(".bookMetadataDialog .MuiDialogTitle-root")
