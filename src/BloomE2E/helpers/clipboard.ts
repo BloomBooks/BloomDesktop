@@ -17,6 +17,7 @@ import type { Frame, Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiGetJson, apiPost } from "./api";
+import { runPowerShell } from "./fileExplorer";
 
 /** What Bloom's clipboard holds. A form that is missing is one the clipboard does not hold. */
 export interface IClipboardContents {
@@ -68,6 +69,25 @@ export async function copyToClipboard(
         throw new Error(
             `Bloom's clipboard does not hold what was copied. Copied ${JSON.stringify(contents)}; ` +
                 `it holds ${JSON.stringify(held)}.`,
+        );
+}
+
+/**
+ * Put `text` on the Windows clipboard, as copying it in another program does, for a test that must
+ * press a real Ctrl+V: in a plain text box nothing but the browser handles a paste, so neither
+ * Bloom's clipboard nor pasteFromClipboard can reach it (AUTOMATION-DEBT.md, "The browser's own
+ * copy and paste use the Windows clipboard"). This replaces what the developer had copied. Returns
+ * once the Windows clipboard holds the text.
+ */
+export async function copyTextInAnotherProgram(text: string): Promise<void> {
+    const held = await runPowerShell(
+        "Set-Clipboard -Value $env:E2E_CLIPBOARD_TEXT\nGet-Clipboard -Raw",
+        { E2E_CLIPBOARD_TEXT: text },
+        30000,
+    );
+    if (held !== text)
+        throw new Error(
+            `The Windows clipboard should hold "${text}" after copying it, but it holds "${held}".`,
         );
 }
 
