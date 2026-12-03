@@ -261,6 +261,14 @@ export async function getPreviewPlayPauseButton(
 }
 
 /**
+ * Click Bloom Player's Play/Pause button in its control bar, as a reader does to pause the page's
+ * sound or to start it again. The caller waits for whatever the click should change.
+ */
+export async function clickPreviewPlayPause(player: Frame): Promise<void> {
+    await player.locator('[aria-label="PlayPause"]').click();
+}
+
+/**
  * Wait until Bloom Player has settled on the first page of a book it has just loaded. Until then
  * it holds the book on that page, so a click on an arrow is undone (startingUpSwiper in
  * bloom-player-core). When it lets go, it makes the arrows reachable with the Tab key by giving
