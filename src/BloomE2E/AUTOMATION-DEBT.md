@@ -849,3 +849,19 @@ ended that for Close. Pressing the other buttons the same way (with `closedByRep
 `closedByAlternateButton` as the body) is untried, and needs one more change: after those buttons
 Bloom keeps the notice's page until what follows has ended, so "the notice has gone" has to be
 read from its window rather than its page. (Found 2026-11-27 while automating Test Case ID 52.)
+
+## The Apps screen installs Reading App Builder before it checks anything
+
+Publish > Apps runs Prepare, and Prepare's first steps make sure Reading App Builder is installed at
+the version Bloom wants, with its JDK and Android SDK, downloading and running installers when they
+are not (`RabProjectService.EnsureRabInstalledForPrepare`, `EnsureRabBuildPrerequisites`). Only
+after that does it export the books and refuse one whose language is not licensed
+(`EnsureBooksAreLicensedForPublishing`). A test must not run an installer, so a test of anything
+Prepare does reads `publish/rab/status` first and skips, saying why, on a machine where Prepare
+would have to install something. Cost: on such a machine (any CI agent without Reading App
+Builder) the Apps step of "Block Unlicensed Language Publish" does not run. Fix direction: under
+`--e2e`, an `E2eTestingApi` hook that lets Prepare skip the install checks, so the checks that come
+after them can run anywhere; or make the license check before the install, which is also what a
+user with an unlicensed book would want, since they would not have to wait for an install to learn
+that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 619,
+`publish-unlicensed-language.spec.ts`.)
