@@ -13,6 +13,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
 import { editablePageFrame, waitForEditablePage } from "./bookMaking";
+import { chooseInList } from "./collectionSettings";
 import { realClick, waitForClickToSettle } from "./realClick";
 
 /** The book's appearance settings that tests here change. Only these fields. */
@@ -178,19 +179,24 @@ export async function openBookSettings(
 
 /**
  * Show one page of the open Book and Page Settings dialog by clicking its name in the list on the
- * left, e.g. "Theme & Layout". Fails naming the pages the dialog offers when there is no such page.
+ * left, e.g. "Theme & Layout". Fails naming the pages the dialog offers when no such page shows.
  */
 export async function showBookSettingsPage(
     page: Page,
     pageName: string,
 ): Promise<void> {
     const tab = bookSettingsTab(page, pageName);
-    if ((await tab.count()) !== 1) {
+    // A page's name can change after the dialog shows its pages: each name is localized
+    // asynchronously, and until its translation arrives the tab shows the English given in the
+    // code, which can differ (the BloomPUB page shows "eBooks" until then). So wait for the name.
+    try {
+        await expect(tab).toHaveCount(1, { timeout: 10000 });
+    } catch {
         const offered = await bookSettingsDialog(page)
             .getByRole("tab")
             .allInnerTexts();
         throw new Error(
-            `The Book and Page Settings dialog has no page "${pageName}"; it offers: ${offered.join(", ")}.`,
+            `The Book and Page Settings dialog showed no page "${pageName}" within 10 seconds; it now offers: ${offered.join(", ")}.`,
         );
     }
     await realClick(tab);
@@ -232,6 +238,31 @@ export async function setFullBleedInBookSettings(
     ).toHaveCount(1);
     if ((await checkbox.isChecked()) !== checked) await realClick(checkbox);
     await expect(checkbox).toBeChecked({ checked });
+}
+
+/**
+ * Choose a page theme in the "Page Theme" list on the dialog's Theme & Layout page, which must be
+ * showing, by the name the list shows, e.g. "Rounded Border Ebook", as a person does by opening the
+ * list and clicking it. Returns once the list shows it. Fails naming the themes the list offered
+ * when it has no such theme. Nothing is saved until OK.
+ */
+export async function choosePageThemeInBookSettings(
+    page: Page,
+    themeName: string,
+): Promise<void> {
+    // Config-R puts a setting's label in an h4 in its row; the list itself is an MUI Select,
+    // whose clickable part is the element that announces a listbox.
+    const list = bookSettingsDialog(page)
+        .locator("li")
+        .filter({
+            has: page.locator("h4").getByText("Page Theme", { exact: true }),
+        })
+        .locator('[aria-haspopup="listbox"]');
+    await expect(
+        list,
+        'the showing Book and Page Settings page has no "Page Theme" list',
+    ).toHaveCount(1);
+    await chooseInList(page, list, "Page Theme", themeName);
 }
 
 /** The warning on the Theme & Layout page that Edge to Edge needs full bleed on paper. */

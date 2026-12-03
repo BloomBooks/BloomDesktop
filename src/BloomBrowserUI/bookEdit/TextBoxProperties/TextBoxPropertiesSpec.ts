@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 /// <reference path="./TextBoxProperties.ts" />
 
 import TextBoxProperties from "./TextBoxProperties";
+import { removeNiceScrollArtifacts } from "../js/niceScrollCleanup";
 import $ from "jquery";
 
 describe("TextBoxProperties", () => {
@@ -249,5 +250,55 @@ describe("TextBoxProperties", () => {
         expect($("#borderright").hasClass("selectedIcon")).toBeFalsy();
         expect($("#borderbottom").hasClass("selectedIcon")).toBeFalsy();
         expect($("#borderleft").hasClass("selectedIcon")).toBeFalsy();
+    });
+
+    describe("vertical alignment of a box with a scroll bar", () => {
+        // A text box whose text overflows it, so bloom-player has given it a scroll bar and
+        // moved its centring aside to a "-removed" marker. The dialog edits the translation
+        // group beside the box's .textBox-identifier.
+        beforeEach(() => {
+            $("body").html(`
+                <div class="split-pane-component-inner">
+                    <div class="textBox-identifier"></div>
+                    <div id="group" class="bloom-translationGroup bloom-vertical-align-center-removed">
+                        <div class="bloom-editable"><p>Too much text.</p></div>
+                    </div>
+                </div>
+                <div id="align-top" class="propButton"></div>
+                <div id="align-center" class="propButton"></div>
+                <div id="align-bottom" class="propButton"></div>`);
+            dialog.boxBeingEdited = $(".textBox-identifier")[0];
+        });
+
+        it("initializeAlignment selects the centring that the scroll bar set aside", () => {
+            dialog.initializeAlignment();
+
+            expect($("#align-center").hasClass("selectedIcon")).toBe(true);
+            expect($("#align-top").hasClass("selectedIcon")).toBe(false);
+        });
+
+        it.each([
+            [
+                "bottom",
+                "bloom-translationGroup bloom-vertical-align-bottom-removed",
+                "bloom-translationGroup bloom-vertical-align-bottom",
+            ],
+            ["top", "bloom-translationGroup", "bloom-translationGroup"],
+        ])(
+            "changeAlignment to %s sets it aside while the scroll bar is there, and leaves only that alignment once it goes",
+            (alignment, classWithScrollBar, classOnceItGoes) => {
+                $(`#align-${alignment}`).addClass("selectedIcon");
+
+                dialog.changeAlignment();
+                // An alignment in force would break the scroll bar, which cannot work with it.
+                expect($("#group").attr("class")).toBe(classWithScrollBar);
+
+                // The text now fits, so the scroll bar goes and its marker is turned back into the
+                // alignment class, as bloom-player's cleanupNiceScroll() does.
+                removeNiceScrollArtifacts(document.body);
+
+                expect($("#group").attr("class")).toBe(classOnceItGoes);
+            },
+        );
     });
 });

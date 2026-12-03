@@ -70,6 +70,8 @@ export interface IBloomApp extends IBloomAppBase {
      * starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
      */
     userSettingsDir: string;
+    /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */
+    tempDir: string | undefined;
     /**
      * Quit Bloom and start it again on the same collection folder, and return the new shell page.
      *
@@ -109,6 +111,13 @@ export interface IBloomApp extends IBloomAppBase {
      * Bloom is on its way out first (wait for the old page's "close" event).
      */
     followRelaunch: (newCollectionDir: string) => Promise<Page>;
+    /**
+     * The messages of the problems that Bloom reported with NonFatalProblem since the last call
+     * (or since it started), which it then forgets. Under --e2e Bloom shows such a problem to
+     * nobody, not even in the problem dialog that failOnBloomProblem watches, and writes it to
+     * stderr instead.
+     */
+    takeNonFatalProblems: () => string[];
 }
 
 /**
@@ -168,6 +177,18 @@ interface IBloomWorkerFixtures {
      */
     fakeCamera: boolean;
     /**
+     * Set with test.use() to have this Bloom's browser draw at a display scaling such as 1.25
+     * (Windows' 125%), whatever the monitor's own. See ILaunchBloomOptions.displayScaling.
+     * Honoured only for a Bloom launched on a collection.
+     */
+    displayScaling: number | undefined;
+    /**
+     * Set with test.use() to give this Bloom a temp folder of its own by this name, such as one
+     * with a space in it. See ILaunchBloomOptions.tempFolderName. Honoured only for a Bloom
+     * launched on a collection.
+     */
+    tempFolderName: string | undefined;
+    /**
      * Set with test.use() to launch Bloom with NO collection, at the Choose Collection dialog;
      * the test then uses the chooserApp fixture instead of bloomApp. collectionSpec still names
      * the collection the test can open FROM the dialog (chooserApp.collectionToOpen).
@@ -211,9 +232,12 @@ interface IBloomTestFixtures {
  * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
  * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
  * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running.
+ * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
  */
-const BLOOM_LOG_PATH = Path.join(os.tmpdir(), "SIL", "Bloom", "Log.txt");
+function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
+    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
+    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
+}
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
 // The first navigation after launch is slow: WebView2 starts, the bundle loads, and React mounts.
@@ -319,6 +343,9 @@ async function findShellPage(
                 .catch(() => false);
             if (!hasTopBar) continue;
             if (!markerOnlyMatch) markerOnlyMatch = page;
+            // Asked from inside the candidate page, not with helpers/api.ts. Asked from Node at this
+            // point, the test's worker process crashed (exit code 0xC0000409) just after a launch in
+            // about one run in four of problem-report-reader-folders.spec.ts; why is not known.
             const drivenUrl = await page
                 .evaluate(async (endpoint) => {
                     const response = await fetch(`/bloom/api/${endpoint}`);
@@ -411,6 +438,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     collectionSpec: [undefined, { scope: "worker", option: true }],
     experimentalFeatures: [undefined, { scope: "worker", option: true }],
     fakeCamera: [false, { scope: "worker", option: true }],
+    displayScaling: [undefined, { scope: "worker", option: true }],
+    tempFolderName: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
     _launchedApp: [
@@ -420,6 +449,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 collectionSpec,
                 experimentalFeatures,
                 fakeCamera,
+                displayScaling,
+                tempFolderName,
                 startAtChooser,
             },
             use,
@@ -440,7 +471,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 await browser?.close();
                 browser = await connectOverCdpWithRetry(cdpPort);
                 const page = await find(browser);
-                await applyRequestedViewport(page);
+                await applyRequestedViewport(page, displayScaling);
                 return page;
             };
 
@@ -495,6 +526,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     collectionSpec,
                     experimentalFeatures,
                     fakeCamera,
+                    displayScaling,
+                    tempFolderName,
                 });
                 const app: IBloomApp = {
                     mode: "collection",
@@ -506,6 +539,9 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     bloomPid: launched.bloomPid,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
+                    tempDir: launched.tempDir,
+                    takeNonFatalProblems: () =>
+                        launched!.takeNonFatalProblems(),
                     restart: async (betweenStopAndStart, changes) => {
                         // Close the old CDP connection first: it holds a socket into the process
                         // that is about to be killed.
@@ -690,9 +726,10 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
             try {
-                if (fs.existsSync(BLOOM_LOG_PATH))
+                const logPath = bloomLogPath(_launchedApp);
+                if (fs.existsSync(logPath))
                     await testInfo.attach("bloom-log", {
-                        body: fs.readFileSync(BLOOM_LOG_PATH),
+                        body: fs.readFileSync(logPath),
                         contentType: "text/plain",
                     });
             } catch (error) {

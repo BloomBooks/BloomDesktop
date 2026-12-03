@@ -51,6 +51,258 @@ export interface IPageContents {
 }
 
 /**
+ * The style of each language's text box on one page of the book saved in `bookFolder`, as the
+ * saved file has it: e.g. {en: "BigWords", fr: "BigWords"}, from each box's `<name>-style` class,
+ * or "" for a box with none. `page` is used only as a DOM parser. Throws if the file has no page
+ * with that id.
+ */
+export async function readSavedTextBoxStyles(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+): Promise<Record<string, string>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const pageDiv = document.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            const styles: Record<string, string> = {};
+            for (const box of pageDiv.querySelectorAll(
+                ".bloom-translationGroup .bloom-editable[lang]",
+            )) {
+                const lang = box.getAttribute("lang")!;
+                // A group keeps template boxes ("z", "*") that are never shown; skip those.
+                if (lang === "z" || lang === "*") continue;
+                styles[lang] =
+                    Array.from(box.classList)
+                        .find((c) => c.endsWith("-style"))
+                        ?.replace(/-style$/, "") ?? "";
+            }
+            return styles;
+        },
+        { source: html, id: pageId },
+    );
+}
+
+/**
+ * The text of each language's box in the translation groups that `groupSelector` picks on one page
+ * of the book saved in `bookFolder`, as the saved file has it: e.g. {en: "I cried a lot.", fr: ""},
+ * with its paragraphs joined by one space and each run of white space made one space. A language with a box in more than one of those
+ * groups gets the text of the first. `page` is used only as a DOM parser. Throws if the file has
+ * no page with that id.
+ */
+export async function readSavedTextBoxTexts(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+    groupSelector: string,
+): Promise<Record<string, string>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id, group }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const pageDiv = document.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            const texts: Record<string, string> = {};
+            for (const box of pageDiv.querySelectorAll(
+                `${group} .bloom-editable[lang]`,
+            )) {
+                const lang = box.getAttribute("lang")!;
+                // A group keeps template boxes ("z", "*") that are never shown; skip those.
+                if (lang === "z" || lang === "*" || lang in texts) continue;
+                // The file's formatting decides what white space lies between a box's paragraphs,
+                // so each paragraph is read on its own and they are joined with one space.
+                const paragraphs = box.querySelectorAll("p");
+                const parts =
+                    paragraphs.length > 0 ? Array.from(paragraphs) : [box];
+                texts[lang] = parts
+                    .map((part) =>
+                        (part.textContent ?? "").replace(/\s+/g, " ").trim(),
+                    )
+                    .filter((part) => part !== "")
+                    .join(" ");
+            }
+            return texts;
+        },
+        { source: html, id: pageId, group: groupSelector },
+    );
+}
+
+/**
+ * The paragraph indent (`text-indent`) that the book saved in `bookFolder` gives each of these
+ * styles, by style id (e.g. {normal: "20pt", Flush: "0px"}), as the CSS serializes it, or "" for a
+ * style whose saved rules set none. Read from the style rules the Format dialog writes into the
+ * book (the `userModifiedStyles` element of its head), from the rule for the style's paragraphs
+ * (`.<id>-style > p`); the last such rule wins, as it does in the browser. `page` is used only as
+ * a parser. Throws if the file has no `userModifiedStyles` element.
+ */
+export async function readSavedParagraphIndents(
+    page: Page,
+    bookFolder: string,
+    styleIds: string[],
+): Promise<Record<string, string>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, ids }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const styleElement = document.querySelector(
+                'style[title="userModifiedStyles"]',
+            );
+            if (!styleElement)
+                throw new Error(
+                    "The saved book has no userModifiedStyles element.",
+                );
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(styleElement.textContent ?? "");
+            const indents: Record<string, string> = {};
+            for (const id of ids) {
+                indents[id] = "";
+                for (const rule of Array.from(sheet.cssRules)) {
+                    if (!(rule instanceof CSSStyleRule)) continue;
+                    const forParagraphs = rule.selectorText
+                        .split(",")
+                        .map((s) => s.trim().replace(/\s+/g, " "))
+                        .some((s) => s === `.${id}-style > p`);
+                    if (forParagraphs && rule.style.textIndent)
+                        indents[id] = rule.style.textIndent;
+                }
+            }
+            return indents;
+        },
+        { source: html, ids: styleIds },
+    );
+}
+
+/**
+ * The declarations that the book saved in `bookFolder` gives one style in the rules the Format
+ * dialog writes into its head (the `userModifiedStyles` element), by CSS property, e.g.
+ * {"font-size": "24pt", "text-align": "right"}. Only rules for the style itself are read: those
+ * whose selector is `.<id>-style` or `.<id>-style p`/`.<id>-style > p`, not the rules for one
+ * language (`.<id>-style[lang="fr"]`). A later rule wins, as it does in the browser. `page` is used
+ * only as a parser. Throws if the file has no `userModifiedStyles` element.
+ */
+export async function readSavedStyleDeclarations(
+    page: Page,
+    bookFolder: string,
+    styleId: string,
+): Promise<Record<string, string>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const styleElement = document.querySelector(
+                'style[title="userModifiedStyles"]',
+            );
+            if (!styleElement)
+                throw new Error(
+                    "The saved book has no userModifiedStyles element.",
+                );
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(styleElement.textContent ?? "");
+            const ownSelectors = [
+                `.${id}-style`,
+                `.${id}-style p`,
+                `.${id}-style > p`,
+            ];
+            const declarations: Record<string, string> = {};
+            for (const rule of Array.from(sheet.cssRules)) {
+                if (!(rule instanceof CSSStyleRule)) continue;
+                const forTheStyle = rule.selectorText
+                    .split(",")
+                    .map((s) => s.trim().replace(/\s+/g, " "))
+                    .some((s) => ownSelectors.includes(s));
+                if (!forTheStyle) continue;
+                for (let i = 0; i < rule.style.length; i++) {
+                    const property = rule.style.item(i);
+                    declarations[property] =
+                        rule.style.getPropertyValue(property);
+                }
+            }
+            return declarations;
+        },
+        { source: html, id: styleId },
+    );
+}
+
+/** One canvas element's text, as the saved file has it. */
+export interface ISavedCanvasText {
+    /** The style of its text box, from the box's `<name>-style` class, e.g. "Bubble". */
+    style: string;
+    /** The text of the box, every run of white space read as one space. */
+    text: string;
+    /** The text of each <strong>, <em> and <u> in the box, by tag. */
+    strong: string[];
+    em: string[];
+    u: string[];
+}
+
+/**
+ * The text of each canvas element on one page of the book saved in `bookFolder`, in document
+ * order, from the box of `lang` in each: its style, and which of its words are bold, italic or
+ * underlined as the selection toolbar marks them. Canvas elements with no such box (pictures) are
+ * left out. `page` is used only as a DOM parser. Throws if the file has no page with that id.
+ */
+export async function readSavedCanvasTexts(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+    lang: string,
+): Promise<ISavedCanvasText[]> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id, language }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const pageDiv = document.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            const textsOf = (box: Element, tag: string) =>
+                Array.from(box.querySelectorAll(tag)).map(
+                    (e) => e.textContent ?? "",
+                );
+            const result: ISavedCanvasText[] = [];
+            for (const element of Array.from(
+                pageDiv.querySelectorAll(".bloom-canvas-element"),
+            )) {
+                const box = element.querySelector(
+                    `.bloom-translationGroup .bloom-editable[lang="${language}"]`,
+                );
+                if (!box) continue;
+                result.push({
+                    style:
+                        Array.from(box.classList)
+                            .find((c) => c.endsWith("-style"))
+                            ?.replace(/-style$/, "") ?? "",
+                    text: (box.textContent ?? "").replace(/\s+/g, " ").trim(),
+                    strong: textsOf(box, "strong"),
+                    em: textsOf(box, "em"),
+                    u: textsOf(box, "u"),
+                });
+            }
+            return result;
+        },
+        { source: html, id: pageId, language: lang },
+    );
+}
+
+/**
  * One table as the saved file describes it. Everything here is read from the markup rather than
  * measured, because the file is what a later load, a publish, or a spreadsheet export will read.
  */
@@ -85,6 +337,106 @@ export function bookHtmlPath(bookFolder: string): string {
     return Path.join(bookFolder, `${Path.basename(bookFolder)}.htm`);
 }
 
+/** One page of a book's HTML file on disk, front and back matter included. */
+export interface IPageOnDisk {
+    id: string;
+    label: string;
+    /** The ids of the pages this page was made from, oldest first (data-pagelineage). */
+    lineage: string[];
+    /** True for a page the Add Page dialog can offer: a template page (data-page="extra"). */
+    isTemplatePage: boolean;
+    /**
+     * "portrait" or "landscape" for a template page offered only to books of that orientation
+     * (data-initial-page-orientation), and "" for a page offered to both.
+     */
+    onlyForOrientation: string;
+    /** How many video boxes (.bloom-videoContainer) the page has. */
+    videoBoxCount: number;
+}
+
+/**
+ * Every page in the HTML file of the book in `bookFolder`, in order, read from disk. It finds the
+ * file by its extension, so it reads a template book (.html) as well as a book Bloom saved
+ * (.htm). `page` is used only as a DOM parser.
+ */
+export async function readPagesOnDisk(
+    page: Page,
+    bookFolder: string,
+): Promise<IPageOnDisk[]> {
+    const allHtmlFiles = fs
+        .readdirSync(bookFolder)
+        .filter((name) => /\.html?$/i.test(name));
+    // A template installed with Bloom can hold a ReadMe beside the book's own file, which is the
+    // one named after the folder.
+    const folderName = Path.basename(bookFolder).toLowerCase();
+    const namedAfterFolder = allHtmlFiles.filter(
+        (name) => Path.parse(name).name.toLowerCase() === folderName,
+    );
+    const htmlFiles =
+        namedAfterFolder.length > 0 ? namedAfterFolder : allHtmlFiles;
+    if (htmlFiles.length !== 1)
+        throw new Error(
+            `Expected one HTML file in ${bookFolder}, or one named after the folder, found: ` +
+                `${allHtmlFiles.join(", ") || "(none)"}.`,
+        );
+    const html = fs.readFileSync(Path.join(bookFolder, htmlFiles[0]), "utf8");
+    return page.evaluate((source) => {
+        const dom = new DOMParser().parseFromString(source, "text/html");
+        return Array.from(dom.querySelectorAll(".bloom-page[id]")).map((p) => ({
+            id: p.id,
+            label: p.querySelector(".pageLabel")?.textContent?.trim() ?? "",
+            lineage: (p.getAttribute("data-pagelineage") ?? "")
+                .split(/[;,]/)
+                .filter((id) => id),
+            isTemplatePage: p.getAttribute("data-page") === "extra",
+            onlyForOrientation:
+                p.getAttribute("data-initial-page-orientation") ?? "",
+            videoBoxCount: p.querySelectorAll(".bloom-videoContainer").length,
+        }));
+    }, html);
+}
+
+/** The picture files one saved page shows, each as its file name, by where they are. */
+export interface ISavedPagePictures {
+    /** Pictures on the page's game buttons and page-turn buttons. */
+    onButtons: string[];
+    /** Pictures anywhere else on the page. */
+    elsewhere: string[];
+}
+
+/**
+ * The pictures (<img> elements) that one page of the book saved in `bookFolder` shows, as their
+ * file names, URL-decoded, split by whether they sit on a game button or page-turn button.
+ * `page` is used only as a DOM parser. Throws if the file has no page with that id.
+ */
+export async function readSavedPagePictures(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+): Promise<ISavedPagePictures> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id }) => {
+            const dom = new DOMParser().parseFromString(source, "text/html");
+            const pageDiv = dom.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            const fileOf = (img: Element) =>
+                decodeURIComponent(
+                    (img.getAttribute("src") ?? "").split("?")[0],
+                );
+            const all = Array.from(pageDiv.querySelectorAll("img"));
+            const onButton = (img: Element) =>
+                !!img.closest("button.game-button, button.page-turn-button");
+            return {
+                onButtons: all.filter(onButton).map(fileOf),
+                elsewhere: all.filter((img) => !onButton(img)).map(fileOf),
+            };
+        },
+        { source: html, id: pageId },
+    );
+}
+
 /**
  * The side of the printed spread each page of the saved book falls on, by page id, as Bloom marks
  * it (side-left or side-right; see UpdateSideClass in HtmlDom.cs). The PDF takes each page's margins
@@ -107,6 +459,21 @@ export function readPageSides(
               : "none";
     }
     return sides;
+}
+
+/**
+ * The content of the saved book's meta element with this name, such as "Generator" or
+ * "BloomFormatVersion", or undefined when it has none.
+ */
+export function readBookMeta(
+    bookFolder: string,
+    name: string,
+): string | undefined {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    const meta = new RegExp(`<meta\\b[^>]*\\bname="${name}"[^>]*>`).exec(
+        html,
+    )?.[0];
+    return meta ? /\bcontent="([^"]*)"/.exec(meta)?.[1] : undefined;
 }
 
 /**
