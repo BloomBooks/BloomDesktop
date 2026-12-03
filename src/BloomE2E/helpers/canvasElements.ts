@@ -25,7 +25,12 @@ import { type IRect } from "./geometry";
 import { emptyTextBox, getTextBoxView } from "./overflowMarks";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
-import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
+import {
+    expandToolByHeader,
+    getExpandedTool,
+    showToolbox,
+    toolboxFrame,
+} from "./toolbox";
 
 /**
  * The palette items the Canvas tool offers, named by the canvas element type each one makes, which
@@ -82,7 +87,12 @@ export async function openCanvasTool(page: Page): Promise<Frame> {
     await showToolbox(page);
     const toolbox = toolboxFrame(page);
     const controls = toolbox.locator(CANVAS_TOOL_CONTROLS).first();
-    if (await controls.isVisible().catch(() => false)) return toolbox;
+    // From the header, not from the controls: a panel still collapsing after another tool was
+    // expanded keeps its controls visible (see expandToolByHeader).
+    if ((await getExpandedTool(page)) === "canvas") {
+        await controls.waitFor({ state: "visible", timeout: 30000 });
+        return toolbox;
+    }
 
     const canvasBlock = canvas(page);
     if ((await canvasBlock.count()) === 0)
