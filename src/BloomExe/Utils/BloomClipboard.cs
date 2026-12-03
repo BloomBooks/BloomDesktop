@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
@@ -20,8 +21,8 @@ namespace Bloom.Utils
     /// developer copied, and two e2e runs on one machine cannot change each other's clipboard.
     ///
     /// The in-memory clipboard answers the way the Windows clipboard answers for the same
-    /// contents. In particular, a picture comes either from the picture itself or from a copied
-    /// file or text path that names an existing picture file, as in libpalaso's WindowsClipboard.
+    /// contents. In particular, a picture comes either from the picture itself (a file, or a
+    /// picture with no file) or from a copied file or text path that names an existing picture file, as in libpalaso's WindowsClipboard.
     /// The page's own clipboard calls go through utils/bloomClipboard.ts, which uses the same
     /// in-memory clipboard under --e2e.
     /// </summary>
@@ -46,6 +47,14 @@ namespace Bloom.Utils
             /// without a file (from a canvas, say) is saved to a temporary file first.
             /// </summary>
             public string PicturePath { get; set; }
+
+            /// <summary>
+            /// A picture with no file behind it, as a word processor or a screenshot tool puts a
+            /// picture on the Windows clipboard: the bytes of a picture file (PNG, JPEG, BMP),
+            /// base64-encoded. Bloom gets it as it gets such a picture from the Windows clipboard,
+            /// as a bitmap in memory with no file path, so a paste takes the same path.
+            /// </summary>
+            public string PictureData { get; set; }
 
             /// <summary>Copied files, as Explorer's Copy offers them.</summary>
             public string[] Files { get; set; }
@@ -127,7 +136,9 @@ namespace Bloom.Utils
         {
             if (!UseE2eClipboard)
                 return PortableClipboard.CanGetImage();
-            return GetE2ePicturePath(GetE2eContents(), true) != null;
+            var contents = GetE2eContents();
+            return !string.IsNullOrEmpty(contents.PictureData)
+                || GetE2ePicturePath(contents, true) != null;
         }
 
         /// <summary>
@@ -138,8 +149,23 @@ namespace Bloom.Utils
         {
             if (!UseE2eClipboard)
                 return PortableClipboard.GetImageFromClipboardWithExceptions();
-            var path = GetE2ePicturePath(GetE2eContents(), false);
+            var contents = GetE2eContents();
+            if (!string.IsNullOrEmpty(contents.PictureData))
+                return PalasoImage.FromImage(DecodeE2ePictureData(contents.PictureData));
+            var path = GetE2ePicturePath(contents, false);
             return path == null ? null : PalasoImage.FromFileRobustly(path);
+        }
+
+        /// <summary>
+        /// The picture that E2eContents.PictureData holds, as the Windows clipboard gives a picture
+        /// that has no file: a bitmap in memory, which keeps neither the file's format nor its
+        /// metadata.
+        /// </summary>
+        private static Image DecodeE2ePictureData(string base64)
+        {
+            using (var stream = new MemoryStream(Convert.FromBase64String(base64)))
+            using (var decoded = Image.FromStream(stream))
+                return new Bitmap(decoded);
         }
 
         /// <summary>

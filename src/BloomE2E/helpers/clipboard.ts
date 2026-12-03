@@ -27,6 +27,12 @@ export interface IClipboardContents {
     html?: string;
     /** The path of a picture file; the clipboard holds that picture. */
     picture?: string;
+    /**
+     * A picture with no file behind it, as a word processor or a screenshot tool copies one: the
+     * bytes of a PNG, JPEG or BMP file, base64-encoded. Bloom gets it as a bitmap in memory, with
+     * neither a file path nor the file's metadata. pictureWithoutFile makes one from a file.
+     */
+    pictureData?: string;
     /** Copied files, as Explorer's Copy offers them. */
     files?: string[];
 }
@@ -35,7 +41,16 @@ interface IE2eClipboardJson {
     text: string | null;
     html: string | null;
     picturePath: string | null;
+    pictureData: string | null;
     files: string[] | null;
+}
+
+/**
+ * The bytes of the picture file at `path`, for copyToClipboard's pictureData: a copy of that
+ * picture with no file behind it.
+ */
+export function pictureWithoutFile(path: string): string {
+    return fs.readFileSync(path).toString("base64");
 }
 
 /**
@@ -55,6 +70,7 @@ export async function copyToClipboard(
         text: contents.text ?? null,
         html: contents.html ?? null,
         picturePath: contents.picture ?? null,
+        pictureData: contents.pictureData ?? null,
         files: contents.files ?? null,
     };
     await apiPost(
@@ -108,6 +124,7 @@ function fromJson(json: IE2eClipboardJson): IClipboardContents {
     if (json.text !== null) contents.text = json.text;
     if (json.html !== null) contents.html = json.html;
     if (json.picturePath !== null) contents.picture = json.picturePath;
+    if (json.pictureData !== null) contents.pictureData = json.pictureData;
     if (json.files !== null) contents.files = json.files;
     return contents;
 }
@@ -133,7 +150,13 @@ export async function pasteFromClipboard(page: Page): Promise<void> {
               type: pictureMimeType(contents.picture),
               base64: fs.readFileSync(contents.picture).toString("base64"),
           }
-        : null;
+        : contents.pictureData
+          ? {
+                name: "image",
+                type: pictureDataMimeType(contents.pictureData),
+                base64: contents.pictureData,
+            }
+          : null;
     const frame = await focusedFrame(page);
     const sent = await frame.evaluate(
         ({ text, html, picture }) => {
@@ -183,6 +206,17 @@ async function focusedFrame(page: Page): Promise<Frame> {
         if (!inner) return frame;
         frame = inner;
     }
+}
+
+/** The type of the picture in pictureData, from its first bytes. */
+function pictureDataMimeType(base64: string): string {
+    const bytes = Buffer.from(base64, "base64");
+    if (bytes.readUInt32BE(0) === 0x89504e47) return "image/png";
+    if (bytes.readUInt16BE(0) === 0xffd8) return "image/jpeg";
+    if (bytes.toString("latin1", 0, 2) === "BM") return "image/bmp";
+    throw new Error(
+        "pasteFromClipboard: the clipboard's pictureData is not a PNG, JPEG or BMP picture.",
+    );
 }
 
 function pictureMimeType(path: string): string {

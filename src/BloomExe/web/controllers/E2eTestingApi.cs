@@ -226,8 +226,9 @@ namespace Bloom.web.controllers
 
         /// <summary>
         /// GET or POST e2e/clipboard (see the registration above). The JSON has the fields text,
-        /// html, picturePath and files, each of them null when the clipboard does not hold that
-        /// form; a POST replaces all of them.
+        /// html, picturePath, pictureData and files, each of them null when the clipboard does not
+        /// hold that form; a POST replaces all of them. pictureData is a picture with no file
+        /// behind it, as base64 file bytes (BloomClipboard.E2eContents.PictureData).
         /// </summary>
         private void HandleClipboard(ApiRequest request)
         {
@@ -246,6 +247,7 @@ namespace Bloom.web.controllers
                     text = contents.Text,
                     html = contents.Html,
                     picturePath = contents.PicturePath,
+                    pictureData = contents.PictureData,
                     files = contents.Files,
                 }
             );
