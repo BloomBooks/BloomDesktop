@@ -321,16 +321,20 @@ export interface IInlineImageContentEnd {
  * measurements are in layout pixels. The two differ whenever the page is zoomed, so the caller
  * passes the page's scale (see getViewportPxPerLayoutPx).
  *
- * For a block whose text fits, this returns the block's own rectangle. With a scrollHeight of
- * zero (in jsdom, where nothing is laid out) it returns the rectangle unchanged.
+ * For a block whose text fits, this returns the block's own rectangle, which has the block's
+ * exact height. Its scrollHeight is rounded to whole pixels, so a block 300.5px tall would reach
+ * down to 301px, and an image dragged to the bottom would hang below the block. jsdom lays
+ * nothing out, so there both heights are zero and the rectangle is returned unchanged.
  */
 export function computeBlockContentBox(
     visibleBoxViewportPx: IBox,
     scrollHeightLayoutPx: number,
+    clientHeightLayoutPx: number,
     scrollTopLayoutPx: number,
     viewportPxPerLayoutPx: number,
 ): IBox {
-    if (!(scrollHeightLayoutPx > 0)) return visibleBoxViewportPx;
+    if (!(scrollHeightLayoutPx > clientHeightLayoutPx))
+        return visibleBoxViewportPx;
     return {
         left: visibleBoxViewportPx.left,
         width: visibleBoxViewportPx.width,
@@ -421,7 +425,9 @@ export function clampInlineImageOffset(
     // Negatives and NaN both land here.
     if (!(rounded > 0)) return 0;
     if (maxLayoutPx !== undefined)
-        return Math.min(rounded, Math.max(0, Math.round(maxLayoutPx)));
+        // Rounded down, because a maximum rounded up would let the image hang up to half a pixel
+        // below the block, and Bloom marks a block as overflowing by any amount.
+        return Math.min(rounded, Math.max(0, Math.floor(maxLayoutPx)));
     return rounded;
 }
 
@@ -1557,6 +1563,9 @@ interface IInlineImageResizeState {
     horizontalSign: number;
     // How much the block overflowed when the resize began. See continueResize.
     startOverflowLayoutPx: number;
+    // How far the picture reached below the bottom of its block when the resize began, or zero.
+    // See resizedPictureHangsFurtherBelowBlock.
+    startHangBelowBlockViewportPx: number;
     // The largest width, as a percentage of the editable, that this resize has found to fit (at
     // first the width the picture started at), and the smallest it has found not to fit
     // (Infinity until one fails). The picture is always left at fittingPercent after a move that
@@ -1720,6 +1729,7 @@ function startDrag(
         editableContentBoxViewportPx: computeBlockContentBox(
             getBox(editable),
             editable.scrollHeight,
+            editable.clientHeight,
             editable.scrollTop,
             viewportPxPerLayoutPx,
         ),
@@ -1956,21 +1966,14 @@ function applyMove(
         // now. The distance from there to the block's bottom is how much more the current
         // offset may grow. The offset is padding inside the wrapper, so it does not move the
         // wrapper's top, and the limit holds for the new offset as exactly as for the current
-        // one. The bottom of the wrapper includes its bottom margin, which a left
-        // or right image has to keep the text below it away. The block counts that margin as
-        // content, so an offset that pushed it past the bottom would make the block overflow,
-        // and the whole move would be undone, leaving the image wherever the move before it
-        // happened to stop.
+        // one.
         let maxLayoutPx: number | undefined;
         const currentOffsetLayoutPx = getInlineImageOffsetLayoutPx(
             state.wrapper,
         );
         if (!degenerate) {
             const wrapperBottomViewportPx =
-                getWrapperBottomWithMarginViewportPx(
-                    state.wrapper,
-                    state.viewportPxPerLayoutPx,
-                );
+                state.wrapper.getBoundingClientRect().bottom;
             maxLayoutPx =
                 currentOffsetLayoutPx +
                 (blockBottomViewportPx - wrapperBottomViewportPx) /
@@ -2034,32 +2037,6 @@ function measureLineHeightViewportPx(state: IInlineImageDragState): number {
     const lineHeightLayoutPx =
         parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
     return lineHeightLayoutPx * state.viewportPxPerLayoutPx;
-}
-
-// Where the bottom of a wrapper's margin box is on the screen. The block has to hold the
-// wrapper's bottom margin as well as the wrapper.
-function getWrapperBottomWithMarginViewportPx(
-    wrapper: HTMLElement,
-    viewportPxPerLayoutPx: number,
-): number {
-    return (
-        wrapper.getBoundingClientRect().bottom +
-        getBottomMarginViewportPx(wrapper, viewportPxPerLayoutPx)
-    );
-}
-
-// The height of a wrapper's bottom margin on the screen. A left or right image has one, to keep
-// the text below it away.
-function getBottomMarginViewportPx(
-    wrapper: HTMLElement,
-    viewportPxPerLayoutPx: number,
-): number {
-    const marginLayoutPx =
-        parseFloat(
-            wrapper.ownerDocument.defaultView!.getComputedStyle(wrapper)
-                .marginBottom,
-        ) || 0;
-    return marginLayoutPx * viewportPxPerLayoutPx;
 }
 
 // Scrolls the block so that the picture being dragged stays on the screen, and moves the
@@ -2138,11 +2115,7 @@ function reorderInFloatingCluster(
         state.wrapper,
         targetTopViewportPx - getContentTopViewportPx(state.editable),
     );
-    orderFloatsSoEachCanReachItsTop(
-        state.editable,
-        wantedTops,
-        state.viewportPxPerLayoutPx,
-    );
+    orderFloatsSoEachCanReachItsTop(state.editable, wantedTops);
 }
 
 /** One floating image, as computeInlineImageFloatOrder needs it. All values in viewport px. */
@@ -2150,9 +2123,8 @@ export interface IInlineImageFloatPlacement {
     dock: InlineImageDock;
     // Where the top of the image should be.
     wantedTopViewportPx: number;
-    // The image's height plus the wrapper's bottom margin: how far below its top the next float
-    // that has to clear it may start.
-    heightWithMarginViewportPx: number;
+    // The image's height: how far below its top the next float that has to clear it may start.
+    heightViewportPx: number;
 }
 
 /**
@@ -2198,8 +2170,7 @@ export function computeInlineImageFloatOrder(
             if (clears)
                 top = Math.max(
                     top,
-                    reachableTop[other] +
-                        floats[other].heightWithMarginViewportPx,
+                    reachableTop[other] + floats[other].heightViewportPx,
                 );
         });
         reachableTop[index] = top;
@@ -2215,7 +2186,6 @@ export function computeInlineImageFloatOrder(
 function orderFloatsSoEachCanReachItsTop(
     editable: HTMLElement,
     wantedTops: Map<HTMLElement, number>,
-    viewportPxPerLayoutPx: number,
 ): void {
     const floats = getFloatingWrappersIn(editable);
     if (floats.length < 2) return;
@@ -2228,9 +2198,7 @@ function orderFloatsSoEachCanReachItsTop(
                 wantedTopViewportPx:
                     wantedTops.get(wrapper) ??
                     imageBox.top - contentTopViewportPx,
-                heightWithMarginViewportPx:
-                    imageBox.height +
-                    getBottomMarginViewportPx(wrapper, viewportPxPerLayoutPx),
+                heightViewportPx: imageBox.height,
             };
         }),
     );
@@ -2268,6 +2236,7 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
     if (editableWidthViewportPx <= 0) return;
     const corner = (handle.getAttribute(kInlineImageCornerAttribute) ??
         "se") as InlineImageHandleCorner;
+    const startOverflowLayoutPx = measureBlockOverflowLayoutPx(editable);
     resizeState = {
         wrapper,
         editable,
@@ -2275,7 +2244,13 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
         startWidthViewportPx: getImageBox(wrapper).width,
         editableWidthViewportPx,
         horizontalSign: getInlineImageHandleHorizontalSign(corner),
-        startOverflowLayoutPx: measureBlockOverflowLayoutPx(editable),
+        startOverflowLayoutPx,
+        // A block that already overflowed scrolls, and the resize sets no limit on how far the
+        // picture reaches below it, as shouldRevertInlineImageMove sets none on its overflow.
+        startHangBelowBlockViewportPx:
+            startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx
+                ? Number.POSITIVE_INFINITY
+                : measureHangBelowBlockViewportPx(wrapper, editable),
         fittingPercent: getInlineImageWidthPercent(
             wrapper,
             getImageBox(wrapper).width,
@@ -2325,10 +2300,11 @@ function continueResize(
     const tryWidth = (candidate: number): boolean => {
         applyResizeWidth(state, candidate);
         applied = candidate;
-        const fits = !shouldRevertInlineImageMove(
-            state.startOverflowLayoutPx,
-            measureBlockOverflowLayoutPx(state.editable),
-        );
+        const fits =
+            !shouldRevertInlineImageMove(
+                state.startOverflowLayoutPx,
+                measureBlockOverflowLayoutPx(state.editable),
+            ) && !resizedPictureHangsFurtherBelowBlock(state);
         if (fits) state.fittingPercent = candidate;
         else state.tooBigPercent = candidate;
         return fits;
@@ -2347,6 +2323,34 @@ function continueResize(
         applyResizeWidth(state, state.fittingPercent);
 }
 
+// Whether the picture being resized reaches further below the bottom of its block than it did when
+// the resize began. The rounding allowance in shouldRevertInlineImageMove would let the picture
+// hang up to a pixel below the block, and Bloom marks a block that overflows by any amount, so a
+// picture that grows down to the bottom is stopped by the block's exact edge, as a dragged one
+// is. A picture that already hung below the block (as one saved by an older Bloom can) may still
+// be made narrower, which brings it up, but not wider.
+function resizedPictureHangsFurtherBelowBlock(
+    state: IInlineImageResizeState,
+): boolean {
+    return (
+        measureHangBelowBlockViewportPx(state.wrapper, state.editable) >
+        state.startHangBelowBlockViewportPx
+    );
+}
+
+// How far a wrapper reaches below the bottom of its block on the screen, or zero when it is
+// inside.
+function measureHangBelowBlockViewportPx(
+    wrapper: HTMLElement,
+    editable: HTMLElement,
+): number {
+    return Math.max(
+        0,
+        wrapper.getBoundingClientRect().bottom -
+            editable.getBoundingClientRect().bottom,
+    );
+}
+
 // How many times continueResize may halve the gap while looking for the largest width that
 // fits. Each step measures the layout once. Eight steps narrow a gap of 90% (the whole range
 // of widths) to well under 1%.
@@ -2363,11 +2367,7 @@ function applyResizeWidth(
     // computeInlineImageFloatOrder for why that must not move the pictures on the other side.
     // Reordering can move the resized wrapper in the DOM too, which changes where its offset is
     // measured from, so it is put back where it started like the others.
-    orderFloatsSoEachCanReachItsTop(
-        state.editable,
-        state.imageTopsInContent,
-        state.viewportPxPerLayoutPx,
-    );
+    orderFloatsSoEachCanReachItsTop(state.editable, state.imageTopsInContent);
     restoreImagePositions(
         state.editable,
         state.imageTopsInContent,
@@ -2422,6 +2422,7 @@ function getContentTopViewportPx(editable: HTMLElement): number {
     return computeBlockContentBox(
         getBox(editable),
         editable.scrollHeight,
+        editable.clientHeight,
         editable.scrollTop,
         getViewportPxPerLayoutPx(editable),
     ).top;
