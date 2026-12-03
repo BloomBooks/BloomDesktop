@@ -42,18 +42,34 @@ export async function getAbcGradeShown(page: Page): Promise<IAbcGradeShown> {
                 throw new Error(
                     `The page (${pageDiv.getAttribute("data-xmatter-page")}) has ${places.length} places for the ABC Reader's grade; expected exactly one. Is the book in the ABC Reader pack?`,
                 );
-            // The content of a pseudo-element, without its quotes; "none" and "normal" draw nothing.
+            // Whether an element takes up room on the page and is not hidden, so that a reader
+            // could see what it draws.
+            const isDrawn = (element: Element) => {
+                const box = element.getBoundingClientRect();
+                return (
+                    box.width > 0 &&
+                    box.height > 0 &&
+                    view.getComputedStyle(element).visibility === "visible"
+                );
+            };
+            const place = places[0];
+            // The text a pseudo-element draws, without its quotes. "none" and "normal" draw
+            // nothing, and neither does text at font size 0, which is how the pack hides the
+            // number in the element itself.
             const drawn = (pseudo: "::before" | "::after") => {
-                const content = view.getComputedStyle(
-                    places[0],
-                    pseudo,
-                ).content;
-                return /^".*"$/.test(content) ? content.slice(1, -1) : "";
+                const style = view.getComputedStyle(place, pseudo);
+                if (!/^".*"$/.test(style.content)) return "";
+                if (!(parseFloat(style.fontSize) > 0)) return "";
+                return style.content.slice(1, -1);
             };
             const shown: {
                 text: string;
                 circle?: { color: string; labelShows: boolean };
-            } = { text: (drawn("::before") + drawn("::after")).trim() };
+            } = {
+                text: isDrawn(place)
+                    ? (drawn("::before") + drawn("::after")).trim()
+                    : "",
+            };
             const circle = pageDiv.querySelector(".numberCircle");
             if (circle) {
                 const label = circle.querySelector(".numberLabel");
@@ -61,7 +77,9 @@ export async function getAbcGradeShown(page: Page): Promise<IAbcGradeShown> {
                     color: view.getComputedStyle(circle).backgroundColor,
                     labelShows:
                         !!label &&
-                        view.getComputedStyle(label).visibility === "visible",
+                        isDrawn(circle) &&
+                        isDrawn(label) &&
+                        parseFloat(view.getComputedStyle(label).fontSize) > 0,
                 };
             }
             return shown;
