@@ -176,11 +176,33 @@ test("a collection on a network drive mapped to a drive letter opens, saves its 
                 ).toHaveText(kText, { timeout: 30000, useInnerText: true });
             },
         );
+    } catch (error) {
+        // The fixture keeps only the collection Bloom has open when the test fails, and the
+        // cleanup below moves Bloom off this one and deletes it, so keep a copy for the report.
+        try {
+            fs.cpSync(
+                localCollection,
+                test.info().outputPath("network-collection"),
+                {
+                    recursive: true,
+                },
+            );
+        } catch {
+            // Best effort: the failure already being reported matters more than this copy.
+        }
+        throw error;
     } finally {
-        // Bloom must let go of the drive before it goes, or it reports the collection missing.
-        if (isOnDrive(bloomApp.collectionDir, drive.root))
-            await openOtherCollection(bloomApp, homeCollection);
-        drive.unmap();
-        removeLocalRoot();
+        try {
+            // Bloom must let go of the drive before it goes, or it reports the collection missing.
+            if (isOnDrive(bloomApp.collectionDir, drive.root))
+                await openOtherCollection(bloomApp, homeCollection);
+        } catch {
+            // Bloom would not switch back (it may have crashed or stopped answering). A restart
+            // starts it again on the test's first collection, off the drive.
+            await bloomApp.restart();
+        } finally {
+            drive.unmap();
+            removeLocalRoot();
+        }
     }
 });
