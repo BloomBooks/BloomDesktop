@@ -113,8 +113,8 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
     // too short for them.
     const blankParagraphAfterText = `
         <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 72px"><p style="margin: 0">summer</p><p class="lowest" style="margin: 0"><br></p></div>`;
-    // A picture docked at the side keeps a gap below it (its bottom margin), which the box has
-    // to hold too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
+    // A picture floated at the side with a bottom margin needs the box to hold that margin
+    // too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
     // box 42px tall.
     const besideTextWithMargin = `
         <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 42px"><div class="lowest" style="float: left; height: 35px; width: 30px; margin-bottom: 10px"></div><p style="margin: 0">summer</p></div>`;
