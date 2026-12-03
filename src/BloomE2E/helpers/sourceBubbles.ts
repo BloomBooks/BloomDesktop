@@ -43,6 +43,35 @@ export async function getShownBoxes(
         );
 }
 
+/**
+ * The same boxes as getShownBoxes, in the order a person sees them from the top of the page down.
+ * Bloom puts a group's boxes in that order with CSS (by Language 1, 2 and 3), not by their order in
+ * the document, so a test of which box is below which reads this.
+ */
+export async function getShownBoxesTopToBottom(
+    page: Page,
+    groupSelector: string,
+    groupIndex = 0,
+): Promise<ILanguageText[]> {
+    return editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex)
+        .locator(".bloom-editable")
+        .evaluateAll((boxes) =>
+            boxes
+                .filter(
+                    (box) => (box as HTMLElement).getClientRects().length > 0,
+                )
+                .map((box) => ({
+                    top: box.getBoundingClientRect().top,
+                    lang: box.getAttribute("lang") ?? "",
+                    text: (box as HTMLElement).innerText.trim(),
+                }))
+                .sort((a, b) => a.top - b.top)
+                .map(({ lang, text }) => ({ lang, text })),
+        );
+}
+
 /** A translation group's source bubble, as a person looking at the group sees it. */
 export interface ISourceBubble {
     /** Whether the group has a source bubble and it is showing on the page. */
