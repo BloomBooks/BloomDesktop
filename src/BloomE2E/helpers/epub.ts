@@ -162,12 +162,27 @@ export async function showEpubPreviewDocument(
         )
             .split("/")
             .pop();
+    // Readium takes no notice of its arrow while the page it is showing still loads, so each
+    // click waits until the page before it has finished.
+    const pageLoaded = async () =>
+        (await getReadiumPageFrame(preview.readium))
+            .evaluate(
+                () =>
+                    document.readyState === "complete" &&
+                    document.fonts.status === "loaded",
+            )
+            .catch(() => false);
     await expect
         .poll(fileShown, {
             message: "Readium did not start on the ePUB's first page.",
         })
         .toBe(Path.basename(spine[0]));
     for (let i = 1; i <= index; i++) {
+        await expect
+            .poll(pageLoaded, {
+                message: `Readium's page ${spine[i - 1]} never finished loading.`,
+            })
+            .toBe(true);
         await preview.readium.locator("#right-page-btn").click();
         await expect
             .poll(fileShown, {
