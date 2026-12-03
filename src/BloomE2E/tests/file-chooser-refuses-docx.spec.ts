@@ -32,7 +32,10 @@ import {
     goToPage,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { openCollectionChooser } from "../helpers/collection";
+import {
+    getOpenCollectionName,
+    openCollectionChooser,
+} from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     getMusicToolState,
@@ -118,7 +121,8 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
         test.setTimeout(240000);
         const page = bloomApp.page;
         const docx = writeDocx(testInfo.outputPath("documents"));
-        const collectionBefore = bloomApp.collectionDir;
+        const collectionBefore = await getOpenCollectionName(page);
+        expect(collectionBefore).toBe("chooser-refuses-docx");
 
         await openCollectionChooser(page);
         const browseButton = page.getByRole("dialog").getByRole("button", {
@@ -152,7 +156,10 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
             page.getByRole("dialog"),
             "The collection chooser should still be open after the file dialog was cancelled.",
         ).toBeVisible({ timeout: 30000 });
-        expect(bloomApp.collectionDir).toBe(collectionBefore);
+        expect(
+            await getOpenCollectionName(page),
+            "Bloom should still have its own collection open.",
+        ).toBe(collectionBefore);
 
         // Close the chooser, as a person does, so that the next test finds the workspace free.
         await page.keyboard.press("Escape");

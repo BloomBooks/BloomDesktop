@@ -767,7 +767,9 @@ export async function followToOtherCollection(
  * The name of the collection Bloom has open, or undefined while Bloom is between collections (its
  * project-scoped endpoints answer 404 then).
  */
-async function getOpenCollectionName(page: Page): Promise<string | undefined> {
+export async function getOpenCollectionName(
+    page: Page,
+): Promise<string | undefined> {
     try {
         return (await apiGet(page, "collections/name")).body;
     } catch (error) {
