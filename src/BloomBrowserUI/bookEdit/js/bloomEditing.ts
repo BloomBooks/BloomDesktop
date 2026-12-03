@@ -50,7 +50,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
-import { storedAiLanguageName } from "./aiLanguageName";
+import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -512,7 +512,7 @@ export function AddLanguageTags(container) {
 // than once per box. (The tag is drawn by an absolutely positioned :after, so it does not change a
 // box's width.)
 export function addLanguageTagsToBoxes(boxes: JQuery) {
-    // An AI translation's box keeps the name stored with it (see aiLanguageName.ts), even where
+    // An AI translation's box keeps the name stored with it (see languageName.ts), even where
     // languageTagFor would give it no tag: removing the attribute would lose the name from the
     // book when the page is saved.
     const editableBoxes = boxes
@@ -565,14 +565,10 @@ function languageTagFor(box: HTMLElement): string | undefined {
         return undefined;
     }
 
-    let whatToSay = "";
-    if (key !== undefined) {
-        whatToSay = theOneLocalizationManager.getText(key);
-        if (!whatToSay) {
-            whatToSay = key; //just show the code
-        }
+    if (key === undefined) {
+        return "";
     }
-    return whatToSay;
+    return languageNameForBox(box);
 }
 
 function SetBookCopyrightAndLicenseButtonVisibility(container) {

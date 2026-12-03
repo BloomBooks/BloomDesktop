@@ -29,7 +29,7 @@ import "../../lib/jquery.alphanum";
 import axios from "axios";
 import { get, wrapAxios } from "../../utils/bloomApi";
 import { EditableDivUtils } from "../js/editableDivUtils";
-import { languageNameForBox } from "../js/aiLanguageName";
+import { languageNameForBox } from "../js/languageName";
 import { ensureFieldFitsOnCustomPage } from "../toolbox/canvas/derivedFieldFitting";
 import { renderRoot } from "../../utils/reactRender";
 import FontSelectComponent, { IFontMetaData } from "./fontSelectComponent";
@@ -1611,11 +1611,13 @@ export default class StyleEditor {
                     styleName,
                 )
                 .done((translation) => {
-                    $("#formatCharDesc").html(translation);
+                    $("#formatCharDesc").text(translation);
                 });
             return;
         }
         //BL-982 Use language name that appears on text windows
+        // The language name and style name come from the book, so the description is set as
+        // text, never parsed as HTML.
         const lang = languageNameForBox(this.boxBeingEdited);
         theOneLocalizationManager
             .asyncGetText(
@@ -1626,7 +1628,7 @@ export default class StyleEditor {
                 styleName,
             )
             .done((translation) => {
-                $("#formatCharDesc").html(translation);
+                $("#formatCharDesc").text(translation);
             });
     }
 

@@ -17,7 +17,7 @@ import "../../lib/jquery.easytabs.js"; //load into global space
 import BloomHintBubbles from "../js/BloomHintBubbles";
 import { postJson, postString } from "../../utils/bloomApi";
 import CopyContentButton from "../../react_components/CopyContentButton";
-import { languageNameForBox } from "../js/aiLanguageName";
+import { languageNameForBox } from "../js/languageName";
 
 declare function GetSettings(): any; // C# (or test code) injects this
 
@@ -184,28 +184,22 @@ export default class BloomSourceBubbles {
                 // Even more bizarrely, we make the id of the list item have that value also, so that
                 // the apparent target of the <a> is the <li> it resides inside. Not sure why this is
                 // helpful.
+                // The name and tag come from the book, so they are set as text and attribute
+                // values, never parsed as HTML.
+                const tabLink = $('<a class="sourceTextTab">')
+                    .attr("href", "#" + langTag)
+                    .text(localizedLanguageName);
                 $(list).append(
-                    '<li id="' +
-                        langTag +
-                        '" title="' +
-                        langTag +
-                        '"><a class="sourceTextTab" href="#' +
-                        langTag +
-                        '">' +
-                        localizedLanguageName +
-                        "</a></li>",
+                    $("<li>")
+                        .attr({ id: langTag, title: langTag })
+                        .append(tabLink),
                 );
-                (
-                    list.get(0) as HTMLElement
-                ).lastElementChild?.firstElementChild?.addEventListener(
-                    "click",
-                    () => {
-                        // Keep the in-session order in sync so the next bubble (e.g. on the next
-                        // page, or after choosing a dropdown language) orders this tab correctly.
-                        BloomSourceBubbles.recordSourceLangViewed(langTag);
-                        postString("editView/sourceTextTab", langTag);
-                    },
-                );
+                tabLink[0].addEventListener("click", () => {
+                    // Keep the in-session order in sync so the next bubble (e.g. on the next
+                    // page, or after choosing a dropdown language) orders this tab correctly.
+                    BloomSourceBubbles.recordSourceLangViewed(langTag);
+                    postString("editView/sourceTextTab", langTag);
+                });
                 // BL-8174: Add a tooltip with the language tag to the item
                 // BL-15212: we no longer want the tag here, just on the language-name label
                 //sourceElement.setAttribute("title", langTag);
