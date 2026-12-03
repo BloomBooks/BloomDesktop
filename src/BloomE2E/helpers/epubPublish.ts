@@ -54,6 +54,42 @@ export async function openEpubPublishScreen(page: Page): Promise<void> {
 }
 
 /**
+ * A link of the ePUB screen, by the text that it shows in Bloom's UI language. The string of
+ * `l10nKey` is either the link's whole text (the help links in the screen's Help group) or a
+ * sentence whose link is the part in [square brackets] (the notes beside Save..., PWithLink.tsx).
+ */
+export async function getEpubScreenLink(
+    page: Page,
+    l10nKey: string,
+    englishText: string,
+): Promise<Locator> {
+    const text = await getUiString(page, l10nKey, englishText);
+    const bracketed = /\[([^\]]+)\]/.exec(text);
+    return page
+        .locator(PUBLISH_SCREEN)
+        .getByRole("link", { name: (bracketed ? bracketed[1] : text).trim() });
+}
+
+/**
+ * Check that Bloom's window still shows the ePUB screen at the address that it had: a click on one
+ * of the screen's links must open what it links to somewhere else (the help window, the system
+ * browser, a dialog), and leave the screen where it was.
+ */
+export async function expectEpubScreenStillShown(
+    page: Page,
+    screenUrl: string,
+    afterWhat: string,
+): Promise<void> {
+    expect(page.url(), `Bloom's window left the ePUB screen ${afterWhat}`).toBe(
+        screenUrl,
+    );
+    await expect(
+        page.locator(PREVIEW_BUTTON),
+        `the ePUB screen's Preview button is not showing ${afterWhat}`,
+    ).toBeVisible();
+}
+
+/**
  * The mode Bloom will publish the selected book's ePUB in, which is the one the ePUB screen's
  * "ePUB mode" list shows. A book with comic bubbles is always "fixed", whatever was chosen for it.
  */
