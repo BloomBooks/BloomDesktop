@@ -43,6 +43,8 @@ export type PaletteItem =
     // The Game tool's GIF item, which makes an image element marked bloom-gif.
     | "gif"
     | "video"
+    // The Game tool's rectangle item, in the Correct and Wrong tabs' palettes.
+    | "rectangle"
     | "speech"
     | "caption"
     | "sound"

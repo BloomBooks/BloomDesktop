@@ -929,3 +929,89 @@ export async function dragDraggableItemOnto(
         `Item ${itemId} should sit in the middle of the target of ${targetOf} (pixels off)`,
     ).toBeLessThanOrEqual(1);
 }
+
+/** Which of two overlapping items of a page is drawn in front where they overlap. */
+export interface IDrawnInFront {
+    /** False when the two items share no point on screen, so neither can hide the other. */
+    overlap: boolean;
+    /** True when `item` is drawn over `other` at the middle of the part that they share. */
+    itemInFront: boolean;
+    /**
+     * What is drawn at that point, top first, down to the lower of the two: the tag and classes of
+     * each element, so a failure can say what was in front.
+     */
+    stack: string[];
+}
+
+/**
+ * Whether `item` is drawn in front of `other` where they overlap, both on the same page frame, as
+ * a person sees them. The point checked is the middle of the part of the window that both cover.
+ *
+ * The browser's hit testing gives the order things are drawn in, but it skips anything with
+ * pointer-events: none, and the Correct and Wrong tabs give everything made in Start that style
+ * (Games.less), though it is still drawn. So for this one reading every element takes the hit; the
+ * style goes again before anything can be drawn or saved with it.
+ */
+export async function getDrawnInFront(
+    item: Locator,
+    other: Locator,
+): Promise<IDrawnInFront> {
+    const otherHandle = await other.elementHandle();
+    if (!otherHandle) throw new Error("The other item is not on the page.");
+    try {
+        return await item.evaluate((itemElement, otherElement) => {
+            const doc = itemElement.ownerDocument;
+            const view = doc.defaultView!;
+            const overlapOf = () => {
+                const a = itemElement.getBoundingClientRect();
+                const b = otherElement.getBoundingClientRect();
+                return {
+                    left: Math.max(a.left, b.left),
+                    top: Math.max(a.top, b.top),
+                    right: Math.min(a.right, b.right),
+                    bottom: Math.min(a.bottom, b.bottom),
+                };
+            };
+            let shared = overlapOf();
+            if (shared.right <= shared.left || shared.bottom <= shared.top)
+                return { overlap: false, itemInFront: false, stack: [] };
+            // elementsFromPoint finds nothing outside the window, so bring the point into it, and
+            // scroll back afterwards, so that the next step sees the page where it was.
+            const scrolledFrom = { x: view.scrollX, y: view.scrollY };
+            view.scrollBy(
+                (shared.left + shared.right) / 2 - view.innerWidth / 2,
+                (shared.top + shared.bottom) / 2 - view.innerHeight / 2,
+            );
+            shared = overlapOf();
+            const x = (shared.left + shared.right) / 2;
+            const y = (shared.top + shared.bottom) / 2;
+            const allHittable = doc.createElement("style");
+            allHittable.textContent =
+                "*, *::before, *::after { pointer-events: auto !important; }";
+            doc.head.appendChild(allHittable);
+            let hits: Element[];
+            try {
+                // Top first.
+                hits = doc.elementsFromPoint(x, y);
+            } finally {
+                allHittable.remove();
+                view.scrollTo(scrolledFrom.x, scrolledFrom.y);
+            }
+            const itemAt = hits.findIndex((h) => itemElement.contains(h));
+            const otherAt = hits.findIndex((h) => otherElement.contains(h));
+            const lowest = Math.max(itemAt, otherAt);
+            return {
+                overlap: itemAt >= 0 && otherAt >= 0,
+                itemInFront: itemAt >= 0 && (otherAt < 0 || itemAt < otherAt),
+                stack: hits
+                    .slice(0, lowest + 1)
+                    .map(
+                        (h) =>
+                            `${h.tagName.toLowerCase()}${h.className && typeof h.className === "string" ? "." + h.className.trim().split(/\s+/).join(".") : ""}`,
+                    ),
+            };
+        }, otherHandle);
+    } finally {
+        await otherHandle.dispose();
+    }
+}
