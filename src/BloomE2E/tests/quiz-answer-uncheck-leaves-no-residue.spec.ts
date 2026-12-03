@@ -86,11 +86,23 @@ interface IRect {
     bottom: number;
 }
 
+/** The strip's width in the page's CSS pixels. */
+const kStripCssWidth = 48;
+
+interface IBoxStrip {
+    picture: IDecodedPicture;
+    /**
+     * How many of the picture's pixels one of the page's CSS pixels takes: more than 1 when the
+     * display is scaled or the page zoomed.
+     */
+    pixelsPerCssPixel: number;
+}
+
 /** The pixels the Edit tab paints in the strip left of an answer's text, where its box is. */
 async function captureBoxStrip(
     page: Page,
     choice: Locator,
-): Promise<IDecodedPicture> {
+): Promise<IBoxStrip> {
     // The box is drawn as the ::before of the div after the check box input, 30px to its left
     // (simpleComprehensionQuiz.less), so the strip runs from 50px left of that div to just
     // before it, and from a little above the box to a little below it. The page may be zoomed,
@@ -105,11 +117,12 @@ async function captureBoxStrip(
     const clip = {
         x: drawn.x - 50 * zoom,
         y: drawn.y - 4 * zoom,
-        width: 48 * zoom,
+        width: kStripCssWidth * zoom,
         height: 29 * zoom,
     };
     const png = await page.screenshot({ clip });
-    return readEncodedImagePixels(page, png);
+    const picture = await readEncodedImagePixels(page, png);
+    return { picture, pixelsPerCssPixel: picture.width / kStripCssWidth };
 }
 
 /** The smallest rectangle holding every blue pixel of the strip, or undefined when none is. */
@@ -162,9 +175,10 @@ interface IStripReading {
  * unticked box's outline must lie within it, and everything blue outside it counts as residue.
  */
 function readStrip(
-    strip: IDecodedPicture,
+    boxStrip: IBoxStrip,
     tickedBox: IRect | undefined,
 ): IStripReading {
+    const strip = boxStrip.picture;
     const box = blueBounds(strip);
     const reading: IStripReading = {
         box,
@@ -174,8 +188,10 @@ function readStrip(
         blueOutside: [],
         red: [],
     };
-    // The outline is 2px wide; skip a pixel more for its anti-aliased inner edge.
-    const interior = box ? shrink(box, 3) : undefined;
+    // The outline is 2 CSS pixels wide, which is more of the picture's pixels on a scaled display;
+    // skip a pixel more for its anti-aliased inner edge.
+    const outline = Math.ceil(2 * boxStrip.pixelsPerCssPixel) + 1;
+    const interior = box ? shrink(box, outline) : undefined;
     for (let y = 0; y < strip.height; y++)
         for (let x = 0; x < strip.width; x++) {
             const color = pixelOf(strip, x, y);
