@@ -32,7 +32,7 @@ import {
     typeInGroup,
 } from "./bookMaking";
 import { realClickAt } from "./realClick";
-import { enableToolForBook, expandTool } from "./toolbox";
+import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
 
 /** The three choices of the Music tool, by the value its radio buttons carry. */
 export type MusicChoice = "noMusic" | "continueMusic" | "newMusic";
@@ -178,8 +178,19 @@ export interface IToolMusicPlayback {
 export async function getMusicToolPlayback(
     page: Page,
 ): Promise<IToolMusicPlayback> {
-    const frame = await openMusicTool(page);
-    const { src, paused, currentTime } = await frame
+    await openMusicTool(page);
+    return readMusicToolPlayback(page);
+}
+
+/**
+ * Read what the Music tool's own player is playing, as getMusicToolPlayback does, but without
+ * expanding the Music tool: the player stays in the toolbox while another tool is expanded, and
+ * expanding the Music tool would change what a test is looking at.
+ */
+export async function readMusicToolPlayback(
+    page: Page,
+): Promise<IToolMusicPlayback> {
+    const { src, paused, currentTime } = await toolboxFrame(page)
         .locator("#musicPlayer")
         .evaluate((audio: HTMLAudioElement) => ({
             src: audio.getAttribute("src") ?? "",
@@ -193,6 +204,21 @@ export async function getMusicToolPlayback(
         playing: !paused,
         currentTime,
     };
+}
+
+/**
+ * Which face the Music tool's Play button shows: "pause" while the tool thinks its music is
+ * playing (the button carries the class "playing" and draws the pause icon, musicToolControls.tsx),
+ * and "play" otherwise. Reads the button without expanding the Music tool.
+ */
+export async function getMusicToolPlayButton(
+    page: Page,
+): Promise<"play" | "pause"> {
+    const classes =
+        (await toolboxFrame(page)
+            .locator("#musicPreview")
+            .getAttribute("class")) ?? "";
+    return classes.split(/\s+/).includes("playing") ? "pause" : "play";
 }
 
 /**
