@@ -13,6 +13,7 @@
 //   reader now has, which is what Bloom Reader compares with its own copy's version.txt to decide
 //   that it need not ask again (NewBookListenerService.IsBookUpToDate).
 
+import * as os from "node:os";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import { readZip, type IArchiveEntry } from "../helpers/bulkBloomPub";
@@ -27,7 +28,6 @@ import {
     type IBloomReaderAdvert,
 } from "../helpers/fakeBloomReader";
 import {
-    closePublishProgressDialog,
     publishProgressMessages,
     selectPublishDestination,
 } from "../helpers/publish";
@@ -42,6 +42,20 @@ test.use({
 
 const kTitle = "TC190 Wi-Fi Book";
 const kDeviceName = "TC190 fake Bloom Reader";
+
+/**
+ * The adverts that came from the Bloom under test, and not from another computer on the network
+ * that shares a book too. An advert's sender is Environment.MachineName, the NetBIOS name that
+ * Windows also gives as COMPUTERNAME.
+ */
+function advertsFromThisComputer(
+    reader: FakeBloomReader,
+): IBloomReaderAdvert[] {
+    const name = (process.env.COMPUTERNAME ?? os.hostname()).toLowerCase();
+    return reader.adverts.filter(
+        (advert) => advert.sender?.toLowerCase() === name,
+    );
+}
 
 test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that asks for it [Test Case ID 190]", async ({
     bloomApp,
@@ -89,12 +103,12 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                     { timeout: 120000 },
                 );
                 await expect
-                    .poll(() => reader.adverts.length, {
+                    .poll(() => advertsFromThisComputer(reader).length, {
                         timeout: 30000,
-                        message: `The fake Bloom Reader heard no advert of the book on UDP port 5913. Unreadable adverts: ${JSON.stringify(reader.unreadableAdverts)}`,
+                        message: `The fake Bloom Reader heard no advert from this computer on UDP port 5913. Adverts heard: ${JSON.stringify(reader.adverts)}. Unreadable adverts: ${JSON.stringify(reader.unreadableAdverts)}`,
                     })
                     .toBeGreaterThan(0);
-                firstAdvert = reader.adverts[0];
+                firstAdvert = advertsFromThisComputer(reader)[0];
                 expect(
                     firstAdvert.title,
                     "The advert should name the book by its title.",
@@ -116,11 +130,11 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
             "The fake Bloom Reader asks for the book: Bloom sends it a BloomPUB of it",
             async () => {
                 requestedAt = Date.now();
-                // Bloom Reader asks at the address that the advert gives, and gives its own address;
-                // here both are this machine's.
+                // Bloom Reader asks at the address that the advert gives, and gives its own address.
+                // The fake reader is on this computer, and takes books only on the loopback address.
                 await reader.requestBook(
                     firstAdvert!.senderIP,
-                    firstAdvert!.senderIP,
+                    "127.0.0.1",
                     kDeviceName,
                 );
                 await expect
@@ -206,7 +220,7 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
                 await expect
                     .poll(
                         () =>
-                            reader.adverts
+                            advertsFromThisComputer(reader)
                                 .filter(
                                     (advert) => advert.heardAt > requestedAt,
                                 )
@@ -223,12 +237,31 @@ test("Share over Wi-Fi advertises the book and sends it to a Bloom Reader that a
         );
 
         await step(
-            "Stop Publishing ends the sharing, and the dialog can be closed",
+            "Stop Publishing: the dialog offers its Close button, which closes it",
             async () => {
-                await page
-                    .getByTestId("PublishTab.Common.StopPublishing")
-                    .click();
-                await closePublishProgressDialog(page, "BloomPUB");
+                const dialog = page.locator(".MuiDialog-root.progress-dialog");
+                const stop = dialog.getByTestId(
+                    "PublishTab.Common.StopPublishing",
+                );
+                await stop.click();
+                await expect(
+                    stop,
+                    "Stop Publishing should go once the sharing has stopped.",
+                ).toHaveCount(0, { timeout: 30000 });
+                // Close is the dialog's only filled button once it is done
+                // (PublishProgressDialogInner.tsx); its label is localized.
+                const close = dialog.locator(
+                    ".MuiDialogActions-root button.MuiButton-contained",
+                );
+                await expect(
+                    close,
+                    "The dialog should offer its Close button after Stop Publishing.",
+                ).toBeVisible({ timeout: 30000 });
+                await close.click();
+                await expect(
+                    dialog,
+                    "The Publishing dialog should close.",
+                ).toHaveCount(0, { timeout: 30000 });
             },
         );
     } finally {

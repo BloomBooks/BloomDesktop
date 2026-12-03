@@ -8,6 +8,8 @@
 //   (WiFiPublisher.UploadToDevice).
 //
 // The ports are fixed by Bloom and Bloom Reader, so only one of these can run on a machine at a time.
+// It takes books only on the loopback address, so a reader of Bloom's must give 127.0.0.1 as its
+// address, and nothing else on the network can send it anything.
 
 import * as dgram from "node:dgram";
 import * as http from "node:http";
@@ -18,6 +20,8 @@ const kAdvertPort = 5913;
 const kBookPort = 5914;
 /** The port Bloom listens on for requests for the book (BloomReaderUDPListener._portToListen). */
 const kRequestPort = 5915;
+/** The largest book the fake reader takes; a test's book is far smaller. */
+const kMaxBookBytes = 100 * 1024 * 1024;
 
 /** One advert, as WiFiAdvertiser.UpdateAdvertisementBasedOnCurrentIpAddress writes it. */
 export interface IBloomReaderAdvert {
@@ -62,8 +66,19 @@ export class FakeBloomReader {
         });
         bookServer.on("request", (request, response) => {
             const chunks: Buffer[] = [];
-            request.on("data", (chunk: Buffer) => chunks.push(chunk));
+            let size = 0;
+            request.on("data", (chunk: Buffer) => {
+                size += chunk.length;
+                if (size > kMaxBookBytes) {
+                    response.writeHead(413);
+                    response.end();
+                    request.destroy();
+                    return;
+                }
+                chunks.push(chunk);
+            });
             request.on("end", () => {
+                if (size > kMaxBookBytes) return;
                 const url = new URL(request.url ?? "/", "http://fake-reader");
                 this.books.push({
                     method: request.method ?? "",
@@ -108,7 +123,7 @@ export class FakeBloomReader {
                         ),
                     ),
                 );
-                bookServer.listen(kBookPort, "0.0.0.0", () => resolve());
+                bookServer.listen(kBookPort, "127.0.0.1", () => resolve());
             });
         } catch (error) {
             advertSocket.close();
