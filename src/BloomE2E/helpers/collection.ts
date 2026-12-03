@@ -737,7 +737,7 @@ function findCollectionFile(collectionDir: string): string {
  * on, with bloomApp.collectionDir the new collection), and return it once Bloom reports that
  * collection as the open one and ready.
  */
-async function followToOtherCollection(
+export async function followToOtherCollection(
     bloomApp: IBloomApp,
     collectionFile: string,
     askForCollection: (page: Page) => Promise<unknown>,
