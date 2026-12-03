@@ -22,6 +22,8 @@ import {
 import {
     canvasElements,
     dispatchPaletteDrag,
+    openCanvasElementMenu,
+    openCanvasElementSubmenu,
     selectCanvasElementAt,
     type PaletteItem,
 } from "./canvasElements";
@@ -489,6 +491,135 @@ export async function chooseGameSoundFile(
             message: `The page never named ${fileName} as its ${soundType} sound.`,
         })
         .toBe(fileName);
+}
+
+/**
+ * The sound a draggable item plays when touched, as the page records it: the file name in the
+ * book's audio folder (its data-sound), or "none" when it has none.
+ */
+export async function getDraggableItemSound(
+    page: Page,
+    draggableId: string,
+): Promise<string> {
+    const attribute = await editablePageFrame(page)
+        .locator(`[data-draggable-id="${draggableId}"]`)
+        .getAttribute("data-sound");
+    return attribute ?? "none";
+}
+
+/**
+ * Give the selected draggable item, which has no sound yet, the sound file at `filePath` through its
+ * "..." menu: the sound row ("None"), then "Choose...", answering the file chooser with `filePath`.
+ * Returns once the item names the file, which Bloom has copied into the book's audio folder by then
+ * (fileIO/chooseFile copies it before it answers).
+ */
+export async function chooseDraggableItemSoundFile(
+    page: Page,
+    draggableId: string,
+    filePath: string,
+): Promise<void> {
+    await armFileChooser(page, filePath);
+    // With no sound chosen, the sound row carries the localization id of "None", its label.
+    await openCanvasElementSubmenu(page, "EditTab.Toolbox.DragActivity.None");
+    const frame = editablePageFrame(page);
+    const menus = frame.locator(".MuiMenu-list:visible");
+    await menus
+        .last()
+        .locator('li[data-testid="EditTab.Toolbox.DragActivity.ChooseSound"]')
+        .click();
+    // "Choose..." shuts the menu, but its submenu stays drawn while the pointer rests on it, as a
+    // person's would until they move on. clickCanvasElementSubmenuItem moves the pointer onto a
+    // Canvas page's canvas, which a game page does not have, so this moves it to the page's corner.
+    await movePointerToGamePageCorner(page);
+    await expect
+        .poll(async () => menus.count(), {
+            timeout: 30000,
+            message: 'Choosing "Choose..." left a menu on screen.',
+        })
+        .toBe(0);
+    const fileName = path.basename(filePath);
+    await expect
+        .poll(() => getDraggableItemSound(page, draggableId), {
+            timeout: 15000,
+            message: `The draggable item never named ${fileName} as its sound.`,
+        })
+        .toBe(fileName);
+}
+
+/**
+ * What the selected draggable item's "..." menu shows about its sound: the label of the sound row
+ * (the chosen sound's name, or "None"), and the sound marked with a check in that row's submenu,
+ * or null when none is. Closes the menu again before it returns.
+ *
+ * A sound row that names a chosen sound has no localization id, since its label is the file's name,
+ * so the row is found by its speaker icon (MUI's VolumeUpIcon), and the current sound in the
+ * submenu by its check icon.
+ */
+export async function readDraggableItemSoundMenu(
+    page: Page,
+): Promise<{ row: string; current: string | null }> {
+    await openCanvasElementMenu(page);
+    const frame = editablePageFrame(page);
+    const menus = frame.locator(".MuiMenu-list:visible");
+    const row = menus
+        .first()
+        .locator('li:has(svg[data-testid="VolumeUpIcon"])')
+        .first();
+    await expect(
+        row,
+        "The draggable item's menu has no sound row (a row with a speaker icon).",
+    ).toBeVisible({ timeout: 15000 });
+    const rowLabel = (await row.innerText()).trim();
+    await row.hover();
+    await expect
+        .poll(async () => menus.count(), {
+            timeout: 15000,
+            message: `Resting the pointer on the sound row "${rowLabel}" did not open its submenu.`,
+        })
+        .toBe(2);
+    const checked = menus
+        .last()
+        .locator('li[role="menuitem"]:has(svg[data-testid="CheckIcon"])');
+    const current =
+        (await checked.count()) > 0
+            ? (await checked.first().innerText()).trim()
+            : null;
+    // closeCanvasElementMenu moves the pointer onto a Canvas page's canvas, which a game page does
+    // not have. A person moves off the menus and presses Escape: once on the submenu, which an MUI
+    // menu answers only while it is the topmost one, and once on the menu.
+    await movePointerToGamePageCorner(page);
+    if ((await menus.count()) > 1) {
+        await menus.last().press("Escape");
+        await expect
+            .poll(async () => menus.count(), {
+                timeout: 30000,
+                message:
+                    "Pressing Escape on the sound submenu did not close it.",
+            })
+            .toBeLessThanOrEqual(1);
+    }
+    if ((await menus.count()) > 0) await menus.first().press("Escape");
+    await expect
+        .poll(async () => menus.count(), {
+            timeout: 30000,
+            message: "Pressing Escape did not close the draggable item's menu.",
+        })
+        .toBe(0);
+    return { row: rowLabel, current };
+}
+
+/**
+ * Move the pointer to just inside the top-left corner of the game page being edited, where no menu
+ * is drawn, so that a submenu it rested on closes. Moves only; it does not click.
+ */
+async function movePointerToGamePageCorner(page: Page): Promise<void> {
+    const box = await editablePageFrame(page)
+        .locator(".bloom-page")
+        .first()
+        .boundingBox();
+    if (!box)
+        throw new Error("The game page being edited has no box on screen.");
+    await page.mouse.move(box.x + 4, box.y + 4, { steps: 5 });
 }
 
 /**
