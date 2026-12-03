@@ -54,6 +54,55 @@ export async function openEpubPublishScreen(page: Page): Promise<void> {
 }
 
 /**
+ * A link of the ePUB screen, by the text that it shows in Bloom's UI language. The string of
+ * `l10nKey` is the link's whole text when `inSentence` is false (the help links in the screen's
+ * Help group), and a sentence whose link is the part in square brackets when it is true (the
+ * notes beside Save..., PWithLink.tsx).
+ */
+export async function getEpubScreenLink(
+    page: Page,
+    l10nKey: string,
+    englishText: string,
+    inSentence: boolean,
+): Promise<Locator> {
+    const text = await getUiString(page, l10nKey, englishText);
+    return page.locator(PUBLISH_SCREEN).getByRole("link", {
+        name: (inSentence ? linkTextInSentence(text) : text).trim(),
+    });
+}
+
+/**
+ * The part of a sentence that PWithLink shows as its link: from the first "]" back to the "["
+ * nearest before it, as splitAtLinkText (utils/textUtils.ts) finds it, so that a translation
+ * that wraps the whole sentence in brackets as well, as Pseudo-English does, still gives the
+ * link's own text. A sentence with no such pair is all link.
+ */
+function linkTextInSentence(text: string): string {
+    const close = text.indexOf("]");
+    const open = close < 0 ? -1 : text.lastIndexOf("[", close);
+    return open < 0 ? text : text.substring(open + 1, close);
+}
+
+/**
+ * Check that Bloom's window still shows the ePUB screen at the address that it had: a click on one
+ * of the screen's links must open what it links to somewhere else (the help window, the system
+ * browser, a dialog), and leave the screen where it was.
+ */
+export async function expectEpubScreenStillShown(
+    page: Page,
+    screenUrl: string,
+    afterWhat: string,
+): Promise<void> {
+    expect(page.url(), `Bloom's window left the ePUB screen ${afterWhat}`).toBe(
+        screenUrl,
+    );
+    await expect(
+        page.locator(PREVIEW_BUTTON),
+        `the ePUB screen's Preview button is not showing ${afterWhat}`,
+    ).toBeVisible();
+}
+
+/**
  * The mode Bloom will publish the selected book's ePUB in, which is the one the ePUB screen's
  * "ePUB mode" list shows. A book with comic bubbles is always "fixed", whatever was chosen for it.
  */
@@ -1101,6 +1150,48 @@ export async function getEpubPreviewPageReadAloud(
             });
         },
         { text: smilText, smilAddress: overlayUrl, pageAddress: pageUrl },
+    );
+}
+
+/**
+ * Where sound first starts in an audio file of the ePUB preview (a clip's `audioUrl`, from
+ * getEpubPreviewPageReadAloud) at or after each of `fromSeconds`: the first moment, in seconds
+ * from the file's start, when a sample is louder than `loudness` (on a scale where 1 is full
+ * scale). Null for a start after which the file is silent to its end. The file is fetched and
+ * decoded as the reader plays it, so this tells what the audio holds, where the media overlay
+ * only says what it should hold.
+ */
+export async function getEpubAudioSoundOnsets(
+    page: Page,
+    audioUrl: string,
+    fromSeconds: number[],
+    loudness = 0.01,
+): Promise<(number | null)[]> {
+    return page.evaluate(
+        async ({ address, starts, threshold }) => {
+            const response = await fetch(address);
+            if (!response.ok)
+                throw new Error(
+                    `Fetching ${address} answered ${response.status}.`,
+                );
+            const audio = await new OfflineAudioContext(
+                1,
+                1,
+                44100,
+            ).decodeAudioData(await response.arrayBuffer());
+            const samples = audio.getChannelData(0);
+            return starts.map((start) => {
+                for (
+                    let i = Math.max(0, Math.floor(start * audio.sampleRate));
+                    i < samples.length;
+                    i++
+                )
+                    if (Math.abs(samples[i]) > threshold)
+                        return i / audio.sampleRate;
+                return null;
+            });
+        },
+        { address: audioUrl, starts: fromSeconds, threshold: loudness },
     );
 }
 

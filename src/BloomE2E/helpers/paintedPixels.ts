@@ -108,6 +108,41 @@ export async function makeSolidColorPng(
 }
 
 /**
+ * Write a PNG of `width` by `height` pixels to `filePath` made of vertical stripes of equal width,
+ * one of each of `colors`, left to right, every pixel opaque. With no white in it, Bloom shows it as
+ * it is, so the colour painted at the middle of each stripe can be read back.
+ */
+export async function makeVerticalStripesPng(
+    page: Page,
+    filePath: string,
+    width: number,
+    height: number,
+    colors: IRgba[],
+): Promise<void> {
+    const base64 = await page.evaluate(
+        async ({ width, height, colors }) => {
+            const canvas = new OffscreenCanvas(width, height);
+            const context = canvas.getContext("2d")!;
+            colors.forEach((color, index) => {
+                const from = Math.round((index * width) / colors.length);
+                const to = Math.round(((index + 1) * width) / colors.length);
+                context.fillStyle = `rgb(${color.r}, ${color.g}, ${color.b})`;
+                context.fillRect(from, 0, to - from, height);
+            });
+            const blob = await canvas.convertToBlob({ type: "image/png" });
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 0x8000)
+                binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            return btoa(binary);
+        },
+        { width, height, colors },
+    );
+    fs.mkdirSync(Path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
+}
+
+/**
  * Write a PNG of `width` by `height` pixels to `filePath` that looks to Bloom like a photograph
  * saved as a PNG: opaque, a smooth gradient of colour with fine grain over it, as a camera's
  * picture has. Grain is what PNG compresses worst and JPEG best, so the file is several times
