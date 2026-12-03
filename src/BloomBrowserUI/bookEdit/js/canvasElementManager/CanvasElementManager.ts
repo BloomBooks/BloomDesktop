@@ -32,6 +32,8 @@ import {
     EnableAllImageEditing,
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
+    getImageOrVideoFromCanvasElement,
+    getOwnCanvasElementContent,
     kImageContainerClass,
     normalizeCoverImageDesignation,
     SetupMetadataButton,
@@ -1495,20 +1497,6 @@ export class CanvasElementManager {
     private minWidth = 30; // @MinTextBoxWidth in canvasTool.less
     private minHeight = 30; // @MinTextBoxHeight in canvasTool.less
 
-    private getImageOrVideo(): HTMLElement | undefined {
-        // It will have one or the other or neither, but not both, so it doesn't much matter
-        // which we search for first. But images are probably more common.
-        const imgC =
-            this.activeElement?.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
-        if (img) return img;
-        const videoC = this.activeElement?.getElementsByClassName(
-            "bloom-videoContainer",
-        )[0];
-        const video = videoC?.getElementsByTagName("video")[0];
-        return video;
-    }
-
     private adjustStuffRelatedToImage(
         activeElement: HTMLElement,
         img: HTMLImageElement | undefined,
@@ -1780,13 +1768,8 @@ export class CanvasElementManager {
             this.alignControlFrameWithActiveElement();
             return;
         }
-        // A table's shape comes from its rows and columns. A picture or video in one of its cells
-        // is not the table's content in the sense meant here, so it must not reshape the table.
-        if (canvasElement.getElementsByClassName("bloom-table").length > 0) {
-            this.alignControlFrameWithActiveElement();
-            return;
-        }
-        const imgOrVideo = this.getImageOrVideo();
+        // Only the canvas element's own picture or video shapes it: one in a table cell does not.
+        const imgOrVideo = getImageOrVideoFromCanvasElement(canvasElement);
         if (!imgOrVideo || imgOrVideo.style.width) {
             // We don't have an image, or we've already done cropping on it, so we should not force the
             // container back to the original image shape.
@@ -2927,13 +2910,7 @@ export class CanvasElementManager {
         canvasElement: HTMLElement,
         className: string,
     ): boolean {
-        for (let i = 0; i < canvasElement.childElementCount; i++) {
-            const child = canvasElement.children[i] as HTMLElement;
-            if (child && child.classList.contains(className)) {
-                return true;
-            }
-        }
-        return false;
+        return !!getOwnCanvasElementContent(canvasElement, className);
     }
 
     public isActiveElementPictureCanvasElement(): boolean {

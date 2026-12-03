@@ -19,7 +19,11 @@ import { changeImageInfo } from "../bloomEditing";
 import { addSkeletonIfEmpty } from "../linkGrid";
 import { languageClassesOf } from "../translationGroupLanguages";
 import { AttachNewTableThatFillsItsSpace } from "../tableEditing";
-import { kImageContainerClass, kImageContainerSelector } from "../bloomImages";
+import {
+    getOwnCanvasElementContent,
+    kImageContainerClass,
+    kImageContainerSelector,
+} from "../bloomImages";
 import { getExactClientSize } from "../../../utils/elementUtils";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import { kVideoContainerClass } from "../videoUtils";
@@ -463,13 +467,7 @@ export class CanvasElementFactories {
         canvasElement: HTMLElement,
         className: string,
     ): boolean {
-        for (let i = 0; i < canvasElement.childElementCount; i++) {
-            const child = canvasElement.children[i] as HTMLElement;
-            if (child && child.classList.contains(className)) {
-                return true;
-            }
-        }
-        return false;
+        return !!getOwnCanvasElementContent(canvasElement, className);
     }
 
     private isPictureCanvasElement(canvasElement: HTMLElement): boolean {

@@ -373,15 +373,10 @@ export class CanvasElementPointerInteractions {
     private canvasElementHoldingTableAt(
         event: MouseEvent,
     ): HTMLElement | undefined {
-        const doc = (event.target as Node).ownerDocument ?? document;
-        const cell = doc
+        const cell = (event.target as Element).ownerDocument
             .elementsFromPoint(event.clientX, event.clientY)
             .find((element) => element.classList.contains("bloom-cell"));
-        return (
-            cell
-                ?.closest(".bloom-table")
-                ?.closest<HTMLElement>(kCanvasElementSelector) ?? undefined
-        );
+        return cell?.closest<HTMLElement>(kCanvasElementSelector) ?? undefined;
     }
 
     // MUST be defined this way, rather than as a member function, so that it can

@@ -19,6 +19,7 @@ import {
     kImageContainerSelector,
 } from "../toolbox/canvas/canvasElementConstants";
 import { updateCanvasElementClass } from "../toolbox/canvas/canvasElementDomUtils";
+import { kVideoContainerClass } from "./videoUtils";
 
 import { farthest } from "../../utils/elementUtils";
 import { EditableDivUtils } from "./editableDivUtils";
@@ -957,24 +958,33 @@ export function getImageFromContainer(
 }
 
 /**
- * The first element of `className` that is the canvas element's own content: one that is not
- * inside a table the canvas element holds. A picture or video in a table cell belongs to that
- * cell (each picture cell has a canvas element of its own), never to the canvas element that
- * holds the whole table, so it must not make that canvas element act like a picture: keep its
- * aspect ratio when resized, offer cropping, or have the picture's crop rewritten.
+ * The canvas element's own content of `className`: a child of the canvas element, which is
+ * where its picture, video or text box always sits. Content further down belongs to something
+ * the canvas element holds. A picture in a table cell, for instance, has a canvas element of its
+ * own inside the cell, so it must not make the canvas element holding the whole table act like a
+ * picture: keep its aspect ratio when resized, offer cropping, or have the picture's crop
+ * rewritten.
  */
 export function getOwnCanvasElementContent(
     canvasElement: HTMLElement,
     className: string,
 ): HTMLElement | undefined {
-    return Array.from(
-        canvasElement.getElementsByClassName(
-            className,
-        ) as HTMLCollectionOf<HTMLElement>,
-    ).find((element) => {
-        const table = element.closest(".bloom-table");
-        return !table || !canvasElement.contains(table);
-    });
+    return Array.from(canvasElement.children).find((child) =>
+        child.classList.contains(className),
+    ) as HTMLElement | undefined;
+}
+
+/** The canvas element's own picture or video element, if it has one. */
+export function getImageOrVideoFromCanvasElement(
+    canvasElement: HTMLElement,
+): HTMLElement | undefined {
+    return (
+        getImageFromCanvasElement(canvasElement) ??
+        getOwnCanvasElementContent(
+            canvasElement,
+            kVideoContainerClass,
+        )?.getElementsByTagName("video")[0]
+    );
 }
 
 // Given a canvas element which may or may not be an image canvas element, if it IS an image canvas element,

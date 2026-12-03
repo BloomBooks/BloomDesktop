@@ -201,11 +201,10 @@ export function setupControlFrame(
         // of the bloom-page.
         document.body.appendChild(toolboxRoot);
     }
-    const imageContainer = getOwnCanvasElementContent(
+    const hasImage = !!getOwnCanvasElementContent(
         eltToPutControlsOn,
         kImageContainerClass,
     );
-    const hasImage = !!imageContainer;
     const hasSvg =
         eltToPutControlsOn.getElementsByClassName("bloom-svg").length > 0;
     const hasText =
