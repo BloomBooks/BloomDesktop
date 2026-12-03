@@ -27,8 +27,14 @@
 // select), and its color buttons open Bloom's color picker dialog, which lands in the page frame.
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { editablePageFrame, goToPage, type IBookPage } from "./bookMaking";
+import {
+    clickInGroup,
+    editablePageFrame,
+    goToPage,
+    type IBookPage,
+} from "./bookMaking";
 import { cssColorToHex, cssPxToPt } from "./cssValues";
+import type { IRect as IGeometryRect } from "./geometry";
 import { realClickAt } from "./realClick";
 import { getZoom, setZoom } from "./workspace";
 
@@ -128,17 +134,30 @@ export async function waitForFormatGear(page: Page): Promise<IRect> {
     return gear!;
 }
 
+/** Where the format gear is, beside its text box and the page's page number. */
+export interface IFormatGearSurroundings {
+    /** How far the gear sits in from the left edge of its text box, in the page's own CSS pixels. */
+    insetFromTextBox: number;
+    /** The gear, in the page frame's client coordinates. */
+    gear: IGeometryRect;
+    /** The page number, in the same coordinates; undefined when the page shows none. */
+    pageNumber: IGeometryRect | undefined;
+    /** How many client pixels one of the page's own CSS pixels takes up at the current zoom. */
+    scale: number;
+}
+
 /**
- * How far the format gear sits in from the left edge of the text box it belongs to, in the page's
- * own CSS pixels, so the Edit tab's zoom does not change it. Waits for the gear first.
+ * Where the format gear of the focused text box is, and where the page's page number is, so a test
+ * can tell whether the number covers the gear. Waits for the gear first.
  *
- * Some themes move the gear to the right so the page number does not cover it (the "dodge" in
- * editMode.less, BL-13206 and BL-14901); this is how far that and the gear's own small margin
- * put it from the corner.
+ * The page number is the page's ::after box (pageNumbers.less). It is not an element, so its box is
+ * read from its computed style, the same way Bloom measures it to move the gear
+ * (getPageNumberRect in src/BloomBrowserUI/bookEdit/StyleEditor/pageNumberDodge.ts); change the two
+ * together.
  */
-export async function getFormatGearInsetFromTextBox(
+export async function getFormatGearSurroundings(
     page: Page,
-): Promise<number> {
+): Promise<IFormatGearSurroundings> {
     await waitForFormatGear(page);
     return editablePageFrame(page)
         .locator(GEAR)
@@ -147,7 +166,63 @@ export async function getFormatGearInsetFromTextBox(
             const boxRect = box.getBoundingClientRect();
             // The page is scaled by the zoom; offsetWidth is its unscaled width.
             const scale = boxRect.width / box.offsetWidth;
-            return (gear.getBoundingClientRect().left - boxRect.left) / scale;
+            const gearRect = gear.getBoundingClientRect();
+
+            const bloomPage = gear.closest(".bloom-page") as HTMLElement;
+            const after = getComputedStyle(bloomPage, "::after");
+            let pageNumber: IGeometryRect | undefined;
+            if (
+                bloomPage.classList.contains("numberedPage") &&
+                after.display !== "none" &&
+                after.content !== "none" &&
+                after.content !== "normal"
+            ) {
+                // left/top locate the margin edge and width/height are the content box, so add
+                // the margins, padding and border to get the box a person sees.
+                const px = (value: string) => parseFloat(value);
+                const pageRect = bloomPage.getBoundingClientRect();
+                pageNumber = {
+                    x:
+                        pageRect.left +
+                        (bloomPage.clientLeft +
+                            px(after.left) +
+                            px(after.marginLeft)) *
+                            scale,
+                    y:
+                        pageRect.top +
+                        (bloomPage.clientTop +
+                            px(after.top) +
+                            px(after.marginTop)) *
+                            scale,
+                    width:
+                        (px(after.width) +
+                            px(after.paddingLeft) +
+                            px(after.paddingRight) +
+                            px(after.borderLeftWidth) +
+                            px(after.borderRightWidth)) *
+                        scale,
+                    height:
+                        (px(after.height) +
+                            px(after.paddingTop) +
+                            px(after.paddingBottom) +
+                            px(after.borderTopWidth) +
+                            px(after.borderBottomWidth)) *
+                        scale,
+                };
+                if (Object.values(pageNumber).some((n) => isNaN(n)))
+                    pageNumber = undefined;
+            }
+            return {
+                insetFromTextBox: (gearRect.left - boxRect.left) / scale,
+                gear: {
+                    x: gearRect.left,
+                    y: gearRect.top,
+                    width: gearRect.width,
+                    height: gearRect.height,
+                },
+                pageNumber,
+                scale,
+            };
         });
 }
 
@@ -155,7 +230,9 @@ export async function getFormatGearInsetFromTextBox(
  * The point in the shell page's coordinates that the page frame's client origin (0, 0) maps to,
  * so a point measured inside the frame can be clicked with the mouse.
  */
-async function pageFrameOrigin(page: Page): Promise<{ x: number; y: number }> {
+export async function pageFrameOrigin(
+    page: Page,
+): Promise<{ x: number; y: number }> {
     const iframe = await editablePageFrame(page).frameElement();
     const box = await iframe.boundingBox();
     if (!box)
@@ -171,7 +248,7 @@ async function pageFrameOrigin(page: Page): Promise<{ x: number; y: number }> {
 }
 
 /** Click, with a real mouse press and release, at a point given in the page frame's coordinates. */
-async function clickInPageFrameAt(
+export async function clickInPageFrameAt(
     page: Page,
     x: number,
     y: number,
@@ -211,6 +288,26 @@ export async function openFormatDialog(page: Page): Promise<void> {
     await expect(
         editablePageFrame(page).locator(DIALOG),
         "Clicking the format gear did not open the Format dialog.",
+    ).toBeVisible({ timeout: 30000 });
+}
+
+/**
+ * Open the Format dialog for the text of the selected canvas element (a speech bubble or a text
+ * block) from the gear on the element's own toolbar, which is where a canvas element offers it,
+ * and wait for the dialog to open.
+ */
+export async function openFormatDialogFromCanvasElementToolbar(
+    page: Page,
+): Promise<void> {
+    const frame = editablePageFrame(page);
+    await frame
+        .locator(
+            '#canvas-element-context-controls [data-testid="toolbar-format"]',
+        )
+        .click({ timeout: 30000 });
+    await expect(
+        frame.locator(DIALOG),
+        "Clicking the canvas element's format gear did not open the Format dialog.",
     ).toBeVisible({ timeout: 30000 });
 }
 
@@ -480,6 +577,36 @@ export async function zoomUntilFormatGearIsOutOfView(
 // The dialog's tabs and controls.
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Give one language's box of one translation group the font size `points`, as a person does: click
+ * in the box, open the Format dialog from its gear, type the size on the Characters tab, and close
+ * the dialog. The size goes to the box's style, so every box of that style changes with it.
+ */
+export async function setFontSizeOfGroup(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    points: number,
+): Promise<void> {
+    await clickInGroup(page, groupSelector, languageTag);
+    await openFormatDialog(page);
+    await showFormatDialogTab(page, "characters");
+    await chooseFontSize(page, points);
+    await closeFormatDialog(page);
+}
+
+/**
+ * The font size, in points, at which the browser draws the text of the box `box` locates (its
+ * first paragraph's, when it has one). For a box anywhere, such as one in the BloomPUB preview.
+ */
+export async function getFontSizePtOf(box: Locator): Promise<number> {
+    const fontSize = await box.evaluate(
+        (element) =>
+            getComputedStyle(element.querySelector("p") ?? element).fontSize,
+    );
+    return cssPxToPt(fontSize);
+}
+
 /** The Format dialog itself, as a locator in the page frame. */
 function formatDialog(page: Page): Locator {
     return editablePageFrame(page).locator(DIALOG);
@@ -525,6 +652,55 @@ async function openSelect2(frame: Frame, selectId: string): Promise<void> {
         frame.locator(".select2-container--open .select2-results__options"),
         `The dropdown for #${selectId} did not open.`,
     ).toBeVisible({ timeout: 15000 });
+}
+
+/** The dialog's lists of numbers: line spacing on the Characters tab, paragraph spacing on the Paragraph tab. */
+export type SpacingList = "lineSpacing" | "paragraphSpacing";
+const SPACING_LIST_SELECT: Record<SpacingList, string> = {
+    lineSpacing: "line-height-select",
+    paragraphSpacing: "para-spacing-select",
+};
+
+/** What a person sees in one of the dialog's lists of numbers. */
+export interface ISpacingListShown {
+    /** The entry the closed control shows. */
+    chosen: string;
+    /** Every entry of the open dropdown, top to bottom. */
+    entries: string[];
+}
+
+/**
+ * Read one of the dialog's lists of numbers as a person sees it: the entry the closed control
+ * shows, then every entry of its dropdown, which this opens with a click and closes again with
+ * another. The list's tab must be showing. The numbers are written as Bloom writes them for the
+ * UI language, so in French with a comma (StyleEditor.populateSelect).
+ */
+export async function readSpacingListShown(
+    page: Page,
+    list: SpacingList,
+): Promise<ISpacingListShown> {
+    const frame = editablePageFrame(page);
+    const selectId = SPACING_LIST_SELECT[list];
+    // Wait for the dialog to fill the list before reading what its control shows.
+    await getSelectOptions(frame, selectId);
+    const selection = frame.locator(
+        `#${selectId} + .select2 .select2-selection`,
+    );
+    const chosen = (
+        await selection.locator(".select2-selection__rendered").innerText()
+    ).trim();
+    await openSelect2(frame, selectId);
+    const entries = (
+        await frame
+            .locator(".select2-container--open .select2-results__option")
+            .allInnerTexts()
+    ).map((t) => t.trim());
+    await selection.click();
+    await expect(
+        frame.locator(".select2-container--open"),
+        `The dropdown for #${selectId} did not close.`,
+    ).toHaveCount(0, { timeout: 15000 });
+    return { chosen, entries };
 }
 
 /**
@@ -623,6 +799,20 @@ export async function getFontSizeShown(page: Page): Promise<number> {
     return Number(
         await editablePageFrame(page).locator("#size-select").inputValue(),
     );
+}
+
+/** The font the Characters tab's font control shows, by name as the list shows it (e.g. "Andika"). */
+export async function getFontShown(page: Page): Promise<string> {
+    return (
+        await editablePageFrame(page)
+            .locator('#fontSelectComponent [role="combobox"]')
+            .innerText()
+    ).trim();
+}
+
+/** The line spacing the Characters tab's control shows, as a multiple of the font size, e.g. "1.5". */
+export async function getLineSpacingShown(page: Page): Promise<string> {
+    return editablePageFrame(page).locator("#line-height-select").inputValue();
 }
 
 /** The line spacings the Characters tab offers, as multiples of the font size. */

@@ -4,6 +4,8 @@ import {
     startWatchingPageForSnapshots,
     stopWatchingPageForSnapshots,
     quietMsForTests,
+    maxWaitMsForTests,
+    isSnapshotStreamIdle,
     sendSnapshotNow,
     postAfterSendingSnapshot,
     getPageLoadId,
@@ -299,6 +301,10 @@ describe("pageSnapshot", () => {
             gatherCount,
             "the change that landed mid-gather must trigger another snapshot, not be dropped",
         ).toBe(3);
+
+        // Finish that gather, so that it does not count as under way in later tests.
+        release("second content");
+        await letEverythingSettle();
     });
 
     // A gather that behaves like the real one in the respect these tests are about: it waits for
@@ -642,6 +648,107 @@ describe("pageSnapshot", () => {
         expect(posted.map((p) => p.body)).toEqual([
             "first, but with bigger type",
         ]);
+    });
+
+    // Moves time on by 'ms', after letting the observer deliver what has changed, and lets any
+    // snapshot that came due run to its post.
+    async function letTimePass(ms: number) {
+        await Promise.resolve(); // let the observer fire
+        vi.advanceTimersByTime(ms);
+        await letEverythingSettle();
+    }
+
+    it("ignores changes outside the page, so decorations that keep changing never hold up the page", async () => {
+        // Source bubbles, CKEditor's toolbars and other decorations live outside the page and are
+        // never saved. A source bubble that keeps repositioning itself changes the document every
+        // few milliseconds; if those changes counted, the page would never be quiet long enough to
+        // be sent (BL-17275).
+        const decoration = document.createElement("div");
+        decoration.className = "qtip";
+        document.body.appendChild(decoration);
+        contentToReport = "first";
+        startWatchingPageForSnapshots(gather);
+        await letTheLoadedPageBeSent();
+        await letEverythingSettle();
+        expect(isSnapshotStreamIdle(), "sanity: idle once loaded").toBe(true);
+
+        for (let i = 0; i < 20; i++) {
+            decoration.style.top = `${i}px`;
+            await letTimePass(10);
+            expect(
+                isSnapshotStreamIdle(),
+                `a change outside the page left a snapshot waiting (change ${i})`,
+            ).toBe(true);
+        }
+        expect(posted.length).toBe(0);
+
+        // A change inside the page is still seen.
+        contentToReport = "typed";
+        changeThePage("typed");
+        await letTheSnapshotHappen();
+        expect(posted.map((p) => p.body)).toEqual(["typed"]);
+    });
+
+    it("still sends a page that keeps changing, no later than the longest wait after the first change", async () => {
+        // Something inside the page that changes every few milliseconds (an animation, a tool's
+        // decoration) must not stop the page from ever being sent.
+        contentToReport = "first";
+        startWatchingPageForSnapshots(gather);
+        await letTheLoadedPageBeSent();
+        expect(
+            maxWaitMsForTests,
+            "sanity: the longest wait is longer than the quiet time",
+        ).toBeGreaterThan(quietMsForTests);
+
+        const interval = quietMsForTests / 2;
+        let elapsed = 0;
+        while (posted.length === 0 && elapsed <= maxWaitMsForTests * 2) {
+            contentToReport = `changed at ${elapsed} ms`;
+            changeThePage(contentToReport);
+            await letTimePass(interval);
+            elapsed += interval;
+        }
+        expect(
+            posted.length,
+            "a page that never stops changing must still be sent",
+        ).toBe(1);
+        expect(elapsed).toBeLessThanOrEqual(maxWaitMsForTests + interval);
+    });
+
+    it("does not take text that the gather takes out and puts back for a change, so such a page settles", async () => {
+        // While CKEditor holds a "filling char" (a zero-width space that keeps the caret's place) in
+        // a text node, its getData(), which the gather calls, takes the character out and puts it
+        // back. If that counted as a change, each gather would start the next one and the page
+        // would never be quiet (BL-17292).
+        const text = document.querySelector(".bloom-page p")!
+            .firstChild as Text;
+        text.data = "hello​";
+        let gathers = 0;
+        const gatherLikeCkEditor = () => {
+            gathers++;
+            text.data = "hello";
+            text.data = "hello​";
+            return Promise.resolve(contentToReport);
+        };
+        contentToReport = "first";
+        startWatchingPageForSnapshots(gatherLikeCkEditor);
+        await letTheLoadedPageBeSent();
+        await letEverythingSettle();
+        expect(gathers, "sanity: the loaded page was gathered").toBe(1);
+
+        for (let i = 0; i < 10; i++) await letTimePass(quietMsForTests);
+
+        expect(
+            gathers,
+            "a gather that took text out and put it back started another gather",
+        ).toBe(1);
+        expect(isSnapshotStreamIdle()).toBe(true);
+
+        // A change to the text that stays is still seen.
+        contentToReport = "typed";
+        text.data = "typed";
+        await letTheSnapshotHappen();
+        expect(posted.map((p) => p.body)).toEqual(["typed"]);
     });
 
     it("posts nothing when told of a change that turns out not to be one", async () => {

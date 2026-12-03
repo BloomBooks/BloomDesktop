@@ -17,6 +17,7 @@ import { useSubscribeToWebSocketForObject } from "../../utils/WebSocketManager";
 import { IFormatDimensionsResponseEntry } from "./IFormatDimensionsResponseEntry";
 import { BloomTooltip } from "../../react_components/BloomToolTip";
 import { kBloomDisabledOpacity } from "../../utils/colorUtils";
+import { SecondsSlider } from "../../react_components/SecondsSlider";
 
 // The things that define each item in the Format menu
 interface IFormatItem {
@@ -34,6 +35,8 @@ interface IFormatItem {
 export const AudioVideoOptionsGroup: React.FunctionComponent<{
     pageTurnDelay: number;
     onSetPageTurnDelay: (arg: number) => void;
+    pauseAfterNarration: number;
+    onSetPauseAfterNarration: (arg: number) => void;
     format: string;
     onFormatChanged: (f: string) => void;
     pageRange: number[];
@@ -312,68 +315,27 @@ export const AudioVideoOptionsGroup: React.FunctionComponent<{
                             </div>
                         </div>
                         {tooBigMsg && <NoteBox>{tooBigMsg}</NoteBox>}
+                        {/** Unlike the setting below, this one applies to mp3 too: a listener may also want time to take in a page. */}
+                        <SecondsSlider
+                            l10nKey="PublishTab.RecordVideo.PauseAfterNarration"
+                            label="After playing narration on a page, pause for:"
+                            min={0}
+                            value={props.pauseAfterNarration}
+                            onChange={props.onSetPauseAfterNarration}
+                        />
                         {/** The below div is disabled for MP3 because currently, we ignore this setting and immediately flip pages with no narration in mp3 mode.
                          * That's because, in the context of making an mp3, it doesn't make much sense to spend time on pages with no audio at all, especially x-matter pages.
                          * Pages with background music but no narration are a trickier case. We think usually it won't be valuable to linger on them, but there could be some exceptions.
                          * For now, we're keeping it simple and immediately flipping those pages too.
                          */}
                         {props.format !== "mp3" && (
-                            <div
-                                css={css`
-                                    // The label can extend well beyond the end of the slider, so we need some extra space.
-                                    padding-right: 30px;
-                                `}
-                            >
-                                <Div
-                                    l10nKey="PublishTab.RecordVideo.TurnPageAfter"
-                                    css={css`
-                                        margin-bottom: 2px;
-                                        margin-top: 20px;
-                                        font-weight: bold;
-                                    `}
-                                >
-                                    Turn pages without narration after:
-                                </Div>
-                                <Div
-                                    css={css`
-                                        text-align: center;
-                                        margin-bottom: 2px;
-                                    `}
-                                    l10nKey="Common.Seconds"
-                                    l10nParam0={props.pageTurnDelay.toString()}
-                                    l10nComment="%0 is a number of seconds"
-                                >
-                                    %0 seconds
-                                </Div>
-                                <div className="bgSliderWrapper">
-                                    <Slider
-                                        max={10}
-                                        min={1}
-                                        value={props.pageTurnDelay}
-                                        step={0.5}
-                                        onChange={(event, value) =>
-                                            props.onSetPageTurnDelay(
-                                                value as number,
-                                            )
-                                        }
-                                        size="small"
-                                    />
-                                </div>
-                            </div>
-                        )}
-                        {motionEnabled && (
-                            <FormGroup
-                                css={css`
-                                    margin-top: 20px;
-                                `}
-                            >
-                                <BloomCheckbox
-                                    label="Motion Book"
-                                    l10nKey="PublishTab.Android.MotionBookMode"
-                                    checked={props.motion}
-                                    onCheckChanged={props.onMotionChange}
-                                ></BloomCheckbox>
-                            </FormGroup>
+                            <SecondsSlider
+                                l10nKey="PublishTab.RecordVideo.TurnPageAfterNoNarration"
+                                label="If a page does not have any narration, turn after:"
+                                min={1}
+                                value={props.pageTurnDelay}
+                                onChange={props.onSetPageTurnDelay}
+                            />
                         )}
                         {/* We need the > 0 here to force a boolean...the number zero will actually be shown */}
                         {pageLabels.length > 0 && (
@@ -420,6 +382,20 @@ export const AudioVideoOptionsGroup: React.FunctionComponent<{
                                     />
                                 </div>
                             </React.Fragment>
+                        )}
+                        {motionEnabled && (
+                            <FormGroup
+                                css={css`
+                                    margin-top: 20px;
+                                `}
+                            >
+                                <BloomCheckbox
+                                    label="Motion Book"
+                                    l10nKey="PublishTab.Android.MotionBookMode"
+                                    checked={props.motion}
+                                    onCheckChanged={props.onMotionChange}
+                                ></BloomCheckbox>
+                            </FormGroup>
                         )}
                     </Typography>
                 </FormControl>

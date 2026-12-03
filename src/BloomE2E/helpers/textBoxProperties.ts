@@ -31,14 +31,18 @@ export function textBoxPropertiesDialog(page: Page): Locator {
 }
 
 /**
- * Open the Text Box Properties dialog of the first text box on the page, by clicking the gear
- * beside its "Text Box" label, and wait until it shows. Requires Change Layout mode, which is the
- * only time Bloom draws that label. The dialog opens on its Language tab.
+ * Open the Text Box Properties dialog of a text box on the page, by clicking the gear beside its
+ * "Text Box" label, and wait until it shows. `textBoxIndex` counts the page's text boxes in
+ * document order, from 0. Requires Change Layout mode, which is the only time Bloom draws that
+ * label. The dialog opens on its Language tab.
  */
-export async function openTextBoxProperties(page: Page): Promise<Locator> {
+export async function openTextBoxProperties(
+    page: Page,
+    textBoxIndex = 0,
+): Promise<Locator> {
     await editablePageFrame(page)
         .locator(".textBox-identifier .formatButton")
-        .first()
+        .nth(textBoxIndex)
         .click();
     const dialog = textBoxPropertiesDialog(page);
     await dialog.waitFor({ state: "visible", timeout: 15000 });
@@ -93,7 +97,22 @@ export async function setTextBoxLanguage(
     language: TextBoxLanguage,
 ): Promise<void> {
     await setChangeLayoutMode(page, true);
-    const dialog = await openTextBoxProperties(page);
+    await chooseTextBoxLanguage(page, language);
+    await setChangeLayoutMode(page, false);
+}
+
+/**
+ * In Change Layout mode, open one text box's Text Box Properties, choose `language` on the
+ * Language tab, and click outside the dialog to close it. `textBoxIndex` counts the page's text
+ * boxes in document order, from 0. The page shows what the choice does only once Change Layout is
+ * turned off, so a test can set several boxes before it turns it off.
+ */
+export async function chooseTextBoxLanguage(
+    page: Page,
+    language: TextBoxLanguage,
+    textBoxIndex = 0,
+): Promise<void> {
+    const dialog = await openTextBoxProperties(page, textBoxIndex);
     const radio = dialog.locator(
         `input[name="languageRadioGroup"][value="${LANGUAGE_VALUE[language]}"]`,
     );
@@ -103,7 +122,6 @@ export async function setTextBoxLanguage(
         `The "${language}" choice in Text Box Properties did not become selected.`,
     ).toBeChecked();
     await closeTextBoxProperties(page);
-    await setChangeLayoutMode(page, false);
 }
 
 /**
@@ -128,6 +146,52 @@ export async function setTextBoxVerticalAlignment(
         button,
         `The "${alignment}" alignment in Text Box Properties did not become selected.`,
     ).toHaveClass(/selectedIcon/);
+    await closeTextBoxProperties(page);
+    await setChangeLayoutMode(page, false);
+}
+
+/** A border style on the Borders & Background tab, by the id of its button without "borderstyle-". */
+export type TextBoxBorderStyle =
+    | "none"
+    | "black"
+    | "black-round"
+    | "gray"
+    | "gray-round";
+
+/** A background on the Borders & Background tab, by the id of its button without "background-". */
+export type TextBoxBackground = "none" | "gray";
+
+/**
+ * Give the first text box on the page being edited this border style and background, the way a
+ * person does: turn Change Layout on, open the box's Text Box Properties, click the border style
+ * and the background on the Borders & Background tab, click outside the dialog to close it, and
+ * turn Change Layout off again. The sides of the border are left as the dialog sets them: on a box
+ * that had no sides turned off, which is every box until someone turns one off, choosing a style
+ * draws all four. Returns once Bloom has rebuilt the page.
+ */
+export async function setTextBoxBorderAndBackground(
+    page: Page,
+    borderStyle: TextBoxBorderStyle,
+    background: TextBoxBackground,
+): Promise<void> {
+    await setChangeLayoutMode(page, true);
+    const dialog = await openTextBoxProperties(page);
+    await dialog
+        .locator(
+            'h2.tab[data-i18n="EditTab.TextBoxProperties.BordersAndBackground"]',
+        )
+        .click();
+    for (const id of [
+        `borderstyle-${borderStyle}`,
+        `background-${background}`,
+    ]) {
+        const button = dialog.locator(`#${id}`);
+        await button.click();
+        await expect(
+            button,
+            `The "${id}" button in Text Box Properties did not become selected.`,
+        ).toHaveClass(/selectedIcon/);
+    }
     await closeTextBoxProperties(page);
     await setChangeLayoutMode(page, false);
 }

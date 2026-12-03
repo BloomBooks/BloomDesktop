@@ -11,8 +11,8 @@
 // and every Bloom of the same Windows user shares it, so a person's own bulk export may still be
 // sitting there. makeAllBloomPubs therefore moves any folder already there aside before Make, reads
 // what Bloom made into memory, and puts the person's folder back. Bloom then opens the folder in
-// File Explorer, and nothing here closes that window (AUTOMATION-DEBT.md, "Make All BloomPUBs opens
-// File Explorer").
+// File Explorer (BulkBloomPubCreator, also under --e2e), and makeAllBloomPubs closes that window,
+// and no Explorer window that was open before Make, before it touches the folder.
 //
 // A .bloombundle is an uncompressed tar of the .bloompub files and the .bloomshelf file
 // (BloomTarArchive); a .bloompub is a zip. Bloom Reader reads both, so readBloomBundle and
@@ -23,6 +23,10 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { expect, type Locator, type Page } from "@playwright/test";
+import {
+    closeNewExplorerWindowsOnFolder,
+    listExplorerWindowHandles,
+} from "./fileExplorer";
 import { realClick } from "./realClick";
 import { selectPublishDestination } from "./publish";
 
@@ -141,6 +145,7 @@ async function makeAllBloomPubsInto(
     page: Page,
 ): Promise<IMakeAllBloomPubsResult> {
     const dialog = bulkBloomPubDialog(page);
+    const explorerWindowsBefore = await listExplorerWindowHandles();
     await realClick(dialog.getByRole("button", { name: "Make", exact: true }));
     await expect(
         dialog,
@@ -173,6 +178,14 @@ async function makeAllBloomPubsInto(
                 "protects and reads.",
         );
     }
+    // Bloom opens the folder in File Explorer once it is done: close that window, and only that
+    // one. Explorer names the folder by its long path. This is cleanup, so finding no window
+    // does not fail the export.
+    await closeNewExplorerWindowsOnFolder(
+        fs.realpathSync.native(OUTPUT_FOLDER),
+        explorerWindowsBefore,
+        15000,
+    );
 
     const progressDialog = page
         .getByRole("dialog")
@@ -317,4 +330,57 @@ export interface IBookshelfFile {
 /** Read a .bloomshelf file's JSON, which Bloom writes in UTF-8 with a byte order mark. */
 export function readBookshelfFile(content: Buffer): IBookshelfFile {
     return JSON.parse(content.toString("utf8").replace(/^﻿/, ""));
+}
+
+/**
+ * The video files a .bloompub carries: the files in its video folder, each named with that folder
+ * ("video/name.mp4"), sorted by name. Bloom leaves out a video no page plays, and writes a trimmed
+ * video as a new, shorter file.
+ */
+export function getBloomPubVideos(bloomPub: Buffer): IArchiveEntry[] {
+    return readZip(bloomPub)
+        .map((entry) => ({ ...entry, name: entry.name.replace(/\\/g, "/") }))
+        .filter((entry) => entry.name.startsWith("video/"))
+        .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The videos one page of a .bloompub plays. */
+export interface IBloomPubPageVideos {
+    /** The page's id, which is the id the page has in the book. */
+    pageId: string;
+    /**
+     * What each video box on the page points to, in order, exactly as the page has it: a path
+     * from the root of the .bloompub, such as "video/name.mp4", with a "#t=" fragment when the
+     * video is trimmed. This is what a reader's device looks for in the .bloompub.
+     */
+    sources: string[];
+}
+
+/**
+ * The pages of a .bloompub that play a video, in the order of the book, with what each plays.
+ * `page` is used only as an HTML parser, as helpers/bookHtml.ts does.
+ */
+export async function getBloomPubPageVideos(
+    page: Page,
+    bloomPub: Buffer,
+): Promise<IBloomPubPageVideos[]> {
+    const bookFiles = readZip(bloomPub).filter((entry) =>
+        entry.name.toLowerCase().endsWith(".htm"),
+    );
+    if (bookFiles.length !== 1)
+        throw new Error(
+            `The .bloompub should hold one .htm file. It holds: ${bookFiles.map((entry) => entry.name).join(", ")}.`,
+        );
+    return page.evaluate((source) => {
+        const book = new DOMParser().parseFromString(source, "text/html");
+        const pages: { pageId: string; sources: string[] }[] = [];
+        for (const bookPage of book.querySelectorAll(".bloom-page")) {
+            const sources = Array.from(
+                bookPage.querySelectorAll("video source"),
+            ).map((element) => element.getAttribute("src") ?? "");
+            if (sources.length > 0)
+                pages.push({ pageId: bookPage.id, sources });
+        }
+        return pages;
+    }, bookFiles[0].content.toString("utf8"));
 }

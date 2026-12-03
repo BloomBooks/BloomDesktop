@@ -4,8 +4,11 @@
  * Run with: pnpm test
  */
 
-import { test, expect } from "../../component-tester/playwrightTest";
-import { setupLinkTargetChooser } from "./test-helpers";
+import { test, expect, Locator } from "../../component-tester/playwrightTest";
+import {
+    holdThumbnailStylesheets,
+    setupLinkTargetChooser,
+} from "./test-helpers";
 
 const scrollTestColors = [
     "4CAF50",
@@ -37,6 +40,26 @@ const createScrollableBook = (index: number) => {
 
 const createScrollableBooks = (count: number) =>
     Array.from({ length: count }, (_, index) => createScrollableBook(index));
+
+// Says whether a page thumbnail can be seen in the scrolled page grid: "in view", or how far
+// from the top of the grid it is when it is out of view.
+function whereInPageGrid(pageThumbnail: Locator) {
+    return pageThumbnail.evaluate((element) => {
+        const container = element.closest("#pageGridWrapper");
+        if (!(container instanceof HTMLElement)) {
+            return "no page grid";
+        }
+        const containerRect = container.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        if (
+            rect.bottom > containerRect.top &&
+            rect.top < containerRect.bottom
+        ) {
+            return "in view";
+        }
+        return `out of view, ${Math.round(rect.top - containerRect.top)}px from the top of the grid`;
+    });
+}
 
 test.describe("LinkTargetChooser - URL Synchronization", () => {
     test("URL box shows book URL when book is selected", async ({ page }) => {
@@ -532,22 +555,82 @@ test.describe("LinkTargetChooser - URL Preselection", () => {
             .toBeTruthy();
 
         await expect
-            .poll(
-                async () =>
-                    await targetPage.evaluate((element) => {
-                        const container = element.closest("#pageGridWrapper");
-                        if (!(container instanceof HTMLElement)) {
-                            return false;
-                        }
-                        const containerRect = container.getBoundingClientRect();
-                        const rect = element.getBoundingClientRect();
-                        return (
-                            rect.bottom > containerRect.top &&
-                            rect.top < containerRect.bottom
-                        );
-                    }),
-                { timeout: 2000 },
+            .poll(async () => await whereInPageGrid(targetPage), {
+                timeout: 2000,
+            })
+            .toBe("in view");
+    });
+
+    // The thumbnail stylesheets change the size of the thumbnails: basePage.css starts with a
+    // reset, `* { padding: 0; ... }`, which takes each thumbnail from 92px to 82px wide. On a
+    // busy machine they can arrive after the page list, and if the grid were drawn before them,
+    // the selected page would be scrolled into view at the unstyled size and then pushed out
+    // of view when the styles landed (the nightly failures of "Scrolls preselected page into
+    // view"). This test holds the stylesheets back until the page list has arrived, and
+    // records how wide the thumbnails are at the moment they are first put on the page: they
+    // must already have their final size. It serves a one-rule stand-in for that reset, so it
+    // does not depend on a build of the real stylesheets. The stand-in changes the padding,
+    // as the reset does: Chrome's scroll anchoring would hide a late change it can follow,
+    // such as one to box-sizing alone.
+    test("Keeps preselected page in view when page styles arrive late", async ({
+        page,
+    }) => {
+        const stylesheets = await holdThumbnailStylesheets(
+            page,
+            ".link-target-page { padding: 0 !important; }",
+        );
+        await page.addInitScript(() => {
+            const record = window as unknown as {
+                firstThumbnailWidth?: number;
+            };
+            new MutationObserver(() => {
+                const thumbnail = document.querySelector(".link-target-page");
+                if (thumbnail && record.firstThumbnailWidth === undefined) {
+                    record.firstThumbnailWidth =
+                        thumbnail.getBoundingClientRect().width;
+                }
+            }).observe(document, { childList: true, subtree: true });
+        });
+        const pageListServed = page.waitForResponse((response) =>
+            response.url().includes("/bloom/api/pageList/pages"),
+        );
+
+        const books = createScrollableBooks(25);
+        const targetBook = books[22];
+        const targetPageId = "150";
+
+        const context = await setupLinkTargetChooser(page, {
+            currentURL: `/book/${targetBook.id}#${targetPageId}`,
+            books,
+        });
+
+        await pageListServed;
+        expect(stylesheets.heldCount()).toBeGreaterThan(0);
+        stylesheets.release();
+
+        const targetPage = await context.pageList.getPage(targetPageId);
+        await targetPage.waitFor({ state: "attached", timeout: 5000 });
+        // Sanity check: the stand-in did resize the thumbnails (from 92px), so this test can fail.
+        await expect
+            .poll(() =>
+                targetPage.evaluate(
+                    (element) => element.getBoundingClientRect().width,
+                ),
             )
-            .toBeTruthy();
+            .toBe(82);
+        expect(
+            await page.evaluate(
+                () =>
+                    (window as unknown as { firstThumbnailWidth?: number })
+                        .firstThumbnailWidth,
+            ),
+            "the thumbnails were first drawn without their styles",
+        ).toBe(82);
+
+        await expect
+            .poll(async () => await whereInPageGrid(targetPage), {
+                timeout: 2000,
+            })
+            .toBe("in view");
     });
 });
