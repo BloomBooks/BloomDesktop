@@ -33,7 +33,7 @@ import {
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
     getImageOrVideoFromCanvasElement,
-    getOwnCanvasElementContent,
+    isCanvasElementWithClass,
     kImageContainerClass,
     normalizeCoverImageDesignation,
     SetupMetadataButton,
@@ -2859,13 +2859,6 @@ export class CanvasElementManager {
         );
     }
 
-    private isCanvasElementWithClass(
-        canvasElement: HTMLElement,
-        className: string,
-    ): boolean {
-        return !!getOwnCanvasElementContent(canvasElement, className);
-    }
-
     public isActiveElementPictureCanvasElement(): boolean {
         if (!this.activeElement) {
             return false;
@@ -2874,17 +2867,11 @@ export class CanvasElementManager {
     }
 
     private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kImageContainerClass,
-        );
+        return isCanvasElementWithClass(canvasElement, kImageContainerClass);
     }
 
     private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kVideoContainerClass,
-        );
+        return isCanvasElementWithClass(canvasElement, kVideoContainerClass);
     }
 
     public isActiveElementVideoCanvasElement(): boolean {

@@ -20,7 +20,7 @@ import { addSkeletonIfEmpty } from "../linkGrid";
 import { languageClassesOf } from "../translationGroupLanguages";
 import { AttachNewTableThatFillsItsSpace } from "../tableEditing";
 import {
-    getOwnCanvasElementContent,
+    isCanvasElementWithClass,
     kImageContainerClass,
     kImageContainerSelector,
 } from "../bloomImages";
@@ -463,25 +463,12 @@ export class CanvasElementFactories {
         );
     }
 
-    private isCanvasElementWithClass(
-        canvasElement: HTMLElement,
-        className: string,
-    ): boolean {
-        return !!getOwnCanvasElementContent(canvasElement, className);
-    }
-
     private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kImageContainerClass,
-        );
+        return isCanvasElementWithClass(canvasElement, kImageContainerClass);
     }
 
     private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kVideoContainerClass,
-        );
+        return isCanvasElementWithClass(canvasElement, kVideoContainerClass);
     }
 
     public findBestLocationForNewCanvasElement(

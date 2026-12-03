@@ -974,6 +974,14 @@ export function getOwnCanvasElementContent(
     ) as HTMLElement | undefined;
 }
 
+/** Whether the canvas element has its own content of `className` (see getOwnCanvasElementContent). */
+export function isCanvasElementWithClass(
+    canvasElement: HTMLElement,
+    className: string,
+): boolean {
+    return !!getOwnCanvasElementContent(canvasElement, className);
+}
+
 /** The canvas element's own picture or video element, if it has one. */
 export function getImageOrVideoFromCanvasElement(
     canvasElement: HTMLElement,
