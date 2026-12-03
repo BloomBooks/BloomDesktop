@@ -89,6 +89,9 @@ import "../../lib/long-press/jquery.longpress.js";
 import {
     doWhenWorkspaceBundleLoaded,
     getToolboxBundleExports,
+    getWorkspaceBundleExports,
+    isLiveEditTabPage,
+    tryGetWorkspaceBundleExports,
 } from "./workspaceFrames";
 import { handleUndo } from "../undo/pageUndo";
 import { showInvisibles, hideInvisibles } from "./showInvisibles";
@@ -96,7 +99,7 @@ import { showInvisibles, hideInvisibles } from "./showInvisibles";
 //promise may be needed to run tests with phantomjs
 //import promise = require('es6-promise');
 //promise.Promise.polyfill();
-import axios from "axios";
+import { activateLongPressFor } from "./longPress";
 import { post, postBoolean, postJson } from "../../utils/bloomApi";
 import { showRequestStringDialog } from "../../react_components/RequestStringDialog";
 
@@ -127,7 +130,6 @@ import PlaceholderProvider from "./PlaceholderProvider";
 import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
 import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
-import { resetAbovePageControls } from "./AbovePageControls";
 import { trackCkeditorChanges } from "../undo/ckeditorChanges";
 import { keepTypingWhenCkEditorLoads } from "./keepTypingWhenCkEditorLoads";
 import { theOneUndoStack } from "../undo/UndoStack";
@@ -1171,7 +1173,6 @@ export function SetupElements(
     }
 
     AddXMatterLabelAfterPageLabel(container);
-    ConstrainContentsOfPageLabel(container);
 }
 
 function prepareSourceAndHintBubbles(container: HTMLElement): {
@@ -1269,28 +1270,50 @@ function SetupCustomMissingTitleStylesheet() {
 
 const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
 
-function ConstrainContentsOfPageLabel(_container) {
-    const pageLabel = <HTMLDivElement>(
-        document.getElementsByClassName("pageLabel")[0]
-    );
+// A page of a template book (Bloom marks its label contenteditable) has a label that the template's
+// author can rename. The label is edited in the bar of controls above the page (see
+// AbovePageControls.tsx), which this keeps up to date.
+function offerTemplatePageLabelAbovePage(): void {
+    if (!isLiveEditTabPage()) return;
+    const pageLabel = document.querySelector(
+        ".bloom-page .pageLabel[contenteditable='true']",
+    ) as HTMLElement | null;
     if (!pageLabel) return;
-    $(pageLabel).blur((_event) => {
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        pageLabel.innerText = pageLabel.innerText
-            .split(/[\/\\*:?"<>|]/)
-            .join("");
-        // characters that mess something else up, found through experimentation
-        pageLabel.innerText = pageLabel.innerText.split(/[#%\r\n]/).join("");
-        // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
-        let localizationAttr = pageLabel.getAttribute("data-i18n");
-        if (
-            localizationAttr !== null &&
-            localizationAttr.startsWith(pageLabelL18nPrefix)
-        ) {
-            localizationAttr = pageLabelL18nPrefix + pageLabel.innerText;
-            pageLabel.setAttribute("data-i18n", localizationAttr);
-        }
+    const report = () =>
+        getWorkspaceBundleExports().updateAbovePageControls({
+            templatePageLabel: {
+                text: pageLabel.textContent ?? "",
+                setText: (text) => setPageLabel(pageLabel, text),
+            },
+        });
+    report();
+    // Localization fills in the label's text after the page has loaded.
+    new MutationObserver(report).observe(pageLabel, {
+        childList: true,
+        characterData: true,
+        subtree: true,
     });
+}
+
+function setPageLabel(pageLabel: HTMLElement, text: string): void {
+    pageLabel.textContent = text
+        // characters that cause problem in windows file names (linux is less picky, according to mono source)
+        .split(/[\/\\*:?"<>|]/)
+        .join("")
+        // characters that mess something else up, found through experimentation
+        .split(/[#%\r\n]/)
+        .join("");
+    // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
+    const localizationAttr = pageLabel.getAttribute("data-i18n");
+    if (
+        localizationAttr !== null &&
+        localizationAttr.startsWith(pageLabelL18nPrefix)
+    ) {
+        pageLabel.setAttribute(
+            "data-i18n",
+            pageLabelL18nPrefix + pageLabel.textContent,
+        );
+    }
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1328,6 +1351,7 @@ function OneTimeSetup() {
     hookupLinkHandler();
     setupDragActivityTabControl();
     setupPageLayoutMenu();
+    offerTemplatePageLabelAbovePage();
     setupTextContextMenu();
 }
 
@@ -1792,9 +1816,14 @@ export const pageUnloading = () => {
     getToolboxBundleExports()
         ?.getTheOneToolbox()
         ?.releaseElementsForTools(document.body);
-    // Unmount the React root for the controls above the page and re-enable the toolbox (the
-    // Change Layout toggle disables it).
-    resetAbovePageControls();
+    // Take this page's controls out of the bar above the page, so that none linger while the next
+    // page loads, and re-enable the toolbox (the Change Layout toggle disables it). Off-screen (e.g.
+    // process-book) there is no workspace.
+    const workspace = tryGetWorkspaceBundleExports();
+    workspace?.resetAbovePageControls();
+    workspace?.setToolboxEnabled(true);
+    // A game page that was in Play is going away; the next page sets this again if it is one.
+    workspace?.setEditingDisabled(false);
 };
 
 export function topBarButtonClick(button: { command: string }) {
@@ -2086,60 +2115,6 @@ async function pasteImpl(imageAvailable: boolean) {
         }
         scheduleMarkupUpdateAfterPaste();
     }
-}
-
-export function activateLongPressFor(jQuerySetOfMatchedElements) {
-    const ensureLongPressPluginLoaded = async (): Promise<boolean> => {
-        if (typeof $.fn.longPress === "function") {
-            return true;
-        }
-
-        try {
-            await import("../../lib/long-press/jquery.longpress.js");
-        } catch (e) {
-            console.error("Failed to import longpress plugin:", e);
-            return false;
-        }
-
-        if (typeof $.fn.longPress !== "function") {
-            console.error(
-                "Longpress plugin import completed, but $.fn.longPress is still undefined.",
-            );
-            return false;
-        }
-
-        return true;
-    };
-
-    // using axios directly because we already have a catch...though not obviously better than the Bloom Api one?
-    axios
-        .get("/bloom/api/keyboarding/useLongpress")
-        .then(async (response) => {
-            if (response.data) {
-                const pluginIsLoaded = await ensureLongPressPluginLoaded();
-                if (!pluginIsLoaded) {
-                    return;
-                }
-
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "BookEditor.CharacterMap.Instructions",
-                        "To select, use your mouse wheel or point at what you want, or press the key shown in purple. Finally, release the key that you pressed to show this list.",
-                        "",
-                    )
-                    .done((translation) => {
-                        jQuerySetOfMatchedElements.longPress({
-                            instructions:
-                                "<div class='instructions'>" +
-                                translation +
-                                "</div>",
-                        });
-                    });
-            } else {
-                console.log("Longpress disabled");
-            }
-        })
-        .catch((e) => console.log("useLongpress query failed:" + e));
 }
 
 export function IsPageXMatter($target: JQuery): boolean {

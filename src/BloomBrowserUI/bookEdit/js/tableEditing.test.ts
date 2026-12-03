@@ -23,8 +23,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
 // directly, so the mock above does not catch it. With no server here each request fails a
 // moment later and logs; when that lands after vitest has torn this file's environment down,
 // vitest fails the whole run although every test passed. Nothing here is about long-press.
-vi.mock("./bloomEditing", async (importOriginal) => ({
-    ...((await importOriginal()) as object),
+vi.mock("./longPress", () => ({
     activateLongPressFor: () => {},
 }));
 // SetupTableEditing hands the library Bloom's getLocalizations, which asks the

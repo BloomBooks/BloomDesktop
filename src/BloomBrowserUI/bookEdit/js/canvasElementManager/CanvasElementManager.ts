@@ -1221,7 +1221,6 @@ export class CanvasElementManager {
             clickedElement.closest("#canvas-element-control-frame") ||
             clickedElement.closest("#canvas-element-context-controls") ||
             clickedElement.closest(".MuiMenu-list") ||
-            clickedElement.closest(".above-page-control-container") ||
             clickedElement.closest(".MuiDialog-container") ||
             clickedElement.closest("[data-target-of]")
         ) {

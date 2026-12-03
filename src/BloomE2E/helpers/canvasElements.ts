@@ -1154,8 +1154,18 @@ export async function dragCanvasElementCorner(
     );
     await handle.waitFor({ state: "visible", timeout: 30000 });
     // In a window shorter than the page, a handle low on the page can be below what is showing,
-    // where a press lands on nothing. A person would scroll to it first.
-    await handle.scrollIntoViewIfNeeded({ timeout: 30000 });
+    // where a press lands on nothing; and a handle just inside the edge of what is showing leaves
+    // no room to drag it outwards, since the pointer cannot leave the window. A person would
+    // scroll the handle well into view first, so put it in the middle of the page frame's view.
+    // (Scrolling the page frame's window only: scrollIntoView would also scroll the Edit tab's own
+    // containers.)
+    await handle.evaluate((element) => {
+        const r = element.getBoundingClientRect();
+        window.scrollBy(
+            r.left + r.width / 2 - document.documentElement.clientWidth / 2,
+            r.top + r.height / 2 - document.documentElement.clientHeight / 2,
+        );
+    });
     const before = await getActiveCanvasElementRect(page);
     const box = await requireBox(handle, `the ${corner} resize handle`);
     const x = box.x + box.width / 2;

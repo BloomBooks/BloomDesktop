@@ -924,17 +924,6 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         }
         this.hadSavedPreviewScrollPosition = false;
 
-        //show the "change layout" toggle again
-        const layoutToggle = page.querySelector(
-            ".above-page-control-container",
-        ) as HTMLElement;
-        if (
-            layoutToggle &&
-            layoutToggle.classList.contains(this.hiddenStyleName)
-        ) {
-            layoutToggle.classList.remove(this.hiddenStyleName);
-        }
-
         // stop narration if any.
         if (this.narrationPlayer) {
             this.narrationPlayer.stopListen();

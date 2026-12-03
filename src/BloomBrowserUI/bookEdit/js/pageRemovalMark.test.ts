@@ -107,19 +107,4 @@ describe("markPageForRemoval", () => {
         // The page is 600 high in an 800 high view, so its top should end up at 100.
         expect(scrollBy).toHaveBeenCalledWith(0, 1900);
     });
-
-    test("the bar of controls across the top of the frame does not count as part of the view", () => {
-        const bar = document.createElement("div");
-        bar.classList.add("bloom-controls-bar");
-        document.body.appendChild(bar);
-        placeAt(bar, 0, 0, kViewportWidth, 40);
-        const page = makeEditedPage();
-        // Fully inside the window, but its top is under the bar.
-        placeAt(page, 100, 20, 400, 600);
-
-        markPageForRemoval();
-
-        // The view below the bar is 760 high, so the page's top should end up at 40 + 80 = 120.
-        expect(scrollBy).toHaveBeenCalledWith(0, -100);
-    });
 });

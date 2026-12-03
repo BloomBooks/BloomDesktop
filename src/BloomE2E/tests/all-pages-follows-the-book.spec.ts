@@ -276,8 +276,11 @@ test.describe("All Pages follows the book", () => {
         const pageAfter = await getPagePlacement(page, contentPages[0].id);
         expect(pageAfter.page.top).toBeLessThan(pageBefore.page.top - 50);
         expect(await getChangeLayoutSwitchPlacement(page)).toEqual(before);
-        expect(before.top).toBeGreaterThanOrEqual(0);
-        expect(before.bottom).toBeLessThanOrEqual(pageAfter.visible.top + 1);
+        const frameBox = await page.locator("#page").boundingBox();
+        expect(
+            before.bottom,
+            "The Change Layout switch should be above the page frame",
+        ).toBeLessThanOrEqual(frameBox!.y + 1);
 
         await setChangeLayoutMode(page, true);
         expect(await isChangeLayoutMode(page)).toBe(true);

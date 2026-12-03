@@ -10,6 +10,7 @@ import { LocalizableSelectableMenuItem } from "../../../react_components/localiz
 import { useGetFeatureStatus } from "../../../react_components/featureStatus";
 import { getWorkspaceBundleExports } from "../../js/workspaceFrames";
 import { splitAtLinkText } from "../../../utils/textUtils";
+import { abovePageControlTypography } from "../../js/abovePageControlStyles";
 
 export const CustomPageLayoutMenu: React.FunctionComponent<{
     isCustom: boolean;
@@ -73,28 +74,26 @@ export const CustomPageLayoutMenu: React.FunctionComponent<{
                 `}
             >
                 <Button
-                    className="above-page-control-typography"
                     data-testid="page-layout-menu-button"
-                    css={css`
-                        color: ${kBloomPurple};
-                        min-width: 0;
-                        padding: 0;
-                        text-transform: none;
-                        font-family: inherit;
-                        font-size: inherit;
-                        line-height: inherit;
-                        font-weight: inherit;
-
-                        &:hover {
-                            background-color: transparent;
-                        }
-
-                        .MuiButton-endIcon {
-                            margin-left: 2px;
-                            margin-right: 0;
+                    css={[
+                        abovePageControlTypography,
+                        css`
                             color: ${kBloomPurple};
-                        }
-                    `}
+                            min-width: 0;
+                            padding: 0;
+                            text-transform: none;
+
+                            &:hover {
+                                background-color: transparent;
+                            }
+
+                            .MuiButton-endIcon {
+                                margin-left: 2px;
+                                margin-right: 0;
+                                color: ${kBloomPurple};
+                            }
+                        `,
+                    ]}
                     disableRipple
                     endIcon={<ArrowDropDownIcon />}
                     onClick={handleOpenMenu}

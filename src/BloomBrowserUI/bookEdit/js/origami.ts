@@ -15,10 +15,9 @@ import "../../lib/jquery.i18n.custom";
 import { splitPane } from "../../lib/split-pane/split-pane";
 import { kCanvasToolId } from "../toolbox/toolIds";
 import {
+    getWorkspaceBundleExports,
     isLiveEditTabPage,
-    updateAbovePageControls,
-} from "./AbovePageControls";
-import { getWorkspaceBundleExports } from "./workspaceFrames";
+} from "./workspaceFrames";
 import { isInDragActivity } from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
 
@@ -56,7 +55,7 @@ export function setupOrigami() {
                 const isChangeLayoutMode = $(".marginBox").hasClass(
                     "origami-layout-mode",
                 );
-                updateAbovePageControls({
+                getWorkspaceBundleExports().updateAbovePageControls({
                     isDragGamePage:
                         bloomPage?.getAttribute("data-tool-id") === "game" &&
                         isInDragActivity(bloomPage),
@@ -209,20 +208,15 @@ function changeLayoutModeToggleClickHandler() {
         marginBox.removeClass("origami-layout-mode");
         marginBox.find(".textBox-identifier, .table-identifier").remove();
         origamiUndoStack.length = origamiUndoIndex = 0;
-        // delay further processing to avoid messing up the Change Layout mode toggle transition
-        // 400ms CSS toggle transition + 50ms extra to give it time to finish up.
-        const toggleTransitionLength = 450;
-        setTimeout(() => {
-            $("html").off("keydown.origami");
-            void saveChangesAndRethinkPage();
-        }, toggleTransitionLength);
+        $("html").off("keydown.origami");
+        void saveChangesAndRethinkPage();
     }
 }
 
 function handleChangeLayoutModeToggle() {
     changeLayoutModeToggleClickHandler();
     const isChangeLayoutMode = $(".marginBox").hasClass("origami-layout-mode");
-    updateAbovePageControls({
+    getWorkspaceBundleExports().updateAbovePageControls({
         isChangeLayoutMode,
     });
     getWorkspaceBundleExports().setToolboxEnabled(!isChangeLayoutMode);

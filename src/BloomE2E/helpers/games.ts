@@ -1,5 +1,5 @@
 // The game tabs (Start, Correct, Wrong, Play) that a game page shows in the bar of controls above
-// the page, in the Edit tab's page frame (DragActivityTabControl.tsx). Choosing a tab shows the page
+// the page frame (DragActivityTabControl.tsx). Choosing a tab shows the page
 // as it looks in that state of the game. Play puts the page into the state Bloom Player gives it
 // when the book is read, and disables editing.
 //
@@ -12,6 +12,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { bookHtmlPath } from "./bookHtml";
 import {
+    abovePageControls,
     addPage,
     editablePageFrame,
     getContentPages,
@@ -33,7 +34,7 @@ export type GameTab = "Start" | "Correct" | "Wrong" | "Play";
 export const kGameTabs: GameTab[] = ["Start", "Correct", "Wrong", "Play"];
 
 function gameTabControl(page: Page): Locator {
-    return editablePageFrame(page).locator("#drag-activity-tab-control");
+    return abovePageControls(page).locator("#drag-activity-tab-control");
 }
 
 function gameTab(page: Page, tab: GameTab): Locator {
@@ -61,8 +62,8 @@ export async function isGameTabEnabled(
 }
 
 /**
- * Where each game tab is, and the bar of controls across the top of the page frame that holds
- * them, in the page frame's view. Waits for the tabs to show.
+ * Where each game tab is, and the bar of controls above the page frame that holds them, in the
+ * Edit tab's window. Waits for the tabs to show.
  */
 export async function getGameTabPlacements(page: Page): Promise<{
     bar: IViewRect;
@@ -84,9 +85,7 @@ export async function getGameTabPlacements(page: Page): Promise<{
         });
     const tabs = {} as Record<GameTab, IViewRect>;
     for (const tab of kGameTabs) tabs[tab] = await rectOf(gameTab(page, tab));
-    const bar = await rectOf(
-        editablePageFrame(page).locator("body > .bloom-controls-bar"),
-    );
+    const bar = await rectOf(abovePageControls(page));
     return { bar, tabs };
 }
 

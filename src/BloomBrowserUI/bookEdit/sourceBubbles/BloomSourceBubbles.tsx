@@ -20,6 +20,11 @@ import CopyContentButton from "../../react_components/CopyContentButton";
 
 declare function GetSettings(): any; // C# (or test code) injects this
 
+// How far down the left edge of a source bubble its tip is put (qTip's tip offset), and how far
+// below the top of the bubble's content qTip then draws the tip: 5px more than the offset.
+const kTipOffset = 20;
+const kTipOffsetInBubble = kTipOffset + 5;
+
 export default class BloomSourceBubbles {
     //:empty is not quite enough... we don't want to show bubbles if all there is is an empty paragraph
     private static hasNoText(obj: HTMLElement): boolean {
@@ -591,11 +596,22 @@ export default class BloomSourceBubbles {
                     at: "right top",
                     adjust: {
                         x: 0,
-                        y: 0,
+                        // qTip lines the tip up with the top of the group, and the tip is
+                        // kTipOffsetInBubble below the top of the bubble's content. Moving every
+                        // bubble down by that much makes its content (the language tabs and the
+                        // text) start level with its group, so a group at the top of the page never
+                        // has a bubble whose tabs are above the top of the page frame's view, where
+                        // they could not be scrolled to (BL-17162).
+                        y: kTipOffsetInBubble,
                     },
                     container: forceShowAlwaysOnBody
                         ? document.body
                         : bloomQtipUtils.qtipZoomContainer(),
+                    // Put the bubble straight in its place rather than sliding it there. The slide
+                    // goes on after setupSizeChangedHandling's reposition has returned, so it is
+                    // a change to the page that asks for another reposition; where rounding puts
+                    // the bubble a fraction of a pixel differently each time, that never ends.
+                    effect: false,
                 },
                 content: divForBubble,
 
@@ -609,7 +625,7 @@ export default class BloomSourceBubbles {
                         width: 10,
                         height: 10,
                         mimic: "left center",
-                        offset: 20,
+                        offset: kTipOffset,
                     },
                     classes:
                         "ui-tooltip-green ui-tooltip-rounded uibloomSourceTextsBubble",

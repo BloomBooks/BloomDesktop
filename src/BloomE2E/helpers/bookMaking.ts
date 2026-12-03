@@ -445,6 +445,47 @@ export async function setContentLanguages(
     await waitForEditTabSettled(page);
 }
 
+/**
+ * The bar of controls the Edit tab shows above the page frame (AbovePageControls.tsx): the Change
+ * Layout switch, a cover's layout menu, a game page's tabs. It is in the Edit tab's own document,
+ * not in the page frame.
+ */
+export function abovePageControls(page: Page): Locator {
+    return page.locator(".above-page-controls");
+}
+
+/**
+ * Give the page being edited, a page of a template book, a label of its own, the way the template's
+ * author does: type it in the label box at the start of the bar above the page and press Enter.
+ * Returns once the page holds the new label. The Add Page dialog lists the template's pages under
+ * their labels.
+ */
+export async function renameTemplatePage(
+    page: Page,
+    label: string,
+): Promise<void> {
+    const box = abovePageControls(page).locator(".template-page-label");
+    await expect(
+        box,
+        "The bar above the page offers no label box, so this is not a page of a template book.",
+    ).toBeVisible({ timeout: 30000 });
+    await box.fill(label);
+    await box.press("Enter");
+    await expect
+        .poll(
+            () =>
+                editablePageFrame(page)
+                    .locator(".bloom-page .pageLabel")
+                    .first()
+                    .textContent(),
+            {
+                timeout: 15000,
+                message: `The page never took the label "${label}" typed in the bar.`,
+            },
+        )
+        .toBe(label);
+}
+
 /** The Edit tab's frame holding the page being edited. Throws if the Edit tab is not showing. */
 export function editablePageFrame(page: Page): Frame {
     const frame = page.frame({ name: "page" });

@@ -36,6 +36,10 @@ export interface IWorkspaceExports {
     listenForAllPagesShown(listener: () => void): () => void;
     setToolboxEnabled(enabled: boolean): void;
     setEditingDisabled(disabled: boolean): void;
+    updateAbovePageControls(
+        stateUpdate: Partial<IAbovePageControlsState>,
+    ): void;
+    resetAbovePageControls(): void;
     toolboxIsShowing(): boolean;
     doWhenToolboxLoaded(
         task: (toolboxFrameExports: IToolboxFrameExports) => unknown,
@@ -150,6 +154,14 @@ export {
     storeShowingOtherPages,
     storeZoomOfMode,
 };
+
+// The page sets what the bar of controls above it shows through these.
+import {
+    resetAbovePageControls,
+    updateAbovePageControls,
+    type IAbovePageControlsState,
+} from "./js/AbovePageControls";
+export { resetAbovePageControls, updateAbovePageControls };
 
 import "../lib/errorHandler";
 import { showBookSettingsDialog } from "./bookAndPageSettings/BookAndPageSettingsDialog";
@@ -604,6 +616,8 @@ window.workspaceBundle = {
     closeDialog,
     setToolboxEnabled,
     setEditingDisabled,
+    updateAbovePageControls,
+    resetAbovePageControls,
     toolboxIsShowing,
     doWhenToolboxLoaded,
     canUndo,

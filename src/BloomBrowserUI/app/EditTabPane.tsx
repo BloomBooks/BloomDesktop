@@ -9,6 +9,7 @@ import {
 } from "../bookEdit/workspaceRoot";
 import { createPageFrame, numberPageLoad } from "../bookEdit/js/pageFrame";
 import { takePageViewSettingsFromBloom } from "../bookEdit/js/pageViewSettings";
+import { AbovePageControls } from "../bookEdit/js/AbovePageControls";
 
 interface IEditFrameSources {
     pageListSrc: string;
@@ -249,17 +250,20 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                                         width: calc(100% - 205px);
                                         padding-left: 5px;
                                         height: 100%;
-                                        display: inline-block;
+                                        display: inline-flex;
+                                        flex-direction: column;
                                         vertical-align: top;
                                         box-sizing: border-box;
                                     `}
                                 >
+                                    <AbovePageControls />
                                     <div
                                         ref={pageFrameHost}
                                         css={css`
                                             position: relative;
                                             width: 100%;
-                                            height: 100%;
+                                            flex: 1 1 auto;
+                                            min-height: 0;
                                         `}
                                     />
                                 </div>

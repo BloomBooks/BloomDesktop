@@ -1,5 +1,6 @@
 import {
     kShowImageDescriptionsClass,
+    reportImageDescriptionsAbovePage,
     unwrapDescribedImages,
 } from "../imageDescription/imageDescriptionUtils";
 import { kBloomCanvasClass } from "../canvas/canvasElementConstants";
@@ -174,7 +175,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         super.detachFromPage();
         getCanvasElementManager()?.resumeCanvasElementEditing();
         // With the image descriptions gone, a game page's Play tab is available again.
-        getToolboxBundleExports()?.redrawGameTabs();
+        const body = getPageIframeBody();
+        if (body) {
+            reportImageDescriptionsAbovePage(body);
+        }
     }
 
     // Called whenever the user edits text.

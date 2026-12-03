@@ -60,7 +60,6 @@ body {
 @PageDragBorderColor: #c1e6ca;
 @PageDragInnerItemBorderColor: #787800;
 
-@PageLabelAndChangeLayoutPaneHeight: 45px;
 @PageLabelVerticalDisplacement: -33px;
 
 @imageDescriptionTopBorderWidth: 20px;
@@ -73,10 +72,6 @@ body {
     // Geckofx anymore. However, its purpose is to keep the browser from having redraw errors during
     // Ctrl + mousewheel zooming and I saw some errors doing that, so I left it here.
     transition: transform 20ms;
-}
-
-#labelAndLayoutPane {
-    height: @PageLabelAndChangeLayoutPaneHeight;
 }
 
 .tool-items:after {
@@ -375,13 +370,9 @@ a.hintBubbleIcon {
     line-height: 16px;
     font-weight: 400;
 
-    &[contenteditable="true"] {
-        color: @ControlColor;
-        padding: 0 2px;
-        display: initial; // must see it to edit it (template pages)
-    }
-
-    display: none; // BL-7925
+    // BL-7925. In a template book, the label is edited in the bar of controls above the page
+    // (AbovePageControls.tsx).
+    display: none;
 }
 
 .evenPage div.pageLabel {
@@ -582,8 +573,7 @@ body.bloom-fullBleed {
     // The extra layer of scaling does weird things I haven't fully understood
     // to the code that tries to keep the background image and canvas elements aligned.
     .imageButton,
-    .split-pane-divider,
-    .change-layout-mode-toggle {
+    .split-pane-divider {
         display: none !important;
     }
 
@@ -1441,11 +1431,6 @@ body.hideAllCKEditors .cke_chrome {
 }
 
 // ----- Bloom Games ----
-// Width is handled here; top-strip alignment is controlled alongside the other above-page controls.
-#drag-activity-tab-control {
-    width: 100%;
-}
-
 // we want :blank, but it's not in browsers yet. So we simulate it by a mutation observer
 // that adds a class to the editable when it is empty.
 // The data-place-holder-value gets set from the best available localization of
@@ -1782,14 +1767,6 @@ canvas.moving {
         display: none;
     }
     pointer-events: none; // overridden for children, but the outer bit that's just for positioning should not be clickable
-}
-
-#promptButton {
-    visibility: hidden;
-}
-
-.drag-activity-start #promptButton {
-    visibility: unset;
 }
 
 @videoIconSize: 30px;

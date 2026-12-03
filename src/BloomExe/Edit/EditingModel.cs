@@ -1474,7 +1474,6 @@ namespace Bloom.Edit
             SetupPageZoom(dom);
             book.InsertFullBleedMarkup(dom.Body);
             XmlHtmlConverter.MakeXmlishTagsSafeForInterpretationAsHtml(dom.RawDom);
-            InsertLabelAndLayoutTogglePane(dom);
             // We might want something like this? I think just for debugging?
             // dom.Title = InMemoryHtmlFile.GetTitleForProcessExplorer(source) + " (InMemoryHtmlFile)"; // makes this show up in Windows Process Explorer WebView2 listing
             return dom;
@@ -1527,14 +1526,6 @@ namespace Bloom.Edit
                 );
                 licenseBlock.InsertBefore(div, licenseBlock.FirstChild);
             }
-        }
-
-        private static void InsertLabelAndLayoutTogglePane(HtmlDom dom)
-        {
-            // Add an empty div that will provide space for the page label and origami toggle above the displayed page.
-            var node = dom.RawDom.CreateElement("div");
-            node.SetAttribute("id", "labelAndLayoutPane");
-            dom.Body.InsertBefore(node, dom.Body.FirstChild);
         }
 
         public bool AreToolboxAndOuterFrameCurrent()

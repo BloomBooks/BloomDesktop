@@ -1,18 +1,37 @@
 import { css } from "@emotion/react";
 import * as React from "react";
-import { renderRoot, unmountRoot } from "../../utils/reactRender";
 import { useL10n } from "../../react_components/l10nHooks";
+import {
+    kBloomPurple,
+    kDarkestBackground,
+    kPanelBackground,
+} from "../../bloomMaterialUITheme";
 import { CustomPageLayoutMenu } from "../toolbox/canvas/customPageLayoutMenu";
 import {
     DragActivityTabControl,
     kIdForDragActivityTabControl,
 } from "../toolbox/games/DragActivityTabControl";
-import { CogIcon } from "./CogIcon";
-import { tryGetWorkspaceBundleExports } from "./workspaceFrames";
+import { abovePageControlTypography } from "./abovePageControlStyles";
 
-interface IAbovePageControlsState {
+// The bar of controls the Edit tab shows above the page being edited: the Change Layout switch, a
+// cover's Standard/Custom layout menu, a game page's tabs (Start, Correct, Wrong, Play), and, in a
+// template book, the page's label, which the template's author can rename. It is
+// part of the workspace (EditTabPane), directly above the page frame, so nothing in the page can
+// scroll under it, and the page frame's window is exactly the part of the page a person can see.
+//
+// The page decides what the bar shows. Its code reaches this module through the workspace exports
+// (getWorkspaceBundleExports().updateAbovePageControls), never by importing it, because the state
+// must be the one copy in the workspace's window. The functions in the state, such as
+// onChangeLayoutModeToggle, belong to the page frame; the frames share an origin, so the bar can
+// call them. They must not outlive their page, so the page resets the bar as it unloads
+// (pageUnloading in bloomEditing.ts) and again as the next one loads.
+
+export interface IAbovePageControlsState {
     isDragGamePage: boolean;
     activeGameTab: number;
+    // While image descriptions show, a game's Play tab is not available (see the note above
+    // isGamePageInPlay in GameTool.tsx) and the Change Layout switch is hidden.
+    imageDescriptionsShowing: boolean;
     showChangeLayoutModeToggle: boolean;
     isChangeLayoutMode: boolean;
     onChangeLayoutModeToggle?: () => void;
@@ -23,11 +42,15 @@ interface IAbovePageControlsState {
         value: "standard" | "custom",
         keepCustomLayoutDataWhenSwitchingToStandard: boolean,
     ) => void;
+    // A page of a template book has a label that its author can rename. The page keeps the label
+    // (div.pageLabel); setText changes it there.
+    templatePageLabel?: { text: string; setText: (text: string) => void };
 }
 
 const defaultState: IAbovePageControlsState = {
     isDragGamePage: false,
     activeGameTab: 0,
+    imageDescriptionsShowing: false,
     showChangeLayoutModeToggle: false,
     isChangeLayoutMode: false,
     showPageLayoutMenu: false,
@@ -35,235 +58,177 @@ const defaultState: IAbovePageControlsState = {
 };
 
 let currentState: IAbovePageControlsState = defaultState;
+const stateListeners = new Set<() => void>();
 
+// How tall the bar is, in pixels. It is there even when it has no controls, so that the page frame
+// keeps its height, and the page doesn't jump, from one page to the next.
+const kBarHeight = 36;
+
+// The state lives in the workspace's window. A copy of this module bundled into the page frame or
+// the toolbox has a state of its own, which no bar shows, so a call there would silently do
+// nothing.
+function throwUnlessInWorkspace(): void {
+    if (window !== window.top) {
+        throw new Error(
+            "The controls above the page belong to the workspace. Call this through getWorkspaceBundleExports().",
+        );
+    }
+}
+
+function setState(state: IAbovePageControlsState): void {
+    currentState = state;
+    stateListeners.forEach((listener) => listener());
+}
+
+/** Change some of what the bar above the page shows, leaving the rest as it is. */
 export function updateAbovePageControls(
     stateUpdate: Partial<IAbovePageControlsState>,
 ): void {
-    currentState = {
-        ...currentState,
-        ...stateUpdate,
-    };
-
-    renderAbovePageControls();
+    throwUnlessInWorkspace();
+    setState({ ...currentState, ...stateUpdate });
 }
 
+/** Take every control out of the bar above the page, and forget the page's functions. */
 export function resetAbovePageControls(): void {
-    currentState = defaultState;
-    // Off-screen (e.g. process-book) there is no workspace frame, so this is a no-op there.
-    // (Reached via pageUnloading() in bloomEditing.ts.)
-    tryGetWorkspaceBundleExports()?.setToolboxEnabled(true);
-    // A game page that was in Play is going away; the next page sets this again if it is one.
-    tryGetWorkspaceBundleExports()?.setEditingDisabled(false);
-
-    const container = document.getElementsByClassName(
-        "above-page-control-container",
-    )[0] as HTMLElement | undefined;
-    if (container) {
-        unmountRoot(container);
-        container.replaceChildren();
-    }
+    throwUnlessInWorkspace();
+    setState(defaultState);
 }
 
-export function renderDragActivityTabControl(currentTab: number): void {
-    currentState = {
-        ...currentState,
-        activeGameTab: currentTab,
-    };
-
-    if (currentState.isDragGamePage) {
-        renderAbovePageControls();
-    }
-}
-
-// Only the live Edit tab's page shows the controls. The same editing code also loads pages
-// off-screen to process them, and the setup that runs on every page load asks for the controls
-// there too, where nobody would see them.
-function renderAbovePageControls(): void {
-    if (!isLiveEditTabPage()) {
-        return;
-    }
-    renderRoot(
-        <AbovePageControls
-            isDragGamePage={currentState.isDragGamePage}
-            activeGameTab={currentState.activeGameTab}
-            showChangeLayoutModeToggle={currentState.showChangeLayoutModeToggle}
-            isChangeLayoutMode={currentState.isChangeLayoutMode}
-            onChangeLayoutModeToggle={currentState.onChangeLayoutModeToggle}
-            showPageLayoutMenu={currentState.showPageLayoutMenu}
-            isCustomPageLayout={currentState.isCustomPageLayout}
-            disableCustomPage={currentState.disableCustomPage}
-            onSetCustom={currentState.onSetCustom}
-        />,
-        getOrCreateAbovePageControlContainer(),
+function useAbovePageControlsState(): IAbovePageControlsState {
+    return React.useSyncExternalStore(
+        (listener) => {
+            stateListeners.add(listener);
+            return () => stateListeners.delete(listener);
+        },
+        () => currentState,
     );
 }
 
-// True in the page that the Edit tab shows the user, and false in pages loaded off-screen to
-// process them.
-export function isLiveEditTabPage(): boolean {
-    return window.frameElement?.id === "page";
-}
-
-// The element that holds the controls shown above the page: the bar fixed across the top of the
-// page frame (see makeControlsBar()), made the first time it is needed.
-function getOrCreateAbovePageControlContainer(): HTMLElement {
-    let container = document.getElementsByClassName(
-        "above-page-control-container",
-    )[0] as HTMLElement | undefined;
-
-    if (!container) {
-        container = document.createElement("div");
-        container.classList.add("above-page-control-container");
-        container.classList.add("bloom-ui");
-        makeControlsBar(container);
-    }
-    return container;
-}
-
-// Marks the container of the controls shown above the page as the bar fixed across the top of the
-// page frame. pageRemovalMark.ts and the e2e tests find the bar by it.
-const kControlsBarClass = "bloom-controls-bar";
-
-// In the live Edit tab's page, the controls Bloom shows above the page live in a bar fixed across
-// the top of the page frame, so they are in the same place whichever page is being edited, and
-// whether or not the other pages are showing (see bookGridView.ts). The bar covers the space Bloom
-// already leaves above the page (#labelAndLayoutPane), so the page is no further down than it would
-// be without it. These rules go in with the bar, rather than in origamiEditing.less, because the
-// page adds that stylesheet's link itself and it may not have loaded yet when the bar is made.
-const kControlsBarStyles = `
-body > .above-page-control-container.${kControlsBarClass} {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: var(--bloom-controls-bar-height);
-    padding: 0 16px;
-    box-sizing: border-box;
-    z-index: 1000;
-    background-color: var(--bloom-controls-bar-background);
-}
-`;
-
-/**
- * Make the container into the bar fixed across the top of the page frame (see kControlsBarStyles),
- * and put it in the body. Exported for its tests.
- */
-export function makeControlsBar(container: HTMLElement): void {
-    container.classList.add(kControlsBarClass);
-    const style = document.createElement("style");
-    style.textContent = kControlsBarStyles;
-    document.head.appendChild(style);
-    document.body.style.setProperty(
-        "--bloom-controls-bar-background",
-        getComputedStyle(document.body).backgroundColor,
-    );
-    const barHeight = `${document.getElementById("labelAndLayoutPane")!.offsetHeight}px`;
-    document.body.style.setProperty("--bloom-controls-bar-height", barHeight);
-    // The page scrolls under the bar, so whatever is scrolled into view (the caret's line, an
-    // element given the focus, anything shown with scrollIntoView) has to stop below it, not under
-    // it.
-    document.documentElement.style.scrollPaddingTop = barHeight;
-    document.body.appendChild(container);
-}
-
-const AbovePageControls: React.FunctionComponent<IAbovePageControlsState> = (
-    props,
-) => {
-    if (props.isDragGamePage) {
-        return (
-            <div
-                css={css`
-                    width: 100%;
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                `}
-            >
-                <div
-                    css={css`
-                        display: flex;
-                        align-items: center;
-                    `}
-                >
-                    {/* <PageSettingsButton /> */}
-                </div>
+/** The bar of controls above the page frame, as wide as the frame. */
+export const AbovePageControls: React.FunctionComponent = () => {
+    const state = useAbovePageControlsState();
+    return (
+        <div
+            className="above-page-controls"
+            css={css`
+                flex: none;
+                height: ${kBarHeight}px;
+                padding: 0 16px;
+                box-sizing: border-box;
+                display: flex;
+                align-items: center;
+                background-color: ${kDarkestBackground};
+            `}
+        >
+            {state.templatePageLabel && (
+                <TemplatePageLabel
+                    text={state.templatePageLabel.text}
+                    setText={state.templatePageLabel.setText}
+                />
+            )}
+            {state.isDragGamePage ? (
                 <div
                     id={kIdForDragActivityTabControl}
                     css={css`
                         flex: 1 1 auto;
                         min-width: 0;
+                        display: flex;
+                        align-items: center;
                     `}
                 >
-                    <DragActivityTabControl activeTab={props.activeGameTab} />
+                    <DragActivityTabControl
+                        activeTab={state.activeGameTab}
+                        isPlayDisabled={state.imageDescriptionsShowing}
+                    />
                 </div>
-            </div>
-        );
-    }
-
-    return (
-        <div
-            css={css`
-                width: 100%;
-                display: flex;
-                justify-content: space-between;
-                align-items: center;
-            `}
-        >
-            <div
-                css={css`
-                    display: flex;
-                    align-items: center;
-                `}
-            >
-                {/* <PageSettingsButton /> */}
-            </div>
-            <div
-                css={css`
-                    display: flex;
-                    align-items: center;
-                    gap: 12px;
-                `}
-            >
-                {props.showChangeLayoutModeToggle && (
-                    <ChangeLayoutModeToggle
-                        isChecked={props.isChangeLayoutMode}
-                        onChange={props.onChangeLayoutModeToggle}
-                    />
-                )}
-                {props.showPageLayoutMenu && props.onSetCustom && (
-                    <CustomPageLayoutMenu
-                        isCustom={props.isCustomPageLayout}
-                        disableCustomPage={props.disableCustomPage}
-                        setCustom={props.onSetCustom}
-                    />
-                )}
-            </div>
+            ) : (
+                <div
+                    css={css`
+                        margin-left: auto;
+                        display: flex;
+                        align-items: center;
+                        gap: 12px;
+                    `}
+                >
+                    {state.showChangeLayoutModeToggle &&
+                        !state.imageDescriptionsShowing && (
+                            <ChangeLayoutModeToggle
+                                isChecked={state.isChangeLayoutMode}
+                                onChange={state.onChangeLayoutModeToggle}
+                            />
+                        )}
+                    {state.showPageLayoutMenu && state.onSetCustom && (
+                        <CustomPageLayoutMenu
+                            isCustom={state.isCustomPageLayout}
+                            disableCustomPage={state.disableCustomPage}
+                            setCustom={state.onSetCustom}
+                        />
+                    )}
+                </div>
+            )}
         </div>
     );
 };
 
-// const PageSettingsButton: React.FunctionComponent = () => {
-//     const label = useL10n("Page Settings", "PageSettings.Title");
-//     const title = useL10n("Open Page Settings...", "PageSettings.OpenTooltip");
+// The label of a page of a template book, which the template's author can type over. The page gets
+// the new label when the box loses the focus or Enter is pressed.
+const TemplatePageLabel: React.FunctionComponent<{
+    text: string;
+    setText: (text: string) => void;
+}> = (props) => {
+    const [text, setText] = React.useState(props.text);
+    const [textFromPage, setTextFromPage] = React.useState(props.text);
+    // The page can change the label too (localizing it, or cleaning up what was typed).
+    if (props.text !== textFromPage) {
+        setTextFromPage(props.text);
+        setText(props.text);
+    }
+    const commit = () => {
+        if (text !== props.text) {
+            props.setText(text);
+        }
+    };
+    return (
+        <input
+            className="template-page-label"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onBlur={commit}
+            onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                    event.currentTarget.blur();
+                }
+            }}
+            css={[
+                abovePageControlTypography,
+                css`
+                    flex: 0 1 300px;
+                    min-width: 60px;
+                    margin-right: 12px;
+                    padding: 1px 4px;
+                    color: ${kBloomPurple};
+                    background-color: transparent;
+                    border: 1px solid transparent;
+                    border-radius: 2px;
+                    outline: none;
+                    &:hover {
+                        border-color: ${kBloomPurple};
+                    }
+                    &:focus {
+                        border-color: ${kBloomPurple};
+                        color: white;
+                    }
+                `,
+            ]}
+        />
+    );
+};
 
-//     return (
-//         <button
-//             className="page-settings-button above-page-control-typography"
-//             title={title}
-//             onClick={() =>
-//                 getWorkspaceBundleExports().showBookSettingsDialog("colors")
-//             }
-//         >
-//             <CogIcon
-//                 className="page-settings-button-icon"
-//                 aria-hidden="true"
-//                 size={20}
-//             />
-//             <span className="page-settings-button-label">{label}</span>
-//         </button>
-//     );
-// };
+const kSwitchWidth = 60;
+const kSwitchBorder = 2;
 
+// The switch is a hidden checkbox with a label drawn as a sliding track and knob (originally from
+// proto.io). Clicking the label toggles the checkbox.
 const ChangeLayoutModeToggle: React.FunctionComponent<{
     isChecked: boolean;
     onChange?: () => void;
@@ -271,23 +236,100 @@ const ChangeLayoutModeToggle: React.FunctionComponent<{
     const label = useL10n("Change Layout", "EditTab.CustomPage.ChangeLayout");
 
     return (
-        <div className="change-layout-mode-toggle above-page-control-typography bloom-ui">
+        <div
+            className="change-layout-mode-toggle"
+            css={[
+                abovePageControlTypography,
+                css`
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    cursor: pointer;
+                    margin-right: 19px;
+                    color: ${kBloomPurple};
+                `,
+            ]}
+        >
             <div>{label}</div>
-            <div className="onoffswitch">
+            <div
+                css={css`
+                    display: inline-block;
+                    position: relative;
+                    width: ${kSwitchWidth}px;
+                    user-select: none;
+                `}
+            >
                 <input
                     type="checkbox"
                     name="onoffswitch"
-                    className="onoffswitch-checkbox"
                     id="changeLayoutToggle"
+                    css={css`
+                        display: none;
+                        &:checked + label {
+                            background-color: ${kBloomPurple};
+                            transition: background-color 0.4s ease-in-out 0s;
+                            .switch-track {
+                                margin-left: 0;
+                            }
+                            .switch-knob {
+                                right: 1px;
+                                background-color: ${kPanelBackground};
+                            }
+                        }
+                    `}
                     checked={props.isChecked}
                     onChange={() => props.onChange?.()}
                 />
                 <label
-                    className="onoffswitch-label"
                     htmlFor="changeLayoutToggle"
+                    css={css`
+                        display: block;
+                        overflow: hidden;
+                        cursor: pointer;
+                        height: 17px;
+                        border: ${kSwitchBorder}px solid ${kBloomPurple};
+                        border-radius: 10px;
+                    `}
                 >
-                    <span className="onoffswitch-inner"></span>
-                    <span className="onoffswitch-switch"></span>
+                    <span
+                        className="switch-track"
+                        css={css`
+                            display: block;
+                            width: 200%;
+                            margin-left: -100%;
+                            transition: margin 0.3s ease-in-out 0s;
+                            &::before,
+                            &::after {
+                                content: "";
+                                display: block;
+                                float: left;
+                                width: 50%;
+                                height: 22px;
+                                margin: -${kSwitchBorder}px;
+                                box-sizing: border-box;
+                                border: ${kSwitchBorder}px solid transparent;
+                                background-clip: padding-box;
+                            }
+                            &::before {
+                                background-color: ${kBloomPurple};
+                            }
+                        `}
+                    ></span>
+                    <span
+                        className="switch-knob"
+                        css={css`
+                            display: block;
+                            width: 14px;
+                            margin: 1px;
+                            background-color: ${kBloomPurple};
+                            position: absolute;
+                            top: 0;
+                            bottom: 0;
+                            right: 39px;
+                            transition: all 0.3s ease-in-out 0s;
+                            border-radius: 8px;
+                        `}
+                    ></span>
                 </label>
             </div>
         </div>

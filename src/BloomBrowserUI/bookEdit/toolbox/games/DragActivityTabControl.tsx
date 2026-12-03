@@ -8,20 +8,25 @@ import {
 } from "../../../bloomMaterialUITheme";
 import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import { useL10n } from "../../../react_components/l10nHooks";
-import { default as PencilIcon } from "@mui/icons-material/Edit";
-import { playTabIndex, showGamePromptDialog } from "../games/GameTool";
-import { areImageDescriptionsShowing } from "../imageDescription/imageDescriptionUtils";
+import { playTabIndex } from "./GameInfo";
 import BloomButton from "../../../react_components/bloomButton";
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
+import { abovePageControlTypography } from "../../js/abovePageControlStyles";
 
-// This component is responsible for the Game Setup mode tabs in the Game tool.
-// Although the code seems to belong in this folder with the other Game code, it is actually
-// not part of the toolbox, since its component is part of the editable page iframe.
-// Something weird seems to happen if we render an element there using the toolbox copy of
-// ReactDOM.Render, so we go to some trouble to make the renderDragActivityTabControl be a function
-// that the editable page iframe exports and to call it through getEditablePageBundleExports().
+// The Game Setup mode tabs of a game page (Start, Correct, Wrong, Play). Although the code seems to
+// belong in this folder with the other Game code, it is not part of the toolbox: it is in the bar
+// of controls above the page, which is part of the workspace (AbovePageControls.tsx).
+//
+// The "Edit Word to Spell" button of the spelling game (drag-letter-to-target) is not here. It was
+// always hidden, and the game is not shipping. If that game is turned on, this is where a button
+// to open its prompt dialog belongs: the page names the button's label in the
+// data-prompt-button-l10nid of its .bloom-game-prompt, and the dialog is opened by the page frame's
+// showGamePromptDialog(false). Until then GameTool opens the dialog only while the word is empty.
 export const DragActivityTabControl: React.FunctionComponent<{
     activeTab: number;
+    // Play is not available while image descriptions are showing (see the note above
+    // isGamePageInPlay in GameTool.tsx).
+    isPlayDisabled: boolean;
 }> = (props) => {
     const changeHandler = (tab: number) => {
         getToolboxBundleExports()?.setActiveDragActivityTab(tab);
@@ -39,46 +44,22 @@ export const DragActivityTabControl: React.FunctionComponent<{
     const wrongLabel = useL10n("Wrong", "EditTab.Toolbox.DragActivity.Wrong");
     const playLabel = useL10n("Play", "EditTab.Toolbox.DragActivity.Play");
 
-    const prompt = document.getElementsByClassName(
-        "bloom-game-prompt",
-    )[0] as HTMLElement;
-    const promptL10nId =
-        prompt?.getAttribute("data-prompt-button-l10nid") ?? null;
-    const promptButtonContent = useL10n("", promptL10nId);
-
     return (
         <ThemeProvider theme={toolboxTheme}>
             <div
-                className="above-page-control-typography"
-                css={css`
-                    width: 100%;
-                    display: flex;
-                    align-items: center;
-                    // The mockup seems to have this a little dimmer than white, but I haven't found an existing constant
-                    // that seems appropriate. This will do for a first approximation.
-                    color: lightgray;
-                    height: 24px;
-                `}
+                css={[
+                    abovePageControlTypography,
+                    css`
+                        width: 100%;
+                        display: flex;
+                        align-items: center;
+                        // The mockup seems to have this a little dimmer than white, but I haven't found an existing constant
+                        // that seems appropriate. This will do for a first approximation.
+                        color: lightgray;
+                        height: 24px;
+                    `,
+                ]}
             >
-                {promptButtonContent && (
-                    <div>
-                        {/* // This button is only visible in start mode. I'd prefer
-                        to control that here but it's difficult. visibility
-                        is controlled with #promptButton rules in editMode.less. */}
-                        <BloomButton
-                            id="promptButton"
-                            onClick={() => showGamePromptDialog(false)}
-                            enabled={true}
-                            l10nKey={
-                                prompt?.getAttribute(
-                                    "data-prompt-button-l10nid",
-                                ) || ""
-                            }
-                            iconBeforeText={<PencilIcon />}
-                            css={buttonCss}
-                        />
-                    </div>
-                )}
                 <div
                     // right-aligns what comes after it.
                     css={css`
@@ -89,7 +70,6 @@ export const DragActivityTabControl: React.FunctionComponent<{
                     css={css`
                         margin-right: 20px;
                     `}
-                    className="above-page-control-typography"
                 >
                     {setupMode}
                 </div>
@@ -97,14 +77,7 @@ export const DragActivityTabControl: React.FunctionComponent<{
                     value={props.activeTab}
                     onChange={changeHandler}
                     labels={[startLabel, correctLabel, wrongLabel, playLabel]}
-                    // Play is not available while image descriptions are showing (see
-                    // the note above GameTool's isGamePageInPlay). This renders in the page
-                    // iframe, so document.body is the page's body.
-                    disabledTabs={
-                        areImageDescriptionsShowing(document.body)
-                            ? [playTabIndex]
-                            : []
-                    }
+                    disabledTabs={props.isPlayDisabled ? [playTabIndex] : []}
                 />
             </div>
         </ThemeProvider>
@@ -132,7 +105,6 @@ const buttonCss = css`
     }
 `;
 
-// also occurs in less files
 export const kIdForDragActivityTabControl = "drag-activity-tab-control";
 
 export const Tabs: React.FunctionComponent<{

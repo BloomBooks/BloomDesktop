@@ -4,8 +4,9 @@
 // subscription feature (CustomXMatterPage), so a test that chooses it opens a collection with a
 // subscription, e.g. kEnterpriseSubscriptionCode.
 
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
+    abovePageControls,
     editablePageFrame,
     waitForEditablePage,
     waitForEditTabSettled,
@@ -30,14 +31,14 @@ export async function choosePageLayout(
 ): Promise<void> {
     const wantCustom = layout === "Custom";
     if ((await isCustomLayout(page)) === wantCustom) return;
-    const frame = editablePageFrame(page);
-    const button = frame.locator('[data-testid="page-layout-menu-button"]');
+    const button = pageLayoutMenuButton(page);
     if ((await button.count()) === 0)
         throw new Error(
             "The page being edited offers no page layout menu. Only a cover offers one.",
         );
     await button.click();
-    await frame
+    // The menu opens in the Edit tab's own document, beside the bar.
+    await page
         .locator(`li[data-testid="EditTab.CustomCover.${layout}"]`)
         .click();
     await expect
@@ -52,9 +53,13 @@ export async function choosePageLayout(
 
 /** Whether the bar of controls above the page is showing the page layout menu. */
 export async function isPageLayoutMenuShowing(page: Page): Promise<boolean> {
-    return editablePageFrame(page)
-        .locator('[data-testid="page-layout-menu-button"]')
-        .isVisible();
+    return pageLayoutMenuButton(page).isVisible();
+}
+
+function pageLayoutMenuButton(page: Page): Locator {
+    return abovePageControls(page).locator(
+        '[data-testid="page-layout-menu-button"]',
+    );
 }
 
 /** Whether the page being edited has a custom layout. */

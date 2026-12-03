@@ -1,3 +1,9 @@
+// The game tabs of a game page, in the order the bar above the page shows them.
+export const startTabIndex = 0;
+export const correctTabIndex = 1;
+export const wrongTabIndex = 2;
+export const playTabIndex = 3;
+
 export enum GameType {
     Unknown,
     DragLetterToTarget,

@@ -79,6 +79,13 @@ export function doWhenWorkspaceBundleLoaded(
     }, 10);
 }
 
+// True in the page that the Edit tab shows the user, and false in pages loaded off-screen to
+// process them, which have no workspace around them, so no bar of controls above them and no
+// toolbox.
+export function isLiveEditTabPage(): boolean {
+    return window.frameElement?.id === "page";
+}
+
 function getRootWindow(): Window {
     //if parent is null, we're the root
     return window.parent || window;

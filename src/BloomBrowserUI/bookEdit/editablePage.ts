@@ -16,11 +16,6 @@ import {
     CanvasElementManager,
 } from "./js/canvasElementManager/CanvasElementManager";
 import { kCanvasElementSelector } from "./toolbox/canvas/canvasElementConstants";
-import {
-    isLiveEditTabPage,
-    renderDragActivityTabControl,
-    updateAbovePageControls,
-} from "./js/AbovePageControls";
 import { installPlayModeEditBlocker } from "./js/playModeEditBlocker";
 import {
     isShowingOtherPagesHere,
@@ -33,6 +28,7 @@ import {
 import { markPageForRemoval } from "./js/pageRemovalMark";
 import {
     kPageLoadNumberAttribute,
+    isLiveEditTabPage,
     tryGetWorkspaceBundleExports,
 } from "./js/workspaceFrames";
 import {
@@ -209,7 +205,6 @@ export interface IPageFrameExports {
     e2eClearCanExpandToFillSpaceOverride(): void;
 
     SayHello(): void;
-    renderDragActivityTabControl(currentTab: number): void;
     showGamePromptDialog: (onlyIfEmpty: boolean) => void;
     changeImage(imageInfo: IImageInfo): void;
     changeImageByElement(
@@ -286,7 +281,6 @@ export {
     imageOperationUndo,
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
-    renderDragActivityTabControl,
     getTheOneCanvasElementManager,
     showGamePromptDialog,
     applyAiImageEditorReplacements,
@@ -508,11 +502,16 @@ window["RelockOriginalCredits"] = () => {
 
 $(document).ready(() => {
     $("body").find("*[data-i18n]").localize();
-    bootstrap();
-    // Only the live Edit tab has the bar of controls above the page (see AbovePageControls.tsx) and
-    // the book's other pages; the same code also loads pages off-screen to process them.
+    // This page decides what the bar of controls above it shows (see AbovePageControls.tsx), as it
+    // sets itself up in bootstrap(). Nothing from whatever the page frame showed before may stay
+    // there. (Off-screen, where pages are loaded to process them, there is no bar.)
     if (isLiveEditTabPage()) {
-        updateAbovePageControls({});
+        tryGetWorkspaceBundleExports()?.resetAbovePageControls();
+    }
+    bootstrap();
+    // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
+    // same code also loads pages off-screen to process them.
+    if (isLiveEditTabPage()) {
         // The page being left stays on screen until this one looks the way it will (see
         // switchContentPage), so the Edit tab holds steady while it changes pages.
         void Promise.all([whenPageIsDrawn(), setupBookGridView()]).then(() => {
@@ -613,7 +612,6 @@ interface EditablePageBundleApi {
     e2eClearCanExpandToFillSpaceOverride: typeof e2eClearCanExpandToFillSpaceOverride;
     isSnapshotStreamIdle: typeof isSnapshotStreamIdle;
     SayHello: typeof SayHello;
-    renderDragActivityTabControl: typeof renderDragActivityTabControl;
     showGamePromptDialog: typeof showGamePromptDialog;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
     getAiImageEditorPageMetrics: typeof getAiImageEditorPageMetrics;
@@ -705,7 +703,6 @@ window.editablePageBundle = {
     e2eClearCanExpandToFillSpaceOverride,
     isSnapshotStreamIdle,
     SayHello,
-    renderDragActivityTabControl,
     showGamePromptDialog,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,

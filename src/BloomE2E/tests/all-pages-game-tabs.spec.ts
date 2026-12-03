@@ -1,7 +1,6 @@
-// The game tabs above a game page (Start, Correct, Wrong, Play) in the bar of controls across the
-// top of the Edit tab's page frame, with one page or all pages showing, and in a narrow window
-// (BL-16929). That bar is fixed across the top of the page frame in both views, so the tabs must
-// stay in it, on one line, clear of the page, and still work.
+// The game tabs above a game page (Start, Correct, Wrong, Play) in the bar of controls above the
+// Edit tab's page frame, with one page or all pages showing, and in a narrow window (BL-16929). The
+// tabs must stay in the bar, on one line, above the page frame, and still work.
 
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -18,11 +17,7 @@ import {
     kGameTabs,
 } from "../helpers/games";
 import { expectInside, expectNoOverlap, type IRect } from "../helpers/geometry";
-import {
-    choosePageView,
-    getPagePlacement,
-    type IViewRect,
-} from "../helpers/pageView";
+import { choosePageView, type IViewRect } from "../helpers/pageView";
 import {
     getWindowSize,
     resizeWindow,
@@ -87,11 +82,11 @@ test("on two kinds of game page, in both views and in a narrow window, the game 
                     })),
                     `${where}: the game tabs`,
                 );
-                const placement = await getPagePlacement(page, game.id);
+                const frameBox = await page.locator("#page").boundingBox();
                 expect(
                     bar.bottom,
-                    `${where}: the bar of controls covers the top of the page.`,
-                ).toBeLessThanOrEqual(placement.page.top + 1);
+                    `${where}: the bar of controls overlaps the page frame.`,
+                ).toBeLessThanOrEqual(frameBox!.y + 1);
 
                 // The tabs still work.
                 await clickGameTab(page, "Correct");

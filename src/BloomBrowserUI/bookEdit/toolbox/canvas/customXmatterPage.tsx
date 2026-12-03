@@ -16,10 +16,13 @@ import { getAsync, postData, postString } from "../../../utils/bloomApi";
 import { Bubble, BubbleSpec } from "comicaljs";
 import { recomputeSourceBubblesForPage } from "../../js/bloomEditing";
 import { wrapWithRequestPageContentDelay } from "../../js/pageContentDelays";
-import { updateAbovePageControls } from "../../js/AbovePageControls";
 import BloomSourceBubbles from "../../sourceBubbles/BloomSourceBubbles";
 import { ILanguageNameValues } from "../../bookAndPageSettings/FieldVisibilityGroup";
 import { isLegacyThemeCssLoaded } from "../../bookAndPageSettings/appearanceThemeUtils";
+import {
+    getWorkspaceBundleExports,
+    isLiveEditTabPage,
+} from "../../js/workspaceFrames";
 
 /* Summary of how custom covers work
 	- a page (currently just cover) which can be customized has a new attribute,
@@ -531,9 +534,13 @@ function setCustomPageLayout(
 }
 
 function renderPageLayoutMenu(page: HTMLElement): void {
+    // Off-screen (pages loaded to process them) there is no bar of controls above the page.
+    if (!isLiveEditTabPage()) {
+        return;
+    }
     const isCustomPage = page.classList.contains("bloom-customLayout");
     const usingLegacyTheme = isLegacyThemeCssLoaded();
-    updateAbovePageControls({
+    getWorkspaceBundleExports().updateAbovePageControls({
         showPageLayoutMenu: true,
         isCustomPageLayout: isCustomPage,
         disableCustomPage: usingLegacyTheme,
