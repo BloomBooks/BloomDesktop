@@ -539,3 +539,29 @@ export async function getAddPageOffer(page: Page): Promise<IAddPageOffer> {
             (await dialog.locator(".messageSettingsDialogWrapper").count()) > 0,
     };
 }
+
+/**
+ * Select the page labelled `label` in the open Add Page dialog, and expect the dialog to withhold
+ * it: no Add Page button, and in its place the notice naming `tier`, the subscription the page's
+ * feature needs. The dialog asks Bloom for the page's feature status when the page is selected,
+ * and offers Add Page with an empty notice until the answer comes, so both checks wait for it.
+ */
+export async function expectAddPageWithheldBySubscription(
+    page: Page,
+    label: string,
+    tier: string,
+): Promise<void> {
+    await selectPageInAddPageDialog(page, label);
+    await expect
+        .poll(() => getAddPageOffer(page), {
+            message: `The Add Page dialog should show the subscription notice in place of its Add Page button for "${label}"`,
+            timeout: 15000,
+        })
+        .toEqual({ addButtonOffered: false, requiresSubscriptionNotice: true });
+    await expect
+        .poll(() => getAddPageSubscriptionNoticeText(page), {
+            message: `The notice for "${label}" should name the subscription its feature needs`,
+            timeout: 15000,
+        })
+        .toContain(tier);
+}
