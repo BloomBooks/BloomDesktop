@@ -778,6 +778,12 @@ export interface IPdfPicture extends IPixelSize {
     shownBox?: IPdfBox;
     /** True when the page draws it inside a form (a Form XObject) rather than directly. */
     inForm: boolean;
+    /**
+     * True when the picture stands the right way up on the paper: its top toward the top of the
+     * paper, and neither turned nor mirrored. False when it is drawn upside down, on its side or
+     * mirrored.
+     */
+    upright: boolean;
 }
 
 /** A shape a PDF page fills with colour, such as a page background or a bar. */
@@ -1277,6 +1283,14 @@ function followPdfInstructions(
                     box,
                     shownBox: isEmpty(shown) ? undefined : shown,
                     inForm,
+                    // A picture fills the unit square, its first row of pixels along the top
+                    // (y = 1). It stands upright when the matrix that places it only scales it
+                    // (both scales positive) and moves it, without turning or skewing it.
+                    upright:
+                        ctm[0] > 0 &&
+                        ctm[3] > 0 &&
+                        Math.abs(ctm[1]) < 1e-6 * ctm[0] &&
+                        Math.abs(ctm[2]) < 1e-6 * ctm[3],
                 });
                 break;
             }
