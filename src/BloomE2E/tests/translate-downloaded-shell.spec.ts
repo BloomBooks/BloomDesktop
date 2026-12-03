@@ -45,7 +45,7 @@ import {
     getSourceBubble,
 } from "../helpers/sourceBubbles";
 import { switchTab } from "../helpers/workspace";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const kHindi = "hi";
 const kEnglish = "en";
@@ -75,6 +75,31 @@ async function bubbleOfHindiBox(page: Page): Promise<Record<string, string>> {
     const bubble = await getSourceBubble(page, kGroup, kHindi);
     expect(bubble.shown, "The Hindi box shows no source bubble.").toBe(true);
     return Object.fromEntries(bubble.texts.map((t) => [t.lang, t.text]));
+}
+
+/**
+ * The width in pixels of the picture that a BloomPUB preview's picture container shows, once it has
+ * loaded, or 0 when the container shows none or its file does not load. bloom-player shows a lone
+ * picture as the container's background image, and any other as an <img> inside it.
+ */
+async function getPictureWidth(canvas: Locator): Promise<number> {
+    return canvas.evaluate(async (element) => {
+        const img = element.querySelector("img");
+        const background = getComputedStyle(element).backgroundImage;
+        const url =
+            img?.currentSrc ||
+            /url\(["']?(.*?)["']?\)/.exec(background)?.[1] ||
+            "";
+        if (!url) return 0;
+        const picture = new Image();
+        picture.src = url;
+        try {
+            await picture.decode();
+        } catch {
+            return 0;
+        }
+        return picture.naturalWidth;
+    });
 }
 
 /** `text` with each run of white space made one space, as the saved book and the bubble differ. */
@@ -314,12 +339,17 @@ test("a shell downloaded from Bloom Library can be translated into three languag
                         "With Tamil chosen, page 1 should show only the Tamil text.",
                 })
                 .toEqual([{ lang: kTamil, text: kTamilText }]);
+            const canvas = previewPage
+                .locator(".bloom-canvas, .bloom-imageContainer")
+                .first();
             await expect(
-                previewPage
-                    .locator(".bloom-canvas, .bloom-imageContainer")
-                    .first(),
+                canvas,
                 "With Tamil chosen, page 1 should still show its picture.",
             ).toBeVisible();
+            expect(
+                await getPictureWidth(canvas),
+                "With Tamil chosen, page 1's picture should be one that loads.",
+            ).toBeGreaterThan(0);
         },
     );
 });
