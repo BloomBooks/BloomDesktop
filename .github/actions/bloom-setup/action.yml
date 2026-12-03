@@ -74,7 +74,7 @@ runs:
           id: binary_deps
           continue-on-error: true
           shell: bash
-          run: ./build/getDependencies-windows.sh -s "${{ runner.temp }}/bloom-binary-deps"
+          run: exit 1
 
         - name: Save binary dependencies to cache
           if: ${{ steps.binary_deps.outcome == 'success' }}
