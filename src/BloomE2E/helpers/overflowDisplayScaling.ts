@@ -24,14 +24,55 @@ import {
     unlockedOriginalCopyrightBox,
     unlockOriginalCopyrightSentence,
 } from "./creditsPage";
+import { runPowerShell } from "./fileExplorer";
 import { emptyTextBox } from "./overflowMarks";
 
-/** Fail unless the page being edited draws at `scale` device pixels per CSS pixel. */
+/**
+ * Fail unless the page being edited draws at `scale` device pixels per CSS pixel. The display
+ * scaling reaches Bloom's browser as --force-device-scale-factor in
+ * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so a failure says which switches the browser was started
+ * with (BL-17273).
+ */
 async function expectDisplayScaling(page: Page, scale: number): Promise<void> {
-    expect(
-        await editablePageFrame(page).evaluate(() => window.devicePixelRatio),
-        "test setup: the page should be drawn at the display scaling the test asked for",
-    ).toBe(scale);
+    const ratio = await editablePageFrame(page).evaluate(
+        () => window.devicePixelRatio,
+    );
+    let message =
+        "test setup: the page should be drawn at the display scaling the test asked for";
+    if (ratio !== scale)
+        message += `\n  The browser's command line: ${await getBrowserCommandLine(page)}`;
+    expect(ratio, message).toBe(scale);
+}
+
+/**
+ * The command line that Bloom's browser process was started with, as Windows has it, or why it
+ * could not be read. Chromium's own Browser.getBrowserCommandLine answers only a browser started
+ * with --enable-automation, which Bloom's is not, so this asks Chromium which process is the
+ * browser and Windows for that process's command line. Only for a failure message, so a failure
+ * to read it is reported in the text rather than thrown over the failure it explains.
+ */
+async function getBrowserCommandLine(page: Page): Promise<string> {
+    const browser = page.context().browser();
+    if (!browser) return "(not known: the page has no browser)";
+    try {
+        const session = await browser.newBrowserCDPSession();
+        let browserPid: number | undefined;
+        try {
+            const info = await session.send("SystemInfo.getProcessInfo");
+            browserPid = info.processInfo.find((p) => p.type === "browser")?.id;
+        } finally {
+            await session.detach();
+        }
+        if (browserPid === undefined)
+            return "(not known: Chromium listed no browser process)";
+        return await runPowerShell(
+            '(Get-CimInstance Win32_Process -Filter "ProcessId=$env:BLOOM_E2E_PID" -ErrorAction Stop).CommandLine',
+            { BLOOM_E2E_PID: String(browserPid) },
+            30000,
+        );
+    } catch (e) {
+        return `(could not read it: ${e instanceof Error ? e.message : String(e)})`;
+    }
 }
 
 /**
