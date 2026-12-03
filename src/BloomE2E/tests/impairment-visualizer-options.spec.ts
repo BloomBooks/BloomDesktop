@@ -8,12 +8,13 @@
 //
 // The picture is three stripes, pure red, green and blue, so each option's effect shows as a change
 // in the colours that the window paints in the middle of each stripe, read from screenshots:
-// - Cataracts: every stripe is much darker but keeps its hue, and the yellow behind the picture
-//   takes the blue out of it.
+// - Cataracts: every stripe is much darker but keeps its hue, the yellow behind the picture takes
+//   the blue out of it, and the blur mixes red and green just beside the edge between them, where
+//   they are unmixed without it.
 // - Red-Green: red and green both turn into shades of yellow-brown (red at least green, green at
 //   least blue), so the two can no longer be told apart by hue.
 // - Blue-Yellow: red stays red, and blue loses its blue, coming out as a dark teal (as much green
-//   as blue).
+//   as blue, and some of each).
 // - Complete: every stripe is grey, and the three are still different greys.
 // Turning an option off brings the picture's own colours back.
 
@@ -53,12 +54,25 @@ interface IStripes {
     red: IRgba;
     green: IRgba;
     blue: IRgba;
+    /** The red stripe, EDGE_OFFSET pixels from where it meets the green stripe. */
+    redByEdge: IRgba;
+    /** The green stripe, EDGE_OFFSET pixels from where it meets the red stripe. */
+    greenByEdge: IRgba;
 }
+
+/**
+ * How far from the edge between the red and the green stripe, in pixels of the window, the test
+ * reads each of them: far enough that scaling the picture blends nothing there, and near enough
+ * that a blur does.
+ */
+const EDGE_OFFSET = 2;
 
 function describeStripes(stripes: IStripes): string {
     return `red stripe ${describeRgba(stripes.red)}, green stripe ${describeRgba(
         stripes.green,
-    )}, blue stripe ${describeRgba(stripes.blue)}`;
+    )}, blue stripe ${describeRgba(stripes.blue)}, red by the edge ${describeRgba(
+        stripes.redByEdge,
+    )}, green by the edge ${describeRgba(stripes.greenByEdge)}`;
 }
 
 /**
@@ -78,10 +92,15 @@ async function readStripes(page: Page): Promise<IStripes> {
             x: box.x + fraction * box.width,
             y: box.y + box.height / 2,
         });
+    const edge = box.x + box.width / 3;
+    const near = (x: number) =>
+        readPaintedColorAt(page, { x, y: box.y + box.height / 2 });
     return {
         red: await at(1 / 6),
         green: await at(1 / 2),
         blue: await at(5 / 6),
+        redByEdge: await near(edge - EDGE_OFFSET),
+        greenByEdge: await near(edge + EDGE_OFFSET),
     };
 }
 
@@ -116,12 +135,17 @@ async function expectStripes(
     return last!;
 }
 
-/** The picture's own colours, as the window paints them with no impairment shown. */
+/**
+ * The picture's own colours, as the window paints them with no impairment shown. Beside the edge
+ * between the red and the green stripe they are still unmixed, so a blend there later is a blur.
+ */
 function isPictureAsItIs(stripes: IStripes): boolean {
     return (
         isRgbaClose(stripes.red, RED, 12) &&
         isRgbaClose(stripes.green, GREEN, 12) &&
-        isRgbaClose(stripes.blue, BLUE, 12)
+        isRgbaClose(stripes.blue, BLUE, 12) &&
+        isRgbaClose(stripes.redByEdge, RED, 12) &&
+        isRgbaClose(stripes.greenByEdge, GREEN, 12)
     );
 }
 
@@ -232,7 +256,7 @@ test("each Impairment Visualizer option changes the picture as that impairment w
             );
             await expectStripes(
                 page,
-                "each stripe much darker but still its own colour, and no blue left in the blue stripe",
+                "each stripe much darker but still its own colour, no blue left in the blue stripe, and red and green blurred into each other by their edge",
                 (s) =>
                     [s.red, s.green, s.blue].every(
                         (c) => brightest(c) <= 0.6 * 255,
@@ -241,7 +265,9 @@ test("each Impairment Visualizer option changes the picture as that impairment w
                     s.red.r > s.red.b + 30 &&
                     s.green.g > s.green.r + 30 &&
                     s.green.g > s.green.b + 30 &&
-                    s.blue.b <= 30,
+                    s.blue.b <= 30 &&
+                    s.redByEdge.g >= 6 &&
+                    s.greenByEdge.r >= 6,
             );
         },
     );
@@ -294,6 +320,8 @@ test("each Impairment Visualizer option changes the picture as that impairment w
                     s.red.b <= 60 &&
                     Math.abs(s.blue.b - s.blue.g) <= 25 &&
                     s.blue.b <= 130 &&
+                    s.blue.b >= 50 &&
+                    s.blue.g >= 50 &&
                     s.blue.r <= 30,
             );
         },
