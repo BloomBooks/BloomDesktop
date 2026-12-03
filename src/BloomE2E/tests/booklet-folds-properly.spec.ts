@@ -294,7 +294,14 @@ test("a Half-Letter booklet printed on both sides of Letter paper, flipped on th
                 // Bloom draws small pictures of its own on some pages, which say nothing about
                 // where the book's pages went.
                 if (!pageId) continue;
-                const shown = picture.shownBox ?? picture.box;
+                // A picture that the page clips out entirely is not printed, so it would leave
+                // its half sheet blank.
+                const shown = picture.shownBox;
+                expect(
+                    shown,
+                    `The ${sideName} draws the picture of page ${pageIds.indexOf(pageId) + 1} but clips all of it away, so it does not print.`,
+                ).toBeDefined();
+                if (!shown) continue;
                 const onLeft = shown.right <= middle + kToleranceMm;
                 const onRight = shown.left >= middle - kToleranceMm;
                 expect(
