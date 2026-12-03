@@ -32,12 +32,29 @@ test.use({
     },
 });
 
-/** The kinds of item the Correct and Wrong tabs' palettes add that the case asks about. */
-const kTabItems: { item: PaletteItem; what: string }[] = [
-    { item: "image", what: "a picture" },
-    { item: "video", what: "a video" },
-    { item: "gif", what: "a GIF" },
-    { item: "rectangle", what: "a rectangle" },
+/**
+ * The kinds of item the Correct and Wrong tabs' palettes add that the case asks about, and how to
+ * tell each apart from the others among a tab's items. The template's own panel for each tab is a
+ * rectangle with the page's theme background and a text box, so a rectangle without that
+ * background is the one the test added.
+ */
+const kTabItems: { item: PaletteItem; what: string; kind: string }[] = [
+    {
+        item: "image",
+        what: "a picture",
+        kind: ":not(.bloom-gif):has(> .bloom-imageContainer)",
+    },
+    {
+        item: "video",
+        what: "a video",
+        kind: ":has(> .bloom-videoContainer)",
+    },
+    { item: "gif", what: "a GIF", kind: ".bloom-gif" },
+    {
+        item: "rectangle",
+        what: "a rectangle",
+        kind: ":has(> .bloom-rectangle:not(.bloom-theme-background))",
+    },
 ];
 
 /**
@@ -107,36 +124,65 @@ async function expectInFront(
     ).toBe(true);
 }
 
+/** The items that only `tab` shows, on the page being edited. */
+function tabItemsOf(page: Page, tab: "Correct" | "Wrong"): Locator {
+    return editablePageFrame(page).locator(
+        tab === "Correct" ? ".drag-item-correct" : ".drag-item-wrong",
+    );
+}
+
 /**
- * In Play, check that every item only `tab` shows that overlaps `startItem` is drawn in front of
- * it, and that at least as many show there as the test added.
+ * For each kind of item in kTabItems (by its `what`), how many of the items only `tab` shows are
+ * on screen over `startItem`. The template's own items for the tab count too, such as the GIF that
+ * the Correct tab of some game pages comes with.
+ */
+async function countTabItemsOver(
+    page: Page,
+    tab: "Correct" | "Wrong",
+    startItem: Locator,
+): Promise<Record<string, number>> {
+    const counts: Record<string, number> = {};
+    for (const { what, kind } of kTabItems) {
+        counts[what] = 0;
+        const ofKind = tabItemsOf(page, tab).and(
+            editablePageFrame(page).locator(kind),
+        );
+        for (const item of await ofKind.all()) {
+            if ((await getDrawnInFront(item, startItem)).overlap)
+                counts[what]++;
+        }
+    }
+    return counts;
+}
+
+/**
+ * In Play, check that every item only `tab` shows that is on screen over `startItem` is drawn in
+ * front of it, the template's own panel included. With `expected`, also check that as many items
+ * of each kind are over it as the Edit tab's `tab` showed there, so that none of those the test
+ * added is missing.
  */
 async function expectTabItemsInFrontInPlay(
     page: Page,
     tab: "Correct" | "Wrong",
     startItem: Locator,
     startWhat: string,
+    expected?: Record<string, number>,
 ): Promise<void> {
-    const tabItems = editablePageFrame(page).locator(
-        tab === "Correct" ? ".drag-item-correct" : ".drag-item-wrong",
-    );
-    // The test added a picture, a video, a GIF and a rectangle over the start item. The template's
-    // own panel for the tab (a rectangle and its text) may overlap it too, and must be in front as
-    // well.
-    let overlapping = 0;
-    for (const item of await tabItems.all()) {
+    const answer = `In Play, after a ${tab.toLowerCase()} answer`;
+    if (expected) {
+        expect(
+            await countTabItemsOver(page, tab, startItem),
+            `${answer}, each kind of item that the ${tab} tab showed over ${startWhat} should show there`,
+        ).toEqual(expected);
+    }
+    for (const item of await tabItemsOf(page, tab).all()) {
         const drawn = await getDrawnInFront(item, startItem);
         if (!drawn.overlap) continue;
-        overlapping++;
         expect(
             drawn.itemInFront,
-            `In Play, after a ${tab.toLowerCase()} answer, the ${tab} item ${await item.getAttribute("class")} should be drawn in front of ${startWhat}; drawn there, top first: ${drawn.stack.join(" > ")}`,
+            `${answer}, the ${tab} item ${await item.getAttribute("class")} should be drawn in front of ${startWhat}; drawn there, top first: ${drawn.stack.join(" > ")}`,
         ).toBe(true);
     }
-    expect(
-        overlapping,
-        `In Play, after a ${tab.toLowerCase()} answer, at least the ${kTabItems.length} items added in ${tab} over ${startWhat} should show there`,
-    ).toBeGreaterThanOrEqual(kTabItems.length);
 }
 
 test("items added in Correct and Wrong are drawn in front of what was made in Start [Test Case ID 783]", async ({
@@ -146,6 +192,11 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
     // No page is open until the first step makes the book, so the frame is found each time.
     const frame = () => editablePageFrame(page);
     let firstPageId = "";
+    // On the first page, how many items of each kind the Correct and Wrong tabs show over its
+    // target once the test has added its own; Play must show the same.
+    const overFirstTarget: Partial<
+        Record<"Correct" | "Wrong", Record<string, number>>
+    > = {};
 
     for (const [pageIndex, gamePage] of kGamePages.entries()) {
         await step(`Add a ${gamePage.label} page`, async () => {
@@ -172,7 +223,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
                         startItem,
                         `Sanity check: in ${tab}, ${gamePage.startWhat} made in Start should show`,
                     ).toBeVisible();
-                    for (const { item, what } of kTabItems) {
+                    for (const { item, what, kind } of kTabItems) {
                         const index = await dragGamePaletteItemOntoPage(
                             page,
                             item,
@@ -187,10 +238,22 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
                                 ? /drag-item-correct/
                                 : /drag-item-wrong/,
                         );
+                        // Play counts the items by kind, so the kind must find it.
+                        await expect(
+                            added.and(frame().locator(kind)),
+                            `Sanity check: ${what} added in ${tab} should be found by "${kind}"`,
+                        ).toHaveCount(1);
                         await expectInFront(
                             added,
                             startItem,
                             `On ${gamePage.label}, in ${tab}, ${what} added over ${gamePage.startWhat}`,
+                        );
+                    }
+                    if (pageIndex === 0) {
+                        overFirstTarget[tab] = await countTabItemsOver(
+                            page,
+                            tab,
+                            startItem,
                         );
                     }
                 },
@@ -218,6 +281,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
                 "Wrong",
                 target,
                 "the target",
+                overFirstTarget.Wrong,
             );
         },
     );
@@ -249,6 +313,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
             "Correct",
             target,
             "the target",
+            overFirstTarget.Correct,
         );
         // The item now on that target, which shows with the Correct items.
         const placed = frame().locator(
