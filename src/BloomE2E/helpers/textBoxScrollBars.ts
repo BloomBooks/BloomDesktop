@@ -18,25 +18,14 @@
 // back when the scroll bar goes. getVerticalAlignment reads which alignment is in force.
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { clickInGroup, editablePageFrame } from "./bookMaking";
+import { editablePageFrame, groupTextBox } from "./bookMaking";
+import type { IRect } from "./geometry";
+import { moveCaretToEnd, typeWithKeys } from "./keys";
+import { emptyTextBox } from "./overflowMarks";
 
 // How long to wait for a scroll bar to come or go: Bloom checks a box a second after a key is
 // released, and rebuilds the page's scroll bars a fifth of a second after that.
 const kScrollBarWaitMs = 10000;
-
-/** One language's box of one translation group on the page being edited. */
-function textBox(
-    page: Page,
-    groupSelector: string,
-    languageTag: string,
-    groupIndex: number,
-): Locator {
-    return editablePageFrame(page)
-        .locator(groupSelector)
-        .nth(groupIndex)
-        .locator(`.bloom-editable[lang="${languageTag}"]`)
-        .first();
-}
 
 /**
  * Add text at the end of what a text box holds, the way a person carries on typing there. The
@@ -51,15 +40,10 @@ export async function typeAtEndOfGroup(
     finalWord: string,
     groupIndex = 0,
 ): Promise<void> {
-    const box = await clickInGroup(
-        page,
-        groupSelector,
-        languageTag,
-        groupIndex,
-    );
-    await box.press("Control+End");
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
+    await moveCaretToEnd(box);
     await page.keyboard.insertText(text);
-    await page.keyboard.type(finalWord);
+    await typeWithKeys(page, finalWord);
     await expect
         .poll(async () => (await box.innerText()).trimEnd(), {
             timeout: 15000,
@@ -79,15 +63,9 @@ export async function retypeGroupWithKeys(
     text: string,
     groupIndex = 0,
 ): Promise<void> {
-    const box = await clickInGroup(
-        page,
-        groupSelector,
-        languageTag,
-        groupIndex,
-    );
-    await box.press("Control+a");
-    await box.press("Delete");
-    await page.keyboard.type(text);
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
+    await emptyTextBox(box);
+    await typeWithKeys(page, text);
     await expect(box).toHaveText(text, { timeout: 15000, useInnerText: true });
 }
 
@@ -110,7 +88,7 @@ export async function getTextBoxScrollBar(
     groupIndex = 0,
 ): Promise<ITextBoxScrollBar> {
     return getScrollBarOf(
-        textBox(page, groupSelector, languageTag, groupIndex),
+        groupTextBox(page, groupSelector, languageTag, groupIndex),
     );
 }
 
@@ -151,6 +129,54 @@ export async function getScrollBarOf(box: Locator): Promise<ITextBoxScrollBar> {
     });
 }
 
+/** Where a text box's scroll bar is drawn, and where the box itself is. */
+export interface IScrollBarPlacement {
+    /** The scroll bar's rail, the strip that holds the handle. */
+    rail: IRect;
+    /** The text box, border included. */
+    box: IRect;
+}
+
+/**
+ * Where the vertical scroll bar nearest the text box `box` locates is drawn, and where the box is,
+ * or undefined when no scroll bar shows in the box's document. Unlike getScrollBarOf this takes
+ * the rail wherever it is drawn, so that a test can say what is wrong with a rail that has
+ * wandered away from its box: niceScroll places the rail itself, and has to move it whenever the
+ * box moves or changes size.
+ */
+export async function getScrollBarPlacementOf(
+    box: Locator,
+): Promise<IScrollBarPlacement | undefined> {
+    return box.evaluate((element) => {
+        const toRect = (r: DOMRect) => ({
+            x: r.left,
+            y: r.top,
+            width: r.width,
+            height: r.height,
+        });
+        const boxRect = element.getBoundingClientRect();
+        let nearest: { rail: DOMRect; distance: number } | undefined;
+        for (const rail of Array.from(
+            element.ownerDocument.querySelectorAll<HTMLElement>(
+                ".nicescroll-rails",
+            ),
+        )) {
+            if (getComputedStyle(rail).display === "none") continue;
+            const railRect = rail.getBoundingClientRect();
+            // The vertical rail is a narrow strip.
+            if (railRect.height <= railRect.width) continue;
+            const distance =
+                Math.abs(railRect.right - boxRect.right) +
+                Math.abs(railRect.top - boxRect.top);
+            if (!nearest || distance < nearest.distance)
+                nearest = { rail: railRect, distance };
+        }
+        return nearest
+            ? { rail: toRect(nearest.rail), box: toRect(boxRect) }
+            : undefined;
+    });
+}
+
 /**
  * Wait until a text box has a scroll bar (`showing` true) or has none (false), and return it as
  * it then is.
@@ -163,7 +189,7 @@ export async function waitForTextBoxScrollBar(
     groupIndex = 0,
 ): Promise<ITextBoxScrollBar> {
     return waitForScrollBarOf(
-        textBox(page, groupSelector, languageTag, groupIndex),
+        groupTextBox(page, groupSelector, languageTag, groupIndex),
         showing,
         `The "${languageTag}" box of "${groupSelector}"`,
     );
@@ -242,6 +268,33 @@ export async function waitForShorterScrollBarHandle(
     return scrollBar;
 }
 
+/** Where the last line of a text box's text is drawn, and where the box ends. */
+export interface ILastLine {
+    /** The bottom of the last line of the box's last paragraph, on screen. */
+    lineBottom: number;
+    /** The bottom of the box, on screen. Text below it is out of sight. */
+    boxBottom: number;
+}
+
+/**
+ * Where the last line of the text box `box` locates is drawn, so that a test can tell whether a
+ * reader who scrolled the box to its end sees that line whole.
+ */
+export async function getLastLineOf(box: Locator): Promise<ILastLine> {
+    return box.evaluate((element) => {
+        const paragraphs = element.querySelectorAll("p");
+        if (paragraphs.length === 0)
+            throw new Error("The text box has no paragraph.");
+        const range = element.ownerDocument.createRange();
+        range.selectNodeContents(paragraphs[paragraphs.length - 1]);
+        const lines = range.getClientRects();
+        return {
+            lineBottom: lines[lines.length - 1].bottom,
+            boxBottom: element.getBoundingClientRect().bottom,
+        };
+    });
+}
+
 /** How much of a text box's text is out of sight above and below what the box shows. */
 export interface ITextBoxScrollPosition {
     /** Pixels of text scrolled out of sight above; 0 when the start of the text shows. */
@@ -257,7 +310,7 @@ export async function getTextBoxScrollPosition(
     languageTag: string,
     groupIndex = 0,
 ): Promise<ITextBoxScrollPosition> {
-    return textBox(page, groupSelector, languageTag, groupIndex).evaluate(
+    return groupTextBox(page, groupSelector, languageTag, groupIndex).evaluate(
         (box) => ({
             hiddenAbove: box.scrollTop,
             hiddenBelow: box.scrollHeight - box.clientHeight - box.scrollTop,
@@ -277,7 +330,7 @@ export async function wheelTextBoxTo(
     where: "start" | "end",
     groupIndex = 0,
 ): Promise<void> {
-    const box = textBox(page, groupSelector, languageTag, groupIndex);
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
     const scrollTop = () => box.evaluate((element) => element.scrollTop);
     const before = await scrollTop();
     await box.hover();
@@ -352,4 +405,69 @@ export async function waitForVerticalAlignment(
             { timeout: kScrollBarWaitMs, message: why },
         )
         .toBe(alignment);
+}
+
+/** How many lines a text box's text runs to, and how many of them a reader can see. */
+export interface ITextBoxLines {
+    /** The lines the box's text is laid out on. */
+    lines: number;
+    /**
+     * The lines whose whole line box shows: inside the box, and inside every element around it,
+     * up to its page, that cuts off what overflows it.
+     */
+    linesShown: number;
+}
+
+/**
+ * Count the lines of the text box `box` locates, and how many of them show whole. Counted in lines
+ * rather than pixels, because the glyphs of a last line stand a few pixels below its line box,
+ * which scrollHeight and a range around the text count as overflow though nothing is out of sight.
+ * For a box anywhere, such as one in the BloomPUB preview, which draws it scaled.
+ */
+export async function getLinesShownOf(box: Locator): Promise<ITextBoxLines> {
+    return box.evaluate((element) => {
+        const e = element as HTMLElement;
+        // Lines are compared on screen, so the line height is scaled as the box is drawn.
+        const scale = e.getBoundingClientRect().height / e.offsetHeight;
+        const lineHeight =
+            parseFloat(getComputedStyle(e.querySelector("p") ?? e).lineHeight) *
+            scale;
+        // Each line by its middle. A text range's rectangles are the font's content area, which
+        // is not the line box: it may start above or below the line box's top, by however much
+        // the font's height differs from the line height. But the browser centres it on the line
+        // box, so the two share a middle.
+        const middles = new Set<number>();
+        const walker = e.ownerDocument.createTreeWalker(
+            e,
+            NodeFilter.SHOW_TEXT,
+        );
+        const range = e.ownerDocument.createRange();
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent?.trim()) continue;
+            range.selectNodeContents(n);
+            for (const r of Array.from(range.getClientRects()))
+                middles.add(Math.round(r.top + r.height / 2));
+        }
+        // The bottom of what shows: the box's own, and that of each element around it, up to its
+        // page, that does not let what overflows it show.
+        let shownBottom = e.getBoundingClientRect().bottom;
+        for (
+            let a: HTMLElement | null = e.parentElement;
+            a;
+            a = a.parentElement
+        ) {
+            if (getComputedStyle(a).overflowY !== "visible")
+                shownBottom = Math.min(
+                    shownBottom,
+                    a.getBoundingClientRect().bottom,
+                );
+            if (a.classList.contains("bloom-page")) break;
+        }
+        return {
+            lines: middles.size,
+            linesShown: Array.from(middles).filter(
+                (middle) => middle + lineHeight / 2 <= shownBottom + 1,
+            ).length,
+        };
+    });
 }

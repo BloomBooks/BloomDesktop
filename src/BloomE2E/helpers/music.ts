@@ -1,0 +1,455 @@
+// The Music tool, and the background music Bloom Player plays from what it saves.
+//
+// The tool offers three choices for the page being edited (musicToolControls.tsx): "No Music",
+// "Continue music from previous page" and "Start new music". Each is kept as an attribute of the
+// page div, data-backgroundaudio: "none" for No Music, no attribute at all for Continue, and the
+// file's name in the book's audio folder for new music. Bloom Player reads those attributes
+// (music.ts in the bloom-player repository) to decide what plays on each page, and plays it
+// through one audio element of its own, #music-player.
+//
+// "Choose..." opens a native file picker, which no automation can drive (AUTOMATION-DEBT.md,
+// "Native OS dialogs hang automation"); e2e/nextFileToChoose arms Bloom with the file the picker
+// would have returned, as for videos (see videos.ts), and everything after the picker runs as it
+// does for a person.
+//
+// The tool's volume slider (an rc-slider) runs from 0 to 100, and sets the music's volume, a
+// fraction of full volume, to the cube of its position over 100, so that the left end, where
+// background music usually sits, gives finer control. The page keeps that fraction in
+// data-backgroundaudiovolume, which Bloom Player gives its music player and nothing else.
+
+import { expect, type Frame, type Page } from "@playwright/test";
+import * as fs from "node:fs";
+import * as Path from "node:path";
+import { fileURLToPath } from "node:url";
+import { apiPost } from "./api";
+import { bookHtmlPath } from "./bookHtml";
+import {
+    addPage,
+    editablePageFrame,
+    findBookFolder,
+    getContentPages,
+    makeBookFromTemplate,
+    typeInGroup,
+} from "./bookMaking";
+import { realClickAt } from "./realClick";
+import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
+
+/** The three choices of the Music tool, by the value its radio buttons carry. */
+export type MusicChoice = "noMusic" | "continueMusic" | "newMusic";
+
+/**
+ * Make a Basic Book titled `title` with `textPages` Just Text pages, and turn the Music tool on for
+ * it. Returns the book's folder and the ids of its content pages, in order.
+ */
+export async function makeMusicBook(
+    page: Page,
+    title: string,
+    textPages: number,
+): Promise<{ bookFolder: string; pages: string[] }> {
+    await makeBookFromTemplate(page, "Basic Book");
+    await typeInGroup(page, ".bookTitle", "en", title);
+    await addPage(page, "Just Text", textPages);
+    const bookFolder = await findBookFolder(page, title);
+    await enableToolForBook(page, bookFolder, "music");
+    const content = await getContentPages(page);
+    expect(
+        content.length,
+        `The book should have the ${textPages} text pages just added.`,
+    ).toBe(textPages);
+    return { bookFolder, pages: content.map((p) => p.id) };
+}
+
+/** Expand the Music tool, and return the toolbox frame once its choices are showing. */
+export async function openMusicTool(page: Page): Promise<Frame> {
+    return expandTool(page, "music", ".musicBody [role='radiogroup']");
+}
+
+/**
+ * Pick one of the Music tool's choices for the page being edited, by clicking its radio button.
+ * Picking "Start new music" alone changes nothing until a file is chosen; see chooseMusicFile.
+ */
+export async function chooseMusicOption(
+    page: Page,
+    choice: MusicChoice,
+): Promise<void> {
+    const frame = await openMusicTool(page);
+    await frame
+        .locator(`.musicBody input[type="radio"][value="${choice}"]`)
+        .check();
+}
+
+/**
+ * Start new music on the page being edited with the sound file at `filePath`, through the Music
+ * tool's "Choose..." link, and wait until the tool shows the file. Bloom copies the file into the
+ * book's audio folder under the same name.
+ */
+export async function chooseMusicFile(
+    page: Page,
+    filePath: string,
+): Promise<void> {
+    if (!fs.existsSync(filePath))
+        throw new Error(`There is no sound file at ${filePath}.`);
+    const frame = await openMusicTool(page);
+    await apiPost(
+        page,
+        "e2e/nextFileToChoose",
+        Path.resolve(filePath),
+        "text/plain",
+    );
+    await frame.locator(".musicChooseFile").click();
+    await expect(
+        frame.locator("#musicFilename"),
+        `The Music tool never showed ${Path.basename(filePath)} as the page's music.`,
+    ).toHaveText(Path.parse(filePath).name, { timeout: 30000 });
+}
+
+/**
+ * The data-backgroundaudio attribute of the page being edited, as the Music tool has just set it:
+ * null when the page has none.
+ */
+export async function getEditedPageMusic(page: Page): Promise<string | null> {
+    return editablePageFrame(page)
+        .locator(".bloom-page")
+        .first()
+        .getAttribute("data-backgroundaudio");
+}
+
+/** What the Music tool shows for the page being edited. */
+export interface IMusicToolState {
+    choice: string;
+    /** The music file's name without its extension, as the tool shows it; "" when none. */
+    fileName: string;
+}
+
+/** Read which choice the Music tool has selected for the page being edited, and the file it shows. */
+export async function getMusicToolState(page: Page): Promise<IMusicToolState> {
+    const frame = await openMusicTool(page);
+    return {
+        choice:
+            (await frame
+                .locator('.musicBody input[type="radio"]:checked')
+                .getAttribute("value")) ?? "",
+        fileName: (await frame.locator("#musicFilename").innerText()).trim(),
+    };
+}
+
+/**
+ * How far into a piece of music a player must get before a test counts it as heard. An audio
+ * element is unpaused as soon as play() is called, while it may still be loading or stalled, so
+ * only a clock that has moved shows that sound is coming out.
+ */
+const kHeardSeconds = 0.5;
+
+const kSampleMp3 = Path.join(
+    Path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "fixtures",
+    "audio",
+    "sample.mp3",
+);
+
+/**
+ * Write a song for each of `fileNames` into `folder`, and return their paths. Each is the suite's
+ * one-second sample 40 times over (MP3 frames stand alone, so the copies play as one long song):
+ * long enough that music which goes on can be told from music that starts over, and that a player
+ * does not reach the end, and stop or start over, while a test is looking. A name of its own for
+ * each song lets a test tell which page's music is playing.
+ */
+export function writeLongSongs(folder: string, fileNames: string[]): string[] {
+    fs.mkdirSync(folder, { recursive: true });
+    const longSong = Buffer.concat(Array(40).fill(fs.readFileSync(kSampleMp3)));
+    return fileNames.map((name) => {
+        const path = Path.join(folder, name);
+        fs.writeFileSync(path, longSong);
+        return path;
+    });
+}
+
+/** What the Music tool's own player is doing with the music of the page being edited. */
+export interface IToolMusicPlayback {
+    /** The music file's name, or "" when the tool has not played any. */
+    file: string;
+    playing: boolean;
+    /** How far into the music the player is, in seconds. */
+    currentTime: number;
+}
+
+/** Read what the Music tool's own player (the one its Play button drives) is playing, if anything. */
+export async function getMusicToolPlayback(
+    page: Page,
+): Promise<IToolMusicPlayback> {
+    await openMusicTool(page);
+    return readMusicToolPlayback(page);
+}
+
+/**
+ * Read what the Music tool's own player is playing, as getMusicToolPlayback does, but without
+ * expanding the Music tool: the player stays in the toolbox while another tool is expanded, and
+ * expanding the Music tool would change what a test is looking at.
+ */
+export async function readMusicToolPlayback(
+    page: Page,
+): Promise<IToolMusicPlayback> {
+    const { src, paused, currentTime } = await toolboxFrame(page)
+        .locator("#musicPlayer")
+        .evaluate((audio: HTMLAudioElement) => ({
+            src: audio.getAttribute("src") ?? "",
+            paused: audio.paused,
+            currentTime: audio.currentTime,
+        }));
+    return {
+        file: src
+            ? decodeURIComponent(Path.posix.basename(new URL(src).pathname))
+            : "",
+        playing: !paused,
+        currentTime,
+    };
+}
+
+/**
+ * Which face the Music tool's Play button shows: "pause" while the tool thinks its music is
+ * playing (the button carries the class "playing" and draws the pause icon, musicToolControls.tsx),
+ * and "play" otherwise. Reads the button without expanding the Music tool.
+ */
+export async function getMusicToolPlayButton(
+    page: Page,
+): Promise<"play" | "pause"> {
+    const classes =
+        (await toolboxFrame(page)
+            .locator("#musicPreview")
+            .getAttribute("class")) ?? "";
+    return classes.split(/\s+/).includes("playing") ? "pause" : "play";
+}
+
+/**
+ * Click the Music tool's Play button, as a person does to hear the page's music, and wait until
+ * the tool's player is playing and its clock has moved (kHeardSeconds). The button plays only
+ * when the page starts new music; otherwise it does nothing, and this fails.
+ */
+export async function playMusicInTool(page: Page): Promise<void> {
+    const frame = await openMusicTool(page);
+    await frame.locator("#musicPreview").click();
+    await expect
+        .poll(
+            async () => {
+                const playback = await getMusicToolPlayback(page);
+                return playback.playing && playback.currentTime > kHeardSeconds;
+            },
+            {
+                timeout: 15000,
+                message:
+                    "The Music tool's Play button never got its player under way.",
+            },
+        )
+        .toBe(true);
+}
+
+/**
+ * Wait until Bloom Player is playing `file` as the background music of the page it shows, with
+ * its clock moving (kHeardSeconds), and fail with `message` otherwise.
+ */
+export async function expectPreviewMusicHeard(
+    player: Frame,
+    file: string,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                const music = await getPreviewMusic(player);
+                return {
+                    file: music.file,
+                    playing: music.playing,
+                    underWay: music.currentTime > kHeardSeconds,
+                };
+            },
+            { timeout: 15000, message },
+        )
+        .toEqual({ file, playing: true, underWay: true });
+}
+
+/**
+ * Click the Music tool's Play button again while it plays, as a person does to stop the music, and
+ * wait until the tool's player has stopped.
+ */
+export async function stopMusicInTool(page: Page): Promise<void> {
+    const frame = await openMusicTool(page);
+    if (!(await getMusicToolPlayback(page)).playing) return;
+    await frame.locator("#musicPreview").click();
+    await expect
+        .poll(async () => (await getMusicToolPlayback(page)).playing, {
+            timeout: 15000,
+            message: "The Music tool's Play button never stopped its player.",
+        })
+        .toBe(false);
+}
+
+/**
+ * The data-backgroundaudio attribute of each page in the book's HTML file on disk, by page id:
+ * null when the page has none. `page` is used only as a DOM parser.
+ */
+export async function readSavedPageMusic(
+    page: Page,
+    bookFolder: string,
+): Promise<Record<string, string | null>> {
+    return readSavedPageAttribute(page, bookFolder, "data-backgroundaudio");
+}
+
+/** What Bloom Player's background music is doing. */
+export interface IPreviewMusic {
+    /** The music file's name, or "" when Bloom Player has not been given any music. */
+    file: string;
+    /**
+     * The whole address Bloom Player gave its music player. Bloom Player adds a fresh query
+     * string each time it starts a piece of music, so the same address on two pages means the
+     * music went on rather than starting over.
+     */
+    src: string;
+    playing: boolean;
+    /** How far into the music the player is, in seconds. */
+    currentTime: number;
+}
+
+/** Read what Bloom Player's background music player is playing, if anything. */
+export async function getPreviewMusic(player: Frame): Promise<IPreviewMusic> {
+    const { src, paused, currentTime } = await player.evaluate(() => {
+        const audio = document.getElementById(
+            "music-player",
+        ) as HTMLAudioElement | null;
+        return {
+            src: audio?.getAttribute("src") ?? "",
+            paused: audio ? audio.paused : true,
+            currentTime: audio ? audio.currentTime : 0,
+        };
+    });
+    return {
+        file: src
+            ? decodeURIComponent(Path.posix.basename(new URL(src).pathname))
+            : "",
+        src,
+        playing: !paused,
+        currentTime,
+    };
+}
+
+/** The volume, as a fraction of full volume, that the Music tool sets for a slider position. */
+export function musicVolumeForSliderPosition(position: number): number {
+    return Math.pow(position / 100, 3);
+}
+
+/** What the Music tool's volume slider shows, and the volume it has set, for the page being edited. */
+export interface IMusicVolumeState {
+    /** The slider's value, 0 to 100. */
+    position: number;
+    /** Where the centre of the slider's handle is drawn, as a fraction of the slider's width. */
+    handleAt: number;
+    /** The percentage the tool shows beside the slider, such as "50%". */
+    percentShown: string;
+    /** The volume of the tool's own player, the one its Play button drives. */
+    playerVolume: number;
+    /** The page's data-backgroundaudiovolume, or null when it has none. */
+    pageVolume: string | null;
+}
+
+/** Read the Music tool's volume slider and the volume it has set for the page being edited. */
+export async function getMusicVolumeState(
+    page: Page,
+): Promise<IMusicVolumeState> {
+    const frame = await openMusicTool(page);
+    const slider = frame.locator(".musicVolumeSlider");
+    const handle = slider.locator(".rc-slider-handle");
+    const sliderBox = await slider.boundingBox();
+    const handleBox = await handle.boundingBox();
+    if (!sliderBox || !handleBox)
+        throw new Error("The Music tool's volume slider is not on the screen.");
+    return {
+        position: Number(await handle.getAttribute("aria-valuenow")),
+        handleAt:
+            (handleBox.x + handleBox.width / 2 - sliderBox.x) / sliderBox.width,
+        percentShown: (
+            await frame.locator("#musicVolumePercent").innerText()
+        ).trim(),
+        playerVolume: await frame
+            .locator("#musicPlayer")
+            .evaluate((audio: HTMLAudioElement) => audio.volume),
+        pageVolume: await editablePageFrame(page)
+            .locator(".bloom-page")
+            .first()
+            .getAttribute("data-backgroundaudiovolume"),
+    };
+}
+
+/**
+ * Click the Music tool's volume slider at `fraction` of its width from its left end, with a real
+ * press and release of the mouse, as a person does to set the music's volume.
+ */
+export async function clickMusicVolumeSlider(
+    page: Page,
+    fraction: number,
+): Promise<void> {
+    const frame = await openMusicTool(page);
+    const slider = frame.locator(".musicVolumeSlider");
+    await expect(
+        slider,
+        "The Music tool's volume slider is disabled; it is enabled only on a page that starts new music.",
+    ).not.toHaveClass(/rc-slider-disabled/);
+    const box = await slider.boundingBox();
+    if (!box)
+        throw new Error("The Music tool's volume slider is not on the screen.");
+    await realClickAt(
+        page,
+        box.x + box.width * fraction,
+        box.y + box.height / 2,
+    );
+}
+
+/**
+ * The volume Bloom Player has given its background music player, or undefined when it has no
+ * music player.
+ */
+export async function getPreviewMusicVolume(
+    player: Frame,
+): Promise<number | undefined> {
+    return player.evaluate(
+        () =>
+            (document.getElementById("music-player") as HTMLAudioElement | null)
+                ?.volume,
+    );
+}
+
+/**
+ * The data-backgroundaudiovolume attribute of each page in the book's HTML file on disk, by page
+ * id: null when the page has none. `page` is used only as a DOM parser.
+ */
+export async function readSavedPageMusicVolume(
+    page: Page,
+    bookFolder: string,
+): Promise<Record<string, string | null>> {
+    return readSavedPageAttribute(
+        page,
+        bookFolder,
+        "data-backgroundaudiovolume",
+    );
+}
+
+/**
+ * One attribute of each page in the book's HTML file on disk, by page id: null when the page has
+ * none. `page` is used only as a DOM parser.
+ */
+async function readSavedPageAttribute(
+    page: Page,
+    bookFolder: string,
+    attribute: string,
+): Promise<Record<string, string | null>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, name }) => {
+            const dom = new DOMParser().parseFromString(source, "text/html");
+            const result: Record<string, string | null> = {};
+            for (const p of Array.from(dom.querySelectorAll(".bloom-page[id]")))
+                result[p.id] = p.getAttribute(name);
+            return result;
+        },
+        { source: html, name: attribute },
+    );
+}

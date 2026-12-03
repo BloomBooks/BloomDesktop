@@ -25,9 +25,12 @@ import {
     editablePageFrame,
     getContentPages,
     goToPage,
+    getShownPageId,
     type IBookPage,
+    waitForEditTabSettled,
 } from "./bookMaking";
 import { clickCanvasElementMenuItem } from "./canvasElements";
+import { markEditablePage, waitForEditablePageReload } from "./pageThumbnails";
 import { realClick } from "./realClick";
 import { expectExpandedTool, toolboxFrame } from "./toolbox";
 import { confirmRecycleBox } from "./winformsConfirmRecycle";
@@ -81,6 +84,12 @@ export async function chooseVideoFile(
  * "Choose Video from your Computer..." command of the element's "..." menu, and wait until the box
  * shows it. This is how a person fills a video on a Canvas page, where clicking the box selects
  * the element rather than opening the Sign Language tool.
+ *
+ * Once the box shows the video, Bloom saves the page and rebuilds it (doVideoCommand in
+ * bloomVideo.ts calls saveChangesAndRethinkPage). This waits for the rebuilt page and returns the
+ * src that it shows. The src first put in the box carries a cache-busting
+ * bloomVideoTransientTimestamp, which the save leaves out, so only the rebuilt page's src stays the
+ * same for the rest of a test.
  */
 export async function chooseVideoFileFromCanvasMenu(
     page: Page,
@@ -89,16 +98,26 @@ export async function chooseVideoFileFromCanvasMenu(
 ): Promise<string> {
     if (!fs.existsSync(filePath))
         throw new Error(`There is no video file at ${filePath}.`);
+    const pageId = await getShownPageId(page);
+    if (!pageId)
+        throw new Error(
+            "The page in the Edit tab has no id, so its rebuild after the import cannot be awaited.",
+        );
     await apiPost(
         page,
         "e2e/nextFileToChoose",
         Path.resolve(filePath),
         "text/plain",
     );
+    await markEditablePage(page);
     await clickCanvasElementMenuItem(
         page,
         "EditTab.Toolbox.ComicTool.Options.ChooseVideo",
     );
+    // The rebuild comes only after the import, which Bloom re-encodes with ffmpeg, so allow this
+    // wait as long as waitForVideoInBox allows the import.
+    await waitForEditablePageReload(page, pageId, 120000);
+    await waitForEditTabSettled(page);
     return waitForVideoInBox(videoBox, filePath);
 }
 
@@ -321,6 +340,57 @@ export async function getVideoFileName(videoBox: Locator): Promise<string> {
 /** The bytes of one of a book's video files, by the name getVideoFileName gives. */
 export function readVideoFile(bookFolder: string, fileName: string): Buffer {
     return fs.readFileSync(Path.join(bookFolder, "video", fileName));
+}
+
+/**
+ * The kind of each track in an MP4 file, in the order the file lists them: "vide" for a video
+ * track, "soun" for a sound track, and so on. They are the handler types of the file's `trak`
+ * boxes (ISO/IEC 14496-12, `moov/trak/mdia/hdlr`), which is what ffprobe reads to say whether a
+ * file has audio. Throws when `mp4` holds no `moov` box, since that is not an MP4 file at all.
+ */
+export function getMp4TrackKinds(mp4: Buffer): string[] {
+    const moov = findMp4Boxes(mp4, 0, mp4.length, "moov");
+    if (moov.length === 0)
+        throw new Error("The file has no moov box, so it is not an MP4 file.");
+    const kinds: string[] = [];
+    // After the version and flags (4 bytes) and pre_defined (4 bytes).
+    for (const trak of findMp4Boxes(mp4, moov[0].start, moov[0].end, "trak"))
+        for (const mdia of findMp4Boxes(mp4, trak.start, trak.end, "mdia"))
+            for (const hdlr of findMp4Boxes(mp4, mdia.start, mdia.end, "hdlr"))
+                kinds.push(
+                    mp4.toString("latin1", hdlr.start + 8, hdlr.start + 12),
+                );
+    return kinds;
+}
+
+/**
+ * The boxes of type `type` among the boxes that lie one after another from `from` to `to` in an
+ * MP4 file, each as the range of its contents (after its header).
+ */
+function findMp4Boxes(
+    mp4: Buffer,
+    from: number,
+    to: number,
+    type: string,
+): { start: number; end: number }[] {
+    const found: { start: number; end: number }[] = [];
+    let offset = from;
+    while (offset + 8 <= to) {
+        let size = mp4.readUInt32BE(offset);
+        let headerSize = 8;
+        if (size === 1) {
+            size = Number(mp4.readBigUInt64BE(offset + 8));
+            headerSize = 16;
+        } else if (size === 0) size = to - offset;
+        if (size < headerSize || offset + size > to)
+            throw new Error(
+                `The MP4 box at byte ${offset} claims a size of ${size}, which does not fit.`,
+            );
+        if (mp4.toString("latin1", offset + 4, offset + 8) === type)
+            found.push({ start: offset + headerSize, end: offset + size });
+        offset += size;
+    }
+    return found;
 }
 
 /**

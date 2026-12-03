@@ -89,6 +89,14 @@ export interface ICollectionInfo {
     name: string;
 }
 
+/**
+ * The book pane's "Edit this book" button, shown for a selected book of the editable collection.
+ * Only the book pane's: the book menu has an entry with the same test id.
+ */
+export function bookPaneEditButton(page: Page): Locator {
+    return page.locator('button[data-testid="CollectionTab.EditBookButton"]');
+}
+
 /** The books in the collection Bloom has open. */
 export async function listEditableBooks(page: Page): Promise<IBookInfo[]> {
     const name = (
@@ -138,6 +146,45 @@ export async function clickBookTile(page: Page, bookId: string): Promise<void> {
         tile,
         `the tile of book ${bookId} should be drawn as the selected one`,
     ).toHaveClass(/\bselected\b/, { timeout: 15000 });
+}
+
+/**
+ * Wait until the Collections tab, which must be showing, has book `bookId` selected: Bloom reports
+ * it selected and its tile is drawn as the selected one.
+ */
+export async function expectBookTileSelected(
+    page: Page,
+    bookId: string,
+): Promise<void> {
+    await waitForCollectionReady(page);
+    await expect
+        .poll(() => getSelectedBookId(page), {
+            timeout: 30000,
+            message: `Bloom does not report book ${bookId} selected.`,
+        })
+        .toBe(bookId);
+    await expect(
+        page
+            .locator(`${kBookTiles}[data-book-id="${bookId}"]`)
+            .locator(".bookButton"),
+        `the tile of book ${bookId} should be drawn as the selected one`,
+    ).toHaveClass(/\bselected\b/, { timeout: 15000 });
+}
+
+/**
+ * Double-click a book's tile on the Collections tab, which must be showing, with a real double
+ * press of the mouse at the tile's centre, as a person does to open the book in the Edit tab.
+ * Returns once the double-click is sent; the caller waits for what it should do.
+ */
+export async function doubleClickBookTile(
+    page: Page,
+    bookId: string,
+): Promise<void> {
+    await waitForCollectionReady(page);
+    const tile = page
+        .locator(`${kBookTiles}[data-book-id="${bookId}"]`)
+        .locator(".bookButton");
+    await tile.dblclick({ timeout: 15000 });
 }
 
 /**
@@ -396,6 +443,120 @@ export async function closeBookMenu(page: Page): Promise<void> {
 }
 
 /**
+ * Open the collection's own menu on the Collections tab, which must be showing, as a person does:
+ * click the triangle beside the collection's name above its books. Returns once its entries show.
+ */
+export async function openCollectionMenu(page: Page): Promise<void> {
+    await waitForCollectionReady(page);
+    const name = (
+        await apiGet(page, "collections/getCurrentEditableCollectionName")
+    ).body;
+    // The name heading holds the triangle, the one button in it.
+    await realClick(
+        page
+            .locator("h1")
+            .filter({ has: page.getByText(name, { exact: true }) })
+            .getByRole("button"),
+    );
+    await page
+        .locator(kShowingBookMenuEntries)
+        .first()
+        .waitFor({ state: "visible", timeout: 15000 });
+}
+
+/**
+ * The test ids (their localization ids) of the entries the open collection menu shows, at the top
+ * level, or in the submenu of the entry whose test id is `submenuTestId`, which this opens by
+ * hovering it, as a person does.
+ */
+export async function readCollectionMenu(
+    page: Page,
+    submenuTestId?: string,
+): Promise<string[]> {
+    const showing = page.locator(kShowingBookMenuEntries);
+    const ids = () =>
+        showing.evaluateAll((items) =>
+            items.map((i) => i.getAttribute("data-testid") ?? "(no id)"),
+        );
+    if (!submenuTestId) return ids();
+    const before = await ids();
+    await page
+        .locator(`${kShowingBookMenuEntries}[data-testid="${submenuTestId}"]`)
+        .hover();
+    // The submenu adds its entries to the ones showing.
+    await expect
+        .poll(async () => (await ids()).length, {
+            timeout: 15000,
+            message: `The collection menu's "${submenuTestId}" did not open its submenu.`,
+        })
+        .toBeGreaterThan(before.length);
+    const after = await ids();
+    return after.filter((id) => !before.includes(id));
+}
+
+/**
+ * Close the open collection menu with Escape, as a person does, and wait until it has gone. A
+ * submenu that was opened by hovering stays open, and keeps the menu open, while the pointer is on
+ * it (BL-17198), so the pointer moves off the menu first.
+ */
+export async function closeCollectionMenu(page: Page): Promise<void> {
+    const showingEntries = page.locator(kShowingBookMenuEntries);
+    await expect(
+        showingEntries.first(),
+        "there is no collection menu open to close",
+    ).toBeVisible();
+    // The top left corner of the page, the Collections tab's button, which no menu covers.
+    await page.mouse.move(1, 1);
+    await expect(async () => {
+        await page.keyboard.press("Escape");
+        await expect(showingEntries).toHaveCount(0, { timeout: 1000 });
+    }, "the collection menu did not close").toPass({ timeout: 10000 });
+}
+
+/** Check that no collection menu is showing: a command chosen from it closes it. */
+export async function expectCollectionMenuClosed(page: Page): Promise<void> {
+    await expect(
+        page.locator(kShowingBookMenuEntries),
+        "The collection menu should close when one of its commands is chosen",
+    ).toHaveCount(0);
+}
+
+/**
+ * Choose a command from the collection's own menu on the Collections tab, which must be showing:
+ * open the menu, hover each submenu entry of `testIds` but the last, and click the last. Each is
+ * an entry's test id, its localization id, e.g. ["CollectionTab.ContextMenu.Troubleshooting",
+ * "CollectionTab.CollectionMenu.doChecksOfAllBooks"]. Fails naming what the menu offered when an
+ * entry is not there.
+ */
+export async function chooseFromCollectionMenu(
+    page: Page,
+    testIds: string[],
+): Promise<void> {
+    await openCollectionMenu(page);
+    for (const [index, testId] of testIds.entries()) {
+        const item = page.locator(
+            `${kShowingBookMenuEntries}[data-testid="${testId}"]`,
+        );
+        try {
+            await item.waitFor({ state: "visible", timeout: 15000 });
+        } catch {
+            const offered = await page
+                .locator(kShowingBookMenuEntries)
+                .evaluateAll((items) =>
+                    items.map(
+                        (i) => i.getAttribute("data-testid") ?? "(no id)",
+                    ),
+                );
+            throw new Error(
+                `The collection menu has no "${testId}"; it offers: ${offered.join(", ")}.`,
+            );
+        }
+        if (index < testIds.length - 1) await item.hover();
+        else await realClick(item);
+    }
+}
+
+/**
  * Make a new, empty collection beside the one Bloom has open, and return its folder. It is in the
  * launch's temp folder, so it is deleted with the rest of the run. For a test that changes
  * collections with openOtherCollection.
@@ -444,22 +605,8 @@ export async function chooseOtherCollection(
     const collectionFile = findCollectionFile(collectionDir);
     const collectionName = Path.basename(collectionFile, ".bloomCollection");
     const page = bloomApp.page;
-    await waitForCollectionReady(page);
-    // The button is found by what it says, in whatever language Bloom's UI is in.
-    const buttonLabel = await getUiString(
-        page,
-        "CollectionTab.Open/CreateCollectionButton",
-        "Other Collection",
-    );
-    await realClick(
-        page.getByRole("button", { name: buttonLabel, exact: true }),
-    );
-    // A card is one button that holds the collection's name, in a paragraph of its own, and how
-    // many books it has.
-    const cards = page
-        .getByRole("dialog")
-        .getByRole("button")
-        .filter({ has: page.locator("p") });
+    await openCollectionChooser(page);
+    const cards = collectionChooserCards(page);
     const card = cards.filter({
         has: page.getByText(collectionName, { exact: true }),
     });
@@ -484,6 +631,94 @@ export async function chooseOtherCollection(
     });
 }
 
+/**
+ * Open the Other Collection dialog from the Collections tab's top bar, which must be showing.
+ * Returns once the dialog shows.
+ */
+export async function openCollectionChooser(page: Page): Promise<void> {
+    await waitForCollectionReady(page);
+    // The button is found by what it says, in whatever language Bloom's UI is in.
+    const buttonLabel = await getUiString(
+        page,
+        "CollectionTab.Open/CreateCollectionButton",
+        "Other Collection",
+    );
+    await realClick(
+        page.getByRole("button", { name: buttonLabel, exact: true }),
+    );
+    await expect(
+        page.getByRole("dialog"),
+        "Other Collection should open the collection chooser",
+    ).toBeVisible({ timeout: 30000 });
+}
+
+/**
+ * The collection cards in the open collection chooser. A card is one button that holds the
+ * collection's name, in a paragraph of its own, and how many books it has.
+ */
+function collectionChooserCards(page: Page): Locator {
+    return page
+        .getByRole("dialog")
+        .getByRole("button")
+        .filter({ has: page.locator("p") });
+}
+
+/**
+ * The names of the collections that the open collection chooser offers as cards, in the order
+ * that it shows them. Waits for the cards to come: the dialog asks Bloom for them after it shows.
+ */
+export async function readCollectionChooserCards(
+    page: Page,
+): Promise<string[]> {
+    const cards = collectionChooserCards(page);
+    await expect(
+        cards.first(),
+        "The collection chooser should offer at least one collection",
+    ).toBeVisible({ timeout: 30000 });
+    return (await cards.locator("p").allInnerTexts()).map((t) => t.trim());
+}
+
+/**
+ * Leave the collection Bloom has open for the one in `collectionDir` through the collection
+ * chooser's "Browse on this computer", the way a person opens a collection that the chooser does
+ * not offer. The chooser must be open (openCollectionChooser). The file dialog that the button
+ * opens is answered with the collection's .bloomCollection file through e2e/nextFileToChoose, so
+ * it never shows.
+ *
+ * Returns the new shell page, as openOtherCollection does.
+ */
+export async function browseToOtherCollection(
+    bloomApp: IBloomApp,
+    collectionDir: string,
+): Promise<Page> {
+    const collectionFile = findCollectionFile(collectionDir);
+    const page = bloomApp.page;
+    const buttonLabel = await getUiString(
+        page,
+        "OpenCreateNewCollectionsDialog.BrowseOnThisComputer",
+        "Browse on this computer",
+    );
+    const browseButton = page
+        .getByRole("dialog")
+        .getByRole("button", { name: buttonLabel, exact: true });
+    await expect(
+        browseButton,
+        "The collection chooser should offer Browse on this computer",
+    ).toBeVisible({ timeout: 30000 });
+    // Bloom unescapes a text/plain body as it would a URL, so the path goes escaped.
+    await apiPost(
+        page,
+        "e2e/nextFileToChoose",
+        encodeURIComponent(collectionFile),
+        "text/plain",
+    );
+    return followToOtherCollection(bloomApp, collectionFile, async () => {
+        await realClick(browseButton).catch((error) => {
+            if (!/closed/i.test(String(error))) throw error;
+        });
+    });
+}
+
 /** The .bloomCollection file of the collection in `collectionDir`. */
 function findCollectionFile(collectionDir: string): string {
     const collectionFile = fs
@@ -502,7 +737,7 @@ function findCollectionFile(collectionDir: string): string {
  * on, with bloomApp.collectionDir the new collection), and return it once Bloom reports that
  * collection as the open one and ready.
  */
-async function followToOtherCollection(
+export async function followToOtherCollection(
     bloomApp: IBloomApp,
     collectionFile: string,
     askForCollection: (page: Page) => Promise<unknown>,
@@ -596,6 +831,20 @@ const kBookPreviewFrame = 'iframe[src*="book-preview/index.htm"]';
  */
 export function collectionBookPreview(page: Page): FrameLocator {
     return page.getByTestId(kBookPane).frameLocator(kBookPreviewFrame);
+}
+
+/**
+ * The Collections tab's preview of the book with this id. The pane names the selected book's id
+ * in its preview frame's address, so this finds no frame until the pane previews that book, not
+ * the book selected before it.
+ */
+export function collectionBookPreviewOf(
+    page: Page,
+    bookId: string,
+): FrameLocator {
+    return page
+        .getByTestId(kBookPane)
+        .frameLocator(`${kBookPreviewFrame}[src*="dummy=${bookId}"]`);
 }
 
 /** The front cover in the Collections tab's preview of the selected book. */
@@ -830,4 +1079,105 @@ export function countThumbnailPixelsDifferingInside(
                 count++;
         }
     return count;
+}
+
+/** What the info icon above the Collections tab's preview tells about the selected book. */
+export interface IBookInfoIndicator {
+    /** The book's folder, under "Path on disk". */
+    path: string;
+    /** The book's id (its bookInstanceId), under "Book ID". */
+    id: string;
+    /** The book's theme, under "Theme"; undefined when the tip shows no theme. */
+    theme: string | undefined;
+}
+
+/**
+ * Point at the info icon (a circled i) at the top right of the Collections tab's book pane, which
+ * must be showing a book, and read the tip it opens: the selected book's path on disk, its id and
+ * its theme (BookInfoIndicator.tsx). The tip opens on hover; a click on the icon does nothing more.
+ * The headings of the tip are not localized.
+ *
+ * The pane asks Bloom for these facts again when another book is selected, and shows the last
+ * book's until the answer comes. So this waits until the tip shows `expectedBookId` as its book id,
+ * and fails if it never does. Only text that is drawn counts: a heading or value that is hidden,
+ * transparent or empty is read as missing. Moves the pointer away afterwards, which closes the tip.
+ */
+export async function readBookInfoIndicator(
+    page: Page,
+    expectedBookId: string,
+): Promise<IBookInfoIndicator> {
+    const icon = page
+        .getByTestId(kBookPane)
+        .locator("svg[data-testid='InfoOutlinedIcon']");
+    await expect(
+        icon,
+        "the book pane should show the info icon above the preview",
+    ).toBeVisible({ timeout: 30000 });
+    await icon.hover();
+    const tip = page.getByRole("tooltip").filter({ hasText: "Path on disk" });
+    await expect(
+        tip,
+        "the info icon should open a tip with the book's path on disk",
+    ).toBeVisible({ timeout: 15000 });
+    const readShownSections = () =>
+        tip.locator("p").evaluateAll((paragraphs) => {
+            const options = {
+                opacityProperty: true,
+                visibilityProperty: true,
+                contentVisibilityAuto: true,
+            };
+            const drawn = (element: Element) => {
+                const box = element.getBoundingClientRect();
+                return (
+                    element.checkVisibility(options) &&
+                    box.width > 0 &&
+                    box.height > 0
+                );
+            };
+            return paragraphs
+                .filter((p) => drawn(p))
+                .map((p) => {
+                    const headingElement = p.querySelector("b");
+                    const heading =
+                        headingElement && drawn(headingElement)
+                            ? (headingElement.textContent ?? "").trim()
+                            : "";
+                    // The value is everything in the paragraph after the heading: text, or an
+                    // element (the path is a link) that is itself drawn.
+                    const value = Array.from(p.childNodes)
+                        .filter((node) => node !== headingElement)
+                        .filter(
+                            (node) => !(node instanceof Element) || drawn(node),
+                        )
+                        .map((node) => node.textContent ?? "")
+                        .join("")
+                        .trim();
+                    return { heading, value };
+                });
+        });
+    let sections: { heading: string; value: string }[] = [];
+    const valueUnder = (heading: string) =>
+        sections.find((s) => s.heading === heading)?.value || undefined;
+    await expect
+        .poll(
+            async () => {
+                sections = await readShownSections();
+                return valueUnder("Book ID");
+            },
+            {
+                timeout: 30000,
+                message: "the info tip never showed the selected book's id",
+            },
+        )
+        .toBe(expectedBookId);
+    const path = valueUnder("Path on disk");
+    if (!path)
+        throw new Error(
+            `The info tip showed no path on disk: ${JSON.stringify(sections)}`,
+        );
+    await page.mouse.move(0, 0);
+    await expect(tip, "the info tip should close").toBeHidden({
+        timeout: 15000,
+    });
+    return { path, id: expectedBookId, theme: valueUnder("Theme") };
 }

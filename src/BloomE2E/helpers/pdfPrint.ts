@@ -17,6 +17,7 @@ import { constants as zlibConstants, inflateSync } from "node:zlib";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { apiGet } from "./api";
 import type { IPixelSize } from "./images";
+import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
@@ -301,6 +302,23 @@ function getPicturesDrawnBy(
     contentStreams: string[],
     inForms: boolean,
 ): IPixelSize[] {
+    return listPicturesDrawnBy(pdf, drawer, contentStreams, inForms).map(
+        ({ width, height }) => ({ width, height }),
+    );
+}
+
+/** A picture a PDF page or form draws: its size, and the number of the image object holding it. */
+interface IPdfImageObject extends IPixelSize {
+    number: string;
+}
+
+/** getPicturesDrawnBy, keeping the number of each picture's image object. */
+function listPicturesDrawnBy(
+    pdf: string,
+    drawer: string,
+    contentStreams: string[],
+    inForms: boolean,
+): IPdfImageObject[] {
     // What a page or form draws with is in its resources, which it holds or refers to.
     const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
     const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
@@ -315,7 +333,7 @@ function getPicturesDrawnBy(
             /\/([^\s/<>[\]()]+)\s+Do(?![a-zA-Z])/g,
         ))
             painted.add(match[1]);
-    const sizes: IPixelSize[] = [];
+    const sizes: IPdfImageObject[] = [];
     for (const [, name, number] of list.matchAll(
         /\/([^\s/<>[\]()]+)\s+(\d+)\s+\d+\s+R/g,
     )) {
@@ -327,7 +345,7 @@ function getPicturesDrawnBy(
             // A form's drawing instructions are its own stream.
             if (inForms)
                 sizes.push(
-                    ...getPicturesDrawnBy(pdf, dictionary, [number], false),
+                    ...listPicturesDrawnBy(pdf, dictionary, [number], false),
                 );
             continue;
         }
@@ -338,9 +356,153 @@ function getPicturesDrawnBy(
             throw new Error(
                 `A picture in the previewed PDF does not give its size: ${dictionary}`,
             );
-        sizes.push({ width: Number(width[1]), height: Number(height[1]) });
+        sizes.push({
+            width: Number(width[1]),
+            height: Number(height[1]),
+            number,
+        });
     }
     return sizes;
+}
+
+/**
+ * Each picture that page `pageIndex` (from 0) of the PDF the PDF & Print screen is previewing
+ * draws, with its size and its colours at each of `points` (fractions of its width and height),
+ * read from the image in the PDF file itself. Call it after choosePdfMode().
+ *
+ * Unlike getPdfPreviewPicturesByPage this tells apart two pictures of one size, so a test can see
+ * that a page draws its own picture: compare the colours with readImageFileColors of the book's
+ * file. A picture's transparency is kept in a second image (its SMask), which this does not read,
+ * so every colour comes back opaque. Throws for an image stored in a way this cannot read, rather
+ * than report colours it did not read.
+ */
+export async function getPdfPreviewPictureColors(
+    page: Page,
+    pageIndex: number,
+    points: IPicturePoint[],
+): Promise<(IPixelSize & { colors: IRgba[] })[]> {
+    const pdf = await readPreviewedPdf(page);
+    const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
+    if (!pageObject)
+        throw new Error(`The previewed PDF has no page ${pageIndex + 1}.`);
+    const contents = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(pageObject);
+    if (!contents)
+        throw new Error(
+            `A page of the previewed PDF has no content: ${pageObject}`,
+        );
+    return listPicturesDrawnBy(
+        pdf,
+        pageObject,
+        readPdfReferences(contents[1]),
+        false,
+    ).map(({ width, height, number }) => ({
+        width,
+        height,
+        colors: readPdfImageColors(pdf, number, width, height, points),
+    }));
+}
+
+/**
+ * The colours at `points` of the image object numbered `number`, which is `width` by `height`
+ * pixels: 8 bits a channel, grey or RGB (directly, or through an ICC profile), compressed with
+ * FlateDecode, its rows perhaps PNG-filtered (a Predictor of 10 or more).
+ */
+function readPdfImageColors(
+    pdf: string,
+    number: string,
+    width: number,
+    height: number,
+    points: IPicturePoint[],
+): IRgba[] {
+    const dictionary = readPdfObject(pdf, number);
+    if (!/\/BitsPerComponent\s+8(?!\d)/.test(dictionary))
+        throw new Error(
+            `A picture in the previewed PDF does not have 8 bits a channel: ${dictionary}`,
+        );
+    const iccProfile =
+        /\/ColorSpace\s*\[\s*\/ICCBased\s+(\d+)\s+\d+\s+R\s*\]/.exec(
+            dictionary,
+        );
+    let channels = NaN;
+    if (/\/ColorSpace\s*\/DeviceRGB(?![a-zA-Z])/.test(dictionary)) channels = 3;
+    else if (/\/ColorSpace\s*\/DeviceGray(?![a-zA-Z])/.test(dictionary))
+        channels = 1;
+    else if (iccProfile)
+        channels = Number(
+            /\/N\s+(\d+)/.exec(readPdfObject(pdf, iccProfile[1]))?.[1],
+        );
+    if (channels !== 1 && channels !== 3)
+        throw new Error(
+            `A picture in the previewed PDF has colours this cannot read: ${dictionary}`,
+        );
+    const data = Buffer.from(readPdfStream(pdf, number), "latin1");
+    const rowBytes = width * channels;
+    const predictor = Number(/\/Predictor\s+(\d+)/.exec(dictionary)?.[1] ?? 1);
+    let pixels: Buffer;
+    if (predictor >= 10)
+        pixels = unfilterPngRows(data, rowBytes, height, channels);
+    else if (predictor === 1) pixels = data;
+    else
+        throw new Error(
+            `A picture in the previewed PDF uses a predictor this cannot read: ${dictionary}`,
+        );
+    if (pixels.length < rowBytes * height)
+        throw new Error(
+            `A picture in the previewed PDF holds ${pixels.length} bytes, too few for ${width} by ${height}.`,
+        );
+    return points.map(({ x, y }) => {
+        const column = Math.min(width - 1, Math.floor(x * width));
+        const row = Math.min(height - 1, Math.floor(y * height));
+        const at = row * rowBytes + column * channels;
+        return channels === 1
+            ? { r: pixels[at], g: pixels[at], b: pixels[at], a: 255 }
+            : { r: pixels[at], g: pixels[at + 1], b: pixels[at + 2], a: 255 };
+    });
+}
+
+/**
+ * Undo PNG row filtering: each row of `data` starts with a byte saying how it was filtered against
+ * the pixel on its left and the row above (PNG's filter types 0 to 4).
+ */
+function unfilterPngRows(
+    data: Buffer,
+    rowBytes: number,
+    height: number,
+    channels: number,
+): Buffer {
+    const pixels = Buffer.alloc(rowBytes * height);
+    for (let row = 0; row < height; row++) {
+        const filter = data[row * (rowBytes + 1)];
+        const from = row * (rowBytes + 1) + 1;
+        const here = row * rowBytes;
+        const above = here - rowBytes;
+        for (let i = 0; i < rowBytes; i++) {
+            const left = i >= channels ? pixels[here + i - channels] : 0;
+            const up = row > 0 ? pixels[above + i] : 0;
+            const upLeft =
+                row > 0 && i >= channels ? pixels[above + i - channels] : 0;
+            let guess: number;
+            if (filter === 0) guess = 0;
+            else if (filter === 1) guess = left;
+            else if (filter === 2) guess = up;
+            else if (filter === 3) guess = (left + up) >> 1;
+            else if (filter === 4) {
+                const p = left + up - upLeft;
+                const pa = Math.abs(p - left);
+                const pb = Math.abs(p - up);
+                const pc = Math.abs(p - upLeft);
+                // PNG's Paeth rule: the neighbour nearest p, left first, then up, on a tie.
+                if (pa <= pb && pa <= pc) guess = left;
+                else if (pb <= pc) guess = up;
+                else guess = upLeft;
+            } else
+                throw new Error(
+                    `A picture in the previewed PDF has a row filtered in a way this cannot read (${filter}).`,
+                );
+            pixels[here + i] = (data[from + i] + guess) & 0xff;
+        }
+    }
+    return pixels;
 }
 
 /** A rectangle on a PDF page, in millimetres from the left and bottom edges of the paper. */
@@ -603,4 +765,636 @@ export async function isPrintInstructionsWindowOpen(
         (await findPrintInstructionsPage(page.context().browser()!)) !==
         undefined
     );
+}
+
+/** A picture a PDF page draws: the size of its file, and where it lands on the page. */
+export interface IPdfPicture extends IPixelSize {
+    /** Where the whole picture lands. */
+    box: IPdfBox;
+    /**
+     * The part of `box` that shows: what is left of it inside the clipping region the page sets
+     * when it paints the picture. Undefined when none of it shows.
+     */
+    shownBox?: IPdfBox;
+    /** True when the page draws it inside a form (a Form XObject) rather than directly. */
+    inForm: boolean;
+    /**
+     * True when the picture stands the right way up on the paper: its top toward the top of the
+     * paper, and neither turned nor mirrored. False when it is drawn upside down, on its side or
+     * mirrored.
+     */
+    upright: boolean;
+}
+
+/** A shape a PDF page fills with colour, such as a page background or a bar. */
+export interface IPdfFill {
+    /** The part of the shape that shows: its bounding box, cut to the clipping region. */
+    box: IPdfBox;
+    /**
+     * How many of the page's pictures (in the order of `pictures`) were painted before it. A fill
+     * painted after a picture lies on top of it wherever the two overlap.
+     */
+    picturesPaintedBefore: number;
+    /**
+     * The colour it is filled with, as the page last set its fill colour before painting it: one
+     * component for grey, three for RGB, four for CMYK, each from 0 to 1. Undefined when the page
+     * set none, or filled with a pattern.
+     */
+    color?: number[];
+}
+
+/** A straight line a PDF page draws, from one point to another, in millimetres from the paper's bottom left. */
+export interface IPdfLineSegment {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+}
+
+/** A shape a PDF page outlines with a line of colour, such as the border of a box. */
+export interface IPdfStroke {
+    /**
+     * Its bounding box, cut to the clipping region (the line's own width is not counted, so a
+     * line straight across the page has a box with no height, and one straight up it no width).
+     */
+    box: IPdfBox;
+    /**
+     * The colour of the line, as the page last set its stroke colour before drawing it, in the
+     * same form as IPdfFill's `color`. Undefined when the page set none, or used a pattern.
+     */
+    color?: number[];
+    /**
+     * The straight lines of the outline, not cut to the clipping region: each side of a
+     * rectangle, each line segment, and the line that closes a subpath. Curves are left out, so
+     * a rounded corner leaves a gap between the lines on either side of it.
+     */
+    lines: IPdfLineSegment[];
+}
+
+/** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
+export interface IPdfTextRun {
+    text: string;
+    /** Millimetres from the left edge of the paper. */
+    x: number;
+    /** Millimetres from the bottom edge of the paper. */
+    y: number;
+    /** True when the page draws it inside a form (a Form XObject) rather than directly. */
+    inForm: boolean;
+}
+
+/**
+ * What one page of the PDF that the PDF & Print screen is previewing draws, read from the PDF file
+ * itself: each picture with where it lands, each piece of text with where it starts and its words,
+ * each shape it fills with colour, with where it lands and which pictures it was painted over, and
+ * each shape it outlines, with where it lands and the colour of its line.
+ * `pageIndex` counts the PDF's pages from 0, in their order. Call it after choosePdfMode().
+ *
+ * This follows the page's drawing instructions the way a PDF reader does, as far as Bloom's PDF
+ * maker (Chromium's) uses them: the q/Q/cm operators that place things, the path and W/W*
+ * operators that clip (each clipping path is taken as its bounding box, and a form's BBox clips
+ * too), the operators that fill a path (each filled path is taken as its bounding box, with the colour that
+ * the g/rg/k/sc/scn operators last set) or outline it (likewise, with the colour that
+ * G/RG/K/SC/SCN last set), the Do
+ * operator that paints a picture, and the BT/Tf/Tm/Td/Tj/TJ operators that draw text. The words come from each
+ * font's ToUnicode map, which is how a PDF reader copies text. A form the page paints is followed
+ * into, so what it draws is listed too, marked as drawn in a form. Instructions that draw in a way
+ * this does not follow throw, rather than report a page as drawing less than it does.
+ */
+export async function getPdfPreviewPageDrawing(
+    page: Page,
+    pageIndex: number,
+): Promise<{
+    pictures: IPdfPicture[];
+    texts: IPdfTextRun[];
+    fills: IPdfFill[];
+    strokes: IPdfStroke[];
+}> {
+    const pdf = await readPreviewedPdf(page);
+    const pageObject = getPdfPageObjectsInPageOrder(pdf)[pageIndex];
+    if (!pageObject)
+        throw new Error(`The previewed PDF has no page ${pageIndex + 1}.`);
+    const contents = /\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/.exec(pageObject);
+    if (!contents)
+        throw new Error(
+            `A page of the previewed PDF has no content: ${pageObject}`,
+        );
+    const pictures: IPdfPicture[] = [];
+    const texts: IPdfTextRun[] = [];
+    const fills: IPdfFill[] = [];
+    const strokes: IPdfStroke[] = [];
+    followPdfInstructions(
+        pdf,
+        readPdfReferences(contents[1])
+            .map((number) => readPdfStream(pdf, number))
+            .join("\n"),
+        pageObject,
+        [1, 0, 0, 1, 0, 0],
+        undefined,
+        false,
+        pictures,
+        texts,
+        fills,
+        strokes,
+    );
+    return { pictures, texts, fills, strokes };
+}
+
+type PdfMatrix = [number, number, number, number, number, number];
+
+/** The matrix product m × n, as PDF combines its transformation matrices. */
+function multiplyPdfMatrices(m: PdfMatrix, n: PdfMatrix): PdfMatrix {
+    return [
+        m[0] * n[0] + m[1] * n[2],
+        m[0] * n[1] + m[1] * n[3],
+        m[2] * n[0] + m[3] * n[2],
+        m[2] * n[1] + m[3] * n[3],
+        m[4] * n[0] + m[5] * n[2] + n[4],
+        m[4] * n[1] + m[5] * n[3] + n[5],
+    ];
+}
+
+/**
+ * Follow one stream of drawing instructions of a page or a form (getPdfPreviewPageDrawing), adding
+ * what it draws to `pictures`, `texts` and `fills`. `drawer` is the text of the page or form object, which
+ * holds or refers to the resources the instructions name, `startMatrix` places what they draw on
+ * the page, and `startClip` is the region, in millimetres, outside which nothing they draw shows
+ * (undefined for none). A form painted from here is followed in turn, and what it draws is marked
+ * `inForm`.
+ */
+function followPdfInstructions(
+    pdf: string,
+    instructions: string,
+    drawer: string,
+    startMatrix: PdfMatrix,
+    startClip: IPdfBox | undefined,
+    inForm: boolean,
+    pictures: IPdfPicture[],
+    texts: IPdfTextRun[],
+    fills: IPdfFill[],
+    strokes: IPdfStroke[],
+): void {
+    const elsewhere = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(drawer);
+    const resources = elsewhere ? readPdfObject(pdf, elsewhere[1]) : drawer;
+    const namedIn = (kind: string): Map<string, string> => {
+        const list = new RegExp(
+            `/${kind}\\s*(?:<<([^>]*)>>|(\\d+)\\s+\\d+\\s+R)`,
+        ).exec(resources);
+        const names = new Map<string, string>();
+        if (!list) return names;
+        const text = list[1] ?? readPdfObject(pdf, list[2]);
+        for (const [, name, number] of text.matchAll(
+            /\/([^\s/<>[\]()]+)\s+(\d+)\s+\d+\s+R/g,
+        ))
+            names.set(name, number);
+        return names;
+    };
+    const xObjects = namedIn("XObject");
+    const fonts = namedIn("Font");
+    // Each font's ToUnicode map, and how many bytes of a literal string make one of its character
+    // codes: two for a composite (Type0) font, and one for a simple font, as the PDF of a full
+    // bleed book has once Bloom has added its crop marks.
+    const fontsRead = new Map<
+        string,
+        { map: Map<string, string>; bytesPerCode: number }
+    >();
+    const readFont = (name: string) => {
+        if (!fontsRead.has(name)) {
+            const number = fonts.get(name);
+            if (!number)
+                throw new Error(
+                    `The PDF page uses a font it does not name: /${name}.`,
+                );
+            const dictionary = readPdfObject(pdf, number);
+            const cmap = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(dictionary);
+            if (!cmap)
+                throw new Error(
+                    `Font /${name} of the PDF page has no ToUnicode map, so its words cannot be read.`,
+                );
+            fontsRead.set(name, {
+                map: readToUnicodeMap(readPdfStream(pdf, cmap[1])),
+                bytesPerCode: /\/Subtype\s*\/Type0(?![a-zA-Z])/.test(dictionary)
+                    ? 2
+                    : 1,
+            });
+        }
+        return fontsRead.get(name)!;
+    };
+    const toMillimetres = (m: PdfMatrix, x: number, y: number) => ({
+        x: (m[0] * x + m[2] * y + m[4]) * kMillimetresPerPoint,
+        y: (m[1] * x + m[3] * y + m[5]) * kMillimetresPerPoint,
+    });
+
+    // The part of two boxes they share; an empty one when they do not meet.
+    const intersect = (a: IPdfBox | undefined, b: IPdfBox): IPdfBox =>
+        a
+            ? {
+                  left: Math.max(a.left, b.left),
+                  right: Math.min(a.right, b.right),
+                  bottom: Math.max(a.bottom, b.bottom),
+                  top: Math.min(a.top, b.top),
+              }
+            : b;
+    const isEmpty = (box: IPdfBox) =>
+        box.right <= box.left || box.top <= box.bottom;
+    const boundingBox = (points: { x: number; y: number }[]): IPdfBox => ({
+        left: Math.min(...points.map((p) => p.x)),
+        right: Math.max(...points.map((p) => p.x)),
+        bottom: Math.min(...points.map((p) => p.y)),
+        top: Math.max(...points.map((p) => p.y)),
+    });
+
+    let ctm = startMatrix;
+    let clip = startClip;
+    let fillColor: number[] | undefined;
+    let strokeColor: number[] | undefined;
+    const saved: {
+        ctm: PdfMatrix;
+        clip: IPdfBox | undefined;
+        fillColor: number[] | undefined;
+        strokeColor: number[] | undefined;
+    }[] = [];
+    // The points of the path being built, and whether W or W* asked for it to become the clip.
+    let path: { x: number; y: number }[] = [];
+    let clipToPath = false;
+    // The straight lines of the path being built, its current point, and where its subpath began.
+    let pathLines: IPdfLineSegment[] = [];
+    let current: { x: number; y: number } | undefined;
+    let subpathStart: { x: number; y: number } | undefined;
+    let textLine: PdfMatrix = [1, 0, 0, 1, 0, 0];
+    let font = "";
+    const operands: string[] = [];
+    for (const [token] of instructions.matchAll(
+        /<[0-9A-Fa-f\s]*>|\[(?:\((?:\\[\s\S]|[^\\)])*\)|[^\]])*\]|\((?:\\[\s\S]|[^\\)])*\)|\/[^\s/<>[\]()]+|[^\s/<>[\]()]+/g,
+    )) {
+        if (
+            !/^[A-Za-z'"*]+$/.test(token) ||
+            token === "true" ||
+            token === "false"
+        ) {
+            operands.push(token);
+            continue;
+        }
+        const numbers = operands.map(Number);
+        const last = operands[operands.length - 1];
+        switch (token) {
+            case "q":
+                saved.push({ ctm, clip, fillColor, strokeColor });
+                break;
+            case "Q": {
+                const state = saved.pop();
+                ctm = state?.ctm ?? startMatrix;
+                clip = state ? state.clip : startClip;
+                fillColor = state?.fillColor;
+                strokeColor = state?.strokeColor;
+                break;
+            }
+            // The operators that set the fill colour: grey, RGB, CMYK, and a colour in the
+            // colour space that cs chose (a pattern's name instead of numbers leaves it unknown).
+            case "g":
+            case "rg":
+            case "k":
+                fillColor = numbers;
+                break;
+            case "sc":
+            case "scn":
+                fillColor = last?.startsWith("/") ? undefined : numbers;
+                break;
+            case "cs":
+                fillColor = undefined;
+                break;
+            // The same for the stroke colour.
+            case "G":
+            case "RG":
+            case "K":
+                strokeColor = numbers;
+                break;
+            case "SC":
+            case "SCN":
+                strokeColor = last?.startsWith("/") ? undefined : numbers;
+                break;
+            case "CS":
+                strokeColor = undefined;
+                break;
+            case "re": {
+                const [x, y, w, h] = numbers.slice(-4);
+                const corners = [
+                    toMillimetres(ctm, x, y),
+                    toMillimetres(ctm, x + w, y),
+                    toMillimetres(ctm, x + w, y + h),
+                    toMillimetres(ctm, x, y + h),
+                ];
+                path.push(...corners);
+                corners.forEach((corner, i) =>
+                    pathLines.push({
+                        from: corner,
+                        to: corners[(i + 1) % corners.length],
+                    }),
+                );
+                current = subpathStart = corners[0];
+                break;
+            }
+            case "m":
+            case "l":
+            case "c":
+            case "v":
+            case "y": {
+                for (let i = 0; i + 1 < numbers.length; i += 2)
+                    path.push(toMillimetres(ctm, numbers[i], numbers[i + 1]));
+                const end = path[path.length - 1];
+                if (token === "m") subpathStart = end;
+                else if (token === "l" && current)
+                    pathLines.push({ from: current, to: end });
+                current = end;
+                break;
+            }
+            case "h":
+                if (current && subpathStart)
+                    pathLines.push({ from: current, to: subpathStart });
+                current = subpathStart;
+                break;
+            case "W":
+            case "W*":
+                clipToPath = true;
+                break;
+            case "n":
+            case "f":
+            case "F":
+            case "f*":
+            case "S":
+            case "s":
+            case "B":
+            case "B*":
+            case "b":
+            case "b*":
+                // Every one of these but n, S and s fills the path, inside the clip as it stood
+                // before the path.
+                if (!["n", "S", "s"].includes(token) && path.length > 0) {
+                    const filled = intersect(clip, boundingBox(path));
+                    if (!isEmpty(filled))
+                        fills.push({
+                            box: filled,
+                            picturesPaintedBefore: pictures.length,
+                            color: fillColor,
+                        });
+                }
+                // S, s, B, B*, b and b* outline it.
+                if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
+                    // An outline shows when the clip leaves some of its box. A line straight
+                    // across or straight up the page shows too, though its box has no height or no
+                    // width, unless the clip leaves nothing of it.
+                    const outlined = intersect(clip, boundingBox(path));
+                    if (
+                        !isEmpty(outlined) ||
+                        (pathLines.length > 0 &&
+                            outlined.right >= outlined.left &&
+                            outlined.top >= outlined.bottom)
+                    )
+                        strokes.push({
+                            box: outlined,
+                            color: strokeColor,
+                            lines: pathLines,
+                        });
+                }
+                // A path ends with the operator that paints it (n paints nothing), and it is
+                // only then that a W or W* before it takes effect.
+                if (clipToPath && path.length > 0)
+                    clip = intersect(clip, boundingBox(path));
+                path = [];
+                pathLines = [];
+                current = subpathStart = undefined;
+                clipToPath = false;
+                break;
+            case "cm":
+                ctm = multiplyPdfMatrices(numbers.slice(-6) as PdfMatrix, ctm);
+                break;
+            case "BT":
+                textLine = [1, 0, 0, 1, 0, 0];
+                break;
+            case "Tf":
+                font = operands[operands.length - 2].slice(1);
+                break;
+            case "Tm":
+                textLine = numbers.slice(-6) as PdfMatrix;
+                break;
+            case "Td":
+            case "TD":
+                textLine = multiplyPdfMatrices(
+                    [
+                        1,
+                        0,
+                        0,
+                        1,
+                        numbers[numbers.length - 2],
+                        numbers[numbers.length - 1],
+                    ],
+                    textLine,
+                );
+                break;
+            case "Tj":
+            case "TJ": {
+                const { map, bytesPerCode } = readFont(font);
+                let text = "";
+                for (const [, hex, literal] of last.matchAll(
+                    /<([0-9A-Fa-f\s]*)>|\(((?:\\[\s\S]|[^\\)])*)\)/g,
+                )) {
+                    // A hexadecimal string is read two bytes to a code, as Chromium's composite
+                    // fonts have them.
+                    const width = hex !== undefined ? 2 : bytesPerCode;
+                    const bytes =
+                        hex !== undefined
+                            ? hexStringBytes(hex)
+                            : literalStringBytes(literal);
+                    for (let i = 0; i + width <= bytes.length; i += width) {
+                        let code = 0;
+                        for (let j = 0; j < width; j++)
+                            code = code * 256 + bytes[i + j];
+                        text +=
+                            map.get(
+                                code
+                                    .toString(16)
+                                    .toUpperCase()
+                                    .padStart(4, "0"),
+                            ) ?? "\uFFFD";
+                    }
+                }
+                texts.push({
+                    text,
+                    ...toMillimetres(multiplyPdfMatrices(textLine, ctm), 0, 0),
+                    inForm,
+                });
+                break;
+            }
+            case "'":
+            case '"':
+            case "T*":
+                throw new Error(
+                    `The PDF page uses the text operator ${token}, which this does not follow.`,
+                );
+            case "Do": {
+                const name = last.slice(1);
+                const number = xObjects.get(name);
+                if (!number)
+                    throw new Error(
+                        `The PDF page paints /${name}, which it does not name.`,
+                    );
+                const dictionary = readPdfObject(pdf, number);
+                if (/\/Subtype\s*\/Form(?![a-zA-Z])/.test(dictionary)) {
+                    const matrix = /\/Matrix\s*\[([^\]]*)\]/.exec(dictionary);
+                    const formMatrix: PdfMatrix = matrix
+                        ? (matrix[1]
+                              .trim()
+                              .split(/\s+/)
+                              .map(Number) as PdfMatrix)
+                        : [1, 0, 0, 1, 0, 0];
+                    const formToPage = multiplyPdfMatrices(formMatrix, ctm);
+                    // A form draws nothing outside its BBox.
+                    const bbox = /\/BBox\s*\[([^\]]*)\]/.exec(dictionary);
+                    let formClip = clip;
+                    if (bbox) {
+                        const [x1, y1, x2, y2] = bbox[1]
+                            .trim()
+                            .split(/\s+/)
+                            .map(Number);
+                        formClip = intersect(
+                            clip,
+                            boundingBox([
+                                toMillimetres(formToPage, x1, y1),
+                                toMillimetres(formToPage, x2, y1),
+                                toMillimetres(formToPage, x1, y2),
+                                toMillimetres(formToPage, x2, y2),
+                            ]),
+                        );
+                    }
+                    followPdfInstructions(
+                        pdf,
+                        readPdfStream(pdf, number),
+                        dictionary,
+                        formToPage,
+                        formClip,
+                        true,
+                        pictures,
+                        texts,
+                        fills,
+                        strokes,
+                    );
+                    break;
+                }
+                if (!/\/Subtype\s*\/Image(?![a-zA-Z])/.test(dictionary))
+                    throw new Error(
+                        `The PDF page paints /${name}, which is neither a picture nor a form: ${dictionary}`,
+                    );
+                const box = boundingBox([
+                    toMillimetres(ctm, 0, 0),
+                    toMillimetres(ctm, 1, 0),
+                    toMillimetres(ctm, 0, 1),
+                    toMillimetres(ctm, 1, 1),
+                ]);
+                const shown = intersect(clip, box);
+                pictures.push({
+                    width: Number(/\/Width\s+(\d+)/.exec(dictionary)![1]),
+                    height: Number(/\/Height\s+(\d+)/.exec(dictionary)![1]),
+                    box,
+                    shownBox: isEmpty(shown) ? undefined : shown,
+                    inForm,
+                    // A picture fills the unit square, its first row of pixels along the top
+                    // (y = 1). It stands upright when the matrix that places it only scales it
+                    // (both scales positive) and moves it, without turning or skewing it.
+                    upright:
+                        ctm[0] > 0 &&
+                        ctm[3] > 0 &&
+                        Math.abs(ctm[1]) < 1e-6 * ctm[0] &&
+                        Math.abs(ctm[2]) < 1e-6 * ctm[3],
+                });
+                break;
+            }
+        }
+        operands.length = 0;
+    }
+}
+
+/**
+ * The characters each two-byte code of a font stands for, from the font's ToUnicode map (its
+ * bfchar and bfrange entries), keyed by the code in upper-case hex.
+ */
+/** The bytes of a PDF hexadecimal string, given the digits between its < and >. */
+function hexStringBytes(hex: string): number[] {
+    const digits = hex.replace(/\s/g, "");
+    const bytes: number[] = [];
+    for (let i = 0; i < digits.length; i += 2)
+        // A last digit on its own stands for that digit followed by 0, as the PDF format says.
+        bytes.push(parseInt(digits.slice(i, i + 2).padEnd(2, "0"), 16));
+    return bytes;
+}
+
+/**
+ * The bytes of a PDF literal string, given what lies between its ( and ), with its backslash
+ * escapes undone as the PDF format says.
+ */
+function literalStringBytes(literal: string): number[] {
+    const named: Record<string, number> = {
+        n: 10,
+        r: 13,
+        t: 9,
+        b: 8,
+        f: 12,
+    };
+    const bytes: number[] = [];
+    for (let i = 0; i < literal.length; i++) {
+        const c = literal[i];
+        if (c !== "\\") {
+            bytes.push(c.charCodeAt(0) & 0xff);
+            continue;
+        }
+        const next = literal[++i];
+        if (next === undefined) break;
+        if (next in named) bytes.push(named[next]);
+        else if (/[0-7]/.test(next)) {
+            const octal = /^[0-7]{1,3}/.exec(literal.slice(i))![0];
+            bytes.push(parseInt(octal, 8) & 0xff);
+            i += octal.length - 1;
+        } else if (next === "\r") {
+            // A backslash at the end of a line continues the string on the next.
+            if (literal[i + 1] === "\n") i++;
+        } else if (next !== "\n") bytes.push(next.charCodeAt(0) & 0xff);
+    }
+    return bytes;
+}
+
+function readToUnicodeMap(cmap: string): Map<string, string> {
+    const map = new Map<string, string>();
+    const fromHex = (hex: string) => {
+        let text = "";
+        for (let i = 0; i + 4 <= hex.length; i += 4)
+            text += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
+        return text;
+    };
+    for (const [, block] of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
+        for (const [, code, unicode] of block.matchAll(
+            /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g,
+        ))
+            map.set(code.toUpperCase().padStart(4, "0"), fromHex(unicode));
+    for (const [, block] of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
+        for (const [, first, last, target] of block.matchAll(
+            /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]+>|\[[^\]]*\])/g,
+        )) {
+            const start = parseInt(first, 16);
+            const end = parseInt(last, 16);
+            const targets = target.startsWith("[")
+                ? [...target.matchAll(/<([0-9A-Fa-f]+)>/g)].map((m) => m[1])
+                : undefined;
+            for (let code = start; code <= end; code++) {
+                const key = code.toString(16).toUpperCase().padStart(4, "0");
+                if (targets) {
+                    const hex = targets[code - start];
+                    if (hex) map.set(key, fromHex(hex));
+                } else {
+                    const base = target.slice(1, -1);
+                    const head = base.slice(0, -4);
+                    const tail = parseInt(base.slice(-4), 16) + (code - start);
+                    map.set(
+                        key,
+                        fromHex(head + tail.toString(16).padStart(4, "0")),
+                    );
+                }
+            }
+        }
+    return map;
 }

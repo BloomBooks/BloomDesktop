@@ -387,6 +387,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="Total"
                     maxNum={model.maxWordsPerBook()}
                     actualNum={props.bookStats["actualWordCount"]}
+                    actualTestId="leveled-reader-words-in-book"
                 >
                     total
                 </StatsRow>
@@ -420,6 +421,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     maxNum={model.maxAverageWordsPerSentence()}
                     actualNum={props.bookStats["actualAverageWordsPerSentence"]}
                     isAverage={true}
+                    actualTestId="leveled-reader-average-words-per-sentence"
                 >
                     avg per sentence
                 </StatsRow>
@@ -464,6 +466,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="ThisPageLC"
                     maxNum={model.maxSentencesPerPage()}
                     actualNum={props.bookStats["actualSentencesPerPage"]}
+                    actualTestId="leveled-reader-sentences-this-page"
                 >
                     this page
                 </StatsRow>
@@ -471,6 +474,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="TotalInBook"
                     maxNum={model.maxSentencesPerBook()} // this function seems to always return 0, even if all of the level maximums in the leveled reader setup are checked and given values
                     actualNum={props.bookStats["actualSentenceCount"]}
+                    actualTestId="leveled-reader-sentences-in-book"
                 >
                     total in book
                 </StatsRow>

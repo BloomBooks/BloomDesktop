@@ -897,6 +897,14 @@ export class EditableDivUtils {
                         );
                     }
                     EditableDivUtils.mergeAdjacentTextNodes(div);
+                    // When the box loses the focus, CKEditor locks the last selection it saw, to put
+                    // back after switching to another program and back. That copy names text nodes,
+                    // which doCkEditorCleanup may have just replaced (it does when there is an empty
+                    // paragraph), and a copy naming nodes that are gone puts the caret at the end of
+                    // the paragraph (BL-16916). So have CKEditor take a fresh copy now.
+                    const selection = div.ownerDocument.getSelection();
+                    if (selection && div.contains(selection.anchorNode))
+                        ckeditorOfThisBox.selectionChange(true);
                 }
             });
         }

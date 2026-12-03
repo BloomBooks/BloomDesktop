@@ -1,0 +1,170 @@
+// A template's author can describe the template in several languages: a ReadMe-<lang>.md file in
+// the template's folder for each one. When the template is selected on the Collections tab, Bloom
+// shows the ReadMe in the language of its UI, under the preview of the book, and the English one
+// when there is none in that language. Automates the manual test "Template Multilingual ReadMe
+// Files".
+//
+// Bloom picks the file in BloomFileLocator.GetBestLocalizedFile (from Book.AboutBookMdPath), turns
+// its Markdown into HTML in WorkspaceView.GetCurrentSelectedBookInfo, and the book pane
+// (CollectionsTabBookPane.tsx) shows that HTML in a frame of its own.
+//
+// The manual case has the tester put the template in a source collection and look at it from
+// another collection, under Sources for New Books. Bloom's only source collections besides the
+// factory ones are in the user's own installed-collections folder, which an e2e Bloom shares with
+// the developer's Bloom, so the test selects the template in its own collection. The ReadMe is
+// chosen and shown by the same code wherever the template is.
+
+import * as fs from "node:fs";
+import * as Path from "node:path";
+import type { Page } from "@playwright/test";
+import { expect, test } from "../fixtures/bloomTest";
+import {
+    findBookFolder,
+    getPages,
+    goToPage,
+    makeBookFromTemplate,
+    typeInGroup,
+} from "../helpers/bookMaking";
+import { selectBook } from "../helpers/collection";
+import {
+    getCurrentUiLanguageTag,
+    setUiStateViaApi,
+} from "../helpers/uiLanguage";
+import { switchTab } from "../helpers/workspace";
+
+test.use({
+    collectionSpec: {
+        name: "template-multilingual-readme",
+        languages: ["en"],
+    },
+});
+
+// The template's title, which is also its folder name. A developer's machine can hold a template
+// called "My Template", Template Starter's own name for a new one, so the test names its own.
+const TEMPLATE_TITLE = "TC75 Readme Template";
+
+// What the author writes in each ReadMe. Each has a heading and a paragraph, so that the test sees
+// that Bloom turned the Markdown into HTML and did not show it as plain text.
+const README = {
+    en: {
+        heading: "Weekly lessons template",
+        paragraph: "Make one book for each week of the school year.",
+    },
+    fr: {
+        heading: "Modèle de leçons hebdomadaires",
+        paragraph: "Faites un livre pour chaque semaine de l'année scolaire.",
+    },
+};
+
+/** The frame under the book's preview in which the Collections tab shows the book's ReadMe. */
+const readmeFrame = (page: Page) =>
+    page
+        .getByTestId("collections-tab-book-pane")
+        .getByTestId("collections-tab-book-readme");
+
+/**
+ * Select the template on the Collections tab, and check that the pane under its preview shows the
+ * ReadMe written in `lang`: the heading and the paragraph, as HTML.
+ */
+async function expectReadmeShown(
+    page: Page,
+    templateFolder: string,
+    lang: keyof typeof README,
+): Promise<void> {
+    await switchTab(page, "collection");
+    await selectBook(page, templateFolder);
+    const frame = readmeFrame(page);
+    await expect(
+        frame,
+        "the Collections tab shows no ReadMe under the template's preview",
+    ).toBeVisible({ timeout: 30000 });
+    const content = frame.contentFrame();
+    await expect(
+        content.getByRole("heading", { level: 1 }),
+        `the ReadMe's heading is not the one in ReadMe-${lang}.md`,
+    ).toHaveText(README[lang].heading, { timeout: 30000 });
+    await expect(
+        content.locator("p"),
+        `the ReadMe's paragraph is not the one in ReadMe-${lang}.md`,
+    ).toHaveText(README[lang].paragraph);
+}
+
+test("a template made with Template Starter shows its ReadMe in the UI language, falling back to English [Test Case ID 75]", async ({
+    bloomApp,
+    step,
+}) => {
+    test.setTimeout(600000);
+
+    // A freshly launched Bloom takes its UI language from the operating system.
+    if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
+        await setUiStateViaApi(bloomApp, "en", false);
+
+    const templateFolder = await step(
+        "Make a template with Template Starter and give it a title",
+        async () => {
+            const page = bloomApp.page;
+            await makeBookFromTemplate(page, "Template Starter");
+            // The template's title is the "Template Title" box of its "About" page. Leaving that
+            // page saves it, and Bloom then renames the folder to match.
+            const pages = await getPages(page);
+            const aboutPage = pages.find((p) => p.caption === "About");
+            expect(
+                aboutPage,
+                `Template Starter made a book with no "About" page. Its pages: ` +
+                    pages.map((p) => p.caption).join(", "),
+            ).toBeDefined();
+            await goToPage(page, aboutPage!.id);
+            await typeInGroup(page, ".title", "en", TEMPLATE_TITLE);
+            await goToPage(page, pages[0].id);
+            const folder = await findBookFolder(page, TEMPLATE_TITLE);
+            expect(
+                Path.basename(folder),
+                "Bloom did not rename the template's folder to match its new title",
+            ).toBe(TEMPLATE_TITLE);
+            return folder;
+        },
+    );
+    if (!templateFolder) throw new Error("No template was made.");
+
+    await step(
+        "Give the template a ReadMe-en.md and a ReadMe-fr.md",
+        async () => {
+            for (const lang of ["en", "fr"] as const) {
+                fs.writeFileSync(
+                    Path.join(templateFolder, `ReadMe-${lang}.md`),
+                    `# ${README[lang].heading}\n\n${README[lang].paragraph}\n`,
+                    "utf8",
+                );
+            }
+            // Sanity check: no other ReadMe that Bloom could pick instead.
+            expect(
+                fs
+                    .readdirSync(templateFolder)
+                    .filter((f) => /^readme-/i.test(f))
+                    .sort(),
+                "the template's folder holds ReadMe files the test did not write",
+            ).toEqual(["ReadMe-en.md", "ReadMe-fr.md"]);
+        },
+    );
+
+    await step(
+        "With Bloom in English, the template shows the English ReadMe",
+        () => expectReadmeShown(bloomApp.page, templateFolder, "en"),
+    );
+
+    await step(
+        "With Bloom in French, the template shows the French ReadMe",
+        async () => {
+            await setUiStateViaApi(bloomApp, "fr", false);
+            await expectReadmeShown(bloomApp.page, templateFolder, "fr");
+        },
+    );
+
+    await step(
+        "With Bloom in Spanish, for which the template has no ReadMe, it shows the English one",
+        async () => {
+            await setUiStateViaApi(bloomApp, "es-ES", false);
+            await expectReadmeShown(bloomApp.page, templateFolder, "en");
+        },
+    );
+});

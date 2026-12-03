@@ -22,12 +22,14 @@
 # costs runner minutes, which this public repository does not pay for, and keeps every shard's
 # machine set up exactly as the main job's is.
 #
-# Schedule: 04:00 UTC daily. GitHub cron is always UTC (== GMT, no DST), so this is a
-# literal 4am GMT. Note GitHub may delay scheduled runs during peak load; exact timing is
-# best-effort. Can also be run on demand via the Actions "Run workflow" button.
+# Started each night at about 04:00 UTC by the Greenhouse Supervisor bot, with every suite and
+# post_report on (`gh workflow run nightly.yml --ref master -f post_report=true`). There is no
+# `schedule:` trigger: GitHub started scheduled runs of every BloomBooks workflow hours late, later
+# each week (about 10 hours by late November 2026). Anyone can also run it on demand via the
+# Actions "Run workflow" button.
 #
 # A manual run can pick which of the five suites to run; all five are ticked by default, so the
-# default manual run matches the scheduled one. Unticking the ones you don't need is how to iterate
+# default manual run matches the nightly one. Unticking the ones you don't need is how to iterate
 # quickly when chasing a failure in a single suite: the C# suite alone is ~13 minutes of a
 # ~47-minute run, so dropping it takes an attempt to ~34. That was added while hunting the intermittent
 # visual-regression hang in BL-16612.
@@ -39,10 +41,10 @@
 #
 # Note this is a selection, not a reordering. Reordering the steps so a chosen suite runs earlier
 # would be safe on paper -- nothing gates on either test suite except its own publish step -- but the
-# scheduled run is where our record of how often something fails comes from, and a suite that runs on
+# nightly run is where our record of how often something fails comes from, and a suite that runs on
 # a machine which has NOT just spent thirteen minutes being hammered by the C# tests is being
 # sampled under different conditions. For an intermittent, possibly load-sensitive failure that matters, so
-# the scheduled run keeps its shape and manual runs vary only in what they skip.
+# the nightly run keeps its shape and manual runs vary only in what they skip.
 #
 # Moving BloomE2E to runners of its own did change that shape, once, on purpose: since 2026-11-18
 # BloomE2E runs on a machine that has only just built Bloom, and visual regression no longer runs
@@ -59,8 +61,6 @@
 name: Nightly Build and Test
 
 on:
-    schedule:
-        - cron: "0 4 * * *"
     workflow_dispatch:
         inputs:
             run_frontend_tests:
@@ -72,7 +72,7 @@ on:
                 type: boolean
                 default: true
             run_e2e_tests:
-                description: "BloomE2E tests (~80 min, split over 3 parallel runners)"
+                description: "BloomE2E tests (~25-50 min, split over 12 parallel runners)"
                 type: boolean
                 default: true
             run_component_tests:
@@ -88,7 +88,7 @@ on:
                 type: boolean
                 default: false
 
-# Don't stack nightlies: if a manual run overlaps the scheduled one, let the first finish.
+# Don't stack nightlies: if a manual run overlaps the nightly one, let the first finish.
 concurrency:
     group: nightly
     cancel-in-progress: false
@@ -115,8 +115,9 @@ jobs:
             # VersionNumbers requires a 4-part BUILD_NUMBER; nightlies never publish, so a
             # throwaway value that just identifies the run is fine.
             BUILD_NUMBER: 0.0.${{ github.run_number }}.0
-            # Which suites this run should do. A scheduled run always does all of them; a manual run does
-            # whichever boxes were ticked. Resolved once here so the step conditions stay readable, and
+            # Which suites this run should do: whichever boxes were ticked, which for the nightly is
+            # all of them. A run with no inputs (a scheduled one, should a `schedule:` come back) does
+            # all of them. Resolved once here so the step conditions stay readable, and
             # compared as strings at the point of use because env values are always strings.
             RUN_FRONTEND_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_frontend_tests }}
             RUN_CSHARP_TESTS: ${{ github.event_name != 'workflow_dispatch' || inputs.run_csharp_tests }}
@@ -516,9 +517,9 @@ jobs:
         name: BloomE2E shard ${{ matrix.shard }}
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_e2e_tests }}
         runs-on: windows-latest
-        # A shard takes about 40 minutes, builds included. A job killed at this limit uploads
-        # nothing, but the report job still says the shard was cancelled.
-        timeout-minutes: 75
+        # Far above a shard's usual time, to leave room for the suite to grow. "Set the tests'
+        # deadline" sets the tests' deadline from this 180; change the two together.
+        timeout-minutes: 180
 
         permissions:
             contents: read
@@ -530,13 +531,20 @@ jobs:
             matrix:
                 # Playwright's --shard splits by spec file, not by time, so the shards are only
                 # roughly even. The run step takes the count from strategy.job-total.
-                shard: [1, 2, 3]
+                shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
         env:
             # As in build-and-test.
             BUILD_NUMBER: 0.0.${{ github.run_number }}.0
 
         steps:
+            # When "Run BloomE2E tests" must stop: 15 minutes short of this job's timeout-minutes
+            # (the 180 here; change the two together), counted from the job's start, so the setup
+            # and builds come out of the 180 rather than the 15.
+            - name: Set the tests' deadline
+              shell: bash
+              run: echo "DEADLINE_EPOCH=$(( $(date +%s) + (180 - 15) * 60 ))" >> "$GITHUB_ENV"
+
             - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
             # As in build-and-test, plus the testing inputs and the fonts that BloomE2E needs.
@@ -583,6 +591,13 @@ jobs:
             # Playwright takes its junit path from PLAYWRIGHT_JUNIT_OUTPUT_NAME, not from a CLI flag:
             # it has no --outputFile (that is vitest's). The path is relative to the working
             # directory, so it climbs back to the repo root's output/Tests like the other suites.
+            #
+            # A job killed at its timeout-minutes uploads nothing. So --global-timeout gives the
+            # tests only the time left before DEADLINE_EPOCH ("Set the tests' deadline"; a 0 would
+            # mean no limit), which leaves time for the uploads after this step: Playwright stops
+            # the test it is in, counts the rest as skipped and writes its reports. Set here, not in
+            # playwright.config.ts, so a developer's own run has no such limit. The report job
+            # finds this step by name (its E2E_TEST_STEP).
             - name: Run BloomE2E tests
               id: e2e_tests
               working-directory: src/BloomE2E
@@ -613,7 +628,10 @@ jobs:
                   # at User scope; a developer without it has those tests skipped, while a run on CI
                   # without it fails, so a missing secret is noticed.
                   BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD: ${{ secrets.BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD }}
-              run: pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list,junit,html,./reporters/slowSteps.ts
+              run: |
+                  left=$(( DEADLINE_EPOCH - $(date +%s) ))
+                  if [ "$left" -le 0 ]; then echo "Stopped at the deadline, before the tests started."; exit 1; fi
+                  pnpm test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --global-timeout=$(( left * 1000 )) --reporter=list,junit,html,./reporters/slowSteps.ts
 
             # What explains an e2e failure: Playwright's HTML report, plus the trace and failure
             # screenshot its config keeps (trace: retain-on-failure, screenshot: only-on-failure),
@@ -687,6 +705,8 @@ jobs:
             RUN_ID: ${{ github.run_id }}
             # How the e2e job's `name:` begins; both steps find the shards' jobs by it.
             E2E_JOB_PREFIX: "BloomE2E shard "
+            # The name of the shards' step that runs the tests; both steps read it.
+            E2E_TEST_STEP: "Run BloomE2E tests"
 
         steps:
             # The shards' junit files, one per shard, gathered into one folder. None at all when
@@ -717,7 +737,12 @@ jobs:
             # (its results failed to download, say): the publish action reports failing tests but
             # does not fail on them. The shards are found from the jobs API, so this needs no
             # shard count of its own.
-            - name: Stand in for any shard that left no results
+            #
+            # A shard whose test step failed while its file records no failing test failed as a
+            # whole, and gets a stand-in beside its file too; otherwise its check would be green.
+            # Above all that is a run stopped by its --global-timeout, which junit records only as
+            # skipped tests.
+            - name: Stand in for any shard that left no results or stopped early
               if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
               shell: pwsh
               run: |
@@ -731,21 +756,33 @@ jobs:
                   # matches the e2e job's name, and this guard would silently do nothing.
                   if ($shards.Count -eq 0) { throw "Found no jobs named '$($env:E2E_JOB_PREFIX)*'. Has the e2e job's name changed?" }
                   New-Item -ItemType Directory -Force -Path output/Tests/e2e | Out-Null
-                  $missing = 0
-                  foreach ($shard in $shards) {
-                      $n = $shard.name.Substring($env:E2E_JOB_PREFIX.Length)
-                      $file = "output/Tests/e2e/e2e-junit-shard-$n.xml"
-                      if (Test-Path -LiteralPath $file) { continue }
-                      $missing++
-                      $message = "$($shard.name) ended ($($shard.conclusion)) without uploading its results, so its tests did not run or were not recorded. See that job's log."
+                  # Writes a junit file holding one failing test, named $testName, that fails with $message.
+                  function Write-StandIn($shardName, $file, $testName, $message) {
                       Write-Host $message
                       $xml = "<?xml version=""1.0"" encoding=""UTF-8""?>`n" +
-                          "<testsuites><testsuite name=""$($shard.name)"" tests=""1"" failures=""1"" skipped=""0"" errors=""0"">" +
-                          "<testcase classname=""$($shard.name)"" name=""shard $n reported its results"">" +
+                          "<testsuites><testsuite name=""$shardName"" tests=""1"" failures=""1"" skipped=""0"" errors=""0"">" +
+                          "<testcase classname=""$shardName"" name=""$testName"">" +
                           "<failure message=""$message"" /></testcase></testsuite></testsuites>`n"
                       [System.IO.File]::WriteAllText((Join-Path (Get-Location) $file), $xml, [System.Text.UTF8Encoding]::new($false))
                   }
-                  if ($missing -gt 0) { throw "$missing BloomE2E shard(s) left no results; a failing stand-in was written for each." }
+                  $standIns = 0
+                  foreach ($shard in $shards) {
+                      $n = $shard.name.Substring($env:E2E_JOB_PREFIX.Length)
+                      $file = "output/Tests/e2e/e2e-junit-shard-$n.xml"
+                      if (-not (Test-Path -LiteralPath $file)) {
+                          $standIns++
+                          Write-StandIn $shard.name $file "shard $n reported its results" "$($shard.name) ended ($($shard.conclusion)) without uploading its results, so its tests did not run or were not recorded. See that job's log."
+                          continue
+                      }
+                      $testStep = $shard.steps | Where-Object { $_.name -eq $env:E2E_TEST_STEP } | Select-Object -First 1
+                      if (-not $testStep) { throw "$($shard.name) has no step named '$($env:E2E_TEST_STEP)'. Has that step's name changed?" }
+                      # Failures and errors alike, as the report's counts take them.
+                      if ($testStep.conclusion -eq "failure" -and ([xml](Get-Content -Raw -LiteralPath $file)).SelectNodes("//failure|//error").Count -eq 0) {
+                          $standIns++
+                          Write-StandIn $shard.name ($file -replace '\.xml$', '-incomplete.xml') "shard $n finished its test run" "$($shard.name)'s test run failed but recorded no failing test, so it did not finish: most likely it reached its --global-timeout, and its unfinished tests are counted as skipped. See that job's log."
+                      }
+                  }
+                  if ($standIns -gt 0) { throw "$standIns BloomE2E shard(s) left no results or did not finish; a failing stand-in was written for each (see above)." }
 
             # ----- Test reports, one per suite -----
             # Each suite gets its OWN invocation of the publish action, and therefore its own
@@ -774,7 +811,7 @@ jobs:
             #     to comment_mode: always, which on a dispatch run against a branch with an open
             #     PR tries to POST a PR comment and fails with 403 "Resource not accessible by
             #     integration" (the job grants checks: write, not pull-requests: write); the
-            #     scheduled master run has no PR to comment on anyway.
+            #     nightly master run has no PR to comment on anyway.
             #   - files uses the unified input (junit_files/nunit_files are deprecated); the
             #     action auto-detects each file's format (JUnit for vitest, NUnit3 for C#).
             - name: Publish front-end test results
@@ -843,8 +880,9 @@ jobs:
             # that reported nothing (no file, an unreadable one, a BloomE2E shard's stand-in) shows
             # as a failure in it, so the night cannot read as good while such a suite is red.
             #
-            # Scheduled runs always post. A manual run posts only if post_report is ticked, so
-            # iterating on this workflow cannot fill the channel with noise.
+            # A run posts only if post_report is ticked, as the nightly's is, so iterating on this
+            # workflow cannot fill the channel with noise. A run with no inputs (a scheduled one)
+            # would always post.
             - name: Compose the nightly report
               id: report_message
               # always(), so a failed or cancelled night reports too -- that is the whole point.
@@ -882,7 +920,7 @@ jobs:
                   # The steps and jobs are matched BY NAME, so renaming one means renaming it here
                   # too. A miss costs only that one timing, never the report.
                   $frontendBuildStep = "Build browser UI (production)"
-                  $e2eStep = "Run BloomE2E tests"
+                  $e2eStep = $env:E2E_TEST_STEP
                   # Every timing starts out unknown, and stays so if the lookup below fails.
                   $stepTimes = @{}
                   $jobStarted = $null
