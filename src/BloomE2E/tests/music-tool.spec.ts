@@ -124,6 +124,115 @@ async function expectPlaying(audio: Locator, fileName: string, what: string) {
         .toMatchObject({ movedOn: true });
 }
 
+interface IMusicCall {
+    call: "play" | "pause";
+    /** The id of the bloom-player page shown when the call was made. */
+    page: string;
+}
+
+type IRecordedAudio = HTMLAudioElement & { bloomE2eMusicCalls?: IMusicCall[] };
+
+/**
+ * From now on, record each play() and pause() that is called on bloom-player's music player.
+ * Once bloom-player has shown a page, it applies the page's music by calling one of them
+ * (Music.HandlePageVisible: play() when the page has music, pause() when it has none), so a call
+ * recorded on a page says that bloom-player has applied that page's music.
+ */
+async function recordMusicCalls(audio: Locator) {
+    await audio.evaluate((el) => {
+        const a = el as IRecordedAudio;
+        a.bloomE2eMusicCalls = [];
+        const shownPage = () =>
+            document.querySelector(".swiper-slide-active .bloom-page")?.id ??
+            "";
+        const play = a.play.bind(a);
+        const pause = a.pause.bind(a);
+        a.play = () => {
+            a.bloomE2eMusicCalls!.push({ call: "play", page: shownPage() });
+            return play();
+        };
+        a.pause = () => {
+            a.bloomE2eMusicCalls!.push({ call: "pause", page: shownPage() });
+            return pause();
+        };
+    });
+}
+
+async function clearMusicCalls(audio: Locator) {
+    await audio.evaluate((el) => {
+        (el as IRecordedAudio).bloomE2eMusicCalls = [];
+    });
+}
+
+/** The calls recorded on `pageId` since the record was last cleared. */
+async function musicCallsOnPage(
+    audio: Locator,
+    pageId: string,
+): Promise<string[]> {
+    return audio.evaluate(
+        (el, id) =>
+            ((el as IRecordedAudio).bloomE2eMusicCalls ?? [])
+                .filter((c) => c.page === id)
+                .map((c) => c.call),
+        pageId,
+    );
+}
+
+/**
+ * Record whether the Music tool's own player is asked to play, and whether any music plays,
+ * from now on.
+ */
+async function recordToolPlayback(audio: Locator) {
+    await audio.evaluate((el) => {
+        const a = el as HTMLAudioElement & {
+            bloomE2ePlayback?: { playCalls: string[]; playingEvents: number };
+        };
+        const record = { playCalls: [] as string[], playingEvents: 0 };
+        a.bloomE2ePlayback = record;
+        a.addEventListener("playing", () => record.playingEvents++);
+        const play = a.play.bind(a);
+        a.play = () => {
+            const n = record.playCalls.length;
+            record.playCalls.push("pending");
+            const result = play();
+            result.then(
+                () => (record.playCalls[n] = "played"),
+                () => (record.playCalls[n] = "refused"),
+            );
+            return result;
+        };
+    });
+}
+
+/**
+ * What the Music tool's player was asked to do since recordToolPlayback, once every play() asked
+ * of it has either started the music or been refused.
+ */
+async function settledToolPlayback(audio: Locator) {
+    const read = () =>
+        audio.evaluate((el) => {
+            const a = el as HTMLAudioElement & {
+                bloomE2ePlayback?: {
+                    playCalls: string[];
+                    playingEvents: number;
+                };
+            };
+            return {
+                playCalls: [...(a.bloomE2ePlayback?.playCalls ?? [])],
+                playingEvents: a.bloomE2ePlayback?.playingEvents ?? 0,
+                paused: a.paused,
+                time: a.currentTime,
+            };
+        });
+    await expect
+        .poll(async () => (await read()).playCalls.includes("pending"), {
+            timeout: 15000,
+            message: "The Music tool's player never settled a play() call.",
+        })
+        .toBe(false);
+    return read();
+}
+
 /** The page attributes the Music tool writes. */
 async function pageMusic(page: Page) {
     return editablePageFrame(page)
@@ -266,6 +375,22 @@ async function runMusicTest(
             ),
         "The volume slider should be disabled with No Music.",
     ).toBe(true);
+    // Play is disabled for the keyboard too: Space and Enter on it play no music. A keyboard
+    // press on a button clicks it before the press returns, so any play() it asks for is
+    // already recorded; settledToolPlayback waits until that play() has played or been refused.
+    await recordToolPlayback(player(frame));
+    for (const key of ["Space", "Enter"]) {
+        await frame.locator("#musicPreview").focus();
+        await frame.locator("#musicPreview").press(key);
+        const playback = await settledToolPlayback(player(frame));
+        expect(
+            playback,
+            `${key} on Play with No Music should play no music.`,
+        ).toMatchObject({
+            playingEvents: 0,
+            playCalls: expect.not.arrayContaining(["played"]),
+        });
+    }
     // Leave page 4 so it is saved before publishing.
     await goToPage(page, pages[0].id);
 
@@ -309,6 +434,7 @@ async function runMusicTest(
     ).toHaveCount(1, { timeout: 30000 });
     const seen: string[] = [];
     let reachedPage4 = false;
+    let recording = false;
     for (let step = 0; step < 30; step++) {
         await expect.poll(shownPageId, { timeout: 15000 }).not.toBe("");
         const id = await shownPageId();
@@ -317,18 +443,37 @@ async function runMusicTest(
         const music = musicOnPage.find((m) => m.id === id);
         if (music)
             await expectPlaying(previewMusic, music.fileName, music.what);
-        else if (reachedPage4)
+        else if (reachedPage4) {
+            // Wait until bloom-player has applied this page's music, so the check cannot read
+            // the player as the page before left it.
             await expect
-                .poll(async () => (await audioState(previewMusic)).paused, {
+                .poll(async () => musicCallsOnPage(previewMusic, id), {
                     timeout: 15000,
-                    message: `No music should play on page 4 or after (page ${id}).`,
+                    message: `bloom-player never applied the music of page ${id}.`,
                 })
-                .toBe(true);
+                .not.toEqual([]);
+            expect(
+                {
+                    calls: await musicCallsOnPage(previewMusic, id),
+                    paused: (await audioState(previewMusic)).paused,
+                },
+                `No music should play on page 4 or after (page ${id}).`,
+            ).toEqual({
+                calls: expect.not.arrayContaining(["play"]),
+                paused: true,
+            });
+        }
         const next = preview.getByRole("button", {
             name: "Next Page",
             exact: true,
         });
         if ((await next.count()) === 0) break;
+        // The music player exists once bloom-player has applied page 1's music.
+        if (music && !recording) {
+            await recordMusicCalls(previewMusic);
+            recording = true;
+        }
+        if (recording) await clearMusicCalls(previewMusic);
         await next.click();
         await expect.poll(shownPageId, { timeout: 15000 }).not.toBe(id);
     }
