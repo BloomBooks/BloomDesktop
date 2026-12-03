@@ -285,7 +285,9 @@ export function startWatchingPageForSnapshots(
 
     // Not input/keyup handlers: much of what changes a page (a tool rewriting markup, a canvas
     // element being dragged, an image replaced, a paste) is not a keyboard event.
-    observer = new MutationObserver(scheduleSnapshot);
+    observer = new MutationObserver((records) => {
+        if (!onlyPutTextBack(records)) scheduleSnapshot();
+    });
     // Only the page, because only the page is saved (with the user stylesheet, which
     // notePageContentMayHaveChanged covers). Everything the editor puts outside it -- source and
     // hint bubbles, CKEditor's toolbars, menus, scratch elements -- is never saved, and some of it
@@ -295,8 +297,31 @@ export function startWatchingPageForSnapshots(
         subtree: true,
         childList: true,
         characterData: true,
+        characterDataOldValue: true,
         attributes: true,
     });
+}
+
+/**
+ * Whether `records` only change text and leave every text node they change as it was before them.
+ *
+ * Gathering the page calls CKEditor's getData() on each live editor, and while CKEditor holds a
+ * "filling char" (a zero-width space it puts in a text node to hold the caret), getData() takes it
+ * out of the text node and puts it back. That is no change to the page, but taken for one, each
+ * gather would start the next, and a page that holds a filling char would never be quiet
+ * (BL-17292).
+ */
+function onlyPutTextBack(records: MutationRecord[]): boolean {
+    // The text of each node before the first of these records changed it.
+    const textBefore = new Map<Node, string | null>();
+    for (const record of records) {
+        if (record.type !== "characterData") return false;
+        if (!textBefore.has(record.target))
+            textBefore.set(record.target, record.oldValue);
+    }
+    for (const [node, text] of textBefore)
+        if (node.textContent !== text) return false;
+    return true;
 }
 
 /**
