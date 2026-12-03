@@ -13,17 +13,12 @@
 // its fixtures on the page, as choosing a file does. The case also gives the book a title and a
 // copyright, which go through a spreadsheet as book data (spreadsheet-xmatter.spec.ts, Test Case ID
 // 637), so this test leaves them out.
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -134,12 +129,6 @@ const kExpectedAnswers = [
     { role: "correct-answer", word: kAnswers.correct },
     ...kAnswers.wrong.map((word) => ({ role: "wrong-answer", word })),
 ];
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 test("a Choose Word from Image page goes into the spreadsheet with its page type and comes back on import [Test Case ID 640]", async ({
     bloomApp,
