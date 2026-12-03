@@ -61,34 +61,28 @@ runs:
         # ----- Dependencies (mirrors init.sh) -----
 
         # build.palaso.org has stopped whole nightlies by answering 502, or by cutting downloads off
-        # part way (BL-17122). So each run that downloads every binary dependency saves them to the
-        # cache, and a run whose download fails carries on with the newest saved copy of whatever it
-        # could not get. The download always comes first: most of these are TeamCity's
-        # latest.lastSuccessful, so the cache is only a fallback, never a stand-in for a download
-        # that works. Each run saves under a key of its own (the run's parallel jobs share one, and
-        # the first to save it wins), so the newest entry is at most a day old while the nightly
-        # runs, and GitHub evicts entries that nobody restores within 7 days. An entry is about
-        # 23 MB, against the repository's 10 GB of cache.
+        # part way. So the download always comes first (most of these are TeamCity's
+        # latest.lastSuccessful, so a cached copy must never stand in for a download that works),
+        # and a run on the default branch whose download succeeds saves a copy to the cache. A run
+        # whose download fails restores the newest such copy and takes from it only what it could
+        # not get. Each run saves under a key of its own (its parallel jobs share it; the first to
+        # save wins), so the newest copy is at most a day old while the nightly runs. The key
+        # includes a hash of getDependencies-windows.sh, so a copy is only used by a run whose
+        # copy of that script, and so its URLs, are the same. An entry is about 23 MB against the repository's 10 GB, and
+        # GitHub evicts one that nobody restores within 7 days.
         - name: Get binary dependencies (TeamCity artifacts, chm, ffmpeg, etc.)
           id: binary_deps
           continue-on-error: true
           shell: bash
-          run: ./build/getDependencies-windows.sh
-
-        - name: Copy binary dependencies for the cache
-          id: binary_deps_copy
-          if: ${{ steps.binary_deps.outcome == 'success' }}
-          continue-on-error: true
-          shell: bash
-          run: ./build/binary-deps-fallback.sh save "${{ runner.temp }}/bloom-binary-deps"
+          run: ./build/getDependencies-windows.sh -s "${{ runner.temp }}/bloom-binary-deps"
 
         - name: Save binary dependencies to cache
-          if: ${{ steps.binary_deps_copy.outcome == 'success' }}
+          if: ${{ steps.binary_deps.outcome == 'success' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
           continue-on-error: true
           uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
           with:
               path: ${{ runner.temp }}/bloom-binary-deps
-              key: bloom-binary-deps-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+              key: bloom-binary-deps-${{ runner.os }}-${{ hashFiles('build/getDependencies-windows.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
         - name: Restore binary dependencies from cache
           id: binary_deps_cache
@@ -97,8 +91,8 @@ runs:
           with:
               path: ${{ runner.temp }}/bloom-binary-deps
               # No entry has this key; restore-keys takes the newest entry whose key starts so.
-              key: bloom-binary-deps-${{ runner.os }}-none
-              restore-keys: bloom-binary-deps-${{ runner.os }}-
+              key: bloom-binary-deps-${{ runner.os }}-${{ hashFiles('build/getDependencies-windows.sh') }}-none
+              restore-keys: bloom-binary-deps-${{ runner.os }}-${{ hashFiles('build/getDependencies-windows.sh') }}-
 
         - name: Use cached binary dependencies
           if: ${{ steps.binary_deps.outcome == 'failure' }}
@@ -110,8 +104,8 @@ runs:
                   echo "::error::Downloading the binary dependencies failed (see the step before), and the cache has no saved copy of them."
                   exit 1
               fi
-              ./build/binary-deps-fallback.sh restore "${{ runner.temp }}/bloom-binary-deps" "$CACHE_KEY"
-              ./build/getDependencies-windows.sh -o
+              echo "Restored cache entry $CACHE_KEY"
+              ./build/getDependencies-windows.sh -o "${{ runner.temp }}/bloom-binary-deps"
 
         # The prepared collections the BloomE2E suite opens, and the books and reference
         # screenshots the visual-regression suite renders, live in
