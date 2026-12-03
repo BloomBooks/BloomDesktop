@@ -29,7 +29,13 @@ import { bookHtmlPath, readBook } from "../helpers/bookHtml";
 import {
     getStatusOfFocusedEditor,
     holdCkEditorStartup,
+    waitForEditorsToBeReady,
 } from "../helpers/ckeditorStartup";
+import {
+    commitInputMethodText,
+    composeWithInputMethod,
+    pressProcessKey,
+} from "../helpers/keys";
 import { clickPageThumbnail } from "../helpers/pageList";
 import { choosePdfMode, getPdfPreviewPageCount } from "../helpers/pdfPrint";
 import {
@@ -69,6 +75,8 @@ let bookFolder: string;
 let textPages: IBookPage[];
 // A page with two text boxes, one above its picture and one below.
 let twoBoxPage: IBookPage;
+// A page with one text box, left empty until a test types in it.
+let emptyTextPage: IBookPage;
 
 /** The text typed on the text page with this index when the book is built. */
 const textOfPage = (index: number) => `Words on content page ${index + 1}`;
@@ -87,6 +95,23 @@ async function textOfShownPage(page: Page, groupIndex = 0): Promise<string> {
     ).trim();
 }
 
+/** Add a page made from this template after the page being edited, and return it. */
+async function addPageAndGetIt(
+    page: Page,
+    templatePageLabel: string,
+): Promise<IBookPage> {
+    const before = await getPages(page);
+    await addPage(page, templatePageLabel);
+    const added = (await getPages(page)).filter(
+        (p) => !before.some((b) => b.id === p.id),
+    );
+    expect(
+        added.length,
+        `test setup: adding a "${templatePageLabel}" page should add one page`,
+    ).toBe(1);
+    return added[0];
+}
+
 /** The text the saved book holds for the page with this id. */
 async function savedTextOfPage(page: Page, pageId: string): Promise<string> {
     return (
@@ -96,7 +121,7 @@ async function savedTextOfPage(page: Page, pageId: string): Promise<string> {
 }
 
 test.describe("straight after a page change", () => {
-    test("builds a book with six text pages and a page with two text boxes", async ({
+    test("builds a book with six text pages, a page with two text boxes and an empty text page", async ({
         page,
     }) => {
         test.setTimeout(300000);
@@ -108,17 +133,15 @@ test.describe("straight after a page change", () => {
             await goToPage(page, textPages[i].id);
             await typeInGroup(page, kGroup, "en", textOfPage(i));
         }
-        // After the last text page, so that it faces none of the pages the tests type on.
-        const before = await getPages(page);
-        await addPage(page, "Image in Middle");
-        twoBoxPage = (await getPages(page)).find(
-            (p) => !before.some((b) => b.id === p.id),
-        )!;
+        // After the last text page, so that it faces none of the text pages the tests type on.
+        twoBoxPage = await addPageAndGetIt(page, "Image in Middle");
         await goToPage(page, twoBoxPage.id);
         await expect(
             editablePageFrame(page).locator(kGroup),
             "test setup: the page should have two text boxes",
         ).toHaveCount(2);
+        // After the page with two text boxes, so that a test can open it from there.
+        emptyTextPage = await addPageAndGetIt(page, "Just Text");
         await goToPage(page, textPages[0].id);
         await choosePageView(page, "all");
     });
@@ -187,7 +210,7 @@ test.describe("straight after a page change", () => {
         await page.keyboard.insertText("In the second box");
 
         await hold.release();
-        await waitForClickedPageToSettle(page);
+        await waitForEditorsToBeReady(page);
         await waitForEditTabSettled(page);
         // The click that opened the page did not take the cursor back to the first box.
         expect(await getFocusedGroupIndex(page)).toBe(1);
@@ -205,14 +228,10 @@ test.describe("straight after a page change", () => {
         await expectGridToMatchBook(page);
         await openToolboxWithTalkingBook(page);
 
-        // First, what the click that opens a page does when the user does nothing more: once the
-        // page's editors are ready, it puts the cursor in the text box that was clicked.
-        let hold = await holdCkEditorStartup(page);
+        // First, what the click that opens a page does when the user does nothing more: it puts
+        // the cursor in the text box that was clicked.
         await clickTextOfPageInGrid(page, textPages[3].id);
         await waitForPageToBeShown(page, textPages[3].id);
-        await hold.requested;
-        await hold.release();
-        await waitForClickedPageToSettle(page);
         await waitForEditTabSettled(page);
         expect(
             await getFocusedGroupIndex(page),
@@ -220,7 +239,7 @@ test.describe("straight after a page change", () => {
         ).toBe(0);
 
         const target = textPages[2];
-        hold = await holdCkEditorStartup(page);
+        const hold = await holdCkEditorStartup(page);
         await clickTextOfPageInGrid(page, target.id);
         await waitForPageToBeShown(page, target.id);
         await hold.requested;
@@ -230,7 +249,7 @@ test.describe("straight after a page change", () => {
         await clickToolHeader(page, "talkingBook");
 
         await hold.release();
-        await waitForClickedPageToSettle(page);
+        await waitForEditorsToBeReady(page);
         await waitForEditTabSettled(page);
         expect(
             await getFocusedGroupIndex(page),
@@ -238,6 +257,156 @@ test.describe("straight after a page change", () => {
         ).toBeUndefined();
         await hideToolbox(page);
     });
+
+    // Text from an input method or voice typing, which may come with no key press at all. The page
+    // gets the text before its editors are ready, then more once they are. Both pieces must stay
+    // together in the box. `pages` names the page each test leaves and the page it clicks; the first
+    // test builds the book, so they are looked up when the test runs.
+    const inputs: {
+        name: string;
+        pages: () => [leaving: IBookPage, target: IBookPage];
+        composes: boolean;
+        pressesKey: boolean;
+        composingWhenReady: boolean;
+        // The text box clicked is empty, so there is no middle of its text to land in.
+        emptyBox?: boolean;
+    }[] = [
+        {
+            name: "voice typing or Keyman, which press no key",
+            pages: () => [textPages[0], textPages[1]],
+            composes: false,
+            pressesKey: false,
+            composingWhenReady: false,
+        },
+        {
+            name: "an input method that presses no key",
+            pages: () => [textPages[1], textPages[2]],
+            composes: true,
+            pressesKey: false,
+            composingWhenReady: false,
+        },
+        {
+            name: "an input method that sends Windows' key press for each change",
+            pages: () => [textPages[2], textPages[3]],
+            composes: true,
+            pressesKey: true,
+            composingWhenReady: false,
+        },
+        {
+            name: "an input method still composing a word when the editors are ready",
+            pages: () => [textPages[4], textPages[5]],
+            composes: true,
+            pressesKey: true,
+            composingWhenReady: true,
+        },
+        {
+            // In an empty text box the browser makes a new text node for the letters being
+            // composed, which keepTypingWhenCkEditorLoads() must find to take them out.
+            name: "an input method still composing a word in an empty text box when the editors are ready",
+            pages: () => [twoBoxPage, emptyTextPage],
+            composes: true,
+            pressesKey: true,
+            composingWhenReady: true,
+            emptyBox: true,
+        },
+    ];
+    for (const input of inputs) {
+        test(`with All Pages, text from ${input.name}, given before and after the clicked page is ready, stays together in the box`, async ({
+            page,
+        }) => {
+            // What can go wrong (BL-17139):
+            // - The click that opened the page is replayed as the page appears
+            //   (replayOpeningClick() in bookGridView.ts), so the first text goes where the page was
+            //   clicked. Moving the cursor there any later, once the editors are ready, would put
+            //   the next words inside the first.
+            // - When the editors finish starting, keepTypingWhenCkEditorLoads() and CKEditor
+            //   rewrite the text box. A word still being composed must not stay in the box as
+            //   typed letters, or the word the person chooses goes in beside them.
+            const [leaving, target] = input.pages();
+            await goToPage(page, leaving.id);
+            await expectGridToMatchBook(page);
+            await waitForEditTabSettled(page);
+            const textBefore = (
+                await (await textBoxOfOtherPage(page, target.id)).innerText()
+            ).trim();
+            if (input.emptyBox)
+                expect(
+                    textBefore,
+                    "test setup: the text box should be empty",
+                ).toBe("");
+            const textOfLeftPage = await textOfShownPage(page);
+            const hold = await holdCkEditorStartup(page);
+
+            // THE ACTION UNDER TEST: click the other page's text and give text at once, before the
+            // page's editors are ready; then, once they are, give more.
+            await clickTextOfPageInGrid(page, target.id);
+            await waitForPageToBeShown(page, target.id);
+            await hold.requested;
+            await waitForFocusInGroup(page, 0);
+            expect(
+                await getStatusOfFocusedEditor(page),
+                "test setup: the text box's editor should still be starting when the text arrives",
+            ).not.toBe("ready");
+            const first = "FIRST WORDS";
+            const second = " AND MORE";
+            const editorsAreReady = async () => {
+                await hold.release();
+                await waitForEditorsToBeReady(page);
+                await waitForEditTabSettled(page);
+            };
+            // Text as this input gives it. With no key events, as voice typing and Keyman give it;
+            // or as an input method gives a word: the letters typed so far, shown but not yet
+            // committed, then the word chosen, which replaces them. `whileComposing` runs between
+            // the two.
+            const giveText = async (
+                text: string,
+                whileComposing?: () => Promise<void>,
+            ) => {
+                if (input.composes) {
+                    if (input.pressesKey) await pressProcessKey(page);
+                    const composing = text.slice(0, 3);
+                    const shownBefore = await textOfShownPage(page);
+                    await composeWithInputMethod(page, composing);
+                    const shown = await textOfShownPage(page);
+                    // Trimmed, because the second piece starts with a space.
+                    expect(
+                        shown.includes(composing.trim()) &&
+                            shown !== shownBefore,
+                        `test setup: the letters being composed ("${composing}") should show in the box, which read "${shownBefore}" and now reads "${shown}"`,
+                    ).toBe(true);
+                    if (whileComposing) await whileComposing();
+                    if (input.pressesKey) await pressProcessKey(page);
+                }
+                await commitInputMethodText(page, text);
+            };
+            if (input.composingWhenReady) {
+                await giveText(first, editorsAreReady);
+            } else {
+                await giveText(first);
+                await editorsAreReady();
+            }
+            await giveText(second);
+
+            const text = await textOfShownPage(page);
+            expect(
+                text.replace(first + second, ""),
+                `The two pieces of text should be side by side in the box, which held "${textBefore}" before, but it now reads "${text}".`,
+            ).toBe(textBefore);
+            if (!input.emptyBox)
+                expect(
+                    text.startsWith(first) || text.endsWith(second),
+                    `The text should have gone in the middle of what was there, where the click was, but the page now reads "${text}".`,
+                ).toBe(false);
+            await expect(await textBoxOfOtherPage(page, leaving.id)).toHaveText(
+                textOfLeftPage,
+            );
+            await waitForBloomToHaveTyping(page, first + second);
+            await goToPage(page, leaving.id);
+            await expect
+                .poll(() => savedTextOfPage(page, target.id))
+                .toContain(first + second);
+        });
+    }
 
     for (const view of ["one", "all"] as const) {
         test(`clicking quickly through five pages in the page list ends on the last one, ready to type in (${view === "one" ? "One Page" : "All Pages"})`, async ({

@@ -51,6 +51,8 @@ export interface ILaunchedBloom {
      * restart keeps it, so what one launch saved the next one reads, as on a real machine.
      */
     userSettingsDir: string;
+    /** The folder this Bloom has as TEMP and TMP (ILaunchBloomOptions.tempFolderName), if any. */
+    tempDir?: string;
     /** Kill the process tree, confirm the HTTP port went dark, and delete the temp copy. */
     stop: () => Promise<void>;
     /**
@@ -85,6 +87,13 @@ export interface ILaunchedBloom {
      * within `timeoutMs`. The ports change, as for restart().
      */
     quitAndRestart: (timeoutMs?: number) => Promise<void>;
+    /**
+     * Return the messages of the problems that the Bloom running now reported with
+     * NonFatalProblem since the last call, and forget them. Under --e2e Bloom shows such a
+     * problem to nobody and writes it to stderr instead, so this is the only place a test can see
+     * it. Each restart starts a new, empty list.
+     */
+    takeNonFatalProblems: () => string[];
 }
 
 /**
@@ -98,6 +107,23 @@ export interface IRelaunchChanges {
      * experiment turned off.
      */
     experimentalFeatures?: string[];
+    /**
+     * The web proxy that the restarted Bloom sends its own internet traffic through, as a URL
+     * such as "http://127.0.0.1:5123", or "" for whatever the test runner's environment says.
+     * A test that needs Bloom offline points this at a proxy it runs itself and that refuses
+     * every request (helpers/refusingProxy.ts): Bloom then fails to reach the internet just as
+     * it does with no connection, and the test sees what Bloom tried to reach. Given to Bloom as
+     * HTTP_PROXY and HTTPS_PROXY, which .NET's HttpClient reads at startup, with NO_PROXY keeping
+     * Bloom's own localhost server out of it. Bloom's browser (WebView2) does not read them.
+     */
+    proxy?: string;
+    /**
+     * The PATH the restarted Bloom runs with, or "" for the test runner's own. Bloom finds the
+     * programs it runs by name (npm, for Ace by DAISY) on its PATH, so a test that needs one of
+     * them missing gives a PATH without it: helpers/accessibilityChecker.ts makes one without
+     * Node.js (pathWithoutNodeJs).
+     */
+    path?: string;
 }
 
 /**
@@ -138,6 +164,12 @@ export interface ICollectionSpec {
      * user cannot reach); a test whose subject is the sign language says which it wants.
      */
     signLanguage?: string;
+    /**
+     * The Default Font of Language1, Language2 and Language3, in that order, as the Languages page
+     * of the Settings dialog sets it, e.g. ["Andika", "ABeeZee"]. A language this leaves out gets
+     * Andika.
+     */
+    fonts?: string[];
 }
 
 /** Options for launchBloom. Give exactly one of collectionName and collectionSpec. */
@@ -167,6 +199,23 @@ export interface ILaunchBloomOptions {
      * under --e2e.
      */
     fakeCamera?: boolean;
+    /**
+     * The display scaling this Bloom's browser draws at, as Windows' Scale setting gives it (1.25
+     * for 125%), whatever the monitor's own scaling. Passed as Chromium's
+     * --force-device-scale-factor in WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, which WebView2 adds to
+     * the browser arguments Bloom gives it. Unlike CDP's device-metrics emulation, this lays the
+     * page out as a scaled monitor does, font metrics rounded to whole device pixels included.
+     * Left out, the browser draws at the monitor's scaling.
+     */
+    displayScaling?: number;
+    /**
+     * A name for a folder of this Bloom's own, beside the collection in the temp folder, that it
+     * gets as its TEMP and TMP, so every temporary file it makes (Path.GetTempPath) goes there.
+     * A name with a space in it puts Bloom where a person whose Windows user name has a space is:
+     * their temp folder is C:\Users\<user name>\AppData\Local\Temp. Left out, Bloom uses the test
+     * runner's temp folder.
+     */
+    tempFolderName?: string;
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
 }
@@ -522,19 +571,31 @@ const PROBE_TIMEOUT_MS = 30000;
  * BLOOM_AUTOMATION_MONITOR, and Bloom reads it itself (see AutomationWindowPlacement.cs):
  * "headless" puts every window off every monitor, a monitor number puts them on that monitor, and
  * anything else, the variable being unset included, leaves Bloom to place its windows as it always
- * does. So the child inherits this process's environment untouched, with one exception.
+ * does. So the child inherits this process's environment, with three exceptions: BloomSandbox and
+ * FEEDBACK, which the function's own comments explain, and BLOOM_AUTOMATION_MONITOR under
+ * Playwright's --debug.
  *
- * The exception is Playwright's --debug (which sets PWDEBUG): stepping through a test whose window
+ * That last exception is Playwright's --debug (which sets PWDEBUG): stepping through a test whose window
  * nobody can see is pointless, so a debug session clears a "headless" setting, or the "0" that says
  * the same thing, and gets a window. A setting that names a monitor is left alone, because that
  * window IS visible.
  */
-function environmentForBloom(): NodeJS.ProcessEnv {
+export function environmentForBloom(): NodeJS.ProcessEnv {
     // Every Bloom a test launches talks to the sandbox, dev.bloomlibrary.org, never to
     // bloomlibrary.org: a test signs in there with a test account and uploads for real. A Debug
     // Bloom uses the sandbox anyway; a Release Bloom, which is what CI builds, uses bloomlibrary.org
     // unless this variable says otherwise (see BookUpload.UseSandboxWithoutUserChoice).
-    const env: NodeJS.ProcessEnv = { ...process.env, BloomSandbox: "true" };
+    //
+    // No Bloom a test launches sends analytics: a run is not a person using Bloom, and a test that
+    // registers would report its made-up person as this machine's user. A Debug Bloom sends none
+    // anyway; a Release Bloom, which is what CI builds, sends them unless FEEDBACK says otherwise
+    // (see Program.IsFeedbackOn). Bloom still writes each event to its log, marked as not sent,
+    // which is where a test of an event reads it (helpers/analytics.ts).
+    const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        BloomSandbox: "true",
+        FEEDBACK: "off",
+    };
     const asked = process.env.BLOOM_AUTOMATION_MONITOR?.trim().toLowerCase();
     if (process.env.PWDEBUG && (asked === "headless" || asked === "0")) {
         env.BLOOM_AUTOMATION_MONITOR = "";
@@ -707,6 +768,13 @@ export interface ICollectionXmlExtras {
     rightToLeftLanguages?: string[];
     /** See ICollectionSpec.signLanguage. */
     signLanguage?: string;
+    /**
+     * The goal the Collection tab's progress bar measures the language's books on Bloom Library
+     * against. Left out, the file says nothing and Bloom uses its default.
+     */
+    booksOnWebGoal?: number;
+    /** See ICollectionSpec.fonts. */
+    fonts?: string[];
 }
 
 /**
@@ -742,7 +810,7 @@ export function makeCollectionXml(
                 `  <Language${index + 1}Name>${nameForTag(tag)}</Language${index + 1}Name>\n` +
                 `  <Language${index + 1}IsCustomName>false</Language${index + 1}IsCustomName>\n` +
                 `  <Language${index + 1}Iso639Code>${tag}</Language${index + 1}Iso639Code>\n` +
-                `  <DefaultLanguage${index + 1}FontName>Andika</DefaultLanguage${index + 1}FontName>` +
+                `  <DefaultLanguage${index + 1}FontName>${escapeXmlText(extras.fonts?.[index] ?? "Andika")}</DefaultLanguage${index + 1}FontName>` +
                 (extras.rightToLeftLanguages?.includes(tag)
                     ? `\n  <IsLanguage${index + 1}Rtl>true</IsLanguage${index + 1}Rtl>`
                     : ""),
@@ -765,6 +833,9 @@ export function makeCollectionXml(
               `  <SignLanguageIsCustomName>false</SignLanguageIsCustomName>\n` +
               `  <SignLanguageIso639Code>${extras.signLanguage}</SignLanguageIso639Code>\n`
             : "") +
+        (extras.booksOnWebGoal !== undefined
+            ? `  <BooksOnWebGoal>${extras.booksOnWebGoal}</BooksOnWebGoal>\n`
+            : "") +
         `  <AllowNewBooks>True</AllowNewBooks>\n` +
         `  <PageNumberStyle>Decimal</PageNumberStyle>\n` +
         `</Collection>\n`
@@ -786,6 +857,14 @@ function nameForTag(tag: string): string {
         ar: "Arabic",
     };
     return names[tag] ?? tag;
+}
+
+/** Text escaped for an XML element's content, e.g. a font name such as "Fira Sans & Co". */
+function escapeXmlText(text: string): string {
+    return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
 }
 
 /** Find the .bloomCollection file in a collection folder. Throws if the folder has none. */
@@ -936,6 +1015,45 @@ interface IRunningBloom {
     cdpPort: number;
     servingPid: number;
     pids: number[];
+    /** See ILaunchedBloom.takeNonFatalProblems. */
+    takeNonFatalProblems: () => string[];
+}
+
+// What Bloom writes to stderr, under --e2e, in place of showing a problem that it reports with
+// NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
+const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
+
+/**
+ * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
+ * which arrives in chunks that need not end at a line's end. Each problem is kept as the line
+ * that carries the marker: the short message that Bloom would show the person. Any details that
+ * Bloom writes on the lines after it are left out, because nothing marks where they end among
+ * the rest of Bloom's output. A problem whose short message is empty is still kept, as "".
+ */
+function makeNonFatalProblemCollector(): {
+    addStderr: (chunk: string) => void;
+    take: () => string[];
+} {
+    let unread = "";
+    const problems: string[] = [];
+    return {
+        addStderr: (chunk) => {
+            unread += chunk;
+            const lastNewline = unread.lastIndexOf("\n");
+            if (lastNewline < 0) return;
+            for (const line of unread.substring(0, lastNewline).split("\n")) {
+                const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
+                if (at >= 0)
+                    problems.push(
+                        line
+                            .substring(at + NON_FATAL_PROBLEM_MARKER.length)
+                            .trim(),
+                    );
+            }
+            unread = unread.substring(lastNewline + 1);
+        },
+        take: () => problems.splice(0),
+    };
 }
 
 /** Type guard for the pid lists below, which hold `number | undefined`. */
@@ -961,6 +1079,10 @@ async function startBloomOn(
     readyTimeoutMs: number,
     experimentalFeatures?: string[],
     fakeCamera?: boolean,
+    proxy?: string,
+    path?: string,
+    tempDir?: string,
+    displayScaling?: number,
 ): Promise<IRunningBloom> {
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
@@ -1007,10 +1129,42 @@ async function startBloomOn(
     // never reaches a Bloom that did not ask for it.
     const env = environmentForBloom();
     env.BLOOM_E2E_FAKE_CAMERA = fakeCamera ? "1" : "";
+    // The proxy for Bloom's own internet traffic (IRelaunchChanges.proxy).
+    if (proxy) {
+        env.HTTP_PROXY = proxy;
+        env.HTTPS_PROXY = proxy;
+        env.ALL_PROXY = proxy;
+        env.NO_PROXY = "localhost,127.0.0.1,::1";
+    }
+    // The PATH Bloom finds the programs it runs on (IRelaunchChanges.path). Windows spells the
+    // variable however the shell did, so replace every spelling of it.
+    if (path) {
+        for (const name of Object.keys(env))
+            if (name.toUpperCase() === "PATH") delete env[name];
+        env.PATH = path;
+    }
+    // Bloom's own temp folder (ILaunchBloomOptions.tempFolderName).
+    if (tempDir) {
+        env.TEMP = tempDir;
+        env.TMP = tempDir;
+    }
+    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling).
+    if (displayScaling) {
+        env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
+            env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
+            `--force-device-scale-factor=${displayScaling}`,
+        ]
+            .filter(Boolean)
+            .join(" ");
+    }
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
     bloomProcess.stdout?.on("data", (d) => recordOutput(String(d)));
     bloomProcess.stderr?.on("data", (d) => recordOutput(String(d)));
+    const nonFatalProblems = makeNonFatalProblemCollector();
+    bloomProcess.stderr?.on("data", (d) =>
+        nonFatalProblems.addStderr(String(d)),
+    );
     // 'error' fires when the exe cannot even be spawned.
     bloomProcess.on("error", (err) =>
         recordOutput(`\n[spawn error] ${err.message}\n`),
@@ -1098,6 +1252,7 @@ async function startBloomOn(
         cdpPort: found.info.cdpPort,
         servingPid: found.info.processId ?? bloomProcess.pid!,
         pids: [bloomProcess.pid, found.info.processId].filter(isPid),
+        takeNonFatalProblems: nonFatalProblems.take,
     };
 }
 
@@ -1133,6 +1288,13 @@ async function waitForRelaunchedBloom(
                 cdpPort: found.info.cdpPort,
                 servingPid: found.info.processId,
                 pids: [found.info.processId],
+                // A copy that Bloom started itself is not our child, so its stderr is not ours.
+                takeNonFatalProblems: () => {
+                    throw new Error(
+                        "A Bloom that relaunched itself writes its problems where no test can " +
+                            "read them, so this cannot say which problems it reported.",
+                    );
+                },
             };
         }
         await delay(1000);
@@ -1288,11 +1450,16 @@ export async function launchBloom(
     let collectionDir: string;
     // Empty, so this Bloom starts from default settings (point 4 at the top). Deleted with tempRoot.
     const userSettingsDir = Path.join(tempRoot, "user-settings");
+    // Deleted with tempRoot.
+    const tempDir = options.tempFolderName
+        ? Path.join(tempRoot, options.tempFolderName)
+        : undefined;
     try {
         collectionDir = options.collectionSpec
             ? writeNewCollection(tempRoot, options.collectionSpec)
             : copyPreparedCollection(tempRoot, options.collectionName!);
         fs.mkdirSync(userSettingsDir);
+        if (tempDir) fs.mkdirSync(tempDir);
     } catch (error) {
         removeTempRoot(tempRoot);
         throw error;
@@ -1303,6 +1470,10 @@ export async function launchBloom(
     // The experimental features the Bloom running now was given. A restart may replace them
     // (ILaunchedBloom.restart), so this is a variable rather than a read of the options.
     let experimentalFeatures = options.experimentalFeatures;
+    // Likewise the proxy for Bloom's own internet traffic, and the PATH Bloom runs with, which only
+    // a restart sets.
+    let proxy: string | undefined;
+    let path: string | undefined;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -1323,6 +1494,10 @@ export async function launchBloom(
             readyTimeoutMs,
             experimentalFeatures,
             options.fakeCamera,
+            undefined,
+            undefined,
+            tempDir,
+            options.displayScaling,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -1336,6 +1511,9 @@ export async function launchBloom(
         bloomPid: running.servingPid,
         collectionDir,
         userSettingsDir,
+        tempDir,
+
+        takeNonFatalProblems: () => running!.takeNonFatalProblems(),
 
         restart: async (betweenStopAndStart, changes) => {
             await killAndWaitForBloomToExit(running!);
@@ -1345,12 +1523,18 @@ export async function launchBloom(
             if (betweenStopAndStart) await betweenStopAndStart();
             if (changes?.experimentalFeatures)
                 experimentalFeatures = changes.experimentalFeatures;
+            if (changes?.proxy !== undefined) proxy = changes.proxy;
+            if (changes?.path !== undefined) path = changes.path;
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
                 readyTimeoutMs,
                 experimentalFeatures,
                 options.fakeCamera,
+                proxy,
+                path,
+                tempDir,
+                options.displayScaling,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -1380,6 +1564,10 @@ export async function launchBloom(
                 readyTimeoutMs,
                 experimentalFeatures,
                 options.fakeCamera,
+                proxy,
+                path,
+                tempDir,
+                options.displayScaling,
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
