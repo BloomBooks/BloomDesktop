@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
     getDisplayNameFromImageUrl,
+    getImageFromCanvasElement,
     getImageTransparencyMode,
+    getOwnCanvasElementContent,
     isOverlayOnBackgroundImage,
     isBrandingImage,
     normalizeCoverImageDesignation,
@@ -168,6 +170,68 @@ describe("normalizeCoverImageDesignation", () => {
         const cover = page.querySelector("#cover") as HTMLElement;
         expect(logo.hasAttribute("data-book")).toBe(false);
         expect(cover.getAttribute("data-book")).toBe("coverImage");
+    });
+});
+
+// A canvas element holding a table whose second cell is a picture cell. The picture cell has a
+// canvas element of its own (as Bloom's picture cells do), holding the picture.
+function makeTableCanvasElement(): {
+    tableElement: HTMLElement;
+    cellPictureElement: HTMLElement;
+} {
+    const page = document.createElement("div");
+    page.innerHTML = `
+        <div class="bloom-canvas">
+            <div class="bloom-canvas-element" id="tableElement">
+                <div class="bloom-table">
+                    <div class="bloom-cell"><div class="bloom-translationGroup"></div></div>
+                    <div class="bloom-cell" data-content-type="image">
+                        <div class="bloom-canvas">
+                            <div class="bloom-canvas-element bloom-backgroundImage" id="cellPicture">
+                                <div class="bloom-imageContainer"><img src="flower.png" /></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bloom-cell" data-content-type="video">
+                        <div class="bloom-videoContainer"><video></video></div>
+                    </div>
+                </div>
+            </div>
+        </div>`;
+    document.body.appendChild(page);
+    return {
+        tableElement: page.querySelector<HTMLElement>("#tableElement")!,
+        cellPictureElement: page.querySelector<HTMLElement>("#cellPicture")!,
+    };
+}
+
+describe("a canvas element's own picture", () => {
+    it("is none for a canvas element holding a table, though a cell holds a picture and a video", () => {
+        const { tableElement } = makeTableCanvasElement();
+        // Sanity check: the pictures are there to be found.
+        expect(tableElement.getElementsByTagName("img").length).toBe(1);
+        expect(tableElement.getElementsByTagName("video").length).toBe(1);
+
+        expect(getImageFromCanvasElement(tableElement)).toBeNull();
+        expect(
+            getOwnCanvasElementContent(tableElement, "bloom-videoContainer"),
+        ).toBeUndefined();
+    });
+
+    it("is the picture of a picture cell's own canvas element, inside the table", () => {
+        const { cellPictureElement } = makeTableCanvasElement();
+        expect(
+            getImageFromCanvasElement(cellPictureElement)?.getAttribute("src"),
+        ).toBe("flower.png");
+    });
+
+    it("is the picture of an ordinary picture canvas element", () => {
+        const element = document.createElement("div");
+        element.className = "bloom-canvas-element";
+        element.innerHTML = `<div class="bloom-imageContainer"><img src="cat.png" /></div>`;
+        expect(getImageFromCanvasElement(element)?.getAttribute("src")).toBe(
+            "cat.png",
+        );
     });
 });
 

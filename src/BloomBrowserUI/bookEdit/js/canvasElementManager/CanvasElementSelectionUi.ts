@@ -2,6 +2,7 @@ import { Bubble } from "comicaljs";
 import { Point } from "../point";
 import {
     getImageFromCanvasElement,
+    getOwnCanvasElementContent,
     isPlaceHolderImage,
     kImageContainerClass,
 } from "../bloomImages";
@@ -200,8 +201,10 @@ export function setupControlFrame(
         // of the bloom-page.
         document.body.appendChild(toolboxRoot);
     }
-    const imageContainer =
-        eltToPutControlsOn.getElementsByClassName(kImageContainerClass)?.[0];
+    const imageContainer = getOwnCanvasElementContent(
+        eltToPutControlsOn,
+        kImageContainerClass,
+    );
     const hasImage = !!imageContainer;
     const hasSvg =
         eltToPutControlsOn.getElementsByClassName("bloom-svg").length > 0;
@@ -217,10 +220,12 @@ export function setupControlFrame(
         },
         { className: "has-svg", enabled: hasSvg },
         { className: "has-text", enabled: hasText },
-        // Every cell of a table holds a text box, so a table counts as has-text and gets the side
-        // handles. It needs the corner handles as well, because its rows share out the height the
-        // way its columns share out the width, and only a corner changes both at once. This class
-        // is what keeps editMode.less from hiding them (see the has-text block there).
+        // Every cell of a table holds a text box, so a table counts as has-text, which would give
+        // it a text box's handles: side handles but no corners. A table needs the corner handles,
+        // because its rows share out the height the way its columns share out the width, and only
+        // a corner changes both at once; the side handles would run the text-box resize, so it
+        // has none. This class is what makes editMode.less show the one and hide the other (see
+        // the has-text block there).
         { className: "holds-table", enabled: holdsATable(eltToPutControlsOn) },
         {
             className: "can-rotate",
@@ -458,8 +463,7 @@ export function adjustMoveCropHandleVisibility(
     );
     if (!controlFrame || !activeElement) return;
 
-    const imgC = activeElement.getElementsByClassName(kImageContainerClass)[0];
-    const img = imgC?.getElementsByTagName("img")[0];
+    const img = getImageFromCanvasElement(activeElement);
     let wantMoveCropHandle = false;
     if (img) {
         // Compare the laid-out sizes rather than the on-screen rectangles. For a rotated

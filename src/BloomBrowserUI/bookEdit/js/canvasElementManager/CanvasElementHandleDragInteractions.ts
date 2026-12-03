@@ -1,6 +1,6 @@
 import {
     getImageFromCanvasElement,
-    kImageContainerClass,
+    getOwnCanvasElementContent,
 } from "../bloomImages";
 import {
     kBackgroundImageClass,
@@ -285,9 +285,7 @@ export class CanvasElementHandleDragInteractions {
         this.currentDragControl.classList.add("active");
         this.startMoveCropX = event.clientX;
         this.startMoveCropY = event.clientY;
-        const imgC =
-            activeElement.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
+        const img = getImageFromCanvasElement(activeElement);
         if (!img) return;
         this.oldImageTop = img.offsetTop;
         this.oldImageLeft = img.offsetLeft;
@@ -333,9 +331,7 @@ export class CanvasElementHandleDragInteractions {
             event.clientX - this.startMoveCropX,
             event.clientY - this.startMoveCropY,
         );
-        const imgC =
-            activeElement.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
+        const img = getImageFromCanvasElement(activeElement);
         if (!img) return;
         event.preventDefault();
         event.stopPropagation();
@@ -421,13 +417,12 @@ export class CanvasElementHandleDragInteractions {
     private getImageOrVideo(
         activeElement: HTMLElement,
     ): HTMLElement | undefined {
-        const imgC =
-            activeElement.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
+        const img = getImageFromCanvasElement(activeElement);
         if (img) return img;
-        const videoC = activeElement.getElementsByClassName(
+        const videoC = getOwnCanvasElementContent(
+            activeElement,
             "bloom-videoContainer",
-        )[0];
+        );
         const video = videoC?.getElementsByTagName("video")[0];
         return video;
     }
