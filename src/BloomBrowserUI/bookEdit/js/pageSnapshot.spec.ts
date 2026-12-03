@@ -715,6 +715,42 @@ describe("pageSnapshot", () => {
         expect(elapsed).toBeLessThanOrEqual(maxWaitMsForTests + interval);
     });
 
+    it("does not take text that the gather takes out and puts back for a change, so such a page settles", async () => {
+        // While CKEditor holds a "filling char" (a zero-width space that keeps the caret's place) in
+        // a text node, its getData(), which the gather calls, takes the character out and puts it
+        // back. If that counted as a change, each gather would start the next one and the page
+        // would never be quiet (BL-17292).
+        const text = document.querySelector(".bloom-page p")!
+            .firstChild as Text;
+        text.data = "hello​";
+        let gathers = 0;
+        const gatherLikeCkEditor = () => {
+            gathers++;
+            text.data = "hello";
+            text.data = "hello​";
+            return Promise.resolve(contentToReport);
+        };
+        contentToReport = "first";
+        startWatchingPageForSnapshots(gatherLikeCkEditor);
+        await letTheLoadedPageBeSent();
+        await letEverythingSettle();
+        expect(gathers, "sanity: the loaded page was gathered").toBe(1);
+
+        for (let i = 0; i < 10; i++) await letTimePass(quietMsForTests);
+
+        expect(
+            gathers,
+            "a gather that took text out and put it back started another gather",
+        ).toBe(1);
+        expect(isSnapshotStreamIdle()).toBe(true);
+
+        // A change to the text that stays is still seen.
+        contentToReport = "typed";
+        text.data = "typed";
+        await letTheSnapshotHappen();
+        expect(posted.map((p) => p.body)).toEqual(["typed"]);
+    });
+
     it("posts nothing when told of a change that turns out not to be one", async () => {
         // Callers are told to err towards saying so, which is only safe because an unchanged page
         // costs nothing.

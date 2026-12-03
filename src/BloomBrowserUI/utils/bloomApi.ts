@@ -292,9 +292,15 @@ function useApiDataInternal<T>(
 ): T {
     const [value, setValue] = useState<T>(defaultValue);
     useEffect(() => {
+        // Requests can be answered out of order, so an answer to a query this hook no longer
+        // makes (another url, or an earlier generation) must not replace the current one.
+        let isCancelled = false;
         get(urlSuffix, (c) => {
-            setValue(c.data);
+            if (!isCancelled) setValue(c.data);
         });
+        return () => {
+            isCancelled = true;
+        };
     }, [generation, urlSuffix]);
     return value;
 }
