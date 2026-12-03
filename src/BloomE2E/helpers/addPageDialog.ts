@@ -221,6 +221,51 @@ export async function getAddPageDialogGroups(
 }
 
 /**
+ * The colours of the picture that one Add Page thumbnail shows, at each of `points` (fractions of
+ * the picture's width and height), read from the image the browser decoded for that <img>: what
+ * the dialog is drawing now, whichever file it came from. `imageUrl` is the thumbnail's
+ * `imageUrl` from getAddPageDialogGroups. Throws when no loaded thumbnail has that URL.
+ */
+export async function readAddPageThumbnailColors(
+    page: Page,
+    imageUrl: string,
+    points: { x: number; y: number }[],
+): Promise<{ r: number; g: number; b: number; a: number }[]> {
+    const dialog = await findAddPageDialog(page);
+    return dialog.evaluate(
+        (dialogElement, { imageUrl, points }) => {
+            const img = Array.from(
+                dialogElement.querySelectorAll(".templateBookGroup img"),
+            ).find((i) => (i as HTMLImageElement).src === imageUrl) as
+                | HTMLImageElement
+                | undefined;
+            if (!img || !img.complete || img.naturalWidth === 0)
+                throw new Error(
+                    `The Add Page dialog has no loaded thumbnail at ${imageUrl}`,
+                );
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const context = canvas.getContext("2d")!;
+            context.drawImage(img, 0, 0);
+            return points.map((p) => {
+                const x = Math.min(
+                    canvas.width - 1,
+                    Math.floor(p.x * canvas.width),
+                );
+                const y = Math.min(
+                    canvas.height - 1,
+                    Math.floor(p.y * canvas.height),
+                );
+                const [r, g, b, a] = context.getImageData(x, y, 1, 1).data;
+                return { r, g, b, a };
+            });
+        },
+        { imageUrl, points },
+    );
+}
+
+/**
  * Read the template book folder and page label out of a thumbnail's image URL. The dialog builds
  * the URL as <api>pageTemplateThumbnail?path=<encoded folder>/template/<encoded label>[-landscape].svg...
  */
