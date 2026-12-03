@@ -34,6 +34,8 @@ export default defineConfig({
     retries: 0,
 
     // Per test. The first test in a file also pays for launching Bloom.
+    //
+    // CI runs also limit a whole run with --global-timeout (nightly.yml and bot-verify.yml).
     timeout: slowed(180000),
 
     expect: {

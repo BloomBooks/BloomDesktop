@@ -1,5 +1,5 @@
 // Drive and read Bloom Player as the BloomPUB preview shows it: move between its pages, click the
-// answers of a choice activity, and hear which sound it plays.
+// answers of a choice activity, hear which sound it plays, and follow its narration.
 //
 // The preview is Bloom Player itself, running in a frame of the Publish tab (showBloomPubPreview in
 // helpers/publish.ts returns that frame), so what a test sees here is what a reader sees in Bloom
@@ -258,6 +258,14 @@ export async function getPreviewPlayPauseButton(
     if (!shown) return "none";
     const title = (await icons.locator("title").textContent())?.trim();
     return title === "Pause" ? "pause" : "play";
+}
+
+/**
+ * Click Bloom Player's Play/Pause button in its control bar, as a reader does to pause the page's
+ * sound or to start it again. The caller waits for whatever the click should change.
+ */
+export async function clickPreviewPlayPause(player: Frame): Promise<void> {
+    await player.locator('[aria-label="PlayPause"]').click();
 }
 
 /**
@@ -689,4 +697,198 @@ export async function tapPreviewVideo(player: Frame): Promise<void> {
         "The page Bloom Player is showing should have one video.",
     ).toHaveCount(1);
     await videos.click();
+}
+
+/**
+ * One thing that happened in Bloom Player: one of its media elements started a file ("play"),
+ * played it to its end ("ended") or failed to load it ("error"), or what it highlights changed
+ * ("highlight").
+ */
+interface IPlaybackEvent {
+    event: string;
+    /** The file name of what the media element was playing; empty for "highlight". */
+    name: string;
+    /** The text of each element Bloom Player was highlighting as read, at that moment. */
+    highlighted: string[];
+}
+
+/**
+ * Start noting, in Bloom Player's document, each IPlaybackEvent. Called again, it empties the
+ * record.
+ */
+async function startNotingPlayback(player: Frame): Promise<void> {
+    await player.evaluate(() => {
+        const w = window as unknown as { e2ePlayback?: unknown[] };
+        if (w.e2ePlayback) {
+            w.e2ePlayback.length = 0;
+            return;
+        }
+        const events: unknown[] = [];
+        w.e2ePlayback = events;
+        // Bloom Player marks the sentence it is reading ui-audioCurrent (bloom-player's
+        // narration.ts), on the page showing.
+        const highlighted = () =>
+            Array.from(
+                document.querySelectorAll(
+                    ".swiper-slide-active .ui-audioCurrent",
+                ),
+            ).map((e) => (e.textContent ?? "").trim());
+        let lastHighlight = "";
+        new MutationObserver(() => {
+            const now = highlighted();
+            if (JSON.stringify(now) === lastHighlight) return;
+            lastHighlight = JSON.stringify(now);
+            events.push({ event: "highlight", name: "", highlighted: now });
+        }).observe(document.body, {
+            attributes: true,
+            attributeFilter: ["class"],
+            subtree: true,
+        });
+        // A media element's events do not bubble, so they are caught on their way down, which is
+        // also before Bloom Player's own handlers move the highlight on.
+        for (const type of ["play", "ended", "error"])
+            document.addEventListener(
+                type,
+                (e) => {
+                    const media = e.target;
+                    if (!(media instanceof HTMLMediaElement)) return;
+                    events.push({
+                        event: type,
+                        name: decodeURIComponent(
+                            (media.currentSrc || media.src || "")
+                                .split("?")[0]
+                                .split("/")
+                                .pop() ?? "",
+                        ),
+                        highlighted: highlighted(),
+                    });
+                },
+                true,
+            );
+    });
+}
+
+async function getPlayback(player: Frame): Promise<IPlaybackEvent[]> {
+    return player.evaluate(
+        () =>
+            (window as unknown as { e2ePlayback: IPlaybackEvent[] })
+                .e2ePlayback,
+    );
+}
+
+/**
+ * Whether Bloom Player has finished reading the page: every one of `expected` has ended, and since
+ * the last of them Bloom Player has taken its highlight off the page, as it does when the page's
+ * narration is over rather than moving it to another sentence.
+ */
+function pageFinished(events: IPlaybackEvent[], expected: string[]): boolean {
+    const lastEnd = Math.max(
+        ...expected.map((name) =>
+            events.findIndex((e) => e.event === "ended" && e.name === name),
+        ),
+    );
+    if (
+        expected.some(
+            (name) =>
+                !events.some((e) => e.event === "ended" && e.name === name),
+        )
+    )
+        return false;
+    return events
+        .slice(lastEnd + 1)
+        .some((e) => e.event === "highlight" && e.highlighted.length === 0);
+}
+
+/**
+ * One recording that a page of the BloomPUB preview should play: the id that names its file in
+ * audio/, and the text Bloom Player should highlight while it plays.
+ */
+export interface IPreviewRecording {
+    id: string;
+    /** The text of the sentence or the whole text box, as Bloom Player's highlight covers it. */
+    text: string;
+}
+
+/**
+ * Turn the preview to `pageId` and check that Bloom Player, as it does for a reader, plays each of
+ * the page's `recordings` once, to its end, while highlighting that recording's text, and
+ * plays nothing else before it finishes the page. Returns the ids of the recordings in the order
+ * Bloom Player started them, for a caller to which that order matters.
+ */
+export async function expectPreviewPageToPlayRecordings(
+    page: Page,
+    player: Frame,
+    pageId: string,
+    recordings: IPreviewRecording[],
+    what: string,
+): Promise<string[]> {
+    const expected = recordings.map((r) => `${r.id}.mp3`);
+    await startNotingPlayback(player);
+    await goToPreviewPage(page, player, pageId);
+    await expect
+        .poll(
+            async () => {
+                const events = await getPlayback(player);
+                // A file that fails to load can never end; stop waiting and let the checks below
+                // say which.
+                if (events.some((e) => e.event === "error")) return "error";
+                return pageFinished(events, expected) ? "finished" : "waiting";
+            },
+            {
+                timeout: 60000,
+                message: `Bloom Player never finished reading ${what}, playing each of its recordings to its end.`,
+            },
+        )
+        .not.toBe("waiting");
+    const events = await getPlayback(player);
+    expect(
+        events.filter((e) => e.event === "error").map((e) => e.name),
+        `no recording of ${what} should fail to load`,
+    ).toEqual([]);
+    expect(
+        events
+            .filter((e) => e.event === "play")
+            .map((e) => e.name)
+            .sort(),
+        `${what} should play each of its recordings once, and nothing else`,
+    ).toEqual([...expected].sort());
+    expect(
+        events
+            .filter((e) => e.event === "ended")
+            .map((e) => e.name)
+            .sort(),
+        `each recording of ${what} should play to its end once`,
+    ).toEqual([...expected].sort());
+    for (const recording of recordings)
+        expect(
+            events
+                .filter(
+                    (e) =>
+                        (e.event === "play" || e.event === "ended") &&
+                        e.name === `${recording.id}.mp3`,
+                )
+                .map((e) => `${e.event}: ${e.highlighted.join(" | ")}`),
+            `"${recording.text}" should be the sentence highlighted while its recording starts and ends`,
+        ).toEqual([`play: ${recording.text}`, `ended: ${recording.text}`]);
+    // Every change in what Bloom Player highlights is noted, so none between a recording's start
+    // and its end means its sentence stayed highlighted all the while it played.
+    for (const recording of recordings) {
+        const name = `${recording.id}.mp3`;
+        const start = events.findIndex(
+            (e) => e.event === "play" && e.name === name,
+        );
+        const end = events.findIndex(
+            (e) => e.event === "ended" && e.name === name,
+        );
+        expect(
+            events
+                .slice(start + 1, end)
+                .filter((e) => e.event === "highlight")
+                .map((e) => e.highlighted.join(" | ")),
+            `"${recording.text}" should stay highlighted, and nothing else be highlighted, while its recording plays`,
+        ).toEqual([]);
+    }
+    return events
+        .filter((e) => e.event === "play")
+        .map((e) => e.name.replace(/\.mp3$/, ""));
 }

@@ -21,6 +21,7 @@ import {
     waitForEditablePage,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { changeSavedReaderSettings } from "./readerSetup";
 import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
 
 /** The two reader tools, by the `data-toolid` their toolbox headers carry. */
@@ -512,9 +513,23 @@ export async function makeBookLeveled(page: Page) {
  * Make a new leveled Basic Book with one "Just Text" page, and leave the Leveled Reader expanded on
  * that page, ready for text to be pasted, once Bloom has saved the book with its level and reloaded
  * the page for it (text pasted before that reload would be lost). Returns the book's folder.
+ *
+ * `letters`, when given, becomes the collection's alphabet before the tool first reads it. A test
+ * whose figures depend on how long a word is gives one, since a new collection's alphabet is
+ * whatever Bloom copied from the machine's app-data folder, or plain a to z where there is none
+ * (DecodableReaderToolSettings.CopyRelevantNewReaderSettings).
  */
-export async function makeLeveledBookWithTextPage(page: Page): Promise<string> {
+export async function makeLeveledBookWithTextPage(
+    page: Page,
+    letters?: string,
+): Promise<string> {
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+    if (letters !== undefined) {
+        // After makeBookFromTemplate: the settings endpoint needs a current book.
+        await changeSavedReaderSettings(page, (settings) => {
+            settings.letters = letters;
+        });
+    }
     await addPage(page, "Just Text");
     const [textPage] = await getContentPages(page);
     // Before enableToolForBook, which goes back into the book, so the page comes up with the book

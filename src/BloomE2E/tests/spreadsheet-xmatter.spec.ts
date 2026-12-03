@@ -15,17 +15,12 @@
 // commands the same way (collectionSpec). The case finds a picture of a car with the image
 // toolbox's search, which needs the Art Of Reading collection; this test puts a picture from its
 // fixtures on the page, as choosing a file does.
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test, type IBloomApp } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import {
     addPage,
     editablePageFrame,
@@ -74,12 +69,6 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 const kTitle = "XMatter Book";
 const kHolder = "Tester";

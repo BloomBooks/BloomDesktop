@@ -83,6 +83,14 @@ real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fi
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
 
+No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
+sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
+it a Release build, which the nightly runs, would report every launch and every event of a test.
+Bloom still writes each event to its log, marked as not sent, and `helpers/analytics.ts` reads them
+there, so a test of what Bloom reports checks the log. A test that had to see an event leave Bloom
+would need a launch option that points Bloom at a test endpoint; there is none yet, and turning
+`FEEDBACK` back on is not it, because that sends to the real service.
+
 `restart(betweenStopAndStart)` is how a test changes something Bloom only reads at startup. The
 collection's languages are the case that needed it: a test whose subject is not the Collection
 Settings dialog changes a language by stopping Bloom, rewriting the `.bloomCollection` with
@@ -122,6 +130,8 @@ exception from behind the dialog's own "Learn More" link, closes the dialog the 
 button does, and fails the test with that text. It never clicks Submit, which would send a report,
 a screenshot, and the book to Bloom's servers. If the same problem keeps coming back, that is a
 real bug in the code under test; read the message and fix it rather than working around it.
+A test that opens the dialog on purpose, with Help > Report a Problem, does it through
+`withReportAProblemDialog` (`helpers/problemReport.ts`), which pauses the watcher meanwhile.
 
 ## The UI-vs-API policy
 
@@ -145,7 +155,8 @@ real bug in the code under test; read the message and fix it rather than working
 - `helpers/formatDialog.ts` — the format gear beside the text box being edited, and the Format
   dialog it opens: `openFormatDialog`, `clickOutsideFormatDialog`, `dragFormatDialog`,
   `getFormatDialogPlacement`, and the scrolling and zooming that put the gear at the edge of the
-  screen.
+  screen; `readSpacingListShown` reads a list of numbers (line or paragraph spacing) as the
+  dialog writes them for the UI language.
 - `helpers/selectionToolbar.ts` — the toolbar that shows above a text box while text in it is
   selected: `selectLastWordIn`, `selectTextIn`, `toggleSelectionFormatting` (bold, italic, underline,
   superscript), `chooseSelectionTextColor`, and `getTextRunFormatting`, which reads how one run
@@ -185,9 +196,12 @@ real bug in the code under test; read the message and fix it rather than working
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
-- `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`. These run `fetch` inside the page with a
-  relative URL, which is not a style choice: Bloom's server rejects a `127.0.0.1` Host header, and
-  the CDP endpoint does not answer on `localhost`. The file explains it.
+- `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
+  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
+- `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
+  send each call from Node to `localhost` (Bloom's server rejects a `127.0.0.1` Host header), on
+  the port of the page they are given, never from inside a page, whose connections a modal dialog
+  can use up. The file explains it.
 - `helpers/realClick.ts` — `realClick`, `realClickAt`, `realRightClick`. Book tiles, Settings, and PREVIEW ignore a
   synthetic `element.click()`. Never hand-roll `Input.dispatchMouseEvent` in a test; add the
   gesture here.
@@ -211,6 +225,11 @@ real bug in the code under test; read the message and fix it rather than working
 - `helpers/keys.ts` — `pressKey`, `pressKeyIn`, `typeWithKeys`: real key presses, for tests whose
   subject is the key. `typeInGroup` inserts text and raises no key events, so use it for
   everything else.
+- `helpers/longPress.ts` — the panel of special characters that holding a letter down shows:
+  `holdKeyUntilLongPressPanelShows`, then `chooseLongPressCharacterWithClick`,
+  `chooseLongPressCharacterWithMouseWheel` or `chooseLongPressCharacterWithShortcut`, which
+  release the key; and `putCaretInParagraph`, `getCaretPlace`, `getParagraphTexts` for a text box
+  of several paragraphs.
 - `helpers/toolbox.ts` — `showToolbox`, `hideToolbox`, `toolboxFrame`, `openTool`,
   `getShownTools`. Nothing here turns a tool on through the toolbox's own check boxes; the page
   does that when clicked (a Canvas page's canvas opens the Canvas tool, a video box the Sign
@@ -243,6 +262,8 @@ real bug in the code under test; read the message and fix it rather than working
   the inline styles that lay out a picture and its box.
 - `helpers/geometry.ts` — compare rectangles to one another (`expectInside`, `expectNoOverlap`,
   `expectSameRect`) so a test never asserts a pixel value the machine decided.
+- `helpers/messageBox.ts` — `readAndCloseMessageBox` reads a plain WinForms MessageBox (such as
+  the PDF & Print screen's "Warning") over UI Automation and closes it with its OK button.
 - `helpers/videos.ts` — `chooseVideoFile` puts a video into a video box through the Sign Language
   tool's own Import, with the native file picker alone answered by an `e2e/*` hook; ships
   `fixtures/videos/short.mp4`. `trimVideoStart` moves that tool's Trim slider, and
@@ -269,6 +290,12 @@ real bug in the code under test; read the message and fix it rather than working
   `getCurrentUiLanguageTag`), change the language through it (`chooseUiLanguage`,
   `chooseUiLanguageInChooser`), toggle unapproved translations (`setShowUnapprovedTranslations`),
   and check one string per localization pathway (`expectUiStrings`, `expectChooserStrings`).
+- `helpers/problemReport.ts` — the Report a Problem dialog as Help > Report a Problem opens it:
+  `withReportAProblemDialog`, `expectReporterEmail`, `showReportDiagnosticInfo`. Nothing there
+  submits a report.
+- `helpers/registration.ts` — `getRegistration`, and `withRegistration`, which registers Bloom
+  for the length of a callback and puts the earlier registration back. The registration is not
+  among the settings each launched Bloom gets a copy of: it is the machine's own.
 - `helpers/newCollectionWizard.ts` — the WinForms New Collection wizard, over UI Automation:
   open it from the Choose Collection dialog (`startNewCollectionFromChooser`), get to its name
   page (`goToNewCollectionNamePage`, which gives the language through the call the wizard's own
@@ -417,13 +444,25 @@ node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10
 node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # the same, idle, as a control
 ```
 
-The script keeps every logical core busy with spinning threads (`--load` sets how many) while it
-runs the spec `--runs` times, one after another, each with its own `--output` folder under
-`%TEMP%\bloom-e2e-load` (or `--out`, which must be new or empty, so a second invocation cannot
-overwrite the first one's evidence). It prints one line per run, with the log of each run that
+The script first confines itself to a few logical cores (`--cores`, 4 by default, or all of a machine with fewer), through
+Windows processor affinity, and keeps those cores busy with spinning threads (`--load` sets how
+many; by default one per confined core) while it runs the spec `--runs` times, one after another,
+each with its own `--output` folder under `%TEMP%\bloom-e2e-load` (or `--out`, which must be new
+or empty, so a second invocation cannot overwrite the first one's evidence). It prints one line per run, with the log of each run that
 failed, and exits 1 when any did. Arguments after `--` go to `playwright test` as they are, so
 `-- -g "a title"` picks one test and `BLOOM_E2E_VIEWPORT=nightly` in front of the command combines
 the runner's load with its window size.
+
+A process that Windows starts takes the processor affinity of the process that started it, so
+Playwright, Bloom and the WebView2 processes that Bloom starts all run on the confined cores,
+sharing them with the spinning threads. That serves two ends. The rest of the machine stays free,
+so a developer can keep working through `--runs 10`, which a load on every core would not allow.
+And a few busy cores model the slow machines we look for races on better than a busy many-core
+machine does: on many cores, Bloom and WebView2 can still run many threads of their own side by
+side, which a machine with a few cores cannot. `--load 0` keeps the same cores, so the control run
+differs from the loaded one only in the load. The run takes the first `--cores` logical cores, so
+what they are (two hyperthreads of one physical core, performance or efficiency cores) depends
+on the CPU, and the same `--cores` loads one machine harder than another.
 
 It loads the CPU rather than throttling the renderer on purpose. CDP's
 `Emulation.setCPUThrottlingRate` slows the controls a test drives as much as the work under test:
@@ -529,8 +568,11 @@ So stop a Bloom that is already using 5173 before a run, rather than moving the 
 
 `.github/workflows/nightly.yml` runs the whole suite every night against the Release build it has
 just made, and reports it as its own check run, "Nightly run: BloomE2E tests". It splits the
-suite by spec file into three shards (Playwright's `--shard`), each on a runner of its own that
-makes its own build, because one runner could not fit the whole suite into the night's job.
+suite by spec file into shards (Playwright's `--shard`; the e2e job's matrix sets how many),
+each on a runner of its own that makes its own build, because one runner could not fit the whole
+suite into the night's job. A shard's tests stop shortly before its job's time limit
+(`--global-timeout`, from a deadline set at the job's start), which leaves room for the uploads
+after them, so even a shard that runs long uploads its results.
 A shard with a failing test uploads Playwright's HTML report and traces as the
 `e2e-report-shard-<n>` artifact. A manual run of
 that workflow can tick this suite alone, which is the quick way to see how a test behaves on the

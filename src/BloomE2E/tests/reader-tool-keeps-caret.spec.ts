@@ -17,27 +17,22 @@
 // window. Clicking in the toolbox never had the bug (the restore did not pull the focus back across
 // frames), and now skips the bookmarks too, so its test is here to keep it working.
 //
-// Each test types, then checks both where the caret is once the markup pass has run and where the
-// next character lands. Knowing the pass has run: the Leveled Reader's "words on this page" count
-// is updated by that same pass, so the text typed after the click adds a word, and the count
-// changing says the pass is over.
+// Switching to another program and back is the one way of leaving the box that still marks it up
+// inside a bookmark save-and-restore; its test checks that the caret comes back where it was (see
+// EditableDivUtils.restoreSelectionFromCkEditorBookmarks for why it could come back at the end of
+// the paragraph).
+//
+// Each click-away test types, then checks both where the caret is once the markup pass has run and
+// where the next character lands. Knowing the pass has run: the Leveled Reader's "words on this
+// page" count is updated by that same pass, so the text typed after the click adds a word, and the
+// count changing says the pass is over.
 
 import { expect, test } from "../fixtures/bloomTest";
+import { clickInGroup, getCaretOffset } from "../helpers/bookMaking";
 import {
-    addPage,
-    clickInGroup,
-    getCaretOffset,
-    getContentPages,
-    goToPage,
-    makeBookFromTemplate,
-} from "../helpers/bookMaking";
-import {
-    expandReaderTool,
-    makeBookLeveled,
-    waitForLevelToBeRecordedInTheBook,
-    waitForReaderToolToRestore,
+    leveledReaderStat,
+    makeLeveledBookWithTextPage,
 } from "../helpers/readerTools";
-import { enableToolForBook, toolboxFrame } from "../helpers/toolbox";
 import type { Locator, Page } from "@playwright/test";
 
 test.use({
@@ -50,7 +45,7 @@ const LANG = "en";
 /** Wait until the Leveled Reader tool reports this many words on the page being edited. */
 async function waitForWordsOnPage(page: Page, count: number, why: string) {
     await expect(
-        toolboxFrame(page).getByTestId("leveled-reader-words-this-page"),
+        leveledReaderStat(page, "words-this-page"),
         `The Leveled Reader never counted ${count} words on the page ${why}.`,
     ).toHaveText(String(count), { timeout: 15000 });
 }
@@ -134,9 +129,7 @@ async function clickBesideThePage(page: Page, box: Locator) {
  * toolbox that takes the focus out of the page altogether.
  */
 async function clickInTheToolbox(page: Page) {
-    await toolboxFrame(page)
-        .getByTestId("leveled-reader-words-this-page")
-        .click();
+    await leveledReaderStat(page, "words-this-page").click();
 }
 
 /**
@@ -147,17 +140,7 @@ async function typeClickAwayAndBack(
     page: Page,
     clickAway: (page: Page, box: Locator) => Promise<void>,
 ) {
-    const bookFolder = await makeBookFromTemplate(page, "Basic Book");
-    await addPage(page, "Basic Text & Image");
-    const [textPage] = await getContentPages(page);
-    // Before enableToolForBook, which goes back into the book, so the page comes up with the
-    // book already leveled.
-    await makeBookLeveled(page);
-    await enableToolForBook(page, bookFolder, "leveledReader");
-    await goToPage(page, textPage.id);
-    await expandReaderTool(page, "leveledReader");
-    await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
-    await waitForLevelToBeRecordedInTheBook(page, bookFolder);
+    await makeLeveledBookWithTextPage(page);
 
     const box = await clickInGroup(page, GROUP, LANG);
     // Real key presses, not one insertion: the markup pass is started by keyup.
@@ -198,6 +181,101 @@ async function typeClickAwayAndBack(
         "The next character typed should go where the caret was put.",
     ).toHaveText("one two sixZ three four five");
 }
+
+/**
+ * Take the focus away from the box's window, or give it back, as switching to another program and
+ * back (Alt+Tab) does.
+ *
+ * A test cannot really switch programs without taking the developer's foreground, and Playwright
+ * makes the pages it drives behave as if their window always had the focus anyway. So this does to
+ * the text box what the browser does when its window loses the focus, as logged in a running Bloom:
+ * the box stays the page's active element and keeps its selection, it gets blur, focusout and (the
+ * one CKEditor listens for) DOMFocusOut, and while those run the document already reports that it
+ * does not have the focus. Coming back, it gets focus, focusin and DOMFocusIn, and the document has
+ * the focus again.
+ */
+async function setWindowFocus(box: Locator, hasFocus: boolean) {
+    await box.evaluate((element, focused) => {
+        const document = element.ownerDocument;
+        // An own property hides Document.prototype.hasFocus; deleting it shows the real one again.
+        if (focused)
+            delete (document as unknown as { hasFocus?: () => boolean })
+                .hasFocus;
+        else document.hasFocus = () => false;
+        // blur and focus don't bubble; the others do.
+        const events = focused
+            ? ["focus", "focusin", "DOMFocusIn"]
+            : ["blur", "focusout", "DOMFocusOut"];
+        events.forEach((type, index) =>
+            element.dispatchEvent(new FocusEvent(type, { bubbles: index > 0 })),
+        );
+    }, hasFocus);
+}
+
+type CaretNodeHolder = HTMLElement & {
+    caretNodeBeforeLeaving?: Node;
+    bloomCkEditor: { _: { savedSelection?: unknown } };
+};
+
+test("switching to another program and back leaves the caret where it was (BL-16916)", async ({
+    page,
+}) => {
+    await makeLeveledBookWithTextPage(page);
+
+    // The text in the card's screenshot: a paragraph of three sentences, a blank line, and another
+    // paragraph.
+    const box = await clickInGroup(page, GROUP, LANG);
+    const first =
+        "First sentence goes like this. And the second one is similar. And the third is quite different.";
+    const second = "Another paragraph.";
+    await page.keyboard.type(first);
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(second);
+    await expect(box).toHaveText(first + second);
+    await waitForWordsOnPage(page, 19, "after the typing");
+
+    // Put the caret just after "this.", in the middle of the first paragraph.
+    const afterThis = "First sentence goes like this.".length;
+    await clickAfterCharacter(box, afterThis);
+    await expect(box).toBeFocused();
+    expect(
+        await getCaretOffset(box),
+        "test setup: the click should put the caret just after 'this.'",
+    ).toBe(afterThis);
+
+    await box.evaluate((element) => {
+        (element as CaretNodeHolder).caretNodeBeforeLeaving =
+            element.ownerDocument.getSelection()!.focusNode!;
+    });
+    await setWindowFocus(box, false);
+    // The blank line is what makes the difference: the browser holds it as <p><br></p>, which
+    // CKEditor reports as <p>&nbsp;</p>, and that difference makes the Leveled Reader replace the
+    // box's content with CKEditor's version when the box loses the focus. CKEditor meanwhile keeps
+    // a copy of the selection, to put back when the focus returns.
+    expect(
+        await box.evaluate((element) => {
+            const holder = element as CaretNodeHolder;
+            return {
+                caretNodeReplaced: !holder.caretNodeBeforeLeaving!.isConnected,
+                selectionKept: !!holder.bloomCkEditor._.savedSelection,
+            };
+        }),
+        "test setup: leaving the window should replace the text the caret was in, and CKEditor should keep the selection",
+    ).toEqual({ caretNodeReplaced: true, selectionKept: true });
+    await setWindowFocus(box, true);
+
+    expect(
+        await getCaretOffset(box),
+        "Coming back to Bloom should leave the caret where it was, just after 'this.', not at " +
+            "the end of the paragraph.",
+    ).toBe(afterThis);
+    await page.keyboard.type("Z");
+    await expect(
+        box,
+        "The next character typed should go where the caret was.",
+    ).toHaveText(first.replace("this.", "this.Z") + second);
+});
 
 test("clicking beside the page and back into the text does not make the caret jump (BL-16916)", async ({
     page,

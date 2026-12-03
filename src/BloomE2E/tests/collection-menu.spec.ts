@@ -33,6 +33,7 @@ import { readZip } from "../helpers/bulkBloomPub";
 import {
     chooseFromCollectionMenu,
     closeCollectionMenu,
+    expectCollectionMenuClosed,
     listEditableBooks,
     openCollectionMenu,
     readCollectionMenu,
@@ -211,11 +212,31 @@ test("The collection menu offers its commands, and those that need no saved file
                 }),
                 "The collection chooser should offer the collection that is open",
             ).toBeVisible({ timeout: 30000 });
+            await expectCollectionMenuClosed(page);
             await page.keyboard.press("Escape");
             await expect(
                 dialog,
                 "Escape should close the collection chooser",
             ).toHaveCount(0);
+        },
+    );
+
+    await step(
+        "Make Reader Template Bloom Pack closes the menu, so it is gone once its dialog is cancelled (BL-17214)",
+        async () => {
+            await chooseFromCollectionMenu(page, [
+                kMakeReaderTemplateBloomPack,
+            ]);
+            const dialog = page.getByRole("dialog");
+            await expect(
+                dialog.getByText("Menu book", { exact: true }),
+                "The dialog should list the collection's book",
+            ).toBeVisible({ timeout: 30000 });
+            await dialog.getByTestId("dialog-cancel").click();
+            await expect(dialog, "Cancel should close the dialog").toHaveCount(
+                0,
+            );
+            await expectCollectionMenuClosed(page);
         },
     );
 
@@ -251,6 +272,7 @@ test("The collection menu offers its commands, and those that need no saved file
         await chooseFromCollectionMenu(page, [kImportBloomSource]);
         // Bloom asks whether to import the book to edit or as a derivative.
         const dialog = page.getByRole("dialog");
+        await expectCollectionMenuClosed(page);
         await dialog.locator('input[type="radio"][value="edit"]').check();
         await dialog.getByTestId("dialog-ok").click();
         const otherBooks = async () =>
@@ -422,11 +444,8 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             );
             const meta = bloomPackMetaJson(readBloomPack(packPath), bookFolder);
             expect(meta.suitableForMakingShells).toBe(true);
-            // Bloom leaves the collection menu open behind this dialog, so it shows again once the
-            // dialog closes (BL-17214). Close it, as a person would, so that the next command can
-            // open the menu.
-            if (await page.locator('[role="menuitem"]:visible').count())
-                await closeCollectionMenu(page);
+            await expect(dialog).toBeHidden();
+            await expectCollectionMenuClosed(page);
         },
     );
 

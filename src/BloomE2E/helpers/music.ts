@@ -11,6 +11,11 @@
 // "Native OS dialogs hang automation"); e2e/nextFileToChoose arms Bloom with the file the picker
 // would have returned, as for videos (see videos.ts), and everything after the picker runs as it
 // does for a person.
+//
+// The tool's volume slider (an rc-slider) runs from 0 to 100, and sets the music's volume, a
+// fraction of full volume, to the cube of its position over 100, so that the left end, where
+// background music usually sits, gives finer control. The page keeps that fraction in
+// data-backgroundaudiovolume, which Bloom Player gives its music player and nothing else.
 
 import { expect, type Frame, type Page } from "@playwright/test";
 import * as fs from "node:fs";
@@ -26,7 +31,8 @@ import {
     makeBookFromTemplate,
     typeInGroup,
 } from "./bookMaking";
-import { enableToolForBook, expandTool } from "./toolbox";
+import { realClickAt } from "./realClick";
+import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
 
 /** The three choices of the Music tool, by the value its radio buttons carry. */
 export type MusicChoice = "noMusic" | "continueMusic" | "newMusic";
@@ -172,8 +178,19 @@ export interface IToolMusicPlayback {
 export async function getMusicToolPlayback(
     page: Page,
 ): Promise<IToolMusicPlayback> {
-    const frame = await openMusicTool(page);
-    const { src, paused, currentTime } = await frame
+    await openMusicTool(page);
+    return readMusicToolPlayback(page);
+}
+
+/**
+ * Read what the Music tool's own player is playing, as getMusicToolPlayback does, but without
+ * expanding the Music tool: the player stays in the toolbox while another tool is expanded, and
+ * expanding the Music tool would change what a test is looking at.
+ */
+export async function readMusicToolPlayback(
+    page: Page,
+): Promise<IToolMusicPlayback> {
+    const { src, paused, currentTime } = await toolboxFrame(page)
         .locator("#musicPlayer")
         .evaluate((audio: HTMLAudioElement) => ({
             src: audio.getAttribute("src") ?? "",
@@ -187,6 +204,21 @@ export async function getMusicToolPlayback(
         playing: !paused,
         currentTime,
     };
+}
+
+/**
+ * Which face the Music tool's Play button shows: "pause" while the tool thinks its music is
+ * playing (the button carries the class "playing" and draws the pause icon, musicToolControls.tsx),
+ * and "play" otherwise. Reads the button without expanding the Music tool.
+ */
+export async function getMusicToolPlayButton(
+    page: Page,
+): Promise<"play" | "pause"> {
+    const classes =
+        (await toolboxFrame(page)
+            .locator("#musicPreview")
+            .getAttribute("class")) ?? "";
+    return classes.split(/\s+/).includes("playing") ? "pause" : "play";
 }
 
 /**
@@ -260,14 +292,7 @@ export async function readSavedPageMusic(
     page: Page,
     bookFolder: string,
 ): Promise<Record<string, string | null>> {
-    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
-    return page.evaluate((source) => {
-        const dom = new DOMParser().parseFromString(source, "text/html");
-        const result: Record<string, string | null> = {};
-        for (const p of Array.from(dom.querySelectorAll(".bloom-page[id]")))
-            result[p.id] = p.getAttribute("data-backgroundaudio");
-        return result;
-    }, html);
+    return readSavedPageAttribute(page, bookFolder, "data-backgroundaudio");
 }
 
 /** What Bloom Player's background music is doing. */
@@ -305,4 +330,126 @@ export async function getPreviewMusic(player: Frame): Promise<IPreviewMusic> {
         playing: !paused,
         currentTime,
     };
+}
+
+/** The volume, as a fraction of full volume, that the Music tool sets for a slider position. */
+export function musicVolumeForSliderPosition(position: number): number {
+    return Math.pow(position / 100, 3);
+}
+
+/** What the Music tool's volume slider shows, and the volume it has set, for the page being edited. */
+export interface IMusicVolumeState {
+    /** The slider's value, 0 to 100. */
+    position: number;
+    /** Where the centre of the slider's handle is drawn, as a fraction of the slider's width. */
+    handleAt: number;
+    /** The percentage the tool shows beside the slider, such as "50%". */
+    percentShown: string;
+    /** The volume of the tool's own player, the one its Play button drives. */
+    playerVolume: number;
+    /** The page's data-backgroundaudiovolume, or null when it has none. */
+    pageVolume: string | null;
+}
+
+/** Read the Music tool's volume slider and the volume it has set for the page being edited. */
+export async function getMusicVolumeState(
+    page: Page,
+): Promise<IMusicVolumeState> {
+    const frame = await openMusicTool(page);
+    const slider = frame.locator(".musicVolumeSlider");
+    const handle = slider.locator(".rc-slider-handle");
+    const sliderBox = await slider.boundingBox();
+    const handleBox = await handle.boundingBox();
+    if (!sliderBox || !handleBox)
+        throw new Error("The Music tool's volume slider is not on the screen.");
+    return {
+        position: Number(await handle.getAttribute("aria-valuenow")),
+        handleAt:
+            (handleBox.x + handleBox.width / 2 - sliderBox.x) / sliderBox.width,
+        percentShown: (
+            await frame.locator("#musicVolumePercent").innerText()
+        ).trim(),
+        playerVolume: await frame
+            .locator("#musicPlayer")
+            .evaluate((audio: HTMLAudioElement) => audio.volume),
+        pageVolume: await editablePageFrame(page)
+            .locator(".bloom-page")
+            .first()
+            .getAttribute("data-backgroundaudiovolume"),
+    };
+}
+
+/**
+ * Click the Music tool's volume slider at `fraction` of its width from its left end, with a real
+ * press and release of the mouse, as a person does to set the music's volume.
+ */
+export async function clickMusicVolumeSlider(
+    page: Page,
+    fraction: number,
+): Promise<void> {
+    const frame = await openMusicTool(page);
+    const slider = frame.locator(".musicVolumeSlider");
+    await expect(
+        slider,
+        "The Music tool's volume slider is disabled; it is enabled only on a page that starts new music.",
+    ).not.toHaveClass(/rc-slider-disabled/);
+    const box = await slider.boundingBox();
+    if (!box)
+        throw new Error("The Music tool's volume slider is not on the screen.");
+    await realClickAt(
+        page,
+        box.x + box.width * fraction,
+        box.y + box.height / 2,
+    );
+}
+
+/**
+ * The volume Bloom Player has given its background music player, or undefined when it has no
+ * music player.
+ */
+export async function getPreviewMusicVolume(
+    player: Frame,
+): Promise<number | undefined> {
+    return player.evaluate(
+        () =>
+            (document.getElementById("music-player") as HTMLAudioElement | null)
+                ?.volume,
+    );
+}
+
+/**
+ * The data-backgroundaudiovolume attribute of each page in the book's HTML file on disk, by page
+ * id: null when the page has none. `page` is used only as a DOM parser.
+ */
+export async function readSavedPageMusicVolume(
+    page: Page,
+    bookFolder: string,
+): Promise<Record<string, string | null>> {
+    return readSavedPageAttribute(
+        page,
+        bookFolder,
+        "data-backgroundaudiovolume",
+    );
+}
+
+/**
+ * One attribute of each page in the book's HTML file on disk, by page id: null when the page has
+ * none. `page` is used only as a DOM parser.
+ */
+async function readSavedPageAttribute(
+    page: Page,
+    bookFolder: string,
+    attribute: string,
+): Promise<Record<string, string | null>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, name }) => {
+            const dom = new DOMParser().parseFromString(source, "text/html");
+            const result: Record<string, string | null> = {};
+            for (const p of Array.from(dom.querySelectorAll(".bloom-page[id]")))
+                result[p.id] = p.getAttribute(name);
+            return result;
+        },
+        { source: html, name: attribute },
+    );
 }

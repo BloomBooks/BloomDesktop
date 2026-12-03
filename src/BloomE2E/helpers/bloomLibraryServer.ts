@@ -143,13 +143,15 @@ export async function findBooksOnDevServer(
  * How many books the sandbox counts in this language, by the same Bloom Library API query that
  * Bloom's Collection tab progress bar makes (BloomLibraryBookApiClient.GetBookCountByLanguage):
  * the books whose language is this tag, leaving out drafts, rebrands and books out of circulation.
- * Anonymous, like Bloom's own request.
+ * Anonymous, like Bloom's own request. The trailing slash on `/books/` matches Bloom's request too;
+ * the API refuses the exact `/v1/books` path, as a temporary stopgap against bots scraping the
+ * catalog.
  */
 export async function countBooksInLanguageOnDevServer(
     languageTag: string,
 ): Promise<number> {
     const response = await fetch(
-        `${BLOOM_LIBRARY_API_URL}/books?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
+        `${BLOOM_LIBRARY_API_URL}/books/?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
     );
     if (!response.ok)
         throw new Error(
@@ -258,6 +260,21 @@ async function fetchUploadedBookResponse(
             `S3 answered ${response.status} for the uploaded ${describe} of "${folderName}" at ${url}`,
         );
     return response;
+}
+
+/**
+ * The bytes of one file at the top of an upload's folder, such as a picture, by its name in the
+ * book. The name is encoded for the address, so a "+" in it reaches S3 as "%2B", not as a space.
+ */
+export async function fetchUploadedBookBytes(
+    baseUrl: string,
+    fileName: string,
+): Promise<Buffer> {
+    return Buffer.from(
+        await (
+            await fetchUploadedBookResponse(baseUrl, fileName, fileName)
+        ).arrayBuffer(),
+    );
 }
 
 /** The HTML of a book as it was uploaded: `<baseUrl><folder>.htm`. */

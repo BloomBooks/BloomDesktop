@@ -57,9 +57,9 @@ async function readProgress(page: Page): Promise<ISpreadsheetProgress> {
  * person does with More > Export to Spreadsheet... and the dialog's Choose Folder and Export
  * buttons, and return the spreadsheet's path once Bloom has written it.
  *
- * Bloom then opens the spreadsheet in whatever program the machine opens .xlsx files with, and
- * brings that program's window to the front; nothing in Bloom holds that back under --e2e (see
- * AUTOMATION-DEBT.md).
+ * For a person, Bloom then opens the spreadsheet in whatever program the machine opens .xlsx
+ * files with. Under --e2e it does not (SpreadsheetApi.OpenExportedSpreadsheet), so the file is
+ * left for the test to read and rewrite.
  *
  * When the export goes well Bloom closes its progress box by itself; when it reports an error or a
  * warning the box stays open, and this fails with what the box says.

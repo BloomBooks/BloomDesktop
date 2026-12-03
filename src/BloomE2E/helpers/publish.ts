@@ -16,6 +16,7 @@ import { apiGetJson, apiPost, getUiString } from "./api";
 import { isPreviewOnLastPage, waitForPreviewTurnToFinish } from "./bloomPlayer";
 import { readImageFileSize, type IPixelSize } from "./images";
 import { waitForLanguageChooser } from "./languageChooser";
+import { kPageLayoutUpdateTimeout } from "./pageLayoutUpdate";
 import { switchTab } from "./workspace";
 
 /** The publish destinations, by the label each one shows in the left-hand column. */
@@ -80,6 +81,32 @@ export interface ILanguageRow {
     disabled: boolean;
 }
 
+// The testId of each destination in PublishTabPane.tsx's publishTabs; its tab's data-testid is
+// "publish-destination-<testId>".
+const kPublishDestinationTestIds: Record<PublishDestination, string> = {
+    "PDF & Print": "pdf",
+    Web: "web",
+    BloomPUB: "bloompub",
+    Apps: "apps",
+    ePUB: "epub",
+    "Audio or Video": "video",
+};
+
+/**
+ * One of the destinations down the left of the Publish tab. Found by its test id rather than its
+ * accessible name: each destination carries a tooltip, and while the tooltip is open (the pointer
+ * resting on the destination just clicked, for one) MUI names the destination after the tooltip's
+ * text instead, so a lookup by name stops finding it.
+ */
+function publishDestinationTab(
+    page: Page,
+    destination: PublishDestination,
+): Locator {
+    return page.getByTestId(
+        `publish-destination-${kPublishDestinationTestIds[destination]}`,
+    );
+}
+
 /**
  * Go to the Publish tab and click one of its destinations, without waiting for what that screen
  * shows. Each screen's own module waits for its own content; they do not all show the same things
@@ -90,7 +117,7 @@ export async function selectPublishDestination(
     destination: PublishDestination,
 ): Promise<void> {
     await switchTab(page, "publish");
-    const target = page.getByRole("tab", { name: destination, exact: true });
+    const target = publishDestinationTab(page, destination);
     await target.waitFor({ state: "visible", timeout: 30000 });
     await target.click();
 }
@@ -101,6 +128,15 @@ export async function selectPublishDestination(
  */
 export function publishScreenBannerTitle(page: Page): Locator {
     return page.locator("#publishScreenBanner h4");
+}
+
+/**
+ * The messages of the progress dialog that the ePUB and BloomPUB screens show while they save or
+ * share a book (PublishProgressDialogInner.tsx). It is not the shared progress box, so it has no
+ * "progress-box-log" test id.
+ */
+export function publishProgressMessages(page: Page): Locator {
+    return page.locator(".MuiDialog-root.progress-dialog .progress-messages");
 }
 
 /**
@@ -150,6 +186,27 @@ export async function openPublishDestination(
     await languagesGroup(page, "text").waitFor({
         state: "visible",
         timeout: 60000,
+    });
+}
+
+/**
+ * Go to the Publish tab, choose one of its destinations, and wait until Publish shows that
+ * destination's screen. A book's pages need bringing up to date after a change of page size or
+ * appearance (the page layout update, which loads every page off-screen behind a progress dialog),
+ * and Publish holds the chosen destination back until that is done, so when this returns the
+ * update has finished. Use it when the screen's contents are not the point; a book with no text,
+ * for one, shows no Text Languages list for openPublishDestination to wait for.
+ */
+export async function openPublishDestinationScreen(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    await selectPublishDestination(page, destination);
+    await expect(
+        publishDestinationTab(page, destination),
+        `Publish never showed its ${destination} screen; it may still be bringing the book's pages up to date.`,
+    ).toHaveAttribute("aria-selected", "true", {
+        timeout: kPageLayoutUpdateTimeout,
     });
 }
 
@@ -510,6 +567,70 @@ export async function getPreviewLanguages(player: Frame): Promise<string[]> {
 }
 
 /**
+ * The tags of the languages bloom-player offers in its "Languages in this book:" menu, sorted.
+ * The menu is closed again, so the preview is left as it was found.
+ */
+export async function getPreviewLanguageTags(player: Frame): Promise<string[]> {
+    await player.locator('[aria-label="Choose Language"]').click();
+    const options = player.locator(
+        '[aria-label="languages"] input[type="radio"]',
+    );
+    await options.first().waitFor({ state: "attached", timeout: 30000 });
+    const tags = await options.evaluateAll((inputs) =>
+        inputs.map((input) => (input as HTMLInputElement).value),
+    );
+    await player.getByRole("button", { name: "Close" }).click();
+    return tags.sort();
+}
+
+/**
+ * Choose the language with this tag in bloom-player's "Languages in this book:" menu, the way a
+ * reader does: open the menu and click the language's radio button, which closes the menu.
+ */
+export async function choosePreviewLanguage(
+    player: Frame,
+    languageTag: string,
+): Promise<void> {
+    await player.locator('[aria-label="Choose Language"]').click();
+    const menu = player.locator('[aria-label="languages"]');
+    await menu
+        .locator(`input[type="radio"][value="${languageTag}"]`)
+        .click({ timeout: 30000 });
+    await expect(
+        menu,
+        `bloom-player's language menu did not close after ${languageTag} was chosen.`,
+    ).toBeHidden({ timeout: 30000 });
+}
+
+/**
+ * The text boxes a reader sees on a page of a BloomPUB preview (a page showPreviewPage returned),
+ * from the top of the page down (Bloom orders a group's boxes with CSS, not by their order in the
+ * document), each with its language and its text, with each run of white space made one space.
+ */
+export async function getShownPreviewTexts(
+    previewPage: Locator,
+): Promise<{ lang: string; text: string }[]> {
+    return previewPage.locator(".bloom-editable[lang]").evaluateAll((boxes) =>
+        boxes
+            .filter(
+                (box) =>
+                    box.getAttribute("lang") !== "z" &&
+                    (box as HTMLElement).getClientRects().length > 0 &&
+                    getComputedStyle(box).visibility !== "hidden",
+            )
+            .map((box) => ({
+                top: box.getBoundingClientRect().top,
+                lang: box.getAttribute("lang") ?? "",
+                text: (box as HTMLElement).innerText
+                    .replace(/\s+/g, " ")
+                    .trim(),
+            }))
+            .sort((a, b) => a.top - b.top)
+            .map(({ lang, text }) => ({ lang, text })),
+    );
+}
+
+/**
  * Stage the selected book as a BloomPUB, exactly as clicking PREVIEW on the BloomPUB screen does,
  * and return the folder the staged files landed in. That folder holds the same set of files an
  * unzipped .bloompub does, so it is where a test can see what a publication really carries --
@@ -762,13 +883,22 @@ function getGameLabel(page: Page): Promise<string> {
 }
 
 /**
- * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, or
+ * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, when
+ * the collection has no sign language (the words of its link without the braces around them), or
  * when its videos are in the sign language named `signLanguageName`.
  */
 export async function getSignLanguageTooltipText(
     page: Page,
-    tooltip: "noVideos" | { signLanguageName: string },
+    tooltip: "noVideos" | "noSignLanguage" | { signLanguageName: string },
 ): Promise<string> {
+    if (tooltip === "noSignLanguage")
+        return (
+            await getUiString(
+                page,
+                "PublishTab.Feature.SignLanguage.Unknown",
+                "This is disabled because this collection has {no sign language selected}.",
+            )
+        ).replace(/[{}]/g, "");
     if (tooltip === "noVideos")
         return getUiString(
             page,

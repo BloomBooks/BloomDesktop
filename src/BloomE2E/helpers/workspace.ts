@@ -50,8 +50,11 @@ export async function getTabs(page: Page): Promise<IWorkspaceTabs> {
 }
 
 /**
- * Wait until `tab` is the active workspace tab. Use it after switchTab, and after anything else
- * that changes tabs, because the WinForms side switches asynchronously.
+ * Wait until `tab` is the active workspace tab, both in Bloom and in the top bar. Use it after
+ * switchTab, and after anything else that changes tabs, because the WinForms side switches
+ * asynchronously. The top bar hears of the switch afterwards, over Bloom's websocket, and until
+ * then it ignores a click on the tab it still shows as active, so a test that clicks the tab it
+ * just left must wait for the top bar too.
  */
 export async function waitForActiveTab(
     page: Page,
@@ -64,6 +67,10 @@ export async function waitForActiveTab(
             message: `Bloom's workspace tab '${tab}' never became active.`,
         })
         .toBe("active");
+    await expect(
+        workspaceTab(page, tab),
+        `The top bar never showed the '${tab}' tab as the active one.`,
+    ).toHaveAttribute("aria-selected", "true", { timeout: timeoutMs });
 }
 
 /**
@@ -346,6 +353,25 @@ export async function expectPageDrawnAtZoom(
             },
         )
         .toBe(percent);
+}
+
+/**
+ * Run `body` with the Edit tab zoomed to `percent`, and put the zoom back as it was afterwards,
+ * whether `body` succeeds or fails, since Bloom saves the zoom as a user setting.
+ */
+export async function withZoom<T>(
+    page: Page,
+    percent: number,
+    body: () => Promise<T>,
+): Promise<T> {
+    const zoomWas = (await getZoom(page)).zoom;
+    try {
+        // Inside the try: setZoom can fail after Bloom has saved the new zoom.
+        await setZoom(page, percent);
+        return await body();
+    } finally {
+        await setZoom(page, zoomWas);
+    }
 }
 
 /** The width and height on screen of the page being edited, in the page frame's pixels. */
