@@ -201,6 +201,11 @@ async function checkThumbnail(
         shown.imageUrl,
         POINTS,
     );
+    if (!colors)
+        return {
+            problem: `the dialog changed the thumbnail's image while it was being read`,
+            shown,
+        };
     const problem = describeThumbnailProblem(colors, color, otherColor);
     return {
         problem: problem ? `the thumbnail shown: ${problem}` : "",

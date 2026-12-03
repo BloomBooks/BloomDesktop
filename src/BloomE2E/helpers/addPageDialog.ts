@@ -224,13 +224,15 @@ export async function getAddPageDialogGroups(
  * The colours of the picture that one Add Page thumbnail shows, at each of `points` (fractions of
  * the picture's width and height), read from the image the browser decoded for that <img>: what
  * the dialog is drawing now, whichever file it came from. `imageUrl` is the thumbnail's
- * `imageUrl` from getAddPageDialogGroups. Throws when no loaded thumbnail has that URL.
+ * `imageUrl` from getAddPageDialogGroups. Returns undefined when no loaded thumbnail has that URL
+ * any more: when Bloom finishes making a thumbnail, the dialog gives its <img> a new URL, and the
+ * new image loads after that, so a caller that polls reads the thumbnails again and retries.
  */
 export async function readAddPageThumbnailColors(
     page: Page,
     imageUrl: string,
     points: { x: number; y: number }[],
-): Promise<{ r: number; g: number; b: number; a: number }[]> {
+): Promise<{ r: number; g: number; b: number; a: number }[] | undefined> {
     const dialog = await findAddPageDialog(page);
     return dialog.evaluate(
         (dialogElement, { imageUrl, points }) => {
@@ -240,9 +242,7 @@ export async function readAddPageThumbnailColors(
                 | HTMLImageElement
                 | undefined;
             if (!img || !img.complete || img.naturalWidth === 0)
-                throw new Error(
-                    `The Add Page dialog has no loaded thumbnail at ${imageUrl}`,
-                );
+                return undefined;
             const canvas = document.createElement("canvas");
             canvas.width = img.naturalWidth;
             canvas.height = img.naturalHeight;
