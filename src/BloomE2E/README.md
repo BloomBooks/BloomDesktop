@@ -437,13 +437,25 @@ node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10
 node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # the same, idle, as a control
 ```
 
-The script keeps every logical core busy with spinning threads (`--load` sets how many) while it
-runs the spec `--runs` times, one after another, each with its own `--output` folder under
-`%TEMP%\bloom-e2e-load` (or `--out`, which must be new or empty, so a second invocation cannot
-overwrite the first one's evidence). It prints one line per run, with the log of each run that
+The script first confines itself to a few logical cores (`--cores`, 4 by default), through
+Windows processor affinity, and keeps those cores busy with spinning threads (`--load` sets how
+many; by default one per confined core) while it runs the spec `--runs` times, one after another,
+each with its own `--output` folder under `%TEMP%\bloom-e2e-load` (or `--out`, which must be new
+or empty, so a second invocation cannot overwrite the first one's evidence). It prints one line per run, with the log of each run that
 failed, and exits 1 when any did. Arguments after `--` go to `playwright test` as they are, so
 `-- -g "a title"` picks one test and `BLOOM_E2E_VIEWPORT=nightly` in front of the command combines
 the runner's load with its window size.
+
+A process that Windows starts takes the processor affinity of the process that started it, so
+Playwright, Bloom and the WebView2 processes that Bloom starts all run on the confined cores,
+sharing them with the spinning threads. That serves two ends. The rest of the machine stays free,
+so a developer can keep working through `--runs 10`, which a load on every core would not allow.
+And a few busy cores model the slow machines we look for races on better than a busy many-core
+machine does: on many cores, Bloom and WebView2 can still run many threads of their own side by
+side, which a machine with a few cores cannot. `--load 0` keeps the same cores, so the control run
+differs from the loaded one only in the load. The run takes the first `--cores` logical cores, so
+what they are (two hyperthreads of one physical core, performance or efficiency cores) depends
+on the CPU, and the same `--cores` loads one machine harder than another.
 
 It loads the CPU rather than throttling the renderer on purpose. CDP's
 `Emulation.setCPUThrottlingRate` slows the controls a test drives as much as the work under test:
