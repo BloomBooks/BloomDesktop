@@ -982,6 +982,16 @@ export function isCanvasElementWithClass(
     return !!getOwnCanvasElementContent(canvasElement, className);
 }
 
+/** Whether the canvas element is a picture: it has its own image container. */
+export function isPictureCanvasElement(canvasElement: HTMLElement): boolean {
+    return isCanvasElementWithClass(canvasElement, kImageContainerClass);
+}
+
+/** Whether the canvas element is a video: it has its own video container. */
+export function isVideoCanvasElement(canvasElement: HTMLElement): boolean {
+    return isCanvasElementWithClass(canvasElement, kVideoContainerClass);
+}
+
 /** The canvas element's own picture or video element, if it has one. */
 export function getImageOrVideoFromCanvasElement(
     canvasElement: HTMLElement,

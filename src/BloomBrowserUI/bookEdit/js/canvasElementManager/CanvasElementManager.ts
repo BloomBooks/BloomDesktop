@@ -33,7 +33,8 @@ import {
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
     getImageOrVideoFromCanvasElement,
-    isCanvasElementWithClass,
+    isPictureCanvasElement,
+    isVideoCanvasElement,
     kImageContainerClass,
     normalizeCoverImageDesignation,
     SetupMetadataButton,
@@ -333,7 +334,6 @@ export class CanvasElementManager {
                 setCanvasElementWeAreTextEditing: (element) => {
                     this.theCanvasElementWeAreTextEditing = element;
                 },
-                isPictureCanvasElement: this.isPictureCanvasElement.bind(this),
                 duplicateCanvasElementBox:
                     this.duplicateCanvasElementBox.bind(this),
                 adjustCanvasElementLocation:
@@ -2863,22 +2863,14 @@ export class CanvasElementManager {
         if (!this.activeElement) {
             return false;
         }
-        return this.isPictureCanvasElement(this.activeElement);
-    }
-
-    private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return isCanvasElementWithClass(canvasElement, kImageContainerClass);
-    }
-
-    private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return isCanvasElementWithClass(canvasElement, kVideoContainerClass);
+        return isPictureCanvasElement(this.activeElement);
     }
 
     public isActiveElementVideoCanvasElement(): boolean {
         if (!this.activeElement) {
             return false;
         }
-        return this.isVideoCanvasElement(this.activeElement);
+        return isVideoCanvasElement(this.activeElement);
     }
 
     // This method is called when the user "drops" a canvas element from a tool onto an image.

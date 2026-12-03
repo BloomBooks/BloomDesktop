@@ -34,7 +34,6 @@ export interface ICanvasElementPointerInteractionsHost {
         element: HTMLElement | undefined,
     ) => void;
 
-    isPictureCanvasElement: (canvasElement: HTMLElement) => boolean;
     duplicateCanvasElementBox: (
         canvasElement: HTMLElement,
         sameLocation?: boolean,

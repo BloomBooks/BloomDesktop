@@ -20,7 +20,8 @@ import { addSkeletonIfEmpty } from "../linkGrid";
 import { languageClassesOf } from "../translationGroupLanguages";
 import { AttachNewTableThatFillsItsSpace } from "../tableEditing";
 import {
-    isCanvasElementWithClass,
+    isPictureCanvasElement,
+    isVideoCanvasElement,
     kImageContainerClass,
     kImageContainerSelector,
 } from "../bloomImages";
@@ -444,13 +445,13 @@ export class CanvasElementFactories {
             undefined,
         );
         // Detect if the original is a picture over picture or video over picture element.
-        if (this.isPictureCanvasElement(originalElement)) {
+        if (isPictureCanvasElement(originalElement)) {
             return this.addPictureCanvasElement(
                 positionInBloomCanvas,
                 $(bloomCanvas),
             );
         }
-        if (this.isVideoCanvasElement(originalElement)) {
+        if (isVideoCanvasElement(originalElement)) {
             return this.addVideoCanvasElement(
                 positionInBloomCanvas,
                 $(bloomCanvas),
@@ -461,14 +462,6 @@ export class CanvasElementFactories {
             $(bloomCanvas),
             style,
         );
-    }
-
-    private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return isCanvasElementWithClass(canvasElement, kImageContainerClass);
-    }
-
-    private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return isCanvasElementWithClass(canvasElement, kVideoContainerClass);
     }
 
     public findBestLocationForNewCanvasElement(
