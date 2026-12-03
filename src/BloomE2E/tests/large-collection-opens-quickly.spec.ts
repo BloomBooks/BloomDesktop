@@ -284,17 +284,35 @@ test("a collection of many long books opens, previews, edits and duplicates book
         const original = bookTitled(books, copyTitle(23));
         await clickBookTile(page, original.id);
         for (let i = 1; i <= 3; i++) {
+            const idsBefore = new Set(
+                (await listEditableBooks(page)).map((b) => b.id),
+            );
             const started = Date.now();
             await chooseFromSelectedBookMenuByTestId(
                 page,
                 "CollectionTab.BookMenu.DuplicateBook",
             );
+            let newIds: string[] = [];
             await expect
-                .poll(async () => (await listEditableBooks(page)).length, {
-                    timeout: slowed(60000),
-                    message: `Duplicate number ${i} never showed in the collection`,
-                })
-                .toBe(kBookCount + i);
+                .poll(
+                    async () => {
+                        newIds = (await listEditableBooks(page))
+                            .map((b) => b.id)
+                            .filter((id) => !idsBefore.has(id));
+                        return newIds.length;
+                    },
+                    {
+                        timeout: slowed(60000),
+                        message: `Bloom never added duplicate number ${i} to the collection`,
+                    },
+                )
+                .toBe(1);
+            // Bloom's list of books and the tiles drawn from it are updated separately, so the
+            // duplicate counts as made only once its tile shows.
+            await expect(
+                page.locator(`.book-button[data-book-id="${newIds[0]}"]`),
+                `the Collections tab should show a tile for duplicate number ${i}`,
+            ).toBeVisible({ timeout: slowed(60000) });
             const ms = Date.now() - started;
             expect(ms, `duplicate number ${i} took ${ms} ms`).toBeLessThan(
                 slowed(kActionMs),
