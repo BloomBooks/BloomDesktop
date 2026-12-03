@@ -7,7 +7,8 @@
 //   <spec>       the spec file (or anything else `playwright test` takes as a filter)
 //   --runs N     how many times to run it, one after another (default 10)
 //   --cores C    how many logical cores the whole run may use: the busy threads, Playwright,
-//                Bloom and its WebView2 (default 4). The rest of the machine stays free.
+//                Bloom and its WebView2 (default 4, or every core of a machine with fewer). The
+//                rest of the machine stays free.
 //   --load T     how many threads spin while it runs (default: one per confined core); 0 runs it
 //                with no load, as a control, still on the same cores
 //   --slow F     BLOOM_E2E_SLOW for the runs (default 1, which triples the suite's timeouts; 0 when
@@ -47,7 +48,7 @@ function parseArguments(args) {
     const options = {
         spec: undefined,
         runs: 10,
-        cores: 4,
+        cores: undefined,
         load: undefined,
         slow: undefined,
         out: undefined,
@@ -84,6 +85,7 @@ function parseArguments(args) {
     if (!options.spec) usage("Name the spec to run.");
     // An affinity mask covers one processor group, which holds at most 64 logical cores.
     const available = Math.min(machineCores, 64);
+    options.cores ??= Math.min(4, available);
     if (options.cores > available)
         usage(
             `--cores ${options.cores} is more than the ${available} logical core(s) it can use.`,

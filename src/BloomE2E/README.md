@@ -437,7 +437,7 @@ node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10
 node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # the same, idle, as a control
 ```
 
-The script first confines itself to a few logical cores (`--cores`, 4 by default), through
+The script first confines itself to a few logical cores (`--cores`, 4 by default, or all of a machine with fewer), through
 Windows processor affinity, and keeps those cores busy with spinning threads (`--load` sets how
 many; by default one per confined core) while it runs the spec `--runs` times, one after another,
 each with its own `--output` folder under `%TEMP%\bloom-e2e-load` (or `--out`, which must be new
