@@ -31,36 +31,30 @@ inputs:
 runs:
     using: composite
     steps:
-        - name: Probe WER
+        - name: Probe ProcDump
           shell: pwsh
           run: |
-              Add-Type -Namespace P -Name K -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint GetErrorMode(); [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint m);'
               $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
               New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
-              $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\node.exe"
-              New-Item -Force -Path $key | Out-Null
-              New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumpFolder -Force | Out-Null
-              New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
-              New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 10 -Force | Out-Null
-              function Show-Dumps($label) { Start-Sleep 10; "dumps after ${label}:"; Get-ChildItem $dumpFolder -Force | ForEach-Object { "  $($_.Name) $($_.Length)" } }
-              $crash = 'function f(){f()} f()'
-              "--- error mode inherited by this step: 0x{0:X}" -f [P.K]::GetErrorMode()
-              "--- A: crash as the step is"
-              node --stack-size=65500 -e $crash; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "A"
-              "--- B: SetErrorMode(0) in this shell, then crash a child node"
-              $old = [P.K]::SetErrorMode(0); "old mode 0x{0:X}, now 0x{1:X}" -f $old, [P.K]::GetErrorMode()
-              node --stack-size=65500 -e $crash; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "B"
-              "--- B2: crash inside a worker thread, error mode 0"
-              node -e "new (require('worker_threads').Worker)('function f(){f()} f()', {eval: true, resourceLimits: {stackSizeMb: 4000}})"; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "B2"
-              "--- B3: through pnpm-style nesting (cmd /c node), error mode 0"
-              cmd /c "node --stack-size=65500 -e ""function f(){f()} f()"""; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "B3"
-              [void][P.K]::SetErrorMode($old)
-              "--- C: error mode restored to 0x{0:X}, WerSvc started" -f [P.K]::GetErrorMode()
-              Start-Service WerSvc; Get-Service WerSvc | ForEach-Object { "WerSvc $($_.Status)" }
-              node --stack-size=65500 -e $crash; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "C"
-              "--- events"
-              Get-WinEvent -LogName Application -MaxEvents 50 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting' } | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id): $($_.Message.Split("`n")[0])" }
-              Remove-Item -Recurse -Force -Path $key
+              $tools = Join-Path $env:RUNNER_TEMP "procdump"
+              Invoke-WebRequest https://download.sysinternals.com/files/Procdump.zip -OutFile "$tools.zip"
+              Expand-Archive "$tools.zip" -DestinationPath $tools -Force
+              Get-ChildItem $tools | ForEach-Object { "  $($_.Name) $($_.Length)" }
+              $pd = Join-Path $tools "procdump64.exe"
+              (Get-Item $pd).VersionInfo.FileVersion
+              function Show-Dumps($label) { "dumps after ${label}:"; Get-ChildItem $dumpFolder -Force | ForEach-Object { "  $($_.Name) $($_.Length)" } }
+              "--- D: node exits 3 under procdump -e -x"
+              & $pd -accepteula -nobanner -e -x $dumpFolder node.exe -e "process.exit(3)"; "exit $LASTEXITCODE"; Show-Dumps "D"
+              "--- E: node exits 0 under procdump"
+              & $pd -accepteula -nobanner -e -x $dumpFolder node.exe -e "console.log('hi')"; "exit $LASTEXITCODE"; Show-Dumps "E"
+              "--- F: node stack overflow under procdump"
+              & $pd -accepteula -nobanner -e -x $dumpFolder node.exe --stack-size=65500 -e "function f(){f()} f()"; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "F"
+              "--- G: attach to a running node by pid, then it crashes"
+              $p = Start-Process node -ArgumentList '--stack-size=65500', '-e', '"setTimeout(function(){ function f(){f()} f() }, 8000)"' -PassThru -NoNewWindow
+              $j = Start-Job { param($pd, $id, $f) & $pd -accepteula -nobanner -e $id $f 2>&1 } -ArgumentList $pd, $p.Id, $dumpFolder
+              $p.WaitForExit(); "node exit 0x{0:X}" -f $p.ExitCode
+              Wait-Job $j -Timeout 30 | Out-Null; Receive-Job $j | Select-Object -Last 8
+              Show-Dumps "G"
               Remove-Item -Recurse -Force $dumpFolder
               exit 0
 
