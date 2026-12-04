@@ -102,8 +102,9 @@ namespace Bloom.Book
 
             public BookParts(HtmlDom dom)
             {
-                Unordered["html attributes"] = AttributesOf(dom.RawDom.DocumentElement);
-                Unordered["body attributes"] = AttributesOf(dom.Body);
+                Unordered["html attributes"] =
+                    dom.RawDom.DocumentElement.GetStartTagIgnoringAttributeOrder();
+                Unordered["body attributes"] = dom.Body.GetStartTagIgnoringAttributeOrder();
                 foreach (var element in ChildElements(dom.Head))
                 {
                     if (
@@ -143,17 +144,6 @@ namespace Bloom.Book
                 for (var n = 2; parts.ContainsKey(key); n++)
                     key = $"{name} #{n}";
                 parts[key] = element.GetXmlIgnoringAttributeOrder();
-            }
-
-            // The element's own attributes, in name order, without its content.
-            private static string AttributesOf(SafeXmlElement element)
-            {
-                return string.Join(
-                    " ",
-                    element
-                        .AttributeNames.OrderBy(name => name, StringComparer.Ordinal)
-                        .Select(name => $"{name}=\"{element.GetAttribute(name)}\"")
-                );
             }
         }
 

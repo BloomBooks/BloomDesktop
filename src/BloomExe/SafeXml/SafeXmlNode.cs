@@ -115,6 +115,18 @@ namespace Bloom.SafeXml
             return builder.ToString();
         }
 
+        /// <summary>
+        /// The element's start tag with its attributes in name order, as GetXmlIgnoringAttributeOrder
+        /// writes it, without its content: for comparing an element's own attributes.
+        /// </summary>
+        public string GetStartTagIgnoringAttributeOrder()
+        {
+            var builder = new StringBuilder();
+            lock (_doc.Lock)
+                AppendStartTagIgnoringAttributeOrder(_wrappedNode, builder);
+            return builder.ToString();
+        }
+
         private static void AppendXmlIgnoringAttributeOrder(XmlNode node, StringBuilder builder)
         {
             if (node.NodeType != XmlNodeType.Element)
@@ -122,9 +134,20 @@ namespace Bloom.SafeXml
                 builder.Append(node.OuterXml);
                 return;
             }
-            builder.Append('<').Append(node.Name);
+            AppendStartTagIgnoringAttributeOrder(node, builder);
+            foreach (XmlNode child in node.ChildNodes)
+                AppendXmlIgnoringAttributeOrder(child, builder);
+            builder.Append("</").Append(node.Name).Append('>');
+        }
+
+        private static void AppendStartTagIgnoringAttributeOrder(
+            XmlNode element,
+            StringBuilder builder
+        )
+        {
+            builder.Append('<').Append(element.Name);
             foreach (
-                var attr in node
+                var attr in element
                     .Attributes.Cast<XmlAttribute>()
                     .OrderBy(a => a.Name, StringComparer.Ordinal)
             )
@@ -137,9 +160,6 @@ namespace Bloom.SafeXml
                     .Append('"');
             }
             builder.Append('>');
-            foreach (XmlNode child in node.ChildNodes)
-                AppendXmlIgnoringAttributeOrder(child, builder);
-            builder.Append("</").Append(node.Name).Append('>');
         }
 
         public SafeXmlNode AppendChild(SafeXmlNode newChild)
