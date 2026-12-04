@@ -114,9 +114,11 @@ machine-wide settings shared with the developer's own Bloom.
 
 ## Video capture and audio recording need a real camera and microphone
 
-Video capture is untouched, and it needs a camera, not just buttons. And a microphone is still a
-microphone: recording audio cannot be automated at all, which is why `helpers/talkingBook.ts` has
-`addNarration` (put the mp3 where a recording would have gone) alongside the Import Recording path.
+No hook drives video capture (`e2e/nextFileToChoose` answers file pickers only), and it needs a
+camera, not just buttons. Recording audio needs a real microphone, so it cannot be automated at
+all, which is why `helpers/talkingBook.ts` has `addNarration` (put the mp3 where a recording
+would have gone) alongside the Import Recording path. Fix direction: none known for the capture
+itself; a test puts a prepared file where the capture would have gone, as `addNarration` does.
 
 seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
 recording on a page, and the recording has no route: the Talking Book tool records from a real
@@ -129,8 +131,8 @@ Publish > ePUB's Save... asks for the file in a plain `SaveFileDialog`
 commands use too), and `e2e/nextFileToChoose` does not answer it. `helpers/epub.ts` (`saveEpub`)
 answers it over UI Automation instead, by the common dialog's control ids (1001 for the file
 name, 1 for Save), which needs the Win32 client-side proxies registered first. Windows activates
-the dialog whatever `--dont-disturb` says, so that test skips on a developer's machine and runs on
-CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
+the dialog whatever `--dont-disturb` says, so `publish-sign-language-epub.spec.ts` skips on a
+developer's machine and runs on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
 `GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no native
 window.
 (Found 2026-11-25 while automating Test Case ID 595, `publish-sign-language-epub.spec.ts`.)
