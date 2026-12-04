@@ -343,7 +343,7 @@ export async function importNarration(
     groupIndex = 0,
 ): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
-    const before = narrationFilesIn(audioFolder).length;
+    const before = new Set(narrationFilesIn(audioFolder));
 
     await clickImportRecording(
         page,
@@ -354,16 +354,26 @@ export async function importNarration(
     );
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
-    // then write the markup -- so wait for its RESULT: one more narration file on disk than
-    // before. Waiting on the page instead does not work: the tool has already marked the text
-    // box as recordable, so every DOM signal a caller might poll is true before the import
-    // begins, and the wait would return immediately while the copy was still in flight.
+    // then write the markup -- so wait for its RESULT: a new narration file on disk that holds
+    // every byte of `mp3Path`. Waiting on the page instead does not work: the tool has already
+    // marked the text box as recordable, so every DOM signal a caller might poll is true before
+    // the import begins. Nor does waiting for the file to appear: Bloom's copy creates the file
+    // as it starts and keeps it locked until it ends, so a caller that reads it then gets EBUSY.
+    const imported = fs.readFileSync(Path.resolve(mp3Path));
     await expect
-        .poll(() => narrationFilesIn(audioFolder).length, {
-            timeout: 60000,
-            message: `Importing "${mp3Path}" never added a narration file to ${audioFolder}.`,
-        })
-        .toBeGreaterThan(before);
+        .poll(
+            () =>
+                narrationFilesIn(audioFolder)
+                    .filter((name) => !before.has(name))
+                    .some((name) =>
+                        fileHoldsAudio(Path.join(audioFolder, name), imported),
+                    ),
+            {
+                timeout: 60000,
+                message: `Importing "${mp3Path}" never left a new narration file in ${audioFolder} that holds all of its audio.`,
+            },
+        )
+        .toBe(true);
 }
 
 /**
@@ -505,16 +515,27 @@ function narrationIs(
     id: string,
     mp3Path: string,
 ): boolean | undefined {
-    const narrationFile = narrationFilePath(bookFolder, id);
-    if (!fs.existsSync(narrationFile)) return undefined;
-    let narration: Buffer;
+    return fileHoldsAudio(
+        narrationFilePath(bookFolder, id),
+        fs.readFileSync(Path.resolve(mp3Path)),
+    );
+}
+
+/**
+ * Whether `file` holds exactly the bytes `audio`. Undefined when there is no saying: `file` does
+ * not exist, or Bloom has it open for itself at this moment, as it does while it copies or loads
+ * one.
+ */
+function fileHoldsAudio(file: string, audio: Buffer): boolean | undefined {
+    if (!fs.existsSync(file)) return undefined;
+    let contents: Buffer;
     try {
-        narration = fs.readFileSync(narrationFile);
+        contents = fs.readFileSync(file);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "EBUSY") return undefined;
         throw error;
     }
-    return narration.equals(fs.readFileSync(Path.resolve(mp3Path)));
+    return contents.equals(audio);
 }
 
 /**
