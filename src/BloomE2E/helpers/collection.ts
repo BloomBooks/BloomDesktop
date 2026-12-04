@@ -125,16 +125,53 @@ const kShowingBookMenuEntries = '[role="menuitem"]:visible';
 /** The tile of every book on the Collections tab, in any of its collections. */
 const kBookTiles = ".book-button[data-book-id]";
 
+/** What the Collections tab draws in place of a book's tile until the tile scrolls into view. */
+const kBookTilePlaceholders = ".book-wrapper .placeholder";
+
 /**
- * Select a book the way a person does, by clicking its tile on the Collections tab, which must be
- * showing. Returns once Bloom reports the book selected and its tile is drawn as the selected one.
- * selectBook does the same through the API, for a test whose subject is not the tile.
+ * Scroll the Collections tab, which must be showing, until it has drawn book `bookId`'s tile, and
+ * return the tile (`.book-button`). The tab draws a tile only when it scrolls into view
+ * (react-lazyload, in BooksOfCollection.tsx), and until then draws a placeholder that does not say
+ * which book it stands for; a collection that the tab drew afresh, as it does on coming back from
+ * the Edit tab, has only the tiles near the top drawn. So, as a person scrolls down the collection
+ * to a book, this scrolls the first placeholder into view until the book's tile is drawn. Find a
+ * tile by id through this, never with a locator of your own.
+ */
+export async function scrollToBookTile(
+    page: Page,
+    bookId: string,
+): Promise<Locator> {
+    await waitForCollectionReady(page);
+    const tileSelector = `${kBookTiles}[data-book-id="${bookId}"]`;
+    await expect
+        .poll(
+            () =>
+                page.evaluate(
+                    ({ tile, placeholder }) => {
+                        if (document.querySelector(tile)) return true;
+                        document.querySelector(placeholder)?.scrollIntoView();
+                        return false;
+                    },
+                    { tile: tileSelector, placeholder: kBookTilePlaceholders },
+                ),
+            {
+                intervals: [100],
+                timeout: 30000,
+                message: `the Collections tab never drew a tile for book ${bookId}, after scrolling to each tile placeholder it had`,
+            },
+        )
+        .toBe(true);
+    return page.locator(tileSelector);
+}
+
+/**
+ * Select a book the way a person does, by scrolling to its tile on the Collections tab, which must
+ * be showing, and clicking it. Returns once Bloom reports the book selected and its tile is drawn
+ * as the selected one. selectBook does the same through the API, for a test whose subject is not
+ * the tile.
  */
 export async function clickBookTile(page: Page, bookId: string): Promise<void> {
-    await waitForCollectionReady(page);
-    const tile = page
-        .locator(`${kBookTiles}[data-book-id="${bookId}"]`)
-        .locator(".bookButton");
+    const tile = (await scrollToBookTile(page, bookId)).locator(".bookButton");
     await realClick(tile);
     await expect
         .poll(() => getSelectedBookId(page), {
@@ -164,26 +201,22 @@ export async function expectBookTileSelected(
         })
         .toBe(bookId);
     await expect(
-        page
-            .locator(`${kBookTiles}[data-book-id="${bookId}"]`)
-            .locator(".bookButton"),
+        (await scrollToBookTile(page, bookId)).locator(".bookButton"),
         `the tile of book ${bookId} should be drawn as the selected one`,
     ).toHaveClass(/\bselected\b/, { timeout: 15000 });
 }
 
 /**
- * Double-click a book's tile on the Collections tab, which must be showing, with a real double
- * press of the mouse at the tile's centre, as a person does to open the book in the Edit tab.
+ * Double-click a book's tile on the Collections tab, which must be showing, after scrolling to it,
+ * with a real double press of the mouse at the tile's centre, as a person does to open the book in
+ * the Edit tab.
  * Returns once the double-click is sent; the caller waits for what it should do.
  */
 export async function doubleClickBookTile(
     page: Page,
     bookId: string,
 ): Promise<void> {
-    await waitForCollectionReady(page);
-    const tile = page
-        .locator(`${kBookTiles}[data-book-id="${bookId}"]`)
-        .locator(".bookButton");
+    const tile = (await scrollToBookTile(page, bookId)).locator(".bookButton");
     await tile.dblclick({ timeout: 15000 });
 }
 
@@ -927,11 +960,9 @@ export interface ITileThumbnail {
 }
 
 /** The tile's picture of the book with this id, among the tiles of every collection shown. */
-function tileImage(page: Page, bookId: string) {
-    return page
-        .locator(
-            `.book-button[data-book-id="${bookId}"] .thumbnail-wrapper img`,
-        )
+async function tileImage(page: Page, bookId: string): Promise<Locator> {
+    return (await scrollToBookTile(page, bookId))
+        .locator(".thumbnail-wrapper img")
         .first();
 }
 
@@ -945,7 +976,7 @@ export async function readBookTileThumbnail(
     bookId: string,
 ): Promise<ITileThumbnail> {
     const thumbnailFile = Path.join(bookFolder, "thumbnail.png");
-    const image = tileImage(page, bookId);
+    const image = await tileImage(page, bookId);
     await expect(
         image,
         `the Collections tab shows no tile picture for the book in ${bookFolder}`,
