@@ -710,6 +710,13 @@ interface IPlaybackEvent {
     name: string;
     /** The text of each element Bloom Player was highlighting as read, at that moment. */
     highlighted: string[];
+    /** The id of the page Bloom Player was showing; empty for "highlight". */
+    pageId?: string;
+    /**
+     * Whether Bloom Player was moving the showing page's picture, as it does in a Motion Book (it
+     * moves a copy of the picture in a .bloom-ui-animationWrapper); absent for "highlight".
+     */
+    moving?: boolean;
 }
 
 /**
@@ -761,6 +768,13 @@ async function startNotingPlayback(player: Frame): Promise<void> {
                                 .pop() ?? "",
                         ),
                         highlighted: highlighted(),
+                        pageId:
+                            document.querySelector(
+                                ".swiper-slide-active .bloom-page",
+                            )?.id ?? "",
+                        moving: !!document.querySelector(
+                            ".swiper-slide-active .bloom-ui-animationWrapper",
+                        ),
                     });
                 },
                 true,
@@ -777,11 +791,12 @@ async function getPlayback(player: Frame): Promise<IPlaybackEvent[]> {
 }
 
 /**
- * Whether Bloom Player has finished reading the page: every one of `expected` has ended, and since
- * the last of them Bloom Player has taken its highlight off the page, as it does when the page's
- * narration is over rather than moving it to another sentence.
+ * Where in `events` Bloom Player finished reading the page, or -1 while it has not: every one of
+ * `expected` has ended, and since the last of them Bloom Player has taken its highlight off the
+ * page, as it does when the page's narration is over rather than moving it to another sentence.
+ * What comes after is the next page's: Bloom Player turns a Motion Book's pages by itself.
  */
-function pageFinished(events: IPlaybackEvent[], expected: string[]): boolean {
+function pageFinishedAt(events: IPlaybackEvent[], expected: string[]): number {
     const lastEnd = Math.max(
         ...expected.map((name) =>
             events.findIndex((e) => e.event === "ended" && e.name === name),
@@ -793,10 +808,13 @@ function pageFinished(events: IPlaybackEvent[], expected: string[]): boolean {
                 !events.some((e) => e.event === "ended" && e.name === name),
         )
     )
-        return false;
-    return events
+        return -1;
+    const cleared = events
         .slice(lastEnd + 1)
-        .some((e) => e.event === "highlight" && e.highlighted.length === 0);
+        .findIndex(
+            (e) => e.event === "highlight" && e.highlighted.length === 0,
+        );
+    return cleared < 0 ? -1 : lastEnd + 1 + cleared;
 }
 
 /**
@@ -822,17 +840,85 @@ export async function expectPreviewPageToPlayRecordings(
     recordings: IPreviewRecording[],
     what: string,
 ): Promise<string[]> {
-    const expected = recordings.map((r) => `${r.id}.mp3`);
     await startNotingPlayback(player);
     await goToPreviewPage(page, player, pageId);
+    return (await waitForPageReading(player, 0, recordings, what)).played;
+}
+
+/**
+ * One page that Bloom Player should read in a Motion Book (see expectMotionBookPreviewToReadPages):
+ * the page's id, its recordings, and how a failure names it.
+ */
+export interface IPreviewPageReading {
+    pageId: string;
+    recordings: IPreviewRecording[];
+    what: string;
+}
+
+/**
+ * Turn the preview to the first of `pages`, and check that Bloom Player reads it and then each
+ * of the others in turn, as it reads a Motion Book shown in landscape: it turns to the next page by
+ * itself once a page's narration is over. Each page is checked as expectPreviewPageToPlayRecordings
+ * checks one, from where the page before it finished. `pages` must follow one another in the
+ * book.
+ */
+export async function expectMotionBookPreviewToReadPages(
+    page: Page,
+    player: Frame,
+    pages: IPreviewPageReading[],
+): Promise<void> {
+    await startNotingPlayback(player);
+    await goToPreviewPage(page, player, pages[0].pageId);
+    let from = 0;
+    for (const reading of pages) {
+        const result = await waitForPageReading(
+            player,
+            from,
+            reading.recordings,
+            reading.what,
+        );
+        expect(
+            result.events
+                .filter((e) => e.event === "play")
+                .map(
+                    (e) =>
+                        `${e.name}: page ${e.pageId}${e.moving ? ", moving" : ", NOT moving"}`,
+                )
+                .sort(),
+            `each recording of ${reading.what} should play while Bloom Player shows that page and moves its picture`,
+        ).toEqual(
+            reading.recordings
+                .map((r) => `${r.id}.mp3: page ${reading.pageId}, moving`)
+                .sort(),
+        );
+        from = result.next;
+    }
+}
+
+/**
+ * Wait until Bloom Player has finished reading a page whose narration starts at `from` in the
+ * record of startNotingPlayback, and check that it played each of the page's `recordings` once, to
+ * its end, while highlighting that recording's text, and played nothing else before it finished
+ * the page. Returns the ids of the recordings in the order Bloom Player started them, and where in
+ * the record the next page's narration starts.
+ */
+async function waitForPageReading(
+    player: Frame,
+    from: number,
+    recordings: IPreviewRecording[],
+    what: string,
+): Promise<{ played: string[]; next: number; events: IPlaybackEvent[] }> {
+    const expected = recordings.map((r) => `${r.id}.mp3`);
     await expect
         .poll(
             async () => {
-                const events = await getPlayback(player);
+                const events = (await getPlayback(player)).slice(from);
                 // A file that fails to load can never end; stop waiting and let the checks below
                 // say which.
                 if (events.some((e) => e.event === "error")) return "error";
-                return pageFinished(events, expected) ? "finished" : "waiting";
+                return pageFinishedAt(events, expected) >= 0
+                    ? "finished"
+                    : "waiting";
             },
             {
                 timeout: 60000,
@@ -840,7 +926,11 @@ export async function expectPreviewPageToPlayRecordings(
             },
         )
         .not.toBe("waiting");
-    const events = await getPlayback(player);
+    const allEvents = (await getPlayback(player)).slice(from);
+    const finishedAt = pageFinishedAt(allEvents, expected);
+    // Up to the end of the page: a Motion Book goes on to read the next page by itself.
+    const events =
+        finishedAt < 0 ? allEvents : allEvents.slice(0, finishedAt + 1);
     expect(
         events.filter((e) => e.event === "error").map((e) => e.name),
         `no recording of ${what} should fail to load`,
@@ -888,7 +978,11 @@ export async function expectPreviewPageToPlayRecordings(
             `"${recording.text}" should stay highlighted, and nothing else be highlighted, while its recording plays`,
         ).toEqual([]);
     }
-    return events
-        .filter((e) => e.event === "play")
-        .map((e) => e.name.replace(/\.mp3$/, ""));
+    return {
+        played: events
+            .filter((e) => e.event === "play")
+            .map((e) => e.name.replace(/\.mp3$/, "")),
+        next: from + events.length,
+        events,
+    };
 }
