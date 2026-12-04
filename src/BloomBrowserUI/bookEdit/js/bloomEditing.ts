@@ -137,6 +137,7 @@ import {
     readClipboardText,
     writeClipboardText,
 } from "../../utils/bloomClipboard";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -1295,13 +1296,7 @@ function offerTemplatePageLabelAbovePage(): void {
  */
 export function setTemplatePageLabel(text: string): string {
     const pageLabel = getTemplatePageLabel()!;
-    const label = text
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        .split(/[\/\\*:?"<>|]/)
-        .join("")
-        // characters that mess something else up, found through experimentation
-        .split(/[#%\r\n]/)
-        .join("");
+    const label = cleanTemplatePageLabel(text);
     pageLabel.textContent = label;
     // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
     const localizationAttr = pageLabel.getAttribute("data-i18n");

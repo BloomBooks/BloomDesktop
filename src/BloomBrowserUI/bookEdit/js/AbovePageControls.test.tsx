@@ -7,8 +7,9 @@ import { renderRoot, unmountRoot } from "../../utils/reactRender";
 const mocks = vi.hoisted(() => ({
     pageIdInFrame: "page-a" as string | undefined,
     toggleChangeLayoutMode: vi.fn(),
-    // The page keeps a label less the characters a label may not have, such as ":".
-    setTemplatePageLabel: vi.fn((text: string) => text.replace(/:/g, "")),
+    // The page keeps a label less the characters a label may not have, such as ":" or "/". Its
+    // implementation is set once the cleaning function is imported, below.
+    setTemplatePageLabel: vi.fn<(text: string) => string>(),
     stopMotionPreview: vi.fn(),
     editingDisabled: false,
 }));
@@ -39,6 +40,9 @@ import {
     resetAbovePageControls,
     updateAbovePageControls,
 } from "./AbovePageControls";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
+
+mocks.setTemplatePageLabel.mockImplementation(cleanTemplatePageLabel);
 
 let container: HTMLDivElement;
 
@@ -178,6 +182,19 @@ describe("the template label box in the bar above the page", () => {
             "Word List",
         );
         expect(input.selectionStart).toBe(4);
+    });
+
+    it("keeps the caret where the author was typing when the page drops a character after it", () => {
+        // A label made before the page dropped "/", so the page still holds one.
+        const input = showLabelBox("Word List/2");
+
+        // An "s" typed after "Word", with the caret just after it.
+        typeInto(input, "Words List/2", 5);
+
+        expect(input.value, "Sanity check: the page dropped the slash").toBe(
+            "Words List2",
+        );
+        expect(input.selectionStart).toBe(5);
     });
 
     it("stays, so a new label can be typed, when the label is emptied", () => {

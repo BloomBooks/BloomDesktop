@@ -9,6 +9,7 @@ import {
 } from "../toolbox/games/DragActivityTabControl";
 import { abovePageControlTypography } from "./abovePageControlStyles";
 import { makeListeners } from "../../utils/listeners";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
 import { useEditingDisabled } from "../workspaceRoot";
 import {
     getEditablePageBundleExports,
@@ -283,11 +284,10 @@ const TemplatePageLabel: React.FunctionComponent<{
                     const kept = page.setTemplatePageLabel(typed);
                     setText(kept);
                     if (kept !== typed) {
+                        // The caret stays after what is left of the text that was before it.
                         setCaretAfterDrop({
-                            at: Math.max(
-                                0,
-                                caret - (typed.length - kept.length),
-                            ),
+                            at: cleanTemplatePageLabel(typed.slice(0, caret))
+                                .length,
                         });
                     }
                 });
