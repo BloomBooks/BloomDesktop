@@ -12,10 +12,10 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { execFile } from "node:child_process";
 import { expect, type Frame, type Page } from "@playwright/test";
 import { getUiString } from "./api";
 import { readZip, type IArchiveEntry } from "./bulkBloomPub";
+import { answerSaveAsDialog, getForegroundWindow } from "./nativeDialogs";
 import { selectPublishDestination } from "./publish";
 
 /** The ePUB screen's preview, and the folder whose ePUB it shows. */
@@ -283,8 +283,9 @@ export async function saveEpub(
             `${filePath} exists already; give saveEpub a new path.`,
         );
     await openEpubScreen(page);
+    const foregroundBefore = await getForegroundWindow();
     await page.getByTestId("PublishTab.Save").click();
-    await answerSaveAsDialog(bloomPid, filePath, 120000);
+    await answerSaveAsDialog(bloomPid, filePath, 120000, foregroundBefore);
     // Bloom writes the zip after the dialog closes (EpubMaker.ZipAndSaveEpub). A zip's directory
     // is the last thing written, so the file is whole once readZip can read it.
     await expect
@@ -350,131 +351,4 @@ function getPackagePath(files: Map<string, string>): string {
  */
 export function attribute(tag: string, name: string): string | undefined {
     return tag.match(new RegExp(`\\s${name}=(["'])(.*?)\\1`))?.[2];
-}
-
-/**
- * Wait up to `timeoutMs` for the Save As dialog of the Bloom with process id `bloomPid`, type
- * `filePath` into its "File name:" box, press Save, and wait until it has closed.
- *
- * The dialog's controls are found by the ids every Windows common file dialog gives them: 1001 for
- * the edit box of "File name:", 1 for the Save button. Pressing a button over UI Automation lets
- * Bloom take the foreground as the dialog closes, even under --dont-disturb, so the foreground is
- * handed back to whoever had it until the dialog is gone, as winformsConfirmRecycle.ts does.
- */
-async function answerSaveAsDialog(
-    bloomPid: number,
-    filePath: string,
-    timeoutMs: number,
-): Promise<void> {
-    const script = `
-$ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
-# Without the Win32 client-side proxies, UI Automation in this process shows the dialog's edit box
-# and buttons as inert Panes, with no Value or Invoke pattern. This is the shape winformsUia.ps1
-# (the run-bloom skill) found to work: compiled C#, the call inside try/catch, returning a string.
-# A void wrapper, or the call made from PowerShell itself, throws a NullReferenceException.
-Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders -TypeDefinition @"
-using System.Windows.Automation;
-public static class BloomUiaProxies {
-  public static string Register() {
-    try {
-      ClientSettings.RegisterClientSideProviders(UIAutomationClientsideProviders.UIAutomationClientSideProviders.ClientSideProviderDescriptionTable);
-      return "registered";
-    } catch (System.Exception e) { return "failed: " + e.Message; }
-  }
-}
-"@
-$proxyState = [BloomUiaProxies]::Register()
-if ($proxyState -ne 'registered') { throw "Could not register the Win32 UI Automation proxies: $proxyState" }
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Fg {
-  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p);
-}
-'@
-function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
-$A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
-$bloomPid = [int]$env:BLOOM_E2E_PID
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $bloomPid)
-$isFileDialog = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, '#32770')
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
-# The dialog is owned by Bloom's main window, so UI Automation shows it inside that window.
-function FindDialog {
-  foreach ($top in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    if ($top.Current.ClassName -eq '#32770') { return $top }
-    $dialog = $top.FindFirst($Scope::Children, $isFileDialog)
-    if ($dialog) { return $dialog }
-  }
-  return $null
-}
-$deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
-do {
-  $dialog = FindDialog
-  $name = $null; $save = $null
-  if ($dialog) {
-    # The "File name:" ComboBox holds an Edit of the same id; only the Edit takes a value.
-    $isEdit = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Edit)
-    $name = $dialog.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.AndCondition((ById '1001'), $isEdit)))
-    $save = $dialog.FindFirst($Scope::Children, (ById '1'))
-  }
-  # The dialog shows before its controls do, so a dialog without them yet is waited on too.
-  if ($name -and $save) {
-    $name.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($env:BLOOM_E2E_FILE)
-    $before = [Fg]::GetForegroundWindow()
-    $beforeWasBloom = (ForegroundPid) -eq $bloomPid
-    $save.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-    function GiveBack { if (-not $beforeWasBloom -and (ForegroundPid) -eq $bloomPid) { [Fg]::SetForegroundWindow($before) | Out-Null } }
-    # Bounded, so a dialog that never closes is reported below instead of hanging the test.
-    $watch = [Diagnostics.Stopwatch]::StartNew()
-    do { GiveBack } while ($watch.ElapsedMilliseconds -lt 30000 -and (FindDialog))
-    GiveBack
-    if (FindDialog) { throw 'The Save As dialog was still open 30 seconds after its Save button was pressed.' }
-    'saved'
-    exit 0
-  }
-  # The pause between scans of a wait that ends as soon as the dialog appears or the deadline
-  # passes. The dialog belongs to another process, so there is no event to wait on instead.
-  $left = ($deadline - (Get-Date)).TotalMilliseconds
-  if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(250, [int]$left)) }
-} while ((Get-Date) -lt $deadline)
-$dialog = FindDialog
-if ($dialog) {
-  # Say what the dialog has instead, so that a failure shows which control was missing.
-  'controls:'
-  foreach ($e in $dialog.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-    '  ' + $e.Current.ControlType.ProgrammaticName + ' id=' + $e.Current.AutomationId + ' name=' + $e.Current.Name
-  }
-} else { 'none' }`;
-    const output = await new Promise<string>((resolve, reject) => {
-        execFile(
-            "powershell",
-            ["-NoProfile", "-NonInteractive", "-Command", script],
-            {
-                encoding: "utf8",
-                // Passed in the environment so that nothing needs quoting for PowerShell.
-                env: {
-                    ...process.env,
-                    BLOOM_E2E_PID: String(bloomPid),
-                    BLOOM_E2E_FILE: filePath,
-                    BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
-                },
-                timeout: timeoutMs + 60000,
-            },
-            (error, stdout, stderr) =>
-                error
-                    ? reject(new Error(`${error.message}\n${stderr}`))
-                    : resolve(stdout.trim()),
-        );
-    });
-    if (output === "none")
-        throw new Error(
-            `Bloom (process ${bloomPid}) showed no Save As dialog within ${timeoutMs} ms.`,
-        );
-    if (output !== "saved")
-        throw new Error(
-            `Bloom's Save As dialog showed no "File name:" box (id 1001) and Save button (id 1) within ${timeoutMs} ms. Its ${output}`,
-        );
 }
