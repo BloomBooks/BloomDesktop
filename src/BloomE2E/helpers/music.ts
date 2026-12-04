@@ -453,3 +453,144 @@ async function readSavedPageAttribute(
         { source: html, name: attribute },
     );
 }
+
+/** One thing that an audio player did, noted by startNotingAudio. */
+export interface IAudioEvent {
+    /**
+     * "play" when the player was told to play, "playing" when sound began (or began again after
+     * a stall), "pause" or "ended".
+     */
+    event: "play" | "playing" | "pause" | "ended";
+    /**
+     * When it happened, in milliseconds since 1970 (performance.timeOrigin + performance.now()),
+     * so that times noted in different frames of Bloom can be compared.
+     */
+    at: number;
+    /** The id of the audio element. */
+    player: string;
+    /**
+     * The name of the file it was playing, from its address, such as "song.mp3" or, for a
+     * recording that the toolbox asks Bloom for through api/audio/wavFile?id=…/audio/<id>.wav,
+     * "<id>.wav".
+     */
+    file: string;
+    /** How far into the file the player was, in seconds. */
+    currentTime: number;
+}
+
+/**
+ * Start noting, in `frame`'s document, each time one of its audio elements starts, pauses or ends.
+ * The Motion tool's Preview plays the page's music through the toolbox's #pzMusicPlayer and the
+ * narration through its #player; Bloom Player plays music through its #music-player. Called again
+ * on the same frame, it empties the record. Read it with getNotedAudio.
+ */
+export async function startNotingAudio(frame: Frame): Promise<void> {
+    await frame.evaluate(() => {
+        const w = window as unknown as { e2eAudio?: unknown[] };
+        if (w.e2eAudio) {
+            w.e2eAudio.length = 0;
+            return;
+        }
+        const events: unknown[] = [];
+        w.e2eAudio = events;
+        // A media element's events do not bubble, so they are caught on their way down.
+        for (const type of ["play", "playing", "pause", "ended"])
+            document.addEventListener(
+                type,
+                (e) => {
+                    const media = e.target;
+                    if (!(media instanceof HTMLMediaElement)) return;
+                    const src = decodeURIComponent(
+                        media.getAttribute("src") ?? "",
+                    );
+                    events.push({
+                        event: type,
+                        at: performance.timeOrigin + performance.now(),
+                        player: media.id,
+                        file:
+                            /([^/?&=]+\.(?:wav|mp3|ogg|m4a))(?:[?&#]|$)/i.exec(
+                                src,
+                            )?.[1] ?? src,
+                        currentTime: media.currentTime,
+                    });
+                },
+                true,
+            );
+    });
+}
+
+/** What startNotingAudio has noted in `frame` since it was last called there. */
+export async function getNotedAudio(frame: Frame): Promise<IAudioEvent[]> {
+    return frame.evaluate(
+        () => (window as unknown as { e2eAudio: IAudioEvent[] }).e2eAudio,
+    );
+}
+
+/**
+ * The files that `player` began to make heard from their start, in order, from what
+ * startNotingAudio noted: each "playing" at the start of its file. A file that was started and
+ * stopped again before any sound came is not in the list; one that was heard and then started over
+ * is in it twice. A stall in the middle of a file is not a new start.
+ */
+export function filesHeardFromTheStart(
+    audio: IAudioEvent[],
+    player: string,
+): string[] {
+    return audio
+        .filter(
+            (e) =>
+                e.player === player &&
+                e.event === "playing" &&
+                e.currentTime < 0.1,
+        )
+        .map((e) => e.file);
+}
+
+/**
+ * Check that the music `file` played all the way through a page's narration: `audio` as
+ * startNotingAudio noted it in the frame that plays the music, and `narrationStart` and
+ * `narrationEnd` the times (as it notes them) of the first recording's start and the last one's
+ * end. The music should have begun to sound by half a second after the first recording started,
+ * not have paused or ended before the last recording ended, and, when it did stop afterwards, have
+ * got as far into the song as the narration lasted, so that a player stuck loading does not pass.
+ */
+export function expectMusicThroughNarration(
+    audio: IAudioEvent[],
+    file: string,
+    narrationStart: number,
+    narrationEnd: number,
+    what: string,
+): void {
+    const tolerance = 500;
+    const music = audio.filter((e) => e.file === file);
+    const sounding = music.find((e) => e.event === "playing");
+    const stopped = music.find(
+        (e) =>
+            (e.event === "pause" || e.event === "ended") &&
+            e.at >= (sounding?.at ?? 0),
+    );
+    const narrationSeconds = (narrationEnd - narrationStart) / 1000;
+    const seconds = (ms: number) => Math.round(ms) / 1000;
+    expect(
+        {
+            startedWithTheNarration:
+                !!sounding && sounding.at <= narrationStart + tolerance,
+            playedUntilTheNarrationEnded:
+                !!sounding && (!stopped || stopped.at >= narrationEnd),
+            gotAsFarAsTheNarrationLasted:
+                !stopped ||
+                stopped.currentTime >= narrationSeconds - tolerance / 1000,
+        },
+        `in ${what}, the page's music (${file}) should play all through the narration, which lasted ${seconds(narrationEnd - narrationStart)} s; its player did: ${JSON.stringify(
+            music.map((e) => ({
+                event: e.event,
+                atSecondsFromNarrationStart: seconds(e.at - narrationStart),
+                currentTime: Math.round(e.currentTime * 100) / 100,
+            })),
+        )}`,
+    ).toEqual({
+        startedWithTheNarration: true,
+        playedUntilTheNarrationEnded: true,
+        gotAsFarAsTheNarrationLasted: true,
+    });
+}
