@@ -456,7 +456,7 @@ export function abovePageControls(page: Page): Locator {
 
 /**
  * Give the page being edited, a page of a template book, a label of its own, the way the template's
- * author does: type it in the label box at the start of the bar above the page and press Enter.
+ * author does: type it in the label box at the start of the bar above the page.
  * Returns once the page holds the new label. The Add Page dialog lists the template's pages under
  * their labels.
  */
@@ -470,7 +470,6 @@ export async function renameTemplatePage(
         "The bar above the page offers no label box, so this is not a page of a template book.",
     ).toBeVisible({ timeout: 30000 });
     await box.fill(label);
-    await box.press("Enter");
     await expect
         .poll(
             () =>

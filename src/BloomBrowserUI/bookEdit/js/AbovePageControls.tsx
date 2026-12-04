@@ -277,13 +277,6 @@ const TemplatePageLabel: React.FunctionComponent<{
                     setText(kept);
                 });
             }}
-            onKeyDown={(event) => {
-                // Enter finishes the label, unless an input method is using it to pick a
-                // character.
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                    event.currentTarget.blur();
-                }
-            }}
             css={[
                 abovePageControlTypography,
                 css`
