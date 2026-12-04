@@ -845,7 +845,6 @@ export default defineConfig(async ({ command }) => {
                 : ["default"],
             outputFile: "./bloombrowserui-test-results.xml",
             includeConsoleOutput: false,
-            globalSetup: ["./crashOnPurpose.globalSetup.ts"],
             // Two projects, both run by `pnpm test`.
             projects: [
                 {

@@ -214,7 +214,7 @@ jobs:
               env:
                   PROCDUMP: ${{ steps.procdump.outputs.path }}
               run: |
-                  $vitest = Start-Process node -NoNewWindow -PassThru -ArgumentList "--stack-size=65500", "node_modules/vitest/vitest.mjs", "run", "--reporter=default", "--reporter=junit", "--outputFile=../../output/Tests/vitest-junit.xml"
+                  $vitest = Start-Process node -NoNewWindow -PassThru -ArgumentList "node_modules/vitest/vitest.mjs", "run", "--reporter=default", "--reporter=junit", "--outputFile=../../output/Tests/vitest-junit.xml"
                   # Without a handle taken while the process runs, ExitCode is empty after it exits.
                   $null = $vitest.Handle
                   $watcher = $null
