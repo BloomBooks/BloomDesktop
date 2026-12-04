@@ -90,9 +90,9 @@ message box a test did not expect. Tests must avoid them (the
 `E2eTestingApi` for the common cases (choose image file, choose video), so journeys
 that need them become automatable.
 
-The save dialog and capture from a camera or microphone have entries of their own: "Save
-commands ask for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer"
-and "Video capture and audio recording need a real camera and microphone".
+The save dialog and recording from a microphone have entries of their own: "Save commands ask
+for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer" and "Recording
+audio needs a real microphone".
 
 seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
 picture, a recording, and a video on a page. The picture has a route: the image chooser is a
@@ -112,13 +112,15 @@ showing the dialog, and Bloom goes back to showing the real one afterwards.
 deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
 machine-wide settings shared with the developer's own Bloom.
 
-## Video capture and audio recording need a real camera and microphone
+## Recording audio needs a real microphone
 
-No hook drives video capture (`e2e/nextFileToChoose` answers file pickers only), and it needs a
-camera, not just buttons. Recording audio needs a real microphone, so it cannot be automated at
-all, which is why `helpers/talkingBook.ts` has `addNarration` (put the mp3 where a recording
-would have gone) alongside the Import Recording path. Fix direction: none known for the capture
-itself; a test puts a prepared file where the capture would have gone, as `addNarration` does.
+The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
+cannot record audio at all. That is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
+where a recording would have gone) alongside the Import Recording path. Video capture is not part
+of this gap: the Sign Language tool records in the browser, and a Bloom launched with
+`test.use({ fakeCamera: true })` gets a camera that Chromium makes up, which
+`helpers/videos.ts` (`recordVideo`) records from. Fix direction: none known for the recording
+itself; a test puts a prepared mp3 where the recording would have gone, as `addNarration` does.
 
 seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
 recording on a page, and the recording has no route: the Talking Book tool records from a real
