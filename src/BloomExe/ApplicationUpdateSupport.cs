@@ -83,7 +83,11 @@ namespace Bloom
             _bloomUpdateManager = null;
             _newVersion = null;
             _lastDownloadPercent = 0;
-            _willInstallUpdateOnExit = false;
+            if (_installUpdateOnExit != null)
+            {
+                Application.ApplicationExit -= _installUpdateOnExit;
+                _installUpdateOnExit = null;
+            }
             _restartingAfterToastClicked = false;
         }
 
@@ -167,11 +171,13 @@ namespace Bloom
         private static int _lastDownloadPercent;
 
         /// <summary>
-        /// True once we have arranged to install a downloaded update as Bloom exits. We must only do
+        /// Set once we have arranged to install a downloaded update as Bloom exits. We must only do
         /// that once: applying the same update twice is how an upgrade fails, or restarts Bloom when
-        /// nobody asked it to.
+        /// nobody asked it to. Kept so that ResetForUnitTests can take it off Application.ApplicationExit:
+        /// in a process with no main message loop, such as a test run, WinForms raises that event when
+        /// a worker thread's message loop ends (see ApplicationContainer).
         /// </summary>
-        private static bool _willInstallUpdateOnExit;
+        private static EventHandler _installUpdateOnExit;
 
         // These three are all "this should not happen" cases, so we have never localized them.
         // They are constants only because each is said twice: once to the user, and once to the
@@ -429,7 +435,7 @@ namespace Bloom
                 // Only ever register one exit handler, however many times we come through here:
                 // applying the same update twice is how an upgrade fails or restarts Bloom when
                 // nobody asked it to.
-                if (_willInstallUpdateOnExit)
+                if (_installUpdateOnExit != null)
                 {
                     reporter.Finished(
                         UpdateAttemptOutcome.Downloaded,
@@ -438,8 +444,7 @@ namespace Bloom
                     );
                     return;
                 }
-                _willInstallUpdateOnExit = true;
-                Application.ApplicationExit += (sender, args) =>
+                _installUpdateOnExit = (sender, args) =>
                 {
                     // Write a file so that if the update fails (e.g., a running process prevents it),
                     // we can detect it on the next launch and warn the user.
@@ -453,6 +458,7 @@ namespace Bloom
                         _bloomUpdateManager.WaitExitThenApplyUpdates(null, true, false);
                     }
                 };
+                Application.ApplicationExit += _installUpdateOnExit;
 
                 reporter.Finished(
                     UpdateAttemptOutcome.Downloaded,
