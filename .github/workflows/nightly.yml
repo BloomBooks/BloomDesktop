@@ -200,12 +200,11 @@ jobs:
             # Do not start vitest under `procdump -x` instead: that returns 0 whatever vitest's
             # exit code is, so a failing run would pass. The step exits with vitest's own code.
             #
-            # A dump holds the crashed process's memory, environment included, and artifacts of
-            # this public repo can be downloaded by anyone. ProcDump watches only the vitest
-            # process, which is given no secrets (the e2e tests, which have a password in their
-            # environment, run in another job), and it stops when that process exits. A minidump
-            # is not the whole heap, but it still holds stacks, module data and probably the
-            # environment, so what keeps it safe is that the process has no secrets.
+            # A dump, even a minidump, holds the process's stacks and environment, and artifacts of
+            # this public repo can be downloaded by anyone. That is safe only because the vitest
+            # process is given no secrets (the e2e tests, which have a password in their
+            # environment, run in another job). ProcDump watches only that process, and stops
+            # when it exits.
             - name: Run browser UI tests
               id: frontend_tests
               # success() reproduces the default gating this step had before the condition was added.
@@ -217,7 +216,6 @@ jobs:
                   $vitest = Start-Process node -NoNewWindow -PassThru -ArgumentList "node_modules/vitest/vitest.mjs", "run", "--reporter=default", "--reporter=junit", "--outputFile=../../output/Tests/vitest-junit.xml"
                   # Without a handle taken while the process runs, ExitCode is empty after it exits.
                   $null = $vitest.Handle
-                  $watcher = $null
                   if ($env:PROCDUMP) {
                       $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
                       New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
