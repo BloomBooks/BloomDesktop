@@ -62,4 +62,8 @@ export default defineConfig({
 
     // Fail a CI run that was pushed with a stray test.only.
     forbidOnly: !!process.env.CI,
+
+    // Writes api-timeline.txt beside each failed test's trace.zip: the Bloom API calls that the
+    // trace recorded, in the order they started.
+    globalTeardown: "./fixtures/apiTimelineTeardown.ts",
 });
