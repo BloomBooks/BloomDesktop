@@ -26,6 +26,7 @@ import "bloom-table/bloom-table-edit.css";
 import "./tableEditing.less";
 import { SetupImagesInContainer } from "./bloomImages";
 import { SetupVideoEditing } from "./bloomVideo";
+import { isBoxSetUp } from "./boxesSetUp";
 import {
     languageClassesOf,
     setUpBoxesBuiltAfterLoad,
@@ -253,17 +254,18 @@ function requestCellLanguages(): void {
  * measured once however many roots there are.
  *
  * The library builds cell content itself, and it does so long after the page
- * loaded: a new row or column, every cell of a nested table, a cell whose
- * content type the user changed, and the whole table again after an undo, which
- * restores the table's innerHTML. Bloom's own page-load pass (SetupElements in
- * bloomEditing.ts) is what makes a bloom-editable typable, gives it CKEditor,
- * its language name and long-press, and what wires an image cell's
- * bloom-canvas; content built after that pass has none of it, so until this
- * runs a cell in a new row cannot be typed in at all.
+ * loaded: a new row or column, a row or column duplicated from another, every
+ * cell of a nested table, a cell whose content type the user changed, and the
+ * whole table again after an undo, which restores the table's innerHTML.
+ * Bloom's own page-load pass (SetupElements in bloomEditing.ts) is what makes a
+ * bloom-editable typable, gives it CKEditor, its language name and long-press,
+ * and what wires an image cell's bloom-canvas; content built after that pass
+ * has none of it, so until this runs a cell in a new row cannot be typed in at
+ * all, and a box in a duplicated row offers no special characters when a
+ * letter is held down (BL-17337).
  *
- * Written to be safe to run again on the same cells: an editable that has been
- * through here has a contenteditable attribute, which is what identifies the
- * ones that still need the treatment.
+ * Written to be safe to run again on the same cells: the boxes already set up
+ * are remembered as elements (boxesSetUp.ts says why their markup cannot tell).
  */
 function wireBloomContentOfNewCells(allRoots: HTMLElement[]): void {
     // A table made in Change Layout mode is not editable there, like the
@@ -283,15 +285,18 @@ function wireBloomContentOfNewCells(allRoots: HTMLElement[]): void {
         );
     // Each root is a cell or a table, so everything below it that is a
     // bloom-editable belongs to some cell of some table.
-    const newEditables = within(".bloom-editable:not([contenteditable])");
+    const editables = within(".bloom-editable");
+    const newEditables = editables.filter((editable) => !isBoxSetUp(editable));
     // Each new box gets what page load gives every box: editing, CKEditor, its language tag, its
     // group's inline pictures and its direction. Every other box in the roots that is showing gets
     // its language tag again, in the same pass: an operation can change a cell's width, which
     // decides whether its box has a tag, and a copied setting can show a box that was hidden.
     // (A hidden box needs no tag, and measuring one makes jQuery lay out the page for it alone.)
-    const oldEditables = within(
-        ".bloom-editable.bloom-visibility-code-on",
-    ).filter((editable) => !newEditables.includes(editable));
+    const oldEditables = editables.filter(
+        (editable) =>
+            isBoxSetUp(editable) &&
+            editable.classList.contains("bloom-visibility-code-on"),
+    );
     setUpBoxesBuiltAfterLoad(newEditables, oldEditables);
     // A root is itself one of these when a cell has just become a picture cell.
     const imageCellSelector = ".bloom-cell[data-content-type='image']";
