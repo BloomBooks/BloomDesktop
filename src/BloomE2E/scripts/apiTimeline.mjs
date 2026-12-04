@@ -20,8 +20,9 @@ import { fileURLToPath } from "node:url";
 import * as zlib from "node:zlib";
 
 /**
- * The files of the zip in `zip`, in order. Handles stored and deflated files, which is all a
- * Playwright trace uses. (helpers/spreadsheetEditing.ts and helpers/bulkBloomPub.ts read zips the
+ * The files of the zip in `zip`, by name, each as a function that reads it. A trace holds many
+ * screenshots and responses that the timeline never reads, so a file is inflated only when it is
+ * read. Handles stored and deflated files, which is all a Playwright trace uses. (helpers/spreadsheetEditing.ts and helpers/bulkBloomPub.ts read zips the
  * same way, but this script runs under plain `node`, which cannot load TypeScript.)
  */
 function readZip(zip) {
@@ -33,7 +34,7 @@ function readZip(zip) {
         throw new Error("This is not a zip file: it has no central directory.");
     const count = zip.readUInt16LE(end + 10);
     let at = zip.readUInt32LE(end + 16);
-    const entries = [];
+    const files = new Map();
     for (let i = 0; i < count; i++) {
         if (zip.readUInt32LE(at) !== 0x02014b50)
             throw new Error(`Zip central directory entry ${i} is damaged.`);
@@ -50,17 +51,14 @@ function readZip(zip) {
             zip.readUInt16LE(localHeader + 26) +
             zip.readUInt16LE(localHeader + 28);
         const raw = zip.subarray(dataStart, dataStart + compressedSize);
-        let data;
-        if (method === 0) data = Buffer.from(raw);
-        else if (method === 8) data = zlib.inflateRawSync(raw);
-        else
+        if (method !== 0 && method !== 8)
             throw new Error(
                 `${name} in the zip uses compression method ${method}, which this cannot read.`,
             );
-        entries.push({ name, data });
+        files.set(name, () => (method === 0 ? raw : zlib.inflateRawSync(raw)));
         at += 46 + nameLength + extraLength + commentLength;
     }
-    return entries;
+    return files;
 }
 
 export const timelineFileName = "api-timeline.txt";
@@ -89,7 +87,7 @@ function readBody(postData, files) {
     if (!postData) return undefined;
     const bytes = postData.text
         ? Buffer.from(postData.text, "utf8")
-        : files.get(`resources/${postData._sha1}`);
+        : files.get(`resources/${postData._sha1}`)?.();
     if (!bytes || bytes.length === 0) return undefined;
     if (/x-www-form-urlencoded/i.test(postData.mimeType))
         return decodeForReading(bytes.toString("utf8"));
@@ -108,20 +106,18 @@ function readBody(postData, files) {
  * recording, and only the calls from then on are this test's.
  */
 export function readApiTimeline(traceZip) {
-    const files = new Map(
-        readZip(fs.readFileSync(traceZip)).map((f) => [f.name, f.data]),
-    );
+    const files = readZip(fs.readFileSync(traceZip));
     const calls = [];
-    for (const [name, data] of files) {
+    for (const [name, read] of files) {
         const network = /^(.*)trace\.network$/.exec(name);
         if (!network) continue;
         const trace = files.get(`${network[1]}trace.trace`);
         const recordingStart =
             (trace &&
-                jsonLines(trace).find((e) => e.type === "context-options")
+                jsonLines(trace()).find((e) => e.type === "context-options")
                     ?.monotonicTime) ??
             0;
-        for (const event of jsonLines(data)) {
+        for (const event of jsonLines(read())) {
             if (event.type !== "resource-snapshot") continue;
             const snapshot = event.snapshot;
             const url = snapshot.request.url;
