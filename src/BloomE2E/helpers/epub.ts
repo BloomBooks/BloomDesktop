@@ -7,8 +7,8 @@
 //    book's manifest as its `url` parameter, and Readium shows the current page of the book in an
 //    iframe of its own (#page-content).
 //  - Save... asks for the file in the native Save As dialog (MiscUtils.
-//    GetOutputFilePathOutsideCollectionFolder), which CDP cannot see. It is answered over Windows UI
-//    Automation, by the common dialog's control ids, which are the same in every UI language.
+//    GetOutputFilePathOutsideCollectionFolder), which CDP cannot see; nativeDialogs'
+//    answerSaveAsDialog answers it.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -270,8 +270,8 @@ async function openEpubScreen(page: Page): Promise<void> {
 /**
  * Open the ePUB screen, click its Save... button, answer Bloom's Save As dialog with `filePath`, and wait
  * until Bloom is done and has written the file. Returns the bytes of the saved ePUB. `filePath`
- * must not exist yet, so that no "replace it?" box comes up, and must be outside the collection
- * folder, which Bloom refuses.
+ * must meet answerSaveAsDialog's conditions; that it does not exist yet is checked here, before
+ * Save... is clicked.
  */
 export async function saveEpub(
     page: Page,
