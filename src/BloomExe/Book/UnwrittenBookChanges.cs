@@ -57,7 +57,7 @@ namespace Bloom.Book
             );
             foreach (
                 var difference in CompareParts(inMemory.Ordered, onDisk.Ordered)
-                    .Concat(CompareParts(inMemory.DataDiv, onDisk.DataDiv))
+                    .Concat(CompareParts(inMemory.Unordered, onDisk.Unordered))
             )
                 yield return difference;
 
@@ -94,12 +94,16 @@ namespace Bloom.Book
             // page, and anything else in the body, in document order, which matters.
             public readonly Dictionary<string, string> Ordered = new Dictionary<string, string>();
 
-            // Each entry of the data div. It is looked up by key, never by position, so the order of
-            // its entries means nothing; Bloom moves them about as it updates them.
-            public readonly Dictionary<string, string> DataDiv = new Dictionary<string, string>();
+            // The parts whose position means nothing: each entry of the data div, which is looked up
+            // by key, never by position, and which Bloom moves about as it updates it; and the
+            // attributes of <html> and <body>, where Bloom records some book-wide settings (whether
+            // a book is leveled or decodable, for one).
+            public readonly Dictionary<string, string> Unordered = new Dictionary<string, string>();
 
             public BookParts(HtmlDom dom)
             {
+                Unordered["html attributes"] = AttributesOf(dom.RawDom.DocumentElement);
+                Unordered["body attributes"] = AttributesOf(dom.Body);
                 foreach (var element in ChildElements(dom.Head))
                 {
                     if (
@@ -115,7 +119,7 @@ namespace Bloom.Book
                     {
                         foreach (var datum in ChildElements(element))
                             Add(
-                                DataDiv,
+                                Unordered,
                                 $"data div {datum.Name} data-book='{datum.GetAttribute("data-book")}' data-xmatter-page='{datum.GetAttribute("data-xmatter-page")}' lang='{datum.GetAttribute("lang")}'",
                                 datum
                             );
@@ -139,6 +143,17 @@ namespace Bloom.Book
                 for (var n = 2; parts.ContainsKey(key); n++)
                     key = $"{name} #{n}";
                 parts[key] = element.GetXmlIgnoringAttributeOrder();
+            }
+
+            // The element's own attributes, in name order, without its content.
+            private static string AttributesOf(SafeXmlElement element)
+            {
+                return string.Join(
+                    " ",
+                    element
+                        .AttributeNames.OrderBy(name => name, StringComparer.Ordinal)
+                        .Select(name => $"{name}=\"{element.GetAttribute(name)}\"")
+                );
             }
         }
 

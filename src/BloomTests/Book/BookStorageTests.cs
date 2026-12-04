@@ -1308,6 +1308,22 @@ namespace BloomTests.Book
             Assert.That(found[0], Does.StartWith("page page-1 differs"));
         }
 
+        [Test]
+        public void UnwrittenBookChanges_BodyAttributeChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            Assert.That(storage.Dom.Body.GetAttribute("data-decodablestage"), Is.Empty); // sanity
+
+            storage.Dom.Body.SetAttribute("data-decodablestage", "3");
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("body attributes differ"));
+
+            storage.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
         private const string kBookWithTwoDataDivEntriesAndTwoPages =
             "<html><head></head><body><div id='bloomDataDiv'><div data-book='bookTitle' lang='en'>Cats</div>"
             + "<div data-book='topic' lang='en'>Animals</div></div>"
