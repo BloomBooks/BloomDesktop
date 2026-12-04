@@ -1,0 +1,323 @@
+// A collection of many long books opens about as quickly as a collection of one, and in it a book
+// previews, opens for editing and duplicates without delay. Bloom once read every book's whole
+// HTML while it drew the collection's tiles, so a collection of a few picture dictionaries kept
+// the splash screen up for half a minute (BL-8376). The manual case used the team's "very large
+// collection" (English Bible Stories); the test makes its own collection of long books instead,
+// from one book copied on disk, each copy with a title and id of its own.
+//
+// Automates "Open Very Large Collection" (Test Case ID 672).
+
+import { randomUUID } from "node:crypto";
+import * as fs from "node:fs";
+import * as Path from "node:path";
+import type { Page } from "@playwright/test";
+import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
+import {
+    addPage,
+    editablePageFrame,
+    getPages,
+    makeBookFromTemplate,
+    typeInGroup,
+    waitForEditablePage,
+    waitForEditTabSettled,
+} from "../helpers/bookMaking";
+import {
+    bookPaneEditButton,
+    chooseFromSelectedBookMenuByTestId,
+    clickBookTile,
+    expectBookInPreview,
+    listEditableBooks,
+    readBookId,
+    waitForCollectionReady,
+    type IBookInfo,
+} from "../helpers/collection";
+import { duplicateCurrentPage } from "../helpers/pageList";
+import { realClick } from "../helpers/realClick";
+import { switchTab, waitForActiveTab } from "../helpers/workspace";
+
+test.use({
+    collectionSpec: { name: "large-collection", languages: ["en"] },
+});
+
+/** The title of the book the test makes, which every copy carries with its number after it. */
+const kTitle = "Long Story";
+/** How many books the large collection holds. */
+const kBookCount = 25;
+/** How many pages of text each book has besides its front and back matter. */
+const kTextPages = 80;
+/**
+ * How much longer the collection of kBookCount books may take to open than the collection of one.
+ * On a developer's machine the difference is under a second. When Bloom reads each book's whole
+ * HTML as it lists the collection, the difference here is several seconds; with the complex books
+ * of BL-8376 it was half a minute.
+ */
+const kMoreTimeToOpenMs = 4000;
+/** How long a book may take to show in the preview, or in the Edit tab, or to be duplicated. */
+const kActionMs = 10000;
+
+/** The title of copy `n` of the book. */
+function copyTitle(n: number): string {
+    return `${kTitle} ${n}`;
+}
+
+/**
+ * Copy the book in `bookFolder` into the same collection as `title`: a folder of that name, its
+ * HTML file renamed to match, every mention of the original title changed to `title`, and a new
+ * bookInstanceId, so that Bloom takes it for a different book. Returns the copy's folder.
+ */
+function copyBook(bookFolder: string, title: string): string {
+    const copy = Path.join(Path.dirname(bookFolder), title);
+    fs.cpSync(bookFolder, copy, { recursive: true });
+    const oldName = Path.basename(bookFolder);
+    for (const file of fs.readdirSync(copy)) {
+        const path = Path.join(copy, file);
+        if (file === `${oldName}.htm`) {
+            const html = fs.readFileSync(path, "utf8");
+            fs.rmSync(path);
+            fs.writeFileSync(
+                Path.join(copy, `${title}.htm`),
+                html.split(kTitle).join(title),
+            );
+        }
+    }
+    const metaPath = Path.join(copy, "meta.json");
+    const meta = JSON.parse(
+        fs.readFileSync(metaPath, "utf8").split(kTitle).join(title),
+    ) as Record<string, unknown>;
+    meta.bookInstanceId = randomUUID();
+    fs.writeFileSync(metaPath, JSON.stringify(meta));
+    return copy;
+}
+
+/**
+ * Quit Bloom and start it again on the same collection, running `betweenStopAndStart` while no
+ * Bloom holds the folder, and return how long Bloom took from starting to show every book of the
+ * collection in a tile with the book that was selected in the preview. Returns the new page too.
+ */
+async function reopenAndTime(
+    bloomApp: { restart: (between?: () => void) => Promise<Page> },
+    bookCount: number,
+    selectedTitle: string,
+    betweenStopAndStart: () => void = () => {},
+): Promise<{ page: Page; ms: number }> {
+    let started = 0;
+    const page = await bloomApp.restart(() => {
+        betweenStopAndStart();
+        started = Date.now();
+    });
+    await waitForCollectionReady(page, slowed(120000));
+    const books = await listEditableBooks(page);
+    expect(
+        books.length,
+        "Sanity check: the reopened collection should hold every book",
+    ).toBe(bookCount);
+    for (const book of books)
+        await expect(
+            page.locator(`.book-button[data-book-id="${book.id}"]`),
+            `the Collections tab should show a tile for "${book.title}"`,
+        ).toHaveCount(1, { timeout: slowed(120000) });
+    await expectBookInPreview(page, selectedTitle);
+    return { page, ms: Date.now() - started };
+}
+
+/** The book of the collection Bloom has open titled `title`. */
+function bookTitled(books: IBookInfo[], title: string): IBookInfo {
+    const book = books.find((b) => b.title === title);
+    if (!book)
+        throw new Error(
+            `The collection has no book titled "${title}"; it has ${books.map((b) => b.title).join(", ")}.`,
+        );
+    return book;
+}
+
+/**
+ * Wait until the Edit tab shows a page of the book in the folder named `title`. A copy opens on the
+ * page the original was left on, so the page frame's address, which is a file in the book's
+ * folder, is what says which book it is.
+ */
+async function waitForEditTabShowing(page: Page, title: string) {
+    await waitForActiveTab(page, "edit");
+    await expect
+        .poll(
+            () => decodeURIComponent(page.frame({ name: "page" })?.url() ?? ""),
+            {
+                timeout: slowed(60000),
+                message: `the Edit tab should show a page of "${title}"`,
+            },
+        )
+        .toContain(`/${title}/`);
+    await waitForEditablePage(page);
+}
+
+test("a collection of many long books opens, previews, edits and duplicates books without delay [Test Case ID 672]", async ({
+    page,
+    bloomApp,
+    step,
+}) => {
+    test.setTimeout(slowed(900000));
+
+    let bookFolder = "";
+    await step(
+        `Make a book of ${kTextPages} pages of text titled "${kTitle}"`,
+        async () => {
+            await makeBookFromTemplate(page, "Basic Book");
+            await waitForEditablePage(page);
+            await editablePageFrame(page)
+                .locator(".bookTitle")
+                .first()
+                .evaluate((e) => e.scrollIntoView({ block: "center" }));
+            await typeInGroup(page, ".bookTitle", "en", kTitle);
+            await addPage(page, "Just Text");
+            await typeInGroup(
+                page,
+                ".bloom-translationGroup",
+                "en",
+                "Once upon a time there was a very long story, which went on page after page. ".repeat(
+                    6,
+                ),
+            );
+            await duplicateCurrentPage(page, kTextPages - 1);
+            expect(
+                (await getPages(page)).length,
+                "Sanity check: the book should have its pages of text",
+            ).toBeGreaterThan(kTextPages);
+            await waitForEditTabSettled(page);
+            await switchTab(page, "collection");
+            const books = await listEditableBooks(page);
+            expect(
+                books.map((b) => b.title),
+                "Sanity check: the collection should hold only the book just made",
+            ).toEqual([kTitle]);
+            bookFolder = books[0].folderPath;
+        },
+    );
+
+    let one = { page, ms: 0 };
+    await step(
+        "Reopen the collection of one book, and time how long it takes to show",
+        async () => {
+            one = await reopenAndTime(bloomApp, 1, kTitle);
+        },
+    );
+
+    let many = { page, ms: 0 };
+    await step(
+        `Copy the book into a collection of ${kBookCount} books, reopen it, and time how long it takes to show`,
+        async () => {
+            many = await reopenAndTime(bloomApp, kBookCount, kTitle, () => {
+                for (let n = 2; n <= kBookCount; n++)
+                    copyBook(bookFolder, copyTitle(n));
+                expect(
+                    new Set(
+                        fs
+                            .readdirSync(Path.dirname(bookFolder))
+                            .filter((f) =>
+                                fs.existsSync(
+                                    Path.join(
+                                        Path.dirname(bookFolder),
+                                        f,
+                                        "meta.json",
+                                    ),
+                                ),
+                            )
+                            .map((f) =>
+                                readBookId(
+                                    Path.join(Path.dirname(bookFolder), f),
+                                ),
+                            ),
+                    ).size,
+                    "Sanity check: every copy should have an id of its own",
+                ).toBe(kBookCount);
+            });
+        },
+    );
+    page = many.page;
+    test.info().annotations.push({
+        type: "time to open",
+        description: `1 book: ${one.ms} ms; ${kBookCount} books: ${many.ms} ms`,
+    });
+    expect(
+        many.ms - one.ms,
+        `the collection of ${kBookCount} long books took ${many.ms} ms to open, against ${one.ms} ms for the collection of one`,
+    ).toBeLessThan(slowed(kMoreTimeToOpenMs));
+
+    const books = await listEditableBooks(page);
+
+    for (const n of [11, 7, 19, 3]) {
+        const title = copyTitle(n);
+        await step(
+            `Click the tile of "${title}" and see its preview`,
+            async () => {
+                const started = Date.now();
+                await clickBookTile(page, bookTitled(books, title).id);
+                await expectBookInPreview(page, title);
+                const ms = Date.now() - started;
+                expect(
+                    ms,
+                    `"${title}" took ${ms} ms to show in the preview`,
+                ).toBeLessThan(slowed(kActionMs));
+            },
+        );
+    }
+
+    for (const n of [7, 19, 3]) {
+        const title = copyTitle(n);
+        await step(`Open "${title}" in the Edit tab`, async () => {
+            await switchTab(page, "collection");
+            await clickBookTile(page, bookTitled(books, title).id);
+            await expectBookInPreview(page, title);
+            const started = Date.now();
+            await realClick(bookPaneEditButton(page));
+            await waitForEditTabShowing(page, title);
+            const ms = Date.now() - started;
+            expect(
+                ms,
+                `"${title}" took ${ms} ms to open in the Edit tab`,
+            ).toBeLessThan(slowed(kActionMs));
+            await waitForEditTabSettled(page);
+        });
+    }
+
+    await step("Duplicate one book several times", async () => {
+        await switchTab(page, "collection");
+        const original = bookTitled(books, copyTitle(23));
+        await clickBookTile(page, original.id);
+        for (let i = 1; i <= 3; i++) {
+            const idsBefore = new Set(
+                (await listEditableBooks(page)).map((b) => b.id),
+            );
+            const started = Date.now();
+            await chooseFromSelectedBookMenuByTestId(
+                page,
+                "CollectionTab.BookMenu.DuplicateBook",
+            );
+            let newIds: string[] = [];
+            await expect
+                .poll(
+                    async () => {
+                        newIds = (await listEditableBooks(page))
+                            .map((b) => b.id)
+                            .filter((id) => !idsBefore.has(id));
+                        return newIds.length;
+                    },
+                    {
+                        timeout: slowed(60000),
+                        message: `Bloom never added duplicate number ${i} to the collection`,
+                    },
+                )
+                .toBe(1);
+            // Bloom's list of books and the tiles drawn from it are updated separately, so the
+            // duplicate counts as made only once its tile shows.
+            await expect(
+                page.locator(`.book-button[data-book-id="${newIds[0]}"]`),
+                `the Collections tab should show a tile for duplicate number ${i}`,
+            ).toBeVisible({ timeout: slowed(60000) });
+            const ms = Date.now() - started;
+            expect(ms, `duplicate number ${i} took ${ms} ms`).toBeLessThan(
+                slowed(kActionMs),
+            );
+            await clickBookTile(page, original.id);
+        }
+    });
+});

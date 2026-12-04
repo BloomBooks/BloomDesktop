@@ -727,4 +727,38 @@ describe("StyleEditor", () => {
             expect.any(String),
         );
     });
+
+    // BL-17240: Normal names no size of its own, so a box switched to it takes its size from its
+    // group, which still has the size it was given while the box was in Heading 1.
+    it("UpdateControlsToReflectAppliedStyle shows Normal's size for a box switched back from Heading 1", () => {
+        $("body").append(
+            "<style id='testSizes'>.testPage { font-size: 16px; } " +
+                "div.bloom-editable.Heading1-style { font-size: 16pt; }</style>" +
+                "<div class='bloom-page testPage'><div class='bloom-translationGroup'>" +
+                "<div id='testTarget' class='bloom-editable Heading1-style bloom-content1' lang='xyz'></div>" +
+                "</div></div>",
+        );
+        const group = $(".bloom-translationGroup").get(0) as HTMLElement;
+        const box = $("#testTarget").get(0) as HTMLElement;
+        const editor = new StyleEditor(
+            "file://" + "C:/dev/Bloom/src/BloomBrowserUI/bookEdit",
+        );
+        editor.boxBeingEdited = box;
+        // cleanupAfterStyleChange does page-layout work that needs a whole edit page.
+        vi.spyOn(editor, "cleanupAfterStyleChange").mockImplementation(
+            () => {},
+        );
+        // The size that the page's setup gave the group while the box was in Heading 1.
+        group.style.fontSize = getComputedStyle(box).fontSize;
+        expect(group.style.fontSize).toBe("21.3333px"); // sanity check: 16pt
+
+        box.classList.replace("Heading1-style", "normal-style");
+        const spy = vi.spyOn(editor, "setValueAndUpdateSelect2Control");
+        // The font has not changed, so the font control (which asks Bloom for the fonts) is left alone.
+        editor.UpdateControlsToReflectAppliedStyle(
+            editor.getFormatValues().fontName,
+        );
+
+        expect(spy).toHaveBeenCalledWith("size-select", "12");
+    });
 });

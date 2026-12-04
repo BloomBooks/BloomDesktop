@@ -1,7 +1,7 @@
 // The Motion tool: its Preview, which plays the page's picture as it will move in a Motion Book,
 // with the page's narration, in the page being edited (motionTool.tsx toggleMotionPreviewPlaying).
 
-import type { Page } from "@playwright/test";
+import type { Frame, Page } from "@playwright/test";
 import { expect } from "../fixtures/bloomTest";
 import { editablePageFrame } from "./bookMaking";
 import { toolboxFrame } from "./toolbox";
@@ -141,4 +141,256 @@ export async function playMotionPreview(
             (window as unknown as { e2eMotionPreview: IMotionPreviewEvent[] })
                 .e2eMotionPreview,
     );
+}
+
+/**
+ * The selector of the copy of the picture that the Motion tool's Preview moves, in the page being
+ * edited (motionTool.tsx toggleMotionPreviewPlaying puts it in a .bloom-animationPreview).
+ */
+export const kMotionToolMovingPicture = `.${kAnimationPreview} .bloom-canvas`;
+/**
+ * The selector of the copy of a page's picture that Bloom Player moves in a Motion Book (it puts the
+ * copy in a .bloom-ui-animationWrapper, the first child of the page).
+ */
+export const kBloomPlayerMovingPicture =
+    ".bloom-ui-animationWrapper .bloom-canvas";
+
+/**
+ * One thing noted by startNotingMotionTiming: the moving picture took a new place or size
+ * ("move"), or a media element started a recording ("play"), played it to its end ("ended") or
+ * failed to load it ("error").
+ */
+export interface IMotionTimingEvent {
+    event: "move" | "play" | "ended" | "error";
+    /**
+     * When it happened, in milliseconds since 1970 (performance.timeOrigin + performance.now()), so
+     * that times noted in different frames of Bloom can be compared.
+     */
+    at: number;
+    /** The id of the .bloom-page that holds the moving picture; empty when none does. */
+    pageId: string;
+    /**
+     * For "move", the picture's new CSS transform; for the others, the recording's id, which names
+     * its file in audio/.
+     */
+    what: string;
+    /**
+     * For "move", the picture's end rectangle (its data-finalrect: left, top, width and height as
+     * fractions of the picture), where the pan and zoom finishes.
+     */
+    finalRect?: string;
+}
+
+/**
+ * Whether a "move" put the picture where its pan and zoom finishes: the place and size that
+ * bloom-player's TransformBasedAnimator gives the picture at the end of its time, worked out from
+ * the end rectangle as that class does. The animator stops on the last animation frame before its
+ * time is up, where the ease has all but stopped, so 1% of the scale and half a percent of the
+ * picture in each direction are allowed.
+ */
+export function isAtFinalPlace(move: IMotionTimingEvent): boolean {
+    const rect = (move.finalRect ?? "").split(" ").map(parseFloat);
+    const shown =
+        /translate\((-?[\d.e-]+)%, (-?[\d.e-]+)%\) scale\(([\d.e-]+)\)/.exec(
+            move.what,
+        );
+    if (rect.length !== 4 || rect.some((n) => isNaN(n) || n < 0) || !shown)
+        return false;
+    const [x, y, width, height] = rect;
+    const scale = 1 / Math.min(width, height);
+    const left = scale * 100 * (0.5 - (0.5 * width + x));
+    const top = scale * 100 * (0.5 - (0.5 * height + y));
+    const [shownLeft, shownTop, shownScale] = shown.slice(1).map(parseFloat);
+    return (
+        Math.abs(shownScale - scale) <= scale * 0.01 &&
+        Math.abs(shownLeft - left) <= 0.5 &&
+        Math.abs(shownTop - top) <= 0.5
+    );
+}
+
+/**
+ * Start noting, in `frame`'s document, when the picture that `movingPicture` selects takes each new
+ * place and size, and when each recording starts and ends. Both the Motion tool and Bloom Player
+ * move a picture by setting a new CSS transform on it each animation frame (bloom-player's
+ * TransformBasedAnimator), so each change of that transform is one step of the pan and zoom. Called
+ * again on the same frame, it empties the record. Read it with getMotionTiming.
+ */
+export async function startNotingMotionTiming(
+    frame: Frame,
+    movingPicture: string,
+): Promise<void> {
+    await frame.evaluate((selector) => {
+        const w = window as unknown as { e2eMotionTiming?: unknown[] };
+        if (w.e2eMotionTiming) {
+            w.e2eMotionTiming.length = 0;
+            return;
+        }
+        const events: unknown[] = [];
+        w.e2eMotionTiming = events;
+        const now = () => performance.timeOrigin + performance.now();
+        const pageIdOf = (element: Element) =>
+            element.closest(".bloom-page")?.id ?? "";
+        const lastTransform = new WeakMap<Element, string>();
+        new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+                const element = mutation.target as HTMLElement;
+                if (!element.matches?.(selector)) continue;
+                const transform = element.style.transform;
+                if (!transform || lastTransform.get(element) === transform)
+                    continue;
+                lastTransform.set(element, transform);
+                events.push({
+                    event: "move",
+                    at: now(),
+                    pageId: pageIdOf(element),
+                    what: transform,
+                    finalRect: element.getAttribute("data-finalrect") ?? "",
+                });
+            }
+        }).observe(document, {
+            attributes: true,
+            attributeFilter: ["style"],
+            subtree: true,
+        });
+        // A media element's events do not bubble, so they are caught on their way down.
+        for (const type of ["play", "ended", "error"])
+            document.addEventListener(
+                type,
+                (e) => {
+                    const media = e.target;
+                    if (!(media instanceof HTMLMediaElement)) return;
+                    // Bloom Player plays audio/<id>.mp3; the Talking Book tool asks Bloom for
+                    // audio/<id>.wav through api/audio/wavFile?id=<that url>.
+                    const url = decodeURIComponent(
+                        media.currentSrc || media.src || "",
+                    );
+                    const match =
+                        /audio\/([^/?&]+)\.(?:wav|mp3)(?:[?&]|$)/.exec(url);
+                    events.push({
+                        event: type,
+                        at: now(),
+                        pageId:
+                            document.querySelector(
+                                ".swiper-slide-active .bloom-page",
+                            )?.id ?? "",
+                        what: match ? match[1] : url,
+                    });
+                },
+                true,
+            );
+    }, movingPicture);
+}
+
+/** What startNotingMotionTiming has noted in `frame` since it was last called there. */
+export async function getMotionTiming(
+    frame: Frame,
+): Promise<IMotionTimingEvent[]> {
+    return frame.evaluate(
+        () =>
+            (window as unknown as { e2eMotionTiming: IMotionTimingEvent[] })
+                .e2eMotionTiming,
+    );
+}
+
+/**
+ * Check that a picture's pan and zoom lasted as long as its page's narration. `moves` are the
+ * picture's "move" events, and `narration` the "play" and "ended" events of the page's recordings
+ * (`recordingIds`), as startNotingMotionTiming notes them; `narrationSeconds` is what Bloom noted the
+ * recordings add up to (their data-duration).
+ *
+ * The picture should move, without stopping on the way, for as long as the recordings last
+ * together; still be moving when the last recording starts, so that it covers every sentence and
+ * not only the first; stop by the time the last one ends; and stop at its end rectangle, so that a
+ * pan and zoom too slow to finish, cut off when the narration ends, does not pass. The caller reads
+ * `moves` once the motion has had time to finish (waitForMotionToFinish). The pan and zoom keeps its own time,
+ * from when it starts: a gap while the next recording loads makes the narration end a little after
+ * it (0.1 to 0.9 s on a fast machine), so the end of the motion is checked against the last
+ * recording's start and end rather than for one moment. Half a second is allowed either way for the
+ * animation frames' own timing. How long the recordings played, from each one's "play" to its
+ * "ended", is given in the failure message but not checked: it includes any stall while a recording
+ * loads.
+ */
+export function expectMotionToSpanNarration(
+    moves: IMotionTimingEvent[],
+    narration: IMotionTimingEvent[],
+    recordingIds: string[],
+    narrationSeconds: number,
+    what: string,
+): void {
+    const tolerance = 0.5;
+    const seconds = (ms: number) => Math.round(ms) / 1000;
+    const spans = recordingIds.map((id) => {
+        const play = narration.find((e) => e.event === "play" && e.what === id);
+        const ended = narration.find(
+            (e) =>
+                e.event === "ended" && e.what === id && e.at >= (play?.at ?? 0),
+        );
+        return { id, play: play?.at, ended: ended?.at };
+    });
+    expect(
+        spans
+            .filter((s) => s.play === undefined || s.ended === undefined)
+            .map((s) => s.id),
+        `each of the page's recordings should play to its end in ${what}`,
+    ).toEqual([]);
+    expect(
+        moves.length,
+        `the picture should move, step by step, in ${what}`,
+    ).toBeGreaterThan(20);
+    const playedFor = seconds(
+        spans.reduce((sum, s) => sum + (s.ended! - s.play!), 0),
+    );
+    const movedFor = seconds(moves[moves.length - 1].at - moves[0].at);
+    const longestStop = Math.max(
+        ...moves.slice(1).map((m, i) => seconds(m.at - moves[i].at)),
+    );
+    const lastMove = moves[moves.length - 1].at;
+    const lastPlay = Math.max(...spans.map((s) => s.play!));
+    const lastEnded = Math.max(...spans.map((s) => s.ended!));
+    expect(
+        {
+            movedAsLongAsTheRecordingsLast:
+                Math.abs(movedFor - narrationSeconds) <= tolerance,
+            neverStoppedOnTheWay: longestStop <= tolerance,
+            stillMovingWhenTheLastRecordingStarted: lastMove > lastPlay,
+            stoppedByTheEndOfTheLastRecording:
+                lastMove <= lastEnded + tolerance * 1000,
+            finishedAtItsEndRectangle: isAtFinalPlace(moves[moves.length - 1]),
+        },
+        `in ${what}, the pan and zoom should last as long as the page's recordings together (Bloom noted ${narrationSeconds} s; they played for ${playedFor} s), and finish at its end rectangle (${moves[moves.length - 1].finalRect}): it moved for ${movedFor} s, stopped for at most ${longestStop} s on the way, stopped moving ${seconds(lastMove - lastPlay)} s after the last recording started and ${seconds(lastMove - lastEnded)} s after it ended, and stopped at ${moves[moves.length - 1].what}`,
+    ).toEqual({
+        movedAsLongAsTheRecordingsLast: true,
+        neverStoppedOnTheWay: true,
+        stillMovingWhenTheLastRecordingStarted: true,
+        stoppedByTheEndOfTheLastRecording: true,
+        finishedAtItsEndRectangle: true,
+    });
+}
+
+/**
+ * Wait until the picture on the page `pageId`, noted by startNotingMotionTiming in `frame`, has
+ * reached its end rectangle (isAtFinalPlace), so that what is noted holds the whole pan and zoom.
+ * Bloom Player finishes reading a page with no regard to its picture, which keeps moving on its own
+ * time.
+ */
+export async function waitForMotionToFinish(
+    frame: Frame,
+    pageId: string,
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                const moves = (await getMotionTiming(frame)).filter(
+                    (e) => e.event === "move" && e.pageId === pageId,
+                );
+                return (
+                    moves.length > 0 && isAtFinalPlace(moves[moves.length - 1])
+                );
+            },
+            {
+                timeout: 30000,
+                message: `The picture on page ${pageId} never reached the end rectangle of its pan and zoom.`,
+            },
+        )
+        .toBe(true);
 }
