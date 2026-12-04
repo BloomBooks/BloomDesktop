@@ -367,3 +367,76 @@ export function pageMenuItem(page: Page, command: PageMenuCommand): Locator {
         name: new RegExp("^" + command + "(\\.\\.\\.)?$"),
     });
 }
+
+/** Where the selected thumbnail's menu triangle is drawn, against the thumbnail it belongs to. */
+export interface IPageMenuTrianglePlace {
+    /** The page whose thumbnail is selected, so a caller can tell a stale measurement. */
+    pageId: string;
+    /** The layout class on the thumbnail, e.g. "A5Portrait" or "A5Landscape". */
+    layout: string;
+    /** The column of the page list that the thumbnail is in, as a person sees it. */
+    column: "left" | "right";
+    /** The thumbnail's grid cell (`.gridItem`), in the page list frame's CSS pixels. */
+    cell: { left: number; right: number; top: number; bottom: number };
+    /** The thumbnail's box (`.pageContainer`), in the same pixels. */
+    thumbnail: { left: number; right: number; top: number; bottom: number };
+    /** The box of the triangle itself (the svg path), in the same pixels. */
+    triangle: { left: number; right: number; top: number; bottom: number };
+    /**
+     * Whether the triangle's middle shows: the topmost element there is the menu button or
+     * something in it, not a caption or another thumbnail drawn over it.
+     */
+    middleShows: boolean;
+}
+
+/**
+ * Measure the selected thumbnail and its menu triangle (`#menuIconHolder`), or undefined while
+ * no thumbnail is selected or the triangle is not drawn yet. The triangle is the svg path, not
+ * the button round it, since the button is larger than the shape a person sees.
+ */
+export async function getPageMenuTrianglePlace(
+    page: Page,
+): Promise<IPageMenuTrianglePlace | undefined> {
+    return pageListFrame(page)
+        .locator("body")
+        .evaluate((body) => {
+            const item = body.querySelector<HTMLElement>(
+                "#pageGridWrapper .gridItem.gridSelected",
+            );
+            const container =
+                item?.querySelector<HTMLElement>(".pageContainer");
+            const button = item?.querySelector<HTMLElement>("#menuIconHolder");
+            const path = button?.querySelector("path");
+            if (!item || !container || !button || !path) return undefined;
+            const box = (r: DOMRect) => ({
+                left: r.left,
+                right: r.right,
+                top: r.top,
+                bottom: r.bottom,
+            });
+            const t = path.getBoundingClientRect();
+            if (t.width === 0 || t.height === 0) return undefined;
+            const hit = body.ownerDocument.elementFromPoint(
+                (t.left + t.right) / 2,
+                (t.top + t.bottom) / 2,
+            );
+            const cell = item.getBoundingClientRect();
+            const lefts = Array.from(
+                body.querySelectorAll("#pageGridWrapper .gridItem"),
+            ).map((i) => i.getBoundingClientRect().left);
+            return {
+                pageId: item.id,
+                column: (cell.left <= Math.min(...lefts) + 1
+                    ? "left"
+                    : "right") as "left" | "right",
+                cell: box(cell),
+                layout:
+                    Array.from(container.classList).find(
+                        (c) => c !== "pageContainer",
+                    ) ?? "",
+                thumbnail: box(container.getBoundingClientRect()),
+                triangle: box(t),
+                middleShows: !!hit && button.contains(hit),
+            };
+        });
+}
