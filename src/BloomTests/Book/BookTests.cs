@@ -132,6 +132,25 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void SetCoverColor_SecondCopyOfTheLegacyRule_IsRemoved()
+        {
+            SetDom(
+                "",
+                kHeadWithBothCoverColorRules
+                    + "<style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #000000 !important;}</style>"
+            );
+            var book = CreateBook();
+
+            book.SetCoverColor("#777777");
+
+            var legacyRules = book
+                .RawDom.SafeSelectNodes("//style[@name='legacyCoverBackgroundColor']")
+                .ToArray();
+            Assert.That(legacyRules.Length, Is.EqualTo(1));
+            Assert.That(legacyRules[0].InnerText, Does.Contain("#777777"));
+        }
+
+        [Test]
         public void SetCoverColor_UpdatesEverything()
         {
             var newValue = "#777777";

@@ -3591,15 +3591,18 @@ namespace Bloom.Book
         )
         {
             //remove any pre-Bloom 6.1 background color rules (which didn't have the nice "name" attribute that we add now)
-            // Our own named rule is left where it is, so that setting the color does not reorder
-            // the head (see AddOrReplaceStyleElement), unless it has to move to the end.
+            // Our own named rule, the first one in the head, is the one AddOrReplaceStyleElement
+            // updates, so it is left where it is, so that setting the color does not reorder the head;
+            // unless it has to move to the end. Any other copy of it goes, as an old rule does.
+            const string kRulesToRemove = "//style[contains(text(), 'bloom-page.coverColor')]";
+            const string kExceptTheOneToKeep =
+                "[not(@name='legacyCoverBackgroundColor' and parent::head and parent::head/parent::html"
+                + " and not(preceding-sibling::style[@name='legacyCoverBackgroundColor']))]";
             SafeXmlNode rule;
             do
             {
                 rule = dom.SelectSingleNode(
-                    overrideAllOtherRules
-                        ? "//style[contains(text(), 'bloom-page.coverColor')]"
-                        : "//style[contains(text(), 'bloom-page.coverColor') and not(@name='legacyCoverBackgroundColor')]"
+                    overrideAllOtherRules ? kRulesToRemove : kRulesToRemove + kExceptTheOneToKeep
                 );
                 if (rule != null)
                     rule.ParentNode.RemoveChild(rule);
