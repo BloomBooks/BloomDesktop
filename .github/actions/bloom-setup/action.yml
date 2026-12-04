@@ -31,33 +31,6 @@ inputs:
 runs:
     using: composite
     steps:
-        - name: Probe ProcDump
-          shell: pwsh
-          run: |
-              $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
-              New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
-              $tools = Join-Path $env:RUNNER_TEMP "procdump"
-              Invoke-WebRequest https://download.sysinternals.com/files/Procdump.zip -OutFile "$tools.zip"
-              Expand-Archive "$tools.zip" -DestinationPath $tools -Force
-              Get-ChildItem $tools | ForEach-Object { "  $($_.Name) $($_.Length)" }
-              $pd = Join-Path $tools "procdump64.exe"
-              (Get-Item $pd).VersionInfo.FileVersion
-              function Show-Dumps($label) { "dumps after ${label}:"; Get-ChildItem $dumpFolder -Force | ForEach-Object { "  $($_.Name) $($_.Length)" } }
-              "--- D: node exits 3 under procdump -e -x"
-              & $pd -accepteula -nobanner -e -x $dumpFolder node.exe -e "process.exit(3)"; "exit $LASTEXITCODE"; Show-Dumps "D"
-              "--- E: node exits 0 under procdump"
-              & $pd -accepteula -nobanner -e -x $dumpFolder node.exe -e "console.log('hi')"; "exit $LASTEXITCODE"; Show-Dumps "E"
-              "--- F: node stack overflow under procdump"
-              & $pd -accepteula -nobanner -e -x $dumpFolder node.exe --stack-size=65500 -e "function f(){f()} f()"; "exit 0x{0:X}" -f $LASTEXITCODE; Show-Dumps "F"
-              "--- G: attach to a running node by pid, then it crashes"
-              $p = Start-Process node -ArgumentList '--stack-size=65500', '-e', '"setTimeout(function(){ function f(){f()} f() }, 8000)"' -PassThru -NoNewWindow
-              $j = Start-Job { param($pd, $id, $f) & $pd -accepteula -nobanner -e $id $f 2>&1 } -ArgumentList $pd, $p.Id, $dumpFolder
-              $p.WaitForExit(); "node exit 0x{0:X}" -f $p.ExitCode
-              Wait-Job $j -Timeout 30 | Out-Null; Receive-Job $j | Select-Object -Last 8
-              Show-Dumps "G"
-              Remove-Item -Recurse -Force $dumpFolder
-              exit 0
-
         # ----- Toolchains -----
 
         - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
