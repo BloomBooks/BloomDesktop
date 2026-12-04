@@ -389,8 +389,11 @@ const validateCanvasAndImages = (document, errors) => {
     for (const canvas of document.querySelectorAll("div.bloom-canvas")) {
         const canvasName = describeElement(canvas);
         const owningPage = closestWithClass(canvas, "bloom-page");
-        if (!owningPage) {
-            errors.push(`${canvasName} must be inside a .bloom-page.`);
+        // A custom cover keeps its whole canvas in the data div (customOutsideFrontCover).
+        if (!owningPage && !canvas.closest("#bloomDataDiv")) {
+            errors.push(
+                `${canvasName} must be inside a .bloom-page or the data div.`,
+            );
         }
 
         const directImages = directElementChildren(canvas).filter(
@@ -445,9 +448,22 @@ const validateCanvasAndImages = (document, errors) => {
         const hasVideo = !!canvasElement.querySelector(
             ":scope > .bloom-videoContainer",
         );
-        if (directImageContainers.length === 0 && !hasText && !hasVideo) {
+        // A rectangle element (a game's coloured box, say) is a shape with no content of its own.
+        const hasShape = !!canvasElement.querySelector(
+            ":scope > .bloom-rectangle",
+        );
+        // The data div keeps a custom cover's elements in a stored form, with inactive text boxes
+        // (tg-inactive) and cover fields, which Bloom turns back into page content.
+        const isStoredCoverElement = !!canvasElement.closest("#bloomDataDiv");
+        if (
+            directImageContainers.length === 0 &&
+            !hasText &&
+            !hasVideo &&
+            !hasShape &&
+            !isStoredCoverElement
+        ) {
             errors.push(
-                `${describeElement(canvasElement)} must directly contain image, text, or video content.`,
+                `${describeElement(canvasElement)} must directly contain image, text, video, or shape content.`,
             );
         }
 

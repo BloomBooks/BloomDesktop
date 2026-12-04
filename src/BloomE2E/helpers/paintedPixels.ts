@@ -283,6 +283,108 @@ export async function compareEncodedPictures(
     );
 }
 
+/**
+ * How two screenshots of the same thing differ, ignoring a move of up to `maxShift` pixels: a
+ * pixel of either one counts as different only when no pixel within `maxShift` of the same place in
+ * the other one is within `tolerance` of it in every colour channel (0 to 255). Returns how many
+ * pixels differ and the box that holds them, or `sizeDiffers` when the two are not the same size.
+ *
+ * A screenshot taken after Bloom recomputes where a picture or box goes (in fractions of a pixel)
+ * can be the same picture a pixel to one side; compared pixel by pixel, every edge of a line drawing
+ * then counts as changed, though nobody would see a difference. A real change (a fill that turned
+ * black, text that moved a line) is not within a pixel or two of anything like it.
+ */
+export async function compareScreenshotsAllowingSmallShifts(
+    page: Page,
+    first: Buffer,
+    second: Buffer,
+    maxShift = 2,
+    tolerance = 48,
+): Promise<{
+    sizeDiffers: boolean;
+    differingPixels: number;
+    box?: { left: number; top: number; right: number; bottom: number };
+}> {
+    return page.evaluate(
+        async ({ first, second, maxShift, tolerance }) => {
+            const decode = async (base64: string) => {
+                const binary = atob(base64);
+                const data = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++)
+                    data[i] = binary.charCodeAt(i);
+                const bitmap = await createImageBitmap(new Blob([data]));
+                const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+                const context = canvas.getContext("2d")!;
+                context.drawImage(bitmap, 0, 0);
+                return context.getImageData(0, 0, bitmap.width, bitmap.height);
+            };
+            const a = await decode(first);
+            const b = await decode(second);
+            if (a.width !== b.width || a.height !== b.height)
+                return { sizeDiffers: true, differingPixels: -1 };
+            const { width, height } = a;
+            let differingPixels = 0;
+            let [left, top, right, bottom] = [width, height, -1, -1];
+            const countUnmatched = (x: ImageData, y: ImageData) => {
+                for (let py = 0; py < height; py++)
+                    for (let px = 0; px < width; px++) {
+                        const i = (py * width + px) * 4;
+                        let matched = false;
+                        for (
+                            let dy = -maxShift;
+                            dy <= maxShift && !matched;
+                            dy++
+                        )
+                            for (
+                                let dx = -maxShift;
+                                dx <= maxShift && !matched;
+                                dx++
+                            ) {
+                                const qx = px + dx;
+                                const qy = py + dy;
+                                if (
+                                    qx < 0 ||
+                                    qy < 0 ||
+                                    qx >= width ||
+                                    qy >= height
+                                )
+                                    continue;
+                                const j = (qy * width + qx) * 4;
+                                matched =
+                                    Math.abs(x.data[i] - y.data[j]) <=
+                                        tolerance &&
+                                    Math.abs(x.data[i + 1] - y.data[j + 1]) <=
+                                        tolerance &&
+                                    Math.abs(x.data[i + 2] - y.data[j + 2]) <=
+                                        tolerance;
+                            }
+                        if (matched) continue;
+                        differingPixels++;
+                        left = Math.min(left, px);
+                        top = Math.min(top, py);
+                        right = Math.max(right, px);
+                        bottom = Math.max(bottom, py);
+                    }
+            };
+            countUnmatched(a, b);
+            countUnmatched(b, a);
+            return differingPixels
+                ? {
+                      sizeDiffers: false,
+                      differingPixels,
+                      box: { left, top, right, bottom },
+                  }
+                : { sizeDiffers: false, differingPixels };
+        },
+        {
+            first: first.toString("base64"),
+            second: second.toString("base64"),
+            maxShift,
+            tolerance,
+        },
+    );
+}
+
 /** The colours of a PNG or JPEG file's pixels at each of `points`. */
 export async function readImageFileColors(
     page: Page,

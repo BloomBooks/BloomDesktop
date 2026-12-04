@@ -12,22 +12,22 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, "..", "..", "..");
 
-const makeBook = (bodyContent) => `<!DOCTYPE html>
+const makeBook = (bodyContent, dataDivContent = "") => `<!DOCTYPE html>
 <html>
 <head><meta name="BloomFormatVersion" content="3.0"></head>
 <body>
-<div id="bloomDataDiv"></div>
+<div id="bloomDataDiv">${dataDivContent}</div>
 ${bodyContent}
 </body>
 </html>`;
 
-const validateTemporaryBook = (testContext, bodyContent) => {
+const validateTemporaryBook = (testContext, bodyContent, dataDivContent) => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "bloom-validator-"));
     testContext.after(() =>
         fs.rmSync(tempDir, { recursive: true, force: true }),
     );
     const bookPath = path.join(tempDir, "Bloom.html");
-    fs.writeFileSync(bookPath, makeBook(bodyContent), "utf8");
+    fs.writeFileSync(bookPath, makeBook(bodyContent, dataDivContent), "utf8");
     return validateBook(bookPath);
 };
 
@@ -177,4 +177,58 @@ test("validator rejects malformed canvas image containers", (testContext) => {
         result.errors.join("\n"),
         /must have exactly one direct img child/,
     );
+});
+
+test("validator accepts a custom cover's canvas in the data div", (testContext) => {
+    const result = validateTemporaryBook(
+        testContext,
+        `<div class="bloom-page" id="page1"><div class="marginBox"></div></div>`,
+        `<div data-book="customOutsideFrontCover" lang="*">
+            <div class="bloom-canvas bloom-has-canvas-element">
+                <div class="bloom-canvas-element bloom-backgroundImage">
+                    <div class="bloom-imageContainer"><img src="cover.png" alt=""></div>
+                </div>
+                <div class="bloom-canvas-element">
+                    <div class="tg-inactive bookTitle" data-default-languages="V"></div>
+                </div>
+            </div>
+        </div>`,
+    );
+
+    assert.deepEqual(result.errors, []);
+});
+
+test("validator rejects a canvas outside both a page and the data div", (testContext) => {
+    const result = validateTemporaryBook(
+        testContext,
+        `<div class="bloom-canvas">
+            <div class="bloom-canvas-element bloom-backgroundImage">
+                <div class="bloom-imageContainer"><img src="stray.png" alt=""></div>
+            </div>
+        </div>`,
+    );
+
+    assert.match(
+        result.errors.join("\n"),
+        /must be inside a \.bloom-page or the data div/,
+    );
+});
+
+test("validator accepts a rectangle canvas element and rejects an empty one", (testContext) => {
+    const result = validateTemporaryBook(
+        testContext,
+        `<div class="bloom-page" id="page1">
+            <div class="marginBox">
+                <div class="bloom-canvas bloom-has-canvas-element">
+                    <div class="bloom-canvas-element drag-item-correct">
+                        <div tabindex="0" class="bloom-rectangle bloom-theme-background"></div>
+                    </div>
+                    <div class="bloom-canvas-element empty-one"></div>
+                </div>
+            </div>
+        </div>`,
+    );
+
+    assert.equal(result.errors.length, 1, JSON.stringify(result.errors));
+    assert.match(result.errors[0], /empty-one.*must directly contain/);
 });
