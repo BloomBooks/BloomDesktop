@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
+    closeAddPageDialog,
     pressUseThisLayout,
     selectPageInAddPageDialog,
     useThisLayoutButton,
@@ -153,6 +154,20 @@ test("Choose Different Layout keeps a page's text and picture, and warns before 
     await chooseImageFile(page, fixtureImage("bird.png"));
     const pictureFile = (await getImagePlacement(page)).fileName;
 
+    // Basic Text & Image -> Just Text would keep the one text box and lose only the picture, so the
+    // dialog warns for the picture alone. The dialog is closed without changing the page.
+    dialog = await openChooserOn(page, contentPage.id, "Just Text");
+    await expect(
+        lossWarning(dialog),
+        "The dialog did not warn that changing Basic Text & Image, with a picture, to Just Text loses the picture.",
+    ).toBeVisible();
+    await expect(useThisLayoutButton(dialog)).toBeDisabled();
+    await closeAddPageDialog(page);
+    expect(
+        await readShownContent(page),
+        "Closing the dialog changed the page.",
+    ).toEqual({ texts: [TEXT], pictureBoxes: 1 });
+
     // Basic Text & Image -> Image in Middle: two text boxes and a picture, so nothing is lost. The
     // text goes to the first text box and the picture to the picture box.
     dialog = await openChooserOn(page, contentPage.id, "Image in Middle");
@@ -167,8 +182,8 @@ test("Choose Different Layout keeps a page's text and picture, and warns before 
         "The picture did not come across to Image in Middle.",
     ).toBe(pictureFile);
 
-    // Image in Middle -> Just Text: no picture box, so the picture would be lost. The dialog warns,
-    // and lets the person go ahead only once they tick "Continue anyway".
+    // Image in Middle -> Just Text, as the case does it: one text box fewer and no picture box. The
+    // dialog warns, and lets the person go ahead only once they tick "Continue anyway".
     dialog = await openChooserOn(page, contentPage.id, "Just Text");
     await expect(
         lossWarning(dialog),
