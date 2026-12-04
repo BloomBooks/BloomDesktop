@@ -216,7 +216,7 @@ export interface IPageFrameExports {
         selection: "standard" | "custom",
         keepCustomLayoutDataWhenSwitchingToStandard: boolean,
     ): Promise<void>;
-    setTemplatePageLabel(text: string): string;
+    setTemplatePageLabel(text: string): void;
     changeImage(imageInfo: IImageInfo): void;
     changeImageByElement(
         imgOrImageContainer: HTMLElement,

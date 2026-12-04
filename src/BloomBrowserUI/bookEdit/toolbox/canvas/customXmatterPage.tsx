@@ -565,9 +565,11 @@ export async function chooseCoverLayout(
         keepCustomLayoutDataWhenSwitchingToStandard,
         true,
     );
+    if (!response) {
+        return;
+    }
     if (
         selection === "custom" &&
-        response &&
         // C# returns the string "false" if we don't have any saved state for custom mode,
         // but currently something in axios converts that to a boolean false.
         // I'm not sure that might not change one day, so we check for both.
@@ -588,11 +590,8 @@ export async function chooseCoverLayout(
             page.getAttribute("id")!,
             false,
         );
-        renderPageLayoutMenu(page);
-    } else if (selection === "custom" && response) {
+    } else if (selection === "custom") {
         showCanvasTool(); // otherwise called from convertXmatterPageToCustom()/finishReactivatingPage()
-        renderPageLayoutMenu(page);
-    } else if (response) {
-        renderPageLayoutMenu(page);
     }
+    renderPageLayoutMenu(page);
 }

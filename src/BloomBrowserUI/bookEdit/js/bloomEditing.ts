@@ -1291,10 +1291,10 @@ function offerTemplatePageLabelAbovePage(): void {
 
 /**
  * Set the label of the page being edited, a page of a template book, to the text, less the
- * characters a label may not have, and return the label the page now has. Called by the bar of
- * controls above the page, through the page frame's exports.
+ * characters a label may not have. Called by the bar of controls above the page, through the page
+ * frame's exports.
  */
-export function setTemplatePageLabel(text: string): string {
+export function setTemplatePageLabel(text: string): void {
     const pageLabel = getTemplatePageLabel()!;
     const label = cleanTemplatePageLabel(text);
     pageLabel.textContent = label;
@@ -1306,7 +1306,6 @@ export function setTemplatePageLabel(text: string): string {
     ) {
         pageLabel.setAttribute("data-i18n", pageLabelL18nPrefix + label);
     }
-    return label;
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {

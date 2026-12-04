@@ -7,9 +7,7 @@ import { renderRoot, unmountRoot } from "../../utils/reactRender";
 const mocks = vi.hoisted(() => ({
     pageIdInFrame: "page-a" as string | undefined,
     toggleChangeLayoutMode: vi.fn(),
-    // The page keeps a label less the characters a label may not have, such as ":" or "/". Its
-    // implementation is set once the cleaning function is imported, below.
-    setTemplatePageLabel: vi.fn<(text: string) => string>(),
+    setTemplatePageLabel: vi.fn(),
     stopMotionPreview: vi.fn(),
     editingDisabled: false,
 }));
@@ -40,9 +38,6 @@ import {
     resetAbovePageControls,
     updateAbovePageControls,
 } from "./AbovePageControls";
-import { cleanTemplatePageLabel } from "./templatePageLabel";
-
-mocks.setTemplatePageLabel.mockImplementation(cleanTemplatePageLabel);
 
 let container: HTMLDivElement;
 

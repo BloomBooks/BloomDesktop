@@ -235,8 +235,7 @@ export const AbovePageControls: React.FunctionComponent = () => {
     );
 };
 
-// The label of a page of a template book, which the template's author can type over. The page gets
-// the new label when the box loses the focus or Enter is pressed.
+// The label of a page of a template book, which the template's author can type over.
 const TemplatePageLabel: React.FunctionComponent<{
     text: string;
 }> = (props) => {
@@ -250,46 +249,32 @@ const TemplatePageLabel: React.FunctionComponent<{
         setTextFromPage(props.text);
         setText(props.text);
     }
-    // When the page drops a character just typed, React writing the shorter text puts the caret at
-    // the end; this is where it belongs instead, until the effect below puts it there. It is a new
-    // object each time, so that the box draws itself again (and the effect runs) even when the
-    // text the page kept is the text the box already had.
-    const input = React.useRef<HTMLInputElement>(null);
-    const [caretAfterDrop, setCaretAfterDrop] = React.useState<{
-        at: number;
-    }>();
-    // An effect because the caret can only be placed once React has written the new text into the
-    // input, which happens after the change handler.
-    React.useLayoutEffect(() => {
-        if (caretAfterDrop) {
-            input.current?.setSelectionRange(
-                caretAfterDrop.at,
-                caretAfterDrop.at,
-            );
-        }
-    }, [caretAfterDrop]);
     return (
         <input
-            ref={input}
             className="template-page-label"
             value={text}
             disabled={editingDisabled}
             // Every change goes into the page at once, as typing in a text box does, so that the
-            // page has it whenever Bloom saves the page, however the author leaves it. The page
-            // keeps the label less the characters a label may not have, and the box shows that.
+            // page has it whenever Bloom saves the page, however the author leaves it. Both the
+            // page and the box keep the text less the characters a label may not have.
             onChange={(event) => {
                 const typed = event.target.value;
-                const caret = event.target.selectionStart ?? typed.length;
+                const kept = cleanTemplatePageLabel(typed);
                 runPageCommand((page) => {
-                    const kept = page.setTemplatePageLabel(typed);
-                    setText(kept);
+                    page.setTemplatePageLabel(typed);
                     if (kept !== typed) {
-                        // The caret stays after what is left of the text that was before it.
-                        setCaretAfterDrop({
-                            at: cleanTemplatePageLabel(typed.slice(0, caret))
-                                .length,
-                        });
+                        // Put the kept text in the box ourselves, with the caret after what is
+                        // left of the text that was before it. React then finds the box already
+                        // holds the text it draws, so it leaves the caret alone.
+                        const caret =
+                            event.target.selectionStart ?? typed.length;
+                        const at = cleanTemplatePageLabel(
+                            typed.slice(0, caret),
+                        ).length;
+                        event.target.value = kept;
+                        event.target.setSelectionRange(at, at);
                     }
+                    setText(kept);
                 });
             }}
             onKeyDown={(event) => {
