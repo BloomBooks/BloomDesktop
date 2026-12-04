@@ -35,8 +35,6 @@ import { default as DeleteIcon } from "@mui/icons-material/DeleteOutline";
 import { getFeatureStatusAsync } from "../../react_components/featureStatus";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
-import { isInChangeLayoutMode } from "../undo/redoKeyBinding";
-import { theOneUndoStack } from "../undo/UndoStack";
 import { EditableDivUtils } from "./editableDivUtils";
 import { getToolboxBundleExports } from "./workspaceFrames";
 import { isInCanvasElementOutsideTableCell } from "../toolbox/canvas/canvasElementConstants";
@@ -82,9 +80,7 @@ import {
     getInlineImageOffsetBasedOn,
     getInlineImagesInEditable,
     getTranslationGroupsWithInlineImages,
-    inlineImageCanUndo,
     InlineImageDock,
-    inlineImageUndo,
     insertInlineImage,
     kInlineImageBottomClass,
     handleInlineImageChanged,
@@ -325,16 +321,20 @@ export interface IInlineImageContentEnd {
  * measurements are in layout pixels. The two differ whenever the page is zoomed, so the caller
  * passes the page's scale (see getViewportPxPerLayoutPx).
  *
- * For a block whose text fits, this returns the block's own rectangle. With a scrollHeight of
- * zero (in jsdom, where nothing is laid out) it returns the rectangle unchanged.
+ * For a block whose text fits, this returns the block's own rectangle, which has the block's
+ * exact height. Its scrollHeight is rounded to whole pixels, so a block 300.5px tall would reach
+ * down to 301px, and an image dragged to the bottom would hang below the block. jsdom lays
+ * nothing out, so there both heights are zero and the rectangle is returned unchanged.
  */
 export function computeBlockContentBox(
     visibleBoxViewportPx: IBox,
     scrollHeightLayoutPx: number,
+    clientHeightLayoutPx: number,
     scrollTopLayoutPx: number,
     viewportPxPerLayoutPx: number,
 ): IBox {
-    if (!(scrollHeightLayoutPx > 0)) return visibleBoxViewportPx;
+    if (!(scrollHeightLayoutPx > clientHeightLayoutPx))
+        return visibleBoxViewportPx;
     return {
         left: visibleBoxViewportPx.left,
         width: visibleBoxViewportPx.width,
@@ -425,7 +425,9 @@ export function clampInlineImageOffset(
     // Negatives and NaN both land here.
     if (!(rounded > 0)) return 0;
     if (maxLayoutPx !== undefined)
-        return Math.min(rounded, Math.max(0, Math.round(maxLayoutPx)));
+        // Rounded down, because a maximum rounded up would let the image hang up to half a pixel
+        // below the block, and Bloom marks a block as overflowing by any amount.
+        return Math.min(rounded, Math.max(0, Math.floor(maxLayoutPx)));
     return rounded;
 }
 
@@ -801,7 +803,6 @@ export function setupInlineImageInteractions(container: HTMLElement): void {
     doc.addEventListener("pointerdown", onPointerDown, true);
     doc.addEventListener("mousedown", onMouseDown, true);
     doc.addEventListener("focusin", onFocusIn);
-    doc.addEventListener("keydown", onUndoOrRedoKeyDown, true);
     doc.addEventListener("keydown", onSelectAllKeyDown, true);
     // inlineImages.ts sends this event when an undo or redo replaces the wrappers, and afterwards the
     // selection has to be updated. It bubbles, so one listener on the document covers the page.
@@ -811,92 +812,6 @@ export function setupInlineImageInteractions(container: HTMLElement): void {
     void getFeatureStatusAsync("AiImageEditing").then((status) => {
         aiImageEditingIsAvailable = status?.visible ?? false;
     });
-}
-
-// Ctrl+Z and Ctrl+Y for picture changes. Inside a text block, CKEditor's undo plugin claims both
-// keys: it prevents their default on keydown and runs its own "undo" or "redo" command, which
-// restores the saved HTML of the focused editable alone. An inline image has a copy in every
-// language's editable in the group, so CKEditor would put back the copy in the focused block and
-// leave the others, including the lang="z" one that a language added later is copied from. And
-// when CKEditor has nothing of its own to undo or redo, it runs no command at all, so the key
-// would do nothing. Outside a text block (a picture clicked when the caret was never in its
-// block), nothing handles Ctrl+Z.
-//
-// So this listens on the page's document in the capture phase, which runs before CKEditor's
-// listeners on the editable. It takes Ctrl+Z when the one undo stack's next undo is a picture
-// change (inlineImageCanUndo, which leaves the key to CKEditor while typing is newer). It takes
-// Ctrl+Y (or Ctrl+Shift+Z) when the stack has something to redo and the focused block's CKEditor
-// has nothing of its own: typing discards what the stack could redo, and a picture change
-// clears the history of the CKEditors in its group (see restartTypingHistories). Either way it
-// stops the event, so CKEditor and the other key handlers never see it.
-// In Change Layout mode origami owns both keys, so this leaves them alone. So do the reader
-// tools, in a text block, while one of their markup tools is selected: they keep their own
-// history of the marked text and take both keys on the editable. That history starts again after
-// a picture change (see restartTypingHistories), so their Ctrl+Z cannot put an old picture back.
-function onUndoOrRedoKeyDown(event: KeyboardEvent): void {
-    const doc = (event.target as Node).ownerDocument ?? document;
-    if (isInChangeLayoutMode(doc)) return;
-    // A form field has its own undo of what was typed in it.
-    if ((event.target as Element).closest?.("input, textarea, select")) return;
-    if (
-        (event.target as Element).closest?.(".bloom-editable") &&
-        getToolboxBundleExports()?.readerToolsHandleUndoKeys()
-    )
-        return;
-    if (isUndoKeystroke(event)) {
-        if (!inlineImageCanUndo()) return;
-        claimKeystroke(event);
-        inlineImageUndo();
-    } else if (isRedoKeystroke(event) || isShiftedUndoKeystroke(event)) {
-        if (!theOneUndoStack.canRedo()) return;
-        if (focusedCkeditorCanRedo(doc)) return;
-        claimKeystroke(event);
-        void theOneUndoStack.redo();
-    }
-}
-
-// Whether this is the Z (or Y) key. CKEditor recognizes its undo and redo keys by keyCode, which
-// is the key's place on the keyboard, so it gets Ctrl+Z on any layout; on a Russian layout, for
-// one, event.key is "я". This has to recognize every Ctrl+Z that CKEditor would, or CKEditor
-// would undo the focused copy of a picture alone.
-function isZKey(event: KeyboardEvent): boolean {
-    return event.key === "z" || event.key === "Z" || event.keyCode === 90;
-}
-function isYKey(event: KeyboardEvent): boolean {
-    return event.key === "y" || event.key === "Y" || event.keyCode === 89;
-}
-
-// Ctrl+Z with no other modifier.
-function isUndoKeystroke(event: KeyboardEvent): boolean {
-    return (
-        event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        isZKey(event)
-    );
-}
-
-// Ctrl+Y with no other modifier.
-function isRedoKeystroke(event: KeyboardEvent): boolean {
-    return (
-        event.ctrlKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        !event.shiftKey &&
-        isYKey(event)
-    );
-}
-
-// Ctrl+Shift+Z, which CKEditor also treats as Redo.
-function isShiftedUndoKeystroke(event: KeyboardEvent): boolean {
-    return (
-        event.ctrlKey &&
-        event.shiftKey &&
-        !event.altKey &&
-        !event.metaKey &&
-        isZKey(event)
-    );
 }
 
 // Ctrl+A in a text block that holds an inline image. Left to the browser, Ctrl+A in a block
@@ -931,30 +846,6 @@ function onSelectAllKeyDown(event: KeyboardEvent): void {
     const selection = editable.ownerDocument.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-}
-
-function claimKeystroke(event: KeyboardEvent): void {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-}
-
-// Whether the CKEditor of the text block that has the focus has a redo of its own: a snapshot
-// after the current one. This reads the snapshots rather than CKEditor's redoable(), whose flag
-// can say there is a redo after a save has dropped it.
-function focusedCkeditorCanRedo(doc: Document): boolean {
-    const editable = (doc.activeElement as HTMLElement | null)?.closest(
-        ".bloom-editable",
-    ) as
-        | (HTMLElement & {
-              bloomCkEditor?: {
-                  undoManager?: { index: number; snapshots: object[] };
-              };
-          })
-        | null;
-    const undoManager = editable?.bloomCkEditor?.undoManager;
-    return (
-        !!undoManager && undoManager.index < undoManager.snapshots.length - 1
-    );
 }
 
 /**
@@ -1672,6 +1563,9 @@ interface IInlineImageResizeState {
     horizontalSign: number;
     // How much the block overflowed when the resize began. See continueResize.
     startOverflowLayoutPx: number;
+    // How far the picture reached below the bottom of its block when the resize began, or zero.
+    // See resizedPictureHangsFurtherBelowBlock.
+    startHangBelowBlockViewportPx: number;
     // The largest width, as a percentage of the editable, that this resize has found to fit (at
     // first the width the picture started at), and the smallest it has found not to fit
     // (Infinity until one fails). The picture is always left at fittingPercent after a move that
@@ -1835,6 +1729,7 @@ function startDrag(
         editableContentBoxViewportPx: computeBlockContentBox(
             getBox(editable),
             editable.scrollHeight,
+            editable.clientHeight,
             editable.scrollTop,
             viewportPxPerLayoutPx,
         ),
@@ -2071,21 +1966,14 @@ function applyMove(
         // now. The distance from there to the block's bottom is how much more the current
         // offset may grow. The offset is padding inside the wrapper, so it does not move the
         // wrapper's top, and the limit holds for the new offset as exactly as for the current
-        // one. The bottom of the wrapper includes its bottom margin, which a left
-        // or right image has to keep the text below it away. The block counts that margin as
-        // content, so an offset that pushed it past the bottom would make the block overflow,
-        // and the whole move would be undone, leaving the image wherever the move before it
-        // happened to stop.
+        // one.
         let maxLayoutPx: number | undefined;
         const currentOffsetLayoutPx = getInlineImageOffsetLayoutPx(
             state.wrapper,
         );
         if (!degenerate) {
             const wrapperBottomViewportPx =
-                getWrapperBottomWithMarginViewportPx(
-                    state.wrapper,
-                    state.viewportPxPerLayoutPx,
-                );
+                state.wrapper.getBoundingClientRect().bottom;
             maxLayoutPx =
                 currentOffsetLayoutPx +
                 (blockBottomViewportPx - wrapperBottomViewportPx) /
@@ -2149,32 +2037,6 @@ function measureLineHeightViewportPx(state: IInlineImageDragState): number {
     const lineHeightLayoutPx =
         parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
     return lineHeightLayoutPx * state.viewportPxPerLayoutPx;
-}
-
-// Where the bottom of a wrapper's margin box is on the screen. The block has to hold the
-// wrapper's bottom margin as well as the wrapper.
-function getWrapperBottomWithMarginViewportPx(
-    wrapper: HTMLElement,
-    viewportPxPerLayoutPx: number,
-): number {
-    return (
-        wrapper.getBoundingClientRect().bottom +
-        getBottomMarginViewportPx(wrapper, viewportPxPerLayoutPx)
-    );
-}
-
-// The height of a wrapper's bottom margin on the screen. A left or right image has one, to keep
-// the text below it away.
-function getBottomMarginViewportPx(
-    wrapper: HTMLElement,
-    viewportPxPerLayoutPx: number,
-): number {
-    const marginLayoutPx =
-        parseFloat(
-            wrapper.ownerDocument.defaultView!.getComputedStyle(wrapper)
-                .marginBottom,
-        ) || 0;
-    return marginLayoutPx * viewportPxPerLayoutPx;
 }
 
 // Scrolls the block so that the picture being dragged stays on the screen, and moves the
@@ -2253,11 +2115,7 @@ function reorderInFloatingCluster(
         state.wrapper,
         targetTopViewportPx - getContentTopViewportPx(state.editable),
     );
-    orderFloatsSoEachCanReachItsTop(
-        state.editable,
-        wantedTops,
-        state.viewportPxPerLayoutPx,
-    );
+    orderFloatsSoEachCanReachItsTop(state.editable, wantedTops);
 }
 
 /** One floating image, as computeInlineImageFloatOrder needs it. All values in viewport px. */
@@ -2265,9 +2123,8 @@ export interface IInlineImageFloatPlacement {
     dock: InlineImageDock;
     // Where the top of the image should be.
     wantedTopViewportPx: number;
-    // The image's height plus the wrapper's bottom margin: how far below its top the next float
-    // that has to clear it may start.
-    heightWithMarginViewportPx: number;
+    // The image's height: how far below its top the next float that has to clear it may start.
+    heightViewportPx: number;
 }
 
 /**
@@ -2313,8 +2170,7 @@ export function computeInlineImageFloatOrder(
             if (clears)
                 top = Math.max(
                     top,
-                    reachableTop[other] +
-                        floats[other].heightWithMarginViewportPx,
+                    reachableTop[other] + floats[other].heightViewportPx,
                 );
         });
         reachableTop[index] = top;
@@ -2330,7 +2186,6 @@ export function computeInlineImageFloatOrder(
 function orderFloatsSoEachCanReachItsTop(
     editable: HTMLElement,
     wantedTops: Map<HTMLElement, number>,
-    viewportPxPerLayoutPx: number,
 ): void {
     const floats = getFloatingWrappersIn(editable);
     if (floats.length < 2) return;
@@ -2343,9 +2198,7 @@ function orderFloatsSoEachCanReachItsTop(
                 wantedTopViewportPx:
                     wantedTops.get(wrapper) ??
                     imageBox.top - contentTopViewportPx,
-                heightWithMarginViewportPx:
-                    imageBox.height +
-                    getBottomMarginViewportPx(wrapper, viewportPxPerLayoutPx),
+                heightViewportPx: imageBox.height,
             };
         }),
     );
@@ -2383,6 +2236,7 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
     if (editableWidthViewportPx <= 0) return;
     const corner = (handle.getAttribute(kInlineImageCornerAttribute) ??
         "se") as InlineImageHandleCorner;
+    const startOverflowLayoutPx = measureBlockOverflowLayoutPx(editable);
     resizeState = {
         wrapper,
         editable,
@@ -2390,7 +2244,13 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
         startWidthViewportPx: getImageBox(wrapper).width,
         editableWidthViewportPx,
         horizontalSign: getInlineImageHandleHorizontalSign(corner),
-        startOverflowLayoutPx: measureBlockOverflowLayoutPx(editable),
+        startOverflowLayoutPx,
+        // A block that already overflowed scrolls, and the resize sets no limit on how far the
+        // picture reaches below it, as shouldRevertInlineImageMove sets none on its overflow.
+        startHangBelowBlockViewportPx:
+            startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx
+                ? Number.POSITIVE_INFINITY
+                : measureHangBelowBlockViewportPx(wrapper, editable),
         fittingPercent: getInlineImageWidthPercent(
             wrapper,
             getImageBox(wrapper).width,
@@ -2440,10 +2300,11 @@ function continueResize(
     const tryWidth = (candidate: number): boolean => {
         applyResizeWidth(state, candidate);
         applied = candidate;
-        const fits = !shouldRevertInlineImageMove(
-            state.startOverflowLayoutPx,
-            measureBlockOverflowLayoutPx(state.editable),
-        );
+        const fits =
+            !shouldRevertInlineImageMove(
+                state.startOverflowLayoutPx,
+                measureBlockOverflowLayoutPx(state.editable),
+            ) && !resizedPictureHangsFurtherBelowBlock(state);
         if (fits) state.fittingPercent = candidate;
         else state.tooBigPercent = candidate;
         return fits;
@@ -2462,6 +2323,34 @@ function continueResize(
         applyResizeWidth(state, state.fittingPercent);
 }
 
+// Whether the picture being resized reaches further below the bottom of its block than it did when
+// the resize began. The rounding allowance in shouldRevertInlineImageMove would let the picture
+// hang up to a pixel below the block, and Bloom marks a block that overflows by any amount, so a
+// picture that grows down to the bottom is stopped by the block's exact edge, as a dragged one
+// is. A picture that already hung below the block (as one saved by an older Bloom can) may still
+// be made narrower, which brings it up, but not wider.
+function resizedPictureHangsFurtherBelowBlock(
+    state: IInlineImageResizeState,
+): boolean {
+    return (
+        measureHangBelowBlockViewportPx(state.wrapper, state.editable) >
+        state.startHangBelowBlockViewportPx
+    );
+}
+
+// How far a wrapper reaches below the bottom of its block on the screen, or zero when it is
+// inside.
+function measureHangBelowBlockViewportPx(
+    wrapper: HTMLElement,
+    editable: HTMLElement,
+): number {
+    return Math.max(
+        0,
+        wrapper.getBoundingClientRect().bottom -
+            editable.getBoundingClientRect().bottom,
+    );
+}
+
 // How many times continueResize may halve the gap while looking for the largest width that
 // fits. Each step measures the layout once. Eight steps narrow a gap of 90% (the whole range
 // of widths) to well under 1%.
@@ -2478,11 +2367,7 @@ function applyResizeWidth(
     // computeInlineImageFloatOrder for why that must not move the pictures on the other side.
     // Reordering can move the resized wrapper in the DOM too, which changes where its offset is
     // measured from, so it is put back where it started like the others.
-    orderFloatsSoEachCanReachItsTop(
-        state.editable,
-        state.imageTopsInContent,
-        state.viewportPxPerLayoutPx,
-    );
+    orderFloatsSoEachCanReachItsTop(state.editable, state.imageTopsInContent);
     restoreImagePositions(
         state.editable,
         state.imageTopsInContent,
@@ -2537,6 +2422,7 @@ function getContentTopViewportPx(editable: HTMLElement): number {
     return computeBlockContentBox(
         getBox(editable),
         editable.scrollHeight,
+        editable.clientHeight,
         editable.scrollTop,
         getViewportPxPerLayoutPx(editable),
     ).top;

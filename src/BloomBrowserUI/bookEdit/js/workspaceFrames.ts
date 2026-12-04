@@ -84,6 +84,28 @@ function getRootWindow(): Window {
     return window.parent || window;
 }
 
+/**
+ * Number a page click, for Bloom to act on clicks in the order they were made (BL-17258; see
+ * PageClickOrder.cs). The page list and the All Pages grid are separate documents, so the count is
+ * kept on the workspace's root window, which both share. Only numbers and a string are kept there,
+ * so nothing on it belongs to a frame that may be gone. The session names this root document:
+ * when it is reloaded, the count starts again, and Bloom knows not to compare across that.
+ */
+export function numberPageClick(): { session: string; number: number } {
+    const root = getRootWindow() as Window & {
+        bloomPageClickSession?: string;
+        bloomPageClickCount?: number;
+    };
+    // Formed like pageSnapshot.ts's page load id.
+    root.bloomPageClickSession ??=
+        Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+    root.bloomPageClickCount = (root.bloomPageClickCount ?? 0) + 1;
+    return {
+        session: root.bloomPageClickSession,
+        number: root.bloomPageClickCount,
+    };
+}
+
 function getFrame(id: string): Window | null {
     const element = getRootWindow().document.getElementById(id);
     if (!element) {

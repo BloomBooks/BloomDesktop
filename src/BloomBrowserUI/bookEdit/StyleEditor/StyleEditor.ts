@@ -23,6 +23,7 @@ import theOneLocalizationManager from "../../lib/localizationManager/localizatio
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import {
     IsPageXMatter,
+    matchGroupFontSizesToLanguage1,
     SetupThingsSensitiveToStyleChanges,
 } from "../js/bloomEditing";
 import "../../lib/jquery.alphanum";
@@ -32,6 +33,10 @@ import { EditableDivUtils } from "../js/editableDivUtils";
 import { ensureFieldFitsOnCustomPage } from "../toolbox/canvas/derivedFieldFitting";
 import { renderRoot } from "../../utils/reactRender";
 import FontSelectComponent, { IFontMetaData } from "./fontSelectComponent";
+import {
+    getDistanceToClearPageNumber,
+    getPageNumberRect,
+} from "./pageNumberDodge";
 import * as React from "react";
 import {
     ISimpleColorPickerDialogProps,
@@ -1143,7 +1148,41 @@ export default class StyleEditor {
             }
 
             fmtButton.style.left = leftPx + "px";
+            // Only here: the canvas-element gear is hidden (editMode.less), and the quiz gear
+            // sits at the right edge, where moving right cannot help.
+            this.moveFormatButtonClearOfPageNumber(fmtButton, scale);
         }
+    }
+
+    /**
+     * If the page number covers the format button, move the button right until it is clear,
+     * unless that would take it out of its text box (an origami pane may clip it there).
+     * Call it after setting the button's style.left, which this adds to.
+     */
+    private moveFormatButtonClearOfPageNumber(
+        fmtButton: HTMLElement,
+        scale: number,
+    ): void {
+        const page = fmtButton.closest(".bloom-page") as HTMLElement | null;
+        const textBox = fmtButton.parentElement;
+        if (!page || !textBox) return;
+        // The button's own rectangle is empty while it is hidden, so use its known size.
+        const buttonBounds = fmtButton.getBoundingClientRect();
+        const button = {
+            left: buttonBounds.left,
+            top: buttonBounds.top,
+            right: buttonBounds.left + this.fmtButtonWidth * scale,
+            bottom: buttonBounds.top + this.fmtButtonHeight * scale,
+        };
+        const distance = getDistanceToClearPageNumber(
+            button,
+            getPageNumberRect(page, scale),
+            2 * scale,
+            textBox.getBoundingClientRect().right,
+        );
+        if (distance > 0)
+            fmtButton.style.left =
+                parseFloat(fmtButton.style.left) + distance / scale + "px";
     }
 
     private updateFontControl(
@@ -2292,6 +2331,11 @@ export default class StyleEditor {
     }
 
     public UpdateControlsToReflectAppliedStyle(oldFontName: string) {
+        // A style that names no size of its own takes the box's size from its group, so the
+        // group's size must follow the new style before the box's size is read.
+        matchGroupFontSizesToLanguage1(
+            $(this.boxBeingEdited).closest(".bloom-translationGroup").toArray(),
+        );
         const current = this.getFormatValues();
         // While we push the new style's values into the controls, their change handlers
         // must not treat those updates as user edits. The finally is essential: if any

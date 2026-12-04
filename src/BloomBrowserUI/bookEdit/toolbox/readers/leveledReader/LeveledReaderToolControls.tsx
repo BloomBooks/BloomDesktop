@@ -376,6 +376,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="PerSentence"
                     maxNum={model.maxWordsPerSentenceOnThisPage()}
                     actualNum={props.bookStats["actualWordsPerSentence"]}
+                    actualTestId="leveled-reader-longest-sentence-this-page"
                 >
                     longest sentence
                 </StatsRow>
@@ -387,6 +388,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="Total"
                     maxNum={model.maxWordsPerBook()}
                     actualNum={props.bookStats["actualWordCount"]}
+                    actualTestId="leveled-reader-words-in-book"
                 >
                     total
                 </StatsRow>
@@ -394,6 +396,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="PerPage"
                     maxNum={model.maxWordsPerPage()}
                     actualNum={props.bookStats["actualWordsPerPageBook"]}
+                    actualTestId="leveled-reader-words-per-page-in-book"
                 >
                     per page
                 </StatsRow>
@@ -401,6 +404,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="Unique"
                     maxNum={model.maxUniqueWordsPerBook()}
                     actualNum={props.bookStats["actualUniqueWords"]}
+                    actualTestId="leveled-reader-unique-words-in-book"
                 >
                     unique
                 </StatsRow>
@@ -412,6 +416,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     maxNum={model.maxWordsPerSentenceOnThisPage()}
                     hideMaxNum={true}
                     actualNum={props.bookStats["actualMaxWordsPerSentence"]}
+                    actualTestId="leveled-reader-longest-sentence-in-book"
                 >
                     longest sentence
                 </StatsRow>
@@ -420,6 +425,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     maxNum={model.maxAverageWordsPerSentence()}
                     actualNum={props.bookStats["actualAverageWordsPerSentence"]}
                     isAverage={true}
+                    actualTestId="leveled-reader-average-words-per-sentence"
                 >
                     avg per sentence
                 </StatsRow>
@@ -427,6 +433,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="AveragePerPage"
                     maxNum={model.maxAverageWordsPerPage()}
                     actualNum={props.bookStats["actualAverageWordsPerPage"]}
+                    actualTestId="leveled-reader-average-words-per-page"
                     isAverage={true}
                 >
                     avg per page
@@ -437,6 +444,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="ThisPageLC"
                     maxNum={model.maxGlyphsPerWord()}
                     actualNum={props.bookStats["actualLettersPerWord"]}
+                    actualTestId="leveled-reader-longest-word-this-page"
                 >
                     this page
                 </StatsRow>
@@ -447,6 +455,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     maxNum={model.maxGlyphsPerWord()}
                     hideMaxNum={true}
                     actualNum={props.bookStats["actualMaxGlyphsPerWord"]}
+                    actualTestId="leveled-reader-longest-word-in-book"
                 >
                     max in book
                 </StatsRow>
@@ -454,6 +463,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="AverageInBook"
                     maxNum={model.maxAverageGlyphsPerWord()}
                     actualNum={props.bookStats["actualAverageGlyphsPerWord"]}
+                    actualTestId="leveled-reader-average-letters-per-word"
                     isAverage={true}
                 >
                     avg in book
@@ -464,6 +474,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="ThisPageLC"
                     maxNum={model.maxSentencesPerPage()}
                     actualNum={props.bookStats["actualSentencesPerPage"]}
+                    actualTestId="leveled-reader-sentences-this-page"
                 >
                     this page
                 </StatsRow>
@@ -471,6 +482,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="TotalInBook"
                     maxNum={model.maxSentencesPerBook()} // this function seems to always return 0, even if all of the level maximums in the leveled reader setup are checked and given values
                     actualNum={props.bookStats["actualSentenceCount"]}
+                    actualTestId="leveled-reader-sentences-in-book"
                 >
                     total in book
                 </StatsRow>
@@ -478,6 +490,7 @@ export const LeveledReaderStats: FunctionComponent<{
                     l10nKeySuffix="AverageInBook"
                     maxNum={model.maxAverageSentencesPerPage()}
                     actualNum={props.bookStats["actualAverageSentencesPerPage"]}
+                    actualTestId="leveled-reader-average-sentences-per-page"
                     isAverage={true}
                 >
                     avg in book

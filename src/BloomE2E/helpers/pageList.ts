@@ -398,6 +398,59 @@ export async function clickPageThumbnail(
     await target.click();
 }
 
+/**
+ * Deliver a click on a page's thumbnail the way Bloom gets it when the user clicks the thumbnail
+ * and then, at once, another workspace tab, and Bloom handles the tab change first (BL-17089). Both
+ * requests wait for the same lock in Bloom, which does not take them in order, so a person can
+ * produce this order but cannot choose it; a test can only get it by sending the page list's own
+ * request, pageList/pageClicked, after it has left the Edit tab. Call it with the Edit tab hidden.
+ *
+ * Returns whether Bloom started opening the page, which is what the page list itself is told.
+ */
+export async function deliverLatePageThumbnailClick(
+    page: Page,
+    pageId: string,
+): Promise<boolean> {
+    return sendPageThumbnailClick(page, pageId, "late click");
+}
+
+/**
+ * Send Bloom the request that a click on a page's thumbnail sends, pageList/pageClicked, without
+ * going through the page list. Use it only for a timing the page list cannot be made to produce,
+ * such as two clicks reaching Bloom before the first page has loaded (BL-17258): a real click goes
+ * through the browser's own event handling and cannot be timed against a page load in Bloom.
+ *
+ * order numbers the click as the page list does (a session and the click's place in it; see
+ * numberPageClick), so that a test can deliver clicks out of the order they were made in; without
+ * it, Bloom takes the click as current.
+ *
+ * Returns whether Bloom is on its way to the page, which is what the page list itself is told.
+ */
+export async function sendPageThumbnailClick(
+    page: Page,
+    pageId: string,
+    detail: string,
+    order?: { session: string; number: number },
+): Promise<boolean> {
+    const response = await apiPost(
+        page,
+        "pageList/pageClicked",
+        JSON.stringify({
+            pageId,
+            detail,
+            clickSession: order?.session,
+            clickNumber: order?.number,
+        }),
+        "application/json",
+    );
+    const reply = JSON.parse(response.body) as unknown;
+    if (typeof reply !== "boolean")
+        throw new Error(
+            `pageList/pageClicked should answer true or false, but answered: ${response.body}`,
+        );
+    return reply;
+}
+
 /** The red X Bloom draws across a page while it asks to confirm removing it. */
 export interface IRemovalMark {
     left: number;
@@ -445,4 +498,173 @@ export async function getRemovalMark(
             `The page frame shows ${marks.length} red X's; Bloom should draw one at most.`,
         );
     return marks[0];
+}
+
+/** Where the page list is scrolled to, and which thumbnails it shows. */
+export interface IPageListScroll {
+    /** How far down the list is scrolled, in CSS pixels. */
+    scrollTop: number;
+    /** The furthest down it can scroll; 0 when every thumbnail fits and there is no scroll bar. */
+    maxScrollTop: number;
+    /** The pages whose thumbnails show from top to bottom in the list's visible area, in order. */
+    pageIdsFullyShown: string[];
+}
+
+/**
+ * Where the page list is scrolled to, and which pages' thumbnails show whole in it.
+ *
+ * The thumbnails scroll inside `#pageGridWrapper` (pageThumbnailList.less), not the frame's own
+ * document.
+ */
+export async function getPageListScroll(page: Page): Promise<IPageListScroll> {
+    return pageListFrame(page).evaluate(() => {
+        const wrapper = document.getElementById("pageGridWrapper");
+        if (!wrapper) throw new Error("The page list has no #pageGridWrapper.");
+        const area = wrapper.getBoundingClientRect();
+        const top = area.top + wrapper.clientTop;
+        const bottom = top + wrapper.clientHeight;
+        const pageIdsFullyShown = Array.from(
+            wrapper.querySelectorAll(".gridItem:not(.placeholder)"),
+        )
+            .filter((item) => {
+                const box = item.getBoundingClientRect();
+                return box.height > 0 && box.top >= top && box.bottom <= bottom;
+            })
+            .map((item) => item.id);
+        return {
+            scrollTop: wrapper.scrollTop,
+            maxScrollTop: wrapper.scrollHeight - wrapper.clientHeight,
+            pageIdsFullyShown,
+        };
+    });
+}
+
+/** Wait until the page list has stopped scrolling, and say where it came to rest. */
+async function waitForPageListToStopScrolling(
+    page: Page,
+): Promise<IPageListScroll> {
+    let previous = -1;
+    let latest: IPageListScroll | undefined;
+    await expect
+        .poll(
+            async () => {
+                latest = await getPageListScroll(page);
+                const still = latest.scrollTop === previous;
+                previous = latest.scrollTop;
+                return still;
+            },
+            {
+                timeout: 10000,
+                intervals: [100],
+                message: "The page list never stopped scrolling.",
+            },
+        )
+        .toBe(true);
+    return latest!;
+}
+
+/**
+ * Drag the page list's scroll bar with the mouse, the way a person moves through a long book's
+ * thumbnails: press on the bar's thumb, move it until its top is `fraction` of the way down the
+ * track (0 the top, 1 the bottom), and let go. Returns where the list came to rest.
+ *
+ * The thumb's place is worked out from the list's scroll position, as the browser draws it: the
+ * track runs between the bar's two arrow buttons, each as tall as the bar is wide, and the thumb's
+ * length is the visible share of the list. Fails when the list has no scroll bar, or when the drag
+ * did not move the list although it had room to go.
+ */
+export async function dragPageListScrollBar(
+    page: Page,
+    fraction: number,
+): Promise<IPageListScroll> {
+    await waitForPageListToStopScrolling(page);
+    const wrapper = pageListFrame(page).locator("#pageGridWrapper");
+    const box = await wrapper.boundingBox();
+    if (!box) throw new Error("The page list is not on screen.");
+    const bar = await wrapper.evaluate((element: HTMLElement) => ({
+        width:
+            element.offsetWidth - element.clientWidth - element.clientLeft * 2,
+        clientHeight: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+        scrollTop: element.scrollTop,
+        borderTop: element.clientTop,
+    }));
+    const maxScrollTop = bar.scrollHeight - bar.clientHeight;
+    if (bar.width <= 0 || maxScrollTop <= 0)
+        throw new Error(
+            `The page list has no scroll bar to drag: it is ${bar.clientHeight} high and its thumbnails need ${bar.scrollHeight}.`,
+        );
+    const trackTop = box.y + bar.borderTop + bar.width;
+    const trackLength = bar.clientHeight - 2 * bar.width;
+    const thumbLength = Math.max(
+        bar.width,
+        (trackLength * bar.clientHeight) / bar.scrollHeight,
+    );
+    const travel = trackLength - thumbLength;
+    const x = box.x + box.width - bar.width / 2;
+    const startY =
+        trackTop + (travel * bar.scrollTop) / maxScrollTop + thumbLength / 2;
+    const endY =
+        trackTop +
+        travel * Math.min(1, Math.max(0, fraction)) +
+        thumbLength / 2;
+    await page.mouse.move(x, startY);
+    await page.mouse.down();
+    await page.mouse.move(x, endY, { steps: 10 });
+    await page.mouse.up();
+    const after = await waitForPageListToStopScrolling(page);
+    const wanted = Math.round(maxScrollTop * fraction);
+    if (
+        after.scrollTop === bar.scrollTop &&
+        Math.abs(wanted - bar.scrollTop) > 1
+    )
+        throw new Error(
+            `Dragging the page list's scroll bar from ${Math.round(startY)} to ${Math.round(endY)} ` +
+                `did not scroll the list; it stayed at ${after.scrollTop} of ${maxScrollTop}.`,
+        );
+    return after;
+}
+
+/**
+ * Start recording every position the page list scrolls to. The returned function stops recording
+ * and returns the positions in the order the list reached them, an empty list when it never
+ * moved. For a test that something does not scroll the list, even for a moment.
+ */
+export async function recordPageListScrolling(
+    page: Page,
+): Promise<() => Promise<number[]>> {
+    const frame = pageListFrame(page);
+    await frame.evaluate(() => {
+        const wrapper = document.getElementById("pageGridWrapper")!;
+        const record = window as unknown as {
+            e2eScrollPositions?: number[];
+            e2eScrollListener?: () => void;
+        };
+        record.e2eScrollPositions = [];
+        record.e2eScrollListener = () =>
+            record.e2eScrollPositions!.push(wrapper.scrollTop);
+        wrapper.addEventListener("scroll", record.e2eScrollListener);
+    });
+    return async () => {
+        if (frame.isDetached())
+            throw new Error(
+                "Bloom reloaded the page list while its scrolling was being recorded.",
+            );
+        return frame.evaluate(() => {
+            const record = window as unknown as {
+                e2eScrollPositions?: number[];
+                e2eScrollListener?: () => void;
+            };
+            const wrapper = document.getElementById("pageGridWrapper");
+            if (!record.e2eScrollListener || !wrapper)
+                throw new Error(
+                    "Bloom reloaded the page list while its scrolling was being recorded.",
+                );
+            wrapper.removeEventListener("scroll", record.e2eScrollListener);
+            const positions = record.e2eScrollPositions ?? [];
+            delete record.e2eScrollPositions;
+            delete record.e2eScrollListener;
+            return positions;
+        });
+    };
 }
