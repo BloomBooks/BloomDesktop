@@ -18,9 +18,6 @@ namespace BloomTests
         private const string kUpToDate = "Your Bloom is up to date.";
         private const string kCannotConnect =
             "Could not connect to the server to check for an update. Are you connected to the internet?";
-        private const string kUnableToDownload =
-            "Bloom was unable to download and install updates. Restart to try again.";
-        private const string kRestartToTryAgain = "Restart Bloom to try checking for updates again";
         private const string kUpdatesAvailable = "A new version of Bloom is available.";
 
         private bool _originalAutoUpdate;
@@ -60,9 +57,7 @@ namespace BloomTests
         [Test]
         public void UserChecks_UpToDate_SaysBloomIsUpToDate()
         {
-            ApplicationUpdateSupport.ResetForUnitTests(
-                new FakeUpdateSource(FakeUpdateScenario.UpToDate)
-            );
+            UseFake(FakeUpdateScenario.UpToDate);
             var reporter = new RecordingReporter();
 
             Check(ApplicationUpdateSupport.BloomUpdateMessageVerbosity.Verbose, reporter);
@@ -76,9 +71,7 @@ namespace BloomTests
         [Test]
         public void TimerChecks_UpToDate_SaysNothing()
         {
-            ApplicationUpdateSupport.ResetForUnitTests(
-                new FakeUpdateSource(FakeUpdateScenario.UpToDate)
-            );
+            UseFake(FakeUpdateScenario.UpToDate);
             var reporter = new RecordingReporter();
 
             Check(ApplicationUpdateSupport.BloomUpdateMessageVerbosity.Quiet, reporter);
@@ -90,9 +83,7 @@ namespace BloomTests
         [Test]
         public void UserChecks_CannotConnect_WarnsAndLetsTheUserTryAgain()
         {
-            ApplicationUpdateSupport.ResetForUnitTests(
-                new FakeUpdateSource(FakeUpdateScenario.CannotConnect)
-            );
+            UseFake(FakeUpdateScenario.CannotConnect);
             var first = new RecordingReporter();
 
             Check(ApplicationUpdateSupport.BloomUpdateMessageVerbosity.Verbose, first);
@@ -111,9 +102,7 @@ namespace BloomTests
         [Test]
         public void TimerChecks_CannotConnect_SaysNothing()
         {
-            ApplicationUpdateSupport.ResetForUnitTests(
-                new FakeUpdateSource(FakeUpdateScenario.CannotConnect)
-            );
+            UseFake(FakeUpdateScenario.CannotConnect);
             var reporter = new RecordingReporter();
 
             Check(ApplicationUpdateSupport.BloomUpdateMessageVerbosity.Quiet, reporter);
@@ -127,9 +116,7 @@ namespace BloomTests
         public void UpdateAvailable_AutoUpdateOff_OffersItAndDownloadsNothingUntilAccepted()
         {
             Settings.Default.AutoUpdate = false;
-            ApplicationUpdateSupport.ResetForUnitTests(
-                new FakeUpdateSource(FakeUpdateScenario.UpdateAvailable)
-            );
+            UseFake(FakeUpdateScenario.UpdateAvailable);
             var reporter = new RecordingReporter();
 
             Check(ApplicationUpdateSupport.BloomUpdateMessageVerbosity.Verbose, reporter);
@@ -151,8 +138,7 @@ namespace BloomTests
         [Test]
         public void UpdateAvailable_UserAgreed_DownloadsAndOffersRestartThatAppliesIt()
         {
-            var source = new FakeUpdateSource(FakeUpdateScenario.UpdateAvailable);
-            ApplicationUpdateSupport.ResetForUnitTests(source);
+            var source = UseFake(FakeUpdateScenario.UpdateAvailable);
             var reporter = new RecordingReporter();
             var restarts = 0;
 
@@ -185,9 +171,7 @@ namespace BloomTests
         [Test]
         public void DownloadFails_ReportsTheProblemAndRefusesFurtherChecksThisSession()
         {
-            ApplicationUpdateSupport.ResetForUnitTests(
-                new FakeUpdateSource(FakeUpdateScenario.DownloadFails)
-            );
+            UseFake(FakeUpdateScenario.DownloadFails);
             var reporter = new RecordingReporter();
 
             ApplicationUpdateSupport.CheckForAVelopackUpdate(
@@ -203,7 +187,10 @@ namespace BloomTests
                 Does.Contain(FakeUpdateSource.kPercentReachedBeforeFailure)
             );
             Assert.That(reporter.Outcome, Is.EqualTo(UpdateAttemptOutcome.Failed));
-            Assert.That(reporter.Problems, Is.EqualTo(new[] { kUnableToDownload }));
+            Assert.That(
+                reporter.Problems,
+                Is.EqualTo(new[] { ApplicationUpdateSupport.kUnableToDownloadMessage })
+            );
             Assert.That(
                 reporter.ProblemExceptions[0].Message,
                 Is.EqualTo(FakeUpdateSource.kDownloadFailureMessage)
@@ -212,7 +199,10 @@ namespace BloomTests
 
             var later = new RecordingReporter();
             Check(ApplicationUpdateSupport.BloomUpdateMessageVerbosity.Verbose, later);
-            Assert.That(later.Problems, Is.EqualTo(new[] { kRestartToTryAgain }));
+            Assert.That(
+                later.Problems,
+                Is.EqualTo(new[] { ApplicationUpdateSupport.kRestartToTryAgainMessage })
+            );
             Assert.That(
                 later.ProblemExceptions[0].Message,
                 Is.EqualTo(FakeUpdateSource.kDownloadFailureMessage),
@@ -220,22 +210,11 @@ namespace BloomTests
             );
         }
 
-        [Test]
-        public void E2eRun_ReleaseChannelVariable_TurnsOnReleaseBehaviorForTheUpdateCode()
-        {
-            Program.RunningE2eTests = true;
-            Environment.SetEnvironmentVariable(
-                ApplicationUpdateSupport.kActAsReleaseChannelVariable,
-                "1"
-            );
-
-            Assert.That(ApplicationUpdateSupport.UpdateCodeActsAsReleaseChannelForTests, Is.True);
-        }
-
-        [TestCase(false, "1")]
-        [TestCase(true, "")]
-        [TestCase(true, "0")]
-        public void ReleaseChannelForTests_StaysOffUnlessAnE2eRunAsksForIt(
+        [TestCase(true, "1", ExpectedResult = true)]
+        [TestCase(false, "1", ExpectedResult = false)]
+        [TestCase(true, "", ExpectedResult = false)]
+        [TestCase(true, "0", ExpectedResult = false)]
+        public bool ReleaseChannelForTests_IsOnOnlyWhenAnE2eRunAsksForIt(
             bool runningE2eTests,
             string value
         )
@@ -246,7 +225,7 @@ namespace BloomTests
                 value
             );
 
-            Assert.That(ApplicationUpdateSupport.UpdateCodeActsAsReleaseChannelForTests, Is.False);
+            return ApplicationUpdateSupport.UpdateCodeActsAsReleaseChannelForTests;
         }
 
         [Test]
@@ -292,6 +271,17 @@ namespace BloomTests
             {
                 var unused = ApplicationUpdateSupport.UpdateSource;
             });
+        }
+
+        /// <summary>
+        /// Put a fake update server answering as <paramref name="scenario"/> in place of the real
+        /// one, with the update code starting afresh.
+        /// </summary>
+        private static FakeUpdateSource UseFake(FakeUpdateScenario scenario)
+        {
+            var source = new FakeUpdateSource(scenario);
+            ApplicationUpdateSupport.ResetForUnitTests(source);
+            return source;
         }
 
         private static void Check(

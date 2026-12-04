@@ -131,13 +131,13 @@ namespace Bloom
 
     /// <summary>
     /// An update server that answers as a test asks, so a test can see what Bloom does with each
-    /// answer without installing Bloom or reaching the internet. It never installs anything:
-    /// WaitExitThenApplyUpdates only records that Bloom asked for it.
+    /// answer without installing Bloom or reaching the internet. It is its own update manager, and
+    /// it never installs anything: WaitExitThenApplyUpdates only records that Bloom asked for it.
     ///
     /// An e2e run chooses one with BLOOM_E2E_FAKE_UPDATES (see
     /// ApplicationUpdateSupport.UpdateSource); a unit test sets it directly.
     /// </summary>
-    internal class FakeUpdateSource : IUpdateSource
+    internal class FakeUpdateSource : IUpdateSource, IUpdateManager
     {
         /// <summary>
         /// The version that <see cref="FakeUpdateScenario.UpdateAvailable"/> and
@@ -151,7 +151,7 @@ namespace Bloom
         /// </summary>
         internal const int kPercentReachedBeforeFailure = 40;
 
-        internal const string kFakeUpdateUrl = "https://fake-updates.invalid/bloom";
+        private const string kFakeUpdateUrl = "https://fake-updates.invalid/bloom";
 
         /// <summary>
         /// The words of the exception that <see cref="FakeUpdateScenario.DownloadFails"/> throws.
@@ -203,57 +203,46 @@ namespace Bloom
             return new UpdateVersionTable.UpdateTableLookupResult { URL = kFakeUpdateUrl };
         }
 
-        public IUpdateManager MakeUpdateManager(string updateUrl, UpdateOptions options) =>
-            new FakeUpdateManager(this);
+        public IUpdateManager MakeUpdateManager(string updateUrl, UpdateOptions options) => this;
 
-        private class FakeUpdateManager : IUpdateManager
+        public Task<UpdateInfo> CheckForUpdatesAsync()
         {
-            private readonly FakeUpdateSource _source;
-
-            public FakeUpdateManager(FakeUpdateSource source)
+            if (Scenario == FakeUpdateScenario.UpToDate)
+                return Task.FromResult<UpdateInfo>(null);
+            var target = new VelopackAsset
             {
-                _source = source;
-            }
+                PackageId = "Bloom",
+                Version = NuGet.Versioning.SemanticVersion.Parse(kVersionOffered),
+                Type = VelopackAssetType.Full,
+                FileName = $"Bloom-{kVersionOffered}-full.nupkg",
+                Size = 90 * 1024 * 1024,
+            };
+            return Task.FromResult(
+                new UpdateInfo(target, false, null, Array.Empty<VelopackAsset>())
+            );
+        }
 
-            public Task<UpdateInfo> CheckForUpdatesAsync()
+        public Task DownloadUpdatesAsync(
+            UpdateInfo update,
+            Action<int> progress,
+            CancellationToken cancel
+        )
+        {
+            cancel.ThrowIfCancellationRequested();
+            progress(0);
+            if (Scenario == FakeUpdateScenario.DownloadFails)
             {
-                if (_source.Scenario == FakeUpdateScenario.UpToDate)
-                    return Task.FromResult<UpdateInfo>(null);
-                var target = new VelopackAsset
-                {
-                    PackageId = "Bloom",
-                    Version = NuGet.Versioning.SemanticVersion.Parse(kVersionOffered),
-                    Type = VelopackAssetType.Full,
-                    FileName = $"Bloom-{kVersionOffered}-full.nupkg",
-                    Size = 90 * 1024 * 1024,
-                };
-                return Task.FromResult(
-                    new UpdateInfo(target, false, null, Array.Empty<VelopackAsset>())
-                );
+                progress(kPercentReachedBeforeFailure);
+                throw new IOException(kDownloadFailureMessage);
             }
+            progress(100);
+            return Task.CompletedTask;
+        }
 
-            public Task DownloadUpdatesAsync(
-                UpdateInfo update,
-                Action<int> progress,
-                CancellationToken cancel
-            )
-            {
-                cancel.ThrowIfCancellationRequested();
-                progress(0);
-                if (_source.Scenario == FakeUpdateScenario.DownloadFails)
-                {
-                    progress(kPercentReachedBeforeFailure);
-                    throw new IOException(kDownloadFailureMessage);
-                }
-                progress(100);
-                return Task.CompletedTask;
-            }
-
-            public void WaitExitThenApplyUpdates(VelopackAsset toApply, bool silent, bool restart)
-            {
-                _source.AskedToApplyUpdates = true;
-                _source.AskedToRestartAfterApplying = restart;
-            }
+        public void WaitExitThenApplyUpdates(VelopackAsset toApply, bool silent, bool restart)
+        {
+            AskedToApplyUpdates = true;
+            AskedToRestartAfterApplying = restart;
         }
     }
 }

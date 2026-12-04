@@ -36,7 +36,7 @@ namespace Bloom
         /// <summary>
         /// The environment variable that an e2e run sets to "1" to make the update code, and only
         /// the update code, treat a developer build as if it were on a release channel. See
-        /// <see cref="UpdatesAreDisabledOnThisChannel"/>.
+        /// <see cref="UpdateCodeActsAsReleaseChannelForTests"/>.
         /// </summary>
         internal const string kActAsReleaseChannelVariable = "BLOOM_E2E_UPDATES_AS_RELEASE";
 
@@ -92,23 +92,33 @@ namespace Bloom
         }
 
         /// <summary>
-        /// True when this Bloom must not update itself because it is a developer build, which has
-        /// no channel to update from. An e2e run that sets BLOOM_E2E_UPDATES_AS_RELEASE=1 turns
-        /// this off, so a test of the update code can run from a developer build. It changes
-        /// nothing else: <see cref="IsDev"/> also decides whether problems are reported to Sentry
-        /// and how the servers and React controls behave, and a test run must keep the developer
-        /// build's behavior there.
-        /// </summary>
-        internal static bool UpdatesAreDisabledOnThisChannel =>
-            IsDev && !UpdateCodeActsAsReleaseChannelForTests;
-
-        /// <summary>
         /// True when an e2e run asked the update code to act as if this Bloom were on a release
-        /// channel. Read only under --e2e, so a user's environment cannot turn it on.
+        /// channel, so a test of the update code can run from a developer build. Read only under
+        /// --e2e, so a user's environment cannot turn it on. It changes nothing but
+        /// <see cref="WhyThisBloomCannotUpdateItself"/>: <see cref="IsDev"/> also decides whether
+        /// problems are reported to Sentry and how the servers and React controls behave, and a
+        /// test run must keep the developer build's behavior there.
         /// </summary>
         internal static bool UpdateCodeActsAsReleaseChannelForTests =>
             Program.RunningE2eTests
             && Environment.GetEnvironmentVariable(kActAsReleaseChannelVariable) == "1";
+
+        /// <summary>
+        /// Why this Bloom cannot update itself, in the words that the user is shown, or null when
+        /// it can. Every way into the update code asks this first: Check for Updates, the timer that
+        /// checks a minute after a collection opens, and the minimum-version dialog.
+        /// (WorkspaceView also refuses for an all-users install -- SharedByAllUsers -- but we no
+        /// longer ship one, so that is not here.)
+        /// </summary>
+        internal static string WhyThisBloomCannotUpdateItself()
+        {
+            if (Debugger.IsAttached)
+                return "Sorry, you cannot check for updates from the debugger.";
+            // A developer build has no channel to update from.
+            if (IsDev && !UpdateCodeActsAsReleaseChannelForTests)
+                return "Checking for updates is disabled on developer builds. No relevant channel.";
+            return null;
+        }
 
         internal enum BloomUpdateMessageVerbosity
         {
@@ -183,11 +193,11 @@ namespace Bloom
         // They are constants only because each is said twice: once to the user, and once to the
         // caller through UpdateReporter.Finished, so that a caller which has to repeat it says
         // exactly what we said.
-        private const string kRestartToTryAgainMessage =
+        internal const string kRestartToTryAgainMessage =
             "Restart Bloom to try checking for updates again";
         private const string kUnableToCheckMessage =
             "Bloom was unable to check for updates. Restart to try again.";
-        private const string kUnableToDownloadMessage =
+        internal const string kUnableToDownloadMessage =
             "Bloom was unable to download and install updates. Restart to try again.";
 
         /// <summary>
@@ -455,7 +465,11 @@ namespace Bloom
                         // with arguments that WILL show a progress bar and restart Bloom.
                         // If that didn't happen, we call it now with different args, so that the updates are applied
                         // (but Bloom will not restart automatically).
-                        _bloomUpdateManager.WaitExitThenApplyUpdates(null, true, false);
+                        _bloomUpdateManager.WaitExitThenApplyUpdates(
+                            null,
+                            silent: true,
+                            restart: false
+                        );
                     }
                 };
                 Application.ApplicationExit += _installUpdateOnExit;
@@ -630,7 +644,7 @@ namespace Bloom
             if (_restartingAfterToastClicked)
                 return;
             _restartingAfterToastClicked = true;
-            _bloomUpdateManager?.WaitExitThenApplyUpdates(null, false, true);
+            _bloomUpdateManager?.WaitExitThenApplyUpdates(null, silent: false, restart: true);
             Logger.WriteMinorEvent("shutting Bloom down in order to apply updates");
 #endif
         }
