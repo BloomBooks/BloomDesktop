@@ -69,8 +69,8 @@ import {
 } from "../helpers/publish";
 import {
     clickTalkingBookButton,
+    expectNarrationToBe,
     importNarration,
-    narrationFilePath,
     openToolboxWithTalkingBook,
     sampleNarrationFile,
 } from "../helpers/talkingBook";
@@ -386,14 +386,12 @@ test("recordings in mono and stereo, at 44100 Hz and 48000 Hz, play correctly in
                         box.id,
                         "test setup: each text box should have an id to name its recording",
                     ).not.toBe("");
-                    expect(
-                        fs
-                            .readFileSync(
-                                narrationFilePath(book.folder, box.id),
-                            )
-                            .equals(fs.readFileSync(box.recording.file)),
+                    await expectNarrationToBe(
+                        book.folder,
+                        box.id,
+                        box.recording.file,
                         `the book's recording of "${box.text}" should be the ${box.recording.format} file imported for it`,
-                    ).toBe(true);
+                    );
                 }
                 result.push({ id: pageId, boxes });
             }
