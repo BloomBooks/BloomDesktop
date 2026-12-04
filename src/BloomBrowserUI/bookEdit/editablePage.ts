@@ -6,7 +6,11 @@
 // Currently that is done using a regular script tag in the HTML, not via an import here.
 
 import $ from "jquery";
-import { bootstrap, IImageInfo } from "./js/bloomEditing";
+import {
+    bootstrap,
+    IImageInfo,
+    offerTemplatePageLabelAbovePage,
+} from "./js/bloomEditing";
 import { isLongPressAttachedTo } from "./js/longPress";
 import { EditableDivUtils } from "./js/editableDivUtils";
 import "../lib/long-press/jquery.longpress.js";
@@ -520,7 +524,8 @@ window["RelockOriginalCredits"] = () => {
 };
 
 $(document).ready(() => {
-    $("body").find("*[data-i18n]").localize();
+    // Localization may finish after bootstrap has shown the template page label above the page.
+    $("body").find("*[data-i18n]").localize(offerTemplatePageLabelAbovePage);
     bootstrap();
     // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
     // same code also loads pages off-screen to process them.

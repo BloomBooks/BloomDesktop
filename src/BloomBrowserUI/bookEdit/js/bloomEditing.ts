@@ -1263,29 +1263,20 @@ function getTemplatePageLabel(): HTMLElement | null {
     );
 }
 
-// A page of a template book has a label that the template's author can rename. The label is edited
-// in the bar of controls above the page (see AbovePageControls.tsx), which this keeps up to date.
-function offerTemplatePageLabelAbovePage(): void {
+/**
+ * A page of a template book has a label that the template's author can rename. The label is edited
+ * in the bar of controls above the page (see AbovePageControls.tsx); this shows the page's label
+ * there. Called as the page is set up, and again once localization has filled in the label's text.
+ * After that, the label changes only when the bar sets it.
+ */
+export function offerTemplatePageLabelAbovePage(): void {
+    // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
+    // live page, and must not put its label in the bar.
     if (!isLiveEditTabPage()) return;
     const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    let reportedText: string | undefined;
-    const report = () => {
-        // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer
-        // the live page, and must not put its label back in the bar.
-        const text = pageLabel.textContent ?? "";
-        if (!isLiveEditTabPage() || text === reportedText) return;
-        reportedText = text;
-        getWorkspaceBundleExports().updateAbovePageControls({
-            templatePageLabel: text,
-        });
-    };
-    report();
-    // Localization fills in the label's text after the page has loaded.
-    new MutationObserver(report).observe(pageLabel, {
-        childList: true,
-        characterData: true,
-        subtree: true,
+    getWorkspaceBundleExports().updateAbovePageControls({
+        templatePageLabel: pageLabel.textContent ?? "",
     });
 }
 
