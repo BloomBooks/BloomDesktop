@@ -1,15 +1,9 @@
 import { css } from "@emotion/react";
-import { ThemeProvider } from "@mui/material/styles";
 import * as React from "react";
-import {
-    kBloomBlue,
-    kDarkestBackground,
-    toolboxTheme,
-} from "../../../bloomMaterialUITheme";
+import { kBloomBlue, kDarkestBackground } from "../../../bloomMaterialUITheme";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { playTabIndex } from "./GameInfo";
 import BloomButton from "../../../react_components/bloomButton";
-import { abovePageControlTypography } from "../../js/abovePageControlStyles";
 
 // The Game Setup mode tabs of a game page (Start, Correct, Wrong, Play). Although the code seems to
 // belong in this folder with the other Game code, it is not part of the toolbox: it is in the bar
@@ -40,42 +34,37 @@ export const DragActivityTabControl: React.FunctionComponent<{
     const playLabel = useL10n("Play", "EditTab.Toolbox.DragActivity.Play");
 
     return (
-        <ThemeProvider theme={toolboxTheme}>
+        <div
+            css={css`
+                width: 100%;
+                display: flex;
+                align-items: center;
+                // The mockup seems to have this a little dimmer than white, but I haven't found an existing constant
+                // that seems appropriate. This will do for a first approximation.
+                color: lightgray;
+                height: 24px;
+            `}
+        >
             <div
-                css={[
-                    abovePageControlTypography,
-                    css`
-                        width: 100%;
-                        display: flex;
-                        align-items: center;
-                        // The mockup seems to have this a little dimmer than white, but I haven't found an existing constant
-                        // that seems appropriate. This will do for a first approximation.
-                        color: lightgray;
-                        height: 24px;
-                    `,
-                ]}
+                // right-aligns what comes after it.
+                css={css`
+                    flex-grow: 1;
+                `}
+            ></div>
+            <div
+                css={css`
+                    margin-right: 20px;
+                `}
             >
-                <div
-                    // right-aligns what comes after it.
-                    css={css`
-                        flex-grow: 1;
-                    `}
-                ></div>
-                <div
-                    css={css`
-                        margin-right: 20px;
-                    `}
-                >
-                    {setupMode}
-                </div>
-                <Tabs
-                    value={props.activeTab}
-                    onChange={props.onTabChosen}
-                    labels={[startLabel, correctLabel, wrongLabel, playLabel]}
-                    disabledTabs={props.isPlayDisabled ? [playTabIndex] : []}
-                />
+                {setupMode}
             </div>
-        </ThemeProvider>
+            <Tabs
+                value={props.activeTab}
+                onChange={props.onTabChosen}
+                labels={[startLabel, correctLabel, wrongLabel, playLabel]}
+                disabledTabs={props.isPlayDisabled ? [playTabIndex] : []}
+            />
+        </div>
     );
 };
 

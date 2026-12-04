@@ -1,13 +1,16 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import { BloomSwitch } from "../../react_components/BloomSwitch";
-import { kBloomPurple, kDarkestBackground } from "../../bloomMaterialUITheme";
+import {
+    kBloomPurple,
+    kDarkestBackground,
+    lightTheme,
+} from "../../bloomMaterialUITheme";
 import { CustomPageLayoutMenu } from "../toolbox/canvas/customPageLayoutMenu";
 import {
     DragActivityTabControl,
     kIdForDragActivityTabControl,
 } from "../toolbox/games/DragActivityTabControl";
-import { abovePageControlTypography } from "./abovePageControlStyles";
 import { makeListeners } from "../../utils/listeners";
 import { cleanTemplatePageLabel } from "./templatePageLabel";
 import { useEditingDisabled } from "../workspaceRoot";
@@ -157,6 +160,11 @@ export const AbovePageControls: React.FunctionComponent = () => {
                 display: flex;
                 align-items: center;
                 background-color: ${kDarkestBackground};
+                // EditTabPane's #left, which holds the bar, has no font size (it closes the gaps
+                // between its inline-block columns), so text that inherits it is invisible and an
+                // input cannot be typed in. This is the size the root window's theme gives text.
+                font-size: ${lightTheme.typography.fontSize}px;
+                line-height: normal;
             `}
         >
             {state.templatePageLabel !== undefined && (
@@ -202,19 +210,16 @@ export const AbovePageControls: React.FunctionComponent = () => {
                                             page.toggleChangeLayoutMode(),
                                         )
                                     }
-                                    css={[
-                                        abovePageControlTypography,
-                                        css`
-                                            margin-right: 3px;
-                                            color: ${kBloomPurple};
-                                            .MuiSwitch-thumb {
-                                                background-color: ${kBloomPurple} !important;
-                                            }
-                                            .MuiSwitch-track {
-                                                background-color: ${kBloomPurple} !important;
-                                            }
-                                        `,
-                                    ]}
+                                    css={css`
+                                        margin-right: 3px;
+                                        color: ${kBloomPurple};
+                                        .MuiSwitch-thumb {
+                                            background-color: ${kBloomPurple} !important;
+                                        }
+                                        .MuiSwitch-track {
+                                            background-color: ${kBloomPurple} !important;
+                                        }
+                                    `}
                                 />
                             </div>
                         )}
@@ -277,27 +282,26 @@ const TemplatePageLabel: React.FunctionComponent<{
                     setText(kept);
                 });
             }}
-            css={[
-                abovePageControlTypography,
-                css`
-                    flex: 0 1 300px;
-                    min-width: 60px;
-                    margin-right: 12px;
-                    padding: 1px 4px;
-                    color: ${kBloomPurple};
-                    background-color: transparent;
-                    border: 1px solid transparent;
-                    border-radius: 2px;
-                    outline: none;
-                    &:hover {
-                        border-color: ${kBloomPurple};
-                    }
-                    &:focus {
-                        border-color: ${kBloomPurple};
-                        color: white;
-                    }
-                `,
-            ]}
+            css={css`
+                flex: 0 1 300px;
+                min-width: 60px;
+                margin-right: 12px;
+                padding: 1px 4px;
+                // an input does not take the font of the bar by itself
+                font: inherit;
+                color: ${kBloomPurple};
+                background-color: transparent;
+                border: 1px solid transparent;
+                border-radius: 2px;
+                outline: none;
+                &:hover {
+                    border-color: ${kBloomPurple};
+                }
+                &:focus {
+                    border-color: ${kBloomPurple};
+                    color: white;
+                }
+            `}
         />
     );
 };
