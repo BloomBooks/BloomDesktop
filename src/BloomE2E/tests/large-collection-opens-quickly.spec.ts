@@ -29,6 +29,7 @@ import {
     expectBookInPreview,
     listEditableBooks,
     readBookId,
+    scrollToBookTile,
     waitForCollectionReady,
     type IBookInfo,
 } from "../helpers/collection";
@@ -310,7 +311,7 @@ test("a collection of many long books opens, previews, edits and duplicates book
             // Bloom's list of books and the tiles drawn from it are updated separately, so the
             // duplicate counts as made only once its tile shows.
             await expect(
-                page.locator(`.book-button[data-book-id="${newIds[0]}"]`),
+                await scrollToBookTile(page, newIds[0]),
                 `the Collections tab should show a tile for duplicate number ${i}`,
             ).toBeVisible({ timeout: slowed(60000) });
             const ms = Date.now() - started;
