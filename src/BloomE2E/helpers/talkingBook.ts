@@ -1,6 +1,6 @@
 // The Edit tab's toolbox, and the Talking Book tool inside it: opening them, reading the sentences
 // the tool marks, reading the colors the tool highlights the current segment with, and getting
-// narration onto a page.
+// narration onto a page and playing it back with the tool's Check button.
 //
 // While the tool is open it highlights the segment that the next recording would go into. In the
 // Edit tab that highlight is a CSS ::highlight() pseudo-element that the tool registers in the page
@@ -367,6 +367,38 @@ export async function importNarration(
 }
 
 /**
+ * Wait until the `languageTag` box of the first translation group `groupSelector` picks holds one
+ * whole-text-box recording, as Import Recording leaves it: the box itself is marked as the
+ * recording, and no sentence inside it is. Returns the box's id, which names its recording in
+ * audio/; fails when that file is missing.
+ */
+export async function waitForWholeBoxRecording(
+    page: Page,
+    bookFolder: string,
+    groupSelector: string,
+    languageTag: string,
+): Promise<string> {
+    const box = editablePageFrame(page)
+        .locator(groupSelector)
+        .first()
+        .locator(`.bloom-editable[lang="${languageTag}"]`);
+    await expect(
+        box,
+        `The ${languageTag} box of "${groupSelector}" is not marked as one whole-text-box recording.`,
+    ).toHaveClass(/\baudio-sentence\b/, { timeout: 15000 });
+    await expect(
+        box.locator(".audio-sentence"),
+        `The ${languageTag} box of "${groupSelector}" still holds sentence recordings.`,
+    ).toHaveCount(0, { timeout: 15000 });
+    const id = (await box.getAttribute("id")) ?? "";
+    expect(
+        fs.existsSync(narrationFilePath(bookFolder, id)),
+        `The ${languageTag} box of "${groupSelector}" has no recording at ${narrationFilePath(bookFolder, id)}.`,
+    ).toBe(true);
+    return id;
+}
+
+/**
  * Replace the whole-text-box recording of one language's box on the page being shown with
  * `mp3Path`, through the tool's real Import Recording button, answering "Replace" when Bloom asks
  * whether to replace the audio. This is how a test "records again" over narration the box already
@@ -592,6 +624,22 @@ export async function isRecordingModeEnabled(
     const radio = recordingModeRadio(page, mode);
     await radio.waitFor({ state: "visible", timeout: 30000 });
     return radio.isEnabled();
+}
+
+/**
+ * Whether one of the Talking Book tool's recording modes is withheld for want of a subscription:
+ * below the feature's tier, RequiresSubscriptionAdjacentIconWrapper makes the radio inert (it takes
+ * no click; the badge beside it opens the subscription dialog). A radio disabled for any other
+ * reason (see setRecordingMode) is not withheld in this sense. Opens the Advanced section.
+ */
+export async function isRecordingModeWithheldBySubscription(
+    page: Page,
+    mode: RecordingModeLabel,
+): Promise<boolean> {
+    await openAdvancedSection(page);
+    const radio = recordingModeRadio(page, mode);
+    await radio.waitFor({ state: "visible", timeout: 30000 });
+    return radio.evaluate((element) => element.closest("[inert]") !== null);
 }
 
 /**
@@ -1137,6 +1185,158 @@ export async function waitForNarrationSentencesToCover(
             },
         )
         .toBe(text);
+}
+
+/** One narration the toolbox's player played to its end. */
+export interface INarrationPlay {
+    /** The base name of the file it played, which is the id of the text it narrates. */
+    file: string;
+    /** The length of the audio, in seconds. */
+    duration: number;
+}
+
+/**
+ * Press the tool's Check button, which plays the narration of the current segment or text box,
+ * and wait until playback is over. Returns every narration the player played to its end meanwhile.
+ *
+ * Waits first for Check to be enabled: the tool enables it only once Bloom has answered that the
+ * current segment has a recording, so a click made before then does nothing.
+ */
+export async function playCurrentNarration(
+    page: Page,
+): Promise<INarrationPlay[]> {
+    const button = checkButton(page);
+    await expect(
+        button,
+        "The Talking Book tool's Check button never became enabled, so the current segment has no recording that Bloom knows of.",
+    ).toBeEnabled({ timeout: 30000 });
+
+    await recordPlays(page);
+    await button.locator("img").click();
+
+    // Over means at least one narration played to its end, and the button is back to Check: it
+    // shows a play picture again, not the pause picture it shows while anything is playing. Read
+    // the plays only then, so that one still playing is not missed. The poll returns what it saw,
+    // so that a failure shows whether nothing played to its end or the button did not come back.
+    await expect
+        .poll(
+            async () => {
+                const plays = await getPlays(page);
+                const checkPictures = await button
+                    .locator("img")
+                    .evaluateAll((imgs) =>
+                        imgs.map((img) => img.getAttribute("src") ?? ""),
+                    );
+                return {
+                    over:
+                        plays.length > 0 &&
+                        checkPictures.length === 1 &&
+                        /\/play_(enabled|expected)\.svg$/.test(
+                            checkPictures[0],
+                        ),
+                    playedToTheEnd: plays,
+                    checkPictures,
+                };
+            },
+            {
+                timeout: 60000,
+                message:
+                    "Check never finished playing a narration: either none played to its end (playedToTheEnd), or the button did not go back to one Check button showing a play picture (checkPictures).",
+            },
+        )
+        .toMatchObject({ over: true });
+    return await getPlays(page);
+}
+
+/**
+ * The length, in seconds, of the audio in an mp3 file, as the toolbox's browser decodes it. For
+ * telling apart which of several files a narration play came from.
+ */
+export async function measureMp3Duration(
+    page: Page,
+    mp3Path: string,
+): Promise<number> {
+    const base64 = fs.readFileSync(Path.resolve(mp3Path)).toString("base64");
+    return await toolboxFrame(page).evaluate(async (data) => {
+        const audio = new Audio(`data:audio/mpeg;base64,${data}`);
+        await new Promise<void>((resolve, reject) => {
+            audio.addEventListener("loadedmetadata", () => resolve());
+            audio.addEventListener("error", () =>
+                reject(new Error("The browser could not read the mp3.")),
+            );
+        });
+        return audio.duration;
+    }, base64);
+}
+
+/**
+ * The tool's Check button. It has no id and its label is localized, so it is found by its picture,
+ * which changes with its state (play_enabled, play_expected, and pause_yellow while playing). The
+ * button itself ignores the pointer; its picture takes the click.
+ */
+function checkButton(page: Page): Locator {
+    return toolboxFrame(page).locator(
+        ["play_enabled.svg", "play_expected.svg", "pause_yellow.svg"]
+            .map((p) => `button:has(img[src$="/${p}"])`)
+            .join(", "),
+    );
+}
+
+/**
+ * Have the player note every narration it plays to its end, so that getPlays can read them back.
+ * Starts the notes afresh. The player may be in any frame, so every frame listens.
+ */
+async function recordPlays(page: Page): Promise<void> {
+    for (const frame of page.frames()) {
+        await frame.evaluate(() => {
+            interface IWindowWithPlays {
+                e2eEndedPlays?: { url: string; duration: number }[];
+                e2eListeningForPlays?: boolean;
+            }
+            const w = window as unknown as IWindowWithPlays;
+            w.e2eEndedPlays = [];
+            if (w.e2eListeningForPlays) return;
+            w.e2eListeningForPlays = true;
+            // "ended" does not bubble, so listen while it is on its way down to the player.
+            document.addEventListener(
+                "ended",
+                (event) => {
+                    const media = event.target as HTMLMediaElement;
+                    w.e2eEndedPlays?.push({
+                        url: media.currentSrc || media.src,
+                        duration: media.duration,
+                    });
+                },
+                true,
+            );
+        });
+    }
+}
+
+/** The narrations that recordPlays noted as played to their end. */
+async function getPlays(page: Page): Promise<INarrationPlay[]> {
+    const plays: INarrationPlay[] = [];
+    for (const frame of page.frames()) {
+        const inFrame = await frame.evaluate(
+            () =>
+                (
+                    window as unknown as {
+                        e2eEndedPlays?: { url: string; duration: number }[];
+                    }
+                ).e2eEndedPlays ?? [],
+        );
+        for (const { url, duration } of inFrame) {
+            // The tool plays a narration through Bloom's audio/wavFile API, which names the file
+            // in its `id` parameter.
+            const parsed = new URL(url);
+            const path = decodeURIComponent(
+                parsed.searchParams.get("id") ?? parsed.pathname,
+            );
+            const file = path.split(/[\/]/).pop() ?? path;
+            plays.push({ file: file.replace(/\.[^.]*$/, ""), duration });
+        }
+    }
+    return plays;
 }
 
 /** The Talking Book tool's buttons that move the current segment or play the page. */

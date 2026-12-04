@@ -25,7 +25,12 @@ import { type IRect } from "./geometry";
 import { emptyTextBox, getTextBoxView } from "./overflowMarks";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
-import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
+import {
+    expandToolByHeader,
+    getExpandedTool,
+    showToolbox,
+    toolboxFrame,
+} from "./toolbox";
 
 /**
  * The palette items the Canvas tool offers, named by the canvas element type each one makes, which
@@ -38,6 +43,8 @@ export type PaletteItem =
     // The Game tool's GIF item, which makes an image element marked bloom-gif.
     | "gif"
     | "video"
+    // The Game tool's rectangle item, in the Correct and Wrong tabs' palettes.
+    | "rectangle"
     | "speech"
     | "caption"
     | "sound"
@@ -82,7 +89,12 @@ export async function openCanvasTool(page: Page): Promise<Frame> {
     await showToolbox(page);
     const toolbox = toolboxFrame(page);
     const controls = toolbox.locator(CANVAS_TOOL_CONTROLS).first();
-    if (await controls.isVisible().catch(() => false)) return toolbox;
+    // From the header, not from the controls: a panel still collapsing after another tool was
+    // expanded keeps its controls visible (see expandToolByHeader).
+    if ((await getExpandedTool(page)) === "canvas") {
+        await controls.waitFor({ state: "visible", timeout: 30000 });
+        return toolbox;
+    }
 
     const canvasBlock = canvas(page);
     if ((await canvasBlock.count()) === 0)
@@ -1355,6 +1367,36 @@ export async function dragCanvasElementBy(
         )
         .toBeGreaterThan(2);
     return { before, after: await getActiveCanvasElementRect(page) };
+}
+
+/**
+ * With the button already held, move the pointer to `to` in steps of about `step` screen pixels, as
+ * a person's drag does, and let Bloom act on where it ended before the caller does anything else.
+ *
+ * Bloom moves a dragged element once per animation frame, for the first pointer move of that frame,
+ * and ignores the moves that come while that frame is pending (handleMouseMoveDragCanvasElement in
+ * CanvasElementPointerInteractions.ts). Steps sent faster than frames can therefore leave the
+ * element where an earlier step put it. So once the steps are done, this waits for a frame to pass
+ * and moves the pointer a pixel further, which Bloom then handles on its own, and waits for that
+ * frame as well, as a person's hand coming to rest does.
+ */
+export async function dragPointerTo(
+    page: Page,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    step = 3,
+): Promise<void> {
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    await page.mouse.move(to.x, to.y, {
+        steps: Math.max(1, Math.ceil(distance / step)),
+    });
+    const pageFrame = editablePageFrame(page);
+    await waitForClickToSettle(pageFrame);
+    await page.mouse.move(
+        to.x + Math.sign(to.x - from.x),
+        to.y + Math.sign(to.y - from.y),
+    );
+    await waitForClickToSettle(pageFrame);
 }
 
 /**

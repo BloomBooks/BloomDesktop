@@ -228,17 +228,20 @@ export async function chooseNewCollectionLanguage(
 /**
  * Take the open New Collection wizard from its first page to its name page, choosing
  * `languageTag` (named `languageName`) as the collection's language on the way, and return when
- * the name page shows. The wizard must be on its welcome page, which a Bloom with no collection
- * to reopen shows first. The pages after it are the language, its font and its location, each
- * left as the wizard proposes.
+ * the name page shows. A Bloom with no collection to reopen shows a welcome page first, and the
+ * wizard must then be on it; a Bloom that has opened a collection before starts the wizard on its
+ * language page (NewCollectionWizard.CreateNewCollection), and `startsOnWelcomePage` must then be
+ * false. The pages after the language page are its font and its location, each left as the wizard
+ * proposes.
  */
 export async function goToNewCollectionNamePage(
     bloom: IWizardBloom,
     languageTag: string,
     languageName: string,
+    startsOnWelcomePage = true,
 ): Promise<void> {
     const { next } = await getButtonNames(bloom.page);
-    await pressButton(bloom, next); // the welcome page
+    if (startsOnWelcomePage) await pressButton(bloom, next);
     await chooseNewCollectionLanguage(bloom, languageTag, languageName);
     // Language, font, location. Each Next is handled in turn on Bloom's UI thread, and Next is
     // enabled on each of those pages once the language is chosen.
@@ -289,6 +292,60 @@ $nameBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Se
             timeout: 30000,
         })
         .toBe(name);
+}
+
+/**
+ * Press Next on the New Collection wizard's name page, which must be showing with a name that the
+ * wizard accepts, and return the Finish button's text in Bloom's UI language once the wizard's
+ * last page shows it: the wizard's one forward button says Finish there
+ * (WizardControl.UpdateNextAndFinishButtonText). Press it with pressNewCollectionFinish.
+ */
+export async function goToNewCollectionFinishPage(
+    bloom: IWizardBloom,
+): Promise<string> {
+    const { next } = await getButtonNames(bloom.page);
+    const finish = await getUiString(bloom.page, "Common.Finish", "&Finish");
+    await pressButton(bloom, next);
+    await expect
+        .poll(async () => await isButtonEnabled(bloom, finish), {
+            message: `the New Collection wizard's last page should offer "${finish}"`,
+            timeout: 30000,
+        })
+        .toBe(true);
+    return finish;
+}
+
+/**
+ * Press the wizard's Finish button, whose text is `finish` (from goToNewCollectionFinishPage).
+ * Bloom then makes the collection and opens it, closing the shell page that the wizard was
+ * opened from; it does not wait for that.
+ */
+export async function pressNewCollectionFinish(
+    bloom: IWizardBloom,
+    finish: string,
+): Promise<void> {
+    await pressButton(bloom, finish);
+}
+
+/** Whether the open wizard has an enabled button whose text is `buttonName`. */
+async function isButtonEnabled(
+    bloom: IWizardBloom,
+    buttonName: string,
+): Promise<boolean> {
+    const output = await runWizardScript(
+        bloom.bloomPid,
+        `
+$wizard = FindWizard
+$enabled = $false
+if ($wizard) {
+  $button = FindButton $wizard $env:BLOOM_E2E_BUTTON
+  if ($button) { $enabled = $button.Current.IsEnabled }
+}
+if ($enabled) { 'true' } else { 'false' }
+`,
+        { BLOOM_E2E_BUTTON: buttonName },
+    );
+    return output.trim() === "true";
 }
 
 /** Press Cancel in the New Collection wizard, and return when the wizard has closed. */

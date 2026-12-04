@@ -23,6 +23,8 @@ import {
 import {
     canvasElements,
     dispatchPaletteDrag,
+    openCanvasElementMenu,
+    openCanvasElementSubmenu,
     selectCanvasElementAt,
     type PaletteItem,
 } from "./canvasElements";
@@ -511,6 +513,135 @@ export async function chooseGameSoundFile(
 }
 
 /**
+ * The sound a draggable item plays when touched, as the page records it: the file name in the
+ * book's audio folder (its data-sound), or "none" when it has none.
+ */
+export async function getDraggableItemSound(
+    page: Page,
+    draggableId: string,
+): Promise<string> {
+    const attribute = await editablePageFrame(page)
+        .locator(`[data-draggable-id="${draggableId}"]`)
+        .getAttribute("data-sound");
+    return attribute ?? "none";
+}
+
+/**
+ * Give the selected draggable item, which has no sound yet, the sound file at `filePath` through its
+ * "..." menu: the sound row ("None"), then "Choose...", answering the file chooser with `filePath`.
+ * Returns once the item names the file, which Bloom has copied into the book's audio folder by then
+ * (fileIO/chooseFile copies it before it answers).
+ */
+export async function chooseDraggableItemSoundFile(
+    page: Page,
+    draggableId: string,
+    filePath: string,
+): Promise<void> {
+    await armFileChooser(page, filePath);
+    // With no sound chosen, the sound row carries the localization id of "None", its label.
+    await openCanvasElementSubmenu(page, "EditTab.Toolbox.DragActivity.None");
+    const frame = editablePageFrame(page);
+    const menus = frame.locator(".MuiMenu-list:visible");
+    await menus
+        .last()
+        .locator('li[data-testid="EditTab.Toolbox.DragActivity.ChooseSound"]')
+        .click();
+    // "Choose..." shuts the menu, but its submenu stays drawn while the pointer rests on it, as a
+    // person's would until they move on. clickCanvasElementSubmenuItem moves the pointer onto a
+    // Canvas page's canvas, which a game page does not have, so this moves it to the page's corner.
+    await movePointerToGamePageCorner(page);
+    await expect
+        .poll(async () => menus.count(), {
+            timeout: 30000,
+            message: 'Choosing "Choose..." left a menu on screen.',
+        })
+        .toBe(0);
+    const fileName = path.basename(filePath);
+    await expect
+        .poll(() => getDraggableItemSound(page, draggableId), {
+            timeout: 15000,
+            message: `The draggable item never named ${fileName} as its sound.`,
+        })
+        .toBe(fileName);
+}
+
+/**
+ * What the selected draggable item's "..." menu shows about its sound: the label of the sound row
+ * (the chosen sound's name, or "None"), and the sound marked with a check in that row's submenu,
+ * or null when none is. Closes the menu again before it returns.
+ *
+ * A sound row that names a chosen sound has no localization id, since its label is the file's name,
+ * so the row is found by its speaker icon (MUI's VolumeUpIcon), and the current sound in the
+ * submenu by its check icon.
+ */
+export async function readDraggableItemSoundMenu(
+    page: Page,
+): Promise<{ row: string; current: string | null }> {
+    await openCanvasElementMenu(page);
+    const frame = editablePageFrame(page);
+    const menus = frame.locator(".MuiMenu-list:visible");
+    const row = menus
+        .first()
+        .locator('li:has(svg[data-testid="VolumeUpIcon"])')
+        .first();
+    await expect(
+        row,
+        "The draggable item's menu has no sound row (a row with a speaker icon).",
+    ).toBeVisible({ timeout: 15000 });
+    const rowLabel = (await row.innerText()).trim();
+    await row.hover();
+    await expect
+        .poll(async () => menus.count(), {
+            timeout: 15000,
+            message: `Resting the pointer on the sound row "${rowLabel}" did not open its submenu.`,
+        })
+        .toBe(2);
+    const checked = menus
+        .last()
+        .locator('li[role="menuitem"]:has(svg[data-testid="CheckIcon"])');
+    const current =
+        (await checked.count()) > 0
+            ? (await checked.first().innerText()).trim()
+            : null;
+    // closeCanvasElementMenu moves the pointer onto a Canvas page's canvas, which a game page does
+    // not have. A person moves off the menus and presses Escape: once on the submenu, which an MUI
+    // menu answers only while it is the topmost one, and once on the menu.
+    await movePointerToGamePageCorner(page);
+    if ((await menus.count()) > 1) {
+        await menus.last().press("Escape");
+        await expect
+            .poll(async () => menus.count(), {
+                timeout: 30000,
+                message:
+                    "Pressing Escape on the sound submenu did not close it.",
+            })
+            .toBeLessThanOrEqual(1);
+    }
+    if ((await menus.count()) > 0) await menus.first().press("Escape");
+    await expect
+        .poll(async () => menus.count(), {
+            timeout: 30000,
+            message: "Pressing Escape did not close the draggable item's menu.",
+        })
+        .toBe(0);
+    return { row: rowLabel, current };
+}
+
+/**
+ * Move the pointer to just inside the top-left corner of the game page being edited, where no menu
+ * is drawn, so that a submenu it rested on closes. Moves only; it does not click.
+ */
+async function movePointerToGamePageCorner(page: Page): Promise<void> {
+    const box = await editablePageFrame(page)
+        .locator(".bloom-page")
+        .first()
+        .boundingBox();
+    if (!box)
+        throw new Error("The game page being edited has no box on screen.");
+    await page.mouse.move(box.x + 4, box.y + 4, { steps: 5 });
+}
+
+/**
  * The draggable items of a game page that hold a video, and the video file of each, by
  * data-draggable-id. `gamePage` locates the page: the page being edited (gamePageInEditTab), or
  * the one the BloomPUB preview shows (activePreviewPage).
@@ -816,4 +947,90 @@ export async function dragDraggableItemOnto(
         ),
         `Item ${itemId} should sit in the middle of the target of ${targetOf} (pixels off)`,
     ).toBeLessThanOrEqual(1);
+}
+
+/** Which of two overlapping items of a page is drawn in front where they overlap. */
+export interface IDrawnInFront {
+    /** False when the two items share no point on screen, so neither can hide the other. */
+    overlap: boolean;
+    /** True when `item` is drawn over `other` at the middle of the part that they share. */
+    itemInFront: boolean;
+    /**
+     * What is drawn at that point, top first, down to the lower of the two: the tag and classes of
+     * each element, so a failure can say what was in front.
+     */
+    stack: string[];
+}
+
+/**
+ * Whether `item` is drawn in front of `other` where they overlap, both on the same page frame, as
+ * a person sees them. The point checked is the middle of the part of the window that both cover.
+ *
+ * The browser's hit testing gives the order things are drawn in, but it skips anything with
+ * pointer-events: none, and the Correct and Wrong tabs give everything made in Start that style
+ * (Games.less), though it is still drawn. So for this one reading every element takes the hit; the
+ * style goes again before anything can be drawn or saved with it.
+ */
+export async function getDrawnInFront(
+    item: Locator,
+    other: Locator,
+): Promise<IDrawnInFront> {
+    const otherHandle = await other.elementHandle();
+    if (!otherHandle) throw new Error("The other item is not on the page.");
+    try {
+        return await item.evaluate((itemElement, otherElement) => {
+            const doc = itemElement.ownerDocument;
+            const view = doc.defaultView!;
+            const overlapOf = () => {
+                const a = itemElement.getBoundingClientRect();
+                const b = otherElement.getBoundingClientRect();
+                return {
+                    left: Math.max(a.left, b.left),
+                    top: Math.max(a.top, b.top),
+                    right: Math.min(a.right, b.right),
+                    bottom: Math.min(a.bottom, b.bottom),
+                };
+            };
+            let shared = overlapOf();
+            if (shared.right <= shared.left || shared.bottom <= shared.top)
+                return { overlap: false, itemInFront: false, stack: [] };
+            // elementsFromPoint finds nothing outside the window, so bring the point into it, and
+            // scroll back afterwards, so that the next step sees the page where it was.
+            const scrolledFrom = { x: view.scrollX, y: view.scrollY };
+            view.scrollBy(
+                (shared.left + shared.right) / 2 - view.innerWidth / 2,
+                (shared.top + shared.bottom) / 2 - view.innerHeight / 2,
+            );
+            shared = overlapOf();
+            const x = (shared.left + shared.right) / 2;
+            const y = (shared.top + shared.bottom) / 2;
+            const allHittable = doc.createElement("style");
+            allHittable.textContent =
+                "*, *::before, *::after { pointer-events: auto !important; }";
+            doc.head.appendChild(allHittable);
+            let hits: Element[];
+            try {
+                // Top first.
+                hits = doc.elementsFromPoint(x, y);
+            } finally {
+                allHittable.remove();
+                view.scrollTo(scrolledFrom.x, scrolledFrom.y);
+            }
+            const itemAt = hits.findIndex((h) => itemElement.contains(h));
+            const otherAt = hits.findIndex((h) => otherElement.contains(h));
+            const lowest = Math.max(itemAt, otherAt);
+            return {
+                overlap: itemAt >= 0 && otherAt >= 0,
+                itemInFront: itemAt >= 0 && (otherAt < 0 || itemAt < otherAt),
+                stack: hits
+                    .slice(0, lowest + 1)
+                    .map(
+                        (h) =>
+                            `${h.tagName.toLowerCase()}${h.className && typeof h.className === "string" ? "." + h.className.trim().split(/\s+/).join(".") : ""}`,
+                    ),
+            };
+        }, otherHandle);
+    } finally {
+        await otherHandle.dispose();
+    }
 }

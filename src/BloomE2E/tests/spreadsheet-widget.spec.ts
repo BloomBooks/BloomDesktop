@@ -8,16 +8,11 @@
 // of its own instead (helpers/widgets.ts), with a space in its name as that one has, since the
 // column holds the widget's path unencoded and the book holds it URL-encoded. The case's Notion
 // summary names import too, so the test also imports the spreadsheet into a new book.
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -121,12 +116,6 @@ function expectWidgetFolder(widgetFolder: string, what: string): void {
         expect(fs.readFileSync(path, "utf8")).toContain(text);
     }
 }
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 test("a widget page's widget goes into the spreadsheet's Widgets column and comes back on import [Test Case ID 639]", async ({
     bloomApp,

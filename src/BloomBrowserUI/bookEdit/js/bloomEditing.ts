@@ -366,30 +366,11 @@ function AddEditKeyHandlers(container) {
         }
     });
 
+    // Ctrl+R is a reload key in WebView2, and reloading the page being edited is never what the
+    // user wants, so swallow it.
     $(document).on("keydown", (e) => {
-        // Ctrl+R: right justify
         if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "r") {
             e.preventDefault();
-            document.execCommand("justifyright", false);
-            return;
-        }
-        // Ctrl+L: left justify
-        if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "l") {
-            e.preventDefault();
-            document.execCommand("justifyleft", false);
-            return;
-        }
-        // Ctrl+Shift+E: center (matches Google Docs behavior)
-        if (
-            e.ctrlKey &&
-            e.shiftKey &&
-            !e.altKey &&
-            e.key &&
-            e.key.toLowerCase() === "e"
-        ) {
-            e.preventDefault();
-            document.execCommand("justifycenter", false);
-            return;
         }
     });
 
@@ -594,7 +575,11 @@ export function SetupThingsSensitiveToStyleChanges(container: HTMLElement) {
 // Gives each group the font size of its main box, so that we can use em units when setting
 // padding of the translation group. Every size is read before any is written, so the page's
 // styles are worked out once however many groups there are.
+// A box whose style names no size of its own (such as Normal) inherits the group's size, so the
+// size an earlier call gave the group is cleared before the boxes are measured; otherwise a box
+// switched to such a style would keep the size of the style it had before.
 export function matchGroupFontSizesToLanguage1(groups: HTMLElement[]) {
+    groups.forEach((group) => group.style.removeProperty("font-size"));
     const sizes = groups.map((group) => {
         // If visibility is under the control of the appearance system for this field the child we
         // want has bloom-contentFirst, otherwise, bloom-content1.
