@@ -93,7 +93,9 @@ const kBookStatsA: ILeveledReaderStats = {
 
 /**
  * The book's figures once page 3 is duplicated ("B" in the manual test): its 24 words and one
- * sentence count again, on a fourth page with text, and bring no new word.
+ * sentence count again, on a fourth page with text, and bring no new word. Counting "th" as one
+ * letter, as this book's alphabet does, pages 1 to 3 have 65, 166 and 108 letters (339 in 80
+ * words, the 4.2 of A), so the duplicate makes 447 letters in 104 words: 4.3.
  */
 const kBookStatsB: ILeveledReaderStats = {
     wordsInBook: "104",
@@ -103,6 +105,7 @@ const kBookStatsB: ILeveledReaderStats = {
     averageWordsPerSentence: "20.8",
     averageWordsPerPage: "26.0",
     longestWordInBook: "11",
+    averageLettersPerWord: "4.3",
     sentencesInBook: "5",
     averageSentencesPerPage: "1.3",
 };
