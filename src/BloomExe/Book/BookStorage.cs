@@ -60,6 +60,7 @@ namespace Bloom.Book
         void Save();
 
         bool SaveForPageChanged(string pageId, SafeXmlElement modifiedPage);
+        string GetHtmlAsSaveWouldWriteIt();
         HtmlDom GetRelocatableCopyOfDom(bool withUpdatedStylesheets = true);
         HtmlDom MakeDomRelocatable(HtmlDom dom);
         string SaveHtml(HtmlDom bookDom);
@@ -1767,6 +1768,21 @@ namespace Bloom.Book
             SetBaseForRelativePaths(dom, String.Empty); // remove any dependency on this computer, and where files are on it.
             //CopyXMatterStylesheetsIntoFolder
             return XmlHtmlConverter.SaveDOMAsHtml5(dom.RawDom, tempPath);
+        }
+
+        /// <summary>
+        /// The HTML that SaveHtml would write for the book as it is in memory now, made from a
+        /// copy so that Dom is left as it is. It differs from what Save() would write only in the
+        /// meta elements that Save() itself stamps on the book as it writes (the generator, the
+        /// format version and the like).
+        /// </summary>
+        public string GetHtmlAsSaveWouldWriteIt()
+        {
+            AssertIsAlreadyInitialized();
+            var copy = Dom.Clone();
+            MakeCssLinksAppropriateForStoredFile(copy);
+            SetBaseForRelativePaths(copy, String.Empty);
+            return XmlHtmlConverter.ConvertDomToHtml5(copy.RawDom);
         }
 
         /// <summary>

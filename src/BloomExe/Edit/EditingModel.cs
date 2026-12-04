@@ -2262,7 +2262,46 @@ namespace Bloom.Edit
                 SaveStateForFullSaveDecision();
                 _view?.UpdateThumbnailAsync(_pageSelection.CurrentSelection);
             }
+            ReportUnwrittenBookChanges(selectedBook);
             return true;
+        }
+
+        /// <summary>
+        /// Everything waiting to be written has just been written, so the book on disk should say
+        /// exactly what the book in memory says. In developer and alpha builds, check that, and
+        /// report any difference: it is a change that some code made to the book and left for a
+        /// save that nothing asked for (see UnwrittenBookChanges). Too slow on a long book to do
+        /// for every user.
+        /// </summary>
+        private static void ReportUnwrittenBookChanges(Book.Book book)
+        {
+            if (!ApplicationUpdateSupport.IsDevOrAlpha || !book.IsSaveable)
+                return;
+            List<string> differences;
+            try
+            {
+                differences = UnwrittenBookChanges.Find(book.Storage);
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("Could not check the book for unwritten changes", e);
+                return;
+            }
+            if (differences.Count == 0)
+                return;
+            var details = string.Join(Environment.NewLine, differences);
+            Logger.WriteEvent(
+                "Unwritten book changes in {0}:{1}{2}",
+                book.FolderPath,
+                Environment.NewLine,
+                details
+            );
+            NonFatalProblem.Report(
+                ModalIf.None,
+                PassiveIf.Alpha,
+                "Bloom has changes to this book that it did not save",
+                details
+            );
         }
 
         /// <summary>What SaveCurrentPageAndBook should do. See DecideSaveScope.</summary>
