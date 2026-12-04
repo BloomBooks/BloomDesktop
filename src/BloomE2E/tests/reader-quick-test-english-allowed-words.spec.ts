@@ -109,7 +109,7 @@ test("Defined by Allowed Words: each page is clean from its own stage on, and on
         // The tool checks the page again on a key press, and a formatting command leaves its old
         // mark on text nodes that CKEditor has replaced, which paints nothing until then. So a
         // person sees the mark come back with the next key; press one, as they would, and check
-        // what is marked after it.
+        // what is marked after it. BL-17304 asks for the mark to stay through the formatting.
         await box.press("End");
         await expectMarkedNotDecodable(
             page,
