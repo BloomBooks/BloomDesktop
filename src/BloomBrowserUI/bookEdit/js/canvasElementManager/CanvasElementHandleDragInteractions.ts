@@ -1,8 +1,8 @@
 import {
     getImageFromCanvasElement,
     getImageOrVideoFromCanvasElement,
-    getOwnCanvasElementContent,
 } from "../bloomImages";
+import { getOwnCanvasElementContent } from "../../toolbox/canvas/canvasElementDomUtils";
 import {
     kBackgroundImageClass,
     kBloomButtonClass,

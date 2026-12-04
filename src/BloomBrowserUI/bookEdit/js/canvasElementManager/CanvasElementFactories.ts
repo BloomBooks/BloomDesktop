@@ -19,12 +19,11 @@ import { changeImageInfo } from "../bloomEditing";
 import { addSkeletonIfEmpty } from "../linkGrid";
 import { languageClassesOf } from "../translationGroupLanguages";
 import { AttachNewTableThatFillsItsSpace } from "../tableEditing";
+import { kImageContainerClass, kImageContainerSelector } from "../bloomImages";
 import {
     isPictureCanvasElement,
     isVideoCanvasElement,
-    kImageContainerClass,
-    kImageContainerSelector,
-} from "../bloomImages";
+} from "../../toolbox/canvas/canvasElementDomUtils";
 import { getExactClientSize } from "../../../utils/elementUtils";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import { kVideoContainerClass } from "../videoUtils";

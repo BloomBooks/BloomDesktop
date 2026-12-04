@@ -33,8 +33,6 @@ import {
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
     getImageOrVideoFromCanvasElement,
-    isPictureCanvasElement,
-    isVideoCanvasElement,
     kImageContainerClass,
     normalizeCoverImageDesignation,
     SetupMetadataButton,
@@ -56,7 +54,11 @@ import {
     kCanvasElementSelector,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber as pxToNumberFromCssUtils } from "../../toolbox/canvas/canvasElementCssUtils";
-import { updateCanvasElementClass } from "../../toolbox/canvas/canvasElementDomUtils";
+import {
+    isPictureCanvasElement,
+    isVideoCanvasElement,
+    updateCanvasElementClass,
+} from "../../toolbox/canvas/canvasElementDomUtils";
 import OverflowChecker from "../../OverflowChecker/OverflowChecker";
 import {
     kVideoContainerClass,

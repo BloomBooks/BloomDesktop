@@ -3,13 +3,13 @@ import {
     getDisplayNameFromImageUrl,
     getImageFromCanvasElement,
     getImageTransparencyMode,
-    getOwnCanvasElementContent,
     isOverlayOnBackgroundImage,
     isBrandingImage,
     normalizeCoverImageDesignation,
     refreshImgTransparentParam,
     refreshTransparencyIfBackgroundImage,
 } from "./bloomImages";
+import { getOwnCanvasElementContent } from "../toolbox/canvas/canvasElementDomUtils";
 
 // The markup here mirrors what a real custom cover has: every picture that belongs to the book
 // sits in a bloom-imageContainer inside a canvas element, while branding markup is dropped into

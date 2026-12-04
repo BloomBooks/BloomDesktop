@@ -2,10 +2,10 @@ import { Bubble } from "comicaljs";
 import { Point } from "../point";
 import {
     getImageFromCanvasElement,
-    getOwnCanvasElementContent,
     isPlaceHolderImage,
     kImageContainerClass,
 } from "../bloomImages";
+import { getOwnCanvasElementContent } from "../../toolbox/canvas/canvasElementDomUtils";
 import { renderCanvasElementContextControls } from "./CanvasElementContextControls";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
 import {
