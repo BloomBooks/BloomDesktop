@@ -11,7 +11,7 @@ import { addLanguageTagsToBoxes } from "./bloomEditing";
 
 // The steps of setUpBoxesBuiltAfterLoad that need the real editing page (CKEditor, the toolbox,
 // jQuery handlers on a live page). The inline picture step is left real.
-vi.mock("./longPress", () => ({
+vi.mock("./longPressSetup", () => ({
     activateLongPressFor: vi.fn(),
 }));
 vi.mock("./bloomEditing", () => ({

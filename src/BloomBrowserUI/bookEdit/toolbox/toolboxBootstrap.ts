@@ -31,7 +31,7 @@ import {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-import { activateLongPressFor } from "../js/longPress";
+import { activateLongPressFor } from "../js/longPressSetup";
 import { IAudioRecorder } from "./talkingBook/IAudioRecorder";
 import { theOneAudioRecorder } from "./talkingBook/audioRecording";
 import { renderToolboxRoot } from "./ToolboxRoot";
@@ -120,7 +120,7 @@ export {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-export { activateLongPressFor } from "../js/longPress";
+export { activateLongPressFor } from "../js/longPressSetup";
 export { TalkingBookTool }; // one function is called by CSharp.
 
 export { getTheOneToolbox };

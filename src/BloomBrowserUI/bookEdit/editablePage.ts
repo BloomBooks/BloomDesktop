@@ -11,7 +11,7 @@ import {
     IImageInfo,
     offerTemplatePageLabelAbovePage,
 } from "./js/bloomEditing";
-import { isLongPressAttachedTo } from "./js/longPress";
+import { isLongPressAttachedTo } from "./js/longPressSetup";
 import { EditableDivUtils } from "./js/editableDivUtils";
 import "../lib/long-press/jquery.longpress.js";
 import "../lib/jquery.i18n.custom"; // side-effect: adds .localize() to $.fn (kept via sideEffects allow-list)

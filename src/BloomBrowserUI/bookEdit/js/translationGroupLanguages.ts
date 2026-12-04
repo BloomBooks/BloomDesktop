@@ -17,7 +17,7 @@
 
 import $ from "jquery";
 import BloomField from "../bloomField/BloomField";
-import { activateLongPressFor } from "./longPress";
+import { activateLongPressFor } from "./longPressSetup";
 import {
     addEditKeyHandlersToBoxes,
     addLanguageTagsToBoxes,
