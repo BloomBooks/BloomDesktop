@@ -15,7 +15,8 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { getWordsMarkedNotDecodable } from "./readerTools";
-import { editablePageFrame } from "./bookMaking";
+import { editablePageFrame, editBook } from "./bookMaking";
+import type { IBloomApp } from "../fixtures/bloomTest";
 import { expect } from "@playwright/test";
 
 /** The packs, by the folder that each one's collection unpacks to. */
@@ -102,4 +103,26 @@ export async function expectMarkedNotDecodable(
             message,
         })
         .toEqual([...words].sort());
+}
+
+/**
+ * Restart Bloom with a reader-tools pack's settings and one of its books added to the collection
+ * (see addReaderToolsPackToCollection), and open that book in the Edit tab. Returns the restarted
+ * Bloom's page, which replaces the `page` fixture, and the book's folder.
+ */
+export async function openReaderToolsPackBook(
+    bloomApp: IBloomApp,
+    pack: ReaderToolsPack,
+    book: string,
+): Promise<{ page: Page; book: string }> {
+    let folder = "";
+    const page = await bloomApp.restart(() => {
+        [folder] = addReaderToolsPackToCollection(
+            bloomApp.collectionDir,
+            pack,
+            [book],
+        );
+    });
+    await editBook(page, folder);
+    return { page, book: folder };
 }
