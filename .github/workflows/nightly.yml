@@ -221,7 +221,12 @@ jobs:
                   if ($env:PROCDUMP) {
                       $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
                       New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
-                      $watcher = Start-Job { param($procdump, $id, $folder) & $procdump -accepteula -nobanner -e $id $folder 2>&1 } -ArgumentList $env:PROCDUMP, $vitest.Id, $dumpFolder
+                      # ProcDump writes UTF-16, which the job would otherwise read as one byte a character.
+                      $watcher = Start-Job {
+                          param($procdump, $id, $folder)
+                          [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+                          & $procdump -accepteula -nobanner -e $id $folder 2>&1
+                      } -ArgumentList $env:PROCDUMP, $vitest.Id, $dumpFolder
                   }
                   $vitest.WaitForExit()
                   $exitCode = $vitest.ExitCode
