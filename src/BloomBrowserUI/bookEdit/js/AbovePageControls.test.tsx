@@ -135,14 +135,21 @@ function showLabelBox(label: string): HTMLInputElement {
     return input;
 }
 
-// Type into the box the way React sees typing: set the value, then send the input event.
-function typeInto(input: HTMLInputElement, value: string): void {
+// Type into the box the way React sees typing: set the value, and the caret after what was typed
+// (at the end unless given), then send the input event.
+function typeInto(
+    input: HTMLInputElement,
+    value: string,
+    caret?: number,
+): void {
     const setValue = Object.getOwnPropertyDescriptor(
         HTMLInputElement.prototype,
         "value",
     )!.set!;
     act(() => {
         setValue.call(input, value);
+        const at = caret ?? value.length;
+        input.setSelectionRange(at, at);
         input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 }
@@ -159,6 +166,18 @@ describe("the template label box in the bar above the page", () => {
 
         expect(mocks.setTemplatePageLabel).toHaveBeenCalledWith("Word: List");
         expect(input.value).toBe("Word List");
+    });
+
+    it("keeps the caret where the author was typing when the page drops a character", () => {
+        const input = showLabelBox("Word List");
+
+        // A colon typed after "Word", with the caret just after it.
+        typeInto(input, "Word: List", 5);
+
+        expect(input.value, "Sanity check: the page dropped the colon").toBe(
+            "Word List",
+        );
+        expect(input.selectionStart).toBe(4);
     });
 
     it("stays, so a new label can be typed, when the label is emptied", () => {

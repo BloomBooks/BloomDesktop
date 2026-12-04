@@ -249,8 +249,27 @@ const TemplatePageLabel: React.FunctionComponent<{
         setTextFromPage(props.text);
         setText(props.text);
     }
+    // When the page drops a character just typed, React writing the shorter text puts the caret at
+    // the end; this is where it belongs instead, until the effect below puts it there. It is a new
+    // object each time, so that the box draws itself again (and the effect runs) even when the
+    // text the page kept is the text the box already had.
+    const input = React.useRef<HTMLInputElement>(null);
+    const [caretAfterDrop, setCaretAfterDrop] = React.useState<{
+        at: number;
+    }>();
+    // An effect because the caret can only be placed once React has written the new text into the
+    // input, which happens after the change handler.
+    React.useLayoutEffect(() => {
+        if (caretAfterDrop) {
+            input.current?.setSelectionRange(
+                caretAfterDrop.at,
+                caretAfterDrop.at,
+            );
+        }
+    }, [caretAfterDrop]);
     return (
         <input
+            ref={input}
             className="template-page-label"
             value={text}
             disabled={editingDisabled}
@@ -259,9 +278,19 @@ const TemplatePageLabel: React.FunctionComponent<{
             // keeps the label less the characters a label may not have, and the box shows that.
             onChange={(event) => {
                 const typed = event.target.value;
-                runPageCommand((page) =>
-                    setText(page.setTemplatePageLabel(typed)),
-                );
+                const caret = event.target.selectionStart ?? typed.length;
+                runPageCommand((page) => {
+                    const kept = page.setTemplatePageLabel(typed);
+                    setText(kept);
+                    if (kept !== typed) {
+                        setCaretAfterDrop({
+                            at: Math.max(
+                                0,
+                                caret - (typed.length - kept.length),
+                            ),
+                        });
+                    }
+                });
             }}
             onKeyDown={(event) => {
                 // Enter finishes the label, unless an input method is using it to pick a
