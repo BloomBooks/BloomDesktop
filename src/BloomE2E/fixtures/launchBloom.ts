@@ -29,7 +29,7 @@
 // Nothing here knows about Playwright; fixtures/bloomTest.ts adds the CDP attachment on top.
 
 import { execFile, execFileSync, type ChildProcess } from "node:child_process";
-import { describeWhatHoldsFolder } from "./describeLockedFolder";
+import { deleteFolderOnceLetGo } from "./deleteTempFolder";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
@@ -1407,17 +1407,11 @@ async function killAndWaitForBloomToExit(
  * A Bloom that failed part way through starting can still hold its collection file open, so
  * removing the folder throws EBUSY. That used to be the only error the run reported, which said
  * nothing about why Bloom had not started. The folder is left behind instead; a later run clears
- * it.
+ * it. Synchronous, because the process's exit handler calls it, so it tries only once.
  */
 function removeTempRoot(tempRoot: string): void {
     try {
-        // Retries, because Bloom can release its file handles a moment after it dies.
-        fs.rmSync(tempRoot, {
-            recursive: true,
-            force: true,
-            maxRetries: 20,
-            retryDelay: 500,
-        });
+        fs.rmSync(tempRoot, { recursive: true, force: true });
     } catch (error) {
         process.stderr.write(
             `[e2e] could not delete ${tempRoot}: ${(error as Error).message}
@@ -1426,27 +1420,9 @@ function removeTempRoot(tempRoot: string): void {
     }
 }
 
-/**
- * Delete a run's temp folder once its Bloom has exited (killAndWaitForBloomToExit). When Windows
- * refuses, the error names the files and folders that would not go and the processes that have
- * them open, which Node's own error does not: it names only the top folder.
- */
-function deleteTempRootAfterBloomExited(tempRoot: string): void {
-    try {
-        fs.rmSync(tempRoot, {
-            recursive: true,
-            force: true,
-            maxRetries: 20,
-            retryDelay: 500,
-        });
-    } catch (error) {
-        throw new Error(
-            `Could not delete ${tempRoot} after its Bloom exited: ${(error as Error).message}\n` +
-                describeWhatHoldsFolder(tempRoot),
-            { cause: error },
-        );
-    }
-}
+// How long a teardown keeps trying to delete a temp folder that a process other than Bloom
+// still holds after Bloom has exited. Such holds seen on CI ended within 2 seconds (BL-17100).
+const HELD_TEMP_FOLDER_WAIT_MS = 15000;
 
 export async function launchBloom(
     options: ILaunchBloomOptions,
@@ -1600,7 +1576,7 @@ export async function launchBloom(
             // Waits for Bloom's processes to exit: Node 24's rmSync throws EPERM at once on a
             // file a dying Bloom still holds, whatever maxRetries says.
             await killAndWaitForBloomToExit(running!);
-            deleteTempRootAfterBloomExited(tempRoot);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             // Only after a fully successful teardown: if anything above threw, the exit handler
             // stays armed and still kills the survivor and deletes the temp folder at process exit.
             process.removeListener("exit", cleanUpOnExit);
@@ -1688,7 +1664,7 @@ export async function launchBloomIntoChooser(
         userSettingsDir,
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
-            deleteTempRootAfterBloomExited(tempRoot);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             // Only after a fully successful teardown, as in launchBloom's stop().
             process.removeListener("exit", cleanUpOnExit);
         },
