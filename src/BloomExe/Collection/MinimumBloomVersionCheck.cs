@@ -533,7 +533,7 @@ namespace Bloom.Collection
                 whyNot = "Sorry, you cannot check for updates from the debugger.";
                 return false;
             }
-            if (ApplicationUpdateSupport.IsDev)
+            if (ApplicationUpdateSupport.UpdatesAreDisabledOnThisChannel)
             {
                 whyNot =
                     "Checking for updates is disabled on developer builds. No relevant channel.";

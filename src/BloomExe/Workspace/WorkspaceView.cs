@@ -1071,7 +1071,7 @@ window.showWorkspaceInitializationFailure = function(message) {
                 !Debugger.IsAttached
                 && Platform.IsWindows
                 && !InstallerSupport.SharedByAllUsers() // currently always false; see its comment
-                && !ApplicationUpdateSupport.IsDev
+                && !ApplicationUpdateSupport.UpdatesAreDisabledOnThisChannel
             )
             {
                 ApplicationUpdateSupport.CheckForAVelopackUpdate(
@@ -1816,7 +1816,7 @@ window.showWorkspaceInitializationFailure = function(message) {
                     )
                 );
             }
-            else if (ApplicationUpdateSupport.IsDev)
+            else if (ApplicationUpdateSupport.UpdatesAreDisabledOnThisChannel)
             {
                 MessageBox.Show(
                     this,

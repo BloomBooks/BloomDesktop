@@ -29,9 +29,82 @@ namespace Bloom
     static class ApplicationUpdateSupport
     {
 #if !__MonoCS__
-        internal static UpdateManager _bloomUpdateManager;
+        internal static IUpdateManager _bloomUpdateManager;
         private static UpdateInfo _newVersion;
 #endif
+
+        /// <summary>
+        /// The environment variable that an e2e run sets to "1" to make the update code, and only
+        /// the update code, treat a developer build as if it were on a release channel. See
+        /// <see cref="UpdatesAreDisabledOnThisChannel"/>.
+        /// </summary>
+        internal const string kActAsReleaseChannelVariable = "BLOOM_E2E_UPDATES_AS_RELEASE";
+
+        /// <summary>
+        /// The environment variable that names the <see cref="FakeUpdateScenario"/> an e2e run
+        /// wants in place of the real update server. See <see cref="UpdateSource"/>.
+        /// </summary>
+        internal const string kFakeUpdatesVariable = "BLOOM_E2E_FAKE_UPDATES";
+
+        private static IUpdateSource _updateSourceForUnitTests;
+
+        /// <summary>
+        /// Where the update code looks for updates. Normally Velopack and bloomlibrary.org. An e2e
+        /// run gets a <see cref="FakeUpdateSource"/> by naming its scenario in
+        /// BLOOM_E2E_FAKE_UPDATES, which Bloom reads only under --e2e, so nothing in a user's
+        /// environment can turn the real updates off. A unit test sets one directly.
+        /// </summary>
+        internal static IUpdateSource UpdateSource
+        {
+            get
+            {
+                if (_updateSourceForUnitTests != null)
+                    return _updateSourceForUnitTests;
+                if (Program.RunningE2eTests)
+                {
+                    var scenario = Environment.GetEnvironmentVariable(kFakeUpdatesVariable);
+                    if (!string.IsNullOrEmpty(scenario))
+                        return FakeUpdateSource.FromName(scenario);
+                }
+                return new VelopackUpdateSource();
+            }
+        }
+
+        /// <summary>
+        /// Put <paramref name="source"/> in place of the real update server, and forget everything
+        /// an earlier attempt left behind, so each unit test starts as Bloom does. Null puts the
+        /// real server back.
+        /// </summary>
+        internal static void ResetForUnitTests(IUpdateSource source)
+        {
+            _updateSourceForUnitTests = source;
+            _status = UploadStatus.NothingKnown;
+            _updateException = null;
+            _bloomUpdateManager = null;
+            _newVersion = null;
+            _lastDownloadPercent = 0;
+            _willInstallUpdateOnExit = false;
+            _restartingAfterToastClicked = false;
+        }
+
+        /// <summary>
+        /// True when this Bloom must not update itself because it is a developer build, which has
+        /// no channel to update from. An e2e run that sets BLOOM_E2E_UPDATES_AS_RELEASE=1 turns
+        /// this off, so a test of the update code can run from a developer build. It changes
+        /// nothing else: <see cref="IsDev"/> also decides whether problems are reported to Sentry
+        /// and how the servers and React controls behave, and a test run must keep the developer
+        /// build's behavior there.
+        /// </summary>
+        internal static bool UpdatesAreDisabledOnThisChannel =>
+            IsDev && !UpdateCodeActsAsReleaseChannelForTests;
+
+        /// <summary>
+        /// True when an e2e run asked the update code to act as if this Bloom were on a release
+        /// channel. Read only under --e2e, so a user's environment cannot turn it on.
+        /// </summary>
+        internal static bool UpdateCodeActsAsReleaseChannelForTests =>
+            Program.RunningE2eTests
+            && Environment.GetEnvironmentVariable(kActAsReleaseChannelVariable) == "1";
 
         internal enum BloomUpdateMessageVerbosity
         {
@@ -245,7 +318,7 @@ namespace Bloom
                     // this number is arbitrary. We just want to speed up alpha (and maybe beta?) channel updates.
                     MaximumDeltasBeforeFallback = 2,
                 };
-                _bloomUpdateManager = new UpdateManager(updateUrl, options);
+                _bloomUpdateManager = UpdateSource.MakeUpdateManager(updateUrl, options);
                 _newVersion = await _bloomUpdateManager.CheckForUpdatesAsync();
                 if (_newVersion == null)
                 {
@@ -551,7 +624,7 @@ namespace Bloom
             if (_restartingAfterToastClicked)
                 return;
             _restartingAfterToastClicked = true;
-            _bloomUpdateManager?.WaitExitThenApplyUpdates(null);
+            _bloomUpdateManager?.WaitExitThenApplyUpdates(null, false, true);
             Logger.WriteMinorEvent("shutting Bloom down in order to apply updates");
 #endif
         }
@@ -570,54 +643,42 @@ namespace Bloom
             //updateUrl = "C:\\github\\BloomDesktop\\output\\installer\\result";
             //return true;
             updateUrl = null; // default for when we return true
-            if (Debugger.IsAttached)
+
+            // Mostly, we're willing to use a cached value for this URL. But if verbosity is Verbose,
+            // which means the user has asked us to check for updates and we're going to report even
+            // if there is nothing to update, we need to know whether we are online NOW. I'm not sure what
+            // Velopack will do if it can't access its URL, but it probably wouldn't be anything we'd like.
+            // (Under the debugger, the update source gives the folder where we build installers.)
+            var result = UpdateSource.LookupUpdateUrl(
+                verbosity == BloomUpdateMessageVerbosity.Verbose
+            );
+
+            if (result.Error != null || string.IsNullOrEmpty(result.URL))
             {
-                // update'Url' can actually also just be a path to where the deltas and RELEASES file are found.
-                // When debugging this function we want this to be the directory where we build installers.
-                var location = Assembly.GetExecutingAssembly().Location; // typically in output\debug
-                var output = Path.GetDirectoryName(Path.GetDirectoryName(location));
-                updateUrl = Path.Combine(output, "installer\\result");
-            }
-            else
-            {
-                // Mostly, we're willing to use a cached value for this URL. But if verbosity is Verbose,
-                // which means the user has asked us to check for updates and we're going to report even
-                // if there is nothing to update, we need to know whether we are online NOW. I'm not sure what
-                // Velopack will do if it can't access its URL, but it probably wouldn't be anything we'd like.
-                var result = InstallerSupport.LookupUrlOfVelopackUpdate(
-                    verbosity == BloomUpdateMessageVerbosity.Verbose
-                );
-
-                if (result.Error != null || string.IsNullOrEmpty(result.URL))
-                {
-                    // no need to tell them we can't connect, if they didn't explicitly ask us to look for an update
-                    if (verbosity != BloomUpdateMessageVerbosity.Verbose)
-                        return false;
-
-                    // but if they did, try and give them a hint about what went wrong
-                    if (result.IsConnectivityError)
-                    {
-                        reporter.SayWarning(CannotConnectMessage());
-                    }
-                    else if (
-                        result.Error == null
-                        || string.IsNullOrWhiteSpace(result.Error.Message)
-                    )
-                    {
-                        SIL.Reporting.ErrorReport.NotifyUserOfProblem(
-                            "Bloom failed to find if there is an update available, for some unknown reason."
-                        );
-                    }
-                    else
-                    {
-                        reporter.SayWarning(result.Error.Message);
-                    }
-
+                // no need to tell them we can't connect, if they didn't explicitly ask us to look for an update
+                if (verbosity != BloomUpdateMessageVerbosity.Verbose)
                     return false;
+
+                // but if they did, try and give them a hint about what went wrong
+                if (result.IsConnectivityError)
+                {
+                    reporter.SayWarning(CannotConnectMessage());
+                }
+                else if (result.Error == null || string.IsNullOrWhiteSpace(result.Error.Message))
+                {
+                    SIL.Reporting.ErrorReport.NotifyUserOfProblem(
+                        "Bloom failed to find if there is an update available, for some unknown reason."
+                    );
+                }
+                else
+                {
+                    reporter.SayWarning(result.Error.Message);
                 }
 
-                updateUrl = result.URL;
+                return false;
             }
+
+            updateUrl = result.URL;
             return true;
         }
 
