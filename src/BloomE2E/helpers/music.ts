@@ -545,3 +545,52 @@ export function filesHeardFromTheStart(
         )
         .map((e) => e.file);
 }
+
+/**
+ * Check that the music `file` played all the way through a page's narration: `audio` as
+ * startNotingAudio noted it in the frame that plays the music, and `narrationStart` and
+ * `narrationEnd` the times (as it notes them) of the first recording's start and the last one's
+ * end. The music should have begun to sound by half a second after the first recording started,
+ * not have paused or ended before the last recording ended, and, when it did stop afterwards, have
+ * got as far into the song as the narration lasted, so that a player stuck loading does not pass.
+ */
+export function expectMusicThroughNarration(
+    audio: IAudioEvent[],
+    file: string,
+    narrationStart: number,
+    narrationEnd: number,
+    what: string,
+): void {
+    const tolerance = 500;
+    const music = audio.filter((e) => e.file === file);
+    const sounding = music.find((e) => e.event === "playing");
+    const stopped = music.find(
+        (e) =>
+            (e.event === "pause" || e.event === "ended") &&
+            e.at >= (sounding?.at ?? 0),
+    );
+    const narrationSeconds = (narrationEnd - narrationStart) / 1000;
+    const seconds = (ms: number) => Math.round(ms) / 1000;
+    expect(
+        {
+            startedWithTheNarration:
+                !!sounding && sounding.at <= narrationStart + tolerance,
+            playedUntilTheNarrationEnded:
+                !!sounding && (!stopped || stopped.at >= narrationEnd),
+            gotAsFarAsTheNarrationLasted:
+                !stopped ||
+                stopped.currentTime >= narrationSeconds - tolerance / 1000,
+        },
+        `in ${what}, the page's music (${file}) should play all through the narration, which lasted ${seconds(narrationEnd - narrationStart)} s; its player did: ${JSON.stringify(
+            music.map((e) => ({
+                event: e.event,
+                atSecondsFromNarrationStart: seconds(e.at - narrationStart),
+                currentTime: Math.round(e.currentTime * 100) / 100,
+            })),
+        )}`,
+    ).toEqual({
+        startedWithTheNarration: true,
+        playedUntilTheNarrationEnded: true,
+        gotAsFarAsTheNarrationLasted: true,
+    });
+}
