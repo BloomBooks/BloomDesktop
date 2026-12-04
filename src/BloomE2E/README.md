@@ -256,6 +256,11 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   (`readTail`), and the handles ComicalJS draws for it: `dragTailMidpoint`,
   `doubleClickTailMidpoint`, and `expectMidpointHandle`, which reads the drawing to tell a
   filled midpoint handle from an open one or a missing one.
+- `helpers/imagePasting.ts` — the five ways of pasting a picture onto a page's picture area
+  (`pastePicture` with a `PasteMethod`: Ctrl+V, the top bar's Paste button, and Paste image on the
+  background image's right-click menu, "..." menu and toolbar), what the area holds afterwards
+  (`readBackground`, `expectBackgroundShows`, `overlays`), and `clearSelectionBesidePage`, which
+  leaves nothing selected even on a custom cover, whose canvas covers the whole page.
 - `helpers/images.ts` — `chooseImageFile`, `pasteImageIntoEmptySlot`, `cropImage`, `getImagePlacement`; `getPictureRotation`,
   which says how a picture is rotated and mirrored on screen, box and picture together, with
   `kUprightPicture` and `mirroredAboutOwnAxis` to build the expected answer; `getPictureInlineLayout`,
@@ -348,6 +353,20 @@ known:
 ```bash
 pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-1"
 pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-2"
+```
+
+**What Bloom's UI asked of its API.** A failed test's folder in the output folder holds
+`api-timeline.txt` beside its `trace.zip`: every call that Bloom's UI made to `bloom/api/` while
+the test ran, in the order the calls started, with the time, method, status, duration, the path
+with its query, and each request's body. The suite's global teardown
+(`fixtures/apiTimelineTeardown.ts`) writes it at the end of the run, so the nightly's
+`e2e-report-shard-<n>` artifact carries it too. When a test and Bloom disagree, the order of those
+calls is often what says which of them is wrong: an id that Bloom saved under, and that no page
+query ever asked for, is a bug in Bloom, not in the test. For a trace that has no timeline beside
+it, the same script prints one:
+
+```bash
+node scripts/apiTimeline.mjs "$TEMP/e2e-runs/copy-page-1/<the test's folder>"   # or its trace.zip
 ```
 
 ### Tests that need a person: `*.manual.ts`

@@ -51,7 +51,7 @@ const kCollectionSettingsDialogId = "CollectionSettingsDialog";
 // Help's topic for a page with none of its own (see ISettingsPage.helpTopic), and when no page is
 // showing.
 const kGeneralSettingsHelpTopic =
-    "User_Interface/Dialog_boxes/Settings_dialog_box.htm";
+    "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm";
 
 // Walks a dotted restart path such as "languages.language3.tag" into the values. A path through a
 // null branch (no third language) yields undefined, so adding or removing one shows as a change.

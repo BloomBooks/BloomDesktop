@@ -1,12 +1,13 @@
 // Answer the plain Windows dialogs that some of Bloom's commands still show: a message box
-// (MessageBox.Show) and the common Save As dialog (SaveFileDialog). They are native windows, out of
-// CDP's reach, so this goes through Windows UI Automation, which reads and presses their controls
-// with no pointer or focus change. The Save As dialog's file name is typed by posting characters to
-// its box, which needs neither the foreground nor the focus.
+// (MessageBox.Show), the common Save As dialog (SaveFileDialog), and the common Open dialog
+// (OpenFileDialog, which BloomOpenFileDialog wraps) when nothing armed e2e/nextFileToChoose. They
+// are native windows, out of CDP's reach, so this goes through Windows UI Automation, which reads
+// and presses their controls with no pointer or focus change. A file dialog's file name is typed
+// by posting characters to its box, which needs neither the foreground nor the focus.
 //
-// Both are found by the ids that Windows gives every such dialog's controls, so that nothing
-// depends on the words of Bloom's UI language: 65535 for a message box's text, 1001 for the edit
-// box of "File name:" and 1 for Save.
+// All are found by the ids that Windows gives every such dialog's controls, so that nothing
+// depends on the words of Bloom's UI language: 65535 for a message box's text, 1001 (Save As) or
+// 1148 (Open) for the edit box of "File name:", 1 for Save or Open, and 2 for Cancel.
 
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
@@ -41,7 +42,9 @@ public static class Fg {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p);
   [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
   public const uint WM_CHAR = 0x0102;
+  public const uint BM_CLICK = 0x00F5;
 }
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
@@ -80,11 +83,19 @@ function GiveBack {
   TrackForeground
   if ($script:lastOther -ne [IntPtr]::Zero -and (ForegroundPid) -eq $bloomPid) { [Fg]::SetForegroundWindow($script:lastOther) | Out-Null }
 }
+# Press a button, and return once its dialog has handled the press. Most buttons offer the Invoke
+# pattern; the Open button of some Open dialogs offers none, and gets the click as a message sent to
+# it instead (SendMessage, which also returns only once the press has been handled).
+function Press($button) {
+  $pattern = $null
+  if ($button.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke() }
+  else { [Fg]::SendMessage([IntPtr][long]$button.Current.NativeWindowHandle, [Fg]::BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+}
 # Press a button, then keep handing the foreground back until the dialog is gone. Bounded, so a
 # dialog that never closes is reported instead of hanging.
 function PressAndWaitForClose($button, $stillOpen) {
   GiveBack
-  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+  Press $button
   $watch = [Diagnostics.Stopwatch]::StartNew()
   do { GiveBack } while ($watch.ElapsedMilliseconds -lt 30000 -and (& $stillOpen))
   GiveBack
@@ -99,6 +110,38 @@ const kPauseBetweenScans = `
   GiveBack
   $left = ($deadline - (Get-Date)).TotalMilliseconds
   if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(250, [int]$left)) }
+`;
+
+// SetName, shared by the Save As and Open dialogs: type $text into the "File name:" box of $found
+// (a table with the box's Edit as `edit` and its ValuePattern as `value`), and wait until it holds
+// it. The dialog keeps a name of its own, which follows what is typed in the box but not text that
+// UI Automation puts there (SetValue): on some machines Save then saves under the name that the
+// dialog suggested, in the folder that it opened in. So the box is emptied and the text posted to it
+// a character at a time, as a keyboard delivers it. It is typed again if the box comes to hold
+// anything but the start of $text, once it has stopped changing: until then, characters posted
+// earlier may still be on their way, and would land among the new ones.
+const kSetName = `
+function SetName($found, $text) {
+  $hwnd = [IntPtr][long]$found.edit.Current.NativeWindowHandle
+  function TypeText {
+    $found.value.SetValue('')
+    foreach ($c in $text.ToCharArray()) {
+      if (-not [Fg]::PostMessage($hwnd, [Fg]::WM_CHAR, [IntPtr][int]$c, [IntPtr]1)) {
+        throw ('Windows refused a character posted to the "File name:" box (error ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error() + ').')
+      }
+    }
+  }
+  TypeText
+  $before = $null
+  do {
+    $now = $found.value.Current.Value
+    if ($now -eq $text) { return }
+    if ($now -eq $before -and -not $text.StartsWith($now, [StringComparison]::Ordinal)) { TypeText; $now = $null }
+    $before = $now
+${kPauseBetweenScans}
+  } while ((Get-Date) -lt $deadline)
+  throw ('The "File name:" box did not take ' + $text + '; it holds ' + $found.value.Current.Value)
+}
 `;
 
 /** Run `script` (after kPrelude) in PowerShell with `env`, and return what it printed. */
@@ -245,34 +288,7 @@ function FindSaveAs {
   }
   return $null
 }
-# Type $text into the "File name:" box of $found, and wait until it holds it. The dialog keeps a
-# name of its own, which follows what is typed in the box but not text that UI Automation puts
-# there (SetValue): on some machines Save then saves under the name that the dialog suggested, in
-# the folder that it opened in. So the box is emptied and the text posted to it a character at a
-# time, as a keyboard delivers it. It is typed again if the box comes to hold anything but the
-# start of $text, once it has stopped changing: until then, characters posted earlier may still be
-# on their way, and would land among the new ones.
-function SetName($found, $text) {
-  $hwnd = [IntPtr][long]$found.edit.Current.NativeWindowHandle
-  function TypeText {
-    $found.value.SetValue('')
-    foreach ($c in $text.ToCharArray()) {
-      if (-not [Fg]::PostMessage($hwnd, [Fg]::WM_CHAR, [IntPtr][int]$c, [IntPtr]1)) {
-        throw ('Windows refused a character posted to the "File name:" box (error ' + [Runtime.InteropServices.Marshal]::GetLastWin32Error() + ').')
-      }
-    }
-  }
-  TypeText
-  $before = $null
-  do {
-    $now = $found.value.Current.Value
-    if ($now -eq $text) { return }
-    if ($now -eq $before -and -not $text.StartsWith($now, [StringComparison]::Ordinal)) { TypeText; $now = $null }
-    $before = $now
-${kPauseBetweenScans}
-  } while ((Get-Date) -lt $deadline)
-  throw ('The "File name:" box did not take ' + $text + '; it holds ' + $found.value.Current.Value)
-}
+${kSetName}
 do {
   # The dialog shows before its controls do, and its "File name:" box shows before the dialog puts
   # its suggested name in it (Bloom always gives one), which would replace a path typed earlier. So
@@ -316,4 +332,94 @@ if ($dialogs.Count) {
     throw new Error(
         `Bloom's dialog had no "File name:" box and Save button that UI Automation could use. ${output}`,
     );
+}
+
+/** What became of a file typed into an Open dialog by tryFileInOpenDialog. */
+export interface IOpenDialogAnswer {
+    /**
+     * "refused": the dialog stayed open after Open was pressed with the file, so the caller did
+     * not get it (tryFileInOpenDialog then chose `thenChoose`, or pressed Cancel). "accepted": the
+     * dialog closed, so the caller got the file.
+     */
+    result: "refused" | "accepted";
+    /** The dialog's title, to name it in a failure. */
+    title: string;
+}
+
+/**
+ * Wait up to `timeoutMs` for an Open dialog of the Bloom with process id `bloomPid` (a native
+ * "choose a file" dialog that nothing armed through e2e/nextFileToChoose), type `filePath` into its
+ * "File name:" box, as a person types or pastes a path there, and press Open. When the dialog is
+ * still open after the press, which is how it refuses the file, type `thenChoose` and press Open
+ * when it is given, or else press Cancel, and wait until the dialog has closed. `foregroundBefore`
+ * is as for readAndCloseMessageBox. The dialog takes the foreground, so a
+ * test that calls this runs only where Bloom may take it (see launchWithDontDisturb).
+ */
+export async function tryFileInOpenDialog(
+    bloomPid: number,
+    filePath: string,
+    timeoutMs: number,
+    thenChoose?: string,
+    foregroundBefore?: string,
+): Promise<IOpenDialogAnswer> {
+    if (!fs.existsSync(filePath))
+        throw new Error(
+            `${filePath} does not exist; an Open dialog refuses a missing file whatever its type, so the test would prove nothing.`,
+        );
+    const output = await runUiaScript(
+        `
+$isEdit = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Edit)
+# The "File name:" box is id 1148 in the Open dialog that Windows shows now and 1001 in the older
+# one; either way only the Edit inside the ComboBox takes a value. 1 is Open and 2 is Cancel.
+$nameBox = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.OrCondition((ById '1148'), (ById '1001'))), $isEdit)
+function FindOpen {
+  foreach ($d in (FindDialogs)) {
+    $edit = $d.FindFirst($Scope::Descendants, $nameBox)
+    $open = $d.FindFirst($Scope::Children, (ById '1'))
+    $cancel = $d.FindFirst($Scope::Children, (ById '2'))
+    if ($edit -and $open -and $cancel) { return @{ dialog = $d; edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); open = $open; cancel = $cancel } }
+  }
+  return $null
+}
+${kSetName}
+do {
+  $found = FindOpen
+  if ($found) {
+    $title = $found.dialog.Current.Name
+    SetName $found $env:BLOOM_E2E_FILE
+    GiveBack
+    # Press returns once the dialog has handled the press, so by now the dialog has either refused
+    # the file or ended.
+    Press $found.open
+    GiveBack
+    $still = FindOpen
+    if ($still) {
+      if ($env:BLOOM_E2E_THEN_FILE) {
+        SetName $still $env:BLOOM_E2E_THEN_FILE
+        PressAndWaitForClose $still.open { [bool](FindOpen) }
+      } else {
+        PressAndWaitForClose $still.cancel { [bool](FindOpen) }
+      }
+      @{ result = 'refused'; title = $title } | ConvertTo-Json -Compress
+    } else {
+      @{ result = 'accepted'; title = $title } | ConvertTo-Json -Compress
+    }
+    exit 0
+  }
+${kPauseBetweenScans}
+} while ((Get-Date) -lt $deadline)
+'none'`,
+        {
+            BLOOM_E2E_PID: String(bloomPid),
+            BLOOM_E2E_FILE: filePath,
+            BLOOM_E2E_THEN_FILE: thenChoose ?? "",
+            BLOOM_E2E_FOREGROUND: foregroundBefore ?? "",
+        },
+        timeoutMs,
+    );
+    if (output === "none")
+        throw new Error(
+            `Bloom (process ${bloomPid}) showed no Open dialog with a "File name:" box within ${timeoutMs} ms.`,
+        );
+    return JSON.parse(output) as IOpenDialogAnswer;
 }

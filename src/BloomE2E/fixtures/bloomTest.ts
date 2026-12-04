@@ -212,7 +212,9 @@ interface IBloomTestFixtures {
     failOnBloomProblem: void;
     /**
      * When a test fails, keeps what explains it beside Playwright's own trace and screenshot: Bloom's
-     * log, and a copy of the collection as Bloom left it. Runs automatically.
+     * log, and a copy of the collection as Bloom left it. Runs automatically. The timeline of Bloom
+     * API calls beside them comes from the suite's global teardown (fixtures/apiTimelineTeardown.ts),
+     * since the trace it is read from does not exist until every fixture has been torn down.
      */
     keepEvidenceOnFailure: void;
     /**

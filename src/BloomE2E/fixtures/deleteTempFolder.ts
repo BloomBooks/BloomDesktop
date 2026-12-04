@@ -1,4 +1,4 @@
-// What to say when a run's temp folder cannot be deleted after its Bloom has exited.
+// Deleting a run's temp folder after its Bloom has exited, and what to say when that fails.
 //
 // Node reports such a failure as "EPERM, Permission denied" on the top folder, whichever file or
 // folder inside it Windows refused to delete, and says nothing of what holds it. This finds the
@@ -123,13 +123,54 @@ function deleteWhatCanBeDeleted(folder: string): IUndeletableEntry[] {
     return undeletable;
 }
 
+// The errors with which Windows refuses to delete a file or folder that a process has open.
+const kHeldCodes = new Set(["EPERM", "EBUSY", "EACCES", "ENOTEMPTY"]);
+
+/**
+ * Delete `folder`, trying again until `waitMs` has passed while Windows refuses because a process
+ * still has something in it open. Node 24's rmSync fails at once in that case, whatever its
+ * maxRetries says. Yet a file in a Bloom's temp folder can stay held for a moment after that Bloom
+ * and its WebView2 have exited: a program that Bloom started (a link opens the system browser) has
+ * that folder as its TEMP too, and a virus scanner may be reading a file just written. When the
+ * folder is still held after `waitMs`, the error says what holds it (describeWhatHoldsFolder).
+ */
+export async function deleteFolderOnceLetGo(
+    folder: string,
+    waitMs: number,
+): Promise<void> {
+    const start = Date.now();
+    let refused = false;
+    for (;;) {
+        try {
+            fs.rmSync(folder, { recursive: true, force: true });
+            // Not a failure, but a hold that grows longer should be seen before it fails a run.
+            if (refused)
+                process.stderr.write(
+                    `[e2e] ${folder} was held for about ${Date.now() - start} ms before it could be deleted.\n`,
+                );
+            return;
+        } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code ?? "";
+            if (!kHeldCodes.has(code) || Date.now() - start >= waitMs)
+                throw new Error(
+                    `Could not delete ${folder} after its Bloom exited, still refused ` +
+                        `${Date.now() - start} ms after the first try: ${(error as Error).message}\n` +
+                        describeWhatHoldsFolder(folder),
+                    { cause: error },
+                );
+            refused = true;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+    }
+}
+
 /**
  * Say why `folder` could not be deleted: which of its files and folders Windows refuses to
  * delete, which processes have those files open, and which Bloom and WebView2 processes are
  * running. Deletes whatever it can on the way. For the message of the error that reports the
  * failed delete; it never throws.
  */
-export function describeWhatHoldsFolder(folder: string): string {
+function describeWhatHoldsFolder(folder: string): string {
     const lines: string[] = [];
     try {
         const undeletable = deleteWhatCanBeDeleted(folder);

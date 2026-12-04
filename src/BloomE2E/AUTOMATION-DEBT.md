@@ -90,15 +90,17 @@ message box a test did not expect. Tests must avoid them (the
 `E2eTestingApi` for the common cases (choose image file, choose video), so journeys
 that need them become automatable.
 
+The save dialog and recording from a microphone have entries of their own: "Save commands ask
+for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer" and "Recording
+audio needs a real microphone".
+
 seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
 picture, a recording, and a video on a page. The picture has a route: the image chooser is a
 web dialog now, and once a file is chosen it posts `imageGallery/imageGalleryResult` and then
 applies the answer with the page bundle's `changeImageByElement`, so `helpers/images.ts` does
 those two steps for a file the test supplies and never opens the picker. The video has one too,
 since 2026-09-04: `e2e/nextFileToChoose` arms the answer the Sign Language tool's file picker
-would have given, and `helpers/videos.ts` drives the rest of the import through the real UI. The
-recording has none: the Talking Book tool records from a real microphone, so that section of the
-manual test stays manual.
+would have given, and `helpers/videos.ts` drives the rest of the import through the real UI.
 
 fixed for file and folder CHOOSERS 2026-09-04 (Test Case ID 170, `import-recording.spec.ts`,
 and `helpers/videos.ts`): a test can now pre-answer the next native "choose a file" or "choose a
@@ -110,20 +112,32 @@ showing the dialog, and Bloom goes back to showing the real one afterwards.
 deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
 machine-wide settings shared with the developer's own Bloom.
 
-Still open on this entry: video capture is untouched, and it needs a camera, not just buttons. And a microphone is still a microphone: recording audio
-cannot be automated at all, which is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
-where a recording would have gone) alongside the Import Recording path.
+## Recording audio needs a real microphone
 
-seen again 2026-11-25 (Test Case ID 595, `publish-sign-language-epub.spec.ts`): Publish > ePUB's
-Save... asks for the file in a plain `SaveFileDialog`
+The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
+cannot record audio at all. That is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
+where a recording would have gone) alongside the Import Recording path. Video capture is not part
+of this gap: the Sign Language tool records in the browser, and a Bloom launched with
+`test.use({ fakeCamera: true })` gets a camera that Chromium makes up, which
+`helpers/videos.ts` (`recordVideo`) records from. Fix direction: none known for the recording
+itself; a test puts a prepared mp3 where the recording would have gone, as `addNarration` does.
+
+seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
+recording on a page, and the recording has no route: the Talking Book tool records from a real
+microphone, so that section of the manual test stays manual.
+
+## Save commands ask for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer
+
+Publish > ePUB's Save... asks for the file in a plain `SaveFileDialog`
 (`MiscUtils.GetOutputFilePathOutsideCollectionFolder`, which the PDF, BloomPUB and other save
 commands use too), and `e2e/nextFileToChoose` does not answer it. `helpers/epub.ts` (`saveEpub`)
 answers it over UI Automation instead, by the common dialog's control ids (1001 for the file
 name, 1 for Save), which needs the Win32 client-side proxies registered first. Windows activates
-the dialog whatever `--dont-disturb` says, so that test skips on a developer's machine and runs on
-CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
+the dialog whatever `--dont-disturb` says, so `publish-sign-language-epub.spec.ts` skips on a
+developer's machine and runs on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
 `GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no native
 window.
+(Found 2026-11-25 while automating Test Case ID 595, `publish-sign-language-epub.spec.ts`.)
 
 ## A Playwright worker occasionally dies at startup, before any test runs
 
@@ -641,29 +655,6 @@ fixtures (`bloomTest` plus a prepared collection holding a known canvas page); t
 already has everything that shape of suite needs, so after the port, adding it is a config
 edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
 is worth keeping — page loads are the slow part either way.
-
-## A failed run's Bloom API traffic is what settles things, and only hand-parsing reaches it
-
-`import-recording.spec.ts:84` failed in the 2026-09-15 nightly (run 34994810480) with a good
-message — it named the imported file's id and the ids actually on the page — but that alone does
-not say whether the test or Bloom is wrong. What settled it was the **order of Bloom's own API
-calls**: `checkForAnyRecording?ids=i40279cf0…` repeatedly before the import, `fileIO/copyFile`
-naming `i69cdb056…`, and then `checkForAnyRecording?ids=i69cdb056…` — an id that appears in no
-page query anywhere in the trace. That sequence is what proved a real product bug (BL-16873,
-Import Recording naming the mp3 after an element that is not the one owning the audio) rather
-than a flaky test, and it is what told us *which* of two possible mechanisms had fired.
-
-Getting at it meant downloading the artifact, unzipping `trace.zip`, and writing a throwaway
-Node script: `0-trace.network` is newline-delimited JSON with a `startedDateTime` on every
-entry, so sorting the `bloom/api/` requests by time reconstructs what the tool did. Playwright's
-HTML report has the same data behind a GUI, which is no use to a terminal session or to anyone
-reading a CI artifact. That cost most of an hour, and it is the third nightly investigation this
-month to need it.
-
-Fix direction: a small `src/BloomE2E/tools/apiTimeline.mjs` that takes a `trace.zip` (or a
-`test-results/<test>/` folder) and prints the `bloom/api/` calls in time order; and have
-`keepEvidenceOnFailure` write that timeline beside the kept collection, so the artifact carries
-it and nobody unzips anything. (Found 2026-09-15.)
 
 ## Helpers' own deadlines do not stretch under load
 

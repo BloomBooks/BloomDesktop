@@ -72,6 +72,69 @@ export async function getShownBoxesTopToBottom(
         );
 }
 
+/**
+ * Scroll the page frame as a person would to look at a translation group's source bubble, wait for
+ * the bubble to hold still, and say whether the whole bubble then lies within the frame's view.
+ * Bloom puts a bubble beside its text box, past the page's right edge, so in a narrow Edit tab (a
+ * small window, or the nightly runner's once the toolbox opens) part of it lies beyond the edge of
+ * the frame; a person still sees it by scrolling to it. `groupSelector` and `groupIndex` pick the
+ * group as for typeInGroup.
+ */
+export async function scrollSourceBubbleIntoView(
+    page: Page,
+    groupSelector: string,
+    groupIndex = 0,
+): Promise<boolean> {
+    const frame = editablePageFrame(page);
+    const args = { groupSelector, groupIndex };
+    // Where the bubble lies in the frame's view, and whether all of it is in the view.
+    const read = () =>
+        frame.evaluate(({ groupSelector, groupIndex }) => {
+            const group = document.querySelectorAll(groupSelector)[groupIndex];
+            const bubbleId = group?.getAttribute("aria-describedby");
+            const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+            if (!bubble) return { at: "none", inView: false };
+            const r = bubble.getBoundingClientRect();
+            return {
+                at: [r.left, r.top, r.width, r.height].join(","),
+                inView:
+                    r.width > 0 &&
+                    r.height > 0 &&
+                    r.left >= -1 &&
+                    r.top >= -1 &&
+                    r.right <= document.documentElement.clientWidth + 1 &&
+                    r.bottom <= document.documentElement.clientHeight + 1,
+            };
+        }, args);
+    await frame.evaluate(({ groupSelector, groupIndex }) => {
+        const group = document.querySelectorAll(groupSelector)[groupIndex];
+        const bubbleId = group?.getAttribute("aria-describedby");
+        const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+        bubble?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, args);
+    // qTip slides a bubble to its new place over 200 ms after a scroll (the effect in
+    // jquery.qtip.js's position defaults), so wait until the bubble holds still.
+    let last = "";
+    let inView = false;
+    await expect
+        .poll(
+            async () => {
+                const now = await read();
+                const steady = now.at === last;
+                last = now.at;
+                inView = now.inView;
+                return steady;
+            },
+            {
+                timeout: 15000,
+                intervals: [100],
+                message: "The source bubble never held still after the scroll.",
+            },
+        )
+        .toBe(true);
+    return inView;
+}
+
 /** A translation group's source bubble, as a person looking at the group sees it. */
 export interface ISourceBubble {
     /** Whether the group has a source bubble and it is showing on the page. */
