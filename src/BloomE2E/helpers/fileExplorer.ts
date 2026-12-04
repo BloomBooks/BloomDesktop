@@ -201,7 +201,7 @@ if ($found) { 'yes' } else { 'no' }`;
  * environment, so that nothing needs quoting for PowerShell. Output goes through UTF-8, so a path
  * with characters outside the machine's code page comes back whole.
  */
-function runPowerShell(
+export function runPowerShell(
     script: string,
     env: Record<string, string>,
     timeoutMs: number,

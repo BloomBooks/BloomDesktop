@@ -240,8 +240,11 @@ export function aceByDaisyEnvironment(): Record<string, string> {
         "ace.js",
     );
     if (!fs.existsSync(aceScript)) {
-        // Install beside the final folder and move it into place, so that an install that is cut
-        // short never leaves a folder that looks complete.
+        // Install beside the final folder and move it into place in one rename, so that the folder
+        // exists only once it is complete. Two runs on one computer may both get here before
+        // either has finished: the first rename wins, and the other run's rename fails because the
+        // folder is there, so that run uses the first run's copy and never replaces a copy that a
+        // Bloom may already be running.
         const installing = `${folder}-installing-${process.pid}`;
         fs.rmSync(installing, { recursive: true, force: true });
         fs.mkdirSync(installing, { recursive: true });
@@ -254,8 +257,11 @@ export function aceByDaisyEnvironment(): Record<string, string> {
                     timeout: 600000,
                 },
             );
-            fs.rmSync(folder, { recursive: true, force: true });
-            fs.renameSync(installing, folder);
+            try {
+                fs.renameSync(installing, folder);
+            } catch (error) {
+                if (!fs.existsSync(aceScript)) throw error;
+            }
         } finally {
             fs.rmSync(installing, { recursive: true, force: true });
         }
@@ -267,6 +273,74 @@ export function aceByDaisyEnvironment(): Record<string, string> {
     return {
         NPM_CONFIG_PREFIX: folder,
         PUPPETEER_EXECUTABLE_PATH: findEdge(),
+    };
+}
+
+/**
+ * The file whose existence says that a test's Bloom is using the folder of Ace by DAISY reports,
+ * and whose content is the process id of the test runner that holds it.
+ */
+const ACE_REPORTS_LOCK = Path.join(
+    os.tmpdir(),
+    "bloom-e2e-daisy-ace-reports.lock",
+);
+
+/** Whether a process with this id is still running. */
+function isProcessRunning(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+}
+
+/** Take ACE_REPORTS_LOCK if nobody holds it, and say whether this process now holds it. */
+function tryToTakeAceReportsLock(): boolean {
+    try {
+        fs.writeFileSync(ACE_REPORTS_LOCK, String(process.pid), { flag: "wx" });
+        return true;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    // A runner that was killed while it held the lock never released it.
+    const holder = Number(fs.readFileSync(ACE_REPORTS_LOCK, "utf8"));
+    if (holder && !isProcessRunning(holder)) {
+        fs.rmSync(ACE_REPORTS_LOCK, { force: true });
+    }
+    return false;
+}
+
+/**
+ * Wait until no other test on this computer uses the folder of Ace by DAISY reports, and keep it
+ * until the returned function is called.
+ *
+ * Bloom empties that folder (daisy-ace-reports in the temp folder,
+ * AccessibilityCheckApi.MakeAceByDaisyReport) each time it makes a report, and every test's Bloom
+ * shares it unless the test gives Bloom a temp folder of its own. A test run uses one worker, so
+ * within a run tests never overlap, but two runs on one computer (two worktrees, or two runs of
+ * one spec) can: one run's Bloom would then empty the folder while the other's is making or
+ * showing its report. So a test holds this from before it asks for a report until it has read it.
+ */
+export async function holdAceReportsFolder(): Promise<() => void> {
+    await expect
+        .poll(() => tryToTakeAceReportsLock(), {
+            // Another run's Ace report can take a few minutes.
+            timeout: 900000,
+            intervals: [1000],
+            message: `Another test run kept the Ace by DAISY reports folder (${ACE_REPORTS_LOCK}) for 15 minutes.`,
+        })
+        .toBe(true);
+    return () => {
+        try {
+            if (
+                Number(fs.readFileSync(ACE_REPORTS_LOCK, "utf8")) ===
+                process.pid
+            )
+                fs.rmSync(ACE_REPORTS_LOCK, { force: true });
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        }
     };
 }
 
@@ -364,4 +438,114 @@ export async function getAceByDaisySummary(
         }
         return summary;
     });
+}
+
+/** The checks of the checker's "Accessibility Checklist" tab that Bloom makes itself (checkItem.tsx). */
+export type AutomaticCheck =
+    | "audioForAllText"
+    | "descriptionsForAllImages"
+    | "audioForAllImageDescriptions";
+
+/** Every automatic check of the "Accessibility Checklist" tab, in the order the tab lists them. */
+export const kAutomaticChecks: AutomaticCheck[] = [
+    "audioForAllText",
+    "descriptionsForAllImages",
+    "audioForAllImageDescriptions",
+];
+
+/** One problem that an automatic check lists, as AccessibilityCheckers.cs words it. */
+export interface ICheckProblem {
+    /** What is wrong and on which page, such as "Some text is missing a recording on page 3". */
+    message: string;
+    /** The text that the problem is about, or "" when the check names none. */
+    problemText: string;
+}
+
+/** What one automatic check shows once Bloom has answered it. */
+export interface ICheckResult {
+    /** "passed", "failed" or "unknown" (Bloom's answer was an error). */
+    result: string;
+    problems: ICheckProblem[];
+}
+
+/**
+ * Click the checker's "Accessibility Checklist" tab, the way a person does, found by its label in
+ * Bloom's UI language, and wait until it is selected. The checker opens on it, so the click
+ * changes nothing then.
+ */
+export async function openAccessibilityChecklistTab(
+    checker: Page,
+): Promise<void> {
+    const label = await getUiString(
+        checker,
+        "AccessibilityCheck.Checklist",
+        "Accessibility Checklist",
+    );
+    const tab = checker.getByRole("tab", { name: label, exact: true });
+    await tab.click();
+    await expect(
+        tab,
+        `The checker's "${label}" tab should be selected after a click.`,
+    ).toHaveAttribute("aria-selected", "true", { timeout: 15000 });
+}
+
+/**
+ * Wait until every automatic check of the "Accessibility Checklist" tab has Bloom's answer, and
+ * return what each shows. A check shows "pending" until Bloom answers it. The tab must be showing
+ * (openAccessibilityChecklistTab).
+ */
+export async function readAutomaticCheckResults(
+    checker: Page,
+): Promise<Record<AutomaticCheck, ICheckResult>> {
+    const read = () =>
+        Promise.all(
+            kAutomaticChecks.map(async (check) => {
+                const item = checker.getByTestId(`a11y-check-${check}`);
+                await expect(
+                    item,
+                    `The Accessibility Checklist tab shows no "${check}" check.`,
+                ).toBeVisible({ timeout: 15000 });
+                return item.evaluate((li) => ({
+                    result:
+                        ["passed", "failed", "unknown", "pending"].find((c) =>
+                            li.classList.contains(c),
+                        ) ?? "",
+                    problems: Array.from(
+                        li.querySelectorAll(":scope > ul > li"),
+                    ).map((problem) => {
+                        const quote = problem.querySelector("blockquote");
+                        const quoted = (
+                            (quote as HTMLElement | null)?.innerText ?? ""
+                        ).trim();
+                        const whole = (
+                            (problem as HTMLElement).innerText ?? ""
+                        ).trim();
+                        return {
+                            message: (quoted
+                                ? whole.slice(0, whole.lastIndexOf(quoted))
+                                : whole
+                            ).trim(),
+                            problemText: quoted,
+                        };
+                    }),
+                }));
+            }),
+        );
+    let results: ICheckResult[] = [];
+    await expect
+        .poll(
+            async () => {
+                results = await read();
+                return results.every((r) => r.result && r.result !== "pending");
+            },
+            {
+                timeout: 60000,
+                message:
+                    "Bloom never answered every automatic accessibility check.",
+            },
+        )
+        .toBe(true);
+    return Object.fromEntries(
+        kAutomaticChecks.map((check, i) => [check, results[i]]),
+    ) as Record<AutomaticCheck, ICheckResult>;
 }

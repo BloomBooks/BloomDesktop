@@ -513,6 +513,14 @@ export async function closeCollectionMenu(page: Page): Promise<void> {
     }, "the collection menu did not close").toPass({ timeout: 10000 });
 }
 
+/** Check that no collection menu is showing: a command chosen from it closes it. */
+export async function expectCollectionMenuClosed(page: Page): Promise<void> {
+    await expect(
+        page.locator(kShowingBookMenuEntries),
+        "The collection menu should close when one of its commands is chosen",
+    ).toHaveCount(0);
+}
+
 /**
  * Choose a command from the collection's own menu on the Collections tab, which must be showing:
  * open the menu, hover each submenu entry of `testIds` but the last, and click the last. Each is
@@ -597,22 +605,8 @@ export async function chooseOtherCollection(
     const collectionFile = findCollectionFile(collectionDir);
     const collectionName = Path.basename(collectionFile, ".bloomCollection");
     const page = bloomApp.page;
-    await waitForCollectionReady(page);
-    // The button is found by what it says, in whatever language Bloom's UI is in.
-    const buttonLabel = await getUiString(
-        page,
-        "CollectionTab.Open/CreateCollectionButton",
-        "Other Collection",
-    );
-    await realClick(
-        page.getByRole("button", { name: buttonLabel, exact: true }),
-    );
-    // A card is one button that holds the collection's name, in a paragraph of its own, and how
-    // many books it has.
-    const cards = page
-        .getByRole("dialog")
-        .getByRole("button")
-        .filter({ has: page.locator("p") });
+    await openCollectionChooser(page);
+    const cards = collectionChooserCards(page);
     const card = cards.filter({
         has: page.getByText(collectionName, { exact: true }),
     });
@@ -637,6 +631,94 @@ export async function chooseOtherCollection(
     });
 }
 
+/**
+ * Open the Other Collection dialog from the Collections tab's top bar, which must be showing.
+ * Returns once the dialog shows.
+ */
+export async function openCollectionChooser(page: Page): Promise<void> {
+    await waitForCollectionReady(page);
+    // The button is found by what it says, in whatever language Bloom's UI is in.
+    const buttonLabel = await getUiString(
+        page,
+        "CollectionTab.Open/CreateCollectionButton",
+        "Other Collection",
+    );
+    await realClick(
+        page.getByRole("button", { name: buttonLabel, exact: true }),
+    );
+    await expect(
+        page.getByRole("dialog"),
+        "Other Collection should open the collection chooser",
+    ).toBeVisible({ timeout: 30000 });
+}
+
+/**
+ * The collection cards in the open collection chooser. A card is one button that holds the
+ * collection's name, in a paragraph of its own, and how many books it has.
+ */
+function collectionChooserCards(page: Page): Locator {
+    return page
+        .getByRole("dialog")
+        .getByRole("button")
+        .filter({ has: page.locator("p") });
+}
+
+/**
+ * The names of the collections that the open collection chooser offers as cards, in the order
+ * that it shows them. Waits for the cards to come: the dialog asks Bloom for them after it shows.
+ */
+export async function readCollectionChooserCards(
+    page: Page,
+): Promise<string[]> {
+    const cards = collectionChooserCards(page);
+    await expect(
+        cards.first(),
+        "The collection chooser should offer at least one collection",
+    ).toBeVisible({ timeout: 30000 });
+    return (await cards.locator("p").allInnerTexts()).map((t) => t.trim());
+}
+
+/**
+ * Leave the collection Bloom has open for the one in `collectionDir` through the collection
+ * chooser's "Browse on this computer", the way a person opens a collection that the chooser does
+ * not offer. The chooser must be open (openCollectionChooser). The file dialog that the button
+ * opens is answered with the collection's .bloomCollection file through e2e/nextFileToChoose, so
+ * it never shows.
+ *
+ * Returns the new shell page, as openOtherCollection does.
+ */
+export async function browseToOtherCollection(
+    bloomApp: IBloomApp,
+    collectionDir: string,
+): Promise<Page> {
+    const collectionFile = findCollectionFile(collectionDir);
+    const page = bloomApp.page;
+    const buttonLabel = await getUiString(
+        page,
+        "OpenCreateNewCollectionsDialog.BrowseOnThisComputer",
+        "Browse on this computer",
+    );
+    const browseButton = page
+        .getByRole("dialog")
+        .getByRole("button", { name: buttonLabel, exact: true });
+    await expect(
+        browseButton,
+        "The collection chooser should offer Browse on this computer",
+    ).toBeVisible({ timeout: 30000 });
+    // Bloom unescapes a text/plain body as it would a URL, so the path goes escaped.
+    await apiPost(
+        page,
+        "e2e/nextFileToChoose",
+        encodeURIComponent(collectionFile),
+        "text/plain",
+    );
+    return followToOtherCollection(bloomApp, collectionFile, async () => {
+        await realClick(browseButton).catch((error) => {
+            if (!/closed/i.test(String(error))) throw error;
+        });
+    });
+}
+
 /** The .bloomCollection file of the collection in `collectionDir`. */
 function findCollectionFile(collectionDir: string): string {
     const collectionFile = fs
@@ -655,7 +737,7 @@ function findCollectionFile(collectionDir: string): string {
  * on, with bloomApp.collectionDir the new collection), and return it once Bloom reports that
  * collection as the open one and ready.
  */
-async function followToOtherCollection(
+export async function followToOtherCollection(
     bloomApp: IBloomApp,
     collectionFile: string,
     askForCollection: (page: Page) => Promise<unknown>,
@@ -685,7 +767,9 @@ async function followToOtherCollection(
  * The name of the collection Bloom has open, or undefined while Bloom is between collections (its
  * project-scoped endpoints answer 404 then).
  */
-async function getOpenCollectionName(page: Page): Promise<string | undefined> {
+export async function getOpenCollectionName(
+    page: Page,
+): Promise<string | undefined> {
     try {
         return (await apiGet(page, "collections/name")).body;
     } catch (error) {
