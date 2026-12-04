@@ -6,7 +6,8 @@ import { renderRoot, unmountRoot } from "../../utils/reactRender";
 // end a Motion preview first. Both frames are stand-ins here.
 const mocks = vi.hoisted(() => ({
     pageIdInFrame: "page-a" as string | undefined,
-    toggleChangeLayoutMode: vi.fn(),
+    setChangeLayoutMode: vi.fn(),
+    setToolboxEnabled: vi.fn(),
     setTemplatePageLabel: vi.fn(),
     stopMotionPreview: vi.fn(),
     editingDisabled: false,
@@ -18,7 +19,7 @@ vi.mock("./workspaceFrames", () => ({
             ? null
             : {
                   getPageId: () => mocks.pageIdInFrame,
-                  toggleChangeLayoutMode: mocks.toggleChangeLayoutMode,
+                  setChangeLayoutMode: mocks.setChangeLayoutMode,
                   setTemplatePageLabel: mocks.setTemplatePageLabel,
               },
     getToolboxBundleExports: () => ({
@@ -31,6 +32,7 @@ vi.mock("../toolbox/canvas/canvasElementPageBridge", () => ({
 }));
 vi.mock("../workspaceRoot", () => ({
     useEditingDisabled: () => mocks.editingDisabled,
+    setToolboxEnabled: mocks.setToolboxEnabled,
 }));
 
 import {
@@ -43,7 +45,8 @@ let container: HTMLDivElement;
 
 beforeEach(() => {
     mocks.pageIdInFrame = "page-a";
-    mocks.toggleChangeLayoutMode.mockClear();
+    mocks.setChangeLayoutMode.mockClear();
+    mocks.setToolboxEnabled.mockClear();
     mocks.stopMotionPreview.mockClear();
     mocks.setTemplatePageLabel.mockClear();
     mocks.editingDisabled = false;
@@ -88,7 +91,7 @@ describe("a control in the bar above the page", () => {
         click(input);
 
         expect(mocks.stopMotionPreview).toHaveBeenCalledTimes(1);
-        expect(mocks.toggleChangeLayoutMode).toHaveBeenCalledTimes(1);
+        expect(mocks.setChangeLayoutMode).toHaveBeenCalledWith(true);
     });
 
     it("does nothing to a page other than the one it was shown for", () => {
@@ -98,7 +101,7 @@ describe("a control in the bar above the page", () => {
 
         click(input);
 
-        expect(mocks.toggleChangeLayoutMode).not.toHaveBeenCalled();
+        expect(mocks.setChangeLayoutMode).not.toHaveBeenCalled();
     });
 
     it("does nothing while the page frame shows no page", () => {
@@ -107,7 +110,7 @@ describe("a control in the bar above the page", () => {
 
         click(input);
 
-        expect(mocks.toggleChangeLayoutMode).not.toHaveBeenCalled();
+        expect(mocks.setChangeLayoutMode).not.toHaveBeenCalled();
     });
 
     it("is gone once the bar is set up for the next page", () => {
@@ -116,6 +119,37 @@ describe("a control in the bar above the page", () => {
         act(() => resetAbovePageControls("page-b"));
 
         expect(container.querySelector("#changeLayoutToggle")).toBeNull();
+    });
+});
+
+describe("the Change Layout switch in the bar above the page", () => {
+    it("asks the page for the mode it now shows, and hides the toolbox in Change Layout mode", () => {
+        const input = showSwitchForPage("page-a");
+        expect(input.checked, "Sanity check: the switch starts off").toBe(
+            false,
+        );
+
+        click(input);
+
+        expect(mocks.setChangeLayoutMode).toHaveBeenLastCalledWith(true);
+        expect(input.checked).toBe(true);
+        expect(mocks.setToolboxEnabled).toHaveBeenLastCalledWith(false);
+
+        click(input);
+
+        expect(mocks.setChangeLayoutMode).toHaveBeenLastCalledWith(false);
+        expect(input.checked).toBe(false);
+        expect(mocks.setToolboxEnabled).toHaveBeenLastCalledWith(true);
+    });
+
+    it("leaves the mode and the toolbox alone when the page frame has moved on", () => {
+        const input = showSwitchForPage("page-a");
+        mocks.pageIdInFrame = "page-b";
+
+        click(input);
+
+        expect(input.checked).toBe(false);
+        expect(mocks.setToolboxEnabled).not.toHaveBeenCalled();
     });
 });
 

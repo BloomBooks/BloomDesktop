@@ -13,7 +13,7 @@ import {
 } from "../toolbox/games/DragActivityTabControl";
 import { makeListeners } from "../../utils/listeners";
 import { cleanTemplatePageLabel } from "./templatePageLabel";
-import { useEditingDisabled } from "../workspaceRoot";
+import { setToolboxEnabled, useEditingDisabled } from "../workspaceRoot";
 import {
     getEditablePageBundleExports,
     getToolboxBundleExports,
@@ -205,10 +205,16 @@ export const AbovePageControls: React.FunctionComponent = () => {
                                     english="Change Layout"
                                     l10nKey="EditTab.CustomPage.ChangeLayout"
                                     checked={state.isChangeLayoutMode}
-                                    onChange={() =>
-                                        runPageCommand((page) =>
-                                            page.toggleChangeLayoutMode(),
-                                        )
+                                    onChange={(_event, on) =>
+                                        runPageCommand((page) => {
+                                            page.setChangeLayoutMode(on);
+                                            updateAbovePageControls({
+                                                isChangeLayoutMode: on,
+                                            });
+                                            // The toolbox is hidden in Change Layout mode
+                                            // (BL-16069).
+                                            setToolboxEnabled(!on);
+                                        })
                                     }
                                     css={css`
                                         margin-right: 3px;

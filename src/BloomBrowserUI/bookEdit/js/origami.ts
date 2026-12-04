@@ -184,9 +184,17 @@ function doesSplitPaneComponentNeedTextBoxIdentifier(spci: JQuery) {
     return !spci.find(`${bloomContainerClasses} .selector-links`).length;
 }
 
-function changeLayoutModeToggleClickHandler() {
+/**
+ * Turn Change Layout mode on or off, as the switch in the bar above the page asks. Called by the
+ * bar, through the page frame's exports; the bar keeps track of the mode and of the toolbox itself.
+ * Does nothing if the page is already in that mode.
+ */
+export function setChangeLayoutMode(on: boolean): void {
     const marginBox = $(".marginBox");
-    if (!marginBox.hasClass("origami-layout-mode")) {
+    if (marginBox.hasClass("origami-layout-mode") === on) {
+        return;
+    }
+    if (on) {
         marginBox.addClass("origami-layout-mode");
         setupLayoutMode();
         // Remove any left over formatButton from normal edit mode
@@ -208,19 +216,6 @@ function changeLayoutModeToggleClickHandler() {
         $("html").off("keydown.origami");
         void saveChangesAndRethinkPage();
     }
-}
-
-/**
- * Turn Change Layout mode on or off, as the switch in the bar above the page asks. Called by the
- * bar, through the page frame's exports.
- */
-export function toggleChangeLayoutMode(): void {
-    changeLayoutModeToggleClickHandler();
-    const isChangeLayoutMode = $(".marginBox").hasClass("origami-layout-mode");
-    getWorkspaceBundleExports().updateAbovePageControls({
-        isChangeLayoutMode,
-    });
-    getWorkspaceBundleExports().setToolboxEnabled(!isChangeLayoutMode);
 }
 
 function GetTextBoxPropertiesDialog() {

@@ -215,7 +215,7 @@ export interface IPageFrameExports {
     showGamePromptDialog: (onlyIfEmpty: boolean) => void;
     // The bar of controls above the page calls these (see AbovePageControls.tsx).
     getPageId(): string;
-    toggleChangeLayoutMode(): void;
+    setChangeLayoutMode(on: boolean): void;
     chooseCoverLayout(
         selection: "standard" | "custom",
         keepCustomLayoutDataWhenSwitchingToStandard: boolean,
@@ -262,7 +262,7 @@ import {
     removeRequestPageContentDelay,
 } from "./js/pageContentDelays";
 import { showGamePromptDialog } from "./toolbox/games/GameTool";
-import { toggleChangeLayoutMode } from "./js/origami";
+import { setChangeLayoutMode } from "./js/origami";
 import { chooseCoverLayout } from "./toolbox/canvas/customXmatterPage";
 import { setTemplatePageLabel } from "./js/bloomEditing";
 // Called from the AI Image Editor overlay in the top window, which owns the session but
@@ -303,7 +303,7 @@ export {
     getTheOneCanvasElementManager,
     showGamePromptDialog,
     getPageId,
-    toggleChangeLayoutMode,
+    setChangeLayoutMode,
     chooseCoverLayout,
     setTemplatePageLabel,
     applyAiImageEditorReplacements,
@@ -633,7 +633,7 @@ interface EditablePageBundleApi {
     SayHello: typeof SayHello;
     showGamePromptDialog: typeof showGamePromptDialog;
     getPageId: typeof getPageId;
-    toggleChangeLayoutMode: typeof toggleChangeLayoutMode;
+    setChangeLayoutMode: typeof setChangeLayoutMode;
     chooseCoverLayout: typeof chooseCoverLayout;
     setTemplatePageLabel: typeof setTemplatePageLabel;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
@@ -729,7 +729,7 @@ window.editablePageBundle = {
     SayHello,
     showGamePromptDialog,
     getPageId,
-    toggleChangeLayoutMode,
+    setChangeLayoutMode,
     chooseCoverLayout,
     setTemplatePageLabel,
     applyAiImageEditorReplacements,
