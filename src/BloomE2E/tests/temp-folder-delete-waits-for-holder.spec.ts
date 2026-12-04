@@ -15,9 +15,12 @@ import { deleteFolderOnceLetGo } from "../fixtures/deleteTempFolder";
 
 /**
  * Make a folder holding one file, named as Chromium names its temp files, and have another
- * process open that file, sharing nothing, for `holdMs`. Resolves once the file is held.
+ * process open that file, sharing nothing, for `holdMs`, or until cleanUp stops it when `holdMs`
+ * is "until stopped". Resolves once the file is held.
  */
-async function makeFolderWithHeldFile(holdMs: number): Promise<{
+async function makeFolderWithHeldFile(
+    holdMs: number | "until stopped",
+): Promise<{
     folder: string;
     file: string;
     holder: ChildProcess;
@@ -32,14 +35,23 @@ async function makeFolderWithHeldFile(holdMs: number): Promise<{
     );
     fs.mkdirSync(Path.dirname(file));
     fs.writeFileSync(file, "held");
-    const holder = spawn("powershell", [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$f = [IO.File]::Open('${file}', 'Open', 'Read', 'None'); ` +
-            `[Console]::Out.WriteLine('held'); [Console]::Out.Flush(); ` +
-            `Start-Sleep -Milliseconds ${holdMs}; $f.Close()`,
-    ]);
+    const wait =
+        holdMs === "until stopped"
+            ? "while ($true) { Start-Sleep -Seconds 1 }"
+            : `Start-Sleep -Milliseconds ${holdMs}`;
+    // The path goes in through the environment, so no character in it can break the command.
+    const holder = spawn(
+        "powershell",
+        [
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            `$f = [IO.File]::Open($env:BLOOM_E2E_HELD_FILE, 'Open', 'Read', 'None'); ` +
+                `[Console]::Out.WriteLine('held'); [Console]::Out.Flush(); ` +
+                `${wait}; $f.Close()`,
+        ],
+        { env: { ...process.env, BLOOM_E2E_HELD_FILE: file } },
+    );
     await new Promise<void>((resolve, reject) => {
         let output = "";
         holder.stdout!.on("data", (chunk) => {
@@ -93,7 +105,8 @@ test("the temp folder's delete waits for a process that holds a file in it for a
 });
 
 test("the temp folder's delete fails, naming the held file and its holder, when the hold outlasts the wait", async () => {
-    const { folder, file, holder } = await makeFolderWithHeldFile(20000);
+    const { folder, file, holder } =
+        await makeFolderWithHeldFile("until stopped");
     try {
         const started = Date.now();
         const failure = await deleteFolderOnceLetGo(folder, 1000).then(
