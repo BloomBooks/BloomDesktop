@@ -41,6 +41,7 @@ import {
     playMotionPreview,
     startNotingMotionTiming,
     waitForMotionOnPage,
+    waitForMotionToFinish,
 } from "../helpers/motionTool";
 import { setPageSize } from "../helpers/pageSize";
 import {
@@ -270,6 +271,7 @@ test("on a page recorded By Sentence, the picture's pan and zoom lasts as long a
                     what: "the page",
                 },
             ]);
+            await waitForMotionToFinish(player, book.pageId);
             const timing = (await getMotionTiming(player)).filter(
                 (e) => e.pageId === book.pageId,
             );
