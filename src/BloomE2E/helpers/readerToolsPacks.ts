@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { getWordsMarkedNotDecodable } from "./readerTools";
 import { editablePageFrame, editBook } from "./bookMaking";
+import { toolboxFrame } from "./toolbox";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { expect } from "@playwright/test";
 
@@ -91,6 +92,36 @@ export async function getWordsInReaderHighlight(
     return words.sort();
 }
 
+/**
+ * Wait until one of the reader tools' highlights covers exactly these pieces of text, in any
+ * order, with runs of white space read as one space. The page may still be reloading when this
+ * starts (a reader tool's change of stage or level can reload it), so a read that meets a page
+ * being replaced just counts as not there yet.
+ */
+export async function expectReaderHighlight(
+    page: Page,
+    highlight: Parameters<typeof getWordsInReaderHighlight>[1],
+    expected: string[],
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                try {
+                    return (await getWordsInReaderHighlight(page, highlight))
+                        .map((text) => text.replace(/\s+/g, " ").trim())
+                        .sort();
+                } catch (error) {
+                    if (/Execution context was destroyed/.test(String(error)))
+                        return undefined;
+                    throw error;
+                }
+            },
+            { timeout: 15000, message },
+        )
+        .toEqual([...expected].sort());
+}
+
 /** Wait until the Decodable Reader marks exactly these words, in any order, as not decodable. */
 export async function expectMarkedNotDecodable(
     page: Page,
@@ -125,4 +156,73 @@ export async function openReaderToolsPackBook(
     });
     await editBook(page, folder);
     return { page, book: folder };
+}
+
+/** The figures of the Leveled Reader's panel that a test of a whole book compares. */
+export interface ILeveledReaderStats {
+    wordsThisPage?: string;
+    longestSentenceThisPage?: string;
+    longestWordThisPage?: string;
+    sentencesThisPage?: string;
+    wordsInBook?: string;
+    wordsPerPageInBook?: string;
+    uniqueWordsInBook?: string;
+    longestSentenceInBook?: string;
+    averageWordsPerSentence?: string;
+    averageWordsPerPage?: string;
+    longestWordInBook?: string;
+    averageLettersPerWord?: string;
+    sentencesInBook?: string;
+    averageSentencesPerPage?: string;
+}
+
+const kStatTestIds: { [key in keyof ILeveledReaderStats]-?: string } = {
+    wordsThisPage: "leveled-reader-words-this-page",
+    longestSentenceThisPage: "leveled-reader-longest-sentence-this-page",
+    longestWordThisPage: "leveled-reader-longest-word-this-page",
+    sentencesThisPage: "leveled-reader-sentences-this-page",
+    wordsInBook: "leveled-reader-words-in-book",
+    wordsPerPageInBook: "leveled-reader-words-per-page-in-book",
+    uniqueWordsInBook: "leveled-reader-unique-words-in-book",
+    longestSentenceInBook: "leveled-reader-longest-sentence-in-book",
+    averageWordsPerSentence: "leveled-reader-average-words-per-sentence",
+    averageWordsPerPage: "leveled-reader-average-words-per-page",
+    longestWordInBook: "leveled-reader-longest-word-in-book",
+    averageLettersPerWord: "leveled-reader-average-letters-per-word",
+    sentencesInBook: "leveled-reader-sentences-in-book",
+    averageSentencesPerPage: "leveled-reader-average-sentences-per-page",
+};
+
+/**
+ * Read the named figures (the Actual column) from the Leveled Reader's panel. The panel has to be
+ * showing; see expandReaderTool.
+ */
+export async function readLeveledReaderStats(
+    page: Page,
+    which: (keyof ILeveledReaderStats)[],
+): Promise<ILeveledReaderStats> {
+    const stats: ILeveledReaderStats = {};
+    for (const key of which)
+        stats[key] =
+            (
+                await toolboxFrame(page)
+                    .getByTestId(kStatTestIds[key])
+                    .textContent()
+            )?.trim() ?? "";
+    return stats;
+}
+
+/** Wait until the Leveled Reader's panel shows exactly these figures. */
+export async function expectLeveledReaderStats(
+    page: Page,
+    expected: ILeveledReaderStats,
+    message: string,
+): Promise<void> {
+    const which = Object.keys(expected) as (keyof ILeveledReaderStats)[];
+    await expect
+        .poll(async () => readLeveledReaderStats(page, which), {
+            timeout: 15000,
+            message,
+        })
+        .toEqual(expected);
 }
