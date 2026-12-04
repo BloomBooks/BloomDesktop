@@ -458,9 +458,10 @@ async function readSavedPageAttribute(
 export interface IAudioEvent {
     /**
      * "play" when the player was told to play, "playing" when sound began (or began again after
-     * a stall), "pause" or "ended".
+     * a stall), "pause" or "ended". "progress" is how far a player that was still playing had got
+     * when another player of the document ended.
      */
-    event: "play" | "playing" | "pause" | "ended";
+    event: "play" | "playing" | "pause" | "ended" | "progress";
     /**
      * When it happened, in milliseconds since 1970 (performance.timeOrigin + performance.now()),
      * so that times noted in different frames of Bloom can be compared.
@@ -479,7 +480,9 @@ export interface IAudioEvent {
 }
 
 /**
- * Start noting, in `frame`'s document, each time one of its audio elements starts, pauses or ends.
+ * Start noting, in `frame`'s document, each time one of its audio elements starts, pauses or ends,
+ * and, when one ends, how far each other one that is still playing has got (a "progress" event), so
+ * that a player that stalled while it seemed to play can be told from one that went on.
  * The Motion tool's Preview plays the page's music through the toolbox's #pzMusicPlayer and the
  * narration through its #player; Bloom Player plays music through its #music-player. Called again
  * on the same frame, it empties the record. Read it with getNotedAudio.
@@ -500,19 +503,34 @@ export async function startNotingAudio(frame: Frame): Promise<void> {
                 (e) => {
                     const media = e.target;
                     if (!(media instanceof HTMLMediaElement)) return;
-                    const src = decodeURIComponent(
-                        media.getAttribute("src") ?? "",
-                    );
-                    events.push({
-                        event: type,
-                        at: performance.timeOrigin + performance.now(),
-                        player: media.id,
-                        file:
-                            /([^/?&=]+\.(?:wav|mp3|ogg|m4a))(?:[?&#]|$)/i.exec(
-                                src,
-                            )?.[1] ?? src,
-                        currentTime: media.currentTime,
-                    });
+                    const at = performance.timeOrigin + performance.now();
+                    const note = (player: HTMLMediaElement, event: string) => {
+                        const src = decodeURIComponent(
+                            player.getAttribute("src") ?? "",
+                        );
+                        events.push({
+                            event,
+                            at,
+                            player: player.id,
+                            file:
+                                /([^/?&=]+\.(?:wav|mp3|ogg|m4a))(?:[?&#]|$)/i.exec(
+                                    src,
+                                )?.[1] ?? src,
+                            currentTime: player.currentTime,
+                        });
+                    };
+                    note(media, type);
+                    if (type === "ended")
+                        for (const other of Array.from(
+                            document.querySelectorAll("audio, video"),
+                        ))
+                            if (
+                                other !== media &&
+                                other instanceof HTMLMediaElement &&
+                                !other.paused &&
+                                !other.ended
+                            )
+                                note(other, "progress");
                 },
                 true,
             );
@@ -544,4 +562,60 @@ export function filesHeardFromTheStart(
                 e.currentTime < 0.1,
         )
         .map((e) => e.file);
+}
+
+/**
+ * Check that the music `file` played all the way through a page's narration: `audio` as
+ * startNotingAudio noted it in the frame that plays the music, and `narrationStart` and
+ * `narrationEnd` the times (as it notes them) of the first recording's start and the last one's
+ * end. The music should have begun to sound by half a second after the first recording started,
+ * not have paused or ended before the last recording ended, and have got as far into the song as
+ * the narration lasted, so that a player stuck loading does not pass: by when it stopped, or, when
+ * it went on playing, by when the last recording ended (startNotingAudio's "progress" event).
+ */
+export function expectMusicThroughNarration(
+    audio: IAudioEvent[],
+    file: string,
+    narrationStart: number,
+    narrationEnd: number,
+    what: string,
+): void {
+    const tolerance = 500;
+    const music = audio.filter((e) => e.file === file);
+    const sounding = music.find((e) => e.event === "playing");
+    const stopped = music.find(
+        (e) =>
+            (e.event === "pause" || e.event === "ended") &&
+            e.at >= (sounding?.at ?? 0),
+    );
+    // How far the song had got when it stopped, or else when the last recording ended.
+    const reached =
+        stopped ??
+        music.find(
+            (e) => e.event === "progress" && e.at >= narrationEnd - tolerance,
+        );
+    const narrationSeconds = (narrationEnd - narrationStart) / 1000;
+    const seconds = (ms: number) => Math.round(ms) / 1000;
+    expect(
+        {
+            startedWithTheNarration:
+                !!sounding && sounding.at <= narrationStart + tolerance,
+            playedUntilTheNarrationEnded:
+                !!sounding && (!stopped || stopped.at >= narrationEnd),
+            gotAsFarAsTheNarrationLasted:
+                !!reached &&
+                reached.currentTime >= narrationSeconds - tolerance / 1000,
+        },
+        `in ${what}, the page's music (${file}) should play all through the narration, which lasted ${seconds(narrationEnd - narrationStart)} s; its player did: ${JSON.stringify(
+            music.map((e) => ({
+                event: e.event,
+                atSecondsFromNarrationStart: seconds(e.at - narrationStart),
+                currentTime: Math.round(e.currentTime * 100) / 100,
+            })),
+        )}`,
+    ).toEqual({
+        startedWithTheNarration: true,
+        playedUntilTheNarrationEnded: true,
+        gotAsFarAsTheNarrationLasted: true,
+    });
 }

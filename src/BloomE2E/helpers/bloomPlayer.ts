@@ -752,13 +752,19 @@ async function startNotingPlayback(player: Frame): Promise<void> {
             subtree: true,
         });
         // A media element's events do not bubble, so they are caught on their way down, which is
-        // also before Bloom Player's own handlers move the highlight on.
+        // also before Bloom Player's own handlers move the highlight on. The page's background
+        // music, which Bloom Player plays through its #music-player under the narration, is not a
+        // recording (music.ts getPreviewMusic and startNotingAudio follow it).
         for (const type of ["play", "ended", "error"])
             document.addEventListener(
                 type,
                 (e) => {
                     const media = e.target;
-                    if (!(media instanceof HTMLMediaElement)) return;
+                    if (
+                        !(media instanceof HTMLMediaElement) ||
+                        media.id === "music-player"
+                    )
+                        return;
                     events.push({
                         event: type,
                         name: decodeURIComponent(
