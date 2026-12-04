@@ -5,9 +5,10 @@
 // judges a bug, intended, or insignificant (tests/reference-books-survive-a-visit.spec.ts).
 //
 // A book is shown as it is stored by loading its .htm straight from Bloom's server into a frame of
-// our own, as if someone opened the file, rather than in the Collections tab: selecting a book
-// there brings it up to date (BookSelection.SelectBook calls Book.EnsureUpToDate) before it is
-// shown, and what that changes is part of what we want to see.
+// our own, as if someone opened the file, rather than in the Collections tab's preview, which shows
+// the selected book after bringing it up to date (BookSelection.SelectBook calls
+// Book.EnsureUpToDate); what that changes is part of what we want to see. The stored book is shown
+// from a copy inside the selected book's folder, for the reason renderStoredBook gives.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -25,6 +26,7 @@ import {
     readXmatterPackOfBook,
 } from "./bookHtml";
 import { editBook, getPages, waitForPageToSettle } from "./bookMaking";
+import { selectBook } from "./collection";
 import { selectPage } from "./pageThumbnails";
 import { compareScreenshotsAllowingSmallShifts } from "./paintedPixels";
 import { captureElement } from "./screenshot";
@@ -121,25 +123,44 @@ function bloomServerUrlFor(filePath: string): string {
     );
 }
 
+/** The folder, inside the selected book's folder, that renderStoredBook copies a stored book into. */
+const kStoredCopyFolder = "e2e-stored-copy";
+
 /**
- * Show the book stored in `bookFolder` as it is on disk, without selecting it in Bloom (see the
- * top of this file), and return an image of each of its pages and each page's HTML. `page` is
- * Bloom's shell page; the frame this puts over it is removed again before this returns.
+ * Show a book as it is on disk, and return an image of each of its pages and each page's HTML:
+ * the book in `selectedBookFolder`, or, when `storedBookFolder` is given, the book stored there.
+ * `page` is Bloom's shell page; the frame this puts over it is removed again before this returns.
+ *
+ * Either way the book is shown from inside the folder of the book selected in Bloom, which this
+ * selects first. Bloom's server takes a book's stylesheets from its folder only when that is the
+ * selected book's folder (BloomServer.ProcessCssFile); for any other folder it serves its own copies
+ * of them. So a stored book is first copied into a folder inside the selected book's folder, and
+ * removed again afterwards, so that both sides of a comparison get their stylesheets the same way.
  */
 export async function renderStoredBook(
     page: Page,
-    bookFolder: string,
+    selectedBookFolder: string,
+    storedBookFolder?: string,
 ): Promise<IStoredBook> {
-    const htmPath = bookHtmlPath(bookFolder);
+    await switchTab(page, "collection");
+    await selectBook(page, selectedBookFolder);
+    let shownFolder = selectedBookFolder;
+    const copyRoot = Path.join(selectedBookFolder, kStoredCopyFolder);
+    if (storedBookFolder) {
+        fs.rmSync(copyRoot, { recursive: true, force: true });
+        shownFolder = Path.join(copyRoot, Path.basename(storedBookFolder));
+        fs.cpSync(storedBookFolder, shownFolder, { recursive: true });
+    }
+    const htmPath = bookHtmlPath(shownFolder);
     await page.evaluate(
         ({ id, src }) => {
             document.getElementById(id)?.remove();
             const frame = document.createElement("iframe");
             frame.id = id;
-            // Tall enough for the largest page Bloom makes (A4/Letter portrait at 96 dpi), so that
-            // a page scrolled to the top of the frame is all in view.
+            // Tall enough for the largest page Bloom makes (A3 portrait at 96 dpi), so that a page
+            // scrolled to the top of the frame is all in view.
             frame.style.cssText =
-                "position:fixed;left:0;top:0;width:1400px;height:1400px;border:0;" +
+                "position:fixed;left:0;top:0;width:1700px;height:1700px;border:0;" +
                 "background:white;z-index:2147483647";
             frame.src = src;
             document.body.appendChild(frame);
@@ -168,11 +189,13 @@ export async function renderStoredBook(
             (id) => document.getElementById(id)?.remove(),
             kStoredBookFrameId,
         );
+        if (storedBookFolder)
+            fs.rmSync(copyRoot, { recursive: true, force: true });
     }
 }
 
 // Wait until the frame renderStoredBook made has loaded its book, with every font and picture
-// loaded (or failed).
+// loaded (or failed), and the first frame of every video that is allowed to load showing.
 async function waitForStoredBookLaidOut(page: Page): Promise<void> {
     await page.waitForFunction(
         (id) => {
@@ -209,6 +232,28 @@ async function waitForStoredBookLaidOut(page: Page): Promise<void> {
                           }),
                 ),
             );
+            // A video draws its first frame only once it has loaded that much
+            // (HAVE_CURRENT_DATA); until then the page shows it blank.
+            await Promise.all(
+                [...doc.querySelectorAll("video")]
+                    .filter(
+                        (video) =>
+                            video.preload !== "none" && video.readyState < 2,
+                    )
+                    .map(
+                        (video) =>
+                            new Promise((done) => {
+                                video.addEventListener("loadeddata", done, {
+                                    once: true,
+                                });
+                                video.addEventListener("error", done, {
+                                    once: true,
+                                });
+                                // A video whose sources all fail fires no error on itself.
+                                setTimeout(done, 20000);
+                            }),
+                    ),
+            );
         });
 }
 
@@ -241,6 +286,8 @@ export interface IPageDifference {
      */
     differingPixels: number;
     box?: { left: number; top: number; right: number; bottom: number };
+    /** True when the page looks different: more than kMaxInsignificantPixels differ, or -1. */
+    looksDifferent: boolean;
 }
 
 /**
@@ -285,7 +332,13 @@ export async function compareStoredBooks(
         const looksDifferent =
             differingPixels < 0 || differingPixels > kMaxInsignificantPixels;
         if (written || looksDifferent)
-            differences.push({ pageId, written, differingPixels, box });
+            differences.push({
+                pageId,
+                written,
+                differingPixels,
+                box,
+                looksDifferent,
+            });
     }
     return differences;
 }
@@ -321,13 +374,86 @@ export function saveDifferences(
         let look = "looks the same";
         if (difference.differingPixels < 0)
             look = "is missing from one side or changed size";
-        else if (difference.differingPixels > kMaxInsignificantPixels)
+        else if (difference.looksDifferent)
             look = `looks different (${difference.differingPixels} pixels in ${JSON.stringify(difference.box)})`;
         lines.push(
             `page ${pageId} ${look}${difference.written ? ", and was written" : ""}`,
         );
     }
     return lines;
+}
+
+/** How many visits a reference book may take to settle. */
+const kMaxSettlingRounds = 8;
+
+/**
+ * Settle the reference book that `bloomApp` has open (openReferenceCollection) and write it back
+ * over the one in `storedCollectionDir`, a reference collection in a bloom-testing-inputs checkout.
+ * `stored` is the book as it was stored and `afterFirstVisit` the book after one visit, as
+ * renderStoredBook shows them. The book is visited again, each time in a Bloom started afresh,
+ * until a visit changes nothing; `outputDir` then gets a "review" folder with each page that
+ * differs from the book as it was stored, and a review.txt listing them, for the PR that updates
+ * the checkout. Throws, keeping the last visit's changes in a "not-settling" folder, when the book
+ * still changes on its kMaxSettlingRounds'th visit: some page of it changes on every visit, which
+ * is a bug in itself.
+ */
+export async function settleReferenceBook(
+    bloomApp: IBloomApp,
+    storedCollectionDir: string,
+    stored: IStoredBook,
+    afterFirstVisit: IStoredBook,
+    outputDir: string,
+): Promise<void> {
+    const bookFolder = () => findOnlyBookFolder(bloomApp.collectionDir);
+    let previous = stored;
+    let settled = afterFirstVisit;
+    let round = 1;
+    let lastChanges = await compareStoredBooks(
+        bloomApp.page,
+        previous,
+        settled,
+    );
+    while (lastChanges.length > 0) {
+        if (round >= kMaxSettlingRounds) {
+            const lines = saveDifferences(
+                Path.join(outputDir, "not-settling"),
+                previous,
+                settled,
+                lastChanges,
+            );
+            throw new Error(
+                `The book in ${storedCollectionDir} still changed on visit ${round}, so it has no ` +
+                    `settled state to keep:\n${lines.join("\n")}`,
+            );
+        }
+        previous = settled;
+        // Each visit in a Bloom started afresh, as the test's own visit is: Bloom does more when it
+        // first opens a book in a session than when it opens it again, so a book settled within one
+        // session can still change when the test opens it.
+        await bloomApp.restart();
+        await visitEveryPage(bloomApp.page, bookFolder());
+        settled = await renderStoredBook(bloomApp.page, bookFolder());
+        lastChanges = await compareStoredBooks(
+            bloomApp.page,
+            previous,
+            settled,
+        );
+        round++;
+    }
+    const review = saveDifferences(
+        Path.join(outputDir, "review"),
+        stored,
+        settled,
+        await compareStoredBooks(bloomApp.page, stored, settled),
+    );
+    fs.writeFileSync(
+        Path.join(outputDir, "review", "review.txt"),
+        `${Path.basename(storedCollectionDir)}: settled after ${round} visit(s). ` +
+            `Pages that differ from the book as it was stored:\n` +
+            (review.join("\n") || "(none)") +
+            "\n",
+    );
+    replaceReferenceBook(bookFolder(), storedCollectionDir);
 }
 
 /** A Bloom Library book to add to the reference books, and how to name and describe it. */
@@ -349,18 +475,45 @@ export interface INewReferenceBook {
  * the checkout's manifest.json naming the book's source, license and copyright. The book is as
  * Bloom Library has it; updating the reference books (see
  * tests/reference-books-survive-a-visit.spec.ts) settles it. `page` is used only as a DOM parser.
- * Returns the new collection's folder. Throws when that collection already exists.
+ * Returns the new collection's folder. Throws when that collection already exists. When adding
+ * the book fails part way, the half-made collection is removed again, since a reference collection
+ * that exists is taken to be complete.
  */
 export async function addReferenceCollection(
     page: Page,
     testingInputsDir: string,
     book: INewReferenceBook,
 ): Promise<string> {
-    const name = kReferenceCollectionPrefix + book.name;
-    const collectionDir = Path.join(testingInputsDir, "collections", name);
+    const collectionDir = Path.join(
+        testingInputsDir,
+        "collections",
+        kReferenceCollectionPrefix + book.name,
+    );
     if (fs.existsSync(collectionDir))
         throw new Error(`${collectionDir} is already there.`);
     fs.mkdirSync(collectionDir, { recursive: true });
+    try {
+        await fillReferenceCollection(
+            page,
+            testingInputsDir,
+            collectionDir,
+            book,
+        );
+    } catch (error) {
+        fs.rmSync(collectionDir, { recursive: true, force: true });
+        throw error;
+    }
+    return collectionDir;
+}
+
+// The work of addReferenceCollection, in the new, empty `collectionDir`.
+async function fillReferenceCollection(
+    page: Page,
+    testingInputsDir: string,
+    collectionDir: string,
+    book: INewReferenceBook,
+): Promise<void> {
+    const name = Path.basename(collectionDir);
     const downloaded = await downloadBookFromBloomLibrary(
         book.bloomLibraryId,
         collectionDir,
@@ -403,7 +556,6 @@ export async function addReferenceCollection(
         automation: "automated",
     };
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 4) + "\n");
-    return collectionDir;
 }
 
 /**

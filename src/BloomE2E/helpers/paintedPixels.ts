@@ -329,7 +329,14 @@ export async function compareScreenshotsAllowingSmallShifts(
                 for (let py = 0; py < height; py++)
                     for (let px = 0; px < width; px++) {
                         const i = (py * width + px) * 4;
-                        let matched = false;
+                        // The same place first: on a page that has not moved, nearly every pixel
+                        // matches there, which spares the search around it.
+                        let matched =
+                            Math.abs(x.data[i] - y.data[i]) <= tolerance &&
+                            Math.abs(x.data[i + 1] - y.data[i + 1]) <=
+                                tolerance &&
+                            Math.abs(x.data[i + 2] - y.data[i + 2]) <=
+                                tolerance;
                         for (
                             let dy = -maxShift;
                             dy <= maxShift && !matched;

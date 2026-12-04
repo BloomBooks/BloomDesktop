@@ -232,3 +232,21 @@ test("validator accepts a rectangle canvas element and rejects an empty one", (t
     assert.equal(result.errors.length, 1, JSON.stringify(result.errors));
     assert.match(result.errors[0], /empty-one.*must directly contain/);
 });
+
+test("validator rejects an empty element in a custom cover's stored canvas", (testContext) => {
+    const result = validateTemporaryBook(
+        testContext,
+        `<div class="bloom-page" id="page1"><div class="marginBox"></div></div>`,
+        `<div data-book="customOutsideFrontCover" lang="*">
+            <div class="bloom-canvas bloom-has-canvas-element">
+                <div class="bloom-canvas-element bloom-backgroundImage">
+                    <div class="bloom-imageContainer"><img src="cover.png" alt=""></div>
+                </div>
+                <div class="bloom-canvas-element empty-stored"></div>
+            </div>
+        </div>`,
+    );
+
+    assert.equal(result.errors.length, 1, JSON.stringify(result.errors));
+    assert.match(result.errors[0], /empty-stored.*must directly contain/);
+});
