@@ -453,3 +453,95 @@ async function readSavedPageAttribute(
         { source: html, name: attribute },
     );
 }
+
+/** One thing that an audio player did, noted by startNotingAudio. */
+export interface IAudioEvent {
+    /**
+     * "play" when the player was told to play, "playing" when sound began (or began again after
+     * a stall), "pause" or "ended".
+     */
+    event: "play" | "playing" | "pause" | "ended";
+    /**
+     * When it happened, in milliseconds since 1970 (performance.timeOrigin + performance.now()),
+     * so that times noted in different frames of Bloom can be compared.
+     */
+    at: number;
+    /** The id of the audio element. */
+    player: string;
+    /**
+     * The name of the file it was playing, from its address, such as "song.mp3" or, for a
+     * recording that the toolbox asks Bloom for through api/audio/wavFile?id=…/audio/<id>.wav,
+     * "<id>.wav".
+     */
+    file: string;
+    /** How far into the file the player was, in seconds. */
+    currentTime: number;
+}
+
+/**
+ * Start noting, in `frame`'s document, each time one of its audio elements starts, pauses or ends.
+ * The Motion tool's Preview plays the page's music through the toolbox's #pzMusicPlayer and the
+ * narration through its #player; Bloom Player plays music through its #music-player. Called again
+ * on the same frame, it empties the record. Read it with getNotedAudio.
+ */
+export async function startNotingAudio(frame: Frame): Promise<void> {
+    await frame.evaluate(() => {
+        const w = window as unknown as { e2eAudio?: unknown[] };
+        if (w.e2eAudio) {
+            w.e2eAudio.length = 0;
+            return;
+        }
+        const events: unknown[] = [];
+        w.e2eAudio = events;
+        // A media element's events do not bubble, so they are caught on their way down.
+        for (const type of ["play", "playing", "pause", "ended"])
+            document.addEventListener(
+                type,
+                (e) => {
+                    const media = e.target;
+                    if (!(media instanceof HTMLMediaElement)) return;
+                    const src = decodeURIComponent(
+                        media.getAttribute("src") ?? "",
+                    );
+                    events.push({
+                        event: type,
+                        at: performance.timeOrigin + performance.now(),
+                        player: media.id,
+                        file:
+                            /([^/?&=]+\.(?:wav|mp3|ogg|m4a))(?:[?&#]|$)/i.exec(
+                                src,
+                            )?.[1] ?? src,
+                        currentTime: media.currentTime,
+                    });
+                },
+                true,
+            );
+    });
+}
+
+/** What startNotingAudio has noted in `frame` since it was last called there. */
+export async function getNotedAudio(frame: Frame): Promise<IAudioEvent[]> {
+    return frame.evaluate(
+        () => (window as unknown as { e2eAudio: IAudioEvent[] }).e2eAudio,
+    );
+}
+
+/**
+ * The files that `player` began to make heard from their start, in order, from what
+ * startNotingAudio noted: each "playing" at the start of its file. A file that was started and
+ * stopped again before any sound came is not in the list; one that was heard and then started over
+ * is in it twice. A stall in the middle of a file is not a new start.
+ */
+export function filesHeardFromTheStart(
+    audio: IAudioEvent[],
+    player: string,
+): string[] {
+    return audio
+        .filter(
+            (e) =>
+                e.player === player &&
+                e.event === "playing" &&
+                e.currentTime < 0.1,
+        )
+        .map((e) => e.file);
+}
