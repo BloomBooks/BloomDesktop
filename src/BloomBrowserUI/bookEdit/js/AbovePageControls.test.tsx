@@ -7,7 +7,10 @@ import { renderRoot, unmountRoot } from "../../utils/reactRender";
 const mocks = vi.hoisted(() => ({
     pageIdInFrame: "page-a" as string | undefined,
     toggleChangeLayoutMode: vi.fn(),
+    // The page keeps a label less the characters a label may not have, such as ":".
+    setTemplatePageLabel: vi.fn((text: string) => text.replace(/:/g, "")),
     stopMotionPreview: vi.fn(),
+    editingDisabled: false,
 }));
 
 vi.mock("./workspaceFrames", () => ({
@@ -17,6 +20,7 @@ vi.mock("./workspaceFrames", () => ({
             : {
                   getPageId: () => mocks.pageIdInFrame,
                   toggleChangeLayoutMode: mocks.toggleChangeLayoutMode,
+                  setTemplatePageLabel: mocks.setTemplatePageLabel,
               },
     getToolboxBundleExports: () => ({
         stopMotionPreview: mocks.stopMotionPreview,
@@ -25,6 +29,9 @@ vi.mock("./workspaceFrames", () => ({
 }));
 vi.mock("../toolbox/canvas/canvasElementPageBridge", () => ({
     getCanvasElementManager: () => undefined,
+}));
+vi.mock("../workspaceRoot", () => ({
+    useEditingDisabled: () => mocks.editingDisabled,
 }));
 
 import {
@@ -39,6 +46,8 @@ beforeEach(() => {
     mocks.pageIdInFrame = "page-a";
     mocks.toggleChangeLayoutMode.mockClear();
     mocks.stopMotionPreview.mockClear();
+    mocks.setTemplatePageLabel.mockClear();
+    mocks.editingDisabled = false;
     container = document.createElement("div");
     document.body.appendChild(container);
     act(() => {
@@ -108,5 +117,64 @@ describe("a control in the bar above the page", () => {
         act(() => resetAbovePageControls("page-b"));
 
         expect(container.querySelector("#changeLayoutToggle")).toBeNull();
+    });
+});
+
+// Show the label box of a page of a template book, in a bar set up for "page-a".
+function showLabelBox(label: string): HTMLInputElement {
+    act(() => {
+        resetAbovePageControls("page-a");
+        updateAbovePageControls({ templatePageLabel: label });
+    });
+    const input = container.querySelector<HTMLInputElement>(
+        ".template-page-label",
+    );
+    if (!input) {
+        throw new Error("The bar did not show the template label box.");
+    }
+    return input;
+}
+
+// Type into the box the way React sees typing: set the value, then send the input event.
+function typeInto(input: HTMLInputElement, value: string): void {
+    const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+    )!.set!;
+    act(() => {
+        setValue.call(input, value);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+describe("the template label box in the bar above the page", () => {
+    it("puts each change into the page as it is typed, and shows the label the page kept", () => {
+        const input = showLabelBox("Just Text");
+        expect(
+            input.value,
+            "Sanity check: the box starts with the page's label",
+        ).toBe("Just Text");
+
+        typeInto(input, "Word: List");
+
+        expect(mocks.setTemplatePageLabel).toHaveBeenCalledWith("Word: List");
+        expect(input.value).toBe("Word List");
+    });
+
+    it("stays, so a new label can be typed, when the label is emptied", () => {
+        const input = showLabelBox("Just Text");
+
+        typeInto(input, "");
+        act(() => updateAbovePageControls({ templatePageLabel: "" }));
+
+        expect(container.querySelector(".template-page-label")).not.toBeNull();
+    });
+
+    it("cannot be used while editing is disabled (a game page in Play)", () => {
+        mocks.editingDisabled = true;
+
+        const input = showLabelBox("Just Text");
+
+        expect(input.disabled).toBe(true);
     });
 });

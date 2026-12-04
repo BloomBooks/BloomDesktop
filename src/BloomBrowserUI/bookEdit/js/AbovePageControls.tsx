@@ -9,6 +9,7 @@ import {
 } from "../toolbox/games/DragActivityTabControl";
 import { abovePageControlTypography } from "./abovePageControlStyles";
 import { makeListeners } from "../../utils/listeners";
+import { useEditingDisabled } from "../workspaceRoot";
 import {
     getEditablePageBundleExports,
     getToolboxBundleExports,
@@ -157,12 +158,8 @@ export const AbovePageControls: React.FunctionComponent = () => {
                 background-color: ${kDarkestBackground};
             `}
         >
-            {state.templatePageLabel && (
-                <TemplatePageLabel
-                    // A label the page changes (localizing it, for one) starts the box afresh.
-                    key={state.templatePageLabel}
-                    text={state.templatePageLabel}
-                />
+            {state.templatePageLabel !== undefined && (
+                <TemplatePageLabel text={state.templatePageLabel} />
             )}
             {state.isDragGamePage ? (
                 <div
@@ -242,21 +239,34 @@ export const AbovePageControls: React.FunctionComponent = () => {
 const TemplatePageLabel: React.FunctionComponent<{
     text: string;
 }> = (props) => {
+    const editingDisabled = useEditingDisabled();
+    // The box keeps its own copy of the text, so typing is never held up waiting for the page to
+    // report back. It follows the page when the page changes the label itself (localizing it, for
+    // one).
     const [text, setText] = React.useState(props.text);
-    const commit = () => {
-        if (text !== props.text) {
-            // The page keeps the label less the characters a label may not have.
-            runPageCommand((page) => setText(page.setTemplatePageLabel(text)));
-        }
-    };
+    const [textFromPage, setTextFromPage] = React.useState(props.text);
+    if (props.text !== textFromPage) {
+        setTextFromPage(props.text);
+        setText(props.text);
+    }
     return (
         <input
             className="template-page-label"
             value={text}
-            onChange={(event) => setText(event.target.value)}
-            onBlur={commit}
+            disabled={editingDisabled}
+            // Every change goes into the page at once, as typing in a text box does, so that the
+            // page has it whenever Bloom saves the page, however the author leaves it. The page
+            // keeps the label less the characters a label may not have, and the box shows that.
+            onChange={(event) => {
+                const typed = event.target.value;
+                runPageCommand((page) =>
+                    setText(page.setTemplatePageLabel(typed)),
+                );
+            }}
             onKeyDown={(event) => {
-                if (event.key === "Enter") {
+                // Enter finishes the label, unless an input method is using it to pick a
+                // character.
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                     event.currentTarget.blur();
                 }
             }}
