@@ -19,6 +19,7 @@
 // texts and the cover picture as canvas elements on its canvas, so the test deletes them all to
 // make it the blank canvas the case means ("there are no text overlays ..., including topic").
 
+import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -37,7 +38,7 @@ import {
     getCanvasElementMenuItems,
     selectCanvasElementAt,
 } from "../helpers/canvasElements";
-import { getClipboard } from "../helpers/clipboard";
+import { copyToClipboard, getClipboard } from "../helpers/clipboard";
 import { findBookFolderById, getSelectedBookId } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { choosePageLayout } from "../helpers/customCover";
@@ -156,6 +157,7 @@ async function expectSavedPageShows(
 
 test("the paste commands on a picture's menus and toolbar are offered only once it is selected, and Copy and Delete work on it [Test Case ID 269]", async ({
     page,
+    bloomApp,
     step,
 }) => {
     test.setTimeout(300000);
@@ -208,14 +210,32 @@ test("the paste commands on a picture's menus and toolbar are offered only once 
     });
 
     await step("Copy the background image", async () => {
+        // The paste left the fixture's bird.png on the clipboard, and the book's copy of it has
+        // the same name. So put the other picture there first: only a working Copy can then
+        // bring back a bird, and it must be the book's own file.
+        await copyToClipboard(page, { picture: kHouse.path });
+        const bookId = await getSelectedBookId(page);
+        if (!bookId)
+            throw new Error("No book is selected while it is being edited.");
+        const expected = Path.join(
+            findBookFolderById(bloomApp.collectionDir, bookId),
+            fileName,
+        );
         await selectBackgroundImage(page);
         await clickCanvasElementMenuItem(page, kCopyImageCommand);
         await expect
-            .poll(async () => (await getClipboard(page)).picture ?? "", {
-                timeout: 30000,
-                message: "Copy image did not put the picture on the clipboard.",
-            })
-            .toMatch(new RegExp(`[\\\\/]${escapeRegExp(fileName)}$`));
+            .poll(
+                async () =>
+                    Path.resolve(
+                        (await getClipboard(page)).picture ?? "",
+                    ).toLowerCase(),
+                {
+                    timeout: 30000,
+                    message:
+                        "Copy image did not put the background image's file from the book on the clipboard.",
+                },
+            )
+            .toBe(Path.resolve(expected).toLowerCase());
         expect(
             readImageFileSize((await getClipboard(page)).picture!),
             "The picture Copy image put on the clipboard is not the one the background shows.",
@@ -408,8 +428,4 @@ for (const { pageType, result } of kWithoutSelectionOnPicture) {
             });
         }
     });
-}
-
-function escapeRegExp(text: string): string {
-    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
