@@ -447,6 +447,25 @@ export async function showBloomPubPreview(page: Page): Promise<Frame> {
 }
 
 /**
+ * Turn the BloomPUB preview's device sideways with its landscape orientation button, as a person
+ * does to see a Motion Book move, and wait until the device frame is drawn in landscape. The
+ * buttons show only for a book that can rotate (subscriptionFeatures.ts getMotionPreviewOffered),
+ * and the screen sets the orientation back to its default each time it redraws the preview, so
+ * call this after showBloomPubPreview.
+ */
+export async function turnBloomPubPreviewToLandscape(
+    page: Page,
+): Promise<void> {
+    await page
+        .locator(".deviceAndControls .orientation-button.landscape")
+        .click();
+    await expect(
+        page.locator(".deviceAndControls .deviceFrame.fullSize"),
+        "The BloomPUB preview's device never turned to landscape.",
+    ).toHaveClass(/\blandscape\b/, { timeout: 30000 });
+}
+
+/**
  * Click the BloomPUB screen's refresh button again, as a person does to rebuild the preview, and
  * return bloom-player's frame once it is showing the rebuilt book. `player` is the frame the preview
  * showed before; the rebuilt book is recognized by being a different document, so nothing read
