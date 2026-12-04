@@ -350,6 +350,20 @@ pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-
 pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-2"
 ```
 
+**What Bloom's UI asked of its API.** A failed test's folder in the output folder holds
+`api-timeline.txt` beside its `trace.zip`: every call that Bloom's UI made to `bloom/api/` while
+the test ran, in the order the calls started, with the time, method, status, duration, the path
+with its query, and each request's body. The suite's global teardown
+(`fixtures/apiTimelineTeardown.ts`) writes it at the end of the run, so the nightly's
+`e2e-report-shard-<n>` artifact carries it too. When a test and Bloom disagree, the order of those
+calls is often what says which of them is wrong: an id that Bloom saved under, and that no page
+query ever asked for, is a bug in Bloom, not in the test. For a trace that has no timeline beside
+it, the same script prints one:
+
+```bash
+node scripts/apiTimeline.mjs "$TEMP/e2e-runs/copy-page-1/<the test's folder>"   # or its trace.zip
+```
+
 ### Tests that need a person: `*.manual.ts`
 
 A test that cannot pass unattended, because a person has to press real keys for instance, is named

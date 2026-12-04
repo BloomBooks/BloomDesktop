@@ -656,29 +656,6 @@ already has everything that shape of suite needs, so after the port, adding it i
 edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
 is worth keeping — page loads are the slow part either way.
 
-## A failed run's Bloom API traffic is what settles things, and only hand-parsing reaches it
-
-`import-recording.spec.ts:84` failed in the 2026-09-15 nightly (run 34994810480) with a good
-message — it named the imported file's id and the ids actually on the page — but that alone does
-not say whether the test or Bloom is wrong. What settled it was the **order of Bloom's own API
-calls**: `checkForAnyRecording?ids=i40279cf0…` repeatedly before the import, `fileIO/copyFile`
-naming `i69cdb056…`, and then `checkForAnyRecording?ids=i69cdb056…` — an id that appears in no
-page query anywhere in the trace. That sequence is what proved a real product bug (BL-16873,
-Import Recording naming the mp3 after an element that is not the one owning the audio) rather
-than a flaky test, and it is what told us *which* of two possible mechanisms had fired.
-
-Getting at it meant downloading the artifact, unzipping `trace.zip`, and writing a throwaway
-Node script: `0-trace.network` is newline-delimited JSON with a `startedDateTime` on every
-entry, so sorting the `bloom/api/` requests by time reconstructs what the tool did. Playwright's
-HTML report has the same data behind a GUI, which is no use to a terminal session or to anyone
-reading a CI artifact. That cost most of an hour, and it is the third nightly investigation this
-month to need it.
-
-Fix direction: a small `src/BloomE2E/tools/apiTimeline.mjs` that takes a `trace.zip` (or a
-`test-results/<test>/` folder) and prints the `bloom/api/` calls in time order; and have
-`keepEvidenceOnFailure` write that timeline beside the kept collection, so the artifact carries
-it and nobody unzips anything. (Found 2026-09-15.)
-
 ## Helpers' own deadlines do not stretch under load
 
 `BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
