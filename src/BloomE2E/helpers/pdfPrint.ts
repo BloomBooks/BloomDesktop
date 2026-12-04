@@ -778,6 +778,12 @@ export interface IPdfPicture extends IPixelSize {
     shownBox?: IPdfBox;
     /** True when the page draws it inside a form (a Form XObject) rather than directly. */
     inForm: boolean;
+    /**
+     * True when the picture stands the right way up on the paper: its top toward the top of the
+     * paper, and neither turned nor mirrored. False when it is drawn upside down, on its side or
+     * mirrored.
+     */
+    upright: boolean;
 }
 
 /** A shape a PDF page fills with colour, such as a page background or a bar. */
@@ -805,7 +811,10 @@ export interface IPdfLineSegment {
 
 /** A shape a PDF page outlines with a line of colour, such as the border of a box. */
 export interface IPdfStroke {
-    /** Its bounding box, cut to the clipping region (the line's own width is not counted). */
+    /**
+     * Its bounding box, cut to the clipping region (the line's own width is not counted, so a
+     * line straight across the page has a box with no height, and one straight up it no width).
+     */
     box: IPdfBox;
     /**
      * The colour of the line, as the page last set its stroke colour before drawing it, in the
@@ -1128,8 +1137,16 @@ function followPdfInstructions(
                 }
                 // S, s, B, B*, b and b* outline it.
                 if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
+                    // An outline shows when the clip leaves some of its box. A line straight
+                    // across or straight up the page shows too, though its box has no height or no
+                    // width, unless the clip leaves nothing of it.
                     const outlined = intersect(clip, boundingBox(path));
-                    if (!isEmpty(outlined))
+                    if (
+                        !isEmpty(outlined) ||
+                        (pathLines.length > 0 &&
+                            outlined.right >= outlined.left &&
+                            outlined.top >= outlined.bottom)
+                    )
                         strokes.push({
                             box: outlined,
                             color: strokeColor,
@@ -1277,6 +1294,14 @@ function followPdfInstructions(
                     box,
                     shownBox: isEmpty(shown) ? undefined : shown,
                     inForm,
+                    // A picture fills the unit square, its first row of pixels along the top
+                    // (y = 1). It stands upright when the matrix that places it only scales it
+                    // (both scales positive) and moves it, without turning or skewing it.
+                    upright:
+                        ctm[0] > 0 &&
+                        ctm[3] > 0 &&
+                        Math.abs(ctm[1]) < 1e-6 * ctm[0] &&
+                        Math.abs(ctm[2]) < 1e-6 * ctm[3],
                 });
                 break;
             }

@@ -262,6 +262,21 @@ async function fetchUploadedBookResponse(
     return response;
 }
 
+/**
+ * The bytes of one file at the top of an upload's folder, such as a picture, by its name in the
+ * book. The name is encoded for the address, so a "+" in it reaches S3 as "%2B", not as a space.
+ */
+export async function fetchUploadedBookBytes(
+    baseUrl: string,
+    fileName: string,
+): Promise<Buffer> {
+    return Buffer.from(
+        await (
+            await fetchUploadedBookResponse(baseUrl, fileName, fileName)
+        ).arrayBuffer(),
+    );
+}
+
 /** The HTML of a book as it was uploaded: `<baseUrl><folder>.htm`. */
 export async function fetchUploadedBookHtml(baseUrl: string): Promise<string> {
     return fetchUploadedBookFile(baseUrl, (folder) => `${folder}.htm`, "HTML");

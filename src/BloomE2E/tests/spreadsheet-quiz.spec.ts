@@ -13,18 +13,13 @@
 //
 // Automates the manual test "Spreadsheet Quiz Handling" (Test Case ID 638).
 //
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md. The test has
-// no spreadsheet program to drive, so it deletes the rows by rewriting the file
-// (helpers/spreadsheetEditing.ts). It exports only once: with Excel, a second export in the same
-// session waits for ever for Excel to open it while Excel still has the first.
+// The test has no spreadsheet program to drive, so it deletes the rows by rewriting the file
+// (helpers/spreadsheetEditing.ts).
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -234,10 +229,6 @@ async function fillQuizPage(page: Page, quiz: IQuizToMake): Promise<void> {
  * Fail unless the imported heading `imported` has the same text in each language as the
  * original's heading `original`, and each language once. BL-15680's import gave a heading each of
  * its translations a second time.
- *
- * The spreadsheet has a column per language, so the import gives a language one box even where
- * the original has two (BL-17212 gives a new heading two "qaa" boxes); so the original's texts are
- * compared without their repeats.
  */
 function expectHeadingImported(
     imported: string[],
@@ -252,23 +243,22 @@ function expectHeadingImported(
     expect(
         imported,
         `the heading of ${where} should have the original's texts`,
-    ).toEqual(Array.from(new Set(original)));
+    ).toEqual(original);
 }
 
 /**
  * Import the spreadsheet at `spreadsheet` into the selected book, and fail if the import reported
- * a problem in its progress box, or Bloom reported one while it ran.
- *
- * Problems Bloom reported before the import are dropped first: showing a quiz page in the Edit tab
- * reports a missing "tp" string, because the page's heading has a box in that made-up language
- * (BL-17212), which has nothing to do with spreadsheets.
+ * a problem in its progress box, or Bloom reported one before or while it ran.
  */
 async function importWithoutProblems(
     bloomApp: { page: Page; takeNonFatalProblems: () => string[] },
     spreadsheet: string,
     what: string,
 ): Promise<void> {
-    bloomApp.takeNonFatalProblems();
+    expect(
+        bloomApp.takeNonFatalProblems(),
+        `Bloom should report no problem before ${what.toLowerCase()}`,
+    ).toEqual([]);
     const progress: ISpreadsheetProgress =
         await importSpreadsheetIntoSelectedBook(bloomApp.page, spreadsheet);
     expect(
@@ -280,12 +270,6 @@ async function importWithoutProblems(
         `Bloom should report no problem during ${what.toLowerCase()}`,
     ).toEqual([]);
 }
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 test("Comprehension Quiz pages survive export to a spreadsheet and import [Test Case ID 638]", async ({
     bloomApp,
@@ -452,7 +436,7 @@ test("Comprehension Quiz pages survive export to a spreadsheet and import [Test 
                 "the remaining quiz page should be the book's own first quiz page, kept, not a new one",
             ).toBe(original[0].id);
             // The import fills the boxes the page already has, so the heading keeps exactly the
-            // ones it had, BL-17212's second "qaa" box included, and gains none (BL-15680).
+            // ones it had, and gains none (BL-15680).
             expect(
                 after[0].heading,
                 "the remaining quiz page's heading should keep its texts, and gain none",

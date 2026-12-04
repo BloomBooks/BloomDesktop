@@ -412,6 +412,55 @@ export async function readBackgroundColor(element: Locator): Promise<IRgba> {
     });
 }
 
+/** Every pixel of a decoded picture, row by row, four channels (r, g, b, a) each. */
+export interface IDecodedPicture {
+    width: number;
+    height: number;
+    /** The channels, 0 to 255: pixel (x, y) starts at index (y * width + x) * 4. */
+    data: number[];
+}
+
+/** The colour of pixel (x, y) of a decoded picture. */
+export function pixelOf(picture: IDecodedPicture, x: number, y: number): IRgba {
+    const i = (y * picture.width + x) * 4;
+    const d = picture.data;
+    return { r: d[i], g: d[i + 1], b: d[i + 2], a: d[i + 3] };
+}
+
+/**
+ * Every pixel of a PNG or JPEG picture, from its encoded bytes. Meant for small pictures, such as
+ * a screenshot of one control: the pixels come back as a plain array.
+ */
+export async function readEncodedImagePixels(
+    page: Page,
+    bytes: Buffer,
+): Promise<IDecodedPicture> {
+    return page.evaluate(
+        async ({ base64 }) => {
+            const binary = atob(base64);
+            const encoded = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++)
+                encoded[i] = binary.charCodeAt(i);
+            const bitmap = await createImageBitmap(new Blob([encoded]));
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const context = canvas.getContext("2d")!;
+            context.drawImage(bitmap, 0, 0);
+            const data = context.getImageData(
+                0,
+                0,
+                bitmap.width,
+                bitmap.height,
+            ).data;
+            return {
+                width: bitmap.width,
+                height: bitmap.height,
+                data: Array.from(data),
+            };
+        },
+        { base64: bytes.toString("base64") },
+    );
+}
+
 /** The colours of a PNG or JPEG picture's pixels at each of `points`, from its encoded bytes. */
 export async function readEncodedImageColors(
     page: Page,

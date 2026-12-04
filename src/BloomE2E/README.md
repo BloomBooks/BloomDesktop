@@ -225,6 +225,11 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/keys.ts` — `pressKey`, `pressKeyIn`, `typeWithKeys`: real key presses, for tests whose
   subject is the key. `typeInGroup` inserts text and raises no key events, so use it for
   everything else.
+- `helpers/longPress.ts` — the panel of special characters that holding a letter down shows:
+  `holdKeyUntilLongPressPanelShows`, then `chooseLongPressCharacterWithClick`,
+  `chooseLongPressCharacterWithMouseWheel` or `chooseLongPressCharacterWithShortcut`, which
+  release the key; and `putCaretInParagraph`, `getCaretPlace`, `getParagraphTexts` for a text box
+  of several paragraphs.
 - `helpers/toolbox.ts` — `showToolbox`, `hideToolbox`, `toolboxFrame`, `openTool`,
   `getShownTools`. Nothing here turns a tool on through the toolbox's own check boxes; the page
   does that when clicked (a Canvas page's canvas opens the Canvas tool, a video box the Sign
@@ -257,6 +262,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   the inline styles that lay out a picture and its box.
 - `helpers/geometry.ts` — compare rectangles to one another (`expectInside`, `expectNoOverlap`,
   `expectSameRect`) so a test never asserts a pixel value the machine decided.
+- `helpers/messageBox.ts` — `readAndCloseMessageBox` reads a plain WinForms MessageBox (such as
+  the PDF & Print screen's "Warning") over UI Automation and closes it with its OK button.
 - `helpers/videos.ts` — `chooseVideoFile` puts a video into a video box through the Sign Language
   tool's own Import, with the native file picker alone answered by an `e2e/*` hook; ships
   `fixtures/videos/short.mp4`. `trimVideoStart` moves that tool's Trim slider, and

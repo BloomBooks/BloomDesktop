@@ -367,21 +367,30 @@ describe("inlineImageInteractions", () => {
         // 532.159 screen pixels showing 484 layout pixels: the page is drawn at 110%.
         viewportPxPerLayoutPx: 532.159 / 484,
         scrollHeightLayoutPx: 841,
+        clientHeightLayoutPx: 484,
         // The image had an offset of 661 layout pixels on the A4 page, which puts it below
         // everything the smaller page can show at once.
         imageCenterYViewportPxWhenScrolledToTop: 888,
     };
 
     describe("computeBlockContentBox", () => {
-        it("gives a block that fits its text its own rectangle", () => {
-            const box = { left: 71, top: 87, width: 353, height: 200 };
-            expect(computeBlockContentBox(box, 200, 0, 1)).toEqual(box);
-        });
+        // A block 300.5px tall has a whole-pixel scrollHeight of 301, which would reach past it.
+        it.each([200, 300.5])(
+            "gives a block %spx tall that fits its text its own rectangle",
+            (heightPx) => {
+                const box = { left: 71, top: 87, width: 353, height: heightPx };
+                const wholePx = Math.round(heightPx);
+                expect(
+                    computeBlockContentBox(box, wholePx, wholePx, 0, 1),
+                ).toEqual(box);
+            },
+        );
 
         it("reaches past the bottom of a block whose text overflows", () => {
             const content = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -395,6 +404,7 @@ describe("inlineImageInteractions", () => {
             const scrolled = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 324.667,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -404,7 +414,7 @@ describe("inlineImageInteractions", () => {
 
         it("returns the rectangle unchanged when nothing is laid out (jsdom)", () => {
             const box = { left: 0, top: 0, width: 0, height: 0 };
-            expect(computeBlockContentBox(box, 0, 0, 1)).toEqual(box);
+            expect(computeBlockContentBox(box, 0, 0, 0, 1)).toEqual(box);
         });
     });
 
@@ -518,6 +528,7 @@ describe("inlineImageInteractions", () => {
             const contentBox = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -554,6 +565,7 @@ describe("inlineImageInteractions", () => {
             const contentBox = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -577,7 +589,7 @@ describe("inlineImageInteractions", () => {
             (top: number, height = 100): IInlineImageFloatPlacement => ({
                 dock,
                 wantedTopViewportPx: top,
-                heightWithMarginViewportPx: height,
+                heightViewportPx: height,
             });
         const right = float(kInlineImageRightClass);
         const left = float(kInlineImageLeftClass);

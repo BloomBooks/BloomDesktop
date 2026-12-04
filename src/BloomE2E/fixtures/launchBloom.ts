@@ -29,7 +29,7 @@
 // Nothing here knows about Playwright; fixtures/bloomTest.ts adds the CDP attachment on top.
 
 import { execFile, execFileSync, type ChildProcess } from "node:child_process";
-import { describeWhatHoldsFolder } from "./describeLockedFolder";
+import { deleteFolderOnceLetGo } from "./deleteTempFolder";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
@@ -124,6 +124,13 @@ export interface IRelaunchChanges {
      * Node.js (pathWithoutNodeJs).
      */
     path?: string;
+    /**
+     * Environment variables the restarted Bloom runs with besides the test runner's own, replacing
+     * whatever the last restart gave. Bloom passes its environment on to the programs it runs, so
+     * this is how a test points one of them somewhere: helpers/accessibilityChecker.ts points npm
+     * at a copy of Ace by DAISY the test installed (aceByDaisyEnvironment).
+     */
+    environment?: Record<string, string>;
 }
 
 /**
@@ -580,7 +587,7 @@ const PROBE_TIMEOUT_MS = 30000;
  * the same thing, and gets a window. A setting that names a monitor is left alone, because that
  * window IS visible.
  */
-function environmentForBloom(): NodeJS.ProcessEnv {
+export function environmentForBloom(): NodeJS.ProcessEnv {
     // Every Bloom a test launches talks to the sandbox, dev.bloomlibrary.org, never to
     // bloomlibrary.org: a test signs in there with a test account and uploads for real. A Debug
     // Bloom uses the sandbox anyway; a Release Bloom, which is what CI builds, uses bloomlibrary.org
@@ -1081,6 +1088,7 @@ async function startBloomOn(
     fakeCamera?: boolean,
     proxy?: string,
     path?: string,
+    environment?: Record<string, string>,
     tempDir?: string,
     displayScaling?: number,
 ): Promise<IRunningBloom> {
@@ -1142,6 +1150,14 @@ async function startBloomOn(
         for (const name of Object.keys(env))
             if (name.toUpperCase() === "PATH") delete env[name];
         env.PATH = path;
+    }
+    // Variables for the programs Bloom runs (IRelaunchChanges.environment). As for PATH, replace
+    // every spelling of each: Windows treats them as one variable.
+    for (const [name, value] of Object.entries(environment ?? {})) {
+        for (const existing of Object.keys(env))
+            if (existing.toUpperCase() === name.toUpperCase())
+                delete env[existing];
+        env[name] = value;
     }
     // Bloom's own temp folder (ILaunchBloomOptions.tempFolderName).
     if (tempDir) {
@@ -1391,17 +1407,11 @@ async function killAndWaitForBloomToExit(
  * A Bloom that failed part way through starting can still hold its collection file open, so
  * removing the folder throws EBUSY. That used to be the only error the run reported, which said
  * nothing about why Bloom had not started. The folder is left behind instead; a later run clears
- * it.
+ * it. Synchronous, because the process's exit handler calls it, so it tries only once.
  */
 function removeTempRoot(tempRoot: string): void {
     try {
-        // Retries, because Bloom can release its file handles a moment after it dies.
-        fs.rmSync(tempRoot, {
-            recursive: true,
-            force: true,
-            maxRetries: 20,
-            retryDelay: 500,
-        });
+        fs.rmSync(tempRoot, { recursive: true, force: true });
     } catch (error) {
         process.stderr.write(
             `[e2e] could not delete ${tempRoot}: ${(error as Error).message}
@@ -1410,27 +1420,9 @@ function removeTempRoot(tempRoot: string): void {
     }
 }
 
-/**
- * Delete a run's temp folder once its Bloom has exited (killAndWaitForBloomToExit). When Windows
- * refuses, the error names the files and folders that would not go and the processes that have
- * them open, which Node's own error does not: it names only the top folder.
- */
-function deleteTempRootAfterBloomExited(tempRoot: string): void {
-    try {
-        fs.rmSync(tempRoot, {
-            recursive: true,
-            force: true,
-            maxRetries: 20,
-            retryDelay: 500,
-        });
-    } catch (error) {
-        throw new Error(
-            `Could not delete ${tempRoot} after its Bloom exited: ${(error as Error).message}\n` +
-                describeWhatHoldsFolder(tempRoot),
-            { cause: error },
-        );
-    }
-}
+// How long a teardown keeps trying to delete a temp folder that a process other than Bloom
+// still holds after Bloom has exited. Such holds seen on CI ended within 2 seconds (BL-17100).
+const HELD_TEMP_FOLDER_WAIT_MS = 15000;
 
 export async function launchBloom(
     options: ILaunchBloomOptions,
@@ -1470,10 +1462,11 @@ export async function launchBloom(
     // The experimental features the Bloom running now was given. A restart may replace them
     // (ILaunchedBloom.restart), so this is a variable rather than a read of the options.
     let experimentalFeatures = options.experimentalFeatures;
-    // Likewise the proxy for Bloom's own internet traffic, and the PATH Bloom runs with, which only
-    // a restart sets.
+    // Likewise the proxy for Bloom's own internet traffic, the PATH Bloom runs with, and the
+    // variables it passes on to the programs it runs, which only a restart sets.
     let proxy: string | undefined;
     let path: string | undefined;
+    let environment: Record<string, string> | undefined;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -1494,6 +1487,7 @@ export async function launchBloom(
             readyTimeoutMs,
             experimentalFeatures,
             options.fakeCamera,
+            undefined,
             undefined,
             undefined,
             tempDir,
@@ -1525,6 +1519,8 @@ export async function launchBloom(
                 experimentalFeatures = changes.experimentalFeatures;
             if (changes?.proxy !== undefined) proxy = changes.proxy;
             if (changes?.path !== undefined) path = changes.path;
+            if (changes?.environment !== undefined)
+                environment = changes.environment;
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
@@ -1533,6 +1529,7 @@ export async function launchBloom(
                 options.fakeCamera,
                 proxy,
                 path,
+                environment,
                 tempDir,
                 options.displayScaling,
             );
@@ -1566,6 +1563,7 @@ export async function launchBloom(
                 options.fakeCamera,
                 proxy,
                 path,
+                environment,
                 tempDir,
                 options.displayScaling,
             );
@@ -1578,7 +1576,7 @@ export async function launchBloom(
             // Waits for Bloom's processes to exit: Node 24's rmSync throws EPERM at once on a
             // file a dying Bloom still holds, whatever maxRetries says.
             await killAndWaitForBloomToExit(running!);
-            deleteTempRootAfterBloomExited(tempRoot);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             // Only after a fully successful teardown: if anything above threw, the exit handler
             // stays armed and still kills the survivor and deletes the temp folder at process exit.
             process.removeListener("exit", cleanUpOnExit);
@@ -1666,7 +1664,7 @@ export async function launchBloomIntoChooser(
         userSettingsDir,
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
-            deleteTempRootAfterBloomExited(tempRoot);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             // Only after a fully successful teardown, as in launchBloom's stop().
             process.removeListener("exit", cleanUpOnExit);
         },
