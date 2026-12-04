@@ -10,7 +10,8 @@ import {
     showCollectionSettingsPage,
 } from "../helpers/collectionSettings";
 
-const kGeneralTopic = "User_Interface/Dialog_boxes/Settings_dialog_box.htm";
+const kGeneralTopic =
+    "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm";
 
 // Each page, by the name the dialog shows, and the topic its Help asks for.
 const kTopicByPage: [string, string][] = [

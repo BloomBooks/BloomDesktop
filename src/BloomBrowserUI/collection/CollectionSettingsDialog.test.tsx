@@ -1385,7 +1385,7 @@ describe("CollectionSettingsDialog", () => {
                 ?.getAttribute("data-help-id");
         await renderDialog();
         expect(helpTopic()).toBe(
-            "User_Interface/Dialog_boxes/Settings_dialog_box.htm",
+            "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm",
         );
 
         click("show-subscription-page");
@@ -1395,7 +1395,7 @@ describe("CollectionSettingsDialog", () => {
 
         click("show-advanced-page");
         expect(helpTopic()).toBe(
-            "User_Interface/Dialog_boxes/Settings_dialog_box.htm",
+            "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm",
         );
     });
 
@@ -1407,7 +1407,9 @@ describe("CollectionSettingsDialog", () => {
             container
                 .querySelector('[data-testid="dialog-help"]')
                 ?.getAttribute("data-help-id"),
-        ).toBe("User_Interface/Dialog_boxes/Settings_dialog_box.htm");
+        ).toBe(
+            "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm",
+        );
     });
 
     describe("Advanced page", () => {
