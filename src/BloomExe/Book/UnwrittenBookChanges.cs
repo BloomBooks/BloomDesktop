@@ -22,55 +22,59 @@ namespace Bloom.Book
     /// </summary>
     public static class UnwrittenBookChanges
     {
-        // Meta elements Save() stamps on the book as it writes it, so the book in memory need not
-        // hold them until then.
-        private static readonly string[] kMetasStampedBySave =
-        {
-            "Generator",
-            "BloomFormatVersion",
-            "FeatureRequirement",
-            BookProcessor.kPageLayoutUpdateLevelMeta,
-        };
-
-        private const string kDataDivPartPrefix = "data div ";
+        // Enough to show what kind of change was left unwritten; the rest is more of the same.
+        private const int kMaxReported = 10;
 
         /// <summary>
         /// Describe each part of the book whose in-memory form differs from its form on disk, at
-        /// most maxReported of them. Empty when disk holds everything.
+        /// most kMaxReported of them. Empty when disk holds everything.
         /// </summary>
-        public static List<string> Find(IBookStorage storage, int maxReported = 10)
+        public static List<string> Find(IBookStorage storage)
         {
-            var differences = new List<string>();
-            differences.AddRange(FindHtmlDifferences(storage));
             var info = storage.BookInfo;
-            AddJsonDifference(
-                differences,
-                BookMetaData.MetaDataPath(storage.FolderPath),
-                info.MetaData.Json
-            );
-            AddJsonDifference(
-                differences,
-                PublishSettings.PublishSettingsPath(storage.FolderPath),
-                info.PublishSettings.Json
-            );
-            AddJsonDifference(
-                differences,
-                AppearanceSettings.AppearanceJsonPath(storage.FolderPath),
-                info.AppearanceSettings.Json
-            );
-            return differences.Take(maxReported).ToList();
+            var folder = storage.FolderPath;
+            var jsonFiles = new[]
+            {
+                (BookMetaData.MetaDataPath(folder), info.MetaData.Json),
+                (PublishSettings.PublishSettingsPath(folder), info.PublishSettings.Json),
+                (AppearanceSettings.AppearanceJsonPath(folder), info.AppearanceSettings.Json),
+            };
+            return FindHtmlDifferences(storage)
+                .Concat(jsonFiles.SelectMany(file => FindJsonDifferences(file.Item1, file.Item2)))
+                .Take(kMaxReported)
+                .ToList();
         }
 
         // Both sides go through the same HTML writer and reader, so that only a real difference in
         // content shows, not a difference between the DOM and how it reads back from disk.
         private static IEnumerable<string> FindHtmlDifferences(IBookStorage storage)
         {
-            var inMemory = Parts(
+            var inMemory = new BookParts(
                 new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtml(storage.GetHtmlAsSaveWouldWriteIt()))
             );
-            var onDisk = Parts(
+            var onDisk = new BookParts(
                 new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtmlFile(storage.PathToExistingHtml))
             );
+            foreach (
+                var difference in CompareParts(inMemory.Ordered, onDisk.Ordered)
+                    .Concat(CompareParts(inMemory.DataDiv, onDisk.DataDiv))
+            )
+                yield return difference;
+
+            var memoryOrder = inMemory.Ordered.Keys.Where(onDisk.Ordered.ContainsKey).ToList();
+            var diskOrder = onDisk.Ordered.Keys.Where(inMemory.Ordered.ContainsKey).ToList();
+            var firstMoved = Enumerable
+                .Range(0, memoryOrder.Count)
+                .FirstOrDefault(i => memoryOrder[i] != diskOrder[i], -1);
+            if (firstMoved >= 0)
+                yield return $"the parts of the book are in a different order: in memory {firstMoved + 1}th is {memoryOrder[firstMoved]}, on disk it is {diskOrder[firstMoved]}";
+        }
+
+        private static IEnumerable<string> CompareParts(
+            Dictionary<string, string> inMemory,
+            Dictionary<string, string> onDisk
+        )
+        {
             foreach (var part in inMemory)
             {
                 if (!onDisk.TryGetValue(part.Key, out var diskXml))
@@ -80,69 +84,62 @@ namespace Bloom.Book
             }
             foreach (var key in onDisk.Keys.Where(k => !inMemory.ContainsKey(k)))
                 yield return $"{key} is on disk but not in memory";
-            // The data div is looked up by key, never by position, so the order of its entries means
-            // nothing; Bloom moves them about as it updates them.
-            bool OrderMatters(string key) =>
-                !key.StartsWith(kDataDivPartPrefix, StringComparison.Ordinal);
-            var memoryOrder = inMemory
-                .Keys.Where(k => onDisk.ContainsKey(k) && OrderMatters(k))
-                .ToList();
-            var diskOrder = onDisk
-                .Keys.Where(k => inMemory.ContainsKey(k) && OrderMatters(k))
-                .ToList();
-            var firstMoved = Enumerable
-                .Range(0, memoryOrder.Count)
-                .FirstOrDefault(i => memoryOrder[i] != diskOrder[i], -1);
-            if (firstMoved >= 0)
-                yield return $"the parts of the book are in a different order: in memory {firstMoved + 1}th is {memoryOrder[firstMoved]}, on disk it is {diskOrder[firstMoved]}";
         }
 
-        // The book cut into named parts: each element of the head, each page, and each element of
-        // the data div. Naming them makes a report say where the difference is, which a comparison
-        // of the whole file could not.
-        private static Dictionary<string, string> Parts(HtmlDom dom)
+        // The book cut into named parts, so that a report can say where a difference is, which a
+        // comparison of the whole file could not.
+        private class BookParts
         {
-            // Insertion order is kept, so the order check above can compare sequences.
-            var parts = new Dictionary<string, string>();
-            foreach (var element in ChildElements(dom.Head))
+            // Each element of the head (but the meta elements Save() stamps as it writes), each
+            // page, and anything else in the body, in document order, which matters.
+            public readonly Dictionary<string, string> Ordered = new Dictionary<string, string>();
+
+            // Each entry of the data div. It is looked up by key, never by position, so the order of
+            // its entries means nothing; Bloom moves them about as it updates them.
+            public readonly Dictionary<string, string> DataDiv = new Dictionary<string, string>();
+
+            public BookParts(HtmlDom dom)
             {
-                if (
-                    element.Name == "meta"
-                    && kMetasStampedBySave.Contains(element.GetAttribute("name"))
-                )
-                    continue;
-                AddPart(parts, "head " + DescribeHeadElement(element), element);
-            }
-            foreach (var element in ChildElements(dom.Body))
-            {
-                if (element.GetAttribute("id") == "bloomDataDiv")
+                foreach (var element in ChildElements(dom.Head))
                 {
-                    foreach (var datum in ChildElements(element))
-                        AddPart(
-                            parts,
-                            $"{kDataDivPartPrefix}{datum.Name} data-book='{datum.GetAttribute("data-book")}' data-xmatter-page='{datum.GetAttribute("data-xmatter-page")}' lang='{datum.GetAttribute("lang")}'",
-                            datum
-                        );
+                    if (
+                        element.Name == "meta"
+                        && BookStorage.MetasStampedBySave.Contains(element.GetAttribute("name"))
+                    )
+                        continue;
+                    Add(Ordered, "head " + DescribeHeadElement(element), element);
                 }
-                else if (element.HasClass("bloom-page"))
-                    AddPart(parts, $"page {element.GetAttribute("id")}", element);
-                else
-                    AddPart(parts, "body " + element.Name, element);
+                foreach (var element in ChildElements(dom.Body))
+                {
+                    if (element.GetAttribute("id") == "bloomDataDiv")
+                    {
+                        foreach (var datum in ChildElements(element))
+                            Add(
+                                DataDiv,
+                                $"data div {datum.Name} data-book='{datum.GetAttribute("data-book")}' data-xmatter-page='{datum.GetAttribute("data-xmatter-page")}' lang='{datum.GetAttribute("lang")}'",
+                                datum
+                            );
+                    }
+                    else if (element.HasClass("bloom-page"))
+                        Add(Ordered, $"page {element.GetAttribute("id")}", element);
+                    else
+                        Add(Ordered, "body " + element.Name, element);
+                }
             }
-            return parts;
-        }
 
-        private static void AddPart(
-            Dictionary<string, string> parts,
-            string name,
-            SafeXmlElement element
-        )
-        {
-            // Two parts can share a description (two stylesheet links that both lack an href, say).
-            var key = name;
-            for (var n = 2; parts.ContainsKey(key); n++)
-                key = $"{name} #{n}";
-            parts[key] = element.GetXmlIgnoringAttributeOrder();
+            private static void Add(
+                Dictionary<string, string> parts,
+                string name,
+                SafeXmlElement element
+            )
+            {
+                // Two parts can share a description (two stylesheet links that both lack an href,
+                // say).
+                var key = name;
+                for (var n = 2; parts.ContainsKey(key); n++)
+                    key = $"{name} #{n}";
+                parts[key] = element.GetXmlIgnoringAttributeOrder();
+            }
         }
 
         private static string DescribeHeadElement(SafeXmlElement element)
@@ -161,32 +158,33 @@ namespace Bloom.Book
             return parent.ChildNodes.OfType<SafeXmlElement>();
         }
 
-        // A short excerpt of each side around where they first differ, for the report.
+        // A short excerpt of each side from a little before where they first differ, for the report.
         private static string FirstDifference(string inMemory, string onDisk)
         {
             var i = 0;
             while (i < inMemory.Length && i < onDisk.Length && inMemory[i] == onDisk[i])
                 i++;
             var start = Math.Max(0, i - 60);
-            return $"in memory '…{Excerpt(inMemory, start)}…', on disk '…{Excerpt(onDisk, start)}…'";
+            return $"in memory '…{Shorten(inMemory, start)}', on disk '…{Shorten(onDisk, start)}'";
         }
 
-        private static string Excerpt(string s, int start)
+        // At most 160 characters of `text` from `start`, ending with … when cut short.
+        private static string Shorten(string text, int start = 0)
         {
-            return start >= s.Length ? "" : s.Substring(start, Math.Min(160, s.Length - start));
+            if (start >= text.Length)
+                return "";
+            var rest = text.Substring(start);
+            return rest.Length > 160 ? rest.Substring(0, 160) + "…" : rest;
         }
 
-        private static void AddJsonDifference(
-            List<string> differences,
-            string path,
-            string jsonInMemory
-        )
+        // Each top-level property of the JSON file at `path` that differs from `jsonInMemory`.
+        private static IEnumerable<string> FindJsonDifferences(string path, string jsonInMemory)
         {
             var name = System.IO.Path.GetFileName(path);
             if (!RobustFile.Exists(path))
             {
-                differences.Add($"{name} is not on disk");
-                return;
+                yield return $"{name} is not on disk";
+                yield break;
             }
             var inMemory = JObject.Parse(jsonInMemory);
             var onDisk = JObject.Parse(RobustFile.ReadAllText(path));
@@ -196,21 +194,16 @@ namespace Bloom.Book
                 .Union(onDisk.Properties().Select(p => p.Name));
             foreach (var key in keys)
             {
-                var memoryValue = inMemory[key];
-                var diskValue = onDisk[key];
-                if (!JToken.DeepEquals(memoryValue, diskValue))
-                    differences.Add(
-                        $"{name} differs at '{key}': in memory {Show(memoryValue)}, on disk {Show(diskValue)}"
-                    );
+                if (!JToken.DeepEquals(inMemory[key], onDisk[key]))
+                    yield return $"{name} differs at '{key}': in memory {Show(inMemory[key])}, on disk {Show(onDisk[key])}";
             }
         }
 
         private static string Show(JToken value)
         {
-            if (value == null)
-                return "(absent)";
-            var text = value.ToString(Newtonsoft.Json.Formatting.None);
-            return text.Length > 160 ? text.Substring(0, 160) + "…" : text;
+            return value == null
+                ? "(absent)"
+                : Shorten(value.ToString(Newtonsoft.Json.Formatting.None));
         }
     }
 }

@@ -651,6 +651,22 @@ namespace Bloom.Book
             return RobustFile.Exists(PathToExistingHtml) && String.IsNullOrEmpty(ErrorMessagesHtml);
         }
 
+        private const string kGeneratorMeta = "Generator";
+        private const string kBloomFormatVersionMeta = "BloomFormatVersion";
+        private const string kFeatureRequirementMeta = "FeatureRequirement";
+
+        /// <summary>
+        /// The meta elements that Save() sets on the book as it writes it, so that the book in
+        /// memory need not have them, or have them up to date, until then.
+        /// </summary>
+        public static readonly string[] MetasStampedBySave =
+        {
+            kGeneratorMeta,
+            kBloomFormatVersionMeta,
+            kFeatureRequirementMeta,
+            BookProcessor.kPageLayoutUpdateLevelMeta,
+        };
+
         public void Save()
         {
             if (!String.IsNullOrEmpty(ErrorMessagesHtml))
@@ -663,7 +679,7 @@ namespace Bloom.Book
             );
 
             Dom.UpdateMetaElement(
-                "Generator",
+                kGeneratorMeta,
                 "Bloom " + ErrorReport.GetVersionForErrorReporting()
             );
             // We are about to write this book with our editing code, so it cannot honestly claim a
@@ -678,19 +694,19 @@ namespace Bloom.Book
             var formatVersion = GetBloomFormatVersionToWrite(BookInfo.FormatVersion);
             if (!Program.RunningUnitTests)
             {
-                Dom.UpdateMetaElement("BloomFormatVersion", formatVersion);
+                Dom.UpdateMetaElement(kBloomFormatVersionMeta, formatVersion);
             }
             BookInfo.FormatVersion = formatVersion;
 
             var requiredVersions = GetRequiredVersionsString(Dom);
             if (!string.IsNullOrEmpty(requiredVersions))
             {
-                Dom.UpdateMetaElement("FeatureRequirement", requiredVersions);
+                Dom.UpdateMetaElement(kFeatureRequirementMeta, requiredVersions);
             }
             else
             {
                 // Might be necessary if you duplicated a book, or modified a book such that it no longer needs this
-                Dom.RemoveMetaElement("FeatureRequirement");
+                Dom.RemoveMetaElement(kFeatureRequirementMeta);
             }
 
             try
@@ -1764,8 +1780,7 @@ namespace Bloom.Book
         {
             AssertIsAlreadyInitialized();
             string tempPath = GetNameForATempFileInStorageFolder();
-            MakeCssLinksAppropriateForStoredFile(dom);
-            SetBaseForRelativePaths(dom, String.Empty); // remove any dependency on this computer, and where files are on it.
+            PrepareDomForStoredFile(dom);
             //CopyXMatterStylesheetsIntoFolder
             return XmlHtmlConverter.SaveDOMAsHtml5(dom.RawDom, tempPath);
         }
@@ -1773,16 +1788,22 @@ namespace Bloom.Book
         /// <summary>
         /// The HTML that SaveHtml would write for the book as it is in memory now, made from a
         /// copy so that Dom is left as it is. It differs from what Save() would write only in the
-        /// meta elements that Save() itself stamps on the book as it writes (the generator, the
-        /// format version and the like).
+        /// meta elements that Save() itself stamps on the book as it writes (MetasStampedBySave).
         /// </summary>
         public string GetHtmlAsSaveWouldWriteIt()
         {
             AssertIsAlreadyInitialized();
             var copy = Dom.Clone();
-            MakeCssLinksAppropriateForStoredFile(copy);
-            SetBaseForRelativePaths(copy, String.Empty);
+            PrepareDomForStoredFile(copy);
             return XmlHtmlConverter.ConvertDomToHtml5(copy.RawDom);
+        }
+
+        // What SaveHtml does to a DOM before writing it: the stylesheet links a stored book has, and
+        // no dependency on this computer or where the book's files are on it.
+        private void PrepareDomForStoredFile(HtmlDom dom)
+        {
+            MakeCssLinksAppropriateForStoredFile(dom);
+            SetBaseForRelativePaths(dom, String.Empty);
         }
 
         /// <summary>

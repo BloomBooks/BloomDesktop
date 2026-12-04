@@ -395,7 +395,8 @@ namespace Bloom.Edit
                     // save takes, rather than stopping half way out of a tab we have left.
                     try
                     {
-                        SaveCurrentPageAndBook();
+                        if (SaveCurrentPageAndBook())
+                            ReportUnwrittenBookChanges();
                     }
                     catch (Exception e)
                     {
@@ -2262,20 +2263,29 @@ namespace Bloom.Edit
                 SaveStateForFullSaveDecision();
                 _view?.UpdateThumbnailAsync(_pageSelection.CurrentSelection);
             }
-            ReportUnwrittenBookChanges(selectedBook);
             return true;
         }
 
         /// <summary>
-        /// Everything waiting to be written has just been written, so the book on disk should say
-        /// exactly what the book in memory says. In developer and alpha builds, check that, and
-        /// report any difference: it is a change that some code made to the book and left for a
-        /// save that nothing asked for (see UnwrittenBookChanges). Too slow on a long book to do
-        /// for every user.
+        /// Called just after SaveCurrentPageAndBook succeeded as the user leaves the book: leaving
+        /// the Edit tab, or closing Bloom. Everything waiting to be written has been written, so
+        /// the book on disk should say exactly what the book in memory says. In developer and
+        /// alpha builds, check that, and report any difference: it is a change that some code made
+        /// to the book and left for a save that nothing asked for (see UnwrittenBookChanges). On a
+        /// long book the check takes long enough to notice, which is why it is not made for every
+        /// user, nor on the other saves (copying a page) where the user is waiting to go on.
         /// </summary>
-        private static void ReportUnwrittenBookChanges(Book.Book book)
+        private void ReportUnwrittenBookChanges()
         {
-            if (!ApplicationUpdateSupport.IsDevOrAlpha || !book.IsSaveable)
+            // Only the book that was just saved: when the selection has already moved to another
+            // book, SaveCurrentPageAndBook saved nothing.
+            var book = _currentlyDisplayedBook;
+            if (
+                !ApplicationUpdateSupport.IsDevOrAlpha
+                || book == null
+                || book != _bookSelection?.CurrentSelection
+                || !book.IsSaveable
+            )
                 return;
             List<string> differences;
             try
@@ -2289,18 +2299,14 @@ namespace Bloom.Edit
             }
             if (differences.Count == 0)
                 return;
-            var details = string.Join(Environment.NewLine, differences);
-            Logger.WriteEvent(
-                "Unwritten book changes in {0}:{1}{2}",
-                book.FolderPath,
-                Environment.NewLine,
-                details
-            );
+            // NonFatalProblem writes these details to the log too.
             NonFatalProblem.Report(
                 ModalIf.None,
                 PassiveIf.Alpha,
                 "Bloom has changes to this book that it did not save",
-                details
+                book.FolderPath
+                    + Environment.NewLine
+                    + string.Join(Environment.NewLine, differences)
             );
         }
 
@@ -2362,8 +2368,11 @@ namespace Bloom.Edit
             // have been reported when it happened.
             try
             {
-                SaveCurrentPageAndBook(waitForInFlightPageWork: !windowsIsShuttingDown);
+                var saved = SaveCurrentPageAndBook(waitForInFlightPageWork: !windowsIsShuttingDown);
                 CurrentBook.RecordPendingCreatedHistoryEvent();
+                // Not when Windows is shutting down, which allows us only a few seconds.
+                if (saved && !windowsIsShuttingDown)
+                    ReportUnwrittenBookChanges();
             }
             catch (Exception e)
             {
