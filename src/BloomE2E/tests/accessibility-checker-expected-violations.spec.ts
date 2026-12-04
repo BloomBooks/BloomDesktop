@@ -15,9 +15,11 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     aceByDaisyEnvironment,
+    getAceByDaisyImages,
     getAceByDaisyReport,
     getAceByDaisySummary,
     getAceByDaisyViolations,
+    holdAceReportsFolder,
     kAceByDaisyVersion,
     openAccessibilityChecker,
     openAceByDaisyTab,
@@ -65,6 +67,13 @@ const DESCRIPTION = "A blue square.";
 /** Ace's rule for a picture with no alternative text, which is how Bloom's ePUB marks a picture
  * that has no description. */
 const IMAGE_ALT = "image-alt";
+
+/** Lets other test runs on this computer use the Ace by DAISY reports folder again. */
+let releaseAceReportsFolder: (() => void) | undefined;
+test.afterEach(() => {
+    releaseAceReportsFolder?.();
+    releaseAceReportsFolder = undefined;
+});
 
 test("Ace by DAISY finds only missing image descriptions critical in Bloom's ePUB [Test Case ID 251]", async ({
     bloomApp,
@@ -123,6 +132,11 @@ test("Ace by DAISY finds only missing image descriptions critical in Bloom's ePU
         },
     ))!;
 
+    releaseAceReportsFolder = (await step(
+        "Wait until no other test run on this computer uses the Ace by DAISY reports folder",
+        () => holdAceReportsFolder(),
+    ))!;
+
     const report = (await step(
         "Choose the Ace by DAISY Automated Checks tab and wait for Ace's report",
         async () => {
@@ -170,6 +184,21 @@ test("Ace by DAISY finds only missing image descriptions critical in Bloom's ePU
                 })),
                 "Ace should file the missing description as a critical violation of WCAG 2.0 A",
             ).toEqual([{ impact: "critical", ruleset: "wcag2a" }]);
+
+            // Ace's silence about the described picture means something only if the ePUB has it.
+            const images = await getAceByDaisyImages(report);
+            const altsOf = (fileName: string) =>
+                images
+                    .filter((image) => image.src.split("/").pop() === fileName)
+                    .map((image) => image.alt);
+            expect(
+                altsOf(pictures.described),
+                `Ace should find the content page's picture (${pictures.described}) in the ePUB once, with its description as its alternative text. It found these pictures: ${JSON.stringify(images)}`,
+            ).toEqual([DESCRIPTION]);
+            expect(
+                altsOf(pictures.undescribed),
+                `Ace should find the cover's picture (${pictures.undescribed}) in the ePUB once, with no alternative text. It found these pictures: ${JSON.stringify(images)}`,
+            ).toEqual([undefined]);
             expect(
                 violations.filter((violation) =>
                     violation.html.includes(pictures.described),

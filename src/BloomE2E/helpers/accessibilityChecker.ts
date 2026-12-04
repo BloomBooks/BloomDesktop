@@ -411,6 +411,33 @@ export async function getAceByDaisyViolations(
     );
 }
 
+/** One picture in the ePUB, as Ace by DAISY's report lists it on its Images tab. */
+export interface IAceImage {
+    /** The picture's file in the report's copy of the ePUB, such as "data/content/images/a.png". */
+    src: string;
+    /** Its alternative text, or undefined when it has none. */
+    alt: string | undefined;
+}
+
+/**
+ * Every picture that Ace by DAISY found in the ePUB, in the order of the report's table of images
+ * (the Images tab), which lists them all on one page.
+ */
+export async function getAceByDaisyImages(report: Frame): Promise<IAceImage[]> {
+    return report.locator("#image-table tbody tr").evaluateAll((rows) =>
+        rows.map((row) => {
+            const cells = (row as HTMLTableRowElement).cells;
+            const altCell = cells[1] as HTMLElement;
+            return {
+                src: cells[0].querySelector("a")?.getAttribute("href") ?? "",
+                alt: altCell.classList.contains("missing")
+                    ? undefined
+                    : altCell.innerText.trim(),
+            };
+        }),
+    );
+}
+
 /**
  * The report's summary of violations, as a reader sees it at the top of the report: for each rule
  * set (the summary's row, such as "WCAG 2.0 A"), the number of violations of each impact (its
