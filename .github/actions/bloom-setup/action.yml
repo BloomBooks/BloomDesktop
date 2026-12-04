@@ -31,6 +31,36 @@ inputs:
 runs:
     using: composite
     steps:
+        - name: Probe WER
+          shell: pwsh
+          run: |
+              "--- os"; [Environment]::OSVersion; (Get-CimInstance Win32_OperatingSystem).Caption
+              "--- whoami"; whoami
+              "--- node"; (Get-Command node).Source; node --version
+              "--- WerSvc"; Get-Service WerSvc | Format-List Name,Status,StartType
+              "--- WER key"; Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting" | Format-List
+              "--- WER policy"; Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting" -ErrorAction SilentlyContinue | Format-List
+              "--- AeDebug"; Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AeDebug" | Format-List
+              "--- existing LocalDumps"; Get-ChildItem "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps" -ErrorAction SilentlyContinue | Format-List
+              $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
+              New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
+              $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\node.exe"
+              New-Item -Force -Path $key | Out-Null
+              New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumpFolder -Force | Out-Null
+              New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+              New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
+              "--- crash 1: stack overflow past the real stack"
+              node --stack-size=65500 -e "function f(){f()} f()"
+              "exit code: $LASTEXITCODE (0x{0:X})" -f $LASTEXITCODE
+              Start-Sleep 15
+              "--- dump folder"; Get-ChildItem $dumpFolder -Force | Format-Table Name,Length
+              "--- CrashDumps"; Get-ChildItem "$env:LOCALAPPDATA\CrashDumps" -Force -ErrorAction SilentlyContinue | Format-Table Name,Length
+              "--- WER queues"; Get-ChildItem "C:\ProgramData\Microsoft\Windows\WER" -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 30 FullName
+              Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Windows\WER" -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 30 FullName
+              "--- WerSvc after"; Get-Service WerSvc | Format-List Name,Status,StartType
+              "--- events"; Get-WinEvent -LogName Application -MaxEvents 30 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -match 'Application Error|Windows Error Reporting' } | Format-List TimeCreated,ProviderName,Id,Message
+              Remove-Item -Recurse -Force -Path $key
+
         # ----- Toolchains -----
 
         - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
