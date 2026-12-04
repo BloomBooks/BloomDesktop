@@ -239,6 +239,35 @@ export async function startMotionRecording(
     }, windowSelector);
 }
 
+/**
+ * Wait until bloom-player has taken in a turn of the device to landscape: it then gives every page
+ * a page-size class ending in "Landscape", and it animates only a page that has one. A page shown
+ * before that is shown upright, with no motion, even once the device has turned.
+ */
+export async function waitForPlayerToTurnSideways(
+    player: Frame,
+): Promise<void> {
+    await expect
+        .poll(
+            async () =>
+                player.evaluate(() => {
+                    const pages = Array.from(
+                        document.querySelectorAll(".bloom-page"),
+                    );
+                    return (
+                        pages.length > 0 &&
+                        pages.every((p) => /Landscape\b/.test(p.className))
+                    );
+                }),
+            {
+                timeout: 30000,
+                message:
+                    "bloom-player never laid its pages out sideways after the device turned.",
+            },
+        )
+        .toBe(true);
+}
+
 /** Wait until the recording startMotionRecording began has ended, and return it. */
 export async function waitForMotionRecording(
     frame: Frame,

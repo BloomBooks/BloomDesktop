@@ -9,10 +9,9 @@
 // and go one way between them. Whether it looks smooth (the jitter of BL-12494, which the card says
 // we live with) is not checked.
 //
-// Not ready to merge: until BL-17180 is fixed, the Motion tool rebuilds its rectangles 600 ms after
-// it opens, and the first drag fails whenever it starts before that. Nothing in the page says when
-// the rebuild is over, so the test has nothing to wait for. With the first drag started after it,
-// the whole test passes.
+// Not ready to merge: until BL-17318 is fixed, the BloomPUB screen turns its preview back upright
+// whenever it re-renders, so the device the test turns sideways sometimes goes back upright, or the
+// motion page shows without its motion (4 of 13 runs). The Motion tool steps pass every time.
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +35,7 @@ import {
     startMotionRecording,
     waitForMotionRecording,
     waitForMotionRectangles,
+    waitForPlayerToTurnSideways,
     type IMotionRectangles,
     type IMotionRegion,
     type MotionGesture,
@@ -311,6 +311,7 @@ test("moving and resizing the Motion tool's rectangles, and previewing the motio
             await page
                 .locator(".deviceFrame.fullSize.landscape")
                 .waitFor({ state: "visible", timeout: 30000 });
+            await waitForPlayerToTurnSideways(player);
             await startMotionRecording(player, PLAYER_WINDOW);
             await showPreviewPage(player, motionPage.id);
             const recording = await waitForMotionRecording(
