@@ -5,10 +5,12 @@
 // Installing a BloomPack for real runs only in a Bloom started with the pack's path, and writes
 // into the machine's own %LOCALAPPDATA%\SIL\Bloom (the pack's collection under Collections, its
 // reader settings beside them), which the developer's Bloom shares. So a test puts what the
-// install would give the collection straight into the collection's own folder: the pack's reader
-// settings files and Allowed Words folder, where a collection keeps them
+// install would give the collection straight into the collection's own folder, where a collection
+// keeps them: the pack's reader settings file and Allowed Words folder in the collection folder
 // (DecodableReaderToolSettings.CopyRelevantNewReaderSettings copies them there from the installed
-// pack), and copies of the pack's books, standing in for derivatives made from them.
+// pack), its words file in the collection's Sample Texts folder (ReadersApi.GetSampleTextsList
+// copies it there from the installed pack while that folder is empty), and copies of the pack's
+// books, standing in for derivatives made from them.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -47,9 +49,13 @@ export function addReaderToolsPackToCollection(
     const packFolder = Path.join(kPacksFolder, pack);
     for (const name of fs.readdirSync(packFolder)) {
         const from = Path.join(packFolder, name);
-        if (/^ReaderTools.*\.json$/.test(name))
+        if (/^ReaderToolsSettings-.*\.json$/.test(name))
             fs.copyFileSync(from, Path.join(collectionDir, name));
-        else if (name === "Allowed Words")
+        else if (/^ReaderToolsWords-.*\.json$/.test(name)) {
+            const sampleTexts = Path.join(collectionDir, "Sample Texts");
+            fs.mkdirSync(sampleTexts, { recursive: true });
+            fs.copyFileSync(from, Path.join(sampleTexts, name));
+        } else if (name === "Allowed Words")
             fs.cpSync(from, Path.join(collectionDir, name), {
                 recursive: true,
             });
