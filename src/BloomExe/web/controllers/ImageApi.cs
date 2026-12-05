@@ -29,8 +29,11 @@ namespace Bloom.web.controllers
         {
             _bookSelection = bookSelection;
             // The following is a list of image files that we don't want to generate image credits for.
-            // It includes CC license image, placeholder and branding images.
-            _nonCreditableImages = GetImageFilesToNotCreditFor().ToArray();
+            // It includes CC license image, placeholder and branding images, and the GIFs that
+            // a Games template page brings into a book.
+            _nonCreditableImages = GetImageFilesToNotCreditFor()
+                .Concat(GetGamesTemplateStockGifs())
+                .ToArray();
             for (int i = 0; i < _nonCreditableImages.Length; ++i)
                 _nonCreditableImages[i] = BookStorage.GetNormalizedPathForOS(
                     _nonCreditableImages[i]
@@ -52,6 +55,21 @@ namespace Bloom.web.controllers
                 );
             }
             return imageFiles;
+        }
+
+        /// <summary>
+        /// The GIFs that the Games template ships (smiling-flowers.gif and sad-face.gif, which
+        /// show when an answer is right or wrong). A game page copies them into the book, and
+        /// Paste Image Credits leaves them out, as it leaves out branding (BL-14610, BL-17182).
+        /// They are matched by file name, so a GIF that the user puts in their place, which
+        /// keeps its own name, is still credited.
+        /// </summary>
+        private static IEnumerable<string> GetGamesTemplateStockGifs()
+        {
+            var gamesDirectory = BloomFileLocator.GetFactoryBookTemplateDirectory("Games");
+            if (!Directory.Exists(gamesDirectory))
+                return Enumerable.Empty<string>();
+            return Directory.EnumerateFiles(gamesDirectory, "*.gif").Select(Path.GetFileName);
         }
 
         private static bool IsSvgOrPng(string filename)

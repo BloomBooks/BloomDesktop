@@ -390,6 +390,67 @@ namespace BloomTests.web.controllers
         }
 
         [Test]
+        public void GetFilteredImageNameToPagesDictionary_LeavesOutGamesTemplateStockGifs()
+        {
+            // A Games page as the template makes it: its stock "correct" and "wrong" GIFs, then
+            // the same page after the user replaced the "correct" one with a GIF of their own,
+            // and a picture of theirs in an ordinary canvas element.
+            const string xhtml =
+                @"
+<body>
+	<div class='bloom-page numberedPage' data-page-number='1'>
+		<div class='marginBox'>
+			<div class='bloom-canvas'>
+				<div class='bloom-canvas-element bloom-gif drag-item-correct'>
+					<div class='bloom-imageContainer'><img src='smiling-flowers.gif'/></div>
+				</div>
+				<div class='bloom-canvas-element bloom-gif drag-item-wrong'>
+					<div class='bloom-imageContainer'><img src='sad-face.gif'/></div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div class='bloom-page numberedPage' data-page-number='2'>
+		<div class='marginBox'>
+			<div class='bloom-canvas'>
+				<div class='bloom-canvas-element bloom-gif drag-item-correct'>
+					<div class='bloom-imageContainer'><img src='my%20dancing%20goat.gif'/></div>
+				</div>
+				<div class='bloom-canvas-element bloom-gif drag-item-wrong'>
+					<div class='bloom-imageContainer'><img src='sad-face.gif'/></div>
+				</div>
+				<div class='bloom-canvas-element'>
+					<div class='bloom-imageContainer'><img src='goat.png'/></div>
+				</div>
+			</div>
+		</div>
+	</div>
+</body>";
+
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(xhtml);
+            var unfiltered = ImageApi.GetWhichImagesAreUsedOnWhichPages(
+                dom.SelectSingleNode("//body"),
+                new[] { "en" }
+            );
+            Assert.IsTrue(
+                unfiltered.ContainsKey("smiling-flowers.gif")
+                    && unfiltered.ContainsKey("sad-face.gif"),
+                "Setup check: the stock GIFs should be in the unfiltered list"
+            );
+
+            var imageNameToPages = _apiObject.GetFilteredImageNameToPagesDictionary(
+                dom.SelectSingleNode("//body")
+            );
+
+            CollectionAssert.AreEquivalent(
+                new[] { "my dancing goat.gif", "goat.png" },
+                imageNameToPages.Keys,
+                "The Games template's stock GIFs get no credit; a GIF the user chose in their place, and other pictures on the page, do"
+            );
+        }
+
+        [Test]
         public void GetCreditableImageFileNamesInBook_FiltersAndOrders()
         {
             const string xhtml =
