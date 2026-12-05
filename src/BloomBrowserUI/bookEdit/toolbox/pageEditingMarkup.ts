@@ -26,13 +26,14 @@ let toolbox: ToolBox | undefined;
 
 let keypressTimer: ReturnType<typeof setTimeout> | null = null;
 
-// The pending markup update asked for by an undo or redo, if any. It deliberately does NOT
-// share keypressTimer: every keystroke cancels that one, and Ctrl+Z ends with a keyup, which
-// would therefore throw away the very update the undo just asked for.
-let undoRedoMarkupTimer: ReturnType<typeof setTimeout> | null = null;
+// The pending markup update asked for by an editor action (an undo, a redo, or a formatting
+// command such as Bold), if any. It deliberately does NOT share keypressTimer: every keystroke
+// cancels that one, and Ctrl+Z or Ctrl+B ends with a keyup, which would therefore throw away the
+// very update the command just asked for.
+let editorActionMarkupTimer: ReturnType<typeof setTimeout> | null = null;
 
-// When the last undo/redo markup pass that actually got as far as doing the markup began, and
-// how close together we will let them be.
+// When the last editor action's markup pass that actually got as far as doing the markup began,
+// and how close together we will let them be.
 // A single undo asks for its markup at once, because the whole point is to repaint the
 // highlights it just detached before anyone sees them missing. But holding Ctrl+Z down
 // auto-repeats the undo, and each repeat asks for another pass; with no delay to coalesce
@@ -40,8 +41,9 @@ let undoRedoMarkupTimer: ReturnType<typeof setTimeout> | null = null;
 // throttle exists to avoid. So the first one runs immediately and any that pile in behind it
 // wait their turn. (A burst is bounded anyway - ckeditor's undo stack is 20 deep - but 20
 // re-markups in half a second while ckeditor is mid-burst is still worth not doing.)
-let lastUndoRedoMarkupStartTime = 0;
-const minMillisecondsBetweenUndoRedoMarkups = 150;
+// Holding Ctrl+B down auto-repeats in the same way.
+let lastEditorActionMarkupStartTime = 0;
+const minMillisecondsBetweenEditorActionMarkups = 150;
 
 /**
  * Installs on the given .bloom-editable elements the handlers that keep the running tool's
@@ -217,27 +219,31 @@ export function scheduleMarkupUpdateAfterPaste(): void {
     setTimeout(() => handlePageEditing("paste"), 0);
 }
 
-// Call this whenever an Undo or Redo has replaced the content of an editable, from wherever
-// that Undo was initiated (Ctrl+Z in the text, the Undo button in the top bar, the reader
-// tools' own undo stack).
+// Call this whenever an editor action has rebuilt the text nodes of an editable: an Undo or
+// Redo, from wherever it was initiated (Ctrl+Z in the text, the Undo button in the top bar, the
+// reader tools' own undo stack), or a change of formatting (Bold, Italic, Underline,
+// Superscript, Remove Formatting, a text color), from the keyboard or the selection toolbar.
 //
-// It matters more than it looks. Undo does not edit the text in place: it writes a whole
-// saved snapshot over the editable, which builds new text nodes for everything in the box.
-// The tools' highlights are ::highlight() pseudo-elements painted over live Ranges into
-// those text nodes (see textHighlightManager.ts), so every highlight in that box dies at
-// that moment - it stays in the registry but paints nothing, and only a markup pass can put
-// it back. Left to itself, the markup pass either doesn't happen at all (a click on the top
-// bar's Undo button produces no keystroke) or happens and gives up (see the three places
-// below where "undoOrRedo" is treated differently), which is why the Leveled and Decodable
-// Reader highlights could stay gone until the user typed something (BL-16558).
-export function updateMarkupAfterUndoOrRedo(): void {
-    handlePageEditing("undoOrRedo");
+// It matters more than it looks. Undo does not edit the text in place: it writes a whole saved
+// snapshot over the editable, which builds new text nodes for everything in the box. Formatting
+// wraps the selected text in new elements (<strong>, <em>, ...) by splitting and moving its text
+// nodes. The tools' highlights are ::highlight() pseudo-elements painted over live Ranges into
+// those text nodes (see textHighlightManager.ts), so the highlights there die at that moment -
+// they stay in the registry but paint nothing, and only a markup pass can put them back. Left
+// to itself, the markup pass either doesn't happen at all (a click on the top bar's Undo button
+// or the toolbar's B button produces no keystroke) or happens and gives up (see the places below
+// where editor actions are treated differently, most of all a selection that covers a range of
+// text), which is why the Leveled and Decodable Reader highlights could stay gone until the user
+// typed something (BL-16558, BL-17304).
+export function updateMarkupAfterEditorAction(): void {
+    handlePageEditing("editorAction");
 }
 
-// What asked for a markup update. It decides several things below, because an undo is not
-// just another edit: it is a single deliberate action, and it can leave the page in states
-// that we would rather not do the markup in but have no choice about.
-type MarkupUpdateTrigger = "editing" | "paste" | "undoOrRedo";
+// What asked for a markup update. It decides several things below, because an editor action
+// (see updateMarkupAfterEditorAction) is not just another edit: it is a single deliberate action,
+// and it can leave the page in states that we would rather not do the markup in but have no
+// choice about.
+type MarkupUpdateTrigger = "editing" | "paste" | "editorAction";
 
 // Handle edits to the page: mainly triggered by key up, but also by paste and by undo/redo.
 // For various reasons a single paste may cause this to get called several times, but the 500ms
@@ -245,7 +251,7 @@ type MarkupUpdateTrigger = "editing" | "paste" | "undoOrRedo";
 // Similarly, since updating the markup is fairly costly, it's good not to do it on every keystroke
 // while the user is typing rapidly.
 function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
-    const isUndoOrRedo = trigger === "undoOrRedo";
+    const isEditorAction = trigger === "editorAction";
     // Typing gets no retries because the next keystroke brings another update along anyway.
     // The other two have no such fallback: a paste can leave the selection temporarily in a
     // state we can't mark up in, and an undo can leave it with no selection at all (e.g.
@@ -266,15 +272,15 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
     //  this.keypressTimer.clearTimeout();
     //}
     const counterValueThatIdentifiesThisKeyDown = ++keydownEventCounter;
-    // An undo waits on its own timer rather than the shared one, because every keystroke
-    // cancels the shared one - and Ctrl+Z ends with a keyup, which would therefore throw away
-    // the very update the undo just asked for. These two put the choice in one place so the
+    // An editor action waits on its own timer rather than the shared one, because every
+    // keystroke cancels the shared one - and Ctrl+Z ends with a keyup, which would therefore throw
+    // away the very update the undo just asked for. These two put the choice in one place so the
     // rest of the method doesn't have to care which timer it is. Replacing whatever that same
     // timer was already waiting for is what makes a burst of events do the markup just once.
     function cancelPendingUpdate(): void {
-        if (isUndoOrRedo) {
-            if (undoRedoMarkupTimer) clearTimeout(undoRedoMarkupTimer);
-            undoRedoMarkupTimer = null;
+        if (isEditorAction) {
+            if (editorActionMarkupTimer) clearTimeout(editorActionMarkupTimer);
+            editorActionMarkupTimer = null;
             return;
         }
         if (keypressTimer) clearTimeout(keypressTimer);
@@ -285,8 +291,8 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
         delayMilliseconds: number,
     ): void {
         cancelPendingUpdate();
-        if (isUndoOrRedo) {
-            undoRedoMarkupTimer = setTimeout(task, delayMilliseconds);
+        if (isEditorAction) {
+            editorActionMarkupTimer = setTimeout(task, delayMilliseconds);
         } else {
             keypressTimer = setTimeout(task, delayMilliseconds);
         }
@@ -302,11 +308,12 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
     // I'm leaving it in for now because the method might get called on a keyup connected with using
     // a key in longpress to select one of the options, and in that case, we don't want to do the markup
     // (until the keyup from the original key, of course).
-    // Undo/redo is exempt: longpress sets that flag on EVERY keydown (see its onKeyDown) and
-    // clears it on keyup, so Ctrl+Z, which does its work on the keydown, always finds it set,
-    // and honoring it here meant the undo never got its markup update at all. Ctrl+Z can't be
-    // a longpress in any case: longpress is about holding down a letter key on its own.
-    if (!isUndoOrRedo && window?.top?.[isLongPressEvaluating]) {
+    // Editor actions are exempt: longpress sets that flag on EVERY keydown (see its onKeyDown)
+    // and clears it on keyup, so Ctrl+Z or Ctrl+B, which does its work on the keydown, always
+    // finds it set, and honoring it here meant the command never got its markup update at all.
+    // Ctrl+Z can't be a longpress in any case: longpress is about holding down a letter key on
+    // its own.
+    if (!isEditorAction && window?.top?.[isLongPressEvaluating]) {
         return;
     }
     // If this was making DOM changes that we want to save, we would want to try to use
@@ -334,10 +341,10 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
             : null;
         // A selection that covers a range of text, rather than being a simple insertion point,
         // normally makes us leave the markup alone until the user does something simpler.
-        // Undo/redo is the exception: it restores whatever selection its snapshot was taken
-        // with, and the markup (and with it the highlights) has to be brought up to date
-        // regardless. The bookmark machinery below preserves a range just as it does an
-        // insertion point.
+        // Editor actions are the exception: an undo restores whatever selection its snapshot
+        // was taken with, and a formatting command leaves the text that it formatted selected,
+        // and the markup (and with it the highlights) has to be brought up to date regardless.
+        // The bookmark machinery below preserves a range just as it does an insertion point.
         const selectionIsRange = !!(
             selection &&
             (selection.rangeCount > 1 ||
@@ -345,7 +352,7 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
                     !selection.getRangeAt(0).collapsed))
         );
         const selectionStateIsInvalidForMarkup =
-            !active || (selectionIsRange && !isUndoOrRedo);
+            !active || (selectionIsRange && !isEditorAction);
 
         if (selectionStateIsInvalidForMarkup) {
             // Copilot suggested that there are some cases after a paste where the selection
@@ -375,8 +382,8 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
         // It would be great if we didn't have settle for using window.top,
         // but the other player here (jquery.longpress.js) is in a totally different
         // context currently, so my other attempts to share a boolean failed.
-        // (Undo/redo is exempt, for the reason given where this flag is tested above.)
-        if (!isUndoOrRedo && window.top[isLongPressEvaluating]) {
+        // (Editor actions are exempt, for the reason given where this flag is tested above.)
+        if (!isEditorAction && window.top[isLongPressEvaluating]) {
             return;
         }
 
@@ -385,8 +392,13 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
         // in how it is currently done — now lives in markupSelectionPreservation.ts, so that it can
         // be reimplemented without touching this pipeline. See BL-6681.
         const selNode = selection ? selection.anchorNode : null;
+        // An editor action may leave the selection anchored on the .bloom-editable itself, by
+        // child offsets, rather than in the text: Remove Formatting over the whole text does. Its
+        // markup is still owed, so for an editor action the anchor may be the box itself.
         const editableDiv = selNode
-            ? $(selNode).parents(".bloom-editable")[0]
+            ? (isEditorAction
+                  ? $(selNode).closest(".bloom-editable")
+                  : $(selNode).parents(".bloom-editable"))[0]
             : null;
         // In 3.9, this is null when you press backspace in an empty box; the selection.anchorNode is itself a .bloom-editable, so
         // presumably we could adjust the above query to still get the div it's looking for.
@@ -423,13 +435,13 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
                     return; // may be changing pages?
                 }
                 // We are now certainly going to do the markup, which is the work the next
-                // undo/redo has to wait behind. Anything that gave up before this point - an
+                // editor action has to wait behind. Anything that gave up before this point - an
                 // unusable selection and each of its retries, no editable under the caret, a
                 // box with no ckeditor - did none of that work and must not make one wait.
                 // (Below this point we always at least remove comments and clean up nbsps,
                 // whether or not a tool is active, so the work is real either way.)
-                if (isUndoOrRedo) {
-                    lastUndoRedoMarkupStartTime = Date.now();
+                if (isEditorAction) {
+                    lastEditorActionMarkupStartTime = Date.now();
                 }
 
                 // For some reason, we have cases, mostly (always?) on paste, where
@@ -536,24 +548,24 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
             }
         }
         // clear this value to prevent unnecessary calls to clearTimeout() for timeouts that have already expired.
-        if (isUndoOrRedo) {
-            undoRedoMarkupTimer = null;
+        if (isEditorAction) {
+            editorActionMarkupTimer = null;
         } else {
             keypressTimer = null;
         }
     };
     scheduleMainTask(
         () => mainTask(remainingRetriesForInvalidSelectionState),
-        // An undo has already put the restored text in the DOM, and unlike typing it is a
+        // An editor action has already put its result in the DOM, and unlike typing it is a
         // single deliberate action, so there is nothing to wait for. Doing it at once (rather
-        // than after the usual 500ms of quiet) keeps the highlights, which the undo has just
+        // than after the usual 500ms of quiet) keeps the highlights, which the command has just
         // detached from the text, from visibly blinking off. The only reason to wait at all is
-        // to keep an auto-repeating Ctrl+Z from re-marking the page on every repeat.
-        isUndoOrRedo
+        // to keep an auto-repeating Ctrl+Z or Ctrl+B from re-marking the page on every repeat.
+        isEditorAction
             ? Math.max(
                   0,
-                  minMillisecondsBetweenUndoRedoMarkups -
-                      (Date.now() - lastUndoRedoMarkupStartTime),
+                  minMillisecondsBetweenEditorActionMarkups -
+                      (Date.now() - lastEditorActionMarkupStartTime),
               )
             : 500,
     );
