@@ -13,6 +13,7 @@ import { getString } from "../../utils/bloomApi";
 
 // Initialization function, sets up all the editing functions we support for these elements.
 export function SetupWidgetEditing(container: HTMLElement): void {
+    unwrapSavedChooseWidgetButtons(container);
     getFeatureStatusAsync("widget").then((featureStatus) => {
         const isWidgetFeatureEnabled: boolean = featureStatus?.enabled || false;
         if (isWidgetFeatureEnabled) {
@@ -24,11 +25,24 @@ export function SetupWidgetEditing(container: HTMLElement): void {
     });
 }
 
+// Take every Choose Widget button that a book was saved with out of the page, keeping what the
+// button holds in its place. Such a button has no bloom-ui class, so saving leaves it in, and when
+// its page was shown, the browser could put the widget's iframe inside it; mouseleave would then
+// remove the widget with the button.
+function unwrapSavedChooseWidgetButtons(container: HTMLElement): void {
+    for (const button of Array.from(
+        container.querySelectorAll(".chooseWidgetButton:not(.bloom-ui)"),
+    )) {
+        button.replaceWith(...Array.from(button.childNodes));
+    }
+}
+
 function SetupWidget(w: Element): void {
     w.addEventListener("mouseenter", () => {
         const wrapper = document.createElement("div");
+        // bloom-ui, so that a page saved while the pointer is over the box leaves the button out.
         wrapper.innerHTML =
-            '<button class="chooseWidgetButton imageButton imageOverlayButton ' +
+            '<button class="chooseWidgetButton imageButton imageOverlayButton bloom-ui' +
             '" title="' +
             theOneLocalizationManager.getText(
                 "EditTab.Widget.ChooseWidget",

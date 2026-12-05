@@ -4201,10 +4201,14 @@ namespace Bloom.Book
         // There are probably more elements than these which may not be empty. However we can't just use [^ ]* in place of title|div
         // because there are some elements that never have content like <br /> which should NOT be converted.
         // It seems safest to just list the ones that can occur empty in Bloom...if we can't find a more reliable way to convert to HTML5.
+        private static readonly Regex s_regexEmptyElementNeedingEndTag = new Regex(
+            "<(title|div|i|table|td|span|style|script|textarea|button) ([^<]*)/>",
+            RegexOptions.Compiled
+        );
+
         private static string CleanupHtml5(string xhtml)
         {
-            var re = new Regex("<(title|div|i|table|td|span|style|script|textarea) ([^<]*)/>");
-            xhtml = re.Replace(xhtml, "<$1 $2></$1>");
+            xhtml = s_regexEmptyElementNeedingEndTag.Replace(xhtml, "<$1 $2></$1>");
             //now insert the non-xml-ish <!doctype html>
             return string.Format("<!DOCTYPE html>{0}{1}", Environment.NewLine, xhtml);
         }

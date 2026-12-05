@@ -56,6 +56,7 @@ import { setUiStateViaApi } from "../helpers/uiLanguage";
 import {
     chooseWidgetOnPage,
     getWidgetSrcOnPage,
+    kCounterWidget,
     movePointerOffWidgetBox,
     readSavedWidgetSources,
     waitForEditTabWidget,
@@ -66,11 +67,8 @@ const widgetFixtures = Path.resolve(
     Path.dirname(fileURLToPath(import.meta.url)),
     "../fixtures/widgets",
 );
-const wdgtWidget = Path.join(widgetFixtures, "counter.wdgt");
 const folderWidget = Path.join(widgetFixtures, "greeting", "greeting.htm");
-const kWdgtWidgetText = "Counter widget from a wdgt file";
 const kFolderWidgetText = "Greeting widget from a folder";
-const kWdgtWidgetSrc = "activities/counter/index.html";
 const kFolderWidgetSrc = "activities/greeting/index.html";
 /** The colour that greeting.css gives the greeting widget's text. */
 const kGreetingColor = "rgb(0, 128, 0)";
@@ -117,10 +115,14 @@ test("both kinds of widget page take a widget from a .wdgt file or an .htm in a 
         "Sanity check: an Enterprise collection should reach widgets",
     ).toBe(true);
 
-    const widgetPageId = await addWidgetPage(page, "Widget Page", wdgtWidget);
-    expect(await getWidgetSrcOnPage(page)).toBe(kWdgtWidgetSrc);
+    const widgetPageId = await addWidgetPage(
+        page,
+        "Widget Page",
+        kCounterWidget.path,
+    );
+    expect(await getWidgetSrcOnPage(page)).toBe(kCounterWidget.src);
     // Fails unless the page shows the widget imported from the .wdgt file.
-    const counter = await waitForEditTabWidget(page, kWdgtWidgetText);
+    const counter = await waitForEditTabWidget(page, kCounterWidget.text);
     // The count changes only when the widget's own script, counter.js, loaded and runs.
     await counter.locator("#add").click();
     await expect(
@@ -147,7 +149,7 @@ test("both kinds of widget page take a widget from a .wdgt file or an .htm in a 
 
     // Bloom copied every file of each widget into the book.
     for (const file of [
-        kWdgtWidgetSrc,
+        kCounterWidget.src,
         "activities/counter/counter.js",
         kFolderWidgetSrc,
         "activities/greeting/greeting.css",
@@ -160,14 +162,14 @@ test("both kinds of widget page take a widget from a .wdgt file or an .htm in a 
     // Leaving a page saves it; come back to the first widget page, which saves the second.
     await goToPage(page, widgetPageId);
     // Fails unless the first widget page still shows its widget after the book moved off it.
-    await waitForEditTabWidget(page, kWdgtWidgetText);
+    await waitForEditTabWidget(page, kCounterWidget.text);
     await expect
         .poll(() => readSavedWidgetSources(page, bookFolder), {
             message: "The saved book should keep each page's widget",
             timeout: 30000,
         })
         .toEqual({
-            [widgetPageId]: kWdgtWidgetSrc,
+            [widgetPageId]: kCounterWidget.src,
             [captivePageId]: kFolderWidgetSrc,
         });
     expect(
@@ -208,14 +210,14 @@ test("below Pro, a subscriber's widget book can be translated and published, wit
             const widgetPageId = await addWidgetPage(
                 page,
                 "Widget Page",
-                wdgtWidget,
+                kCounterWidget.path,
             );
             // Leaving the book writes it out; the restart kills Bloom rather than asking it to quit.
             await switchTab(page, "collection");
             expect(
                 await readSavedWidgetSources(page, bookFolder),
                 "Sanity check: the subscriber's saved book should have its widget",
-            ).toEqual({ [widgetPageId]: kWdgtWidgetSrc });
+            ).toEqual({ [widgetPageId]: kCounterWidget.src });
             return { bookFolder, textPageId: textPage.id, widgetPageId };
         },
     );
@@ -258,7 +260,7 @@ test("below Pro, a subscriber's widget book can be translated and published, wit
             expect(
                 Object.values(widgetPages),
                 "The translator's book should have the subscriber's widget page, with its widget.",
-            ).toEqual([kWdgtWidgetSrc]);
+            ).toEqual([kCounterWidget.src]);
             const textPage = (await readBook(belowPro, folder)).pages.find(
                 (p) => p.text.includes(englishText),
             );
@@ -282,7 +284,7 @@ test("below Pro, a subscriber's widget book can be translated and published, wit
             // Fails unless the translator's book shows the subscriber's widget.
             const counter = await waitForEditTabWidget(
                 belowPro,
-                kWdgtWidgetText,
+                kCounterWidget.text,
             );
             await counter.locator("#add").click();
             await expect(
@@ -337,7 +339,7 @@ test("below Pro, a subscriber's widget book can be translated and published, wit
             expect(
                 await readSavedWidgetSources(belowPro, derivative.folder),
                 "The translator's saved book should still have the subscriber's widget.",
-            ).toEqual({ [derivative.widgetPageId]: kWdgtWidgetSrc });
+            ).toEqual({ [derivative.widgetPageId]: kCounterWidget.src });
         },
     );
 

@@ -7,7 +7,13 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import * as zlib from "node:zlib";
-import { expect, type FrameLocator, type Page } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import {
+    expect,
+    type FrameLocator,
+    type Locator,
+    type Page,
+} from "@playwright/test";
 import { findBookHtmlPath } from "./bookHtml";
 import {
     editablePageFrame,
@@ -17,6 +23,19 @@ import {
 import { armFileChooser } from "./talkingBook";
 
 const kWidgetTextId = "widget-text";
+
+/**
+ * The suite's counter widget (fixtures/widgets/counter.wdgt): the file to choose, the text it
+ * shows, and the src of its frame once Bloom has put it in a book.
+ */
+export const kCounterWidget = {
+    path: Path.resolve(
+        Path.dirname(fileURLToPath(import.meta.url)),
+        "../fixtures/widgets/counter.wdgt",
+    ),
+    text: "Counter widget from a wdgt file",
+    src: "activities/counter/index.html",
+};
 
 /**
  * Go to the page with this id in the Edit tab, which has one empty widget box, and put on it a
@@ -291,13 +310,12 @@ export async function replaceWidgetOnPage(
 }
 
 /**
- * Hover the one widget box of the page the Edit tab is showing until its Choose Widget button
- * shows, and click it, with Bloom's file picker answered with `widgetPath`.
+ * Put the pointer in the one widget box of the page the Edit tab is showing, and leave it there,
+ * until the box shows its Choose Widget button; return the button.
  */
-async function clickChooseWidgetAndPick(
+export async function hoverWidgetBoxUntilChooseButtonShows(
     page: Page,
-    widgetPath: string,
-): Promise<void> {
+): Promise<Locator> {
     const box = editablePageFrame(page).locator(".bloom-widgetContainer");
     // The button is made when the pointer enters the box (a mouseenter listener), and removed when
     // it leaves. Bloom adds that listener only once its answer about the widget feature arrives
@@ -319,6 +337,18 @@ async function clickChooseWidgetAndPick(
             },
         )
         .toBe(true);
+    return chooseButton;
+}
+
+/**
+ * Hover the one widget box of the page the Edit tab is showing until its Choose Widget button
+ * shows, and click it, with Bloom's file picker answered with `widgetPath`.
+ */
+async function clickChooseWidgetAndPick(
+    page: Page,
+    widgetPath: string,
+): Promise<void> {
+    const chooseButton = await hoverWidgetBoxUntilChooseButtonShows(page);
     // Armed immediately before the click that opens the picker, because it answers one picker
     // only, and a path left armed would answer some later test's picker.
     await armFileChooser(page, widgetPath);

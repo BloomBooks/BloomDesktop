@@ -115,6 +115,30 @@ namespace BloomTests.Book
             Assert.That(HtmlDom.DoesNodeGetCopiedToDataDiv(node), Is.False);
         }
 
+        // HTML has no self-closing button: a browser reads <button ... /> as an open button and puts
+        // whatever follows inside it. A widget page saved with its Choose Widget button then lost its
+        // widget in the Edit tab (BL-17301).
+        [Test]
+        public void GetHtmlStringDisplayOnly_EmptyButton_GetsAnEndTag()
+        {
+            // Read the way a book's .htm is read, so the button is an empty element as Bloom holds it.
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    @"<html><head></head><body><div class='bloom-widgetContainer'><button class='chooseWidgetButton' title='Choose Widget'></button><iframe src='activities/counter/index.html'>x</iframe></div></body></html>"
+                )
+            );
+
+            var html = dom.getHtmlStringDisplayOnly();
+
+            Assert.That(
+                html,
+                Does.Match(
+                    "<button class=\"chooseWidgetButton\" title=\"Choose Widget\"\\s*></button>\\s*<iframe"
+                )
+            );
+            Assert.That(html, Does.Not.Match("<button[^>]*/>"));
+        }
+
         [Test]
         public void BaseForRelativePaths_NoHead_NoLongerThrows()
         {

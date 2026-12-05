@@ -803,6 +803,7 @@ export async function findEditorLeftovers(
                 "ui-resizable",
                 "hoverUp",
                 "ui-audioCurrent",
+                "chooseWidgetButton",
             ].filter((c) => !allowed.includes(c));
             for (const element of [...document.querySelectorAll("*")]) {
                 for (const c of element.classList) {
