@@ -34,6 +34,7 @@ import {
     showSelectedBookPreview,
     showTeamCollectionDialogTab,
     statusPanel,
+    typeCheckInComment,
 } from "../helpers/teamCollection";
 import {
     bookFileText,
@@ -129,19 +130,6 @@ async function expectCheckedOutTo(
     ).toHaveCount(0);
 }
 
-/** Type a comment in "What changes did you make?" and wait until Bloom has it. */
-async function typeCheckInComment(page: Page, comment: string): Promise<void> {
-    const box = statusPanel(page).locator("input[type=text]");
-    await expect(box).toBeVisible();
-    const posted = page.waitForResponse(
-        (response) =>
-            response.url().includes("teamCollection/checkinMessage") &&
-            response.request().postData() === comment,
-    );
-    await box.fill(comment);
-    await posted;
-}
-
 /**
  * Check, in the Bloom that did NOT change `book`, what it shows once the other checked it in:
  * the avatar gone, and a status panel that asks for a reload.
@@ -201,6 +189,7 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
                         bloomApp,
                         chosenFolder,
                         kCollectionName,
+                        test.info().outputPath("teammate"),
                     ));
             },
         );

@@ -60,6 +60,8 @@ export interface ITeammate {
     page: Page;
     /** The teammate's collection folder. */
     collectionDir: string;
+    /** The process id of the teammate's Bloom, for driving its native windows. */
+    readonly bloomPid: number;
     /** The teammate's Bloom log, which a failing test can keep as evidence. */
     logPath: string;
     /**
@@ -150,6 +152,10 @@ export async function startTeammate(
         const teammate: ITeammate = {
             page: await attach(),
             collectionDir: launched.collectionDir,
+            // launchBloom updates the pid in place when Bloom restarts.
+            get bloomPid() {
+                return launched!.bloomPid;
+            },
             logPath: Path.join(launched.tempDir!, "SIL", "Bloom", "Log.txt"),
             reattachToShell: async () => {
                 teammate.page = await attach();
@@ -221,12 +227,14 @@ export interface ITeamCollectionWithTeammate {
  * Set up the start of a two-user Team Collection test: User A (the fixture's Bloom, whose
  * collection is named `collectionName`) makes two Basic Books and turns the collection into a
  * Team Collection in `chosenFolder`, and User B joins it. Returns User B and the two books, as
- * User A's Bloom lists them, with User B's Bloom showing book B selected.
+ * User A's Bloom lists them, with User B's Bloom showing book B selected. When this fails once User
+ * B is running, it stops User B, first keeping User B's log and collection in `evidenceDir`.
  */
 export async function makeTeamCollectionWithTeammate(
     bloomApp: IBloomApp,
     chosenFolder: string,
     collectionName: string,
+    evidenceDir: string,
 ): Promise<ITeamCollectionWithTeammate> {
     await makeBookFromTemplate(bloomApp.page, "Basic Book");
     await makeBookFromTemplate(bloomApp.page, "Basic Book");
@@ -250,7 +258,7 @@ export async function makeTeamCollectionWithTeammate(
         await clickBookTile(teammate.page, bookB.id);
         return { teammate, bookA, bookB };
     } catch (error) {
-        await teammate.stop();
+        await teammate.stop(evidenceDir);
         throw error;
     }
 }

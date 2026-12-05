@@ -146,6 +146,7 @@ test("Forget Changes, the book menu, and a teammate's rename in a Team Collectio
                         bloomApp,
                         chosenFolder,
                         kCollectionName,
+                        test.info().outputPath("teammate"),
                     ));
             },
         );
@@ -229,6 +230,21 @@ test("Forget Changes, the book menu, and a teammate's rename in a Team Collectio
                     await greyedOutBookMenuEntries(page),
                     "the menu of a book checked out to me should grey out nothing",
                 ).toEqual([]);
+                // So that the avatar's leaving, after the check-in, proves something.
+                await pollWhileBloomCatchesUp(
+                    b.page,
+                    async () =>
+                        (await bookTileAvatar(b.page, bookA.id).count())
+                            ? (
+                                  await bookTileAvatar(
+                                      b.page,
+                                      bookA.id,
+                                  ).innerText()
+                              ).trim()
+                            : "",
+                    kTestUser.firstName[0],
+                    "User B's tile of BOOK-A should show User A's avatar once User A checks it out",
+                );
             },
         );
 
