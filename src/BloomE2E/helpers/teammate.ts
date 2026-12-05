@@ -235,7 +235,9 @@ export async function makeTeamCollectionWithTeammate(
     chosenFolder: string,
     collectionName: string,
     evidenceDir: string,
+    options: { teammateSelectsABook?: boolean } = {},
 ): Promise<ITeamCollectionWithTeammate> {
+    const teammateSelectsABook = options.teammateSelectsABook ?? true;
     await makeBookFromTemplate(bloomApp.page, "Basic Book");
     await makeBookFromTemplate(bloomApp.page, "Basic Book");
     await switchTab(bloomApp.page, "collection");
@@ -255,7 +257,7 @@ export async function makeTeamCollectionWithTeammate(
         ).toEqual([bookA.id, bookB.id].sort());
         // A Bloom with no book selected does not refresh its tiles when a teammate checks a
         // book out or in (BL-17355), so User B selects one first, as a person at work would have.
-        await clickBookTile(teammate.page, bookB.id);
+        if (teammateSelectsABook) await clickBookTile(teammate.page, bookB.id);
         return { teammate, bookA, bookB };
     } catch (error) {
         await teammate.stop(evidenceDir);
