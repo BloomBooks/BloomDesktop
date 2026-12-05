@@ -66,10 +66,9 @@ namespace Bloom.web.controllers
         /// </summary>
         private static IEnumerable<string> GetGamesTemplateStockGifs()
         {
-            var gamesDirectory = BloomFileLocator.GetFactoryBookTemplateDirectory("Games");
-            if (!Directory.Exists(gamesDirectory))
-                return Enumerable.Empty<string>();
-            return Directory.EnumerateFiles(gamesDirectory, "*.gif").Select(Path.GetFileName);
+            return Directory
+                .EnumerateFiles(BloomFileLocator.GetFactoryBookTemplateDirectory("Games"), "*.gif")
+                .Select(Path.GetFileName);
         }
 
         private static bool IsSvgOrPng(string filename)
@@ -355,7 +354,7 @@ namespace Bloom.web.controllers
         private bool IsNonCreditableImage(string name)
         {
             // returns 'true' if 'name' is among the list of ones we don't want to generate image credits for
-            // includes CC license image, placeholder and branding images
+            // includes CC license image, placeholder and branding images, and the Games template's GIFs
             var normalName = BookStorage.GetNormalizedPathForOS(name);
             return _nonCreditableImages.Contains(normalName)
                 || name.ToLowerInvariant().StartsWith("placeholder", StringComparison.Ordinal);

@@ -17,13 +17,8 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
-import {
-    addPageAndGetId,
-    editablePageFrame,
-    goToPage,
-} from "../helpers/bookMaking";
+import { addPage, editablePageFrame } from "../helpers/bookMaking";
 import { readSavedPagePictures } from "../helpers/bookHtml";
 import {
     expectImageInfoButton,
@@ -34,6 +29,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { setCopyrightHolder } from "../helpers/copyrightAndLicense";
 import { makeBookWithGamePage } from "../helpers/games";
 import { chooseImageFile, FIRST_IMAGE } from "../helpers/images";
+import { kBird } from "../helpers/imagePasting";
 import { realClick } from "../helpers/realClick";
 import {
     getOriginalContributions,
@@ -67,15 +63,8 @@ const GAME_BUTTON_PICTURES = [
     "Page Nav.svg",
 ];
 
-// The user's own picture, from the suite's fixtures/images folder, and the copyright holder that
-// the test gives it. Unusual enough that finding it cannot be a coincidence.
-const USER_PICTURE = Path.resolve(
-    Path.dirname(fileURLToPath(import.meta.url)),
-    "..",
-    "fixtures",
-    "images",
-    "bird.png",
-);
+// The copyright holder that the test gives the user's own picture. Unusual enough that finding it
+// cannot be a coincidence.
 const USER_HOLDER = "Kingfisher Pictures";
 
 test("Paste Image Credits credits neither a game page's stock GIFs nor its button pictures [Test Case ID 791]", async ({
@@ -105,12 +94,8 @@ test("Paste Image Credits credits neither a game page's stock GIFs nor its butto
     await step(
         `Add a picture page with a picture of the user's own, with the copyright holder "${USER_HOLDER}"`,
         async () => {
-            const picturePageId = await addPageAndGetId(
-                page,
-                "Basic Text & Image",
-            );
-            await goToPage(page, picturePageId);
-            await chooseImageFile(page, USER_PICTURE);
+            await addPage(page, "Basic Text & Image");
+            await chooseImageFile(page, kBird.path);
             const userPicture = editablePageFrame(page)
                 .locator(FIRST_IMAGE)
                 .first();
@@ -125,19 +110,12 @@ test("Paste Image Credits credits neither a game page's stock GIFs nor its butto
             );
             await realClick(imageInfoButton(page, pictureBox));
             await setCopyrightHolder(page, USER_HOLDER);
-            await expect
-                .poll(
-                    async () =>
-                        userPicture.evaluate(
-                            (img) => img.getAttribute("data-copyright") ?? "",
-                        ),
-                    {
-                        timeout: 30000,
-                        message:
-                            "OK in the Copyright and License dialog did not put the copyright on the user's picture.",
-                    },
-                )
-                .toContain(USER_HOLDER);
+            await expect(
+                userPicture,
+                "OK in the Copyright and License dialog did not put the copyright on the user's picture.",
+            ).toHaveAttribute("data-copyright", new RegExp(USER_HOLDER), {
+                timeout: 30000,
+            });
         },
     );
 
