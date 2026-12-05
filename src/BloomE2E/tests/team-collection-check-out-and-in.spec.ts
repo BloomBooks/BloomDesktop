@@ -16,7 +16,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import { describeProblems } from "../fixtures/problemDialogWatcher";
 import {
     addPage,
     editBook,
@@ -43,7 +44,7 @@ import {
     kTestUser,
     openTeamCollectionDialog,
     pollWhileBloomCatchesUp,
-    readHistoryTable,
+    expectHistoryToStartWith,
     showSelectedBookHistory,
     showSelectedBookPreview,
     showTeamCollectionDialogTab,
@@ -51,6 +52,7 @@ import {
     teamCollectionFolderIn,
 } from "../helpers/teamCollection";
 import {
+    copyWhatCanBeRead,
     kTeammateUser,
     startTeammate,
     type ITeammate,
@@ -165,16 +167,24 @@ async function expectCheckedOutTo(
     await expect(lockedInfo).toContainText(
         `${owner.name} checked out this book on `,
     );
-    // Bloom writes the date in the user's culture's short form, such as 12/5/2026.
+    // Bloom writes the date in the regional settings' short form, such as 12/5/2026 or
+    // 05.12.26, so compare its numbers with today's day, month and year, in any order.
     const shownDate = (await lockedInfo.innerText())
         .trim()
-        .replace(`${owner.name} checked out this book on `, "")
-        .replace(/\.$/, "");
+        .replace(`${owner.name} checked out this book on `, "");
     const today = new Date();
+    const year = today.getFullYear();
+    const shownNumbers = (shownDate.match(/\d+/g) ?? []).map(Number);
+    // A two-digit year stands for this year. (Only one number is the year, and replacing either
+    // of two equal numbers gives the same set.)
+    const twoDigitYear = shownNumbers.indexOf(year % 100);
+    if (!shownNumbers.includes(year) && twoDigitYear >= 0)
+        shownNumbers[twoDigitYear] = year;
+    const byValue = (a: number, b: number) => a - b;
     expect(
-        new Date(shownDate).toDateString(),
+        shownNumbers.sort(byValue),
         `the teammate should be told that the book was checked out today (shown: ${shownDate})`,
-    ).toBe(today.toDateString());
+    ).toEqual([today.getDate(), today.getMonth() + 1, year].sort(byValue));
     await expect(
         other.page.locator("button.checkout-button"),
         "the teammate should not be offered Check out",
@@ -218,15 +228,17 @@ async function expectTeammateCheckInNoticed(
     await expect(page.locator("button.reload-button")).toBeVisible();
 }
 
-/** The check-in that `who` made of `title` should top a history table, with its comment. */
-function expectCheckInFirst(
-    rows: Awaited<ReturnType<typeof readHistoryTable>>,
+/** A history table's newest row should be the check-in that `who` made, with its comment. */
+async function expectCheckInFirst(
+    table: Locator,
     who: string,
     comment: string,
     message: string,
-): void {
-    expect(rows[0], message).toEqual(
-        expect.objectContaining({ who, what: "Check In", comment }),
+): Promise<void> {
+    await expectHistoryToStartWith(
+        table,
+        { who, what: "Check In", comment },
+        message,
     );
 }
 
@@ -240,6 +252,7 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
         Path.join(os.tmpdir(), "bloom-e2e-tc-checkout-"),
     );
     let teammate: ITeammate | undefined;
+    let passed = false;
     try {
         await step("User A makes two books and a Team Collection", async () => {
             await makeBookFromTemplate(page, "Basic Book");
@@ -312,14 +325,10 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
                     [b.page, bookB, kTeammateUser.firstName, "BOOK-B"],
                 ] as const) {
                     await clickBookTile(app, book.id);
-                    const rows = await readHistoryTable(
+                    await expectHistoryToStartWith(
                         await showSelectedBookHistory(app),
-                    );
-                    expect(
-                        rows[0],
+                        { who, what: "Check Out" },
                         `${name}'s history should start with its check-out`,
-                    ).toEqual(
-                        expect.objectContaining({ who, what: "Check Out" }),
                     );
                     await showSelectedBookPreview(app);
                 }
@@ -365,8 +374,8 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
                 );
                 const dialog = await openTeamCollectionDialog(b.page);
                 await showTeamCollectionDialogTab(dialog, "History");
-                expectCheckInFirst(
-                    await readHistoryTable(dialog.locator("table")),
+                await expectCheckInFirst(
+                    dialog.locator("table"),
                     kTestUser.firstName,
                     commentA,
                     "User B's Team Collection history should start with User A's check-in",
@@ -414,10 +423,8 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
             "User A sees User B's check-in and comment in BOOK-B's history and the collection's",
             async () => {
                 await clickBookTile(bloomApp.page, bookB.id);
-                expectCheckInFirst(
-                    await readHistoryTable(
-                        await showSelectedBookHistory(bloomApp.page),
-                    ),
+                await expectCheckInFirst(
+                    await showSelectedBookHistory(bloomApp.page),
                     kTeammateUser.firstName,
                     commentB,
                     "BOOK-B's history should start with User B's check-in",
@@ -425,8 +432,8 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
                 await showSelectedBookPreview(bloomApp.page);
                 const dialog = await openTeamCollectionDialog(bloomApp.page);
                 await showTeamCollectionDialogTab(dialog, "History");
-                expectCheckInFirst(
-                    await readHistoryTable(dialog.locator("table")),
+                await expectCheckInFirst(
+                    dialog.locator("table"),
                     kTeammateUser.firstName,
                     commentB,
                     "User A's Team Collection history should start with User B's check-in",
@@ -446,8 +453,25 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
                 ).toHaveValue("");
             },
         );
+        passed = true;
     } finally {
-        await teammate?.stop();
+        // On a failure, keep what explains a transfer that went wrong: User B's log and
+        // collection, and the shared folder (the fixture keeps only User A's).
+        const evidenceDir = passed
+            ? undefined
+            : test.info().outputPath("teammate");
+        if (evidenceDir)
+            copyWhatCanBeRead(
+                chosenFolder,
+                Path.join(evidenceDir, "shared-folder"),
+            );
+        const problems = (await teammate?.stop(evidenceDir)) ?? [];
         fs.rmSync(chosenFolder, { recursive: true, force: true });
+        if (problems.length > 0) {
+            const description = `User B's Bloom: ${describeProblems(problems)}`;
+            // A test that already failed keeps its own error; the problems go with it.
+            if (passed) throw new Error(description);
+            console.error(description);
+        }
     }
 });

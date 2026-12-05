@@ -286,6 +286,24 @@ export async function readHistoryTable(table: Locator): Promise<IHistoryRow[]> {
     return result;
 }
 
+/**
+ * Wait until a history table's newest row has `expected` (some or all of its columns). The table
+ * shows as soon as it opens and fills in when Bloom answers its request for the history, so a
+ * single read can find it still empty.
+ */
+export async function expectHistoryToStartWith(
+    table: Locator,
+    expected: Partial<IHistoryRow>,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(async () => (await readHistoryTable(table))[0], {
+            timeout: slowed(15000),
+            message,
+        })
+        .toEqual(expect.objectContaining(expected));
+}
+
 /** Show the History tab of the selected book's preview, and return its table. */
 export async function showSelectedBookHistory(page: Page): Promise<Locator> {
     const tab = page.getByRole("tab", { name: "History", exact: true });

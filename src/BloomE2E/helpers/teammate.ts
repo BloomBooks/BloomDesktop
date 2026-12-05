@@ -17,6 +17,10 @@ import {
     type ICollectionSpec,
     type ILaunchedBloom,
 } from "../fixtures/launchBloom";
+import {
+    startProblemDialogWatcher,
+    type IBloomProblem,
+} from "../fixtures/problemDialogWatcher";
 import { applyRequestedViewport } from "../fixtures/viewport";
 import { readZip } from "./bulkBloomPub";
 import { registerTestUser, type ITestUser } from "./teamCollection";
@@ -42,8 +46,13 @@ export interface ITeammate {
      * `page` and returns it.
      */
     reattachToShell: () => Promise<Page>;
-    /** Close the CDP connection, kill the teammate's Bloom and delete its folder. */
-    stop: () => Promise<void>;
+    /**
+     * Close the CDP connection, kill the teammate's Bloom and delete its folder. Returns the
+     * problem dialogs that the teammate's Bloom raised (and that were closed) while it ran, which
+     * should fail the test. With `evidenceDir`, first copies the teammate's log and collection
+     * there, for a test that failed.
+     */
+    stop: (evidenceDir?: string) => Promise<IBloomProblem[]>;
 }
 
 /**
@@ -95,6 +104,9 @@ export async function startTeammate(
 ): Promise<ITeammate> {
     let launched: ILaunchedBloom | undefined;
     let browser: Browser | undefined;
+    // Watches the teammate's Bloom for problem dialogs, as the fixture watches User A's: read the
+    // connection at each scan, since attach() replaces it.
+    const watcher = startProblemDialogWatcher(() => browser);
     const attach = async (): Promise<Page> => {
         await browser?.close();
         browser = await connectOverCdpWithRetry(launched!.cdpPort);
@@ -121,15 +133,57 @@ export async function startTeammate(
                 teammate.page = await attach();
                 return teammate.page;
             },
-            stop: async () => {
+            stop: async (evidenceDir) => {
+                await watcher.scanNow();
+                const problems = watcher.takeProblems();
+                watcher.stop();
                 await browser?.close();
+                if (evidenceDir) {
+                    copyWhatCanBeRead(
+                        teammate.logPath,
+                        Path.join(evidenceDir, "Log.txt"),
+                    );
+                    copyWhatCanBeRead(
+                        teammate.collectionDir,
+                        Path.join(evidenceDir, "collection"),
+                    );
+                }
                 await launched?.stop();
+                return problems;
             },
         };
         return teammate;
     } catch (error) {
+        watcher.stop();
         await browser?.close();
         await launched?.stop();
         throw error;
+    }
+}
+
+/**
+ * Copy a file or folder for a failed test's evidence, leaving out any file that another process
+ * holds open (on Windows accessSync checks only attributes, so this really opens each file).
+ * Never throws: evidence is best effort and must not hide the test's own error.
+ */
+export function copyWhatCanBeRead(source: string, destination: string): void {
+    try {
+        if (!fs.existsSync(source)) return;
+        fs.cpSync(source, destination, {
+            recursive: true,
+            errorOnExist: false,
+            filter: (path) => {
+                if (fs.statSync(path).isDirectory()) return true;
+                try {
+                    fs.closeSync(fs.openSync(path, "r"));
+                    return true;
+                } catch {
+                    console.warn(`Left out of the evidence (locked?): ${path}`);
+                    return false;
+                }
+            },
+        });
+    } catch (error) {
+        console.warn(`Could not copy ${source} as evidence: ${error}`);
     }
 }
