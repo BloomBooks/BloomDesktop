@@ -729,13 +729,20 @@ namespace Bloom.WebLibraryIntegration
             return doc;
         }
 
-        private void RemoveUnwantedLanguageData(
+        /// <summary>
+        /// Remove the text, style rules and titles of the languages that are not to be uploaded from
+        /// the staged book in destDirName.
+        /// </summary>
+        internal static void RemoveUnwantedLanguageData(
             string destDirName,
             IEnumerable<string> languagesToInclude,
             string metadataLang1Code,
             string metadataLang2Code
         )
         {
+            // Language pruning keeps a book grid whatever its lang (see PublishModel.kLinkGridClass),
+            // so the CSS rules for that lang stay too.
+            var linkGridLanguages = new HashSet<string>();
             // There should be only one html file with the same name as the directory it's in, but let's
             // not make any assumptions here.
             foreach (var filepath in Directory.EnumerateFiles(destDirName, "*.htm"))
@@ -749,6 +756,12 @@ namespace Bloom.WebLibraryIntegration
                     false,
                     new HashSet<string>()
                 );
+                foreach (
+                    SafeXmlElement grid in dom.RawDom.SafeSelectNodes(
+                        $"//div[contains(@class,'{PublishModel.kLinkGridClass}') and @lang]"
+                    )
+                )
+                    linkGridLanguages.Add(grid.GetAttribute("lang"));
                 XmlHtmlConverter.SaveDOMAsHtml5(dom.RawDom, filepath);
             }
             // Remove language specific style settings from all CSS files for unwanted languages.
@@ -756,7 +769,10 @@ namespace Bloom.WebLibraryIntegration
             // In 5.4, we hope to clean up all this font determination stuff by using a real browser to determine what is used.
             PublishModel.RemoveUnwantedLanguageRulesFromCssFiles(
                 destDirName,
-                languagesToInclude.Append(metadataLang1Code).Append(metadataLang2Code)
+                languagesToInclude
+                    .Append(metadataLang1Code)
+                    .Append(metadataLang2Code)
+                    .Concat(linkGridLanguages)
             );
             var metadata = BookMetaData.FromFolder(destDirName);
             metadata.AllTitles = PublishModel.RemoveUnwantedLanguageDataFromAllTitles(

@@ -894,6 +894,12 @@ namespace Bloom.Publish
         }
 
         /// <summary>
+        /// The class of the grid of book buttons on a book grid page. Its lang is L1's only so that the
+        /// titles of its book buttons get L1's font, so language pruning keeps it and its style rules.
+        /// </summary>
+        internal const string kLinkGridClass = "bloom-link-grid";
+
+        /// <summary>
         /// Remove all text data that is not in a desired language.
         /// Keeps all xmatter data if shouldPruneXmatter is false; if it is true, keeps xmatter data in xmatterLangsToKeep.
         /// This is typically all the active languages and metadata languages in the book.
@@ -963,11 +969,13 @@ namespace Bloom.Publish
                     // Also retain any .Instructions-style divs, which may have the original with lang='en', and
                     // which are usually translated to the national language.
                     // Also retain any XMatter .licenseDescription divs, which may exist only with lang='en'
+                    // Also retain the grid of a book grid page (see kLinkGridClass).
                     // REVIEW: are there any other classes that should be checked here?
                     if (
                         classAttr.Contains("pageLabel")
                         || classAttr.Contains("pageDescription")
                         || classAttr.Contains("Instructions-style")
+                        || classAttr.Contains(kLinkGridClass)
                         || (isXMatter && classAttr.Contains("licenseDescription"))
                     )
                     {
