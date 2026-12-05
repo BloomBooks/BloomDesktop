@@ -49,8 +49,10 @@ export type PaletteItem =
     | "caption"
     | "sound"
     | "none"
-    // A picture button, in the Navigation section; see openCanvasToolNavigationSection.
-    | "navigation-image-button";
+    // The buttons in the Navigation section, which dragPaletteItemOntoCanvas opens for them.
+    | "navigation-image-button"
+    | "navigation-label-button"
+    | "navigation-image-with-label-button";
 
 /** The controls the Canvas tool shows once it is open. */
 const CANVAS_TOOL_CONTROLS = "#canvasToolControls";
@@ -319,7 +321,10 @@ export async function dragPaletteItemOntoCanvas(
             .locator(CANVAS_TOOL_CONTROLS)
             .first()
             .waitFor({ state: "visible", timeout: 30000 });
-    } else toolbox = await openCanvasTool(page);
+    } else
+        toolbox = item.startsWith("navigation-")
+            ? await openCanvasToolNavigationSection(page)
+            : await openCanvasTool(page);
     const source = toolbox.locator(`[data-testid="palette-${item}"]:visible`);
     // Wait rather than count once: an item that is behind a subscription tier or an experiment
     // appears only once the palette has heard back from features/status, so it is missing for a
@@ -389,20 +394,18 @@ export async function addCanvasPageWithElement(
 
 /**
  * Open the Canvas tool, and its Navigation section, which holds the buttons that take a reader to
- * another page or book (the picture button among them). The section starts shut, and a shut
- * section keeps its items in the document but hidden, so dragPaletteItemOntoCanvas cannot drag
- * them until it is open.
+ * another page or book. The section starts shut, and a shut section keeps its items in the
+ * document but hidden, where they cannot be dragged. Returns the toolbox frame, as openCanvasTool
+ * does.
  */
-export async function openCanvasToolNavigationSection(
-    page: Page,
-): Promise<void> {
+async function openCanvasToolNavigationSection(page: Page): Promise<Frame> {
     const toolbox = await openCanvasTool(page);
     const item = toolbox
         .locator(
             `${CANVAS_TOOL_CONTROLS} [data-testid="palette-navigation-image-button"]`,
         )
         .first();
-    if (await item.isVisible()) return;
+    if (await item.isVisible()) return toolbox;
     // The section's toggle is the button above the collapsing part that holds the item. It is
     // found by that place rather than by its label, which is in the UI language.
     await toolbox
@@ -413,6 +416,7 @@ export async function openCanvasToolNavigationSection(
         .first()
         .click();
     await item.waitFor({ state: "visible", timeout: 15000 });
+    return toolbox;
 }
 
 /**
@@ -458,6 +462,26 @@ export async function selectCanvasElement(
         canvasElement(page, index),
         `canvas element ${index}`,
     );
+}
+
+/**
+ * Select canvas element `index` unless it already is the selected one, and check that it is.
+ * Clicking a selected element again would be a click on what it holds (a picture, a video), which
+ * is not what selecting it means. `what` names it in the failure message.
+ */
+export async function ensureCanvasElementSelected(
+    page: Page,
+    index: number,
+    what: string,
+): Promise<Locator> {
+    const element = canvasElement(page, index);
+    if ((await element.getAttribute("data-bloom-active")) !== "true")
+        await selectCanvasElement(page, index);
+    await expectCanvasElementSelected(
+        element,
+        `${what} (canvas element ${index}) should be selected.`,
+    );
+    return element;
 }
 
 /**
@@ -1314,8 +1338,9 @@ export async function waitForCanvasElementScrollBar(
 }
 
 /**
- * Move the selected canvas element by pressing on it and dragging it `dx`, `dy` page pixels, the
- * way a person does, and wait until it has moved. Returns the element's rect before and after.
+ * Move the selected canvas element, or `element` when it is given, selected or not, by pressing
+ * on it and dragging it `dx`, `dy` page pixels, the way a person does, and wait until it has
+ * moved. Returns the element's rect before and after.
  *
  * The press lands a quarter of the way in from the element's top-left corner, not at its middle:
  * a video element has its play button in the middle, and a press there that does not move would
@@ -1325,8 +1350,13 @@ export async function dragCanvasElementBy(
     page: Page,
     dx: number,
     dy: number,
+    element?: Locator,
 ): Promise<{ before: IRect; after: IRect }> {
-    const before = await getActiveCanvasElementRect(page);
+    const rectNow = () =>
+        element
+            ? getRect(element, "The dragged canvas element")
+            : getActiveCanvasElementRect(page);
+    const before = await rectNow();
     const x = before.x + before.width / 4;
     const y = before.y + before.height / 4;
     await page.mouse.move(x, y);
@@ -1347,16 +1377,16 @@ export async function dragCanvasElementBy(
     await expect
         .poll(
             async () => {
-                const now = await getActiveCanvasElementRect(page);
+                const now = await rectNow();
                 return Math.abs(now.x - before.x) + Math.abs(now.y - before.y);
             },
             {
                 timeout: 30000,
-                message: `Dragging the selected canvas element by ${dx},${dy} did not move it.`,
+                message: `Dragging the canvas element by ${dx},${dy} did not move it.`,
             },
         )
         .toBeGreaterThan(2);
-    return { before, after: await getActiveCanvasElementRect(page) };
+    return { before, after: await rectNow() };
 }
 
 /**
