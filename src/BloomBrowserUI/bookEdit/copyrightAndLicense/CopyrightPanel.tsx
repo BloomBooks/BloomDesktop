@@ -22,6 +22,10 @@ export const CopyrightPanel: React.FunctionComponent<{
     isForBook: boolean;
     derivativeInfo?: IDerivativeInfo;
     copyrightInfo: ICopyrightInfo;
+    // Whether "Not a translation or new version" is ticked in the dialog now. The panel is
+    // remounted each time its tab shows, so it starts from this, not from the saved
+    // derivativeInfo.useOriginalCopyright, which would undo what the user did before switching tabs.
+    useOriginalCopyrightAndLicense: boolean;
     onChange: (
         copyrightInfo: ICopyrightInfo,
         useOriginalCopyrightAndLicense: boolean,
@@ -41,7 +45,7 @@ export const CopyrightPanel: React.FunctionComponent<{
     );
     const [holder, setHolder] = useState(copyrightInfo.copyrightHolder || "");
     const [useOriginalCopyrightAndLicense, setUseOriginalCopyrightAndLicense] =
-        useState(props.derivativeInfo?.useOriginalCopyright === true);
+        useState(props.useOriginalCopyrightAndLicense);
 
     const [isSil, setIsSil] = useState(false);
 

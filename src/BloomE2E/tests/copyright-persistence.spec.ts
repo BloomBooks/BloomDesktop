@@ -147,9 +147,8 @@ function holderField(page: Page) {
 
 /**
  * In the open Copyright and License dialog, give the book `holder` as its copyright holder and a
- * Creative Commons license that does or does not allow commercial use, and click OK. The holder
- * goes first: on a derivative, coming back to the Copyright tab from the License tab ticks "Not a
- * translation or new version" again (BL-17181). Returns once the dialog has closed.
+ * Creative Commons license that does or does not allow commercial use, and click OK. Returns once
+ * the dialog has closed.
  */
 async function setCopyrightAndLicense(
     page: Page,

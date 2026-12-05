@@ -318,6 +318,9 @@ export const CopyrightAndLicenseDialog: React.FunctionComponent<{
                                     isForBook={props.isForBook}
                                     derivativeInfo={props.data.derivativeInfo}
                                     copyrightInfo={copyrightInfo}
+                                    useOriginalCopyrightAndLicense={
+                                        useOriginalCopyrightAndLicense
+                                    }
                                     onChange={(
                                         copyrightInfo,
                                         useOriginalCopyrightAndLicense,
