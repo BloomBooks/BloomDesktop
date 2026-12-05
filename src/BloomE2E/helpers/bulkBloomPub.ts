@@ -185,7 +185,7 @@ async function makeAllBloomPubsInto(
     await closeNewExplorerWindowsOnFolder(
         fs.realpathSync.native(OUTPUT_FOLDER),
         explorerWindowsBefore,
-        15000,
+        slowed(15000),
     );
 
     const progressDialog = page

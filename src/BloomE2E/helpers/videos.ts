@@ -117,7 +117,7 @@ export async function chooseVideoFileFromCanvasMenu(
     );
     // The rebuild comes only after the import, which Bloom re-encodes with ffmpeg, so allow this
     // wait as long as waitForVideoInBox allows the import.
-    await waitForEditablePageReload(page, pageId, 120000);
+    await waitForEditablePageReload(page, pageId, slowed(120000));
     await waitForEditTabSettled(page);
     return waitForVideoInBox(videoBox, filePath);
 }
@@ -178,7 +178,7 @@ export async function deleteVideo(
         "The Sign Language tool never turned on its Delete command for the selected video.",
     ).not.toHaveClass(/\bdisabled\b/, { timeout: slowed(30000) });
     await toolbox.locator("#videoDelete").click();
-    await confirmRecycleBox(bloomPid, 30000);
+    await confirmRecycleBox(bloomPid, slowed(30000));
     await expect(
         videoBox,
         "Pressing Delete never took the video out of the box.",

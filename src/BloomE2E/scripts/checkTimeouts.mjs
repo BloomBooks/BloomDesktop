@@ -6,14 +6,19 @@
 // With no file or folder it checks the folders in kCheckedFolders. It exits 1 when it finds a bare
 // deadline and --fix was not given, listing each one.
 //
-// A deadline is any of these whose value is a number, or arithmetic on numbers (6 * 60 * 1000):
-//  - a `timeout:` property, as in `click({ timeout: 5000 })` or a subprocess's options;
-//  - the fallback of a `timeout:` property, as in `timeout: options.timeout ?? 15000`;
-//  - a parameter, destructured option or variable whose name contains "timeout", "deadline" or
-//    "wait ms", given a number as its default or value, as in `timeoutMs = 30000`,
-//    `const LAUNCH_DEADLINE_MS = 300000` or `const kTableWaitMs = 5000`;
-//  - the argument of `test.setTimeout()`;
-//  - the number added to the time now, as in `const deadline = Date.now() + 15000`.
+// A deadline is a number, or arithmetic on numbers (6 * 60 * 1000), given as the value of:
+//  - a property, parameter, destructured option or variable whose name contains "timeout",
+//    "deadline" or "wait ms", as in `click({ timeout: 5000 })`, `{ timeoutMs: 30000 }`,
+//    `timeoutMs = 30000`, `const LAUNCH_DEADLINE_MS = 300000` or `const kTableWaitMs = 5000`;
+//  - a positional argument whose parameter has such a name, as the 30000 of
+//    `confirmRecycleBox(bloomPid, 30000)`, where the function is declared in kHelperFolders or in
+//    the same file;
+//  - the argument of `test.setTimeout()`, `testInfo.setTimeout()` or `test.info().setTimeout()`;
+//  - the time now plus a number, as in `const stopAt = Date.now() + 15000`.
+// It is also the fallback in such a value (`options.timeout ?? 15000`) and a number added to a name
+// there (the 15000 of `timeout: kBaseTimeout + 15000`).
+// Code that runs in the page (a function given to page.evaluate() and the like, inline or by name)
+// cannot call slowed(), so its numbers are not checked.
 // A wait that should not stretch is rare, such as a short wait for something that should not
 // happen. Name its number so that the name says what it is, not that it is a timeout, with a
 // comment that says why it must not stretch.
@@ -37,8 +42,16 @@ const kCheckedFolders = [
     "playwright.config.ts",
 ];
 
-/** A name that holds a deadline: kProbeTimeoutMs, LAUNCH_DEADLINE_MS, kTableWaitMs, WAIT_MS. */
-const kDeadlineName = /timeout|deadline|wait_?ms/i;
+/** The folders whose functions any file may call. */
+const kHelperFolders = ["fixtures", "helpers"];
+
+/** True when `name` holds a deadline: kProbeTimeoutMs, LAUNCH_DEADLINE_MS, kTableWaitMs, WAIT_MS. */
+function isDeadlineName(name) {
+    return /timeout|deadline|wait_?ms/i.test(nameText(name) ?? "");
+}
+
+/** `test.setTimeout`, `testInfo.setTimeout` and `test.info().setTimeout` */
+const kSetTimeoutCall = /^(test|testInfo|test\.info\(\))\.setTimeout$/;
 
 /** True when `node` is a number, or arithmetic on numbers, with no name in it. */
 function isConstantNumber(node) {
@@ -61,20 +74,29 @@ function isConstantNumber(node) {
     return false;
 }
 
-/** The bare number that `value` holds as a deadline, or undefined when it holds none. */
-function bareDeadlineIn(value) {
-    if (!value) return undefined;
-    if (isConstantNumber(value)) return value;
-    // `options.timeout ?? 15000`, `timeoutMs || 30000`
-    if (
-        ts.isBinaryExpression(value) &&
-        [
-            ts.SyntaxKind.QuestionQuestionToken,
-            ts.SyntaxKind.BarBarToken,
-        ].includes(value.operatorToken.kind)
-    )
-        return bareDeadlineIn(value.right);
-    return undefined;
+/**
+ * The bare numbers that `value` holds as a deadline: all of it when it is a number, the fallback
+ * of `options.timeout ?? 15000`, and each number added to a name, as the 15000 of
+ * `kBaseTimeout + 15000`. A number that multiplies a name scales it, so it is not one.
+ */
+function bareDeadlinesIn(value) {
+    if (!value) return [];
+    if (isConstantNumber(value)) return [value];
+    if (ts.isParenthesizedExpression(value))
+        return bareDeadlinesIn(value.expression);
+    if (!ts.isBinaryExpression(value)) return [];
+    switch (value.operatorToken.kind) {
+        case ts.SyntaxKind.QuestionQuestionToken:
+        case ts.SyntaxKind.BarBarToken:
+            return bareDeadlinesIn(value.right);
+        case ts.SyntaxKind.PlusToken:
+            return [
+                ...bareDeadlinesIn(value.left),
+                ...bareDeadlinesIn(value.right),
+            ];
+        default:
+            return [];
+    }
 }
 
 function nameText(name) {
@@ -94,56 +116,111 @@ const kPageSideCalls = new Set([
     "$$eval",
 ]);
 
-/** True when `node` is a function that a call such as page.evaluate() runs in the page. */
-function runsInPage(node) {
-    if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node))
-        return false;
-    const call = node.parent;
-    if (!call || !ts.isCallExpression(call) || !call.arguments.includes(node))
-        return false;
-    // `page.evaluate(...)` or a bare `evaluate(...)`
-    const name = call.expression.getText().split(".").pop();
-    return kPageSideCalls.has(name);
+/** The name of the function that `call` calls: `evaluate` for `page.evaluate(...)`. */
+function calleeName(call) {
+    return call.expression.getText().split(".").pop();
 }
 
-/** Every bare deadline in `source`, as the nodes that hold the number. */
-function findBareDeadlines(source) {
-    const found = [];
+/** The names of the functions in `source` that are given by name to a call such as evaluate(). */
+function pageCallbackNames(source) {
+    const names = new Set();
     const visit = (node) => {
-        // Code that runs in the page cannot call slowed(), so its numbers are not checked.
-        if (runsInPage(node)) return;
-        let value;
-        if (
-            ts.isPropertyAssignment(node) &&
-            nameText(node.name) === "timeout"
-        ) {
-            value = bareDeadlineIn(node.initializer);
-        } else if (
-            (ts.isParameter(node) ||
-                ts.isBindingElement(node) ||
-                ts.isVariableDeclaration(node)) &&
-            kDeadlineName.test(nameText(node.name) ?? "")
-        ) {
-            value = bareDeadlineIn(node.initializer);
-        } else if (
-            ts.isCallExpression(node) &&
-            node.expression.getText() === "test.setTimeout" &&
-            node.arguments.length === 1
-        ) {
-            value = bareDeadlineIn(node.arguments[0]);
-        } else if (
-            ts.isBinaryExpression(node) &&
-            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
-            node.left.getText() === "Date.now()" &&
-            isConstantNumber(node.right)
-        ) {
-            value = node.right;
-        }
-        if (value) found.push(value);
+        if (ts.isCallExpression(node) && kPageSideCalls.has(calleeName(node)))
+            for (const arg of node.arguments)
+                if (ts.isIdentifier(arg)) names.add(arg.text);
         ts.forEachChild(node, visit);
     };
     visit(source);
-    return found;
+    return names;
+}
+
+/**
+ * True when `node` is code that a call such as page.evaluate() runs in the page: a function
+ * written in the call, or a function declared under a name that `callbackNames` holds.
+ */
+function runsInPage(node, callbackNames) {
+    if (callbackNames.has(declaredFunction(node)?.name)) return true;
+    if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node))
+        return false;
+    const call = node.parent;
+    return (
+        ts.isCallExpression(call) &&
+        call.arguments.includes(node) &&
+        kPageSideCalls.has(calleeName(call))
+    );
+}
+
+/** The function that `node` declares, by name, when it is a function declaration or `const f = () => ...`. */
+function declaredFunction(node) {
+    if (ts.isFunctionDeclaration(node) && node.name)
+        return { name: node.name.text, fn: node };
+    if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.initializer &&
+        (ts.isArrowFunction(node.initializer) ||
+            ts.isFunctionExpression(node.initializer))
+    )
+        return { name: node.name.text, fn: node.initializer };
+    return undefined;
+}
+
+/**
+ * The functions in `sources` that take a deadline as a positional parameter, by name, each with
+ * the positions of those parameters: `confirmRecycleBox(bloomPid, timeoutMs)` gives
+ * confirmRecycleBox → [1]. A number passed there is a deadline too.
+ */
+export function deadlineParameters(sources) {
+    const result = new Map();
+    const visit = (node) => {
+        const declared = declaredFunction(node);
+        if (declared) {
+            const positions = declared.fn.parameters.flatMap((p, i) =>
+                isDeadlineName(p.name) ? [i] : [],
+            );
+            if (positions.length) result.set(declared.name, positions);
+        }
+        ts.forEachChild(node, visit);
+    };
+    for (const source of sources) visit(source);
+    return result;
+}
+
+/** Every bare deadline in `source`, as the nodes that hold the number. */
+function findBareDeadlines(source, deadlineParams) {
+    const found = [];
+    const callbackNames = pageCallbackNames(source);
+    const visit = (node) => {
+        if (runsInPage(node, callbackNames)) return;
+        if (ts.isCallExpression(node))
+            for (const i of deadlineParams.get(calleeName(node)) ?? [])
+                found.push(...bareDeadlinesIn(node.arguments[i]));
+        if (
+            (ts.isPropertyAssignment(node) ||
+                ts.isParameter(node) ||
+                ts.isBindingElement(node) ||
+                ts.isVariableDeclaration(node)) &&
+            isDeadlineName(node.name)
+        ) {
+            found.push(...bareDeadlinesIn(node.initializer));
+        } else if (
+            ts.isCallExpression(node) &&
+            kSetTimeoutCall.test(node.expression.getText()) &&
+            node.arguments.length === 1
+        ) {
+            found.push(...bareDeadlinesIn(node.arguments[0]));
+        } else if (
+            ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            node.left.getText() === "Date.now()"
+        ) {
+            found.push(...bareDeadlinesIn(node.right));
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(source);
+    // `const deadline = Date.now() + 15000` meets two of the rules above.
+    return [...new Set(found)];
 }
 
 /** The import line that brings slowed() into the file at `file`. */
@@ -205,18 +282,23 @@ function listFiles(target) {
         .map((f) => path.join(target, f));
 }
 
+/** `text`, the source of the file at `file`, parsed. */
+export function parse(file, text) {
+    return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+}
+
 /**
- * The bare deadlines in `text`, the source of the file at `file`: each as its line (1-based) and
+ * The bare deadlines in `text`, the source of the file at `file`, given the functions elsewhere
+ * that take a deadline by position (deadlineParameters()): each as its line (1-based) and
  * the number as written, and `fixed`, the text with each wrapped in slowed() and slowed imported.
  */
-export function checkText(file, text) {
-    const source = ts.createSourceFile(
-        file,
-        text,
-        ts.ScriptTarget.Latest,
-        true,
-    );
-    const nodes = findBareDeadlines(source);
+export function checkText(file, text, deadlineParams = new Map()) {
+    const source = parse(file, text);
+    const params = new Map([
+        ...deadlineParams,
+        ...deadlineParameters([source]),
+    ]);
+    const nodes = findBareDeadlines(source, params);
     return {
         deadlines: nodes.map((node) => ({
             line:
@@ -237,11 +319,17 @@ function main(args) {
             ? targets
             : kCheckedFolders.map((f) => path.join(e2eFolder, f))
     ).flatMap((t) => listFiles(path.resolve(t)));
+    // The helpers that every file may call, and so may pass a deadline to by position.
+    const deadlineParams = deadlineParameters(
+        kHelperFolders
+            .flatMap((f) => listFiles(path.join(e2eFolder, f)))
+            .map((f) => parse(f, fs.readFileSync(f, "utf8"))),
+    );
 
     let total = 0;
     for (const file of files) {
         const text = fs.readFileSync(file, "utf8");
-        const { deadlines, fixed } = checkText(file, text);
+        const { deadlines, fixed } = checkText(file, text, deadlineParams);
         total += deadlines.length;
         if (!deadlines.length) continue;
         if (fixing) {

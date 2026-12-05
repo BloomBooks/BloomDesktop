@@ -76,7 +76,7 @@ export async function getDriveType(letter: string): Promise<string> {
     return runPowerShell(
         `[System.IO.DriveInfo]::new('${letter}').DriveType.ToString()`,
         {},
-        30000,
+        slowed(30000),
     );
 }
 

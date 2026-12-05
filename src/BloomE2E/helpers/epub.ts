@@ -286,7 +286,12 @@ export async function saveEpub(
     await openEpubScreen(page);
     const foregroundBefore = await getForegroundWindow();
     await page.getByTestId("PublishTab.Save").click();
-    await answerSaveAsDialog(bloomPid, filePath, 120000, foregroundBefore);
+    await answerSaveAsDialog(
+        bloomPid,
+        filePath,
+        slowed(120000),
+        foregroundBefore,
+    );
     // Bloom writes the zip after the dialog closes (EpubMaker.ZipAndSaveEpub). A zip's directory
     // is the last thing written, so the file is whole once readZip can read it.
     await expect

@@ -146,7 +146,7 @@ do {
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_WINDOW_TITLE: title,
                 },
-                timeout: timeoutMs + 30000,
+                timeout: timeoutMs + slowed(30000),
             },
             (error, stdout, stderr) =>
                 error

@@ -727,7 +727,7 @@ export async function addPage(
     // has just switched to the Edit tab gets here before then.
     await waitForBloomEditing(
         page,
-        90000,
+        slowed(90000),
         `The Edit tab was never ready to add the "${templatePageLabel}" page(s): its editing state never became Editing.`,
     );
     await apiPost(

@@ -60,7 +60,7 @@ export async function apiPost(
 export async function closeReactDialog(page: Page): Promise<void> {
     await request(page, "common/closeReactDialog", {
         method: "POST",
-        timeoutMs: 30000,
+        timeoutMs: slowed(30000),
     });
 }
 

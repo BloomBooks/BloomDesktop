@@ -1227,7 +1227,7 @@ async function startBloomOn(
         // Quick probes: the deadline has passed, and this is only for the message.
         const seen: string[] = [];
         for (const port of CANDIDATE_PORTS) {
-            const info = await readInstanceInfo(port, 2000);
+            const info = await readInstanceInfo(port, slowed(2000));
             if (info?.editableCollectionFolder)
                 seen.push(`${port} -> ${info.editableCollectionFolder}`);
         }
@@ -1322,7 +1322,7 @@ async function waitForRelaunchedBloom(
     const seen: string[] = [];
     // Quick probes: the deadline has passed.
     for (const port of CANDIDATE_PORTS) {
-        const info = await readInstanceInfo(port, 2000);
+        const info = await readInstanceInfo(port, slowed(2000));
         if (!info) continue;
         seen.push(
             `${port} -> ${info.editableCollectionFolder ?? "no collection"}`,

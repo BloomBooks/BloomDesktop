@@ -2122,7 +2122,7 @@ export async function expectOverflowMarksMatchWhatFits(
             },
             {
                 // Bloom's one-second delay, plus room for the check itself.
-                timeout: 1000 + kTableWaitMs,
+                timeout: slowed(1000) + kTableWaitMs,
                 message:
                     "Bloom's overflow marks should agree with which cells' text fits.",
             },
@@ -2197,7 +2197,7 @@ export async function waitForCellOverflowMarks(
                 row,
                 column,
                 tableIndex,
-                1000,
+                slowed(1000),
             );
             if (marks.length > 0 === marked) return;
             lastReading = `its marks were: ${marks.join(", ") || "none"}`;

@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 import * as path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkText } from "./checkTimeouts.mjs";
+import { checkText, deadlineParameters, parse } from "./checkTimeouts.mjs";
+
+/** The deadline parameters of helper files whose sources are `texts`. */
+function helperDeadlineParams(texts) {
+    return deadlineParameters(texts.map((t, i) => parse(`h${i}.ts`, t)));
+}
 
 const e2eFolder = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const helperFile = path.join(e2eFolder, "helpers", "example.ts");
@@ -20,7 +25,10 @@ test("finds each kind of bare deadline", () => {
         "const { timeout = 40 } = given;",
         "const LAUNCH_DEADLINE_MS = 300000;",
         "const kTableWaitMs = 5000;",
-        "const deadline = Date.now() + 1000 + kTableWaitMs;",
+        "const stopAt = Date.now() + 1000 + kTableWaitMs;",
+        "await closeDialog({ timeoutMs: 30000 });",
+        "testInfo.setTimeout(120000);",
+        "const t = { timeout: kBaseTimeout + 2 * kOther + 15000 };",
     ].join("\n");
     const { deadlines } = checkText(helperFile, text);
     assert.deepEqual(deadlines, [
@@ -33,6 +41,9 @@ test("finds each kind of bare deadline", () => {
         { line: 8, text: "300000" },
         { line: 9, text: "5000" },
         { line: 10, text: "1000" },
+        { line: 11, text: "30000" },
+        { line: 12, text: "120000" },
+        { line: 13, text: "15000" },
     ]);
 });
 
@@ -46,8 +57,32 @@ test("leaves deadlines through slowed(), names, and code that runs in the page a
         "const NOT_COMING_MS = 1500;",
         "const start = Date.now() - 100;",
         "setTimeout(done, 1000);",
+        "const probe = () => { const deadline = Date.now() + 1000; };",
+        "function measure() { return wait({ timeout: 100 }); }",
+        "await page.evaluate(probe);",
+        "await locator.evaluate(measure, undefined, { timeout: slowed(15000) });",
     ].join("\n");
     assert.deepEqual(checkText(helperFile, text).deadlines, []);
+});
+
+test("finds a number passed by position as a deadline parameter", () => {
+    const helpers = helperDeadlineParams([
+        "export async function confirmRecycleBox(bloomPid, timeoutMs) {}",
+        "export const waitForBox = (page, name, kWaitMs) => {};",
+    ]);
+    const text = [
+        "async function local(page, deadlineMs) {}",
+        "await confirmRecycleBox(bloomPid, 30000);",
+        'waitForBox(page, "x", 5000);',
+        "await local(page, 2000);",
+        "await confirmRecycleBox(bloomPid, kTimeout);",
+        "await other(bloomPid, 30000);",
+    ].join("\n");
+    assert.deepEqual(checkText(helperFile, text, helpers).deadlines, [
+        { line: 2, text: "30000" },
+        { line: 3, text: "5000" },
+        { line: 4, text: "2000" },
+    ]);
 });
 
 test("--fix wraps each deadline and imports slowed after the last import", () => {
