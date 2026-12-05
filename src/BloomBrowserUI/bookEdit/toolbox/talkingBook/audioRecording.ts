@@ -273,8 +273,7 @@ export default class AudioRecording implements IAudioRecorder {
             listen: Status.Disabled,
         },
         recordingMode: RecordingMode.Unknown,
-        hasAudio: false,
-        hasRecordableDivs: false,
+        cursorIsInRecordableBox: false,
         haveACurrentTextboxModeRecording: false,
         inShowPlaybackOrderMode: false,
         showingImageDescriptions: false,
@@ -5014,12 +5013,16 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     private updateDisplay(maySetHighlight = true): void {
-        // It's a bit expensive to do the test for text present, but without it,
-        // Import Recording will be improperly enabled on an empty page.
         const hasRecordableDivs =
             this.getRecordableDivs(true, false).length > 0;
-        const currentPlaybackMode =
-            this.getCurrentPlaybackMode(maySetHighlight);
+        const currentTextBox = this.getCurrentTextBox(maySetHighlight);
+        const currentPlaybackMode = currentTextBox
+            ? this.getPlaybackMode(currentTextBox)
+            : RecordingMode.Sentence;
+        // The Advanced section's controls act on the box that has the cursor, so they are
+        // enabled only while there is a current box, which always has something to record.
+        // Clicking in an empty box leaves no current box, however much text other boxes have.
+        const cursorIsInRecordableBox = !!currentTextBox;
         let haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
         if (
@@ -5038,8 +5041,7 @@ export default class AudioRecording implements IAudioRecorder {
         // update uiState and rerender the React talking book tool controls
         this.uiState.haveACurrentTextboxModeRecording =
             haveACurrentTextboxModeRecording;
-        this.uiState.hasAudio = this.haveAudio;
-        this.uiState.hasRecordableDivs = hasRecordableDivs;
+        this.uiState.cursorIsInRecordableBox = cursorIsInRecordableBox;
         this.uiState.inShowPlaybackOrderMode = this.inShowPlaybackOrderMode;
         this.uiState.showingImageDescriptions = this.showingImageDescriptions;
         this.uiState.recordingMode = this.recordingMode;
