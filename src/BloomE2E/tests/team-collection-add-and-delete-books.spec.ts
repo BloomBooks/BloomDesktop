@@ -18,7 +18,7 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { makeBookFromTemplate, typeInGroup } from "../helpers/bookMaking";
 import {
     bookPaneEditButton,
@@ -39,7 +39,7 @@ import {
     kTestUser,
     openTeamCollectionDialog,
     pollWhileBloomCatchesUp,
-    showTeamCollectionDialogTab,
+    statusTabText,
     statusPanel,
     teamCollectionButton,
     teamCollectionDialog,
@@ -177,12 +177,6 @@ async function deleteBook(
         )
         .toBe(false);
     await clickBookTile(user.page, then.id);
-}
-
-/** The text of the Status tab of the open Team Collection dialog. */
-async function statusTabText(dialog: Locator): Promise<string> {
-    await showTeamCollectionDialogTab(dialog, "Status");
-    return dialog.getByRole("tabpanel").innerText();
 }
 
 /**

@@ -366,6 +366,12 @@ export async function showTeamCollectionDialogTab(
     await expect(tabLocator).toHaveAttribute("aria-selected", "true");
 }
 
+/** The text of the Status tab of the open Team Collection dialog. */
+export async function statusTabText(dialog: Locator): Promise<string> {
+    await showTeamCollectionDialogTab(dialog, "Status");
+    return dialog.getByRole("tabpanel").innerText();
+}
+
 /** Close the Team Collection dialog with its Close button. */
 export async function closeTeamCollectionDialog(
     dialog: Locator,
