@@ -656,20 +656,22 @@ already has everything that shape of suite needs, so after the port, adding it i
 edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
 is worth keeping — page loads are the slow part either way.
 
-## Helpers' own deadlines do not stretch under load
+## Specs' own deadlines do not stretch under load
 
-`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
-but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`, and those keep
-it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
-die at a helper's deadline: an Import button that was not clickable within 5s ended one
-investigation of BL-16873 before the step under test, and a run that ends that way says nothing
-about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
-assertions that write out the config's own default and could simply drop it. Not all: a
-`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
-govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
-those need theirs through `slowed()`. The shorter ones need their deadline taken through
-`slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
-`timeout:` would keep new ones from slipping past.
+`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the deadlines in `playwright.config.ts` and
+every deadline written as `slowed(ms)`, which the fixtures and helpers now use for all of theirs.
+The specs do not: about 1,200 deadlines in 385 files under `tests/` are bare numbers (a
+`timeout:`, a `test.setTimeout()`, a `timeoutMs` constant, a number passed to a helper's
+`timeoutMs`), and those keep their value. Under
+`scripts/run-under-load.mjs` a step of a spec that is only slow, not stuck, can therefore still die
+at the spec's own deadline, and a run that ends that way says nothing about the race being chased.
+The fix is mechanical: `node scripts/checkTimeouts.mjs --fix tests` wraps each in `slowed()`, which
+leaves every deadline as it is when `BLOOM_E2E_SLOW` is unset. Then add `"tests"` to
+`kCheckedFolders` in `scripts/checkTimeouts.mjs`, so that `pnpm typecheck` fails on a new bare one.
+`tests/all-pages-follows-the-book.spec.ts` declares its own `kPageLayoutUpdateTimeout = 120_000`
+beside the helper's `kPageLayoutUpdateTimeout` in `helpers/pageLayoutUpdate.ts`, which now
+stretches; the spec should import the helper's. A pull request this wide is easier to review, and
+to run, in a few parts by file name.
 (Found 2026-11-29.)
 
 ## A component test lost its connection to the dev server, and we cannot say why

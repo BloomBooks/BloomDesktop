@@ -7,6 +7,7 @@
 // AutomationId, so that nothing depends on the words of Bloom's UI language.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Wait up to `timeoutMs` for the Recycle Bin box of the Bloom with process id `bloomPid`, press its
@@ -86,7 +87,7 @@ do {
                     BLOOM_E2E_PID: String(bloomPid),
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                 },
-                timeout: timeoutMs + 60000,
+                timeout: timeoutMs + slowed(60000),
             },
             (error, stdout, stderr) =>
                 error

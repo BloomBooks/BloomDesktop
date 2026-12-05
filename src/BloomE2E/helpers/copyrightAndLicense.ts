@@ -6,6 +6,7 @@
 // holding.
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 // There is deliberately no direct-API "set the copyright" helper. The obvious endpoint,
 // copyrightAndLicense/bookCopyrightAndLicense, is handled on Bloom's UI thread and deadlocks when a
@@ -23,7 +24,7 @@ function dialog(page: Page): Locator {
 export async function waitForCopyrightDialog(page: Page): Promise<void> {
     await dialog(page)
         .getByLabel("Copyright Holder")
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
 }
 
 /**
@@ -41,12 +42,12 @@ export async function setCopyrightHolder(
     const holderField = dialog(page).getByLabel("Copyright Holder");
     await holderField.click();
     await holderField.fill(holder);
-    await expect(holderField).toHaveValue(holder, { timeout: 15000 });
+    await expect(holderField).toHaveValue(holder, { timeout: slowed(15000) });
 
     const ok = dialog(page).getByRole("button", { name: "OK", exact: true });
-    await expect(ok).toBeEnabled({ timeout: 15000 });
+    await expect(ok).toBeEnabled({ timeout: slowed(15000) });
     await ok.click();
-    await expect(dialog(page)).toHaveCount(0, { timeout: 30000 });
+    await expect(dialog(page)).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** The open Copyright and License dialog, for pictures (saveScreenshotIfAsked). */
@@ -69,7 +70,7 @@ export async function setNotATranslation(
         name: "Not a translation or new version",
     });
     try {
-        await checkbox.waitFor({ state: "visible", timeout: 15000 });
+        await checkbox.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         throw new Error(
             'The Copyright and License dialog has no "Not a translation or new version" check box, ' +
@@ -79,11 +80,11 @@ export async function setNotATranslation(
     await checkbox.setChecked(notATranslation);
     await expect(checkbox).toBeChecked({
         checked: notATranslation,
-        timeout: 15000,
+        timeout: slowed(15000),
     });
 
     const ok = dialog(page).getByRole("button", { name: "OK", exact: true });
-    await expect(ok).toBeEnabled({ timeout: 15000 });
+    await expect(ok).toBeEnabled({ timeout: slowed(15000) });
     await ok.click();
-    await expect(dialog(page)).toHaveCount(0, { timeout: 30000 });
+    await expect(dialog(page)).toHaveCount(0, { timeout: slowed(30000) });
 }

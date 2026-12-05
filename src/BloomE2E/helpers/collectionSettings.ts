@@ -26,6 +26,7 @@ import {
     type IChooserLanguage,
 } from "./languageChooser";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The collection settings a test can rewrite. Everything else keeps Bloom's defaults. */
 export interface ICollectionSettings {
@@ -246,7 +247,7 @@ export async function openCollectionSettings(page: Page): Promise<void> {
     await expect(
         collectionSettingsDialog(page).getByRole("tab").first(),
         "the Collection Settings dialog never showed its pages",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -1061,7 +1062,7 @@ export async function clickAndFollowRestart(
     renamedTo?: string,
 ): Promise<Page> {
     const page = bloomApp.page;
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     // Pre-handled so a click failing for another reason cannot surface later as an unhandled
     // rejection charged to some other test.
     pageClosed.catch(() => undefined);

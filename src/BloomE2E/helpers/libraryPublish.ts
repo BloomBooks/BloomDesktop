@@ -10,6 +10,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
 
 /** The two things a book must have before Bloom will let it be uploaded. */
 export type UploadRequirement = "Title" | "Copyright";
@@ -42,7 +43,7 @@ export async function openPublishToWeb(page: Page): Promise<void> {
     await selectPublishDestination(page, "Web");
     await page
         .getByTestId("publish-to-web-steps")
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
 }
 
 /**
@@ -78,7 +79,7 @@ export async function expectMissingRequirements(
 ): Promise<void> {
     await expect
         .poll(async () => (await getMissingRequirements(page)).join(", "), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBe(expected.join(", "));
@@ -97,7 +98,7 @@ export async function clickToFixMissingItem(
     requirement: UploadRequirement,
 ): Promise<void> {
     const warning = page.getByTestId(WARNING_TEST_ID[requirement]);
-    await warning.waitFor({ state: "visible", timeout: 30000 });
+    await warning.waitFor({ state: "visible", timeout: slowed(30000) });
     await warning.getByRole("link").click();
 }
 
@@ -117,7 +118,7 @@ export async function expectAgreementsShowing(
 ): Promise<void> {
     await expect
         .poll(async () => areAgreementsShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBe(showing);
@@ -129,7 +130,9 @@ export async function expectAgreementsShowing(
  */
 export async function acceptAllAgreements(page: Page): Promise<void> {
     const agreements = page.getByTestId("upload-agreement");
-    await agreements.first().waitFor({ state: "visible", timeout: 30000 });
+    await agreements
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(30000) });
     const count = await agreements.count();
     if (count !== 3)
         throw new Error(
@@ -138,7 +141,7 @@ export async function acceptAllAgreements(page: Page): Promise<void> {
     for (let i = 0; i < count; i++) {
         const box = agreements.nth(i).locator('input[type="checkbox"]');
         if (!(await box.isChecked())) await box.click();
-        await expect(box).toBeChecked({ timeout: 15000 });
+        await expect(box).toBeChecked({ timeout: slowed(15000) });
     }
 }
 
@@ -195,7 +198,7 @@ export async function expectUploadStepButtons(
         .poll(
             async () =>
                 describeUploadStepButtons(await getUploadStepButtons(page)),
-            { timeout: 30000, message },
+            { timeout: slowed(30000), message },
         )
         .toBe(describeUploadStepButtons(expected));
 }
@@ -222,7 +225,7 @@ export async function waitForTemplateUploadWarning(
     page: Page,
 ): Promise<string> {
     const warning = templateUploadWarning(page);
-    await warning.waitFor({ state: "visible", timeout: 60000 });
+    await warning.waitFor({ state: "visible", timeout: slowed(60000) });
     return (await warning.innerText()).trim();
 }
 
@@ -238,7 +241,7 @@ export async function declineTemplateUploadWarning(page: Page): Promise<void> {
         .getByRole("button", { name: "No", exact: true })
         .click();
     await expect(templateUploadWarning(page)).toHaveCount(0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -328,7 +331,7 @@ export async function getBookSummary(page: Page): Promise<string> {
  */
 export async function uploadBookForReal(
     page: Page,
-    timeoutMs = 300000,
+    timeoutMs = slowed(300000),
     onSameBookChosen?: (dialog: Locator) => Promise<void>,
 ): Promise<string[]> {
     const steps = page.getByTestId("publish-to-web-steps");
@@ -348,7 +351,7 @@ export async function uploadBookForReal(
     await expect(
         doneLink,
         "The previous upload's link stayed showing after Upload Book was clicked.",
-    ).toBeHidden({ timeout: 30000 });
+    ).toBeHidden({ timeout: slowed(30000) });
 
     // A re-upload asks the "same book?" question once Bloom has found the copy on the server, which
     // takes a round trip after "Checking for existing copy on server..." shows; a first upload goes

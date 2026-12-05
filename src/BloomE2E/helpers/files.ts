@@ -6,6 +6,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect } from "@playwright/test";
 import { readBookId } from "./collection";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * A fingerprint of every file under `folder`: relative path to a SHA-1 of its bytes. Two calls
@@ -91,7 +92,7 @@ export async function waitForBookFolderRenamed(
     collectionDir: string,
     bookId: string,
     oldFolder: string,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<string> {
     let found: { folders: string[]; unreadable: string[] } = {
         folders: [],

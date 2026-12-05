@@ -17,6 +17,7 @@ import { getUiString } from "./api";
 import { readZip, type IArchiveEntry } from "./bulkBloomPub";
 import { answerSaveAsDialog, getForegroundWindow } from "./nativeDialogs";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
 
 /** The ePUB screen's preview, and the folder whose ePUB it shows. */
 export interface IEpubPreview {
@@ -51,7 +52,7 @@ export async function previewEpub(page: Page): Promise<IEpubPreview> {
                 return false;
             },
             {
-                timeout: 180000,
+                timeout: slowed(180000),
                 message: "The ePUB screen never showed its Readium preview.",
             },
         )
@@ -69,7 +70,7 @@ export async function previewEpub(page: Page): Promise<IEpubPreview> {
     );
     await readium!
         .locator("#page-content")
-        .waitFor({ state: "attached", timeout: 30000 });
+        .waitFor({ state: "attached", timeout: slowed(30000) });
     return { readium: readium!, stagingFolder };
 }
 
@@ -93,14 +94,14 @@ async function closeEpubProgressBox(page: Page): Promise<void> {
                 return (await close.isVisible()) ? "done" : "working";
             },
             {
-                timeout: 180000,
+                timeout: slowed(180000),
                 message: 'The "Creating ePUB..." box never finished.',
             },
         )
         .not.toBe("working");
     if ((await box.count()) > 0) {
         await close.click();
-        await box.waitFor({ state: "detached", timeout: 30000 });
+        await box.waitFor({ state: "detached", timeout: slowed(30000) });
     }
 }
 
@@ -264,7 +265,7 @@ async function openEpubScreen(page: Page): Promise<void> {
     await selectPublishDestination(page, "ePUB");
     await page
         .locator("#a11yCheckerLink")
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
 }
 
 /**
@@ -285,7 +286,12 @@ export async function saveEpub(
     await openEpubScreen(page);
     const foregroundBefore = await getForegroundWindow();
     await page.getByTestId("PublishTab.Save").click();
-    await answerSaveAsDialog(bloomPid, filePath, 120000, foregroundBefore);
+    await answerSaveAsDialog(
+        bloomPid,
+        filePath,
+        slowed(120000),
+        foregroundBefore,
+    );
     // Bloom writes the zip after the dialog closes (EpubMaker.ZipAndSaveEpub). A zip's directory
     // is the last thing written, so the file is whole once readZip can read it.
     await expect
@@ -300,7 +306,7 @@ export async function saveEpub(
                 }
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom did not finish writing the ePUB at ${filePath}.`,
             },
         )

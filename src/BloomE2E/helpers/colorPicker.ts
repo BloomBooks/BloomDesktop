@@ -9,6 +9,7 @@
 
 import { expect, type Frame, type Locator } from "@playwright/test";
 import { cssColorToHex } from "./cssValues";
+import { slowed } from "../fixtures/slowMode";
 
 /** A color as red, green and blue (0-255) and alpha (0-1). */
 export interface IRgba {
@@ -137,7 +138,9 @@ export async function clickPaletteSwatch(
     const swatches = colorPicker(frame).locator(
         ".swatch-section .color-swatch > div:last-child",
     );
-    await swatches.first().waitFor({ state: "visible", timeout: 15000 });
+    await swatches
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(15000) });
     const colors = (
         await swatches.evaluateAll((elements) =>
             elements.map((e) => getComputedStyle(e).backgroundColor),
@@ -168,7 +171,9 @@ export async function getPaletteSwatchOpacities(
     const swatches = colorPicker(frame).locator(
         ".swatch-section .color-swatch > div:last-child",
     );
-    await swatches.first().waitFor({ state: "visible", timeout: 15000 });
+    await swatches
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(15000) });
     const backgrounds = await swatches.evaluateAll((elements) =>
         elements.map((e) => {
             const style = getComputedStyle(e);
@@ -279,7 +284,7 @@ export async function closeColorPickerWith(
     await expect(
         dialog,
         `The color picker did not close after ${button}.`,
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
 }
 
 /** Close the picker by clicking outside it, near the corner of the page frame, and wait for it to go. */
@@ -292,7 +297,7 @@ export async function closeColorPickerByClickingOutside(
     await expect(
         colorPicker(frame),
         "The color picker did not close when clicked outside.",
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
 }
 
 /** Close the picker with the Escape key, and wait for it to go. */
@@ -301,7 +306,7 @@ export async function closeColorPickerWithEscape(frame: Frame): Promise<void> {
     await expect(
         colorPicker(frame),
         "The color picker did not close on Escape.",
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
 }
 
 /**

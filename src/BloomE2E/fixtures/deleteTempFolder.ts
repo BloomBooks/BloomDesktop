@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { slowed } from "./slowMode";
 
 /** An entry of the folder that could not be deleted, and the error code Windows gave. */
 interface IUndeletableEntry {
@@ -193,7 +194,7 @@ function describeWhatHoldsFolder(folder: string): string {
                 ],
                 {
                     encoding: "utf8",
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     env: {
                         ...process.env,
                         BLOOM_E2E_LOCKED_PATHS: JSON.stringify(

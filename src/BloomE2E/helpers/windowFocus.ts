@@ -19,6 +19,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { expect } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 
 /** Who has the foreground and the keyboard, as of one moment. */
 export interface IFocusSample {
@@ -245,7 +246,7 @@ export function describeFocus(sample: IFocusSample, bloomPid: number): string {
 export async function expectBloomActive(
     bloomPid: number,
     what: string,
-    timeoutMs = 15000,
+    timeoutMs = slowed(15000),
 ): Promise<void> {
     let last: IFocusSample | undefined;
     await expect

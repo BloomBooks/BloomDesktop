@@ -14,6 +14,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** One of Bloom's undo mechanisms, in the order the Undo button consults them. */
 export type UndoMechanism =
@@ -171,7 +172,7 @@ export async function expectUndoMechanismCalls(
     page: Page,
     expected: Partial<IUndoMechanismCalls>,
     gesture: string,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await expect
         .poll(async () => getUndoMechanismCalls(page), {
@@ -219,7 +220,7 @@ export async function waitForUndoAvailableFrom(
                     }
                 }, mechanism),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The ${mechanism} undo never had anything to undo.`,
             },
         )
@@ -269,7 +270,7 @@ export async function clickUndoButton(page: Page): Promise<void> {
     await expect(
         button,
         "The Undo button never became enabled, so Bloom says there is nothing to undo.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
 }
 
