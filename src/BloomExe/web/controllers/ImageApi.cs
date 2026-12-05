@@ -131,7 +131,7 @@ namespace Bloom.web.controllers
             else
                 langs = new List<string> { "en" }; // emergency fall back -- probably never used.
             var imageNameToPages = GetFilteredImageNameToPagesDictionary(domBody, langs);
-            var credits = new Dictionary<string, List<string>>();
+            var creditOfImage = new Dictionary<string, string>();
             var missingCredits = new List<string>();
             foreach (var kvp in imageNameToPages)
             {
@@ -144,12 +144,13 @@ namespace Bloom.web.controllers
                 var credit = meta.MinimalCredits(langs, out dummy);
                 if (string.IsNullOrEmpty(credit))
                     missingCredits.Add(kvp.Key);
-                if (!string.IsNullOrEmpty(credit))
-                {
-                    var pageList = kvp.Value;
-                    BuildCreditsDictionary(credits, credit, pageList);
-                }
+                else
+                    creditOfImage.Add(kvp.Key, credit);
             }
+            var credits = GroupPagesByCredit(
+                GetImageUsagesInBookOrder(domBody, langs),
+                creditOfImage
+            );
             var collectedCredits = CollectFormattedCredits(credits, langs);
             var total = collectedCredits.Aggregate(
                 new StringBuilder(),
@@ -308,25 +309,32 @@ namespace Bloom.web.controllers
             return nextPageNum == prevPage + 1;
         }
 
-        private static void BuildCreditsDictionary(
-            Dictionary<string, List<string>> credits,
-            string credit,
-            List<string> listOfPageUsages
+        /// <summary>
+        /// Returns each credit string, in the order in which the book first uses it, with the
+        /// pages of the images that have that credit, in book order. Several image files can
+        /// share a credit string, and can share a page too, so each page is listed once.
+        /// Images that creditOfImage does not name are left out.
+        /// Internal for testing.
+        /// </summary>
+        internal static Dictionary<string, List<string>> GroupPagesByCredit(
+            IEnumerable<(string name, string pageNum)> imageUsagesInBookOrder,
+            IReadOnlyDictionary<string, string> creditOfImage
         )
         {
-            // need to see if 'credit' string is already in dict
-            // if not, add it along with the associated 'List<string> listOfPageUsages'
-            // if yes, aggregate the new List<string> pages with what's already on file in the dict.
-            List<string> oldPagesList;
-            if (credits.TryGetValue(credit, out oldPagesList))
+            var credits = new Dictionary<string, List<string>>();
+            foreach (var (name, pageNum) in imageUsagesInBookOrder)
             {
-                oldPagesList.AddRange(listOfPageUsages);
-                credits[credit] = oldPagesList;
+                if (!creditOfImage.TryGetValue(name, out var credit))
+                    continue;
+                if (!credits.TryGetValue(credit, out var pages))
+                {
+                    pages = new List<string>();
+                    credits.Add(credit, pages);
+                }
+                if (!pages.Contains(pageNum))
+                    pages.Add(pageNum);
             }
-            else
-            {
-                credits.Add(credit, listOfPageUsages);
-            }
+            return credits;
         }
 
         /// <summary>
@@ -354,6 +362,35 @@ namespace Bloom.web.controllers
         )
         {
             var imageNameToPages = new Dictionary<string, List<string>>();
+            foreach (var (name, pageNum) in GetImageUsagesInBookOrder(domBody, langs))
+            {
+                List<string> currentList;
+                if (imageNameToPages.TryGetValue(name, out currentList))
+                {
+                    if (currentList.Contains(pageNum))
+                        continue; // already got this image on this page
+
+                    currentList.Add(pageNum);
+                }
+                else
+                {
+                    imageNameToPages.Add(name, new List<string> { pageNum });
+                }
+            }
+            return imageNameToPages;
+        }
+
+        /// <summary>
+        /// Yields the file name of each image in the book's pages, with the number or label of
+        /// its page, in the order in which the images occur in the book. Images outside pages,
+        /// in branding and in game buttons are left out, as are images on a page with no number
+        /// or label.
+        /// </summary>
+        private static IEnumerable<(string name, string pageNum)> GetImageUsagesInBookOrder(
+            SafeXmlNode domBody,
+            IEnumerable<string> langs
+        )
+        {
             foreach (
                 SafeXmlElement img in HtmlDom.SelectChildImgAndBackgroundImageElements(
                     domBody as SafeXmlElement
@@ -370,20 +407,8 @@ namespace Bloom.web.controllers
                 var pageNum = HtmlDom.GetNumberOrLabelOfPageWhereElementLives(img, langs);
                 if (string.IsNullOrWhiteSpace(pageNum))
                     continue; // This image is on a page with no pagenumber or something is drastically wrong.
-                List<string> currentList;
-                if (imageNameToPages.TryGetValue(name, out currentList))
-                {
-                    if (currentList.Contains(pageNum))
-                        continue; // already got this image on this page
-
-                    currentList.Add(pageNum);
-                }
-                else
-                {
-                    imageNameToPages.Add(name, new List<string> { pageNum });
-                }
+                yield return (name, pageNum);
             }
-            return imageNameToPages;
         }
 
         private static bool IsImgNotInAPage(SafeXmlElement imgElement)
