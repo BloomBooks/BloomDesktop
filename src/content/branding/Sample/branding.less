@@ -1,5 +1,11 @@
 @import "../branding-base.less";
 
+// The outside back cover's top slot holds a row of logos and a long paragraph, so on a short
+// landscape page (A6Landscape, QuarterLetterLandscape) the text box between it and the bottom
+// slot must give up its 30% floor, or the bottom logos are pushed off the page (BL-17216). See
+// the mixin's comment in branding-base.less.
+.allow-back-cover-text-box-to-squeeze();
+
 .standout {
     color: blue;
 }
