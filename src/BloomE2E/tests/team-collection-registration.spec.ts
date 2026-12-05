@@ -87,6 +87,11 @@ test("Creating or joining a Team Collection asks someone who has not registered 
     test.setTimeout(slowed(6 * 60 * 1000));
     noteTestChangesRegistration();
     const joinedFolder = joinedCollectionFolder(kCollectionName);
+    // The clean-up deletes this folder, so it must be one that this test would make.
+    expect(
+        fs.existsSync(joinedFolder),
+        `Sanity check: ${joinedFolder} is not there yet`,
+    ).toBe(false);
     const chosenFolder = fs.mkdtempSync(
         Path.join(os.tmpdir(), "bloom-e2e-tc-registration-"),
     );
