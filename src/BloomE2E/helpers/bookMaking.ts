@@ -128,7 +128,7 @@ async function selectSourceBook(
  * One book of a source collection (e.g. "Templates" or "Sample Shells"), with the id of that
  * collection. Throws, listing what Bloom does offer, when there is no such collection or book.
  */
-async function findSourceBook(
+export async function findSourceBook(
     page: Page,
     sourceCollectionName: string,
     bookTitle: string,

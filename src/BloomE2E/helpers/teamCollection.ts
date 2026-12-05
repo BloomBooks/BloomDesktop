@@ -138,6 +138,25 @@ export async function checkOutSelectedBook(page: Page): Promise<void> {
 }
 
 /**
+ * Type a comment in "What changes did you make?" of the selected book's status panel, and wait
+ * until Bloom has it.
+ */
+export async function typeCheckInComment(
+    page: Page,
+    comment: string,
+): Promise<void> {
+    const box = statusPanel(page).locator("input[type=text]");
+    await expect(box).toBeVisible();
+    const posted = page.waitForResponse(
+        (response) =>
+            response.url().includes("teamCollection/checkinMessage") &&
+            response.request().postData() === comment,
+    );
+    await box.fill(comment);
+    await posted;
+}
+
+/**
  * Check the selected book in with the Check in book button of the Team Collection status panel on
  * the Collections tab, and wait until Bloom says the book may no longer be changed.
  */

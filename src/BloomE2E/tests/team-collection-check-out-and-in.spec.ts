@@ -17,47 +17,36 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import type { Locator, Page } from "@playwright/test";
-import { describeProblems } from "../fixtures/problemDialogWatcher";
-import {
-    addPage,
-    editBook,
-    getContentPages,
-    goToPage,
-    makeBookFromTemplate,
-    typeInGroup,
-} from "../helpers/bookMaking";
-import { readPagesOnDisk } from "../helpers/bookHtml";
-import { clickBookTile, listEditableBooks } from "../helpers/collection";
+import { clickBookTile } from "../helpers/collection";
 import type { IBookInfo } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import {
-    confirmRemovePageDialog,
-    openRemovePageDialog,
-} from "../helpers/pageList";
 import {
     bookTileAvatar,
     checkInSelectedBook,
     checkOutSelectedBook,
     clickAndFollowReload,
     closeTeamCollectionDialog,
-    createTeamCollection,
+    expectHistoryToStartWith,
     kTestUser,
     openTeamCollectionDialog,
     pollWhileBloomCatchesUp,
-    expectHistoryToStartWith,
     showSelectedBookHistory,
     showSelectedBookPreview,
     showTeamCollectionDialogTab,
     statusPanel,
-    teamCollectionFolderIn,
+    typeCheckInComment,
 } from "../helpers/teamCollection";
 import {
-    copyWhatCanBeRead,
+    bookFileText,
+    changeBookPages,
     kTeammateUser,
-    startTeammate,
+    makeTeamCollectionWithTeammate,
+    pageIdsOnDisk,
+    stopTeammateAfterTest,
+    teammatesCopy,
     type ITeammate,
 } from "../helpers/teammate";
-import { getTabs, switchTab } from "../helpers/workspace";
+import { getTabs } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
 const kCollectionName = "tc-check-out-and-in";
@@ -71,56 +60,6 @@ test.use({
     },
     experimentalFeatures: ["team-collections"],
 });
-
-const kTextBoxes = ".bloom-translationGroup:not(.bloom-imageDescription)";
-
-/**
- * Change a book the way a person does when they work on it: add pages, type on one, and remove
- * another, in the Edit tab. Leaves the Collections tab showing. Returns the text it typed.
- */
-async function changeBookPages(
-    page: Page,
-    book: IBookInfo,
-    text: string,
-): Promise<void> {
-    await editBook(page, book.folderPath);
-    await addPage(page, "Basic Text & Image", 3);
-    const pages = await getContentPages(page);
-    await goToPage(page, pages[0].id);
-    await typeInGroup(page, kTextBoxes, "en", text);
-    await goToPage(page, pages[pages.length - 1].id);
-    await openRemovePageDialog(page);
-    await confirmRemovePageDialog(page);
-    await switchTab(page, "collection");
-}
-
-/** The ids of a book's pages, in order, as its file on disk has them. */
-async function pageIdsOnDisk(
-    page: Page,
-    bookFolder: string,
-): Promise<string[]> {
-    return (await readPagesOnDisk(page, bookFolder)).map((p) => p.id);
-}
-
-/** The text of a book's file on disk. */
-function bookFileText(bookFolder: string): string {
-    const name = fs
-        .readdirSync(bookFolder)
-        .find((file) => file.endsWith(".htm"));
-    if (!name) throw new Error(`No .htm file in ${bookFolder}`);
-    return fs.readFileSync(Path.join(bookFolder, name), "utf8");
-}
-
-/** The same book in the teammate's own collection folder. */
-function teammatesCopy(teammate: ITeammate, book: IBookInfo): IBookInfo {
-    return {
-        ...book,
-        folderPath: Path.join(
-            teammate.collectionDir,
-            Path.basename(book.folderPath),
-        ),
-    };
-}
 
 /**
  * What each Bloom shows of a book that one of them has checked out: the owner's avatar on the
@@ -191,19 +130,6 @@ async function expectCheckedOutTo(
     ).toHaveCount(0);
 }
 
-/** Type a comment in "What changes did you make?" and wait until Bloom has it. */
-async function typeCheckInComment(page: Page, comment: string): Promise<void> {
-    const box = statusPanel(page).locator("input[type=text]");
-    await expect(box).toBeVisible();
-    const posted = page.waitForResponse(
-        (response) =>
-            response.url().includes("teamCollection/checkinMessage") &&
-            response.request().postData() === comment,
-    );
-    await box.fill(comment);
-    await posted;
-}
-
 /**
  * Check, in the Bloom that did NOT change `book`, what it shows once the other checked it in:
  * the avatar gone, and a status panel that asks for a reload.
@@ -243,7 +169,6 @@ async function expectCheckInFirst(
 }
 
 test("two teammates see each other's check-outs and check-ins, and get each other's changes [Test Case ID 809]", async ({
-    page,
     bloomApp,
     step,
 }) => {
@@ -252,30 +177,23 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
         Path.join(os.tmpdir(), "bloom-e2e-tc-checkout-"),
     );
     let teammate: ITeammate | undefined;
+    let bookA!: IBookInfo;
+    let bookB!: IBookInfo;
     let passed = false;
     try {
-        await step("User A makes two books and a Team Collection", async () => {
-            await makeBookFromTemplate(page, "Basic Book");
-            await makeBookFromTemplate(page, "Basic Book");
-            await switchTab(page, "collection");
-            await createTeamCollection(bloomApp, chosenFolder);
-        });
-        await step("User B joins the Team Collection", async () => {
-            teammate = await startTeammate(
-                teamCollectionFolderIn(chosenFolder, kCollectionName),
-                { name: kCollectionName, languages: ["en"] },
-                { experimentalFeatures: ["team-collections"] },
-            );
-        });
+        await step(
+            "User A makes two books and a Team Collection, and User B joins it",
+            async () => {
+                ({ teammate, bookA, bookB } =
+                    await makeTeamCollectionWithTeammate(
+                        bloomApp,
+                        chosenFolder,
+                        kCollectionName,
+                        test.info().outputPath("teammate"),
+                    ));
+            },
+        );
         const b = teammate!;
-        const [bookA, bookB] = await listEditableBooks(bloomApp.page);
-        expect(
-            (await listEditableBooks(b.page)).map((book) => book.id).sort(),
-            "Sanity check: User B has both books",
-        ).toEqual([bookA.id, bookB.id].sort());
-        // A Bloom with no book selected does not refresh its tiles when a teammate checks a book
-        // out or in (BL-17355), so User B selects one first, as a person at work would have.
-        await clickBookTile(b.page, bookB.id);
         const userA = {
             page: bloomApp.page,
             initial: kTestUser.firstName[0],
@@ -455,23 +373,11 @@ test("two teammates see each other's check-outs and check-ins, and get each othe
         );
         passed = true;
     } finally {
-        // On a failure, keep what explains a transfer that went wrong: User B's log and
-        // collection, and the shared folder (the fixture keeps only User A's).
-        const evidenceDir = passed
-            ? undefined
-            : test.info().outputPath("teammate");
-        if (evidenceDir)
-            copyWhatCanBeRead(
-                chosenFolder,
-                Path.join(evidenceDir, "shared-folder"),
-            );
-        const problems = (await teammate?.stop(evidenceDir)) ?? [];
-        fs.rmSync(chosenFolder, { recursive: true, force: true });
-        if (problems.length > 0) {
-            const description = `User B's Bloom: ${describeProblems(problems)}`;
-            // A test that already failed keeps its own error; the problems go with it.
-            if (passed) throw new Error(description);
-            console.error(description);
-        }
+        await stopTeammateAfterTest(
+            teammate,
+            chosenFolder,
+            passed,
+            test.info().outputPath("teammate"),
+        );
     }
 });
