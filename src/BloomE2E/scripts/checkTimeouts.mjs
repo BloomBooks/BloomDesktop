@@ -9,24 +9,26 @@
 // A deadline is any of these whose value is a number, or arithmetic on numbers (6 * 60 * 1000):
 //  - a `timeout:` property, as in `click({ timeout: 5000 })` or a subprocess's options;
 //  - the fallback of a `timeout:` property, as in `timeout: options.timeout ?? 15000`;
-//  - a parameter, destructured option or variable whose name contains "timeout", given a number
-//    as its default or value, as in `timeoutMs = 30000` or `const kProbeTimeoutMs = 2000`;
-//  - the argument of `test.setTimeout()`.
-// A wait that should not stretch is rare. Write its number through a named constant whose name
-// does not contain "timeout", with a comment that says why it must not stretch.
+//  - a parameter, destructured option or variable whose name contains "timeout", "deadline" or
+//    "wait ms", given a number as its default or value, as in `timeoutMs = 30000`,
+//    `const LAUNCH_DEADLINE_MS = 300000` or `const kTableWaitMs = 5000`;
+//  - the argument of `test.setTimeout()`;
+//  - the number added to the time now, as in `const deadline = Date.now() + 15000`.
+// A wait that should not stretch is rare, such as a short wait for something that should not
+// happen. Name its number so that the name says what it is, not that it is a timeout, with a
+// comment that says why it must not stretch.
 
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
 import * as path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 const e2eFolder = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ts = createRequire(import.meta.url)("typescript");
 
 /**
  * The folders and files whose deadlines must all go through slowed(). tests/ is not among them
- * yet: the specs still name about 1,160 bare deadlines (AUTOMATION-DEBT.md, "Specs' own deadlines
- * do not stretch under load").
+ * yet (AUTOMATION-DEBT.md, "Specs' own deadlines do not stretch under load").
  */
 const kCheckedFolders = [
     "fixtures",
@@ -35,8 +37,8 @@ const kCheckedFolders = [
     "playwright.config.ts",
 ];
 
-/** The file that defines slowed(), whose numbers are factors, not deadlines. */
-const kSkippedFiles = new Set(["fixtures/slowMode.ts"]);
+/** A name that holds a deadline: kProbeTimeoutMs, LAUNCH_DEADLINE_MS, kTableWaitMs, WAIT_MS. */
+const kDeadlineName = /timeout|deadline|wait_?ms/i;
 
 /** True when `node` is a number, or arithmetic on numbers, with no name in it. */
 function isConstantNumber(node) {
@@ -99,12 +101,8 @@ function runsInPage(node) {
     const call = node.parent;
     if (!call || !ts.isCallExpression(call) || !call.arguments.includes(node))
         return false;
-    const callee = call.expression;
-    const name = ts.isPropertyAccessExpression(callee)
-        ? callee.name.text
-        : ts.isIdentifier(callee)
-          ? callee.text
-          : undefined;
+    // `page.evaluate(...)` or a bare `evaluate(...)`
+    const name = call.expression.getText().split(".").pop();
     return kPageSideCalls.has(name);
 }
 
@@ -124,18 +122,22 @@ function findBareDeadlines(source) {
             (ts.isParameter(node) ||
                 ts.isBindingElement(node) ||
                 ts.isVariableDeclaration(node)) &&
-            /timeout/i.test(nameText(node.name) ?? "")
+            kDeadlineName.test(nameText(node.name) ?? "")
         ) {
             value = bareDeadlineIn(node.initializer);
         } else if (
             ts.isCallExpression(node) &&
-            ts.isPropertyAccessExpression(node.expression) &&
-            node.expression.name.text === "setTimeout" &&
-            ts.isIdentifier(node.expression.expression) &&
-            node.expression.expression.text === "test" &&
+            node.expression.getText() === "test.setTimeout" &&
             node.arguments.length === 1
         ) {
             value = bareDeadlineIn(node.arguments[0]);
+        } else if (
+            ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            node.left.getText() === "Date.now()" &&
+            isConstantNumber(node.right)
+        ) {
+            value = node.right;
         }
         if (value) found.push(value);
         ts.forEachChild(node, visit);
@@ -193,19 +195,14 @@ function fix(file, text, source, deadlines) {
     return result;
 }
 
+/** `target` itself when it is a file, or the TypeScript files under it when it is a folder. */
 function listFiles(target) {
-    const stat = fs.statSync(target);
-    if (stat.isFile()) return [target];
+    if (fs.statSync(target).isFile()) return [target];
     return fs
-        .readdirSync(target, { withFileTypes: true })
-        .filter((e) => e.name !== "node_modules")
-        .flatMap((e) => {
-            const full = path.join(target, e.name);
-            if (e.isDirectory()) return listFiles(full);
-            return /\.(ts|mts)$/.test(e.name) && !e.name.endsWith(".d.ts")
-                ? [full]
-                : [];
-        });
+        .readdirSync(target, { recursive: true })
+        .filter((f) => /\.m?ts$/.test(f) && !f.endsWith(".d.ts"))
+        .filter((f) => !f.split(path.sep).includes("node_modules"))
+        .map((f) => path.join(target, f));
 }
 
 /**
@@ -239,14 +236,7 @@ function main(args) {
         targets.length
             ? targets
             : kCheckedFolders.map((f) => path.join(e2eFolder, f))
-    )
-        .flatMap((t) => listFiles(path.resolve(t)))
-        .filter(
-            (f) =>
-                !kSkippedFiles.has(
-                    path.relative(e2eFolder, f).replaceAll("\\", "/"),
-                ),
-        );
+    ).flatMap((t) => listFiles(path.resolve(t)));
 
     let total = 0;
     for (const file of files) {
@@ -275,5 +265,11 @@ function main(args) {
     }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+// Node resolves links in the main module's path, so compare real paths: through a junction or a
+// subst drive, argv[1] and import.meta.url name the same file differently.
+if (
+    process.argv[1] &&
+    fs.realpathSync(process.argv[1]) ===
+        fs.realpathSync(fileURLToPath(import.meta.url))
+)
     main(process.argv.slice(2));

@@ -4,9 +4,8 @@
 //
 // It stretches the deadlines that playwright.config.ts sets (the test's timeout, expect's, each
 // action's and each navigation's), and every deadline that is written as slowed(ms). A wait that
-// names its own `timeout` as a bare number keeps it. The fixtures and helpers write every deadline
-// through slowed(), and `pnpm typecheck` runs scripts/checkTimeouts.mjs, which fails on a bare one
-// there.
+// names its own `timeout` as a bare number keeps it; "Running on a busy machine" in ../README.md
+// says which code writes its deadlines through slowed() and what checks that.
 
 const kSlowVariable = "BLOOM_E2E_SLOW";
 

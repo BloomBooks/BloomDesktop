@@ -11,6 +11,7 @@
 // test reads the uploaded HTML from there to see what Bloom actually sent.
 
 import { xmatterPackInBookHtml } from "./bookHtml";
+import { slowed } from "../fixtures/slowMode";
 
 /** The sandbox parse-server, where the book records live. */
 export const DEV_PARSE_SERVER_URL = "https://dev-server.bloomlibrary.org/parse";
@@ -536,7 +537,7 @@ export async function deleteBookFromDevServer(
             `The Bloom Library API answered ${response.status} to deleting book ${book.objectId} ` +
                 `("${book.title}") from the sandbox: ${await response.text()}`,
         );
-    const deadline = Date.now() + 30000;
+    const deadline = Date.now() + slowed(30000);
     while (Date.now() < deadline) {
         const left = await findBooksOnDevServer([book.bookInstanceId]);
         if (!left.some((b) => b.objectId === book.objectId)) return;

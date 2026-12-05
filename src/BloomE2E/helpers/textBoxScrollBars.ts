@@ -26,7 +26,7 @@ import { slowed } from "../fixtures/slowMode";
 
 // How long to wait for a scroll bar to come or go: Bloom checks a box a second after a key is
 // released, and rebuilds the page's scroll bars a fifth of a second after that.
-const kScrollBarWaitMs = 10000;
+const kScrollBarWaitMs = slowed(10000);
 
 /**
  * Add text at the end of what a text box holds, the way a person carries on typing there. The

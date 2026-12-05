@@ -666,8 +666,11 @@ The specs do not: about 1,160 deadlines in 379 files under `tests/` are bare num
 at the spec's own deadline, and a run that ends that way says nothing about the race being chased.
 The fix is mechanical: `node scripts/checkTimeouts.mjs --fix tests` wraps each in `slowed()`, which
 leaves every deadline as it is when `BLOOM_E2E_SLOW` is unset. Then add `"tests"` to
-`kCheckedFolders` in `scripts/checkTimeouts.mjs`, so that `pnpm typecheck` keeps new bare ones out.
-A pull request this wide is easier to review, and to run, in a few parts by file name.
+`kCheckedFolders` in `scripts/checkTimeouts.mjs`, so that `pnpm typecheck` fails on a new bare one.
+`tests/all-pages-follows-the-book.spec.ts` declares its own `kPageLayoutUpdateTimeout = 120_000`
+beside the helper's `kPageLayoutUpdateTimeout` in `helpers/pageLayoutUpdate.ts`, which now
+stretches; the spec should import the helper's. A pull request this wide is easier to review, and
+to run, in a few parts by file name.
 (Found 2026-11-29.)
 
 ## A component test lost its connection to the dev server, and we cannot say why

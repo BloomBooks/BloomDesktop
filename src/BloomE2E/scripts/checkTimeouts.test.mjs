@@ -1,5 +1,4 @@
-// Tests of scripts/checkTimeouts.mjs. Run with `node --test scripts/checkTimeouts.test.mjs` from
-// src/BloomE2E.
+// Tests of scripts/checkTimeouts.mjs. Run with `pnpm test:scripts` from src/BloomE2E.
 
 import assert from "node:assert/strict";
 import * as path from "node:path";
@@ -19,6 +18,9 @@ test("finds each kind of bare deadline", () => {
         "const wait = (timeoutMs = 300) => timeoutMs;",
         "const options = { timeout: given.timeout ?? 15000 };",
         "const { timeout = 40 } = given;",
+        "const LAUNCH_DEADLINE_MS = 300000;",
+        "const kTableWaitMs = 5000;",
+        "const deadline = Date.now() + 1000 + kTableWaitMs;",
     ].join("\n");
     const { deadlines } = checkText(helperFile, text);
     assert.deepEqual(deadlines, [
@@ -28,6 +30,9 @@ test("finds each kind of bare deadline", () => {
         { line: 5, text: "300" },
         { line: 6, text: "15000" },
         { line: 7, text: "40" },
+        { line: 8, text: "300000" },
+        { line: 9, text: "5000" },
+        { line: 10, text: "1000" },
     ]);
 });
 
@@ -38,6 +43,8 @@ test("leaves deadlines through slowed(), names, and code that runs in the page a
         "await page.evaluate(() => setTimeout(done, 100));",
         "await page.waitForFunction(() => wait({ timeout: 100 }));",
         "const kRetryCount = 3;",
+        "const NOT_COMING_MS = 1500;",
+        "const start = Date.now() - 100;",
         "setTimeout(done, 1000);",
     ].join("\n");
     assert.deepEqual(checkText(helperFile, text).deadlines, []);

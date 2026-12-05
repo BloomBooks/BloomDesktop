@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { apiGetJson } from "./api";
+import { slowed } from "../fixtures/slowMode";
 
 /** Ask Bloom which folder it is keeping its user settings in. */
 export async function getUserSettingsFolder(page: Page): Promise<string> {
@@ -40,7 +41,7 @@ export async function readSavedUserSetting(
     const file = Path.join(folder, "user.config");
     if (!fs.existsSync(file)) return undefined;
     let xml = "";
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + slowed(5000);
     for (;;) {
         try {
             xml = fs.readFileSync(file, "utf8");

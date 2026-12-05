@@ -63,7 +63,7 @@ import { slowed } from "../fixtures/slowMode";
 // How long a table helper waits for the page to show something. Everything waited for here is
 // done by the page's own script in a few milliseconds, so a wait that runs out is a failure, and a
 // long timeout only delays the report of it.
-const kTableWaitMs = 5000;
+const kTableWaitMs = slowed(5000);
 
 /** What a cell holds, as the table records it in `data-content-type`. */
 export type CellContentType = "text" | "image" | "video" | "table";
@@ -2188,7 +2188,7 @@ export async function waitForCellOverflowMarks(
     tableIndex = 0,
 ): Promise<void> {
     // Bloom's one-second delay, plus room for the check itself.
-    const deadline = Date.now() + 1000 + kTableWaitMs;
+    const deadline = Date.now() + slowed(1000) + kTableWaitMs;
     let lastReading = "";
     for (;;) {
         try {

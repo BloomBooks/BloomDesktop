@@ -614,7 +614,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         // then says why, rather than being cut off by Playwright's timeout.
         {
             scope: "worker",
-            timeout: LAUNCH_DEADLINE_MS + 2 * SHELL_READY_TIMEOUT_MS + 60000,
+            timeout:
+                LAUNCH_DEADLINE_MS + 2 * SHELL_READY_TIMEOUT_MS + slowed(60000),
         },
     ],
 
