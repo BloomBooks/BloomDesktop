@@ -29,7 +29,11 @@ import {
     cancelImageChooser,
     pickFileInImageChooser,
 } from "../helpers/imageChooser";
-import { getImagePlacement, selectFirstPictureBox } from "../helpers/images";
+import {
+    chooseImageFileInChooser,
+    getImagePlacement,
+    selectFirstPictureBox,
+} from "../helpers/images";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import {
     answerJpegWarning,
@@ -48,18 +52,20 @@ const PASTE_IMAGE_COMMAND = "EditTab.Image.PasteImage";
 const CHOOSE_IMAGE_COMMAND = "EditTab.Image.ChooseImage";
 
 /**
- * Draw a line drawing, black strokes on white, in the page's browser, and save it as a JPEG at
- * `filePath`, as a scanned drawing saved as a JPG is.
+ * Draw a line drawing, black strokes on white, in the page's browser, and save it at `filePath`
+ * as a JPEG, as a scanned drawing saved as a JPG is, or as an opaque lossy WebP.
  */
-async function writeLineDrawingJpeg(
+async function writeLineDrawing(
     page: Page,
     filePath: string,
+    mimeType: "image/jpeg" | "image/webp",
 ): Promise<void> {
-    const dataUrl = await page.evaluate(() => {
+    const dataUrl = await page.evaluate((mimeType) => {
         const canvas = document.createElement("canvas");
         canvas.width = 400;
         canvas.height = 300;
-        const g = canvas.getContext("2d")!;
+        // No alpha channel, so that a WebP is a simple lossy one, which Bloom converts to a JPEG.
+        const g = canvas.getContext("2d", { alpha: false })!;
         g.fillStyle = "#ffffff";
         g.fillRect(0, 0, canvas.width, canvas.height);
         g.strokeStyle = "#000000";
@@ -69,8 +75,12 @@ async function writeLineDrawingJpeg(
         g.moveTo(50, 50);
         g.lineTo(350, 250);
         g.stroke();
-        return canvas.toDataURL("image/jpeg", 0.92);
-    });
+        return canvas.toDataURL(mimeType, 0.92);
+    }, mimeType);
+    expect(
+        dataUrl.startsWith(`data:${mimeType};`),
+        `test setup: the browser should encode the drawing as ${mimeType}`,
+    ).toBe(true);
     fs.writeFileSync(filePath, Buffer.from(dataUrl.split(",")[1], "base64"));
 }
 
@@ -166,14 +176,15 @@ async function expectPictureBoxStillEmpty(page: Page): Promise<void> {
 }
 
 /**
- * Write the line drawing to `jpegPath`, make a book with one content page that has an empty picture
- * box, and go to that page.
+ * Write the line drawing to `filePath` as `mimeType`, make a book with one content page that has an
+ * empty picture box, and go to that page.
  */
 async function makeBookAndLineDrawing(
     page: Page,
-    jpegPath: string,
+    filePath: string,
+    mimeType: "image/jpeg" | "image/webp" = "image/jpeg",
 ): Promise<void> {
-    await writeLineDrawingJpeg(page, jpegPath);
+    await writeLineDrawing(page, filePath, mimeType);
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Basic Text & Image");
     const contentPages = await getContentPages(page);
@@ -295,6 +306,38 @@ test("choosing a black-and-white line drawing saved as a JPEG in the Image Choos
                 'after "Use the JPEG file" the Image Chooser should close',
             ).toHaveCount(0, { timeout: 30000 });
             await expectJpegShown(page, choose);
+        },
+    );
+});
+
+// Bloom converts an opaque lossy WebP to a JPEG before adding it (ImageUtils
+// .ConvertWebpToJpegOrPngAsNeeded). The box would then tell the person that the file they chose is a
+// JPEG, which it is not, so a WebP gets no JPEG Warning.
+test("choosing a black-and-white line drawing saved as a WebP in the Image Chooser shows no JPEG Warning [Test Case ID 264]", async ({
+    bloomApp,
+    step,
+}, testInfo) => {
+    test.setTimeout(300000);
+    // The picture menu's and the Image Chooser's helpers find them by English labels, and a fresh
+    // Bloom takes the operating system's UI language.
+    await setUiStateViaApi(bloomApp, "en", false);
+    const page = bloomApp.page;
+    const webpPath = testInfo.outputPath("tc264 line drawing.webp");
+
+    await step("Make a book with a page that has a picture box", async () => {
+        await makeBookAndLineDrawing(page, webpPath, "image/webp");
+    });
+
+    await step(
+        "Choose the WebP line drawing in the Image Chooser: no JPEG Warning, and the page shows it",
+        async () => {
+            // A JPEG Warning box would hold the endpoint's reply, so the chooser would not close
+            // and chooseImageFileInChooser would fail on that.
+            const fileName = await chooseImageFileInChooser(page, webpPath);
+            expect(
+                fileName.toLowerCase().endsWith(".jpg"),
+                `test setup: Bloom should have converted the WebP to a JPEG, but the page shows ${fileName}`,
+            ).toBe(true);
         },
     );
 });

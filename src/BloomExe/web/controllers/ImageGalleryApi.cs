@@ -298,12 +298,17 @@ namespace Bloom.web.controllers
                 {
                     // A JPEG that looks like line art gets the same JPEG Warning as Paste image
                     // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
-                    var declinedJpeg = (bool)
-                        View.Invoke(
-                            (Func<bool>)(
-                                () => View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
-                            )
-                        );
+                    // A WebP that we converted to a JPEG above gets no box, since the box would
+                    // tell the person that the file they chose is a JPEG.
+                    var declinedJpeg =
+                        convertedFilePath == null
+                        && (bool)
+                            View.Invoke(
+                                (Func<bool>)(
+                                    () =>
+                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                                )
+                            );
                     if (declinedJpeg)
                     {
                         // The caller leaves the picture as it was.
