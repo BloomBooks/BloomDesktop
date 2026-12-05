@@ -1904,6 +1904,62 @@ describe("audio recording tests", () => {
                 "Page 2 text.",
             ]);
         });
+
+        // BL-17349: the toolbox calls newPageReady() a second time 600 ms after the first
+        // (useToolLifecycle.ts). A person who pressed Next in between must stay on the sentence
+        // that Next moved to, not be sent back to the first sentence.
+        const twoSentencePage = (n: number) =>
+            `<div class="bloom-translationGroup"><div id="box${n}" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="Sentence"><p><span id="p${n}s1" class="audio-sentence">Page ${n} one.</span> <span id="p${n}s2" class="audio-sentence">Page ${n} two.</span></p></div></div>`;
+
+        // Shows page 1, lets the tool set it up, and presses Next, as a person would.
+        const pressNextOnPage1 = async (showingImageDescriptions: boolean) => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoSentencePage(1));
+            const recording = new AudioRecording();
+            const internals = recording as unknown as {
+                isTalkingBookToolRunning: boolean;
+                showingImageDescriptions: boolean;
+            };
+            internals.isTalkingBookToolRunning = true;
+            internals.showingImageDescriptions = showingImageDescriptions;
+            recording.recordingMode = RecordingMode.Sentence;
+            await recording.handleNewPageReady();
+            await recording.moveToNextAudioElement();
+            expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                "Page 1 two.",
+            );
+            return recording;
+        };
+
+        it.each([false, true])(
+            "keeps the sentence Next moved to when newPageReady comes again for the same page (image descriptions shown: %s)",
+            async (showingImageDescriptions) => {
+                const recording = await pressNextOnPage1(
+                    showingImageDescriptions,
+                );
+
+                // System under test: the toolbox's repeated call.
+                await recording.handleNewPageReady();
+
+                expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                    "Page 1 two.",
+                );
+                expect(getHighlightTexts(currentHighlightName)).toEqual([
+                    "Page 1 two.",
+                ]);
+            },
+        );
+
+        it("still starts at the first sentence when newPageReady comes for a new page", async () => {
+            const recording = await pressNextOnPage1(false);
+
+            SetupIFrameFromHtml(twoSentencePage(2));
+            await recording.handleNewPageReady();
+
+            expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                "Page 2 one.",
+            );
+        });
     });
 
     describe("- stopPlaybackAsync()", () => {

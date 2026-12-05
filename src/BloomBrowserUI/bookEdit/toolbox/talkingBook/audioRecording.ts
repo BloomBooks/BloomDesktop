@@ -191,6 +191,10 @@ export default class AudioRecording implements IAudioRecorder {
     // Tracks which element currently has the audio highlight (replaces DOM-based kAudioCurrent class lookup).
     private highlightedElement: HTMLElement | null = null;
 
+    // The page body that handleNewPageReady() last set up, so that a repeated call for the same
+    // page can tell it is one. handleToolHiding() clears it.
+    private pageBodySetUp: HTMLElement | null = null;
+
     private showingImageDescriptions: boolean;
     public recordingMode: RecordingMode;
     private haveAudio: boolean;
@@ -2392,7 +2396,13 @@ export default class AudioRecording implements IAudioRecorder {
     // page as well as the toolbox. Another reason is that other checkboxes in the toolbox, like
     // Show playback order buttons, have their logic here, so it feels cleaner to keep their handling
     // together in one place.
-    public async setShowingImageDescriptions(isOn: boolean) {
+    // keepUsableHighlight: handleNewPageReady passes true on a repeated call for a page it has
+    // already set up (see setupAndUpdateMarkupAsync). Turning the checkbox on leaves it false,
+    // so the highlight moves to the first segment as before.
+    public async setShowingImageDescriptions(
+        isOn: boolean,
+        keepUsableHighlight: boolean = false,
+    ) {
         this.showingImageDescriptions = isOn;
         const page = getPageIframeBody();
         if (this.showingImageDescriptions) {
@@ -2409,7 +2419,7 @@ export default class AudioRecording implements IAudioRecorder {
                 );
                 // Make sure audio recording is set up for the image descriptions, whether
                 // they are new (and empty) or they already exist.  See BL-14436.
-                await this.setupAndUpdateMarkupAsync();
+                await this.setupAndUpdateMarkupAsync(keepUsableHighlight);
                 // The main reason for this is that we may need to change the enabled state
                 // of buttons so the audio highlight can be moved into the image description.
                 await this.changeStateAndSetExpectedAsync("record");
@@ -2910,9 +2920,19 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
+        // The toolbox calls newPageReady() a second time soon after the first (see
+        // useToolLifecycle.ts), and the visibility observer calls this again on the same
+        // page. By then the user may have moved the highlight (Next, Back, a click), so on
+        // a page we have already set up, a highlight that is still usable stays where it is.
+        const isPageAlreadySetUp = !!docBody && docBody === this.pageBodySetUp;
+        this.pageBodySetUp = docBody;
+
         // The proper display setup must be in place before trying to update the audio markup.
         // See BL-14436.
-        await this.setShowingImageDescriptions(this.showingImageDescriptions);
+        await this.setShowingImageDescriptions(
+            this.showingImageDescriptions,
+            isPageAlreadySetUp,
+        );
 
         this.watchElementsThatMightChangeAffectingVisibility(); // before we might return early if there are none!
         this.watchForHighlightGettingDetached();
@@ -2933,7 +2953,7 @@ export default class AudioRecording implements IAudioRecorder {
         } else {
             if (deshroudPhraseDelimiters)
                 deshroudPhraseDelimiters(this.getPageDocBody());
-            await this.setupAndUpdateMarkupAsync();
+            await this.setupAndUpdateMarkupAsync(isPageAlreadySetUp);
 
             // See comment on this method.
             this.ensureHighlight(20);
@@ -3276,6 +3296,7 @@ export default class AudioRecording implements IAudioRecorder {
 
         // Need to clear out any state. The next time this tool gets reopened, there is no guarantee that it will be reopened in the same context.
         this.recordingMode = RecordingMode.Unknown;
+        this.pageBodySetUp = null;
         // Don't want to leave this markup around to confuse other things.
         this.removeAudioCurrentFromPageDocBody();
         this.removeVisibilityObserver();
@@ -3291,7 +3312,11 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // Called upon handleNewPageReady(). Calls updateMarkup
-    public async setupAndUpdateMarkupAsync(): Promise<void> {
+    // keepUsableHighlight: leave the current highlight where it is if it is still usable on
+    // this page (see isCurrentHighlightUsable), rather than moving it to the first segment.
+    public async setupAndUpdateMarkupAsync(
+        keepUsableHighlight: boolean = false,
+    ): Promise<void> {
         // For this purpose we want to include canvas elements even if they are hidden to show an image description,
         // since they may become visible when the show image description checkbox is deselected without
         // this code running again.
@@ -3309,9 +3334,38 @@ export default class AudioRecording implements IAudioRecorder {
         // seting the current audio element right now is optional - we could also just wait around
         // for the first thing that calls getCurrentTextbox.
         // But let's just do it explicitly instead.
-        await this.resetCurrentAudioElementAsync();
+        if (!(keepUsableHighlight && this.isCurrentHighlightUsable())) {
+            await this.resetCurrentAudioElementAsync();
+        }
 
         return this.changeStateAndSetExpectedAsync("record");
+    }
+
+    // True if the current highlight is on the page being shown (re-pointed by id if the markup
+    // update replaced its element), in a recordable text box, and of the kind the recording
+    // mode records: a whole text box in TextBox mode, a segment within one in Sentence mode.
+    private isCurrentHighlightUsable(): boolean {
+        const pageBody = this.getPageDocBody();
+        // The repair returns true without re-pointing a suppressed highlight, or one in
+        // playback-order mode, so the highlight can still be off the page after it.
+        if (
+            !pageBody ||
+            !this.repairCurrentHighlightInPlace(pageBody) ||
+            this.isHighlightStale()
+        ) {
+            return false;
+        }
+        const current = this.highlightedElement!;
+        // getTextBoxOfElement finds only a recordable box, but skips the check for one that
+        // is hidden for now (a turned-off box header), which isVisible makes.
+        const textBox = this.getTextBoxOfElement(current);
+        if (!textBox || !this.isVisible(textBox)) {
+            return false;
+        }
+        return (
+            (current === textBox) ===
+            (this.recordingMode === RecordingMode.TextBox)
+        );
     }
 
     // Entry point for TalkingBookTool's updateMarkupAsync() function. Does similar but less work than setupAndUpdateMarkupAsync.
