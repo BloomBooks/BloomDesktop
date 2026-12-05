@@ -82,13 +82,17 @@ function keepsActiveElement(target?: EventTarget | null): boolean {
         return true;
     }
     // clicking things in here (such as menu item in the pull-down, or a prompt dialog) should not
-    // clear the active element
+    // clear the active element. CKEditor adds the toolbar that formats the selected text of a
+    // canvas element (B, I, U...), and the panels of its buttons, to the end of the body, all
+    // with the class "cke"; a click there works on the element's text, so it must leave the
+    // element selected, with its text's focus and selection (BL-17205).
     return !!(
         element.closest("#canvas-element-control-frame") ||
         element.closest("#canvas-element-context-controls") ||
         element.closest(".MuiMenu-list") ||
         element.closest(".above-page-control-container") ||
         element.closest(".MuiDialog-container") ||
-        element.closest("[data-target-of]")
+        element.closest("[data-target-of]") ||
+        element.closest(".cke")
     );
 }

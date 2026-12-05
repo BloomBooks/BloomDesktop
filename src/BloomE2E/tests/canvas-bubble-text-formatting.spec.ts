@@ -29,6 +29,7 @@ import {
     canvasElementTextBox,
     clearCanvasElementSelection,
     dragPaletteItemOntoCanvas,
+    expectCanvasElementSelected,
     selectCanvasElement,
     typeInCanvasElement,
 } from "../helpers/canvasElements";
@@ -49,9 +50,10 @@ import {
 } from "../helpers/formatDialog";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import {
-    clickSelectionToolbarButton,
+    getSelectedText,
     getTextRunFormatting,
     selectTextIn,
+    toggleSelectionFormatting,
 } from "../helpers/selectionToolbar";
 
 const L1 = "en";
@@ -125,31 +127,36 @@ async function openFormatDialogOnBubble(
 }
 
 /**
- * Select `word` in bubble `index`'s text and turn on one kind of formatting for it with the
- * selection toolbar, then wait until the word is drawn that way.
+ * Select `word` in bubble `index`'s text once, then click the selection toolbar's B, I and U one
+ * after another, as a person does, and wait after each click until the button shows as on.
  *
- * The bubble is selected and the word selected afresh each time: a click on the selection
- * toolbar deselects the bubble, taking the focus and the selection with it, so the toolbar is gone
- * before a second button can be clicked (BL-17205). For the same reason the button's own on/off
- * state cannot be read after the click; the word's formatting is.
+ * The bubble, its text's focus and the selection must all survive each click, or the toolbar goes
+ * away before the next button can be clicked (BL-17205). So after the three clicks the bubble must
+ * still be the selected canvas element, and the word still the selection.
  */
 async function formatWordInBubble(
     page: Page,
     index: number,
     word: string,
-    button: "bold" | "italic" | "underline",
 ): Promise<void> {
     const box = canvasElementTextBox(page, index);
     await clearCanvasElementSelection(page);
-    await selectCanvasElement(page, index);
+    const bubble = await selectCanvasElement(page, index);
     await selectTextIn(page, box, word);
-    await clickSelectionToolbarButton(page, button);
-    await expect
-        .poll(async () => (await getTextRunFormatting(box, word))[button], {
-            timeout: 15000,
-            message: `Clicking the selection toolbar's ${button} button did not make "${word}" ${button}.`,
-        })
-        .toBe(true);
+    for (const button of ["bold", "italic", "underline"] as const) {
+        expect(
+            await toggleSelectionFormatting(page, button),
+            `the selection toolbar's ${button} button, clicked for "${word}"`,
+        ).toBe(true);
+    }
+    await expectCanvasElementSelected(
+        bubble,
+        "Clicking the selection toolbar's buttons deselected the bubble.",
+    );
+    expect(
+        await getSelectedText(page),
+        "the text selected after the selection toolbar's buttons were clicked",
+    ).toBe(word);
 }
 
 test("bubble text takes character, paragraph and style formatting [Test Case ID 332]", async ({
@@ -200,8 +207,7 @@ test("bubble text takes character, paragraph and style formatting [Test Case ID 
         // Character formatting: the selection toolbar makes one selected word bold, italic and
         // underlined, and nothing else.
         const firstBox = canvasElementTextBox(page, first);
-        for (const button of ["bold", "italic", "underline"] as const)
-            await formatWordInBubble(page, first, FORMATTED_WORD, button);
+        await formatWordInBubble(page, first, FORMATTED_WORD);
         expect(
             await getTextRunFormatting(firstBox, FORMATTED_WORD),
         ).toMatchObject({ bold: true, italic: true, underline: true });

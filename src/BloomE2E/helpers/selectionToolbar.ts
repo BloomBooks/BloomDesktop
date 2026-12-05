@@ -23,6 +23,18 @@ function shownToolbar(frame: Frame): Locator {
     return frame.locator("div.cke:not(.cke_panel):visible");
 }
 
+/** One of the formatting buttons of the toolbar that is showing. */
+function toolbarButton(frame: Frame, button: SelectionToolbarButton): Locator {
+    return shownToolbar(frame).locator(`.cke_button__${button}`);
+}
+
+/** The text that is selected in the page being edited, or "" when nothing is. */
+export async function getSelectedText(page: Page): Promise<string> {
+    return editablePageFrame(page).evaluate(
+        () => document.getSelection()?.toString() ?? "",
+    );
+}
+
 /**
  * Select the last word of a text box with the keys a person can use for it: Ctrl+End, then
  * Ctrl+Shift+Left. Waits until Bloom shows the selection toolbar, and returns the word selected.
@@ -35,9 +47,7 @@ export async function selectLastWordIn(
     await box.press("Control+End");
     await box.press("Control+Shift+ArrowLeft");
     const frame = editablePageFrame(page);
-    const selected = await frame.evaluate(
-        () => document.getSelection()?.toString() ?? "",
-    );
+    const selected = await getSelectedText(page);
     if (!selected)
         throw new Error(
             `Ctrl+End and Ctrl+Shift+Left selected nothing in a box whose text is "${await box.innerText()}".`,
@@ -71,9 +81,7 @@ export async function selectTextIn(
     for (let i = 0; i < start; i++) await box.press("ArrowRight");
     for (let i = 0; i < text.length; i++) await box.press("Shift+ArrowRight");
     const frame = editablePageFrame(page);
-    const selected = await frame.evaluate(
-        () => document.getSelection()?.toString() ?? "",
-    );
+    const selected = await getSelectedText(page);
     if (selected !== text)
         throw new Error(
             `The arrow keys selected "${selected}" rather than "${text}" in a box whose text is "${boxText}".`,
@@ -154,24 +162,9 @@ async function isSelectionToolbarButtonOn(
     frame: Frame,
     button: SelectionToolbarButton,
 ): Promise<boolean> {
-    return shownToolbar(frame)
-        .locator(`.cke_button__${button}`)
-        .evaluate((b) => b.classList.contains("cke_button_on"));
-}
-
-/**
- * Click one of the selection toolbar's formatting buttons (B, I, U or superscript) and return
- * without waiting for anything. Something must be selected, so that the toolbar is showing. For a
- * caller that checks what the click did to the text rather than the button's own state: in a
- * canvas element the click deselects the element and the toolbar goes away (BL-17205).
- */
-export async function clickSelectionToolbarButton(
-    page: Page,
-    button: SelectionToolbarButton,
-): Promise<void> {
-    await shownToolbar(editablePageFrame(page))
-        .locator(`.cke_button__${button}`)
-        .click();
+    return toolbarButton(frame, button).evaluate((b) =>
+        b.classList.contains("cke_button_on"),
+    );
 }
 
 /**
@@ -185,7 +178,7 @@ export async function toggleSelectionFormatting(
 ): Promise<boolean> {
     const frame = editablePageFrame(page);
     const wasOn = await isSelectionToolbarButtonOn(frame, button);
-    await clickSelectionToolbarButton(page, button);
+    await toolbarButton(frame, button).click();
     await expect
         .poll(() => isSelectionToolbarButtonOn(frame, button), {
             timeout: 15000,
