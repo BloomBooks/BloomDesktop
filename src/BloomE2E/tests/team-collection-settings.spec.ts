@@ -243,9 +243,11 @@ test("Collection settings and administrators in a Team Collection [Test Case ID 
                     `${kTestUser.email}, ${kTeammateUser.email}`,
                 );
                 await showCollectionSettingsPage(page, "Languages");
-                expect(
-                    await getCollectionSettingsLanguageFont(page, kLanguage1),
-                ).toBe(newFont);
+                await expect
+                    .poll(() =>
+                        getCollectionSettingsLanguageFont(page, kLanguage1),
+                    )
+                    .toBe(newFont);
                 expect(
                     readSavedCollectionSetting(b.collectionDir, "XMatterPack"),
                     "User B's collection should have User A's front and back matter pack",
