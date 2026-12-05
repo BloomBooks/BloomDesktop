@@ -30,7 +30,6 @@ using SIL.Windows.Forms.ClearShare;
 using SIL.Windows.Forms.ImageToolbox;
 using SIL.Windows.Forms.Miscellaneous;
 using SIL.Windows.Forms.Widgets;
-using TempFile = SIL.IO.TempFile;
 
 namespace Bloom.Edit
 {
@@ -798,95 +797,26 @@ namespace Bloom.Edit
 
                     Cursor = Cursors.WaitCursor;
 
-                    //nb: Taglib# requires an extension that matches the file content type.
-                    if (ImageUtils.AppearsToBeJpeg(clipboardImage))
-                    {
-                        if (ShouldBailOutBecauseUserAgreedNotToUseJpeg(clipboardImage))
-                            return;
-                        Logger.WriteMinorEvent(
-                            "[Paste Image] Pasting jpeg image {0}",
-                            clipboardImage.OriginalFilePath
-                        );
-                        pictureChanged = _model.ChangePicture(
-                            imageId,
-                            priorImageSrc,
-                            clipboardImage,
-                            "clipboard",
-                            pageBackgroundColor
-                        );
-                    }
-                    else
-                    {
-                        //At this point, it could be a bmp, tiff, or PNG. We want it to be a PNG.
-                        if (clipboardImage.OriginalFilePath == null) //they pasted an image, not a path
-                        {
-                            Logger.WriteMinorEvent(
-                                "[Paste Image] Pasting image directly from clipboard (e.g. screenshot)"
-                            );
-                            pictureChanged = _model.ChangePicture(
-                                imageId,
-                                priorImageSrc,
-                                clipboardImage,
-                                "clipboard",
-                                pageBackgroundColor
-                            );
-                        }
-                        //they pasted a path to a png
-                        else if (
-                            Path.GetExtension(clipboardImage.OriginalFilePath).ToLowerInvariant()
-                            == ".png"
-                        )
-                        {
-                            Logger.WriteMinorEvent(
-                                "[Paste Image] Pasting png file {0}",
-                                clipboardImage.OriginalFilePath
-                            );
-                            pictureChanged = _model.ChangePicture(
-                                imageId,
-                                priorImageSrc,
-                                clipboardImage,
-                                "clipboard",
-                                pageBackgroundColor
-                            );
-                        }
-                        else // they pasted a path to some other bitmap format
-                        {
-                            var pathToPngVersion = Path.Combine(
-                                Path.GetTempPath(),
-                                Path.GetFileNameWithoutExtension(clipboardImage.FileName) + ".png"
-                            );
-                            Logger.WriteMinorEvent(
-                                "[Paste Image] Saving {0} ({1}) as {2} and converting to PNG",
-                                clipboardImage.FileName,
-                                clipboardImage.OriginalFilePath,
-                                pathToPngVersion
-                            );
-                            if (RobustFile.Exists(pathToPngVersion))
-                            {
-                                RobustFile.Delete(pathToPngVersion);
-                            }
-
-                            using (var temp = TempFile.TrackExisting(pathToPngVersion))
-                            {
-                                SIL.IO.RobustImageIO.SaveImage(
-                                    clipboardImage.Image,
-                                    pathToPngVersion,
-                                    ImageFormat.Png
-                                );
-
-                                using (var palasoImage = PalasoImage.FromFileRobustly(temp.Path))
-                                {
-                                    pictureChanged = _model.ChangePicture(
-                                        imageId,
-                                        priorImageSrc,
-                                        palasoImage,
-                                        "clipboard",
-                                        pageBackgroundColor
-                                    );
-                                }
-                            }
-                        }
-                    }
+                    if (
+                        ImageUtils.AppearsToBeJpeg(clipboardImage)
+                        && ShouldBailOutBecauseUserAgreedNotToUseJpeg(clipboardImage)
+                    )
+                        return;
+                    // A JPEG or PNG goes into the book as it is. ChangePicture converts any other
+                    // format (a BMP or TIFF) to PNG, and writes the image's metadata (creator,
+                    // copyright, license) into the file it puts in the book.
+                    Logger.WriteMinorEvent(
+                        "[Paste Image] Pasting {0}",
+                        clipboardImage.OriginalFilePath
+                            ?? "an image directly from the clipboard (e.g. a screenshot)"
+                    );
+                    pictureChanged = _model.ChangePicture(
+                        imageId,
+                        priorImageSrc,
+                        clipboardImage,
+                        "clipboard",
+                        pageBackgroundColor
+                    );
                 }
                 catch (InvalidOperationException)
                 {

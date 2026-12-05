@@ -1,6 +1,8 @@
 ﻿using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text;
 using Bloom;
 using Bloom.Edit;
 using Bloom.SafeXml;
@@ -160,6 +162,74 @@ namespace BloomTests
                 {
                     Assert.AreEqual(ImageFormat.Png.Guid, converted.RawFormat.Guid);
                 }
+            }
+        }
+
+        /// <summary>
+        /// BL-17218: Paste Image hands a pasted TIFF file to ChangePicture, which converts it to
+        /// PNG. Photo software names the creator only in the TIFF's XMP, which the PNG does not
+        /// get from the bitmap, so the creator must come from the image's metadata.
+        /// </summary>
+        [Test]
+        public void ChangePicture_TiffNamesCreatorOnlyInXmp_PngInBookKeepsCreator()
+        {
+            const string creator = "Some Photographer";
+            using (var src = new TemporaryFolder("bloom pictures test source"))
+            using (var dest = new TemporaryFolder("bloom picture tests dest"))
+            {
+                var tiffPath = src.Combine("photo.tif");
+                WriteTiffWithXmpCreator(tiffPath, creator);
+                using (var original = PalasoImage.FromFileRobustly(tiffPath))
+                {
+                    Assert.That(
+                        original.Metadata.Creator,
+                        Is.EqualTo(creator),
+                        "setup: the TIFF should carry its creator"
+                    );
+
+                    var result = PageEditingModel.ChangePicture(
+                        dest.Path,
+                        "pretendImageId",
+                        UrlPathString.CreateFromUnencodedString("old.png"),
+                        original
+                    );
+
+                    Assert.That(result.src, Is.EqualTo("photo.png"));
+                    Assert.That(result.creator, Is.EqualTo(creator));
+                    Assert.That(
+                        Metadata.FromFile(dest.Combine("photo.png")).Creator,
+                        Is.EqualTo(creator),
+                        "the PNG in the book should carry the creator too"
+                    );
+                }
+            }
+        }
+
+        /// <summary>
+        /// Write a small TIFF that names its creator only in its XMP (TIFF tag 700), as photo
+        /// software writes it. Metadata.Write would also put the creator in the EXIF Artist tag,
+        /// which GDI+ carries into a PNG saved from the bitmap, so it cannot make such a file.
+        /// </summary>
+        private static void WriteTiffWithXmpCreator(string path, string creator)
+        {
+            var xmp =
+                "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"
+                + "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"
+                + "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                + "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
+                + $"<dc:creator><rdf:Seq><rdf:li>{creator}</rdf:li></rdf:Seq></dc:creator>"
+                + "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+            var bytes = Encoding.UTF8.GetBytes(xmp);
+            // PropertyItem has no public constructor.
+            var xmpItem = (PropertyItem)RuntimeHelpers.GetUninitializedObject(typeof(PropertyItem));
+            xmpItem.Id = 700; // XMP
+            xmpItem.Type = 1; // bytes
+            xmpItem.Len = bytes.Length;
+            xmpItem.Value = bytes;
+            using (var bitmap = new Bitmap(5, 5, PixelFormat.Format24bppRgb))
+            {
+                bitmap.SetPropertyItem(xmpItem);
+                bitmap.Save(path, ImageFormat.Tiff);
             }
         }
 
