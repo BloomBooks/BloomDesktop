@@ -50,13 +50,13 @@ namespace Bloom.Publish.BloomPub
                     var dest = new TemporaryFolder("BloomPubs");
                     progress.MessageWithoutLocalizing($"Creating files in {dest.FolderPath}...");
 
-                    var filenameWithoutExtension =
-                        _collectionModel.CollectionSettings.DefaultBookshelf.SanitizeFilename(
-                            ' ',
-                            true
-                        );
-                    ;
-                    if (bulkSaveSettings.makeBookshelfFile)
+                    var bookshelf = _collectionModel.CollectionSettings.DefaultBookshelf;
+                    var filenameWithoutExtension = bookshelf.SanitizeFilename(' ', true);
+                    // With no bookshelf there is no .bloomshelf file and no bookshelf tag, whatever
+                    // the saved value of the dialog's (then disabled) option says.
+                    var makeBookshelfFile =
+                        bulkSaveSettings.makeBookshelfFile && !string.IsNullOrEmpty(bookshelf);
+                    if (makeBookshelfFile)
                     {
                         // see https://docs.google.com/document/d/1UUvwxJ32W2X5CRgq-TS-1HmPj7gCKH9Y9bxZKbmpdAI
 
@@ -83,10 +83,7 @@ namespace Bloom.Publish.BloomPub
                                 "bookshelf-name",
                                 bulkSaveSettings.bookshelfLabel.Replace('"', '\'')
                             )
-                            .Replace(
-                                "id-of-the-bookshelf",
-                                _collectionModel.CollectionSettings.DefaultBookshelf
-                            )
+                            .Replace("id-of-the-bookshelf", bookshelf)
                             .Replace("hex-color-value", colorString);
                         var filename = $"{filenameWithoutExtension}.bloomshelf";
                         var bloomShelfPath = Path.Combine(dest.FolderPath, filename);
@@ -112,11 +109,9 @@ namespace Bloom.Publish.BloomPub
                             bookInfo
                         );
                         settings.DistributionTag = bulkSaveSettings.distributionTag;
-                        if (bulkSaveSettings.makeBookshelfFile)
+                        if (makeBookshelfFile)
                         {
-                            settings.BookshelfTag = _collectionModel
-                                .CollectionSettings
-                                .DefaultBookshelf;
+                            settings.BookshelfTag = bookshelf;
                         }
                         BloomPubMaker.CreateBloomPub(
                             settings,

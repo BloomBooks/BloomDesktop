@@ -71,6 +71,26 @@ export async function makeBookFromSourceBook(
 }
 
 /**
+ * Make a Basic Book with this title in English and one "Just Text" page whose English text is the
+ * title followed by a period, leave it saved, and return its folder. Bloom is left in the Edit tab, on the cover.
+ */
+export async function makeBasicBookWithText(
+    page: Page,
+    title: string,
+): Promise<string> {
+    await switchTab(page, "collection");
+    await makeBookFromTemplate(page, "Basic Book"); // lands on the cover in the Edit tab
+    await typeInGroup(page, ".bookTitle", "en", title);
+    await addPage(page, "Just Text");
+    const [contentPage] = await getContentPages(page);
+    await goToPage(page, contentPage.id);
+    await typeInGroup(page, ".bloom-translationGroup", "en", `${title}.`);
+    // Leave the content page (back to the cover) so Bloom saves what was typed.
+    await goToPage(page, (await getPages(page))[0].id);
+    return findBookFolder(page, title);
+}
+
+/**
  * Make a new book from one of Bloom's factory templates the way a person does: select it in
  * Sources For New Books and click the book pane's MAKE A BOOK USING THIS SOURCE button (found by
  * its test id, not its words). Returns the new book's folder; Bloom lands in the Edit tab, showing

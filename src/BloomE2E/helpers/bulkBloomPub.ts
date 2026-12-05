@@ -153,14 +153,27 @@ async function makeAllBloomPubsInto(
     ).toBeHidden();
 
     const progressLog = page.getByTestId("progress-box-log");
+    // Stop waiting at "Done." or at an error line, so that a failure is reported at once.
+    const errorLines = progressLog.locator(
+        '[data-progress-severity="error"], [data-progress-severity="fatal"]',
+    );
     await expect
-        .poll(async () => (await getProgressMessages(progressLog)).at(-1), {
-            timeout: 180000,
-            message: "Make All BloomPUBs never said it was done",
-        })
-        .toBe("Done.");
+        .poll(
+            async () =>
+                (await errorLines.count()) > 0 ||
+                (await getProgressMessages(progressLog)).at(-1) === "Done.",
+            {
+                timeout: 180000,
+                message: "Make All BloomPUBs never said it was done",
+            },
+        )
+        .toBe(true);
     const messages = await getProgressMessages(progressLog);
     const log = messages.join("\n");
+    expect(
+        await errorLines.allInnerTexts(),
+        `Make All BloomPUBs failed. The progress box said:\n${log}`,
+    ).toEqual([]);
     const folder = messages
         .map((message) => /^Creating files in (.+)\.\.\.$/.exec(message)?.[1])
         .find((path) => path !== undefined);
