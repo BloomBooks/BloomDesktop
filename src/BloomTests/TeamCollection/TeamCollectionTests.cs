@@ -146,6 +146,38 @@ namespace BloomTests.TeamCollection
             Assert.That(_tcLog.Messages.Count, Is.EqualTo(prevMessages));
         }
 
+        [Test]
+        public void HandleModifiedFile_RenamedAgainBeforeNoticeHandled_DoesNothing()
+        {
+            // Setup //
+            // A teammate renamed "Original name" to "Renamed once", then to "Renamed twice",
+            // and this Bloom only now gets to the notice about "Renamed once", whose file has
+            // gone from the shared folder (BL-17356). The notice about "Renamed twice" brings
+            // the rename, so this one should be skipped.
+            var bookFolderPath = new BookFolderBuilder()
+                .WithRootFolder(_collectionFolder.FolderPath)
+                .WithTitle("Original name")
+                .Build()
+                .BuiltBookFolderPath;
+            _collection.PutBook(bookFolderPath);
+            var booksInRepo = Path.Combine(_sharedFolder.FolderPath, "Books");
+            RobustFile.Move(
+                Path.Combine(booksInRepo, "Original name.bloom"),
+                Path.Combine(booksInRepo, "Renamed twice.bloom")
+            );
+            var prevMessages = _tcLog.Messages.Count;
+
+            // System Under Test //
+            Assert.DoesNotThrow(() =>
+                _collection.HandleModifiedFile(
+                    new BookRepoChangeEventArgs() { BookFileName = "Renamed once.bloom" }
+                )
+            );
+
+            // Verification
+            Assert.That(_tcLog.Messages.Count, Is.EqualTo(prevMessages));
+        }
+
         // TODO: Add a test for GivenModifiedToCheckedOutByOther. But, getting it set up has been proving more thorny than worth right now
         [Test]
         public void HandleModifiedFile_NoConflictBookNotChangedCheckedOutRemoved_RaisesCheckedOutByNoneButNoNewStuffMessage()
