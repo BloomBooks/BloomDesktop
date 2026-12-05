@@ -237,6 +237,9 @@ export function beginLoadSynphonySettings(): JQueryPromise<void> {
     // make sure synphony is initialized
     const result = $.Deferred<void>();
     get("collection/defaultFont", (result) => setDefaultFont(result.data));
+    get("collection/toolFontSize", (result) => {
+        getTheOneReaderToolsModel().toolFontSizeInPoints = Number(result.data);
+    });
     if (readerToolsInitialized) {
         // If we already initialized the reader tools, we still need to read the current data,
         // since now that we're using a single browser window for the whole workspace,

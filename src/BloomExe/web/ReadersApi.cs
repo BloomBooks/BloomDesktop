@@ -79,6 +79,17 @@ namespace Bloom.Api
                 handleOnUiThread: false
             );
 
+            // The language's "Font size when displayed in tools" in points, or 0 for Auto.
+            apiHandler.RegisterEndpointHandler(
+                "collection/toolFontSize",
+                request =>
+                {
+                    var language1 = _bookSelection.CurrentSelection.BookData.Language1;
+                    request.ReplyWithText(language1.BaseUIFontSizeInPoints.ToString());
+                },
+                handleOnUiThread: false
+            );
+
             apiHandler.RegisterEndpointHandler(
                 "readers/ui/chooseAllowedWordsListFile",
                 HandleChooseAllowedWordsListFile,

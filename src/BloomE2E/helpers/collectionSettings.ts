@@ -51,6 +51,8 @@ export interface ICollectionSettings {
     booksOnWebGoal?: number;
     /** Each language's Default Font; see ICollectionSpec.fonts. Left out, Andika for all. */
     fonts?: string[];
+    /** Each language's tool font size; see ICollectionSpec.toolFontSizes. Left out, Auto for all. */
+    toolFontSizes?: number[];
 }
 
 /**

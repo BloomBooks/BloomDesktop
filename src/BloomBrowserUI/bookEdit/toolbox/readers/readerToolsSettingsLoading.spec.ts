@@ -47,6 +47,7 @@ vi.mock("../../../utils/bloomApi", () => {
             ],
         },
         "collection/defaultFont": "Andika",
+        "collection/toolFontSize": "0",
         "readers/ui/sampleTextsList": "",
     };
     return {

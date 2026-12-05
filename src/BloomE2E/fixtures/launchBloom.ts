@@ -177,6 +177,12 @@ export interface ICollectionSpec {
      * Andika.
      */
     fonts?: string[];
+    /**
+     * The "Font size when displayed in tools" of Language1, Language2 and Language3, in points,
+     * as the More box of the Languages page of the Settings dialog sets it. 0, or a language this
+     * leaves out, is Auto.
+     */
+    toolFontSizes?: number[];
 }
 
 /** Options for launchBloom. Give exactly one of collectionName and collectionSpec. */
@@ -782,6 +788,8 @@ export interface ICollectionXmlExtras {
     booksOnWebGoal?: number;
     /** See ICollectionSpec.fonts. */
     fonts?: string[];
+    /** See ICollectionSpec.toolFontSizes. */
+    toolFontSizes?: number[];
 }
 
 /**
@@ -820,6 +828,9 @@ export function makeCollectionXml(
                 `  <DefaultLanguage${index + 1}FontName>${escapeXmlText(extras.fonts?.[index] ?? "Andika")}</DefaultLanguage${index + 1}FontName>` +
                 (extras.rightToLeftLanguages?.includes(tag)
                     ? `\n  <IsLanguage${index + 1}Rtl>true</IsLanguage${index + 1}Rtl>`
+                    : "") +
+                (extras.toolFontSizes?.[index]
+                    ? `\n  <Language${index + 1}BaseUIFontSizeInPoints>${extras.toolFontSizes[index]}</Language${index + 1}BaseUIFontSizeInPoints>`
                     : ""),
         )
         .join("\n");

@@ -2,9 +2,77 @@
 // three tabs, and the smaller pieces the Decodable Stages tab is built from, each in its own
 // file alongside this one.
 
-import { css } from "@emotion/react";
+import { css, SerializedStyles } from "@emotion/react";
 import { ReaderSettings } from "../ReaderSettings";
 import { cloneReaderSettings } from "./decodableStagesUtils";
+
+/** How the dialog shows the language's own letters and words. */
+export interface ILanguageFont {
+    name: string;
+    /**
+     * The language's "Font size when displayed in tools" (Collection Settings > Languages >
+     * More), in points; 0 when that setting is Auto.
+     */
+    toolSizeInPoints: number;
+}
+
+/**
+ * The font of the language's own letters and words. When the language has a "Font size when
+ * displayed in tools", they take that size, as they do in the tool's panel, so that a script
+ * that needs a larger size stays legible. On Auto they take `autoSize`, or, without one, the
+ * size of the text around them.
+ */
+export function languageTextStyles(
+    font: ILanguageFont,
+    autoSize?: string,
+): SerializedStyles {
+    if (font.toolSizeInPoints > 0) {
+        return css`
+            font-family: ${font.name};
+            font-size: ${font.toolSizeInPoints}pt;
+            line-height: 1.3;
+        `;
+    }
+    return css`
+        font-family: ${font.name};
+        ${autoSize ? `font-size: ${autoSize};` : ""}
+    `;
+}
+
+/** The side of a square letter button, in px: 46, or more when a larger letter needs it. */
+export function letterButtonSide(font: ILanguageFont): number {
+    const kAutoSide = 46;
+    // 4/3 px per point; the letter takes a little over half the button, as 14pt does in 46px.
+    const sideForSize = Math.ceil(((font.toolSizeInPoints * 4) / 3) * 1.75);
+    return Math.max(kAutoSide, sideForSize);
+}
+
+/**
+ * The columns of the grid of letter buttons: seven on Auto, and as many as fit when the
+ * language's tool size makes the buttons larger, since seven of them would no longer fit.
+ */
+export function letterGridColumns(font: ILanguageFont): string {
+    if (font.toolSizeInPoints > 0) {
+        return `repeat(auto-fill, ${letterButtonSide(font)}px)`;
+    }
+    return `repeat(7, ${letterButtonSide(font)}px)`;
+}
+
+/**
+ * The height of a text box of the language's words that shows `lines` lines: `autoHeight` on
+ * Auto, and enough for that many lines at the language's tool size otherwise.
+ */
+export function languageTextBoxHeight(
+    font: ILanguageFont,
+    autoHeight: string,
+    lines: number,
+): string {
+    if (font.toolSizeInPoints > 0) {
+        // 1.3em per line (languageTextStyles' line height) plus the box's padding and border.
+        return `calc(${lines * 1.3}em + 18px)`;
+    }
+    return autoHeight;
+}
 
 /** The grey this dialog uses for anything that is not primary content. */
 export const kMutedText = "#707477";
