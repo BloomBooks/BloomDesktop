@@ -113,12 +113,13 @@ const SAMPLE_SLOTS: IExpectedSlot[] = [
 ];
 
 // The page sizes to look at the Sample branding in: the default, and the small ones the manual test
-// is most worried about. A6Landscape and QuarterLetterLandscape are left out while BL-17216 is open:
-// at those sizes the outside back cover's bottom branding is drawn below the page.
+// is most worried about.
 const SAMPLE_PAGE_SIZES = [
     "A5Portrait",
     "A6Portrait",
+    "A6Landscape",
     "QuarterLetterPortrait",
+    "QuarterLetterLandscape",
     "Cm13Landscape",
     "USComicPortrait",
 ];
