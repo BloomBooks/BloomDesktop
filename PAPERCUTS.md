@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
+
+- **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
+- **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
+- **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
+
 ## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
 
 - **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
