@@ -5,8 +5,8 @@
 // (ProjectContext.AppDataPath), which the launch fixture does NOT give each Bloom a copy of, as it
 // does for user.config. So the Bloom under test reads and writes the registration of whoever runs
 // the suite. A test that needs a registration therefore uses withRegistration, which puts back
-// what was there in the running Bloom too. The bloomTest fixture puts the file back after every
-// test in any case (fixtures/registrationFile.ts).
+// what was there in the running Bloom too. The bloomTest fixture puts the file back after a
+// test that registered a user (fixtures/registrationFile.ts).
 
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";

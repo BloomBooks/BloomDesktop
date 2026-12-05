@@ -45,6 +45,8 @@ import { applyRequestedViewport } from "./viewport";
 import {
     readRegistrationFile,
     restoreRegistrationFile,
+    startWatchingRegistration,
+    testChangedRegistration,
 } from "./registrationFile";
 import { slowed } from "./slowMode";
 
@@ -223,9 +225,9 @@ interface IBloomTestFixtures {
      */
     keepEvidenceOnFailure: void;
     /**
-     * Puts Bloom's registration file back after the test as it was before, so that a test that
-     * registers a user leaves the registration of whoever runs the suite as it found it (see
-     * fixtures/registrationFile.ts). Runs automatically.
+     * Puts Bloom's registration file back after a test that registered a user as it was before
+     * the test, so that the test leaves the registration of whoever runs the suite as it found it
+     * (see fixtures/registrationFile.ts). Runs automatically.
      */
     keepUserRegistration: void;
     /**
@@ -782,10 +784,11 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     keepUserRegistration: [
         async ({}, use) => {
             const saved = readRegistrationFile();
+            startWatchingRegistration();
             try {
                 await use();
             } finally {
-                restoreRegistrationFile(saved);
+                if (testChangedRegistration()) restoreRegistrationFile(saved);
             }
         },
         { auto: true },
