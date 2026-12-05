@@ -315,7 +315,7 @@ export async function connectOverCdpWithRetry(
  * Polling matters: the WebView2 target exists, as about:blank, for a second or two before Bloom
  * navigates it to the shell, and the React top bar mounts later still.
  */
-async function findShellPage(
+export async function findShellPage(
     browser: Browser,
     httpPort: number,
 ): Promise<Page> {
