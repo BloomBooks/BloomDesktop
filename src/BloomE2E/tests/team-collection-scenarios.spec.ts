@@ -25,6 +25,7 @@ import {
     goToPage,
     typeInGroup,
 } from "../helpers/bookMaking";
+import { holdNextResponse } from "../helpers/heldRequest";
 import { readZip } from "../helpers/bulkBloomPub";
 import {
     chooseFromSelectedBookMenuByTestId,
@@ -169,11 +170,20 @@ test("Particular situations in a Team Collection [Test Case ID 809]", async ({
                 const tileB = (await scrollToBookTile(page, bookB.id)).locator(
                     ".bookButton",
                 );
-                // The second click follows the first as closely as a person's can, while Bloom
-                // is still checking BOOK-A out.
-                await realClick(page.locator("button.checkout-button"));
-                await realClick(tileB);
-                await expectBookTileSelected(page, bookB.id);
+                // Bloom checks BOOK-A out, but its answer waits until the click on BOOK-B has
+                // landed, so the click always comes while the page is still checking BOOK-A out.
+                const checkout = await holdNextResponse(
+                    page,
+                    "**/bloom/api/teamCollection/attemptLockOfCurrentBook*",
+                );
+                try {
+                    await realClick(page.locator("button.checkout-button"));
+                    await checkout.answered;
+                    await realClick(tileB);
+                    await expectBookTileSelected(page, bookB.id);
+                } finally {
+                    await checkout.release();
+                }
                 await expect
                     .poll(() => tileAvatarText(page, bookA.id), {
                         timeout: slowed(30000),

@@ -64,3 +64,50 @@ export async function holdNextRequest(
         stop,
     };
 }
+
+/** What holdNextResponse() returns. */
+export interface IHeldResponse {
+    /** Resolves once Bloom has answered the request, while its answer is being held. */
+    answered: Promise<void>;
+    /** Let the held answer go on to the page. Safe to call more than once. */
+    release: () => Promise<void>;
+}
+
+/**
+ * From now on, let the next request whose URL matches `urlPattern` reach Bloom, but hold Bloom's
+ * answer back from the page until the test lets it go. Bloom has then done what the request asked
+ * while the page still waits for the answer, which is the moment a person's next action can race
+ * the answer. Later matching requests go through. Call it before the action that makes the request.
+ */
+export async function holdNextResponse(
+    page: Page,
+    urlPattern: string,
+): Promise<IHeldResponse> {
+    let taken = false;
+    let sawAnswer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+        sawAnswer = resolve;
+    });
+    let letGo: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+        letGo = resolve;
+    });
+    const handler = async (route: Route) => {
+        if (taken) return route.continue();
+        taken = true;
+        await page.context().unroute(urlPattern, handler);
+        const response = await route.fetch();
+        sawAnswer();
+        await released;
+        // The frame that made it may be gone by now, and then there is nothing left to answer.
+        await route.fulfill({ response }).catch(() => {});
+    };
+    await page.context().route(urlPattern, handler);
+    return {
+        answered,
+        release: async () => {
+            letGo();
+            await page.context().unroute(urlPattern, handler);
+        },
+    };
+}
