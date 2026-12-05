@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { getPersistedCanvasColor } from "./canvasColorUtils";
+import {
+    getInitialBackgroundPickerColor,
+    getPersistedCanvasColor,
+} from "./canvasColorUtils";
 
 describe("getPersistedCanvasColor", () => {
     test("keeps opaque colors unchanged", () => {
@@ -19,5 +22,27 @@ describe("getPersistedCanvasColor", () => {
                 opacity: 0.25,
             }),
         ).toBe("rgba(18, 52, 86, 0.25)");
+    });
+});
+
+describe("getInitialBackgroundPickerColor", () => {
+    test("starts a fully transparent background fully opaque, without changing the current color", () => {
+        const transparent = { colors: ["transparent"], opacity: 0 };
+
+        const initial = getInitialBackgroundPickerColor(transparent);
+
+        // Opacity runs from 0 to 1, so fully opaque is 1.
+        expect(initial.opacity).toBe(1);
+        expect(initial.colors).toEqual(["transparent"]);
+        expect(transparent.opacity).toBe(0);
+    });
+
+    test("keeps a background that is at least partly opaque as it is", () => {
+        const partlyOpaque = { colors: ["#123456"], opacity: 0.4 };
+
+        const initial = getInitialBackgroundPickerColor(partlyOpaque);
+
+        expect(initial).toEqual({ colors: ["#123456"], opacity: 0.4 });
+        expect(partlyOpaque.opacity).toBe(0.4);
     });
 });
