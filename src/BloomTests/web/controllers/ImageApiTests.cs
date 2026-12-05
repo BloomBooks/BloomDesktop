@@ -546,5 +546,79 @@ namespace BloomTests.web.controllers
             Assert.That(results.First(), Is.EqualTo("Image on page 1 by some credit."));
             Assert.That(results.Last(), Is.EqualTo("Images on pages 5, 7–10 by abc credit."));
         }
+
+        // BL-17183: two different image files with the same credits on one page
+        // (as on the Games template's Drag Images to Targets page) gave "pages 7, 7".
+        [Test]
+        public void GroupPagesByCredit_TwoImagesWithSameCreditOnOnePage_ListsThePageOnce()
+        {
+            var usages = new List<(string name, string pageNum)>
+            {
+                ("cover.png", "Front Cover"),
+                ("smiling-flowers.gif", "7"),
+                ("sad-face.gif", "7"),
+            };
+            var creditOfImage = new Dictionary<string, string>
+            {
+                { "cover.png", "other credit" },
+                { "smiling-flowers.gif", "shared credit" },
+                { "sad-face.gif", "shared credit" },
+            };
+
+            var credits = ImageApi.GroupPagesByCredit(usages, creditOfImage);
+
+            Assert.That(credits.Keys, Is.EqualTo(new[] { "other credit", "shared credit" }));
+            Assert.That(credits["shared credit"], Is.EqualTo(new List<string> { "7" }));
+            var results = ImageApi.CollectFormattedCredits(credits);
+            Assert.That(results.Last(), Is.EqualTo("Image on page 7 by shared credit."));
+        }
+
+        [Test]
+        public void GroupPagesByCredit_ImagesWithSameCreditOnOverlappingPages_ListsEachPageOnceInBookOrder()
+        {
+            // a.png first occurs in the book before b.png, but b.png is also on an earlier page.
+            var usages = new List<(string name, string pageNum)>
+            {
+                ("cover.png", "Front Cover"),
+                ("b.png", "2"),
+                ("a.png", "3"),
+                ("b.png", "3"),
+                ("a.png", "4"),
+                ("a.png", "7"),
+            };
+            var creditOfImage = new Dictionary<string, string>
+            {
+                { "cover.png", "other credit" },
+                { "a.png", "shared credit" },
+                { "b.png", "shared credit" },
+            };
+
+            var credits = ImageApi.GroupPagesByCredit(usages, creditOfImage);
+
+            Assert.That(
+                credits["shared credit"],
+                Is.EqualTo(new List<string> { "2", "3", "4", "7" })
+            );
+            var results = ImageApi.CollectFormattedCredits(credits);
+            // This is an en-dash, not a hyphen!
+            Assert.That(results.Last(), Is.EqualTo("Images on pages 2–4, 7 by shared credit."));
+        }
+
+        [Test]
+        public void GroupPagesByCredit_LeavesOutImagesWithNoCredit()
+        {
+            var usages = new List<(string name, string pageNum)>
+            {
+                ("uncredited.png", "1"),
+                ("a.png", "2"),
+                ("uncredited.png", "3"),
+            };
+            var creditOfImage = new Dictionary<string, string> { { "a.png", "a credit" } };
+
+            var credits = ImageApi.GroupPagesByCredit(usages, creditOfImage);
+
+            Assert.That(credits.Keys, Is.EqualTo(new[] { "a credit" }));
+            Assert.That(credits["a credit"], Is.EqualTo(new List<string> { "2" }));
+        }
     }
 }
