@@ -1238,22 +1238,30 @@ async function startBloomOn(
     // for a successor; only when none appears do we treat the exit as a failure.
     let spawnedExitedAt: number | undefined;
     const handOffGraceMs = 10000;
-    // What a failure message says we were waiting for.
-    const wanted =
-        collectionDir ??
-        (joinFile
-            ? `a Bloom joining ${joinFile}, with settings in ${userSettingsDir}`
-            : `the Choose Collection dialog, with settings in ${userSettingsDir}`);
     const deadline = startTime + readyTimeoutMs;
+    // How to find the Bloom we started, what a failure message says we were waiting for, and what
+    // it says Bloom did not do.
+    let findStartedBloom: () => Promise<typeof found>;
+    let wanted: string;
+    let notDone: string;
+    if (collectionDir) {
+        findStartedBloom = () =>
+            findBloomServingCollection(collectionDir, deadline);
+        wanted = collectionDir;
+        notDone = "open the collection";
+    } else if (joinFile) {
+        findStartedBloom = () =>
+            findBloomJoiningWithSettings(userSettingsDir, deadline);
+        wanted = `a Bloom joining ${joinFile}, with settings in ${userSettingsDir}`;
+        notDone = "start joining the Team Collection";
+    } else {
+        findStartedBloom = () =>
+            findBloomAtChooserUsingSettings(userSettingsDir, deadline);
+        wanted = `the Choose Collection dialog, with settings in ${userSettingsDir}`;
+        notDone = "reach the Choose Collection dialog";
+    }
     while (!found && Date.now() < deadline) {
-        found = collectionDir
-            ? await findBloomServingCollection(collectionDir, deadline)
-            : joinFile
-              ? await findBloomJoiningWithSettings(userSettingsDir, deadline)
-              : await findBloomAtChooserUsingSettings(
-                    userSettingsDir,
-                    deadline,
-                );
+        found = await findStartedBloom();
         if (found) break;
         if (exitStatus) {
             spawnedExitedAt ??= Date.now();
@@ -1280,7 +1288,7 @@ async function startBloomOn(
         }
         killProcessTree([bloomProcess.pid].filter(isPid));
         throw new Error(
-            `Bloom did not ${collectionDir ? "open the collection" : joinFile ? "start joining the Team Collection" : "reach the Choose Collection dialog"} within ${readyTimeoutMs / 1000}s.\n` +
+            `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s.\n` +
                 `  exe: ${exe}\n  wanted: ${wanted}\n` +
                 `  still running: ${exitStatus ? "no (already exited)" : "yes"}\n` +
                 `  Bloom instances seen: ${seen.length ? seen.join("; ") : "none"}\n` +

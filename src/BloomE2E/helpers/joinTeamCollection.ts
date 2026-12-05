@@ -7,7 +7,6 @@
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import {
     expect,
@@ -22,6 +21,7 @@ import {
 } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import { applyRequestedViewport } from "../fixtures/viewport";
+import { newCollectionParentFolder } from "./newCollectionWizard";
 
 /** The file in a Team Collection's shared folder that a teammate opens to join it. */
 export const kJoinFileName = "Join this Team Collection.JoinBloomTC";
@@ -33,10 +33,11 @@ export function joinFileIn(sharedFolder: string): string {
 
 /**
  * The folder where joining puts the local collection of a Team Collection named
- * `collectionName`: Documents\Bloom\<name> (NewCollectionWizard.DefaultParentDirectoryForCollections).
+ * `collectionName`: <name> under the Bloom folder of the Windows Documents folder, wherever
+ * Windows keeps that (NewCollectionWizard.DefaultParentDirectoryForCollections).
  */
 export function joinedCollectionFolder(collectionName: string): string {
-    return Path.join(os.homedir(), "Documents", "Bloom", collectionName);
+    return Path.join(newCollectionParentFolder(), collectionName);
 }
 
 /** Whether a process with this pid is still running. */
