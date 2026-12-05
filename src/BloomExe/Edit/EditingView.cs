@@ -866,24 +866,19 @@ namespace Bloom.Edit
                                 RobustFile.Delete(pathToPngVersion);
                             }
 
+                            // ChangePicture could convert the file itself, but its resize step
+                            // keeps a shrunken picture only when it is smaller than the source
+                            // file, which only makes sense when the source is already a PNG.
                             using (var temp = TempFile.TrackExisting(pathToPngVersion))
+                            using (var palasoImage = MakePngVersion(clipboardImage, temp.Path))
                             {
-                                SIL.IO.RobustImageIO.SaveImage(
-                                    clipboardImage.Image,
-                                    pathToPngVersion,
-                                    ImageFormat.Png
+                                pictureChanged = _model.ChangePicture(
+                                    imageId,
+                                    priorImageSrc,
+                                    palasoImage,
+                                    "clipboard",
+                                    pageBackgroundColor
                                 );
-
-                                using (var palasoImage = PalasoImage.FromFileRobustly(temp.Path))
-                                {
-                                    pictureChanged = _model.ChangePicture(
-                                        imageId,
-                                        priorImageSrc,
-                                        palasoImage,
-                                        "clipboard",
-                                        pageBackgroundColor
-                                    );
-                                }
                             }
                         }
                     }
@@ -909,6 +904,20 @@ namespace Bloom.Edit
             }
 
             Cursor = Cursors.Default;
+        }
+
+        /// <summary>
+        /// Save <paramref name="image"/> as a PNG file at <paramref name="pngPath"/> and load that
+        /// file as a new PalasoImage. The PNG is saved from the bitmap alone, so the file loses
+        /// most of the original's metadata (its XMP, for one); the new image carries the
+        /// original's (creator, copyright, license) so that the picture in the book keeps them.
+        /// </summary>
+        internal static PalasoImage MakePngVersion(PalasoImage image, string pngPath)
+        {
+            SIL.IO.RobustImageIO.SaveImage(image.Image, pngPath, ImageFormat.Png);
+            var pngVersion = PalasoImage.FromFileRobustly(pngPath);
+            pngVersion.Metadata = image.Metadata;
+            return pngVersion;
         }
 
         private static PalasoImage GetImageFromClipboard()
