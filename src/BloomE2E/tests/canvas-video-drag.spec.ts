@@ -18,10 +18,10 @@ import {
     addCanvasPageWithElement,
     canvasElement,
     dragCanvasElementBy,
-    expectCanvasElementSelected,
-    selectCanvasElement,
+    ensureCanvasElementSelected,
 } from "../helpers/canvasElements";
 import {
+    expectMovedExactly,
     getElementSize,
     getPageScale,
     type IElementSize,
@@ -55,20 +55,6 @@ const kDropAt = { xFraction: 0.3, yFraction: 0.3 };
 /** The video box inside a video canvas element. */
 function videoBoxOf(element: Locator): Locator {
     return element.locator(".bloom-videoContainer");
-}
-
-/**
- * Select the element at `index` unless it is already the selected one. Clicking a selected video
- * element again is not needed, and the page rebuild after a video is chosen may leave it selected.
- */
-async function ensureSelected(page: Page, index: number): Promise<void> {
-    const element = canvasElement(page, index);
-    if ((await element.getAttribute("data-bloom-active")) !== "true")
-        await selectCanvasElement(page, index);
-    await expectCanvasElementSelected(
-        element,
-        `The video element (canvas element ${index}) should be selected before it is dragged.`,
-    );
 }
 
 /**
@@ -121,35 +107,6 @@ function expectMovedOnGrid(
     expect(
         [after.width, after.height],
         `Dragging ${what} should not change its size.`,
-    ).toEqual([before.width, before.height]);
-}
-
-/**
- * Check that a drag with Ctrl of `dx`, `dy` screen pixels moved the element exactly with the
- * pointer, and left its size alone.
- */
-function expectMovedExactly(
-    what: string,
-    moved: { before: IElementSize; after: IElementSize },
-    dx: number,
-    dy: number,
-    scale: number,
-): void {
-    const { before, after } = moved;
-    // The pointer moves in whole screen pixels, so a page position can be off by half of one.
-    const tolerance = 0.5 / scale + 0.01;
-    for (const [side, from, to, by] of [
-        ["left", before.left, after.left, dx],
-        ["top", before.top, after.top, dy],
-    ] as const) {
-        expect(
-            Math.abs(to - (from + by / scale)),
-            `Dragging ${what} ${by} screen pixels with Ctrl should move its ${side} from ${from} to ${from + by / scale}, and moved it to ${to}.`,
-        ).toBeLessThanOrEqual(tolerance);
-    }
-    expect(
-        [after.width, after.height],
-        `Dragging ${what} with Ctrl should not change its size.`,
     ).toEqual([before.width, before.height]);
 }
 
@@ -229,7 +186,11 @@ test("a video element can be dragged around, empty or holding a video, and stays
                     fileName,
                     "test setup: the element should hold a video",
                 ).not.toBe("");
-                await ensureSelected(page, index);
+                await ensureCanvasElementSelected(
+                    page,
+                    index,
+                    "The video element",
+                );
             },
         );
 

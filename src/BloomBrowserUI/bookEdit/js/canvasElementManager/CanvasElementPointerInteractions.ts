@@ -10,11 +10,7 @@ import {
 } from "../../toolbox/canvas/canvasElementConstants";
 import { CanvasGuideProvider } from "./CanvasGuideProvider";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
-import {
-    convertPointFromViewportToElementFrame,
-    getLeftAndTopBorderWidths,
-    getLeftAndTopPaddings,
-} from "./CanvasElementGeometry";
+import { convertPointFromViewportToElementFrame } from "./CanvasElementGeometry";
 import {
     findEditableUnderPointerInRotatedElement,
     getCanvasElementRotation,
@@ -198,8 +194,10 @@ export class CanvasElementPointerInteractions {
     }
 
     // Where inside the canvas element the user took hold of it. The move code subtracts this
-    // from the pointer position to get the element's new position, so it must be measured
-    // against the element's own box.
+    // from the pointer position to get the element's new left and top, which place its border
+    // box, so it must be measured from the outer corner of that box: measured from inside the
+    // element's border and padding, it would carry an element with padding (a navigation button)
+    // that much further than the pointer.
     //
     // For an element the user has rotated, getBoundingClientRect reports the box around the
     // rotated element instead, which would make the element jump as soon as the drag began. In
@@ -211,9 +209,14 @@ export class CanvasElementPointerInteractions {
         canvasElement: HTMLElement,
     ): Point {
         if (getCanvasElementRotation(canvasElement) === 0) {
-            return convertPointFromViewportToElementFrame(
-                pointRelativeToViewport,
-                canvasElement,
+            const bounds = canvasElement.getBoundingClientRect();
+            return pointRelativeToViewport.subtract(
+                new Point(
+                    bounds.left,
+                    bounds.top,
+                    PointScaling.Scaled,
+                    "BoundingClientRect (Relative to viewport)",
+                ),
             );
         }
         const bloomCanvas = canvasElement.parentElement?.closest(
@@ -223,16 +226,9 @@ export class CanvasElementPointerInteractions {
             pointRelativeToViewport,
             bloomCanvas,
         );
-        const borderAndPadding = getLeftAndTopBorderWidths(canvasElement).add(
-            getLeftAndTopPaddings(canvasElement),
-        );
         return new Point(
-            pointInCanvas.getUnscaledX() -
-                canvasElement.offsetLeft -
-                borderAndPadding.getUnscaledX(),
-            pointInCanvas.getUnscaledY() -
-                canvasElement.offsetTop -
-                borderAndPadding.getUnscaledY(),
+            pointInCanvas.getUnscaledX() - canvasElement.offsetLeft,
+            pointInCanvas.getUnscaledY() - canvasElement.offsetTop,
             PointScaling.Unscaled,
             "Grab offset within a rotated canvas element",
         );

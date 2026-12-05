@@ -7,7 +7,7 @@
 // element being resized lines up with another element's, and green bars across every element that
 // has the same width or height as it, and takes them all away when the button comes up.
 
-import { type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { type Corner, type Side } from "./canvasElements";
 import { type IRect } from "./geometry";
@@ -87,6 +87,36 @@ export async function getPageScale(element: Locator): Promise<number> {
     // offsetWidth, like the on-screen box, includes the element's border.
     const width = await element.evaluate((e) => (e as HTMLElement).offsetWidth);
     return box.width / width;
+}
+
+/**
+ * Check that a drag of `dx`, `dy` screen pixels, made with Ctrl held so that the grid took no
+ * part, moved `what` exactly with the pointer (`dx / scale`, `dy / scale` of the page's own pixels),
+ * and left its size alone. `moved` is its size and place before and after, from getElementSize.
+ */
+export function expectMovedExactly(
+    what: string,
+    moved: { before: IElementSize; after: IElementSize },
+    dx: number,
+    dy: number,
+    scale: number,
+): void {
+    const { before, after } = moved;
+    // The pointer moves in whole screen pixels, so a page position can be off by half of one.
+    const tolerance = 0.5 / scale + 0.01;
+    for (const [side, from, to, by] of [
+        ["left", before.left, after.left, dx],
+        ["top", before.top, after.top, dy],
+    ] as const) {
+        expect(
+            Math.abs(to - (from + by / scale)),
+            `Dragging ${what} ${by} screen pixels with Ctrl should move its ${side} from ${from} to ${from + by / scale}, and moved it to ${to}.`,
+        ).toBeLessThanOrEqual(tolerance);
+    }
+    expect(
+        [after.width, after.height],
+        `Dragging ${what} with Ctrl should not change its size.`,
+    ).toEqual([before.width, before.height]);
 }
 
 /** A handle that a test is holding down: where the pointer pressed it. */
