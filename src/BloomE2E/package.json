@@ -3,6 +3,13 @@
     "private": true,
     "version": "0.0.0",
     "type": "module",
+    "devEngines": {
+        "runtime": {
+            "name": "node",
+            "version": "24.16.0",
+            "onFail": "download"
+        }
+    },
     "scripts": {
         "test": "playwright test",
         "typecheck": "tsc --noEmit"
