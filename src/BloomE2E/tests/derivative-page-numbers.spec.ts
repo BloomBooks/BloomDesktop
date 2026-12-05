@@ -3,11 +3,12 @@
 //
 // The manual test makes a fresh derivative of the "A Family Learns about Immunisations" shell, tries
 // various page sizes and layouts with page numbers on and off, and checks that a page number shows
-// wherever it is not meant to be hidden. This test makes the same derivative and goes through every
-// size the book offers (portrait, landscape, and the Device and Ebook sizes). At each one it gives the book each
-// Page Numbers choice (Automatic, Left, Center, Right and Hidden) and reads the page number on a
-// right-hand and a left-hand content page: drawn, on the page, not drawn over, showing the page's own
-// number, and on the side the choice asks for; or, with Hidden, not drawn at all.
+// wherever it is not meant to be hidden. Each test here makes the same derivative and goes through
+// one group of the sizes that the book offers (portrait paper sizes, landscape paper sizes, and the
+// Device and Ebook sizes), so that together they go through every size. At each one a test gives
+// the book each Page Numbers choice (Automatic, Left, Center, Right and Hidden) and reads the page
+// number on a right-hand and a left-hand content page: drawn, on the page, not drawn over, showing
+// the page's own number, and on the side the choice asks for; or, with Hidden, not drawn at all.
 //
 // Sizes and Page Numbers are set by the routes their menus post on (pageSize.ts, bookSettings.ts),
 // since what they do to the pages is the subject here, not the menus.
@@ -46,6 +47,12 @@ const kPositions: PageNumberPosition[] = [
     "hidden",
 ];
 
+/**
+ * The time a test allows for each page size it goes through. A size takes about 30 seconds on a
+ * developer's machine and up to about 45 on the nightly's runner.
+ */
+const kTimePerSize = 90000;
+
 /** Where a page number should sit across the page. */
 type Placement = "left" | "center" | "right" | "none";
 
@@ -67,8 +74,7 @@ function expectedPlacement(
         case "right":
             return position;
         case "automatic":
-            if (layoutId.startsWith("Device") || layoutId.startsWith("Ebook"))
-                return "center";
+            if (isScreenSize(layoutId)) return "center";
             return side === "side-left" ? "left" : "right";
     }
 }
@@ -163,10 +169,50 @@ async function expectPageNumber(
     }
 }
 
-test("a derivative of a shell shows its page numbers at every page size unless they are hidden [Test Case ID 94]", async ({
-    page,
-}) => {
-    test.setTimeout(1200000);
+/** True for the sizes read one page at a time on a screen, where Automatic centres the number. */
+function isScreenSize(layoutId: string): boolean {
+    return layoutId.startsWith("Device") || layoutId.startsWith("Ebook");
+}
+
+/**
+ * The derivative's sizes are shared among three tests, so that each test stays well within its
+ * time limit: the derivative offers some 25 sizes, and one test that went through them all took 17
+ * to 20 minutes on the nightly's runner.
+ */
+const kSizeGroups: {
+    name: string;
+    has: (layoutId: string) => boolean;
+}[] = [
+    {
+        name: "portrait paper sizes",
+        has: (id) => !isScreenSize(id) && !id.endsWith("Landscape"),
+    },
+    {
+        name: "landscape paper sizes",
+        has: (id) => !isScreenSize(id) && id.endsWith("Landscape"),
+    },
+    { name: "Device and Ebook sizes", has: isScreenSize },
+];
+
+for (const group of kSizeGroups) {
+    test(`a derivative of a shell shows its page numbers at its ${group.name} unless they are hidden [Test Case ID 94]`, async ({
+        page,
+    }) => {
+        await expectPageNumbersAtSizes(page, group.has);
+    });
+}
+
+/**
+ * Make the derivative, then at each size that it offers and that `inGroup` takes, give it each Page
+ * Numbers choice and check the page number of a right-hand and a left-hand content page.
+ */
+async function expectPageNumbersAtSizes(
+    page: Page,
+    inGroup: (layoutId: string) => boolean,
+): Promise<void> {
+    const started = Date.now();
+    // Enough for making the derivative; the limit is set again below, from the number of sizes.
+    test.setTimeout(300000);
     await makeBookFromSourceBook(page, "Sample Shells", kShell);
 
     // A right-hand and a left-hand page: Automatic puts their numbers on opposite sides.
@@ -188,12 +234,18 @@ test("a derivative of a shell shows its page numbers at every page size unless t
         "the two pages read should face each other",
     ).toEqual(expect.arrayContaining(["side-left", "side-right"]));
 
-    const sizes = (await getPageSizeChoices(page)).choices.map((c) => c.id);
+    const offered = (await getPageSizeChoices(page)).choices.map((c) => c.id);
     // The shell is A5 portrait; "various page sizes" needs more than that, and the device sizes,
     // where Automatic works differently, among them.
-    expect(sizes, "the sizes the derivative offers").toContain("A5Portrait");
-    expect(sizes.some((s) => s.startsWith("Device"))).toBe(true);
-    expect(sizes.some((s) => s.endsWith("Landscape"))).toBe(true);
+    expect(offered, "the sizes the derivative offers").toContain("A5Portrait");
+    expect(offered.some((s) => s.startsWith("Device"))).toBe(true);
+    expect(offered.some((s) => s.endsWith("Landscape"))).toBe(true);
+    const sizes = offered.filter(inGroup);
+    expect(
+        sizes.length,
+        `this test's sizes among those the derivative offers: ${offered.join(", ")}`,
+    ).toBeGreaterThan(0);
+    test.setTimeout(Date.now() - started + sizes.length * kTimePerSize);
 
     for (const layoutId of sizes) {
         await goToPage(page, pagesToRead[0].id);
@@ -213,4 +265,4 @@ test("a derivative of a shell shows its page numbers at every page size unless t
             }
         }
     }
-});
+}
