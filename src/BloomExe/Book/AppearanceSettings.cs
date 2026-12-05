@@ -1116,11 +1116,12 @@ public class AppearanceSettings
                 break;
             case PageNumberPosition.Center:
                 SetProperty(new KeyValuePair<string, object>(kPageNumberShowVar, true));
+                // 0 on both sides; pageNumbers.less centers it with margin: 0 auto.
                 SetProperty(
-                    new KeyValuePair<string, object>(kPageNumberLeftMarginOverrideVar, "50%")
+                    new KeyValuePair<string, object>(kPageNumberLeftMarginOverrideVar, "0")
                 );
                 SetProperty(
-                    new KeyValuePair<string, object>(kPageNumberRightMarginOverrideVar, "50%")
+                    new KeyValuePair<string, object>(kPageNumberRightMarginOverrideVar, "0")
                 );
                 break;
             case PageNumberPosition.Right:
