@@ -35,6 +35,12 @@ const SHELL_COLLECTION = "Sample Shells";
 const SHELL_TITLE = "The Moon and the Cap";
 const SHELL_COPYRIGHT_HOLDER = "Pratham Books";
 const NEW_HOLDER = "Translators of the Moon";
+// What the Copyright tab shows once the user has unticked the box and typed their own holder.
+const AS_THE_USER_LEFT_IT = {
+    notATranslation: false,
+    holder: NEW_HOLDER,
+    holderEditable: true,
+};
 
 test('unticking "Not a translation or new version" survives a visit to the License tab [BL-17181]', async ({
     page,
@@ -70,11 +76,7 @@ test('unticking "Not a translation or new version" survives a visit to the Licen
     expect(
         await readCopyrightTab(page),
         "After a visit to the License tab, the Copyright tab did not show the box unticked and the holder the user typed",
-    ).toEqual({
-        notATranslation: false,
-        holder: NEW_HOLDER,
-        holderEditable: true,
-    });
+    ).toEqual(AS_THE_USER_LEFT_IT);
 
     // And OK saves what the user chose: the dialog opens again that way.
     await pressCopyrightDialogOk(page);
@@ -82,10 +84,6 @@ test('unticking "Not a translation or new version" survives a visit to the Licen
     expect(
         await readCopyrightTab(page),
         "After OK, the dialog did not open again with the box unticked and the user's holder",
-    ).toEqual({
-        notATranslation: false,
-        holder: NEW_HOLDER,
-        holderEditable: true,
-    });
+    ).toEqual(AS_THE_USER_LEFT_IT);
     await pressCopyrightDialogOk(page);
 });
