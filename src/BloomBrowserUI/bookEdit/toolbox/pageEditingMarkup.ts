@@ -395,11 +395,12 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
         // An editor action may leave the selection anchored on the .bloom-editable itself, by
         // child offsets, rather than in the text: Remove Formatting over the whole text does. Its
         // markup is still owed, so for an editor action the anchor may be the box itself.
-        const editableDiv = selNode
-            ? (isEditorAction
-                  ? $(selNode).closest(".bloom-editable")
-                  : $(selNode).parents(".bloom-editable"))[0]
-            : null;
+        let editableDiv: HTMLElement | null = null;
+        if (selNode && isEditorAction) {
+            editableDiv = $(selNode).closest(".bloom-editable")[0];
+        } else if (selNode) {
+            editableDiv = $(selNode).parents(".bloom-editable")[0];
+        }
         // In 3.9, this is null when you press backspace in an empty box; the selection.anchorNode is itself a .bloom-editable, so
         // presumably we could adjust the above query to still get the div it's looking for.
         if (editableDiv) {
