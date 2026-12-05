@@ -1906,6 +1906,51 @@ describe("audio recording tests", () => {
         });
     });
 
+    // BL-17221: the Advanced section's controls (Insert Segment Marker, the Recording Mode radios
+    // and Import Recording) are enabled from uiState.cursorIsInRecordableBox. Their disabled tooltip
+    // says "First, put the cursor in a box which has something to record", so they must be
+    // disabled when the cursor is in an empty box, even though another box on the page has text.
+    describe("- uiState.cursorIsInRecordableBox", () => {
+        const twoLanguagePage =
+            '<div class="bloom-translationGroup">' +
+            '<div id="enBox" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="TextBox"><p>The cat sat down. The dog ran away.</p></div>' +
+            '<div id="frBox" class="bloom-editable bloom-visibility-code-on" lang="fr"><p></p></div>' +
+            "</div>";
+
+        const clickOn = async (recording: AudioRecording, id: string) => {
+            await (
+                recording as unknown as {
+                    moveRecordingHighlightToElement: (
+                        target: HTMLElement,
+                    ) => Promise<boolean>;
+                }
+            ).moveRecordingHighlightToElement(getFrameElementById("page", id)!);
+        };
+
+        it("is false while the cursor is in an empty box, and true again in a box with text", async () => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoLanguagePage);
+            const recording = new AudioRecording();
+            recording.recordingMode = RecordingMode.TextBox;
+            (
+                recording as unknown as { isTalkingBookToolRunning: boolean }
+            ).isTalkingBookToolRunning = true;
+            await recording.handleNewPageReady();
+
+            const enBox = getFrameElementById("page", "enBox")!;
+            expect(recording.getCurrentTextBox(false)).toBe(enBox);
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
+
+            await clickOn(recording, "frBox");
+            expect(recording.getCurrentTextBox(false) ?? null).toBeNull();
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(false);
+
+            await clickOn(recording, "enBox");
+            expect(recording.getCurrentTextBox(false)).toBe(enBox);
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
+        });
+    });
+
     describe("- stopPlaybackAsync()", () => {
         // BL-16276: clicking Adjust Timings while the audio was playing produced an empty
         // dialog, because while playing we move the recording highlight onto the sentence
