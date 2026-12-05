@@ -15,11 +15,30 @@ interface IBloomSketchPickerProps {
     currentOpacity: number;
 }
 
+/**
+ * Wraps onChange for the saturation box and the hue slider. They keep the alpha of the color that
+ * they change, so on a fully transparent color they would report another color that is still fully
+ * transparent, and the user would see nothing change. The wrapped onChange makes such a pick fully
+ * opaque instead, so that the user can choose a color at once and lower its opacity afterwards if
+ * they want (BL-9922). The alpha slider is not wrapped: the opacity that it reports is the user's.
+ */
+function opaqueIfFullyTransparent(
+    onChange: (color: ColorResult) => void,
+): (color: ColorResult) => void {
+    // What these controls report is a partial color with its alpha as "a" (e.g. {h, s, v, a}),
+    // which react-color's CustomPicker completes into a ColorResult.
+    return (color) => {
+        const change = color as ColorResult & { a?: number };
+        onChange(change.a === 0 ? { ...change, a: 1 } : change);
+    };
+}
+
 // This combines 3 'react-color' components to make our version of react-color's SketchPicker.
 const BloomSketchPicker: React.FunctionComponent<IBloomSketchPickerProps> = (
     props,
 ) => {
     const opacityString = (props.currentOpacity * 100).toFixed(0) + "%";
+    const onPickInSaturationOrHue = opaqueIfFullyTransparent(props.onChange);
 
     const commonComponentCss = "position: relative;";
 
@@ -43,7 +62,7 @@ const BloomSketchPicker: React.FunctionComponent<IBloomSketchPickerProps> = (
                     }
                 `}
             >
-                <Saturation {...props} />
+                <Saturation {...props} onChange={onPickInSaturationOrHue} />
             </div>
             <div
                 css={css`
@@ -52,7 +71,11 @@ const BloomSketchPicker: React.FunctionComponent<IBloomSketchPickerProps> = (
                     margin-top: 10px;
                 `}
             >
-                <Hue {...props} pointer={CustomSliderCursor} />
+                <Hue
+                    {...props}
+                    onChange={onPickInSaturationOrHue}
+                    pointer={CustomSliderCursor}
+                />
             </div>
             {!props.noAlphaSlider && (
                 <div
