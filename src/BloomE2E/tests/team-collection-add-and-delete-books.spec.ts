@@ -25,12 +25,12 @@ import {
     chooseFromSelectedBookMenuByTestId,
     clickBookTile,
     listEditableBooks,
+    scrollToBookTile,
 } from "../helpers/collection";
 import type { IBookInfo } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { chooseImageFile } from "../helpers/images";
 import {
-    bookTileAvatar,
     checkInSelectedBook,
     checkOutSelectedBook,
     clickAndFollowReload,
@@ -113,9 +113,13 @@ async function makeBooksWithCoverPictures(
     return books;
 }
 
-/** The text of the avatar on a book's tile, or "" when the tile shows none. */
+/**
+ * The text of the avatar on a book's tile, or "" when the tile shows none. Scrolls to the tile
+ * first, since Bloom draws only the tiles near the view, and fails if the collection has no such
+ * tile, so that a missing tile cannot pass for one with no avatar.
+ */
 async function tileAvatarText(page: Page, bookId: string): Promise<string> {
-    const avatar = bookTileAvatar(page, bookId);
+    const avatar = (await scrollToBookTile(page, bookId)).locator(".avatar");
     return (await avatar.count()) ? (await avatar.innerText()).trim() : "";
 }
 
