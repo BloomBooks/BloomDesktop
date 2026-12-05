@@ -77,11 +77,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
 
     // Called when a new page is loaded.
     public async newPageReady(): Promise<void> {
-        this.showImageDescriptionsIfAny();
-        const pageReadyPromise = getAudioRecorder().handleNewPageReady(
+        return getAudioRecorder().handleNewPageReady(
             TalkingBookTool.deshroudPhraseDelimiters,
+            this.shouldShowImageDescriptions(),
         );
-        return pageReadyPromise;
     }
 
     // Replace any span marked as a "bloom-audio-split-marker" with a plain "|".
@@ -194,16 +193,16 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         return isToolOffered(kImageDescriptionToolId);
     }
 
-    private showImageDescriptionsIfAny() {
-        // If we have any image descriptions we need to show them so we can record them.
-        // (BL-8515) Unless the image description tool is not currently active.
+    // Whether the page's image descriptions should show: if we have any, we need to show them
+    // so we can record them (BL-8515), unless the image description tool is not offered.
+    // undefined when there is no page, which leaves the setting as it was.
+    private shouldShowImageDescriptions(): boolean | undefined {
         const page = getPageIframeBody();
         if (!page) {
-            return;
+            return undefined;
         }
         if (!this.isImageDescriptionToolOffered()) {
-            getAudioRecorder()?.setShowingImageDescriptions(false);
-            return;
+            return false;
         }
         const bloomCanvases = page.getElementsByClassName(kBloomCanvasClass);
 
@@ -215,12 +214,11 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
             for (let j = 0; j < imageDescriptions.length; j++) {
                 const text = imageDescriptions[j].textContent;
                 if (text && text.trim().length > 0) {
-                    getAudioRecorder()?.setShowingImageDescriptions(true);
-                    return;
+                    return true;
                 }
             }
         }
-        getAudioRecorder()?.setShowingImageDescriptions(false);
+        return false;
     }
 
     public id() {
