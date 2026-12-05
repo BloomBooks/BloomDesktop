@@ -41,6 +41,11 @@
         <source xml:lang="en">Bloom could not reach the server to get the list of bookshelves.</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.NoBookshelvesFromServer</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.CannotSaveAccessDenied" translate="no">
+        <source xml:lang="en">Bloom could not save this collection's settings, because Windows denied access to the collection's files.</source>
+        <note>ID: CollectionSettingsDialog.CannotSaveAccessDenied</note>
+        <note>Shown at the bottom of the Collection Settings dialog when the user clicks OK or Restart and Windows does not let Bloom change the collection's settings file (for example, the file is read-only). It is followed by "See {0}." (Common.SeeWebPage) with a link to a help page; the dialog stays open.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable" translate="no">
         <source xml:lang="en">Bloom cannot read the reader tools' settings file for this language, so these cannot be changed here.</source>
         <note>ID: CollectionSettingsDialog.LanguagesPage.ReaderTools.Unreadable</note>

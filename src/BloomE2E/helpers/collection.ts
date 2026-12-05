@@ -753,7 +753,7 @@ export async function browseToOtherCollection(
 }
 
 /** The .bloomCollection file of the collection in `collectionDir`. */
-function findCollectionFile(collectionDir: string): string {
+export function findCollectionFile(collectionDir: string): string {
     const collectionFile = fs
         .readdirSync(collectionDir)
         .find((f) => f.endsWith(".bloomCollection"));

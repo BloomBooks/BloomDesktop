@@ -22,6 +22,7 @@ using Newtonsoft.Json.Serialization;
 using SIL.Code;
 using SIL.IO;
 using SIL.Progress;
+using SIL.Reporting;
 
 namespace Bloom.web.controllers
 {
@@ -314,19 +315,45 @@ namespace Bloom.web.controllers
             var saveRequest = JsonConvert.DeserializeObject<CollectionSettingsSaveRequest>(
                 request.RequiredPostJson()
             );
-            CollectionSettingsUpdater.Apply(
-                saveRequest.Values,
-                _collectionSettings,
-                CurrentCollectionIsTeamCollection,
-                _xmatterPackFinder,
-                newName => _queueRenameOfCollection.Raise(newName),
-                // Making a Team Collection changes a restart path, so the reopen below follows.
-                repoFolderParentPath =>
-                    TeamCollectionApi.TheOneInstance.CreateTeamCollection(repoFolderParentPath)
-            );
+            try
+            {
+                CollectionSettingsUpdater.Apply(
+                    saveRequest.Values,
+                    _collectionSettings,
+                    CurrentCollectionIsTeamCollection,
+                    _xmatterPackFinder,
+                    newName => _queueRenameOfCollection.Raise(newName),
+                    // Making a Team Collection changes a restart path, so the reopen below follows.
+                    repoFolderParentPath =>
+                        TeamCollectionApi.TheOneInstance.CreateTeamCollection(repoFolderParentPath)
+                );
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                // A read-only .bloomCollection file, or one that Windows won't let Bloom change.
+                // The dialog shows this message and stays open, so the user can Cancel or try
+                // again; nothing is restarted.
+                Logger.WriteError("Collection Settings dialog: saving failed", e);
+                request.Failed(System.Net.HttpStatusCode.Forbidden, GetCannotSaveSettingsMessage());
+                return;
+            }
             request.PostSucceeded();
             if (saveRequest.RestartRequired)
                 WorkspaceApi.ReopenCollectionWhenIdle();
+        }
+
+        /// <summary>
+        /// What the Collection Settings dialog shows when Windows denied Bloom access to the
+        /// collection's files: a sentence, then a link to the help page on file permissions, as
+        /// text for StringWithOptionalLink.
+        /// </summary>
+        internal static string GetCannotSaveSettingsMessage()
+        {
+            var message = LocalizationManager.GetString(
+                "CollectionSettingsDialog.CannotSaveAccessDenied",
+                "Bloom could not save this collection's settings, because Windows denied access to the collection's files."
+            );
+            return message + " " + BookStorage.GetHelpLinkForFilePermissionsAsTextWithLink();
         }
 
         /// <summary>
