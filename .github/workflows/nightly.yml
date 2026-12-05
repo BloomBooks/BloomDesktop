@@ -149,27 +149,32 @@ jobs:
 
             # Now and then the vitest process dies of a native access violation (exit code
             # 3221225477) part way through, with no failing test and nothing in the log to say
-            # where (BL-17117). Windows Error Reporting writes a minidump of any node.exe that
-            # crashes while this key exists; the stack in it is what we need to find the cause.
+            # where (BL-17117). A minidump of the crashing node.exe has the stack that we need to
+            # find the cause, and Sysinternals ProcDump, attached to vitest by the next step, writes
+            # one. Windows Error Reporting cannot: libuv calls SetErrorMode(SEM_NOGPFAULTERRORBOX)
+            # as every node.exe starts, so WER never sees a node.exe crash, and its LocalDumps key
+            # writes nothing.
             #
-            # A dump holds the crashed process's memory, environment included, and artifacts of
-            # this public repo can be downloaded by anyone. So dumps are on ONLY around the
-            # vitest step, which is given no secrets: the step right after it turns them off before
-            # any step that does get one (the e2e tests have a password in their environment). The
-            # setting is machine-wide, which is why it must not outlive that one step. DumpType 1
-            # is a minidump, not the whole heap, but it still holds stacks, module data and
-            # probably the environment, so what keeps it safe is that the step has no secrets.
-            - name: Turn on crash dumps for the browser UI tests
-              id: crash_dumps_on
+            # Without a ProcDump whose Microsoft signature checks out, the tests still run, without
+            # dumps: a missing dump must never cost the night its test results.
+            - name: Get ProcDump for the browser UI tests
+              id: procdump
               if: ${{ success() && env.RUN_FRONTEND_TESTS == 'true' }}
               run: |
-                  $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
-                  New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
-                  $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\node.exe"
-                  New-Item -Force -Path $key | Out-Null
-                  New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dumpFolder -Force | Out-Null
-                  New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
-                  New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
+                  $folder = Join-Path $env:RUNNER_TEMP "procdump"
+                  try {
+                      # The timeouts keep a stalled download from holding up the tests.
+                      Invoke-WebRequest https://download.sysinternals.com/files/Procdump.zip -OutFile "$folder.zip" -ConnectionTimeoutSeconds 30 -OperationTimeoutSeconds 30
+                      Expand-Archive "$folder.zip" -DestinationPath $folder -Force
+                      $exe = Join-Path $folder "procdump64.exe"
+                      $signature = Get-AuthenticodeSignature $exe
+                      if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") {
+                          throw "procdump64.exe does not have a valid Microsoft signature ($($signature.Status): $($signature.SignerCertificate.Subject))"
+                      }
+                      "path=$exe" >> $env:GITHUB_OUTPUT
+                  } catch {
+                      Write-Output "::warning::The browser UI tests will run without crash dumps: $_"
+                  }
 
             # The junit file feeds this suite's "Publish ..." step in the report job.
             #
@@ -189,27 +194,56 @@ jobs:
             #
             # The report job's publish step sets action_fail_on_inconclusive, so if this ever
             # regresses again the night goes red instead of quietly under-reporting.
+            #
+            # The step starts vitest itself (what `pnpm run test:ci` runs, with the same flags), so
+            # that ProcDump can attach to that one process by its id. ProcDump writes a dump when
+            # the process has an unhandled exception, and does nothing when it exits normally.
+            # Do not start vitest under `procdump -x` instead: that returns 0 whatever vitest's
+            # exit code is, so a failing run would pass. The step exits with vitest's own code.
+            #
+            # A dump, even a minidump, holds the process's stacks and environment, and artifacts of
+            # this public repo can be downloaded by anyone. That is safe only because the vitest
+            # process is given no secrets (the e2e tests, which have a password in their
+            # environment, run in another job). ProcDump watches only that process, and stops
+            # when it exits.
             - name: Run browser UI tests
               id: frontend_tests
               # success() reproduces the default gating this step had before the condition was added.
               if: ${{ success() && env.RUN_FRONTEND_TESTS == 'true' }}
               working-directory: src/BloomBrowserUI
-              run: pnpm run test:ci --reporter=default --reporter=junit --outputFile=../../output/Tests/vitest-junit.xml
-
-            # always(), so that dumps are off before any later step even when the tests failed or
-            # the run is being cancelled.
-            - name: Turn off crash dumps
-              if: ${{ always() && steps.crash_dumps_on.outcome != 'skipped' }}
+              env:
+                  PROCDUMP: ${{ steps.procdump.outputs.path }}
               run: |
-                  $key = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\node.exe"
-                  if (Test-Path $key) { Remove-Item -Recurse -Force -Path $key }
+                  $vitest = Start-Process node -NoNewWindow -PassThru -ArgumentList "node_modules/vitest/vitest.mjs", "run", "--reporter=default", "--reporter=junit", "--outputFile=../../output/Tests/vitest-junit.xml"
+                  # Without a handle taken while the process runs, ExitCode is empty after it exits.
+                  $null = $vitest.Handle
+                  if ($env:PROCDUMP) {
+                      $dumpFolder = Join-Path $env:GITHUB_WORKSPACE "output\vitest-crash-dumps"
+                      New-Item -ItemType Directory -Force -Path $dumpFolder | Out-Null
+                      # ProcDump writes UTF-16, which the job would otherwise read as one byte a character.
+                      $watcher = Start-Job {
+                          param($procdump, $id, $folder)
+                          [Console]::OutputEncoding = [System.Text.Encoding]::Unicode
+                          & $procdump -accepteula -nobanner -e $id $folder 2>&1
+                      } -ArgumentList $env:PROCDUMP, $vitest.Id, $dumpFolder
+                  }
+                  $vitest.WaitForExit()
+                  $exitCode = $vitest.ExitCode
+                  if ($watcher) {
+                      Wait-Job $watcher -Timeout 120 | Out-Null
+                      Write-Output "ProcDump:"
+                      Receive-Job $watcher
+                      Remove-Job -Force $watcher
+                  }
+                  Write-Output ("vitest exited with code {0} (0x{0:X8})" -f $exitCode)
+                  exit $exitCode
 
             # Only a crash writes a dump, so a night without one uploads nothing: the step needs
             # the tests to have failed, and if-no-files-found: ignore covers a failure that was
             # not a crash. Kept as long as the other diagnostic artifacts below. See the BloomE2E
             # report upload for why !cancelled() is needed alongside the outcome check.
-            # Keep this step directly after the turn-off step and the only one that uploads this
-            # folder, so it can never carry a dump from a later step that has secrets.
+            # Keep this step the only one that uploads this folder, so that it can only ever carry
+            # a dump of the vitest process.
             - name: Upload browser UI test crash dumps
               if: ${{ !cancelled() && steps.frontend_tests.outcome == 'failure' }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
