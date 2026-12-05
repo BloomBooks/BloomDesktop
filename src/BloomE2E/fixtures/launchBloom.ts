@@ -741,6 +741,32 @@ async function findBloomAtChooserUsingSettings(
 }
 
 /**
+ * Find the Bloom that keeps its user settings in `wantFolder` and has a browser that answers CDP,
+ * whatever collection it reports: the one we started on a .JoinBloomTC file, which serves a
+ * stand-in collection in a temp folder while it shows its join dialogs. As for the chooser, the
+ * settings folder is unique to one launch. A Bloom has no CDP port until its first browser opens,
+ * so this waits for the first dialog. `deadline` is when the launch gives up.
+ */
+async function findBloomJoiningWithSettings(
+    wantFolder: string,
+    deadline: number,
+): Promise<{ httpPort: number; info: IInstanceInfo } | undefined> {
+    for (const httpPort of CANDIDATE_PORTS) {
+        const info = await readInstanceInfo(
+            httpPort,
+            probeTimeoutBefore(deadline),
+        );
+        if (
+            info?.cdpPort &&
+            info.userSettingsFolder &&
+            samePath(info.userSettingsFolder, wantFolder)
+        )
+            return { httpPort, info };
+    }
+    return undefined;
+}
+
+/**
  * Copy one source collection into `destination`. The screenshots/ folders are left out: they are
  * visual-regression baselines, read and written in the source tree, and copying them would only
  * slow the run down.
@@ -1079,16 +1105,21 @@ function isPid(pid: number | undefined): pid is number {
  * Spawn Bloom.exe on an existing collection folder and wait until it is serving that folder.
  * Both the first launch and restart() go through here, so the two cannot drift apart.
  *
- * With collectionDir undefined, Bloom is started with no collection named, and this waits until
+ * With target undefined, Bloom is started with no collection named, and this waits until
  * that Bloom is serving with no collection open: at the Choose Collection dialog, provided the
  * settings folder has no collection for it to reopen (see launchBloomIntoChooser).
+ *
+ * With target { joinFile }, Bloom is started on a Team Collection's .JoinBloomTC file, and this
+ * waits until the Bloom keeping its settings in userSettingsDir is serving, whatever collection it
+ * reports: before its main window, a joining Bloom serves a stand-in collection in a temp folder
+ * of its own while it shows its join dialogs (see launchBloomOnJoinFile).
  *
  * Throws with Bloom's own captured output when the launch fails, so a broken run says WHY instead
  * of just timing out. Cleaning up the temp folder is the caller's job: this function does not
  * know whether the folder is worth keeping.
  */
 async function startBloomOn(
-    collectionDir: string | undefined,
+    target: string | undefined | { joinFile: string },
     userSettingsDir: string,
     readyTimeoutMs: number,
     experimentalFeatures?: string[],
@@ -1099,6 +1130,8 @@ async function startBloomOn(
     tempDir?: string,
     displayScaling?: number,
 ): Promise<IRunningBloom> {
+    const collectionDir = typeof target === "string" ? target : undefined;
+    const joinFile = typeof target === "object" ? target.joinFile : undefined;
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
     // a stray Release or x64 build silently becoming the Bloom under test is otherwise invisible.
@@ -1124,6 +1157,7 @@ async function startBloomOn(
     // let BLOOM_AUTOMATION_MONITOR say where its windows go (see environmentForBloom).
     const args = [
         ...(collectionDir ? [findCollectionFile(collectionDir)] : []),
+        ...(joinFile ? [joinFile] : []),
         "--e2e",
         "--automation",
     ];
@@ -1204,15 +1238,30 @@ async function startBloomOn(
     // for a successor; only when none appears do we treat the exit as a failure.
     let spawnedExitedAt: number | undefined;
     const handOffGraceMs = 10000;
-    // What a failure message says we were waiting for.
-    const wanted =
-        collectionDir ??
-        `the Choose Collection dialog, with settings in ${userSettingsDir}`;
     const deadline = startTime + readyTimeoutMs;
+    // How to find the Bloom we started, what a failure message says we were waiting for, and what
+    // it says Bloom did not do.
+    let findStartedBloom: () => Promise<typeof found>;
+    let wanted: string;
+    let notDone: string;
+    if (collectionDir) {
+        findStartedBloom = () =>
+            findBloomServingCollection(collectionDir, deadline);
+        wanted = collectionDir;
+        notDone = "open the collection";
+    } else if (joinFile) {
+        findStartedBloom = () =>
+            findBloomJoiningWithSettings(userSettingsDir, deadline);
+        wanted = `a Bloom joining ${joinFile}, with settings in ${userSettingsDir}`;
+        notDone = "start joining the Team Collection";
+    } else {
+        findStartedBloom = () =>
+            findBloomAtChooserUsingSettings(userSettingsDir, deadline);
+        wanted = `the Choose Collection dialog, with settings in ${userSettingsDir}`;
+        notDone = "reach the Choose Collection dialog";
+    }
     while (!found && Date.now() < deadline) {
-        found = collectionDir
-            ? await findBloomServingCollection(collectionDir, deadline)
-            : await findBloomAtChooserUsingSettings(userSettingsDir, deadline);
+        found = await findStartedBloom();
         if (found) break;
         if (exitStatus) {
             spawnedExitedAt ??= Date.now();
@@ -1239,7 +1288,7 @@ async function startBloomOn(
         }
         killProcessTree([bloomProcess.pid].filter(isPid));
         throw new Error(
-            `Bloom did not ${collectionDir ? "open the collection" : "reach the Choose Collection dialog"} within ${readyTimeoutMs / 1000}s.\n` +
+            `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s.\n` +
                 `  exe: ${exe}\n  wanted: ${wanted}\n` +
                 `  still running: ${exitStatus ? "no (already exited)" : "yes"}\n` +
                 `  Bloom instances seen: ${seen.length ? seen.join("; ") : "none"}\n` +
@@ -1677,6 +1726,136 @@ export async function launchBloomIntoChooser(
             process.removeListener("exit", cleanUpOnExit);
         },
     };
+}
+
+export interface ILaunchedJoiningBloom {
+    /** The HTTP port that Bloom serves on now. followToCollection() updates it. */
+    httpPort: number;
+    /** The port that Bloom's browser answers CDP on now. followToCollection() updates it. */
+    cdpPort: number;
+    /** The process id of the Bloom that is joining. */
+    bloomPid: number;
+    /** The folder this Bloom keeps its user settings in, as for ILaunchedBloom. */
+    userSettingsDir: string;
+    /** The log that this Bloom keeps, in a temp folder of its own. */
+    logPath: string;
+    /**
+     * Wait until this Bloom, once its join dialogs are done, is serving `collectionDir` (the
+     * collection that joining made or opened, in Documents\Bloom), and return its ports then.
+     */
+    followToCollection: (
+        collectionDir: string,
+    ) => Promise<{ httpPort: number; cdpPort: number }>;
+    /** See ILaunchedBloom.takeNonFatalProblems. */
+    takeNonFatalProblems: () => string[];
+    /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
+    stop: () => Promise<void>;
+}
+
+/** Options for launchBloomOnJoinFile. */
+export interface ILaunchJoinOptions {
+    /** Experimental features to turn on, as for ILaunchBloomOptions.experimentalFeatures. */
+    experimentalFeatures?: string[];
+    /**
+     * Start Bloom as if a person had Bloom open: its single-instance token, a file named
+     * bloom.locktoken in its temp folder (libpalaso's UniqueToken and SimpleFileLock), names a
+     * running process, this test's own. Joining then says "Please close Bloom before joining a Team
+     * Collection" and goes no further.
+     */
+    asIfAnotherBloomRuns?: boolean;
+}
+
+/**
+ * Launch Bloom on a Team Collection's "Join this Team Collection.JoinBloomTC" file, as a person
+ * does who opens that file to join their team, and return as soon as Bloom shows its first dialog
+ * (the Join dialog, or the registration dialog when nobody is registered). Those dialogs come
+ * before Bloom's main window, in browsers that answer CDP like any other.
+ *
+ * Joining takes Bloom's single-instance token, which an e2e launch otherwise skips. The token is a
+ * file in Bloom's temp folder, and this Bloom gets a temp folder of its own, so a Bloom that the
+ * developer has open does not stop it. Joining makes or opens the collection in Documents\Bloom,
+ * named after the Team Collection: give the Team Collection a name of its own and delete that
+ * folder after the test.
+ */
+export async function launchBloomOnJoinFile(
+    joinFile: string,
+    options: ILaunchJoinOptions = {},
+): Promise<ILaunchedJoiningBloom> {
+    const tempRoot = canonicalPath(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-join-")),
+    );
+    const userSettingsDir = Path.join(tempRoot, "user-settings");
+    const tempDir = Path.join(tempRoot, "temp");
+    fs.mkdirSync(userSettingsDir);
+    fs.mkdirSync(tempDir);
+    if (options.asIfAnotherBloomRuns)
+        fs.writeFileSync(
+            Path.join(tempDir, "bloom.locktoken"),
+            JSON.stringify({
+                PID: process.pid,
+                ProcessName: Path.parse(process.execPath).name,
+                Timestamp: 0,
+            }),
+        );
+
+    let running: IRunningBloom | undefined;
+    // Tear down even if the run is aborted before the test's own teardown runs.
+    const cleanUpOnExit = () => {
+        if (running) killProcessTree(running.pids);
+        removeTempRoot(tempRoot);
+    };
+    process.once("exit", cleanUpOnExit);
+
+    try {
+        running = await startBloomOn(
+            { joinFile },
+            userSettingsDir,
+            LAUNCH_DEADLINE_MS,
+            options.experimentalFeatures,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            tempDir,
+        );
+    } catch (error) {
+        process.removeListener("exit", cleanUpOnExit);
+        removeTempRoot(tempRoot);
+        throw error;
+    }
+
+    const launched: ILaunchedJoiningBloom = {
+        httpPort: running.httpPort,
+        cdpPort: running.cdpPort,
+        bloomPid: running.servingPid,
+        userSettingsDir,
+        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        followToCollection: async (collectionDir) => {
+            // The same process goes on to open the collection, on a server and a browser of its
+            // own, so look for it again as for a Bloom that relaunched itself.
+            const joined = await waitForRelaunchedBloom(
+                collectionDir,
+                userSettingsDir,
+                LAUNCH_DEADLINE_MS,
+            );
+            running = {
+                ...joined,
+                pids: [...new Set([...running!.pids, ...joined.pids])],
+                takeNonFatalProblems: running!.takeNonFatalProblems,
+            };
+            launched.httpPort = running.httpPort;
+            launched.cdpPort = running.cdpPort;
+            launched.bloomPid = running.servingPid;
+            return { httpPort: running.httpPort, cdpPort: running.cdpPort };
+        },
+        takeNonFatalProblems: () => running!.takeNonFatalProblems(),
+        stop: async () => {
+            await killAndWaitForBloomToExit(running!);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
+            process.removeListener("exit", cleanUpOnExit);
+        },
+    };
+    return launched;
 }
 
 /**

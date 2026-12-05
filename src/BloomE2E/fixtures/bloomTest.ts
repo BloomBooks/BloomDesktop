@@ -42,6 +42,12 @@ import {
     type StepFunction,
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
+import {
+    readRegistrationFile,
+    restoreRegistrationFile,
+    startWatchingRegistration,
+    testChangedRegistration,
+} from "./registrationFile";
 import { slowed } from "./slowMode";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
@@ -218,6 +224,12 @@ interface IBloomTestFixtures {
      * since the trace it is read from does not exist until every fixture has been torn down.
      */
     keepEvidenceOnFailure: void;
+    /**
+     * Puts Bloom's registration file back after a test that registered a user as it was before
+     * the test, so that the test leaves the registration of whoever runs the suite as it found it
+     * (see fixtures/registrationFile.ts). Runs automatically.
+     */
+    keepUserRegistration: void;
     /**
      * Puts this test's name and clock on the caption strip in the Bloom window, and stops the
      * clock when it ends. Runs automatically, so a test that never calls `step` still shows.
@@ -762,6 +774,21 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 });
             } catch (error) {
                 console.warn(`Could not copy the collection folder: ${error}`);
+            }
+        },
+        { auto: true },
+    ],
+
+    // Not tied to Bloom: it holds no fixture, so it also covers a test whose Bloom failed to start.
+    // eslint-disable-next-line no-empty-pattern
+    keepUserRegistration: [
+        async ({}, use) => {
+            const saved = readRegistrationFile();
+            startWatchingRegistration();
+            try {
+                await use();
+            } finally {
+                if (testChangedRegistration()) restoreRegistrationFile(saved);
             }
         },
         { auto: true },

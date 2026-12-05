@@ -13,6 +13,7 @@ import {
     showCollectionSettingsPage,
 } from "./collectionSettings";
 import type { IBloomApp } from "../fixtures/bloomTest";
+import { noteTestChangesRegistration } from "../fixtures/registrationFile";
 import { realClick } from "./realClick";
 import { armFileChooser } from "./talkingBook";
 import { slowed } from "../fixtures/slowMode";
@@ -40,6 +41,7 @@ export async function registerTestUser(
     page: Page,
     user: ITestUser = kTestUser,
 ): Promise<void> {
+    noteTestChangesRegistration();
     await apiPost(
         page,
         "registration/userInfo",

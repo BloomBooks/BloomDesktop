@@ -15,13 +15,16 @@
 // was registered there. So withBloomOfflineForReports puts that file back as it found it.
 
 import * as fs from "node:fs";
-import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect } from "../fixtures/bloomTest";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "./api";
 import { type IRefusingProxy, startRefusingProxy } from "./refusingProxy";
 import { slowed } from "../fixtures/slowMode";
+import {
+    readRegistrationFile,
+    restoreRegistrationFile,
+} from "../fixtures/registrationFile";
 
 // Where Bloom files a report (issueTrackingSystemBackend in BloomExe/Resources/
 // current-service-urls.json, the list Bloom falls back on when it cannot fetch the current one).
@@ -29,31 +32,6 @@ export const kYouTrackHost = "issues.bloomlibrary.org:443";
 // What Bloom asks for at startup through RestSharp (BloomLibraryBookApiClient.kHost).
 const kBloomLibraryApiHost = "api.bloomlibrary.org:443";
 export const kIssuesEmail = "issues@bloomlibrary.org";
-
-// Bloom's registration (Registration.cs: ProjectContext.AppDataPath/Registration.json).
-const kRegistrationFile = Path.join(
-    process.env.LOCALAPPDATA ?? "",
-    "SIL",
-    "Bloom",
-    "Registration.json",
-);
-
-/** The registration file's bytes, or undefined when there is none. */
-function readRegistration(): Buffer | undefined {
-    return fs.existsSync(kRegistrationFile)
-        ? fs.readFileSync(kRegistrationFile)
-        : undefined;
-}
-
-/** Put the registration file back as readRegistration() found it. */
-function restoreRegistration(saved: Buffer | undefined): void {
-    const now = readRegistration();
-    if (saved === undefined) {
-        if (now !== undefined) fs.rmSync(kRegistrationFile);
-    } else if (now === undefined || !now.equals(saved)) {
-        fs.writeFileSync(kRegistrationFile, saved);
-    }
-}
 
 /** What withBloomOfflineForReports hands its body. */
 export interface IOfflineBloom {
@@ -73,7 +51,7 @@ export async function withBloomOfflineForReports(
     bloomApp: IBloomApp,
     body: (offline: IOfflineBloom) => Promise<void>,
 ): Promise<void> {
-    const registration = readRegistration();
+    const registration = readRegistrationFile();
     const proxy = await startRefusingProxy();
     const toDelete: string[] = [];
     let finished = false;
@@ -97,7 +75,7 @@ export async function withBloomOfflineForReports(
         const cleanUps: Array<[string, () => unknown]> = [
             [
                 "put back the registration",
-                () => restoreRegistration(registration),
+                () => restoreRegistrationFile(registration),
             ],
             [
                 "delete the report's zip",
@@ -114,7 +92,7 @@ export async function withBloomOfflineForReports(
             // In case the Bloom that was offline wrote the registration again as it went.
             [
                 "put back the registration again",
-                () => restoreRegistration(registration),
+                () => restoreRegistrationFile(registration),
             ],
             ["close the proxy", () => proxy.close()],
         ];
