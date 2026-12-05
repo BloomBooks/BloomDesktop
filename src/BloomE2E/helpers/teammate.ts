@@ -10,20 +10,42 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import type { Browser, Page } from "@playwright/test";
-import { connectOverCdpWithRetry, findShellPage } from "../fixtures/bloomTest";
+import { expect, type Browser, type Page } from "@playwright/test";
+import {
+    connectOverCdpWithRetry,
+    findShellPage,
+    type IBloomApp,
+} from "../fixtures/bloomTest";
 import {
     launchBloom,
     type ICollectionSpec,
     type ILaunchedBloom,
 } from "../fixtures/launchBloom";
 import {
+    describeProblems,
     startProblemDialogWatcher,
     type IBloomProblem,
 } from "../fixtures/problemDialogWatcher";
 import { applyRequestedViewport } from "../fixtures/viewport";
+import {
+    addPage,
+    editBook,
+    getContentPages,
+    goToPage,
+    makeBookFromTemplate,
+    typeInGroup,
+} from "./bookMaking";
+import { readPagesOnDisk } from "./bookHtml";
 import { readZip } from "./bulkBloomPub";
-import { registerTestUser, type ITestUser } from "./teamCollection";
+import { clickBookTile, listEditableBooks, type IBookInfo } from "./collection";
+import { confirmRemovePageDialog, openRemovePageDialog } from "./pageList";
+import {
+    createTeamCollection,
+    registerTestUser,
+    teamCollectionFolderIn,
+    type ITestUser,
+} from "./teamCollection";
+import { switchTab } from "./workspace";
 
 /** User B of a two-user test: the teammate's Bloom is registered to them. */
 export const kTeammateUser: ITestUser = {
@@ -186,4 +208,128 @@ export function copyWhatCanBeRead(source: string, destination: string): void {
     } catch (error) {
         console.warn(`Could not copy ${source} as evidence: ${error}`);
     }
+}
+
+/** Two books in a Team Collection that User A made and User B joined. */
+export interface ITeamCollectionWithTeammate {
+    teammate: ITeammate;
+    bookA: IBookInfo;
+    bookB: IBookInfo;
+}
+
+/**
+ * Set up the start of a two-user Team Collection test: User A (the fixture's Bloom, whose
+ * collection is named `collectionName`) makes two Basic Books and turns the collection into a
+ * Team Collection in `chosenFolder`, and User B joins it. Returns User B and the two books, as
+ * User A's Bloom lists them, with User B's Bloom showing book B selected.
+ */
+export async function makeTeamCollectionWithTeammate(
+    bloomApp: IBloomApp,
+    chosenFolder: string,
+    collectionName: string,
+): Promise<ITeamCollectionWithTeammate> {
+    await makeBookFromTemplate(bloomApp.page, "Basic Book");
+    await makeBookFromTemplate(bloomApp.page, "Basic Book");
+    await switchTab(bloomApp.page, "collection");
+    await createTeamCollection(bloomApp, chosenFolder);
+    const teammate = await startTeammate(
+        teamCollectionFolderIn(chosenFolder, collectionName),
+        { name: collectionName, languages: ["en"] },
+        { experimentalFeatures: ["team-collections"] },
+    );
+    try {
+        const [bookA, bookB] = await listEditableBooks(bloomApp.page);
+        expect(
+            (await listEditableBooks(teammate.page))
+                .map((book) => book.id)
+                .sort(),
+            "Sanity check: User B has both books",
+        ).toEqual([bookA.id, bookB.id].sort());
+        // A Bloom with no book selected does not refresh its tiles when a teammate checks a
+        // book out or in (BL-17355), so User B selects one first, as a person at work would have.
+        await clickBookTile(teammate.page, bookB.id);
+        return { teammate, bookA, bookB };
+    } catch (error) {
+        await teammate.stop();
+        throw error;
+    }
+}
+
+/**
+ * End a two-user test: stop User B and delete the shared folder. When the test did not pass,
+ * first keep what explains a transfer that went wrong (the shared folder, and User B's log and
+ * collection) in the test's output folder, `teammate/`, since the fixture keeps only User A's.
+ * Problem dialogs that User B's Bloom raised fail a test that would otherwise pass, and are
+ * printed beside the error of one that failed already.
+ */
+export async function stopTeammateAfterTest(
+    teammate: ITeammate | undefined,
+    chosenFolder: string,
+    passed: boolean,
+    outputPath: string,
+): Promise<void> {
+    const evidenceDir = passed ? undefined : outputPath;
+    if (evidenceDir)
+        copyWhatCanBeRead(
+            chosenFolder,
+            Path.join(evidenceDir, "shared-folder"),
+        );
+    const problems = (await teammate?.stop(evidenceDir)) ?? [];
+    fs.rmSync(chosenFolder, { recursive: true, force: true });
+    if (problems.length > 0) {
+        const description = `User B's Bloom: ${describeProblems(problems)}`;
+        if (passed) throw new Error(description);
+        console.error(description);
+    }
+}
+
+/** The same book in the teammate's own collection folder. */
+export function teammatesCopy(teammate: ITeammate, book: IBookInfo): IBookInfo {
+    return {
+        ...book,
+        folderPath: Path.join(
+            teammate.collectionDir,
+            Path.basename(book.folderPath),
+        ),
+    };
+}
+
+const kTextBoxes = ".bloom-translationGroup:not(.bloom-imageDescription)";
+
+/**
+ * Change a book the way a person does when they work on it, in the Edit tab: add three pages,
+ * type `text` on the first content page, and remove the last page. Leaves the Collections tab
+ * showing. The book must be checked out to this Bloom's user.
+ */
+export async function changeBookPages(
+    page: Page,
+    book: IBookInfo,
+    text: string,
+): Promise<void> {
+    await editBook(page, book.folderPath);
+    await addPage(page, "Basic Text & Image", 3);
+    const pages = await getContentPages(page);
+    await goToPage(page, pages[0].id);
+    await typeInGroup(page, kTextBoxes, "en", text);
+    await goToPage(page, pages[pages.length - 1].id);
+    await openRemovePageDialog(page);
+    await confirmRemovePageDialog(page);
+    await switchTab(page, "collection");
+}
+
+/** The ids of a book's pages, in order, as its file on disk has them. */
+export async function pageIdsOnDisk(
+    page: Page,
+    bookFolder: string,
+): Promise<string[]> {
+    return (await readPagesOnDisk(page, bookFolder)).map((p) => p.id);
+}
+
+/** The text of a book's file on disk. */
+export function bookFileText(bookFolder: string): string {
+    const name = fs
+        .readdirSync(bookFolder)
+        .find((file) => file.endsWith(".htm"));
+    if (!name) throw new Error(`No .htm file in ${bookFolder}`);
+    return fs.readFileSync(Path.join(bookFolder, name), "utf8");
 }
