@@ -1910,8 +1910,8 @@ export class CanvasElementManager {
     // we remove cropping, adjust the aspect ratio, and move the control frame.
     // The rotation and mirror of the picture (imageContentTransform.ts) and the rotation of
     // its box belong to the old picture, so they go too: the new picture arrives upright, as
-    // Reset Image would leave it. Undo passes imageTransform and elementRotation to put back
-    // what the restored picture had.
+    // Reset Image would leave it. Undo passes cropInfo, imageTransform and elementRotation to put
+    // back what the restored picture had.
     updateCanvasElementForChangedImage(
         imgOrImageContainer: HTMLElement,
         cropInfo?: IImageCropInfo,
@@ -1946,6 +1946,14 @@ export class CanvasElementManager {
             );
             SetupMetadataButton(canvasElement);
         } else {
+            if (cropInfo) {
+                // Undo has already put back the box. With the picture's crop back too, the
+                // aspect-ratio fit sees a cropped picture and keeps that box.
+                img.style.width = cropInfo.width;
+                img.style.height = cropInfo.height;
+                img.style.left = cropInfo.left;
+                img.style.top = cropInfo.top;
+            }
             this.adjustContainerAspectRatio(canvasElement, true);
         }
     }

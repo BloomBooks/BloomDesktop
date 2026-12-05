@@ -22,13 +22,7 @@
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import {
-    addPage,
-    getContentPages,
-    getPages,
-    goToPage,
-    makeBookFromTemplate,
-} from "../helpers/bookMaking";
+import { getPages, goToPage } from "../helpers/bookMaking";
 import { readSavedPagePictures } from "../helpers/bookHtml";
 import {
     clearCanvasElementSelection,
@@ -41,12 +35,12 @@ import {
 import { copyToClipboard, getClipboard } from "../helpers/clipboard";
 import { findBookFolderById, getSelectedBookId } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import { choosePageLayout } from "../helpers/customCover";
 import { chooseImageFile, readImageFileSize } from "../helpers/images";
 import {
     backgroundImage,
     expectBackgroundEmpty,
     expectBackgroundShows,
+    goToBlankCanvas,
     kBird,
     kCopyImageCommand,
     kDeleteCommand,
@@ -55,12 +49,14 @@ import {
     kPasteMethods,
     kPasteMethodsOnBackground,
     kPasteMethodsWithoutSelection,
+    kPictureAreaPageTypes,
     overlays,
     pastePicture,
     readBackground,
     rightClickBackgroundImage,
     selectBackgroundImage,
     toolbarPasteImageButton,
+    type PictureAreaPageType,
 } from "../helpers/imagePasting";
 import { clickUndoButton } from "../helpers/undo";
 
@@ -73,55 +69,6 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-
-/** The three pages the manual case pastes onto. */
-const kPageTypes = [
-    "an interior Canvas page",
-    "the Standard Layout front cover",
-    "the Custom Layout front cover",
-] as const;
-type PageType = (typeof kPageTypes)[number];
-
-/**
- * Make a book and show the page of `pageType` with a blank canvas: an empty background image and
- * nothing else on its canvas. Returns the page's id.
- */
-async function goToBlankCanvas(
-    page: Page,
-    pageType: PageType,
-): Promise<string> {
-    await makeBookFromTemplate(page, "Basic Book");
-    let pageId: string;
-    if (pageType === "an interior Canvas page") {
-        await addPage(page, "Canvas");
-        pageId = (await getContentPages(page))[0].id;
-        await goToPage(page, pageId);
-    } else {
-        pageId = (await getPages(page))[0].id;
-        await goToPage(page, pageId);
-        if (pageType === "the Custom Layout front cover") {
-            await choosePageLayout(page, "Custom");
-            // Delete what the custom layout put on the canvas: the cover texts and the cover
-            // picture's own element.
-            for (let n = await overlays(page).count(); n > 0; n--) {
-                await selectCanvasElementAt(
-                    overlays(page).first(),
-                    "an element on the custom cover",
-                );
-                await deleteCanvasElement(page);
-            }
-        }
-    }
-    await expect(
-        overlays(page),
-        `test setup: the canvas of ${pageType} holds nothing but its background image`,
-    ).toHaveCount(0);
-    expect(
-        (await readBackground(page)).isPlaceholder,
-        `test setup: the background image of ${pageType} starts empty`,
-    ).toBe(true);
-    return pageId;
-}
 
 /**
  * Leave the page so that Bloom saves it, and expect the saved page to show the picture file
@@ -258,7 +205,7 @@ test("the paste commands on a picture's menus and toolbar are offered only once 
     });
 });
 
-for (const pageType of kPageTypes) {
+for (const pageType of kPictureAreaPageTypes) {
     test(`on a blank canvas, every way of pasting puts the picture in the background image of ${pageType} [Test Case ID 269]`, async ({
         page,
         bloomApp,
@@ -305,7 +252,7 @@ for (const pageType of kPageTypes) {
     });
 }
 
-for (const pageType of kPageTypes) {
+for (const pageType of kPictureAreaPageTypes) {
     test(`with a picture in the background, pasting from its menus and toolbar replaces the background image of ${pageType} [Test Case ID 269]`, async ({
         page,
         bloomApp,
@@ -346,7 +293,7 @@ for (const pageType of kPageTypes) {
  * cover, which cannot, it replaces the background image.
  */
 const kWithoutSelectionOnPicture: {
-    pageType: PageType;
+    pageType: PictureAreaPageType;
     result: "adds" | "replaces";
 }[] = [
     { pageType: "an interior Canvas page", result: "adds" },
