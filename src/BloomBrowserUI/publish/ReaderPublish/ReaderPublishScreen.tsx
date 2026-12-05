@@ -43,6 +43,9 @@ export const ReaderPublishScreen = () => {
     // This requires a hard-reset of the whole screen, which we do by
     // incrementing a `key` prop on the core of this screen.
     const [keyForUpdatingPreview, setKeyForUpdatingPreview] = useState(0);
+    // The orientation that the user picked above the preview. It lives here, outside the reset,
+    // so that clicking Preview keeps it.
+    const [chosenLandscape, setChosenLandscape] = useState<boolean>();
     return (
         <ReaderPublishScreenInternal
             key={keyForUpdatingPreview} // NOTE: Updating the key mounts a new component instance (beware of trying to keep state after reset... it's not the same instance!)
@@ -52,6 +55,8 @@ export const ReaderPublishScreen = () => {
                 setKeyForUpdatingPreview(keyForUpdatingPreview + 1);
             }}
             showPreview={keyForUpdatingPreview > 0}
+            chosenLandscape={chosenLandscape}
+            onLandscapeChosen={setChosenLandscape}
         />
     );
 };
@@ -60,6 +65,8 @@ const kUpdatePreviewApi = "publish/bloompub/updatePreview";
 const ReaderPublishScreenInternal: React.FunctionComponent<{
     onUpdatePreview: () => void;
     showPreview: boolean;
+    chosenLandscape: boolean | undefined;
+    onLandscapeChosen: (landscape: boolean) => void;
 }> = (props) => {
     const inStorybookMode = useContext(StorybookContext);
     const [heading, setHeading] = useState(
@@ -102,6 +109,12 @@ const ReaderPublishScreenInternal: React.FunctionComponent<{
         false,
     );
     const [canRotate] = useApiBoolean("publish/bloompub/canRotate", false);
+    // The user's pick holds only while the book can rotate: once it is no longer a Motion Book,
+    // the preview shows the book's own orientation again.
+    const previewLandscape =
+        canRotate && props.chosenLandscape !== undefined
+            ? props.chosenLandscape
+            : defaultLandscape;
     useSubscribeToWebSocketForStringMessage(
         "publish-bloompub",
         "bloomPubPreview",
@@ -197,8 +210,9 @@ const ReaderPublishScreenInternal: React.FunctionComponent<{
             </PublishPanel>
             <PreviewPanel>
                 <DeviceAndControls
-                    defaultLandscape={defaultLandscape}
+                    landscape={previewLandscape}
                     canRotate={canRotate}
+                    onLandscapeChosen={props.onLandscapeChosen}
                     // The following leaves a blank screen until the Preview button is pressed
                     url={`${showBlankPreviewScreen ? "" : previewUrl}`}
                     showPreviewButton={true}
