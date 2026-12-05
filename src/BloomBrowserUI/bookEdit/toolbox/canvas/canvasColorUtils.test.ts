@@ -26,15 +26,15 @@ describe("getPersistedCanvasColor", () => {
 });
 
 describe("getInitialBackgroundPickerColor", () => {
-    test("starts a fully transparent background fully opaque, without changing the current color", () => {
+    test("starts a fully transparent background at opaque black, without changing the current color", () => {
         const transparent = { colors: ["transparent"], opacity: 0 };
 
         const initial = getInitialBackgroundPickerColor(transparent);
 
-        // Opacity runs from 0 to 1, so fully opaque is 1.
-        expect(initial.opacity).toBe(1);
-        expect(initial.colors).toEqual(["transparent"]);
-        expect(transparent.opacity).toBe(0);
+        // Opacity runs from 0 to 1, so fully opaque is 1. The picker's sample shows the color
+        // itself, so it must be a real color and not "transparent".
+        expect(initial).toEqual({ colors: ["#000000"], opacity: 1 });
+        expect(transparent).toEqual({ colors: ["transparent"], opacity: 0 });
     });
 
     test("keeps a background that is at least partly opaque as it is", () => {

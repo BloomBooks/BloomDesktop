@@ -74,6 +74,9 @@ export interface IColorPickerDialogProps {
     transparency?: boolean;
     noGradientSwatches?: boolean;
     initialColor: IColorInfo;
+    // The color that Cancel gives back through onChange, for a caller whose initialColor is not
+    // the color it had before the dialog opened. Cancel gives back initialColor when this is unset.
+    colorOnCancel?: IColorInfo;
     palette: BloomPalette;
     isForCanvasElement?: boolean;
     onChange: (color: IColorInfo) => void;
@@ -304,8 +307,10 @@ const ColorPickerDialog: React.FC<IColorPickerDialogProps> = (props) => {
     const onClose = (result: DialogResult) => {
         setOpen(false);
         if (result === DialogResult.Cancel) {
-            props.onChange(props.initialColor);
-            props.onChangeComplete?.(props.initialColor);
+            const colorBeforeOpening =
+                props.colorOnCancel ?? props.initialColor;
+            props.onChange(colorBeforeOpening);
+            props.onChangeComplete?.(colorBeforeOpening);
             setCurrentColor(props.initialColor);
         } else {
             if (!isColorInCurrentSwatchColorArray(currentColor)) {

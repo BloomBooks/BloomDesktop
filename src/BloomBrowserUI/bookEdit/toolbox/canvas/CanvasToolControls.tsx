@@ -764,6 +764,7 @@ const CanvasToolControls: React.FunctionComponent = () => {
             initialColor: getInitialBackgroundPickerColor(
                 backgroundColorSwatch,
             ),
+            colorOnCancel: backgroundColorSwatch,
             palette: BloomPalette.TextBackground,
             isForCanvasElement: true,
             onChange: (color) => updateBackgroundColor(color),
