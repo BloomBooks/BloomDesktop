@@ -11,9 +11,10 @@
 // Importing: the manual case tries the files in a folder of bad pictures on the team's drive. The
 // test makes the same kinds of file at run time: a PNG cut off halfway, a text file named .png,
 // and a JPEG named .png. It opens each in the Image Chooser and clicks "Use this image". Bloom
-// should keep the dialog open, say why, and leave the picture as it was, and should simply take
-// the JPEG, whose only fault is its name. What the message says is not checked: Bloom tells the
-// user to check their internet connection, which is wrong for a file on this computer (BL-17195).
+// should keep the dialog open, say that there was a problem adding the picture, and leave the
+// picture as it was, and should simply take the JPEG, whose only fault is its name. Bloom must not
+// tell the user to check their internet connection, which is wrong for a file on this computer
+// (BL-17195).
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -280,6 +281,11 @@ test("importing a bad picture file keeps the Image Chooser open and leaves the p
     await expectCoverUnchanged(page, "making the book (test setup)");
     const errors = watchForScriptErrors(page);
 
+    const problemAdding = await getUiString(
+        page,
+        "ImageLibrary.FailedToAddImage",
+        "Sorry, there was a problem adding the image.",
+    );
     const unreadable: [string, string][] = [
         ["a PNG cut off halfway", files.truncatedPng],
         ["a text file named .png", files.textNamedPng],
@@ -290,21 +296,7 @@ test("importing a bad picture file keeps the Image Chooser open and leaves the p
         await clickCanvasElementMenuItem(page, CHOOSE_IMAGE_COMMAND);
         const { chooser, use } = await pickFileInImageChooser(page, file);
         await use.click();
-        // Bloom's message box, which is not the Image Chooser. Its words are not checked
-        // (BL-17195).
-        const message = page.getByRole("dialog").filter({
-            hasNot: page.getByRole("button", { name: "Open File..." }),
-        });
-        await expect(
-            message,
-            `Bloom said nothing after ${importing}.`,
-        ).toBeVisible({ timeout: 30000 });
-        await message
-            .getByRole("button", {
-                name: await getUiString(page, "Common.OK", "OK"),
-            })
-            .click();
-        await expect(message).toHaveCount(0, { timeout: 15000 });
+        await expectMessageAndClose(page, page, problemAdding, importing);
         await expect(
             chooser,
             `The Image Chooser closed after ${importing}, as if Bloom had used it.`,
