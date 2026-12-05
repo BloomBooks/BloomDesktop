@@ -9,6 +9,8 @@ import {
 } from "../toolbox/games/DragActivityTabControl";
 import { CogIcon } from "./CogIcon";
 import { tryGetWorkspaceBundleExports } from "./workspaceFrames";
+import { getEditablePageLabel } from "./pageLabel";
+import { TemplatePageLabelField } from "./TemplatePageLabelField";
 
 interface IAbovePageControlsState {
     isDragGamePage: boolean;
@@ -169,6 +171,10 @@ export function makeControlsBar(container: HTMLElement): void {
 const AbovePageControls: React.FunctionComponent<IAbovePageControlsState> = (
     props,
 ) => {
+    const pageLabel = getEditablePageLabel();
+    const pageLabelField = pageLabel && (
+        <TemplatePageLabelField pageLabel={pageLabel} />
+    );
     if (props.isDragGamePage) {
         return (
             <div
@@ -186,6 +192,7 @@ const AbovePageControls: React.FunctionComponent<IAbovePageControlsState> = (
                     `}
                 >
                     {/* <PageSettingsButton /> */}
+                    {pageLabelField}
                 </div>
                 <div
                     id={kIdForDragActivityTabControl}
@@ -216,6 +223,7 @@ const AbovePageControls: React.FunctionComponent<IAbovePageControlsState> = (
                 `}
             >
                 {/* <PageSettingsButton /> */}
+                {pageLabelField}
             </div>
             <div
                 css={css`

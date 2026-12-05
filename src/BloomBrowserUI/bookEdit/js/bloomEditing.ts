@@ -128,6 +128,11 @@ import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
 import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
 import { resetAbovePageControls } from "./AbovePageControls";
+import {
+    getPageLabel,
+    kPageLabelL10nPrefix,
+    setPageLabelText,
+} from "./pageLabel";
 import { trackCkeditorChanges } from "../undo/ckeditorChanges";
 import { keepTypingWhenCkEditorLoads } from "./keepTypingWhenCkEditorLoads";
 import { theOneUndoStack } from "../undo/UndoStack";
@@ -1252,30 +1257,12 @@ function SetupCustomMissingTitleStylesheet() {
     }
 }
 
-const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
-
 function ConstrainContentsOfPageLabel(_container) {
-    const pageLabel = <HTMLDivElement>(
-        document.getElementsByClassName("pageLabel")[0]
-    );
+    const pageLabel = getPageLabel();
     if (!pageLabel) return;
-    $(pageLabel).blur((_event) => {
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        pageLabel.innerText = pageLabel.innerText
-            .split(/[\/\\*:?"<>|]/)
-            .join("");
-        // characters that mess something else up, found through experimentation
-        pageLabel.innerText = pageLabel.innerText.split(/[#%\r\n]/).join("");
-        // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
-        let localizationAttr = pageLabel.getAttribute("data-i18n");
-        if (
-            localizationAttr !== null &&
-            localizationAttr.startsWith(pageLabelL18nPrefix)
-        ) {
-            localizationAttr = pageLabelL18nPrefix + pageLabel.innerText;
-            pageLabel.setAttribute("data-i18n", localizationAttr);
-        }
-    });
+    $(pageLabel).blur((_event) =>
+        setPageLabelText(pageLabel, pageLabel.innerText),
+    );
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1289,11 +1276,11 @@ function AddXMatterLabelAfterPageLabel(_container) {
     xMatterLabel = xMatterLabel.replace(new RegExp('"', "g"), ""); //No idea why the quotes are still in there at this point.
     if (xMatterLabel === "" || xMatterLabel === "none") return;
     theOneLocalizationManager
-        .asyncGetText(pageLabelL18nPrefix + xMatterLabel, xMatterLabel, "")
+        .asyncGetText(kPageLabelL10nPrefix + xMatterLabel, xMatterLabel, "")
         .done((xMatterLabelTranslation) => {
             theOneLocalizationManager
                 .asyncGetText(
-                    pageLabelL18nPrefix + "FrontBackMatter",
+                    kPageLabelL10nPrefix + "FrontBackMatter",
                     "Front/Back Matter",
                     "",
                 )

@@ -6,10 +6,9 @@
 //
 // The template is made the way the Template Starter's own instructions say: a title on its About
 // page, pages added from Basic Book, and, for one page, a thumbnail of the author's own put in the
-// template's "template" folder. The instructions also say to give each page a label of its own, but
-// the label of a template page is hidden under the bar of controls above the page, so nobody can
-// click it (BL-17185). The pages keep the labels they came with from Basic Book, which the dialog
-// shows the same way.
+// template's "template" folder. The instructions also say to give each page a label of its own;
+// template-page-label-can-be-renamed.spec.ts checks that. Here the pages keep the labels they came
+// with from Basic Book, which the dialog shows the same way.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
