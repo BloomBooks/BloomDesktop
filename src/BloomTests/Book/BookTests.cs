@@ -6821,6 +6821,164 @@ namespace BloomTests.Book
         }
 
         /// <summary>
+        /// Makes a book whose one page shows the test video <paramref name="fileName"/> trimmed to
+        /// 0.5 s to 1.5 s, copying the video into the book's video folder (whose path it returns in
+        /// <paramref name="videoPath"/>). Returns the page's video container.
+        /// </summary>
+        private SafeXmlElement SetUpBookWithTrimmedTestVideo(
+            string fileName,
+            out Bloom.Book.Book book,
+            out string videoPath
+        )
+        {
+            SetDom(
+                $@"<div id='bloomDataDiv'></div>
+				<div class='bloom-page'>
+					<div class='marginBox'>
+						<div class='bloom-videoContainer'>
+							<video>
+								<source src='video/{Uri.EscapeDataString(fileName)}#t=0.5,1.5'></source>
+							</video>
+						</div>
+					</div>
+				</div>"
+            );
+            book = CreateBook();
+            var videoFolder = Path.Combine(book.FolderPath, "video");
+            Directory.CreateDirectory(videoFolder);
+            videoPath = Path.Combine(videoFolder, fileName);
+            RobustFile.Copy(
+                FileLocationUtilities.GetFileDistributedWithApplication(
+                    _pathToTestVideos,
+                    fileName
+                ),
+                videoPath
+            );
+            return book.OurHtmlDom.SafeSelectNodes(
+                    ".//div[contains(@class, 'bloom-videoContainer')]"
+                )[0] as SafeXmlElement;
+        }
+
+        /// <summary>
+        /// The brightness (0 to 255) of the frame of the video at <paramref name="videoPath"/> that shows at
+        /// <paramref name="seconds"/>, averaged over the whole frame by Bloom's ffmpeg.
+        /// </summary>
+        private static int BrightnessOfFrameAt(string videoPath, double seconds)
+        {
+            using var rawFrame = TempFile.WithExtension(".raw");
+            var result = SIL.CommandLineProcessing.CommandLineRunner.Run(
+                SignLanguageApi.FfmpegProgram,
+                $"-hide_banner -y -i \"{videoPath}\" -ss {seconds.ToString(CultureInfo.InvariantCulture)} -frames:v 1 -vf scale=1:1 -pix_fmt gray -f rawvideo \"{rawFrame.Path}\"",
+                "",
+                60,
+                new NullProgress()
+            );
+            Assert.That(result.ExitCode, Is.EqualTo(0), result.StandardError);
+            return RobustFile.ReadAllBytes(rawFrame.Path)[0];
+        }
+
+        /// <summary>
+        /// A trimmed video publishes as the stretch that the user kept (BL-17253). Each test video lasts
+        /// 2 s at 10 fps and gets brighter with each frame, so the brightness of a frame tells when it
+        /// shows:
+        /// - "One keyframe.mp4" (H.264) has a keyframe only at its start. A cut that only copies the
+        ///   video stream can start only on a keyframe, so it would publish an empty video.
+        /// - "Odd size.mp4" (H.264, 161x121, one keyframe) cannot be re-encoded to H.264 at its own size.
+        /// They were made with a full ffmpeg:
+        /// ffmpeg -f lavfi -i "color=c=black:s=160x120:r=10:d=2,format=yuv420p,geq=lum='N*12':cb=128:cr=128" -c:v libx264 -pix_fmt yuv420p -g 100 -crf 10 -an "One keyframe.mp4"
+        /// ffmpeg -f lavfi -i "color=c=black:s=161x121:r=10:d=2,format=yuv444p,geq=lum='N*12':cb=128:cr=128" -c:v libx264 -pix_fmt yuv444p -g 100 -crf 10 -an "Odd size.mp4"
+        /// </summary>
+        [TestCase("One keyframe.mp4")]
+        [TestCase("Odd size.mp4")]
+        public void PrepareBookVideoForPublishing_TrimmedVideo_PublishesTheTrimmedStretch(
+            string fileName
+        )
+        {
+            var videoContainer = SetUpBookWithTrimmedTestVideo(
+                fileName,
+                out var book,
+                out var originalPath
+            );
+            Assert.That(
+                SignLanguageApi
+                    .GetVideoDuration(SignLanguageApi.GetVideoCharacteristicsOutput(originalPath))
+                    .TotalSeconds,
+                Is.EqualTo(2.0).Within(0.1),
+                "test setup: the test video should last 2 seconds"
+            );
+            var brightnessAtTrimStart = BrightnessOfFrameAt(originalPath, 0.5);
+            Assert.That(
+                BrightnessOfFrameAt(originalPath, 0.4) + 12,
+                Is.LessThan(brightnessAtTrimStart),
+                "test setup: each frame of the test video should be clearly brighter than the one before"
+            );
+
+            var publishedPath = SignLanguageApi.PrepareVideoForPublishing(
+                videoContainer,
+                book.FolderPath,
+                videoControls: false
+            );
+
+            Assert.That(publishedPath, Is.Not.EqualTo(originalPath), "the video should be trimmed");
+            var publishedDescription = SignLanguageApi.GetVideoCharacteristicsOutput(publishedPath);
+            Assert.That(
+                publishedDescription,
+                Does.Contain("Video: h264"),
+                "the published video should be H.264"
+            );
+            Assert.That(
+                SignLanguageApi.GetVideoDuration(publishedDescription).TotalSeconds,
+                Is.EqualTo(1.0).Within(0.15),
+                "the published video should be the stretch from 0.5 s to 1.5 s"
+            );
+            Assert.That(
+                BrightnessOfFrameAt(publishedPath, 0),
+                Is.EqualTo(brightnessAtTrimStart).Within(6),
+                "the published video should start with the frame at 0.5 s"
+            );
+            var src = videoContainer.SelectSingleNode("video/source").GetAttribute("src");
+            Assert.That(src, Is.EqualTo($"video/{Path.GetFileName(publishedPath)}"));
+        }
+
+        /// <summary>
+        /// A trimmed video that ffmpeg cannot trim into a video that plays publishes whole, keeping its
+        /// timings, rather than as a broken file. Our ffmpeg cannot decode VP9, and copying a VP9 stream
+        /// into an MP4 writes a file that cannot be read. "VP9.webm" was made with a full ffmpeg:
+        /// ffmpeg -f lavfi -i "testsrc=size=160x120:rate=10:duration=2" -c:v libvpx-vp9 -b:v 50k -g 5 -keyint_min 5 -an VP9.webm
+        /// </summary>
+        [Test]
+        public void PrepareBookVideoForPublishing_TrimThatFfmpegCannotMake_PublishesTheWholeVideo()
+        {
+            var videoContainer = SetUpBookWithTrimmedTestVideo(
+                "VP9.webm",
+                out var book,
+                out var originalPath
+            );
+            Assert.That(
+                SignLanguageApi.GetVideoCharacteristicsOutput(originalPath),
+                Does.Contain("Video: vp9"),
+                "test setup: the test video should be VP9"
+            );
+
+            var publishedPath = SignLanguageApi.PrepareVideoForPublishing(
+                videoContainer,
+                book.FolderPath,
+                videoControls: false
+            );
+
+            Assert.That(publishedPath, Is.EqualTo(originalPath));
+            Assert.That(
+                Directory.GetFiles(Path.GetDirectoryName(originalPath)).Select(Path.GetFileName),
+                Is.EquivalentTo(new[] { "VP9.webm" }),
+                "the failed trim should leave no file behind"
+            );
+            Assert.That(
+                videoContainer.SelectSingleNode("video/source").GetAttribute("src"),
+                Is.EqualTo("video/VP9.webm#t=0.5,1.5")
+            );
+        }
+
+        /// <summary>
         /// A book made before Bloom converted HEVC videos on import (BL-17114) is converted when it is
         /// published, so the harvester's BloomPUB, Read Online and ePUB copies of it play.
         /// </summary>
