@@ -7,6 +7,7 @@ import { expect, test } from "../fixtures/bloomTest";
 import type { Locator, Page } from "@playwright/test";
 import { selectBook } from "../helpers/collection";
 import { restartWithCollectionSettings } from "../helpers/collectionSettings";
+import { cssPxToPt } from "../helpers/cssValues";
 import {
     cancelReaderSetup,
     expandDecodableReaderTool,
@@ -28,93 +29,82 @@ test.use({
     },
 });
 
-/** An element's font size, in CSS px, as the browser lays it out. */
+/** An element's font size, in points, as the browser lays it out. */
 async function fontSizeOf(element: Locator): Promise<number> {
-    return element.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    return cssPxToPt(
+        await element.evaluate((e) => getComputedStyle(e).fontSize),
+    );
 }
 
-interface IDialogSizes {
-    letterButton: number;
-    /** Whether the letter's button is big enough to show the whole letter. */
-    letterFitsItsButton: boolean;
-    /** Whether every letter button shows whole, not cut off at the edge of the grid. */
-    letterGridFits: boolean;
-    sightWordsBox: number;
-    stageListLetters: number;
-    lettersBox: number;
-    sampleWordsBox: number;
-}
-
-/** The size of the language's text in each part of the Set Up Stages dialog. */
-async function readDialogSizes(page: Page): Promise<IDialogSizes> {
+/** The size of the language's text, in points, in each part of the Set Up Stages dialog. */
+async function readDialogSizes(page: Page) {
     await openDecodableStagesSetup(page);
     await selectStage(page, 0);
     // "a" is a letter of the first known stage, so its button is in the grid.
     const letterButton = page.locator('[data-testid="reader-setup-letter-a"]');
-    const sizes = {
-        letterButton: await fontSizeOf(letterButton),
-        letterFitsItsButton: await letterButton.evaluate((button) => {
-            const letter = document.createRange();
-            letter.selectNodeContents(button);
-            const shown = letter.getBoundingClientRect();
-            const box = button.getBoundingClientRect();
-            return shown.width <= box.width && shown.height <= box.height;
-        }),
-        letterGridFits: await letterButton.evaluate((button) => {
-            // A grid too wide for its column runs under the matching words panel beside it,
-            // or is cut off, so check that a click near each button's far edge reaches that
-            // button. Only the first row: lower rows may be scrolled out of view.
-            const top = button.getBoundingClientRect().top;
-            return Array.from(button.parentElement!.children)
-                .filter(
-                    (other) =>
-                        Math.abs(other.getBoundingClientRect().top - top) < 1,
-                )
-                .every((other) => {
-                    const box = other.getBoundingClientRect();
-                    const leftEdge = document.elementFromPoint(
-                        box.left + 3,
+    const letterButtonSize = await fontSizeOf(letterButton);
+    // Whether the letter's button is big enough to show the whole letter.
+    const letterFitsItsButton = await letterButton.evaluate((button) => {
+        const letter = document.createRange();
+        letter.selectNodeContents(button);
+        const shown = letter.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return shown.width <= box.width && shown.height <= box.height;
+    });
+    // Whether every letter button shows whole. A grid too wide for its column runs under the
+    // matching words panel beside it, so check that a click near each edge of a button reaches
+    // that button. Only the first row: lower rows may be scrolled out of view.
+    const letterGridFits = await letterButton.evaluate((button) => {
+        const top = button.getBoundingClientRect().top;
+        return Array.from(button.parentElement!.children)
+            .filter(
+                (other) =>
+                    Math.abs(other.getBoundingClientRect().top - top) < 1,
+            )
+            .every((other) => {
+                const box = other.getBoundingClientRect();
+                const reaches = (x: number) => {
+                    const hit = document.elementFromPoint(
+                        x,
                         box.top + box.height / 2,
                     );
-                    const rightEdge = document.elementFromPoint(
-                        box.right - 3,
-                        box.top + box.height / 2,
-                    );
-                    return (
-                        !!leftEdge &&
-                        !!rightEdge &&
-                        other.contains(leftEdge) &&
-                        other.contains(rightEdge)
-                    );
-                });
-        }),
-        sightWordsBox: await fontSizeOf(
-            page.locator('[data-testid="reader-setup-sight-words-box"]'),
-        ),
-        // The second column of a stage's row is its letters.
-        stageListLetters: await fontSizeOf(
-            page
-                .locator('[data-testid="reader-setup-phase-row"]')
-                .first()
-                .locator(":scope > span")
-                .nth(1),
-        ),
-        lettersBox: 0,
-        sampleWordsBox: 0,
-    };
+                    return !!hit && other.contains(hit);
+                };
+                return reaches(box.left + 3) && reaches(box.right - 3);
+            });
+    });
+    const sightWordsBox = await fontSizeOf(
+        page.locator('[data-testid="reader-setup-sight-words-box"]'),
+    );
+    // The second column of a stage's row is its letters.
+    const stageListLetters = await fontSizeOf(
+        page
+            .locator('[data-testid="reader-setup-phase-row"]')
+            .first()
+            .locator(":scope > span")
+            .nth(1),
+    );
     await openReaderSetupTab(page, "letters");
-    sizes.lettersBox = await fontSizeOf(
+    const lettersBox = await fontSizeOf(
         page.locator('[data-testid="reader-setup-letters-box"]'),
     );
     await openReaderSetupTab(page, "sampleWords");
-    sizes.sampleWordsBox = await fontSizeOf(
+    const sampleWordsBox = await fontSizeOf(
         page.locator('[data-testid="reader-setup-sample-words-box"]'),
     );
     await cancelReaderSetup(page);
-    return sizes;
+    return {
+        letterButton: letterButtonSize,
+        letterFitsItsButton,
+        letterGridFits,
+        sightWordsBox,
+        stageListLetters,
+        lettersBox,
+        sampleWordsBox,
+    };
 }
 
-/** The size of the letters that the tool's panel shows for the current stage. */
+/** The size, in points, of the letters that the tool's panel shows for the current stage. */
 async function readToolPanelLetterSize(page: Page): Promise<number> {
     await expandDecodableReaderTool(page);
     const letter = toolboxFrame(page)
@@ -134,19 +124,17 @@ test("the dialog shows the language's letters and words at its tool font size, a
 }) => {
     const bookFolder = await makeDecodableBookWithKnownStages(page);
 
-    const pxForToolSize = (kToolFontSize * 4) / 3;
     // sanity check: the setting reached Bloom, as the tool's panel shows
-    expect(await readToolPanelLetterSize(page)).toBeCloseTo(pxForToolSize, 1);
+    expect(await readToolPanelLetterSize(page)).toBe(kToolFontSize);
 
-    const sized = await readDialogSizes(page);
-    expect(sized).toEqual({
-        letterButton: expect.closeTo(pxForToolSize, 1),
+    expect(await readDialogSizes(page)).toEqual({
+        letterButton: kToolFontSize,
         letterFitsItsButton: true,
         letterGridFits: true,
-        sightWordsBox: expect.closeTo(pxForToolSize, 1),
-        stageListLetters: expect.closeTo(pxForToolSize, 1),
-        lettersBox: expect.closeTo(pxForToolSize, 1),
-        sampleWordsBox: expect.closeTo(pxForToolSize, 1),
+        sightWordsBox: kToolFontSize,
+        stageListLetters: kToolFontSize,
+        lettersBox: kToolFontSize,
+        sampleWordsBox: kToolFontSize,
     });
 
     // Back to Auto: the tool's panel goes back to 10pt, and the dialog to its own sizes.
@@ -155,20 +143,16 @@ test("the dialog shows the language's letters and words at its tool font size, a
     });
     await selectBook(autoPage, bookFolder);
     await switchTab(autoPage, "edit");
-    expect(await readToolPanelLetterSize(autoPage)).toBeCloseTo(
-        (10 * 4) / 3,
-        1,
-    );
-    const auto = await readDialogSizes(autoPage);
-    expect(auto).toEqual({
-        letterButton: expect.closeTo((14 * 4) / 3, 1),
+    expect(await readToolPanelLetterSize(autoPage)).toBe(10);
+    expect(await readDialogSizes(autoPage)).toEqual({
+        letterButton: 14,
         letterFitsItsButton: true,
         // On Auto the grid keeps its seven columns, which a narrow window hides part of
         // (BL-17343); that is not what this test is about.
         letterGridFits: expect.any(Boolean),
-        sightWordsBox: expect.closeTo((10 * 4) / 3, 1),
-        stageListLetters: expect.closeTo((11 * 4) / 3, 1),
-        lettersBox: expect.closeTo((10 * 4) / 3, 1),
-        sampleWordsBox: expect.closeTo((10 * 4) / 3, 1),
+        sightWordsBox: 10,
+        stageListLetters: 11,
+        lettersBox: 10,
+        sampleWordsBox: 10,
     });
 });

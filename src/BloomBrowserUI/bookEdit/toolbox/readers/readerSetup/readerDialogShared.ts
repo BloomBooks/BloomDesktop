@@ -16,6 +16,9 @@ export interface ILanguageFont {
     toolSizeInPoints: number;
 }
 
+/** The line height of the language's letters and words at its tool size, in em. */
+const kLanguageLineHeight = 1.3;
+
 /**
  * The font of the language's own letters and words. When the language has a "Font size when
  * displayed in tools", they take that size, as they do in the tool's panel, so that a script
@@ -26,16 +29,13 @@ export function languageTextStyles(
     font: ILanguageFont,
     autoSize?: string,
 ): SerializedStyles {
+    let size = autoSize ? `font-size: ${autoSize};` : "";
     if (font.toolSizeInPoints > 0) {
-        return css`
-            font-family: ${font.name};
-            font-size: ${font.toolSizeInPoints}pt;
-            line-height: 1.3;
-        `;
+        size = `font-size: ${font.toolSizeInPoints}pt; line-height: ${kLanguageLineHeight};`;
     }
     return css`
         font-family: ${font.name};
-        ${autoSize ? `font-size: ${autoSize};` : ""}
+        ${size}
     `;
 }
 
@@ -52,10 +52,8 @@ export function letterButtonSide(font: ILanguageFont): number {
  * language's tool size makes the buttons larger, since seven of them would no longer fit.
  */
 export function letterGridColumns(font: ILanguageFont): string {
-    if (font.toolSizeInPoints > 0) {
-        return `repeat(auto-fill, ${letterButtonSide(font)}px)`;
-    }
-    return `repeat(7, ${letterButtonSide(font)}px)`;
+    const count = font.toolSizeInPoints > 0 ? "auto-fill" : "7";
+    return `repeat(${count}, ${letterButtonSide(font)}px)`;
 }
 
 /**
@@ -68,8 +66,8 @@ export function languageTextBoxHeight(
     lines: number,
 ): string {
     if (font.toolSizeInPoints > 0) {
-        // 1.3em per line (languageTextStyles' line height) plus the box's padding and border.
-        return `calc(${lines * 1.3}em + 18px)`;
+        // One line height per line, plus the box's padding and border.
+        return `calc(${lines * kLanguageLineHeight}em + 18px)`;
     }
     return autoHeight;
 }

@@ -236,9 +236,10 @@ export function beginInitializeLeveledReaderTool(): JQueryPromise<void> {
 export function beginLoadSynphonySettings(): JQueryPromise<void> {
     // make sure synphony is initialized
     const result = $.Deferred<void>();
-    get("collection/defaultFont", (result) => setDefaultFont(result.data));
-    get("collection/toolFontSize", (result) => {
-        getTheOneReaderToolsModel().toolFontSizeInPoints = Number(result.data);
+    get("collection/languageFont", (result) => {
+        const model = getTheOneReaderToolsModel();
+        model.fontName = result.data.name;
+        model.toolFontSizeInPoints = result.data.toolSizeInPoints;
     });
     if (readerToolsInitialized) {
         // If we already initialized the reader tools, we still need to read the current data,
@@ -370,10 +371,6 @@ function beginSetTextsList(textsList: string): Promise<void> {
             return e ? true : false;
         }),
     );
-}
-
-function setDefaultFont(fontName: string): void {
-    getTheOneReaderToolsModel().fontName = fontName;
 }
 
 /**

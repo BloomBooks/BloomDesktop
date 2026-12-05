@@ -67,25 +67,23 @@ namespace Bloom.Api
 
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
+            // How the reader tools show the book's Language1: its font, and its "Font size when
+            // displayed in tools" in points (0 for Auto).
             apiHandler.RegisterEndpointHandler(
-                "collection/defaultFont",
-                request =>
-                {
-                    var bookFontName = _bookSelection.CurrentSelection.BookData.Language1.FontName;
-                    if (String.IsNullOrEmpty(bookFontName))
-                        bookFontName = "sans-serif";
-                    request.ReplyWithText(bookFontName);
-                },
-                handleOnUiThread: false
-            );
-
-            // The language's "Font size when displayed in tools" in points, or 0 for Auto.
-            apiHandler.RegisterEndpointHandler(
-                "collection/toolFontSize",
+                "collection/languageFont",
                 request =>
                 {
                     var language1 = _bookSelection.CurrentSelection.BookData.Language1;
-                    request.ReplyWithText(language1.BaseUIFontSizeInPoints.ToString());
+                    var bookFontName = language1.FontName;
+                    if (String.IsNullOrEmpty(bookFontName))
+                        bookFontName = "sans-serif";
+                    request.ReplyWithJson(
+                        new
+                        {
+                            name = bookFontName,
+                            toolSizeInPoints = language1.BaseUIFontSizeInPoints,
+                        }
+                    );
                 },
                 handleOnUiThread: false
             );

@@ -46,8 +46,7 @@ vi.mock("../../../utils/bloomApi", () => {
                 { maxWordsPerPage: 10, thingsToRemember: [""] },
             ],
         },
-        "collection/defaultFont": "Andika",
-        "collection/toolFontSize": "0",
+        "collection/languageFont": { name: "Andika", toolSizeInPoints: 0 },
         "readers/ui/sampleTextsList": "",
     };
     return {

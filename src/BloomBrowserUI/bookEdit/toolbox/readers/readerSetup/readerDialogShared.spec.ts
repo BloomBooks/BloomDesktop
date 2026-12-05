@@ -5,6 +5,9 @@ import {
     letterGridColumns,
 } from "./readerDialogShared";
 
+// How the Set Up Stages dialog makes room for the language's letters and words when the
+// language has a "Font size when displayed in tools" (BL-17243). The sizes themselves are
+// checked in the running dialog by decodable-reader-setup-tool-font-size.spec.ts.
 describe("letterGridColumns", () => {
     it("keeps seven columns of 46px buttons on Auto", () => {
         expect(letterGridColumns({ name: "Andika", toolSizeInPoints: 0 })).toBe(
@@ -19,9 +22,6 @@ describe("letterGridColumns", () => {
     });
 });
 
-// How the Set Up Stages dialog makes room for the language's letters and words when the
-// language has a "Font size when displayed in tools" (BL-17243). The sizes themselves are
-// checked in the running dialog by decodable-reader-setup-tool-font-size.spec.ts.
 describe("letterButtonSide", () => {
     it("keeps the 46px button on Auto and for a size that fits in it", () => {
         expect(letterButtonSide({ name: "Andika", toolSizeInPoints: 0 })).toBe(
