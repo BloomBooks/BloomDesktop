@@ -448,12 +448,16 @@ const validateCanvasAndImages = (document, errors) => {
             ":scope > .bloom-translationGroup, :scope > .bloom-editable, " +
                 ":scope > .bloom-videoContainer, :scope > .bloom-rectangle",
         );
-        // The data div keeps a custom cover's elements in a stored form, with inactive text boxes
-        // (tg-inactive) and cover fields, which Bloom turns back into page content. Such an element
-        // still holds something; an empty one is broken there too.
+        // The data div keeps a custom cover's elements in a stored form, which Bloom turns back
+        // into page content (BookData's inactive classes and attributes): inactive text boxes
+        // (tg-inactive, edit-inactive) and cover fields (data-book-inactive,
+        // data-derived-inactive). Anything else there restores to nothing.
         const isStoredCoverElement =
             !!canvasElement.closest("#bloomDataDiv") &&
-            directElementChildren(canvasElement).length > 0;
+            !!canvasElement.querySelector(
+                ":scope > .tg-inactive, :scope > .edit-inactive, " +
+                    ":scope > [data-book-inactive], :scope > [data-derived-inactive]",
+            );
         if (
             directImageContainers.length === 0 &&
             !hasOtherContent &&

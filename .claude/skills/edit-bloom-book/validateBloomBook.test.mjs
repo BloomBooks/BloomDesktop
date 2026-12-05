@@ -250,3 +250,24 @@ test("validator rejects an empty element in a custom cover's stored canvas", (te
     assert.equal(result.errors.length, 1, JSON.stringify(result.errors));
     assert.match(result.errors[0], /empty-stored.*must directly contain/);
 });
+
+test("validator accepts a custom cover's stored cover fields and rejects an unknown wrapper", (testContext) => {
+    const result = validateTemporaryBook(
+        testContext,
+        `<div class="bloom-page" id="page1"><div class="marginBox"></div></div>`,
+        `<div data-book="customOutsideFrontCover" lang="*">
+            <div class="bloom-canvas bloom-has-canvas-element">
+                <div class="bloom-canvas-element">
+                    <div class="coverBottomLangName" data-derived-inactive="languagesOfBook"></div>
+                </div>
+                <div class="bloom-canvas-element">
+                    <div class="bloom-force-publish" data-book-inactive="outside-back-cover-branding-bottom-html"></div>
+                </div>
+                <div class="bloom-canvas-element unknown-wrapper"><div></div></div>
+            </div>
+        </div>`,
+    );
+
+    assert.equal(result.errors.length, 1, JSON.stringify(result.errors));
+    assert.match(result.errors[0], /unknown-wrapper.*must directly contain/);
+});

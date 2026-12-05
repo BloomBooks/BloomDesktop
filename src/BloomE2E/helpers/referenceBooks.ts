@@ -136,6 +136,7 @@ const kStoredCopyFolder = "e2e-stored-copy";
  * selected book's folder (BloomServer.ProcessCssFile); for any other folder it serves its own copies
  * of them. So a stored book is first copied into a folder inside the selected book's folder, and
  * removed again afterwards, so that both sides of a comparison get their stylesheets the same way.
+ * The collection's stylesheet, which a book links from the folder above it, goes with the copy.
  */
 export async function renderStoredBook(
     page: Page,
@@ -150,6 +151,16 @@ export async function renderStoredBook(
         fs.rmSync(copyRoot, { recursive: true, force: true });
         shownFolder = Path.join(copyRoot, Path.basename(storedBookFolder));
         fs.cpSync(storedBookFolder, shownFolder, { recursive: true });
+        // A book links its collection's stylesheet as ../customCollectionStyles.css, which for
+        // the copy is a file in copyRoot. Give it the selected book's, so both sides share it.
+        const collectionStyles = Path.join(
+            Path.dirname(selectedBookFolder),
+            "customCollectionStyles.css",
+        );
+        fs.copyFileSync(
+            collectionStyles,
+            Path.join(copyRoot, "customCollectionStyles.css"),
+        );
     }
     const htmPath = bookHtmlPath(shownFolder);
     await page.evaluate(
@@ -238,19 +249,36 @@ async function waitForStoredBookLaidOut(page: Page): Promise<void> {
                 [...doc.querySelectorAll("video")]
                     .filter(
                         (video) =>
-                            video.preload !== "none" && video.readyState < 2,
+                            video.preload !== "none" &&
+                            video.readyState < 2 &&
+                            // NETWORK_NO_SOURCE: every source has already failed.
+                            video.networkState !== 3,
                     )
                     .map(
                         (video) =>
-                            new Promise((done) => {
+                            new Promise((done, fail) => {
                                 video.addEventListener("loadeddata", done, {
                                     once: true,
                                 });
                                 video.addEventListener("error", done, {
                                     once: true,
                                 });
-                                // A video whose sources all fail fires no error on itself.
-                                setTimeout(done, 20000);
+                                // A video whose sources all fail fires its error on the last
+                                // source, not on itself.
+                                video
+                                    .querySelector("source:last-of-type")
+                                    ?.addEventListener("error", done, {
+                                        once: true,
+                                    });
+                                setTimeout(
+                                    () =>
+                                        fail(
+                                            new Error(
+                                                `The video ${video.currentSrc || video.querySelector("source")?.getAttribute("src")} neither loaded nor failed within 20 seconds.`,
+                                            ),
+                                        ),
+                                    20000,
+                                );
                             }),
                     ),
             );

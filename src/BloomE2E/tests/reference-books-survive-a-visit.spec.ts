@@ -30,7 +30,7 @@ import {
     visitEveryPage,
 } from "../helpers/referenceBooks";
 
-const kUpdating = !!process.env.BLOOM_E2E_UPDATE_REFERENCE_BOOKS;
+const kUpdating = process.env.BLOOM_E2E_UPDATE_REFERENCE_BOOKS === "1";
 
 // Each test makes this collection into a copy of its reference collection (openReferenceCollection).
 test.use({
