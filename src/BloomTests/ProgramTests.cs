@@ -222,6 +222,29 @@ namespace BloomTests
             Assert.That(Program.StartupArgumentsToForward(), Is.EqualTo(""));
         }
 
+        /// <summary>
+        /// A Bloom given only --log-name keeps it when it restarts, so the copy that finishes a
+        /// collection rename also writes a log of its own, and nothing else is forwarded.
+        /// </summary>
+        [Test]
+        public void StartupArgumentsToForward_KeepsALogNameWithoutAutomation()
+        {
+            Program.ParseStartupPortArguments(
+                new[] { "--log-name", "rename-diagnostics" },
+                out var errorMessage
+            );
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupAutomation, Is.False);
+            Assert.That(Program.RunningE2eTests, Is.False);
+
+            var forwarded = SplitCommandLineAsWindowsDoes(Program.StartupArgumentsToForward());
+            Assert.That(forwarded, Is.EqualTo(new[] { "--log-name", "rename-diagnostics" }));
+
+            Program.ParseStartupPortArguments(forwarded, out errorMessage);
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupLogName, Is.EqualTo("rename-diagnostics"));
+        }
+
         [Test]
         public void ParseStartupPortArguments_UsesAutomationFlagToBypassSingleInstance()
         {

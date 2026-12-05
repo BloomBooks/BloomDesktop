@@ -1615,7 +1615,7 @@ namespace Bloom
         /// <summary>
         /// The command-line options this Bloom was started with that a copy it starts of itself
         /// (RestartBloom) must be given again, or "" when there are none. An ordinary Bloom has
-        /// none. An automation run (an agent's or a test's Bloom) keeps what makes its session its
+        /// none but --log-name, which any Bloom that was given one keeps. An automation run (an agent's or a test's Bloom) keeps what makes its session its
         /// own: without these, the copy that finishes a collection rename would use the shared user
         /// settings, take the developer's foreground, and collide with the developer's own Bloom.
         /// Only an e2e run also keeps --vite-port and its e2e options: a Bloom from ./go.sh, which
@@ -1625,9 +1625,12 @@ namespace Bloom
         /// </summary>
         internal static string StartupArgumentsToForward()
         {
-            if (!StartupAutomation && !RunningE2eTests)
-                return "";
             var forwarded = new List<string>();
+            // Whoever named the log wants every Bloom of the run to write one of its own.
+            if (StartupLogName != null)
+                forwarded.Add("--log-name " + QuoteArgument(StartupLogName));
+            if (!StartupAutomation && !RunningE2eTests)
+                return string.Join(" ", forwarded);
             if (StartupAutomation)
                 forwarded.Add("--automation");
             if (StartupDontDisturb)
@@ -1636,8 +1639,6 @@ namespace Bloom
                 forwarded.Add("--label " + QuoteArgument(StartupLabel));
             if (StartupUserSettingsFolder != null)
                 forwarded.Add("--user-settings-folder " + QuoteArgument(StartupUserSettingsFolder));
-            if (StartupLogName != null)
-                forwarded.Add("--log-name " + QuoteArgument(StartupLogName));
             if (RunningE2eTests)
             {
                 forwarded.Add("--e2e");
