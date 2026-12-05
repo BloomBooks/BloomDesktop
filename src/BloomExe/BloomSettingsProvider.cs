@@ -71,6 +71,29 @@ namespace Bloom
         }
 
         /// <summary>
+        /// The registration file (Registration.json) this process reads and writes: in the folder
+        /// named on the command line when there was one, otherwise in the user's own Bloom folder
+        /// (ProjectContext.AppDataPath), which every Bloom of every version shares. A Bloom that a
+        /// test launches can then register freely without replacing the registration of whoever
+        /// runs the test.
+        /// </summary>
+        public static string GetRegistrationPath()
+        {
+            return Path.Combine(
+                _folderFromCommandLine ?? ProjectContext.AppDataPath,
+                "Registration.json"
+            );
+        }
+
+        /// <summary>
+        /// Whether this process may bring in settings that an older Bloom kept somewhere else (a
+        /// previous version's user.config, the registration that older Blooms kept in
+        /// libpalaso's settings). Not when a folder was named on the command line, which holds
+        /// exactly the settings its owner put there.
+        /// </summary>
+        public static bool MayBringInOlderSettings => _folderFromCommandLine == null;
+
+        /// <summary>
         /// What to put on the command line of another Bloom this one starts so that it reads and
         /// writes the same user settings as this one: the --user-settings-folder argument when a
         /// folder was named, otherwise nothing, since another Bloom of this build shares the usual
@@ -96,7 +119,7 @@ namespace Bloom
             SettingsPropertyCollection properties
         )
         {
-            if (_folderFromCommandLine != null)
+            if (!MayBringInOlderSettings)
                 return;
             base.Upgrade(context, properties);
         }
@@ -110,7 +133,7 @@ namespace Bloom
             SettingsProperty property
         )
         {
-            if (_folderFromCommandLine != null)
+            if (!MayBringInOlderSettings)
                 return null;
             return base.GetPreviousVersion(context, property);
         }
