@@ -197,7 +197,9 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
-  wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
+  wrote to its log, and whether it tried to send each.
+- `helpers/bloomLog.ts` — `readBloomLogLines`: what the test's Blooms wrote to their logs. Each
+  Bloom the suite launches writes a log of its own, which `bloomApp.logPaths()` lists.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
   send each call from Node to `localhost` (Bloom's server rejects a `127.0.0.1` Host header), on
   the port of the page they are given, never from inside a page, whose connections a modal dialog
@@ -409,7 +411,8 @@ Windows Settings but not the numbers printed on it. Windows does not document ho
 makes those numbers, and no API reproduces them: on one three-monitor machine Windows Settings said
 1 (primary, centre), 2 (right) and 3 (left), while left to right is 1 (left), 2 (primary, centre)
 and 3 (right). So read the arrangement, not the numbers on it. Bloom also writes the whole mapping
-to `%TEMP%\SIL\Bloom\Log.txt` on every automation start:
+to its log on every automation start (`%TEMP%\SIL\Bloom\Log.txt`, or, for a Bloom that the e2e
+suite launched, the log of its own that `bloomApp.logPaths()` lists):
 
 ```
 BLOOM_AUTOMATION_MONITOR='2': every window goes on the monitor at {X=0,Y=0,Width=2560,Height=1440}.

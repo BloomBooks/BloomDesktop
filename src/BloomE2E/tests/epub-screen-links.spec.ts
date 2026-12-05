@@ -43,8 +43,6 @@ test.use({
         // Publishing an ePUB needs Pro.
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
-    // The test reads Bloom's log, which this Bloom must not share with any other.
-    tempFolderName: "epub-screen-links-temp",
 });
 
 /** A link of the ePUB screen, by the localization key of its text and that text in English. */
