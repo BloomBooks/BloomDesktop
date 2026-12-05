@@ -116,6 +116,36 @@ namespace BloomTests.Utils
         }
 
         [Test]
+        public void GetImage_PictureData_IsABitmapInMemoryWithNoFile()
+        {
+            using (var picture = MakePicture(6, 3))
+            {
+                BloomClipboard.SetE2eContents(
+                    new BloomClipboard.E2eContents
+                    {
+                        PictureData = Convert.ToBase64String(RobustFile.ReadAllBytes(picture.Path)),
+                    }
+                );
+
+                Assert.That(BloomClipboard.CanGetImage(), Is.True);
+                using (var pasted = BloomClipboard.GetImageFromClipboardWithExceptions())
+                {
+                    Assert.That(pasted.Image.Size, Is.EqualTo(new Size(6, 3)));
+                    Assert.That(
+                        pasted.OriginalFilePath,
+                        Is.Null.Or.Empty,
+                        "A picture copied without a file has no path, as from the Windows clipboard."
+                    );
+                    Assert.That(
+                        pasted.Image.RawFormat.Guid,
+                        Is.EqualTo(ImageFormat.MemoryBmp.Guid),
+                        "The Windows clipboard gives a bitmap in memory, not the file's format."
+                    );
+                }
+            }
+        }
+
+        [Test]
         public void CanGetImage_TextOrCopiedFileNamingAPicture_IsTrue()
         {
             using (var picture = MakePicture(2, 2))
