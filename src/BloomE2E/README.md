@@ -83,6 +83,13 @@ real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fi
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
 
+The same folder holds the Bloom's registration, `Registration.json` (the name, email address and
+organization that Help > Registration asks for). A Bloom that is given no folder keeps it in
+`%LOCALAPPDATA%\SIL\Bloom`, shared by every Bloom of every version, so a test that registered would
+replace the developer's own registration. In `userSettingsDir` it starts unregistered and nothing is
+brought in from the developer's registration. `helpers/registration.ts` sets one for a test and puts
+back what was there.
+
 No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
 sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
 it a Release build, which the nightly runs, would report every launch and every event of a test.

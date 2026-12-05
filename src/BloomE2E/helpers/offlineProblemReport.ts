@@ -10,16 +10,17 @@
 // YouTrackIssueSubmitter sends a report with; so it proves that the report will go to the proxy too.
 // (The S3 client's startup requests are not proof: it sets its proxy itself.)
 //
-// Submit also saves the email typed into Bloom's registration, which lives in the Windows account's
-// own Bloom folder rather than the test's user-settings folder (Registration.cs), whenever no email
-// was registered there. So withBloomOfflineForReports puts that file back as it found it.
+// Submit also saves the email typed into Bloom's registration whenever no email was registered.
+// The registration is in this Bloom's user-settings folder, which a restart keeps, so the next test
+// in the worker would start registered. So withBloomOfflineForReports puts that file back as it
+// found it.
 
 import * as fs from "node:fs";
-import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect } from "../fixtures/bloomTest";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "./api";
+import { registrationFileOf } from "./registration";
 import { type IRefusingProxy, startRefusingProxy } from "./refusingProxy";
 
 // Where Bloom files a report (issueTrackingSystemBackend in BloomExe/Resources/
@@ -29,28 +30,18 @@ export const kYouTrackHost = "issues.bloomlibrary.org:443";
 const kBloomLibraryApiHost = "api.bloomlibrary.org:443";
 export const kIssuesEmail = "issues@bloomlibrary.org";
 
-// Bloom's registration (Registration.cs: ProjectContext.AppDataPath/Registration.json).
-const kRegistrationFile = Path.join(
-    process.env.LOCALAPPDATA ?? "",
-    "SIL",
-    "Bloom",
-    "Registration.json",
-);
-
 /** The registration file's bytes, or undefined when there is none. */
-function readRegistration(): Buffer | undefined {
-    return fs.existsSync(kRegistrationFile)
-        ? fs.readFileSync(kRegistrationFile)
-        : undefined;
+function readRegistration(file: string): Buffer | undefined {
+    return fs.existsSync(file) ? fs.readFileSync(file) : undefined;
 }
 
 /** Put the registration file back as readRegistration() found it. */
-function restoreRegistration(saved: Buffer | undefined): void {
-    const now = readRegistration();
+function restoreRegistration(file: string, saved: Buffer | undefined): void {
+    const now = readRegistration(file);
     if (saved === undefined) {
-        if (now !== undefined) fs.rmSync(kRegistrationFile);
+        if (now !== undefined) fs.rmSync(file);
     } else if (now === undefined || !now.equals(saved)) {
-        fs.writeFileSync(kRegistrationFile, saved);
+        fs.writeFileSync(file, saved);
     }
 }
 
@@ -72,7 +63,8 @@ export async function withBloomOfflineForReports(
     bloomApp: IBloomApp,
     body: (offline: IOfflineBloom) => Promise<void>,
 ): Promise<void> {
-    const registration = readRegistration();
+    const registrationFile = registrationFileOf(bloomApp.userSettingsDir);
+    const registration = readRegistration(registrationFile);
     const proxy = await startRefusingProxy();
     const toDelete: string[] = [];
     let finished = false;
@@ -96,7 +88,7 @@ export async function withBloomOfflineForReports(
         const cleanUps: Array<[string, () => unknown]> = [
             [
                 "put back the registration",
-                () => restoreRegistration(registration),
+                () => restoreRegistration(registrationFile, registration),
             ],
             [
                 "delete the report's zip",
@@ -113,7 +105,7 @@ export async function withBloomOfflineForReports(
             // In case the Bloom that was offline wrote the registration again as it went.
             [
                 "put back the registration again",
-                () => restoreRegistration(registration),
+                () => restoreRegistration(registrationFile, registration),
             ],
             ["close the proxy", () => proxy.close()],
         ];

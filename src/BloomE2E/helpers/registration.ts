@@ -1,14 +1,20 @@
 // The user's registration with Bloom: the name, email address, organization and use that
 // Help > Registration asks for.
 //
-// Bloom keeps the registration in Registration.json in the user's own application data folder
-// (ProjectContext.AppDataPath), which the launch fixture does NOT give each Bloom a copy of, as it
-// does for user.config. So the Bloom under test reads and writes the registration of whoever runs
-// the suite. A test that needs a registration therefore uses withRegistration, which puts back
-// what was there.
+// A Bloom that the launch fixture starts keeps its registration in Registration.json in its own
+// user-settings folder (bloomApp.userSettingsDir, passed as --user-settings-folder), beside its
+// user.config, so registering never touches the registration of whoever runs the suite. That folder
+// lasts for the worker's Bloom, restarts included, so a test that needs a registration still uses
+// withRegistration, which puts back what was there for the next test in the worker.
 
+import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
+
+/** The Registration.json that a Bloom keeping its user settings in `userSettingsDir` writes. */
+export function registrationFileOf(userSettingsDir: string): string {
+    return Path.join(userSettingsDir, "Registration.json");
+}
 
 /** What a person tells Bloom in its Registration dialog. */
 export interface IRegistration {
@@ -38,8 +44,8 @@ export async function getRegistration(page: Page): Promise<IRegistration> {
 
 /**
  * Save `registration` as the Registration dialog's Register button does, without the dialog, and
- * return once Bloom reports it. This is the route for setup; it replaces the registration of
- * whoever runs the suite, so call it through withRegistration.
+ * return once Bloom reports it. This is the route for setup; it replaces the registration that
+ * the next test in the worker starts from, so call it through withRegistration.
  */
 async function setRegistration(
     page: Page,
