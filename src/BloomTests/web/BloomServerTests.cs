@@ -670,6 +670,109 @@ namespace BloomTests.web
         }
 
         [Test]
+        public void MakeInMemoryHtmlFileInFolder_ServesTheHtmlAsAFileInTheFolder_UntilDisposed()
+        {
+            using (var server = CreateBloomServer())
+            {
+                // Not XML: an unclosed <p>.
+                var html = "<html><body><p>first<p>second</body></html>";
+                string url;
+                using (
+                    var file = BloomServer.MakeInMemoryHtmlFileInFolder(_folder.Path, "Page", html)
+                )
+                {
+                    url = file.Key;
+                    var transaction = new PretendRequestInfo(url);
+                    server.MakeReply(transaction);
+                    Assert.That(transaction.ReplyContents, Is.EqualTo(html));
+
+                    // The page seems to be in the folder, so its relative links resolve there,
+                    // and a link to a spot in the page stays in the page.
+                    var pageUri = new Uri(url);
+                    Assert.That(
+                        new Uri(pageUri, "ReadMeImages/example.png").AbsoluteUri,
+                        Is.EqualTo(
+                            new Uri(
+                                Path.Combine(_folder.Path, "ReadMeImages", "example.png")
+                                    .ToLocalhost()
+                            ).AbsoluteUri
+                        )
+                    );
+                    var anchor = new Uri(pageUri, "#install");
+                    Assert.That(
+                        anchor.GetLeftPart(UriPartial.Query),
+                        Is.EqualTo(pageUri.AbsoluteUri)
+                    );
+                    Assert.That(anchor.Fragment, Is.EqualTo("#install"));
+                }
+                server.DoIdleTasksIfNoActivity();
+                var transactionFail = new PretendRequestInfo(url);
+                server.MakeReply(transactionFail);
+                Assert.That(transactionFail.StatusCode, Is.EqualTo(404));
+            }
+        }
+
+        [Test]
+        public void MakeInMemoryHtmlFileInFolder_SameName_SameAddressServingTheNewHtml()
+        {
+            using (var server = CreateBloomServer())
+            using (
+                var first = BloomServer.MakeInMemoryHtmlFileInFolder(
+                    _folder.Path,
+                    "Page",
+                    "<p>old</p>"
+                )
+            )
+            using (
+                var second = BloomServer.MakeInMemoryHtmlFileInFolder(
+                    _folder.Path,
+                    "Page",
+                    "<p>new</p>"
+                )
+            )
+            {
+                Assert.That(second.Key, Is.EqualTo(first.Key));
+                var transaction = new PretendRequestInfo(second.Key);
+                server.MakeReply(transaction);
+                Assert.That(transaction.ReplyContents, Is.EqualTo("<p>new</p>"));
+            }
+        }
+
+        [Test]
+        public void MakeAboutBookHtmlFile_ServesTheReadMeAsHtmlInTheBookFolder()
+        {
+            // BL-17279: a template's ReadMe-xx.md shows pictures from its ReadMeImages folder.
+            var mdPath = Path.Combine(_folder.Path, "ReadMe-en.md");
+            File.WriteAllText(mdPath, "# Probe\n\n![](ReadMeImages/example.png)\n");
+            using (var server = CreateBloomServer())
+            using (
+                var file = Bloom.Workspace.WorkspaceView.MakeAboutBookHtmlFile(mdPath, _folder.Path)
+            )
+            {
+                var transaction = new PretendRequestInfo(file.Key);
+                server.MakeReply(transaction);
+                Assert.That(transaction.ReplyContents, Does.Contain("<h1>Probe</h1>"));
+                var imgSrc = System
+                    .Text.RegularExpressions.Regex.Match(
+                        transaction.ReplyContents,
+                        "<img src=\"([^\"]*)\""
+                    )
+                    .Groups[1]
+                    .Value;
+                Assert.That(imgSrc, Is.Not.Empty, transaction.ReplyContents);
+                Assert.That(
+                    new Uri(new Uri(file.Key), imgSrc).AbsoluteUri,
+                    Is.EqualTo(
+                        new Uri(
+                            Path.Combine(_folder.Path, "ReadMeImages", "example.png").ToLocalhost()
+                        ).AbsoluteUri
+                    ),
+                    "the ReadMe's picture does not resolve in the book's folder"
+                );
+            }
+        }
+
+        [Test]
         [TestCase(InMemoryHtmlFileSource.JustCheckingPage, false)]
         [TestCase(InMemoryHtmlFileSource.Frame, true)]
         [TestCase(InMemoryHtmlFileSource.Nav, true)]

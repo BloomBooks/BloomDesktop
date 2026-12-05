@@ -8,6 +8,11 @@
 // its Markdown into HTML in WorkspaceView.GetCurrentSelectedBookInfo, and the book pane
 // (CollectionsTabBookPane.tsx) shows that HTML in a frame of its own.
 //
+// The English ReadMe also shows a picture from the template's ReadMeImages folder, as Template
+// Starter's own ReadMe tells authors to do. The picture loads only when the HTML that Bloom makes
+// from the Markdown is served from an address in the template's folder, against which the
+// picture's relative link resolves (BL-17279).
+//
 // The manual case has the tester put the template in a source collection and look at it from
 // another collection, under Sources for New Books. Bloom's only source collections besides the
 // factory ones are in the user's own installed-collections folder, which an e2e Bloom shares with
@@ -26,6 +31,7 @@ import {
     typeInGroup,
 } from "../helpers/bookMaking";
 import { selectBook } from "../helpers/collection";
+import { makeSolidColorPng } from "../helpers/paintedPixels";
 import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
@@ -56,6 +62,11 @@ const README = {
     },
 };
 
+// The picture that the English ReadMe shows, as the Markdown links it: a PNG in the template's
+// ReadMeImages folder, README_IMAGE_WIDTH pixels wide.
+const README_IMAGE_PATH = "ReadMeImages/example.png";
+const README_IMAGE_WIDTH = 8;
+
 /** The frame under the book's preview in which the Collections tab shows the book's ReadMe. */
 const readmeFrame = (page: Page) =>
     page
@@ -64,7 +75,8 @@ const readmeFrame = (page: Page) =>
 
 /**
  * Select the template on the Collections tab, and check that the pane under its preview shows the
- * ReadMe written in `lang`: the heading and the paragraph, as HTML.
+ * ReadMe written in `lang`: the heading and the paragraph, as HTML, and for English the picture
+ * from the template's ReadMeImages folder, loaded.
  */
 async function expectReadmeShown(
     page: Page,
@@ -84,9 +96,26 @@ async function expectReadmeShown(
         `the ReadMe's heading is not the one in ReadMe-${lang}.md`,
     ).toHaveText(README[lang].heading, { timeout: 30000 });
     await expect(
-        content.locator("p"),
+        content.locator("p").first(),
         `the ReadMe's paragraph is not the one in ReadMe-${lang}.md`,
     ).toHaveText(README[lang].paragraph);
+    const images = content.locator("img");
+    const hasPicture = lang === "en";
+    await expect(
+        images,
+        `the ReadMe does not show the pictures that ReadMe-${lang}.md has`,
+    ).toHaveCount(hasPicture ? 1 : 0);
+    if (!hasPicture) return;
+    // A picture that did not load has a natural width of 0.
+    await expect
+        .poll(
+            () => images.evaluate((img: HTMLImageElement) => img.naturalWidth),
+            {
+                message: `the ReadMe's picture did not load from ${README_IMAGE_PATH} in the template's folder`,
+                timeout: 30000,
+            },
+        )
+        .toBe(README_IMAGE_WIDTH);
 }
 
 test("a template made with Template Starter shows its ReadMe in the UI language, falling back to English [Test Case ID 75]", async ({
@@ -127,12 +156,21 @@ test("a template made with Template Starter shows its ReadMe in the UI language,
     if (!templateFolder) throw new Error("No template was made.");
 
     await step(
-        "Give the template a ReadMe-en.md and a ReadMe-fr.md",
+        "Give the template a ReadMe-en.md with a picture and a ReadMe-fr.md",
         async () => {
+            await makeSolidColorPng(
+                bloomApp.page,
+                Path.join(templateFolder, README_IMAGE_PATH),
+                README_IMAGE_WIDTH,
+                README_IMAGE_WIDTH,
+                { r: 0, g: 128, b: 0, a: 255 },
+            );
             for (const lang of ["en", "fr"] as const) {
+                const picture =
+                    lang === "en" ? `\n![](${README_IMAGE_PATH})\n` : "";
                 fs.writeFileSync(
                     Path.join(templateFolder, `ReadMe-${lang}.md`),
-                    `# ${README[lang].heading}\n\n${README[lang].paragraph}\n`,
+                    `# ${README[lang].heading}\n\n${README[lang].paragraph}\n${picture}`,
                     "utf8",
                 );
             }
