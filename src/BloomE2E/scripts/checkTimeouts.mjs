@@ -13,10 +13,10 @@
 //  - a positional argument whose parameter has such a name, as the 30000 of
 //    `confirmRecycleBox(bloomPid, 30000)`, where the function is one that the file declares or
 //    imports from kHelperFolders;
-//  - the argument of `test.setTimeout()`, `testInfo.setTimeout()` or `test.info().setTimeout()`;
-//  - the time now plus a number, as in `const stopAt = Date.now() + 15000`.
+//  - the argument of `test.setTimeout()`, `testInfo.setTimeout()` or `test.info().setTimeout()`.
 // It is also the fallback in such a value (`options.timeout ?? 15000`), a number added to a name
-// there (the 15000 of `timeout: kBaseTimeout + 15000`), and a number multiplied by a count (the
+// there (the 15000 of `const deadline = Date.now() + 15000`, or of
+// `timeout: kBaseTimeout + 15000`), and a number multiplied by a count (the
 // 90000 of `kLayouts.length * 90000`), though not one that multiplies a deadline
 // (`2 * kShellTimeout`), which is already stretched.
 // Code that runs in the page (a function given to page.evaluate() and the like, inline or by name)
@@ -286,18 +286,11 @@ function findBareDeadlines(source, deadlineParams) {
             node.arguments.length === 1
         ) {
             found.push(...bareDeadlinesIn(node.arguments[0]));
-        } else if (
-            ts.isBinaryExpression(node) &&
-            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
-            node.left.getText() === "Date.now()"
-        ) {
-            found.push(...bareDeadlinesIn(node.right));
         }
         ts.forEachChild(node, visit);
     };
     visit(source);
-    // `const deadline = Date.now() + 15000` meets two of the rules above.
-    return [...new Set(found)];
+    return found;
 }
 
 /** The import line that brings slowed() into the file at `file`. */

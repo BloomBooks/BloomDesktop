@@ -660,7 +660,7 @@ is worth keeping — page loads are the slow part either way.
 
 `BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the deadlines in `playwright.config.ts` and
 every deadline written as `slowed(ms)`, which the fixtures and helpers now use for all of theirs.
-The specs do not: about 1,200 deadlines in 386 files under `tests/` are bare numbers (a
+The specs do not: about 1,200 deadlines in 385 files under `tests/` are bare numbers (a
 `timeout:`, a `test.setTimeout()`, a `timeoutMs` constant, a number passed to a helper's
 `timeoutMs`), and those keep their value. Under
 `scripts/run-under-load.mjs` a step of a spec that is only slow, not stuck, can therefore still die
