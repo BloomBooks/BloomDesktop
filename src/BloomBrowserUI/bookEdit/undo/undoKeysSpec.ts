@@ -191,6 +191,23 @@ describe("Ctrl+Z for the entries on the one undo stack", () => {
         expect(undoAddRow).not.toHaveBeenCalled();
     });
 
+    // The cells have no CKEditor; the browser's own undo acts on what was typed in them.
+    it("leaves the key to the browser in a cell of a table in a box's text", () => {
+        addRow();
+        editable.insertAdjacentHTML(
+            "beforeend",
+            `<div class="bloom-table bloom-tableInText"><div class="bloom-editable" lang="en"></div></div>`,
+        );
+        const cellBox = editable.querySelector(
+            ".bloom-tableInText .bloom-editable",
+        )!;
+
+        const event = pressCtrl(cellBox, "z");
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(undoAddRow).not.toHaveBeenCalled();
+    });
+
     it("leaves the key to origami in Change Layout mode", () => {
         addRow();
         document
@@ -235,6 +252,21 @@ describe("Ctrl+Y for the entries on the one undo stack", () => {
 
         expect(event.defaultPrevented).toBe(true);
         expect(redo).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves Ctrl+Y to the browser in a cell of a table in a box's text", () => {
+        doc.querySelector(".bloom-editable")!.insertAdjacentHTML(
+            "beforeend",
+            `<div class="bloom-table bloom-tableInText"><div class="bloom-editable" lang="en"></div></div>`,
+        );
+
+        const event = pressCtrl(
+            doc.querySelector(".bloom-tableInText .bloom-editable")!,
+            "y",
+        );
+
+        expect(event.defaultPrevented).toBe(false);
+        expect(redo).not.toHaveBeenCalled();
     });
 
     it("leaves Ctrl+Y to a form field", () => {

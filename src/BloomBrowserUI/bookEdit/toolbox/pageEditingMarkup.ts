@@ -10,6 +10,7 @@ import $ from "jquery";
 import { isLongPressEvaluating } from "../longPressShared";
 import type { ToolBox } from "./toolbox";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import { tablesInTextOf } from "../js/tableInTextConstants";
 import {
     boxParticipatesInMarkup,
     restoreAndResaveSelectionForMarkup,
@@ -605,10 +606,12 @@ export function cleanUpNbsps(editableDiv: HTMLElement) {
         EditableDivUtils.removeTrackedCkEditorFillingChar(editableDiv);
     }
 
-    let editableDivHtml = editableDiv.innerHTML;
+    // An nbsp in a cell of a table in the box's text is left alone (see boxWithEmptyTables).
+    const boxToClean = boxWithEmptyTables(editableDiv);
+    let editableDivHtml = boxToClean.innerHTML;
     // innerText does not include hidden text; innerHTML does.
     // So we use textContent -- which includes hidden text -- to ensure the html and text are in sync.
-    let editableDivText = editableDiv.textContent;
+    let editableDivText = boxToClean.textContent;
     if (!editableDivText) return;
 
     const preserveNbspAfter = [" ", "«", "—"];
@@ -674,7 +677,11 @@ export function cleanUpNbsps(editableDiv: HTMLElement) {
             replacedAnNbsp = true;
         }
     }
-    if (replacedAnNbsp) editableDiv.innerHTML = editableDivHtml;
+    if (replacedAnNbsp)
+        EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
+            editableDiv,
+            editableDivHtml,
+        );
 
     // Restore the bookmarks. See comment above.
     if (originalBookMarkContent)
@@ -708,10 +715,30 @@ function setCkeditorBookmarkContent(
 // because the only cost of a false yes is that we take a ckeditor bookmark we didn't need,
 // which is what the code did unconditionally before. A false NO would be a bug: we'd lose the
 // user's insertion point when one of them did rewrite the box.
+// Neither step changes what a table in the box's text holds (see boxWithEmptyTables), so this
+// does not look in the tables either.
 // (exported for testing)
 export function editableMightBeRewritten(editable: HTMLElement): boolean {
-    const html = editable.innerHTML;
+    const html = boxWithEmptyTables(editable).innerHTML;
     return html.includes("<!--") || html.includes("&nbsp;");
+}
+
+// `box` itself, or, when its text holds tables, a detached copy of it in which each table is an
+// empty copy of itself. The cells of a table in a box's text are text boxes of their own, and the
+// clean-ups here write the box back keeping its live tables
+// (replaceContentKeepingLiveImagesAndTables puts each back in place of its empty copy, by their
+// order), so they do not look in the tables: a comment or an nbsp in a cell would otherwise make
+// every pass rewrite the box for nothing.
+function boxWithEmptyTables(box: HTMLElement): HTMLElement {
+    const tables = tablesInTextOf(box);
+    if (tables.length === 0) return box;
+    const copy = box.cloneNode(false) as HTMLElement;
+    box.childNodes.forEach((child) =>
+        copy.appendChild(
+            child.cloneNode(!tables.includes(child as HTMLElement)),
+        ),
+    );
+    return copy;
 }
 
 // exported for testing
@@ -722,13 +749,18 @@ export function removeCommentsFromEditableHtml(editable: HTMLElement) {
     // [\s\S] is a hack representing every character (including newline)
     const commentRegex = /<!--[\s\S]*?-->/g;
     // This test makes it less likely we will move the selection. But you should still allow for
-    // the possibility.
-    if (editable.innerHTML.replace(commentRegex, "") !== editable.innerHTML) {
+    // the possibility. A comment in a cell of a table in the box's text is left alone (see
+    // boxWithEmptyTables).
+    const html = boxWithEmptyTables(editable).innerHTML;
+    if (html.replace(commentRegex, "") !== html) {
         // Don't bake ckeditor's zero-width filling char into the html we write back, where it
         // would be orphaned and saved into the book (BL-16490). See
         // removeTrackedCkEditorFillingChar, and the same step in cleanUpNbsps. Taking it out
         // changes the html, so read it again afterwards.
         EditableDivUtils.removeTrackedCkEditorFillingChar(editable);
-        editable.innerHTML = editable.innerHTML.replace(commentRegex, "");
+        EditableDivUtils.replaceContentKeepingLiveImagesAndTables(
+            editable,
+            boxWithEmptyTables(editable).innerHTML.replace(commentRegex, ""),
+        );
     }
 }

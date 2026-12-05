@@ -199,9 +199,9 @@ describe("SourceBubbles", () => {
     // Inline (Word-style) images live inside each bloom-editable, so they are also inside the
     // copy that becomes the source bubble. They must not show up in the bubble, which is for
     // reading another language's text, and the picture is the same in every language anyway.
-    // No code removes them on purpose. MakeSourceTextDivForGroup removes every div for which
-    // hasNoText is true, and the wrapper div has no text, so it goes and takes the img with it.
-    // This test makes sure that keeps happening.
+    // MakeSourceTextDivForGroup removes each box's contenteditable="false" children, which include
+    // the wrapper, and every div for which hasNoText is true, which the wrapper, having no text,
+    // also is. This test makes sure the picture stays out of the bubble.
     it("MakeSourceTextDivForGroup drops inline images from the bubble", () => {
         const inlineImage =
             "<div class='bloom-inlineImage bloom-inlineImageRight bloom-keepFirstInField bloom-preventRemoval' contenteditable='false'><img src='flower.jpg'/></div>";
@@ -230,6 +230,40 @@ describe("SourceBubbles", () => {
         // ...but no trace of the image.
         expect(result.find("img").length).toBe(0);
         expect(result.find(".bloom-inlineImage").length).toBe(0);
+    });
+
+    // A table inserted into the text of one language's box, between its paragraphs. Its cells
+    // hold text boxes of their own, with their own bubbles, and each of its divs would otherwise be
+    // taken for a source text, and its cells' language boxes for extra tabs.
+    it("MakeSourceTextDivForGroup leaves out a table in a box's text", () => {
+        const table =
+            "<div class='bloom-table bloom-tableInText' contenteditable='false'><div class='bloom-cell'><div class='bloom-translationGroup'><div class='bloom-editable' lang='fr'><p>Cell text</p></div></div></div></div>";
+        const testHtml = $(
+            [
+                "<div id='testTarget' class='bloom-translationGroup'>",
+                `   <div class='bloom-editable' lang='es'><p>Spanish above</p>${table}<p>Spanish below</p></div>`,
+                "   <div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='en'><p>English text</p></div>",
+                "</div>",
+            ].join("\n"),
+        );
+        $("body").append(testHtml);
+        // Sanity check: the table is in the group we are about to copy.
+        expect($("#testTarget .bloom-tableInText").length).toBe(1);
+
+        const result = BloomSourceBubbles.MakeSourceTextDivForGroup(
+            $("body").find("#testTarget")[0],
+        );
+
+        // Only the Spanish box is a source text, with its own text and not the cell's.
+        expect(
+            result
+                .find("div.source-text")
+                .toArray()
+                .map((div) => div.getAttribute("lang")),
+        ).toEqual(["es"]);
+        expect(result.find("div.source-text").text()).not.toContain(
+            "Cell text",
+        );
     });
 
     it("Run CreateDropdownIfNecessary with pre-defined settings", () => {
