@@ -661,13 +661,15 @@ jobs:
             # keeps them for visual regression (see its "Collect Bloom diagnostics"). Bloom writes
             # them to %TEMP%\SIL\Bloom, which on the runner is ~/AppData/Local/Temp/SIL/Bloom (the
             # env context does not hold the machine's TEMP, and runner.temp is a different folder).
+            # Each Bloom the e2e fixture launches writes its own <temp folder name>-<pid>_Log.txt
+            # there, and on CI the fixture leaves them for this step (launchBloom.ts, point 6).
             # Not the user-settings folders, for the reason given above.
             - name: Upload Bloom logs
               if: ${{ !cancelled() && steps.e2e_tests.outcome != 'skipped' }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
               with:
                   name: e2e-bloom-logs-shard-${{ matrix.shard }}
-                  path: ~/AppData/Local/Temp/SIL/Bloom/Log*.txt
+                  path: ~/AppData/Local/Temp/SIL/Bloom/*Log*.txt
                   retention-days: 4
                   if-no-files-found: ignore
 
