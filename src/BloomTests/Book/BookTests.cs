@@ -81,6 +81,75 @@ namespace BloomTests.Book
                 .HasSpecifiedNumberOfMatchesForXpath("//video[@preload='none']", 1);
         }
 
+        // A book's head with its user styles and both named cover-color rules, the legacy one
+        // first, which is not where a newly made rule would go, so a rule that moves shows.
+        private const string kHeadWithBothCoverColorRules =
+            @"<style type='text/css' title='userModifiedStyles'></style>
+            <style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #B2CC7D !important;}</style>
+            <style type='text/css' name='appearanceCoverBackgroundColor'>.bloom-page { --cover-background-color: #B2CC7D; }</style>";
+
+        private static string[] NamesOfCoverColorRulesInOrder(Bloom.Book.Book book)
+        {
+            return book
+                .RawDom.SafeSelectNodes("//head/style[@name]")
+                .Cast<SafeXmlElement>()
+                .Select(e => e.GetAttribute("name"))
+                .ToArray();
+        }
+
+        [Test]
+        public void SetCoverColor_NewColor_KeepsTheRulesWhereTheyWere()
+        {
+            SetDom("", kHeadWithBothCoverColorRules);
+            var book = CreateBook();
+            var orderBefore = NamesOfCoverColorRulesInOrder(book);
+            Assert.That(
+                orderBefore,
+                Is.EqualTo(new[] { "legacyCoverBackgroundColor", "appearanceCoverBackgroundColor" })
+            ); // sanity: creating the book left them as they were
+
+            book.SetCoverColor("#777777");
+
+            Assert.That(NamesOfCoverColorRulesInOrder(book), Is.EqualTo(orderBefore));
+            Assert.That(GetLegacyCoverColorStyleNode(book).InnerText, Does.Contain("#777777"));
+            Assert.That(
+                GetAppearanceCoverBackgroundFallbackStyleNode(book).InnerText,
+                Does.Contain("#777777")
+            );
+        }
+
+        [Test]
+        public void SetCoverColor_SameColorAgain_LeavesTheHeadAsItWas()
+        {
+            SetDom("", kHeadWithBothCoverColorRules);
+            var book = CreateBook();
+            book.SetCoverColor("#777777");
+            var headBefore = book.OurHtmlDom.Head.OuterXml;
+
+            book.SetCoverColor("#777777");
+
+            Assert.That(book.OurHtmlDom.Head.OuterXml, Is.EqualTo(headBefore));
+        }
+
+        [Test]
+        public void SetCoverColor_SecondCopyOfTheLegacyRule_IsRemoved()
+        {
+            SetDom(
+                "",
+                kHeadWithBothCoverColorRules
+                    + "<style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #000000 !important;}</style>"
+            );
+            var book = CreateBook();
+
+            book.SetCoverColor("#777777");
+
+            var legacyRules = book
+                .RawDom.SafeSelectNodes("//style[@name='legacyCoverBackgroundColor']")
+                .ToArray();
+            Assert.That(legacyRules.Length, Is.EqualTo(1));
+            Assert.That(legacyRules[0].InnerText, Does.Contain("#777777"));
+        }
+
         [Test]
         public void SetCoverColor_UpdatesEverything()
         {

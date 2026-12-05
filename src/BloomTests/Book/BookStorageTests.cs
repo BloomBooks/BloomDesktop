@@ -1267,6 +1267,121 @@ namespace BloomTests.Book
             );
         }
 
+        private const string kBookWithDataDivAndPage =
+            "<html><head></head><body><div id='bloomDataDiv'><div data-book='bookTitle' lang='en'>Cats</div></div>"
+            + "<div class='bloom-page' id='page-1'><div class='marginBox'><p>Hello</p></div></div></body></html>";
+
+        [Test]
+        public void UnwrittenBookChanges_BookJustSaved_FindsNothing()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_DataDivChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            var title = storage.Dom.SelectSingleNode("//div[@data-book='bookTitle']");
+            Assert.That(title.InnerText, Is.EqualTo("Cats")); // sanity: the element we change
+
+            title.InnerText = "Dogs";
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("data div div data-book='bookTitle'"));
+
+            storage.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_PageChangedInMemory_NamesThePage()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+
+            storage.Dom.SelectSingleNode("//div[@id='page-1']//p").InnerText = "Goodbye";
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("page page-1 differs"));
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_BodyAttributeChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            Assert.That(storage.Dom.Body.GetAttribute("data-decodablestage"), Is.Empty); // sanity
+
+            storage.Dom.Body.SetAttribute("data-decodablestage", "3");
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("body attributes differ"));
+
+            storage.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        private const string kBookWithTwoDataDivEntriesAndTwoPages =
+            "<html><head></head><body><div id='bloomDataDiv'><div data-book='bookTitle' lang='en'>Cats</div>"
+            + "<div data-book='topic' lang='en'>Animals</div></div>"
+            + "<div class='bloom-page' id='page-1'><div class='marginBox'><p>One</p></div></div>"
+            + "<div class='bloom-page' id='page-2'><div class='marginBox'><p>Two</p></div></div></body></html>";
+
+        private static string FirstDataDivEntry(BookStorage storage)
+        {
+            return storage
+                .Dom.SelectSingleNode("//div[@id='bloomDataDiv']")
+                .ChildNodes.OfType<SafeXmlElement>()
+                .First()
+                .GetAttribute("data-book");
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_DataDivEntriesReorderedInMemory_FindsNothing()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithTwoDataDivEntriesAndTwoPages);
+            Assert.That(FirstDataDivEntry(storage), Is.EqualTo("bookTitle")); // sanity
+            var title = storage.Dom.SelectSingleNode("//div[@data-book='bookTitle']");
+
+            title.ParentNode.AppendChild(title);
+
+            Assert.That(FirstDataDivEntry(storage), Is.EqualTo("topic")); // sanity: it moved
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_PagesReorderedInMemory_ReportsTheOrder()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithTwoDataDivEntriesAndTwoPages);
+            var page1 = storage.Dom.SelectSingleNode("//div[@id='page-1']");
+
+            page1.ParentNode.AppendChild(page1);
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("the parts of the book are in a different order"));
+            Assert.That(found[0], Does.Contain("page page-2"));
+        }
+
+        [Test]
+        public void UnwrittenBookChanges_MetaDataChangedInMemory_ReportsItUntilSaved()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithDataDivAndPage);
+            Assert.That(storage.BookInfo.MetaData.Summary, Is.Not.EqualTo("A new summary"));
+
+            storage.BookInfo.MetaData.Summary = "A new summary";
+
+            var found = UnwrittenBookChanges.Find(storage);
+            Assert.That(found.Count, Is.EqualTo(1), string.Join("\n", found));
+            Assert.That(found[0], Does.StartWith("meta.json differs at 'summary'"));
+
+            storage.BookInfo.Save();
+            Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
+        }
+
         private BookStorage GetInitialStorageWithCustomHtml(
             string html,
             bool doSave = true,
