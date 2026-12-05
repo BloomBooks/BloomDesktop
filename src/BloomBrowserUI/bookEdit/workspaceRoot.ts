@@ -36,6 +36,9 @@ export interface IWorkspaceExports {
     listenForAllPagesShown(listener: () => void): () => void;
     setToolboxEnabled(enabled: boolean): void;
     setEditingDisabled(disabled: boolean): void;
+    updateAbovePageControls(
+        stateUpdate: Partial<IAbovePageControlsState>,
+    ): void;
     toolboxIsShowing(): boolean;
     doWhenToolboxLoaded(
         task: (toolboxFrameExports: IToolboxFrameExports) => unknown,
@@ -151,6 +154,14 @@ export {
     storeZoomOfMode,
 };
 
+// The page sets what the bar of controls above it shows through these.
+import {
+    resetAbovePageControls,
+    updateAbovePageControls,
+    type IAbovePageControlsState,
+} from "./js/AbovePageControls";
+export { updateAbovePageControls };
+
 import "../lib/errorHandler";
 import { showBookSettingsDialog } from "./bookAndPageSettings/BookAndPageSettingsDialog";
 export { showBookSettingsDialog };
@@ -208,6 +219,18 @@ function getPageIdOfSource(source: string): string | undefined {
     return /page-memsim-([0-9a-fA-F-]+)\.html?/.exec(source)?.[1];
 }
 
+/**
+ * Before the page frame loads a page: the page the bar of controls above it is for, with none of
+ * the previous page's controls; and the toolbox and editing enabled, as the page being left may
+ * have disabled them (Change Layout mode, a game in Play). The new page sets these again as it
+ * loads, if it needs to.
+ */
+export function prepareForPageLoad(source: string): void {
+    resetAbovePageControls(getPageIdOfSource(source));
+    setToolboxEnabled(true);
+    setEditingDisabled(false);
+}
+
 export function switchContentPage(newSource: string) {
     // With the other pages showing, the page being left shows at once which page is opening.
     const newPageId = getPageIdOfSource(newSource);
@@ -237,6 +260,7 @@ export function switchContentPage(newSource: string) {
             // swallow
         }
     }
+    prepareForPageLoad(newSource);
     // We want to call getToolboxBundleExports().applyToolboxStateToPage() to allow
     // any tool that is active to update its state to match the new page content.
     // The tool has to see the new page, which is not there when we set the src attribute,
@@ -604,6 +628,7 @@ window.workspaceBundle = {
     closeDialog,
     setToolboxEnabled,
     setEditingDisabled,
+    updateAbovePageControls,
     toolboxIsShowing,
     doWhenToolboxLoaded,
     canUndo,

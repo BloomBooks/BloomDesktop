@@ -15,11 +15,8 @@ import { getTheOneReaderToolsModel } from "./readers/readerToolsModel";
 import { ToolBox } from "./toolbox";
 import TalkingBookTool from "./talkingBook/talkingBookTool";
 import "errorHandler";
-import {
-    isGamePageInPlay,
-    redrawGameTabs,
-    setActiveDragActivityTab,
-} from "./games/GameTool";
+import { isGamePageInPlay, setActiveDragActivityTab } from "./games/GameTool";
+import { stopMotionPreview } from "./motion/motionTool";
 import { registerAllToolboxTools } from "./registerAllToolboxTools";
 // Explicit imports needed so that these symbols are in local scope for the window.toolboxBundle object
 import {
@@ -34,7 +31,7 @@ import {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-import { activateLongPressFor } from "../js/bloomEditing";
+import { activateLongPressFor } from "../js/longPressSetup";
 import { IAudioRecorder } from "./talkingBook/IAudioRecorder";
 import { theOneAudioRecorder } from "./talkingBook/audioRecording";
 import { renderToolboxRoot } from "./ToolboxRoot";
@@ -93,7 +90,7 @@ export interface IToolboxFrameExports {
     removeToolMarkupFromPageClone(pageClone: HTMLElement): void;
     setActiveDragActivityTab(tab: number): void;
     isGamePageInPlay(): boolean;
-    redrawGameTabs(): void;
+    stopMotionPreview(): void;
     getTheOneAudioRecorderForExportOnly(): IAudioRecorder;
     simulateBlurOnPageFrameMouseDown(): void;
 }
@@ -104,7 +101,7 @@ export {
     removeToolMarkupFromPageClone,
     setActiveDragActivityTab,
     isGamePageInPlay,
-    redrawGameTabs,
+    stopMotionPreview,
 };
 export {
     showSetupDialog,
@@ -123,7 +120,7 @@ export {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-export { activateLongPressFor } from "../js/bloomEditing";
+export { activateLongPressFor } from "../js/longPressSetup";
 export { TalkingBookTool }; // one function is called by CSharp.
 
 export { getTheOneToolbox };
@@ -225,7 +222,7 @@ const toolboxBundle: ToolboxBundleApi = {
     restartReaderToolsHistoryIn,
     setActiveDragActivityTab,
     isGamePageInPlay,
-    redrawGameTabs,
+    stopMotionPreview,
     getTheOneAudioRecorderForExportOnly,
     copyLeveledReaderStatsToClipboard,
     simulateBlurOnPageFrameMouseDown,

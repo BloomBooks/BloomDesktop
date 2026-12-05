@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     inPlay: false,
     suspendCanvasElementEditing: vi.fn(),
-    redrawGameTabs: vi.fn(),
+    updateAbovePageControls: vi.fn(),
 }));
 
 vi.mock("../canvas/canvasElementPageBridge", () => ({
@@ -18,7 +18,9 @@ vi.mock("../canvas/canvasElementPageBridge", () => ({
 vi.mock("../../js/workspaceFrames", () => ({
     getToolboxBundleExports: () => ({
         isGamePageInPlay: () => mocks.inPlay,
-        redrawGameTabs: mocks.redrawGameTabs,
+    }),
+    tryGetWorkspaceBundleExports: () => ({
+        updateAbovePageControls: mocks.updateAbovePageControls,
     }),
 }));
 
@@ -32,7 +34,7 @@ describe("showImageDescriptions", () => {
 
     beforeEach(() => {
         mocks.suspendCanvasElementEditing.mockClear();
-        mocks.redrawGameTabs.mockClear();
+        mocks.updateAbovePageControls.mockClear();
         body = document.createElement("body");
         const canvas = document.createElement("div");
         canvas.classList.add("bloom-canvas");
@@ -60,6 +62,9 @@ describe("showImageDescriptions", () => {
         expect(mocks.suspendCanvasElementEditing).toHaveBeenCalledWith(
             "forTool",
         );
-        expect(mocks.redrawGameTabs).toHaveBeenCalled();
+        // The bar above the page takes away a game's Play tab.
+        expect(mocks.updateAbovePageControls).toHaveBeenCalledWith({
+            imageDescriptionsShowing: true,
+        });
     });
 });

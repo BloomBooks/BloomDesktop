@@ -13,8 +13,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
     get: () => {},
 }));
 // Every new cell editor gets long-press, which asks the server whether it is on.
-vi.mock("./bloomEditing", async (importOriginal) => ({
-    ...((await importOriginal()) as object),
+vi.mock("./longPressSetup", () => ({
     activateLongPressFor: () => {},
 }));
 // Setting up a box needs the real editing page (CKEditor, the toolbox).

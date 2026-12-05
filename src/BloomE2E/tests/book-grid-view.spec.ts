@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import { expect, test } from "../fixtures/bloomTest";
 import {
+    abovePageControls,
     addPage,
     editBook,
     editablePageFrame,
@@ -756,13 +757,8 @@ test.describe("showing the other pages of the book", () => {
         expect(await chosenPageView(page)).toBe("all");
         await expect(gridCells(page)).toHaveCount(inGrid.length);
         expect(await gridPageIds(page)).toEqual(inGrid.map((p) => p.id));
-        // The page frame has one set of controls above the page, the bar across its top.
-        await expect(
-            editablePageFrame(page).locator(".above-page-control-container"),
-        ).toHaveCount(1);
-        await expect(
-            editablePageFrame(page).locator("body > .bloom-controls-bar"),
-        ).toHaveCount(1);
+        // The Edit tab has one set of controls above the page, the bar above the page frame.
+        await expect(abovePageControls(page)).toHaveCount(1);
 
         // THE ACTION UNDER TEST: a real click on the first page in the grid, going back toward
         // the cover.

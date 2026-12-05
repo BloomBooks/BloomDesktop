@@ -87,7 +87,6 @@ function keepsActiveElement(target?: EventTarget | null): boolean {
         element.closest("#canvas-element-control-frame") ||
         element.closest("#canvas-element-context-controls") ||
         element.closest(".MuiMenu-list") ||
-        element.closest(".above-page-control-container") ||
         element.closest(".MuiDialog-container") ||
         element.closest("[data-target-of]")
     );

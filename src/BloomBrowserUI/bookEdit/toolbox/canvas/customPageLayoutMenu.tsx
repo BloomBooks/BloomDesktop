@@ -1,8 +1,7 @@
 import * as React from "react";
-import { css, ThemeProvider } from "@emotion/react";
+import { css } from "@emotion/react";
 import { Button, Link, Menu } from "@mui/material";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
-import { toolboxMenuPopupTheme } from "../../../bloomMaterialUITheme";
 import { kBloomPurple } from "../../../utils/colorUtils";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import { useL10n } from "../../../react_components/l10nHooks";
@@ -65,98 +64,89 @@ export const CustomPageLayoutMenu: React.FunctionComponent<{
     };
 
     return (
-        <ThemeProvider theme={toolboxMenuPopupTheme}>
-            <div
+        <div
+            css={css`
+                display: flex;
+                align-items: center;
+            `}
+        >
+            <Button
+                data-testid="page-layout-menu-button"
                 css={css`
-                    display: flex;
-                    align-items: center;
-                `}
-            >
-                <Button
-                    className="above-page-control-typography"
-                    data-testid="page-layout-menu-button"
-                    css={css`
+                    color: ${kBloomPurple};
+                    min-width: 0;
+                    padding: 0;
+                    text-transform: none;
+
+                    &:hover {
+                        background-color: transparent;
+                    }
+
+                    .MuiButton-endIcon {
+                        margin-left: 2px;
+                        margin-right: 0;
                         color: ${kBloomPurple};
-                        min-width: 0;
-                        padding: 0;
-                        text-transform: none;
-                        font-family: inherit;
-                        font-size: inherit;
-                        line-height: inherit;
-                        font-weight: inherit;
-
-                        &:hover {
-                            background-color: transparent;
-                        }
-
-                        .MuiButton-endIcon {
-                            margin-left: 2px;
-                            margin-right: 0;
-                            color: ${kBloomPurple};
-                        }
-                    `}
-                    disableRipple
-                    endIcon={<ArrowDropDownIcon />}
-                    onClick={handleOpenMenu}
-                >
-                    {selectedLayoutLabel}
-                </Button>
-                <Menu
-                    anchorEl={menuAnchor}
-                    open={!!menuAnchor}
-                    onClose={handleCloseMenu}
-                    anchorOrigin={{
-                        vertical: "bottom",
-                        horizontal: "right",
-                    }}
-                    transformOrigin={{
-                        vertical: "top",
-                        horizontal: "right",
-                    }}
-                >
-                    <LocalizableSelectableMenuItem
-                        english="Standard"
-                        l10nId="EditTab.CustomCover.Standard"
-                        selected={!props.isCustom}
-                        onClick={(event) => handleSelect("standard", event)}
-                    />
-                    {blockedByLegacyTheme ? (
-                        <BloomTooltip
-                            open={!!menuAnchor}
-                            placement="right"
-                            enableClickInTooltip={true}
-                            tip={
-                                <LegacyThemeCustomLayoutTooltip
-                                    onOpenPageThemeSettings={
-                                        handleOpenThemeAndLayoutSettings
-                                    }
-                                />
-                            }
-                        >
-                            <LocalizableSelectableMenuItem
-                                english="Custom"
-                                l10nId="EditTab.CustomCover.Custom"
-                                selected={props.isCustom}
-                                onClick={(event) =>
-                                    handleSelect("custom", event)
+                    }
+                `}
+                disableRipple
+                endIcon={<ArrowDropDownIcon />}
+                onClick={handleOpenMenu}
+            >
+                {selectedLayoutLabel}
+            </Button>
+            <Menu
+                anchorEl={menuAnchor}
+                open={!!menuAnchor}
+                onClose={handleCloseMenu}
+                anchorOrigin={{
+                    vertical: "bottom",
+                    horizontal: "right",
+                }}
+                transformOrigin={{
+                    vertical: "top",
+                    horizontal: "right",
+                }}
+            >
+                <LocalizableSelectableMenuItem
+                    english="Standard"
+                    l10nId="EditTab.CustomCover.Standard"
+                    selected={!props.isCustom}
+                    onClick={(event) => handleSelect("standard", event)}
+                />
+                {blockedByLegacyTheme ? (
+                    <BloomTooltip
+                        open={!!menuAnchor}
+                        placement="right"
+                        enableClickInTooltip={true}
+                        tip={
+                            <LegacyThemeCustomLayoutTooltip
+                                onOpenPageThemeSettings={
+                                    handleOpenThemeAndLayoutSettings
                                 }
-                                disabled={true}
-                                featureName="CustomXMatterPage"
                             />
-                        </BloomTooltip>
-                    ) : (
+                        }
+                    >
                         <LocalizableSelectableMenuItem
                             english="Custom"
                             l10nId="EditTab.CustomCover.Custom"
                             selected={props.isCustom}
                             onClick={(event) => handleSelect("custom", event)}
-                            disabled={false}
+                            disabled={true}
                             featureName="CustomXMatterPage"
                         />
-                    )}
-                </Menu>
-            </div>
-        </ThemeProvider>
+                    </BloomTooltip>
+                ) : (
+                    <LocalizableSelectableMenuItem
+                        english="Custom"
+                        l10nId="EditTab.CustomCover.Custom"
+                        selected={props.isCustom}
+                        onClick={(event) => handleSelect("custom", event)}
+                        disabled={false}
+                        featureName="CustomXMatterPage"
+                    />
+                )}
+            </Menu>
+        </div>
     );
 };
 

@@ -60,9 +60,6 @@ body {
 @PageDragBorderColor: #c1e6ca;
 @PageDragInnerItemBorderColor: #787800;
 
-@PageLabelAndChangeLayoutPaneHeight: 45px;
-@PageLabelVerticalDisplacement: -33px;
-
 @imageDescriptionTopBorderWidth: 20px;
 
 body {
@@ -73,10 +70,6 @@ body {
     // Geckofx anymore. However, its purpose is to keep the browser from having redraw errors during
     // Ctrl + mousewheel zooming and I saw some errors doing that, so I left it here.
     transition: transform 20ms;
-}
-
-#labelAndLayoutPane {
-    height: @PageLabelAndChangeLayoutPaneHeight;
 }
 
 .tool-items:after {
@@ -143,14 +136,12 @@ body:has(.qtip.topic-chooser-hint-bubble:hover)
 body:has(#canvas-element-context-controls:hover) .bloom-page,
 #promptDialog {
     textarea,
-    div.bloom-editable,
-    div.pageLabel[contenteditable="true"] {
+    div.bloom-editable {
         outline: thin solid var(--unselectedEdit-color);
         outline-offset: -1px; // else the white of an un-focussed box can just bleed into the white of the margin
     }
     textarea:focus,
-    div.bloom-editable:focus-within,
-    div.pageLabel[contenteditable="true"]:focus {
+    div.bloom-editable:focus-within {
         outline: 1px solid var(--selectedEdit-color) !important;
         outline-offset: -1px; // else the white of an un-focussed box can just bleed into the white of the margin
         // box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1),
@@ -292,14 +283,6 @@ body:has(#canvas-element-context-controls:hover) .bloom-page,
     display: none !important;
 }
 
-/*....NB: we have 2 rules because some pageLabels may be within the margin box, some outside*/
-.marginBox div.pageLabel {
-    /*+placement:anchor-top-left -1px -29px;*/
-    position: absolute;
-    left: -1px;
-    top: calc(@PageLabelVerticalDisplacement - 48);
-}
-
 // An icon in the top right corner of a hint bubble, floated so the text wraps beside it.
 // See BloomHintBubbles.getPossibleLinkIcon.
 .hintBubbleIcon {
@@ -363,33 +346,10 @@ a.hintBubbleIcon {
     }
 }
 
+// BL-7925. In a template book, the label is edited in the bar of controls above the page
+// (AbovePageControls.tsx).
 .bloom-page .pageLabel {
-    text-align: left;
-    color: @ControlColor;
-    position: absolute;
-    left: 5mm;
-    top: @PageLabelVerticalDisplacement;
-    float: left;
-    font-family: @UIFontStack;
-    font-size: 9pt;
-    line-height: 16px;
-    font-weight: 400;
-
-    &[contenteditable="true"] {
-        color: @ControlColor;
-        padding: 0 2px;
-        display: initial; // must see it to edit it (template pages)
-    }
-
-    display: none; // BL-7925
-}
-
-.evenPage div.pageLabel {
-    margin-left: 2.5cm;
-}
-
-.oddPage div.pageLabel {
-    margin-left: 1.3cm;
+    display: none;
 }
 
 div.page {
@@ -582,8 +542,7 @@ body.bloom-fullBleed {
     // The extra layer of scaling does weird things I haven't fully understood
     // to the code that tries to keep the background image and canvas elements aligned.
     .imageButton,
-    .split-pane-divider,
-    .change-layout-mode-toggle {
+    .split-pane-divider {
         display: none !important;
     }
 
@@ -1362,11 +1321,6 @@ body.hideAllCKEditors .cke_chrome {
 }
 
 // ----- Bloom Games ----
-// Width is handled here; top-strip alignment is controlled alongside the other above-page controls.
-#drag-activity-tab-control {
-    width: 100%;
-}
-
 // we want :blank, but it's not in browsers yet. So we simulate it by a mutation observer
 // that adds a class to the editable when it is empty.
 // The data-place-holder-value gets set from the best available localization of
@@ -1703,14 +1657,6 @@ canvas.moving {
         display: none;
     }
     pointer-events: none; // overridden for children, but the outer bit that's just for positioning should not be clickable
-}
-
-#promptButton {
-    visibility: hidden;
-}
-
-.drag-activity-start #promptButton {
-    visibility: unset;
 }
 
 @videoIconSize: 30px;

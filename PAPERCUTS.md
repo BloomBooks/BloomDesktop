@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-12-04 — vitest's browser project can't start where Windows reserves its port
+
+- **Cut:** `vitest related` (and any run that starts the `browser` project) ends with `listen EACCES ::1:63315` and exit code 1 even when every test passes, because 63315 is in a TCP range Windows has reserved (63300–63399 here; `netsh int ipv4 show excludedportrange protocol=tcp`). `--browser.api.port` did not move it.
+- **Idea:** Set the browser project's port in `vite.config.mts` to one outside the usual Hyper-V/WinNAT reservations, or let it pick a free port; until then, run `--project unit` and say the browser project did not start.
+- **Context:** BL-17282 preflight, related tests. Claude Opus 5.5.
+
 ## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
 
 - **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.

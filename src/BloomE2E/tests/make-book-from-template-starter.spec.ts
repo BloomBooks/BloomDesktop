@@ -6,10 +6,8 @@
 //
 // The template is made the way the Template Starter's own instructions say: a title on its About
 // page, pages added from Basic Book, and, for one page, a thumbnail of the author's own put in the
-// template's "template" folder. The instructions also say to give each page a label of its own, but
-// the label of a template page is hidden under the bar of controls above the page, so nobody can
-// click it (BL-17185). The pages keep the labels they came with from Basic Book, which the dialog
-// shows the same way.
+// template's "template" folder, and each page given a label of its own in the label box of the bar
+// above the page, which the dialog then shows it under.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -28,6 +26,7 @@ import {
     goToPage,
     makeBookFromBookInCollectionWithItsMenu,
     makeBookFromTemplate,
+    renameTemplatePage,
     typeInGroup,
 } from "../helpers/bookMaking";
 import { readPagesOnDisk } from "../helpers/bookHtml";
@@ -40,10 +39,13 @@ test.use({
 // pages. Template Starter names every new template "My Template", and a developer's machine can
 // hold a downloaded template of that name, so the test gives its template a name of its own.
 const TEMPLATE_TITLE = "TC79 Custom Template";
-// The template page whose thumbnail Bloom makes from the page.
-const AUTOMATIC_THUMBNAIL_LABEL = "Basic Text & Image";
-// The template page whose thumbnail the author supplies.
-const CUSTOM_THUMBNAIL_LABEL = "Just Text";
+// The Basic Book pages the template is made of.
+const PICTURE_PAGE = "Basic Text & Image";
+const TEXT_PAGE = "Just Text";
+// The labels the author gives them. The first page's thumbnail Bloom makes from the page; the
+// second's the author supplies, in a file named after the label.
+const AUTOMATIC_THUMBNAIL_LABEL = "TC79 Picture Page";
+const CUSTOM_THUMBNAIL_LABEL = "TC79 Text Page";
 // The author's thumbnail is an SVG of a size no thumbnail Bloom makes or ships has, so its size in
 // the dialog shows that the dialog is showing this file.
 const CUSTOM_THUMBNAIL_WIDTH = 137;
@@ -106,13 +108,18 @@ test("a book made from a Template Starter template is blank and offers the templ
     );
     if (!templateFolder) throw new Error("No template was made.");
 
-    await step("Add two pages to the template", async () => {
-        await addPage(page, AUTOMATIC_THUMBNAIL_LABEL, 1, "Basic Book");
-        await addPage(page, CUSTOM_THUMBNAIL_LABEL, 1, "Basic Book");
+    await step("Add two pages to the template and label them", async () => {
+        await addPage(page, PICTURE_PAGE, 1, "Basic Book");
+        await addPage(page, TEXT_PAGE, 1, "Basic Book");
+        const contentPages = await getContentPages(page);
         expect(
-            (await getContentPages(page)).length,
+            contentPages.length,
             "the template did not end up with the two pages added to it",
         ).toBe(2);
+        await goToPage(page, contentPages[0].id);
+        await renameTemplatePage(page, AUTOMATIC_THUMBNAIL_LABEL);
+        await goToPage(page, contentPages[1].id);
+        await renameTemplatePage(page, CUSTOM_THUMBNAIL_LABEL);
         // Leave the last page added, so that it is written before the template is used.
         const cover = (await getPages(page)).find((p) => !p.isContentPage);
         expect(cover, "the template has no front matter page").toBeDefined();
@@ -239,8 +246,8 @@ test("a book made from a Template Starter template is blank and offers the templ
             (await getContentPages(page)).length,
             "the page added from the template did not reach the book",
         ).toBe(1);
-        // Basic Book has a page of the same label, so check where the page came from: a page
-        // Bloom adds records, last in its lineage, the id of the template page it was made from.
+        // Check where the page came from: a page Bloom adds records, last in its lineage, the id of
+        // the template page it was made from.
         const templatePage = (await readPagesOnDisk(page, templateFolder)).find(
             (p) => p.label === AUTOMATIC_THUMBNAIL_LABEL,
         );

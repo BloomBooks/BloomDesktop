@@ -1,5 +1,6 @@
 import {
     kShowImageDescriptionsClass,
+    reportImageDescriptionsAbovePage,
     unwrapDescribedImages,
 } from "../imageDescription/imageDescriptionUtils";
 import { kBloomCanvasClass } from "../canvas/canvasElementConstants";
@@ -7,7 +8,6 @@ import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { beginLoadSynphonySettings } from "../readers/readerTools";
 import { IToolboxSettings } from "../toolbox";
 import { getPageIframeBody } from "../../../utils/shared";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import { getAudioRecorder, getOrCreateAudioRecorder } from "./audioRecording";
 import * as AudioRecorder from "./audioRecording";
 import ToolboxToolReactAdaptor from "../toolboxToolReactAdaptor";
@@ -174,7 +174,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         super.detachFromPage();
         getCanvasElementManager()?.resumeCanvasElementEditing();
         // With the image descriptions gone, a game page's Play tab is available again.
-        getToolboxBundleExports()?.redrawGameTabs();
+        const body = getPageIframeBody();
+        if (body) {
+            reportImageDescriptionsAbovePage(body);
+        }
     }
 
     // Called whenever the user edits text.

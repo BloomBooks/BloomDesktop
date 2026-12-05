@@ -1,0 +1,245 @@
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderRoot, unmountRoot } from "../../utils/reactRender";
+
+// The bar asks the page frame (through its exports) to do what a control asks, and the toolbox to
+// end a Motion preview first. Both frames are stand-ins here.
+const mocks = vi.hoisted(() => ({
+    pageIdInFrame: "page-a" as string | undefined,
+    setChangeLayoutMode: vi.fn(),
+    setToolboxEnabled: vi.fn(),
+    setTemplatePageLabel: vi.fn(),
+    stopMotionPreview: vi.fn(),
+    editingDisabled: false,
+}));
+
+vi.mock("./workspaceFrames", () => ({
+    getEditablePageBundleExports: () =>
+        mocks.pageIdInFrame === undefined
+            ? null
+            : {
+                  getPageId: () => mocks.pageIdInFrame,
+                  setChangeLayoutMode: mocks.setChangeLayoutMode,
+                  setTemplatePageLabel: mocks.setTemplatePageLabel,
+              },
+    getToolboxBundleExports: () => ({
+        stopMotionPreview: mocks.stopMotionPreview,
+    }),
+    getWorkspaceBundleExports: () => ({}),
+}));
+vi.mock("../toolbox/canvas/canvasElementPageBridge", () => ({
+    getCanvasElementManager: () => undefined,
+}));
+vi.mock("../workspaceRoot", () => ({
+    useEditingDisabled: () => mocks.editingDisabled,
+    setToolboxEnabled: mocks.setToolboxEnabled,
+}));
+
+import {
+    AbovePageControls,
+    resetAbovePageControls,
+    updateAbovePageControls,
+} from "./AbovePageControls";
+
+let container: HTMLDivElement;
+
+beforeEach(() => {
+    mocks.pageIdInFrame = "page-a";
+    mocks.setChangeLayoutMode.mockClear();
+    mocks.setToolboxEnabled.mockClear();
+    mocks.stopMotionPreview.mockClear();
+    mocks.setTemplatePageLabel.mockClear();
+    mocks.editingDisabled = false;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    act(() => {
+        renderRoot(<AbovePageControls />, container);
+    });
+});
+
+afterEach(() => {
+    act(() => unmountRoot(container));
+    container.remove();
+});
+
+// Show the Change Layout switch, as a page that allows a custom layout asks, in a bar set up for
+// the page with this id.
+function showSwitchForPage(pageId: string): HTMLInputElement {
+    act(() => {
+        resetAbovePageControls(pageId);
+        updateAbovePageControls({ showChangeLayoutModeToggle: true });
+    });
+    const input = container.querySelector<HTMLInputElement>(
+        "#changeLayoutToggle",
+    );
+    if (!input) {
+        throw new Error("The bar did not show the Change Layout switch.");
+    }
+    return input;
+}
+
+function click(element: HTMLElement): void {
+    act(() => {
+        element.click();
+    });
+}
+
+describe("a control in the bar above the page", () => {
+    it("asks the page it was shown for to do what it does, after ending a Motion preview", () => {
+        const input = showSwitchForPage("page-a");
+
+        click(input);
+
+        expect(mocks.stopMotionPreview).toHaveBeenCalledTimes(1);
+        expect(mocks.setChangeLayoutMode).toHaveBeenCalledWith(true);
+    });
+
+    it("does nothing to a page other than the one it was shown for", () => {
+        const input = showSwitchForPage("page-a");
+        // The page frame has moved on to the next page, which has not set up the bar yet.
+        mocks.pageIdInFrame = "page-b";
+
+        click(input);
+
+        expect(mocks.setChangeLayoutMode).not.toHaveBeenCalled();
+    });
+
+    it("does nothing while the page frame shows no page", () => {
+        const input = showSwitchForPage("page-a");
+        mocks.pageIdInFrame = undefined;
+
+        click(input);
+
+        expect(mocks.setChangeLayoutMode).not.toHaveBeenCalled();
+    });
+
+    it("is gone once the bar is set up for the next page", () => {
+        showSwitchForPage("page-a");
+
+        act(() => resetAbovePageControls("page-b"));
+
+        expect(container.querySelector("#changeLayoutToggle")).toBeNull();
+    });
+});
+
+describe("the Change Layout switch in the bar above the page", () => {
+    it("asks the page for the mode it now shows, and hides the toolbox in Change Layout mode", () => {
+        const input = showSwitchForPage("page-a");
+        expect(input.checked, "Sanity check: the switch starts off").toBe(
+            false,
+        );
+
+        click(input);
+
+        expect(mocks.setChangeLayoutMode).toHaveBeenLastCalledWith(true);
+        expect(input.checked).toBe(true);
+        expect(mocks.setToolboxEnabled).toHaveBeenLastCalledWith(false);
+
+        click(input);
+
+        expect(mocks.setChangeLayoutMode).toHaveBeenLastCalledWith(false);
+        expect(input.checked).toBe(false);
+        expect(mocks.setToolboxEnabled).toHaveBeenLastCalledWith(true);
+    });
+
+    it("leaves the mode and the toolbox alone when the page frame has moved on", () => {
+        const input = showSwitchForPage("page-a");
+        mocks.pageIdInFrame = "page-b";
+
+        click(input);
+
+        expect(input.checked).toBe(false);
+        expect(mocks.setToolboxEnabled).not.toHaveBeenCalled();
+    });
+});
+
+// Show the label box of a page of a template book, in a bar set up for "page-a".
+function showLabelBox(label: string): HTMLInputElement {
+    act(() => {
+        resetAbovePageControls("page-a");
+        updateAbovePageControls({ templatePageLabel: label });
+    });
+    const input = container.querySelector<HTMLInputElement>(
+        ".template-page-label",
+    );
+    if (!input) {
+        throw new Error("The bar did not show the template label box.");
+    }
+    return input;
+}
+
+// Type into the box the way React sees typing: set the value, and the caret after what was typed
+// (at the end unless given), then send the input event.
+function typeInto(
+    input: HTMLInputElement,
+    value: string,
+    caret?: number,
+): void {
+    const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+    )!.set!;
+    act(() => {
+        setValue.call(input, value);
+        const at = caret ?? value.length;
+        input.setSelectionRange(at, at);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+describe("the template label box in the bar above the page", () => {
+    it("puts each change into the page as it is typed, and shows the label the page kept", () => {
+        const input = showLabelBox("Just Text");
+        expect(
+            input.value,
+            "Sanity check: the box starts with the page's label",
+        ).toBe("Just Text");
+
+        typeInto(input, "Word: List");
+
+        expect(mocks.setTemplatePageLabel).toHaveBeenCalledWith("Word: List");
+        expect(input.value).toBe("Word List");
+    });
+
+    it("keeps the caret where the author was typing when the page drops a character", () => {
+        const input = showLabelBox("Word List");
+
+        // A colon typed after "Word", with the caret just after it.
+        typeInto(input, "Word: List", 5);
+
+        expect(input.value, "Sanity check: the page dropped the colon").toBe(
+            "Word List",
+        );
+        expect(input.selectionStart).toBe(4);
+    });
+
+    it("keeps the caret where the author was typing when the page drops a character after it", () => {
+        // A label made before the page dropped "/", so the page still holds one.
+        const input = showLabelBox("Word List/2");
+
+        // An "s" typed after "Word", with the caret just after it.
+        typeInto(input, "Words List/2", 5);
+
+        expect(input.value, "Sanity check: the page dropped the slash").toBe(
+            "Words List2",
+        );
+        expect(input.selectionStart).toBe(5);
+    });
+
+    it("stays, so a new label can be typed, when the label is emptied", () => {
+        const input = showLabelBox("Just Text");
+
+        typeInto(input, "");
+        act(() => updateAbovePageControls({ templatePageLabel: "" }));
+
+        expect(container.querySelector(".template-page-label")).not.toBeNull();
+    });
+
+    it("cannot be used while editing is disabled (a game page in Play)", () => {
+        mocks.editingDisabled = true;
+
+        const input = showLabelBox("Just Text");
+
+        expect(input.disabled).toBe(true);
+    });
+});

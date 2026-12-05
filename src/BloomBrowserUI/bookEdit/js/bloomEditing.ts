@@ -89,6 +89,8 @@ import "../../lib/long-press/jquery.longpress.js";
 import {
     doWhenWorkspaceBundleLoaded,
     getToolboxBundleExports,
+    getWorkspaceBundleExports,
+    isLiveEditTabPage,
 } from "./workspaceFrames";
 import { handleUndo } from "../undo/pageUndo";
 import { showInvisibles, hideInvisibles } from "./showInvisibles";
@@ -96,7 +98,7 @@ import { showInvisibles, hideInvisibles } from "./showInvisibles";
 //promise may be needed to run tests with phantomjs
 //import promise = require('es6-promise');
 //promise.Promise.polyfill();
-import axios from "axios";
+import { activateLongPressFor } from "./longPressSetup";
 import { post, postBoolean, postJson } from "../../utils/bloomApi";
 import { showRequestStringDialog } from "../../react_components/RequestStringDialog";
 
@@ -127,7 +129,6 @@ import PlaceholderProvider from "./PlaceholderProvider";
 import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
 import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
-import { resetAbovePageControls } from "./AbovePageControls";
 import { trackCkeditorChanges } from "../undo/ckeditorChanges";
 import { keepTypingWhenCkEditorLoads } from "./keepTypingWhenCkEditorLoads";
 import { theOneUndoStack } from "../undo/UndoStack";
@@ -136,6 +137,7 @@ import {
     readClipboardText,
     writeClipboardText,
 } from "../../utils/bloomClipboard";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -1156,7 +1158,6 @@ export function SetupElements(
     }
 
     AddXMatterLabelAfterPageLabel(container);
-    ConstrainContentsOfPageLabel(container);
 }
 
 function prepareSourceAndHintBubbles(container: HTMLElement): {
@@ -1254,28 +1255,48 @@ function SetupCustomMissingTitleStylesheet() {
 
 const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
 
-function ConstrainContentsOfPageLabel(_container) {
-    const pageLabel = <HTMLDivElement>(
-        document.getElementsByClassName("pageLabel")[0]
+// The label of a page of a template book, which Bloom marks contenteditable: the template's author
+// can rename the page.
+function getTemplatePageLabel(): HTMLElement | null {
+    return document.querySelector(
+        ".bloom-page .pageLabel[contenteditable='true']",
     );
+}
+
+/**
+ * A page of a template book has a label that the template's author can rename. The label is edited
+ * in the bar of controls above the page (see AbovePageControls.tsx); this shows the page's label
+ * there. Called as the page is set up, and again once localization has filled in the label's text.
+ * After that, the label changes only when the bar sets it.
+ */
+export function offerTemplatePageLabelAbovePage(): void {
+    // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
+    // live page, and must not put its label in the bar.
+    if (!isLiveEditTabPage()) return;
+    const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    $(pageLabel).blur((_event) => {
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        pageLabel.innerText = pageLabel.innerText
-            .split(/[\/\\*:?"<>|]/)
-            .join("");
-        // characters that mess something else up, found through experimentation
-        pageLabel.innerText = pageLabel.innerText.split(/[#%\r\n]/).join("");
-        // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
-        let localizationAttr = pageLabel.getAttribute("data-i18n");
-        if (
-            localizationAttr !== null &&
-            localizationAttr.startsWith(pageLabelL18nPrefix)
-        ) {
-            localizationAttr = pageLabelL18nPrefix + pageLabel.innerText;
-            pageLabel.setAttribute("data-i18n", localizationAttr);
-        }
+    getWorkspaceBundleExports().updateAbovePageControls({
+        templatePageLabel: pageLabel.textContent ?? "",
     });
+}
+
+/**
+ * Set the label of the page being edited, a page of a template book, to the text, less the
+ * characters a label may not have. Called by the bar of controls above the page, through the page
+ * frame's exports.
+ */
+export function setTemplatePageLabel(text: string): void {
+    const pageLabel = getTemplatePageLabel()!;
+    const label = cleanTemplatePageLabel(text);
+    pageLabel.textContent = label;
+    // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
+    const localizationAttr = pageLabel.getAttribute("data-i18n");
+    if (
+        localizationAttr !== null &&
+        localizationAttr.startsWith(pageLabelL18nPrefix)
+    ) {
+        pageLabel.setAttribute("data-i18n", pageLabelL18nPrefix + label);
+    }
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1313,6 +1334,7 @@ function OneTimeSetup() {
     hookupLinkHandler();
     setupDragActivityTabControl();
     setupPageLayoutMenu();
+    offerTemplatePageLabelAbovePage();
     setupTextContextMenu();
 }
 
@@ -1777,9 +1799,6 @@ export const pageUnloading = () => {
     getToolboxBundleExports()
         ?.getTheOneToolbox()
         ?.releaseElementsForTools(document.body);
-    // Unmount the React root for the controls above the page and re-enable the toolbox (the
-    // Change Layout toggle disables it).
-    resetAbovePageControls();
 };
 
 export function topBarButtonClick(button: { command: string }) {
@@ -2071,71 +2090,6 @@ async function pasteImpl(imageAvailable: boolean) {
         }
         scheduleMarkupUpdateAfterPaste();
     }
-}
-
-export function activateLongPressFor(jQuerySetOfMatchedElements) {
-    const ensureLongPressPluginLoaded = async (): Promise<boolean> => {
-        if (typeof $.fn.longPress === "function") {
-            return true;
-        }
-
-        try {
-            await import("../../lib/long-press/jquery.longpress.js");
-        } catch (e) {
-            console.error("Failed to import longpress plugin:", e);
-            return false;
-        }
-
-        if (typeof $.fn.longPress !== "function") {
-            console.error(
-                "Longpress plugin import completed, but $.fn.longPress is still undefined.",
-            );
-            return false;
-        }
-
-        return true;
-    };
-
-    // using axios directly because we already have a catch...though not obviously better than the Bloom Api one?
-    axios
-        .get("/bloom/api/keyboarding/useLongpress")
-        .then(async (response) => {
-            if (response.data) {
-                const pluginIsLoaded = await ensureLongPressPluginLoaded();
-                if (!pluginIsLoaded) {
-                    return;
-                }
-
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "BookEditor.CharacterMap.Instructions",
-                        "To select, use your mouse wheel or point at what you want, or press the key shown in purple. Finally, release the key that you pressed to show this list.",
-                        "",
-                    )
-                    .done((translation) => {
-                        jQuerySetOfMatchedElements.longPress({
-                            instructions:
-                                "<div class='instructions'>" +
-                                translation +
-                                "</div>",
-                        });
-                    });
-            } else {
-                console.log("Longpress disabled");
-            }
-        })
-        .catch((e) => console.log("useLongpress query failed:" + e));
-}
-
-/**
- * True when long-press is attached to this text box, so that holding a letter down in it offers
- * the letter's special characters. activateLongPressFor attaches it only after Bloom has answered
- * two requests, and nothing on the page shows when it has. For the e2e suite, which waits on this
- * before it holds a key down.
- */
-export function isLongPressAttachedTo(element: Element): boolean {
-    // The name the plugin keeps its instance under: "plugin_" + pluginName in jquery.longpress.js.
-    return $.data(element, "plugin_longPress") !== undefined;
 }
 
 export function IsPageXMatter($target: JQuery): boolean {

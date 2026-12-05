@@ -1,14 +1,15 @@
 // Drive the Edit tab's "Change Layout" mode, which is Bloom's own name for origami: the page's
 // sections, the "+" buttons that split them, and the list of types an empty section offers.
 //
-// The toggle and the sections are all in the page's own iframe: the toggle is drawn above the page
-// but rendered into that same document.
+// The sections are in the page's own iframe. The toggle is in the bar of controls above that frame,
+// in the Edit tab's own document.
 //
 // The type list is found by each link's `data-i18n` key rather than by the word it shows, because
 // origami localizes those words.
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
+    abovePageControls,
     addPage,
     editablePageFrame,
     getContentPages,
@@ -36,10 +37,17 @@ export type SplitEdge = "left" | "right" | "top" | "bottom";
 
 /**
  * The Change Layout switch with its label, which the Edit tab draws above a page that allows a
- * custom layout. It is in the page's own iframe (see setChangeLayoutMode).
+ * custom layout, in the bar of controls above the page frame.
  */
 export function changeLayoutSwitch(page: Page): Locator {
-    return editablePageFrame(page).locator(".change-layout-mode-toggle");
+    return abovePageControls(page).locator(".change-layout-mode-toggle");
+}
+
+/** Whether the bar of controls above the page is showing the Change Layout switch. */
+export async function isChangeLayoutSwitchShowing(
+    page: Page,
+): Promise<boolean> {
+    return changeLayoutSwitch(page).isVisible();
 }
 
 /** True when the page being edited is in Change Layout mode. */
@@ -63,18 +71,15 @@ export async function setChangeLayoutMode(
     on: boolean,
 ): Promise<void> {
     if ((await isChangeLayoutMode(page)) === on) return;
-    // The switch is drawn above the page but inside the page's own iframe: AbovePageControls
-    // renders it into that document, not into the Edit tab's shell.
-    const frame = editablePageFrame(page);
-    const label = frame.locator('label[for="changeLayoutToggle"]');
-    const box = frame.locator("#changeLayoutToggle");
-    if ((await label.count()) === 0 && (await box.count()) === 0)
+    // The switch's root is the label element that holds the switch and its words.
+    const label = changeLayoutSwitch(page);
+    if ((await label.count()) === 0)
         throw new Error(
             "The Edit tab is not offering a Change Layout switch, so this page does not allow a " +
                 "custom layout. Origami is only offered for a page whose template is a customPage.",
         );
     // Leaving the mode is not finished when the mode is off. Origami saves the page and asks
-    // Bloom to rebuild it, half a second later, and until that rebuild lands the page is the one
+    // Bloom to rebuild it, and until that rebuild lands the page is the one
     // layout mode left behind: its text boxes have had contentEditable taken off them (see
     // setupLayoutMode in origami.ts), so anything typed goes nowhere and anything measured is
     // about to be replaced. The rebuilt page is a new element, so mark the current one, in a
