@@ -5,7 +5,8 @@
     "type": "module",
     "scripts": {
         "test": "playwright test",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit && node scripts/checkTimeouts.mjs",
+        "check-timeouts": "node scripts/checkTimeouts.mjs"
     },
     "devDependencies": {
         "@playwright/test": "1.56.1",

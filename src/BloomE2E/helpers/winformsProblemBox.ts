@@ -5,6 +5,7 @@
 // its controls with no pointer, keystroke or focus change.
 
 import { execFile, execFileSync } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
 
 // PowerShell that defines FindBlooms: the Bloom.exe processes whose command line contains every
 // line of $env:BLOOM_E2E_COMMAND_LINE_PARTS, compared without regard to case. A failed query throws,
@@ -188,7 +189,7 @@ if ($left.Count) { throw "Bloom still running after it was killed: pid $($left.P
             },
             // Above the 15 seconds the script waits, so a stalled process query cannot hold the
             // test's cleanup forever.
-            timeout: 30000,
+            timeout: slowed(30000),
         },
     );
 }

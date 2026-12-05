@@ -28,6 +28,7 @@ import {
 import { type IRect } from "./geometry";
 import { pressKey } from "./keys";
 import { realClickAt } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The four commands of the Layer submenu. */
 export type LayerCommand =
@@ -179,7 +180,7 @@ export async function clickWhereCanvasElementsOverlap(
     await realClickAt(page, (left + right) / 2, (top + bottom) / 2);
     await activeCanvasElement(page).waitFor({
         state: "visible",
-        timeout: 15000,
+        timeout: slowed(15000),
     });
     return getSelectedStackedElement(page);
 }
@@ -228,7 +229,7 @@ async function waitForStackToChange(
 ): Promise<void> {
     await expect
         .poll(async () => (await getStackingOrder(page)).join(" | "), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${how} did not change the stacking order (${before.join(" | ")}).`,
         })
         .not.toBe(before.join(" | "));

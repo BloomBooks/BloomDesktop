@@ -42,6 +42,7 @@ import {
     type StepFunction,
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
+import { slowed } from "./slowMode";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -243,7 +244,7 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
 // The first navigation after launch is slow: WebView2 starts, the bundle loads, and React mounts.
-const SHELL_READY_TIMEOUT_MS = 90000;
+const SHELL_READY_TIMEOUT_MS = slowed(90000);
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

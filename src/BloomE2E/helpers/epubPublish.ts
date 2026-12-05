@@ -13,6 +13,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as Path from "path";
 import { apiGet, apiGetJson, getUiString } from "./api";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
 
 /** How an ePUB lays its pages out: as Bloom shows them, or however the reader likes. */
 export type EpubMode = "fixed" | "flowable";
@@ -50,7 +51,7 @@ export async function openEpubPublishScreen(page: Page): Promise<void> {
     await selectPublishDestination(page, "ePUB");
     await page
         .locator(PREVIEW_BUTTON)
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
 }
 
 /**
@@ -144,7 +145,7 @@ export async function chooseEpubMode(
     // MUI draws the list's choices in a popup outside the screen's own element; each carries the
     // mode it stands for in data-value.
     const choice = page.locator(`li[role="option"][data-value="${mode}"]`);
-    await choice.waitFor({ state: "visible", timeout: 15000 });
+    await choice.waitFor({ state: "visible", timeout: slowed(15000) });
     if ((await choice.getAttribute("aria-disabled")) === "true")
         throw new Error(
             `The ePUB screen offers the "${mode}" mode only as a disabled choice for this book.`,
@@ -152,7 +153,7 @@ export async function chooseEpubMode(
     await choice.click();
     await expect
         .poll(() => getEpubMode(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Bloom never took "${mode}" as the book's ePUB mode.`,
         })
         .toBe(mode);
@@ -181,7 +182,7 @@ export async function getIncludeImageDescriptionsBoxState(
     page: Page,
 ): Promise<{ ticked: boolean; enabled: boolean }> {
     const box = await includeImageDescriptionsBox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     return { ticked: await box.isChecked(), enabled: await box.isEnabled() };
 }
 
@@ -212,17 +213,17 @@ export async function setIncludeImageDescriptionsOnPage(
     include: boolean,
 ): Promise<void> {
     const box = await includeImageDescriptionsBox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     if (!(await box.isEnabled()))
         throw new Error(
             'The ePUB screen\'s "Include image descriptions on page" check box is disabled. ' +
                 `The ePUB mode is "${await getEpubMode(page)}"; the box can be changed only in flowable mode.`,
         );
     if ((await box.isChecked()) !== include) await box.click();
-    await expect(box).toBeChecked({ checked: include, timeout: 15000 });
+    await expect(box).toBeChecked({ checked: include, timeout: slowed(15000) });
     await expect
         .poll(() => getIncludeImageDescriptionsSetting(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Bloom never saved "Include image descriptions on page" as ${include ? "on" : "off"}.`,
         })
         .toBe(include);
@@ -303,7 +304,7 @@ export async function showEpubPreview(page: Page): Promise<string> {
     await page.locator(PREVIEW_BUTTON).click();
     await expect
         .poll(async () => (await getIdOfEpubPreviewPage(page)) !== undefined, {
-            timeout: 180000,
+            timeout: slowed(180000),
             message: "The ePUB preview never showed the book.",
         })
         .toBe(true);
@@ -315,7 +316,7 @@ export async function showEpubPreview(page: Page): Promise<string> {
             async () =>
                 (await dialog.count()) === 0 || (await close.isVisible()),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     'The "Creating ePUB" dialog neither went away nor offered its Close ' +
                     "button, though the preview is showing.",
@@ -330,7 +331,7 @@ export async function showEpubPreview(page: Page): Promise<string> {
     await expect(
         dialog,
         'The "Creating ePUB" dialog should be gone.',
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     return said;
 }
 
@@ -380,7 +381,7 @@ export async function showEpubPreviewPage(
                     return true;
                 },
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         `The ePUB preview did not turn to another page, and has not shown page ` +
                         `"${pageId}". It showed: ${seen.join(", ")}.`,
@@ -471,7 +472,7 @@ export async function clickEpubPreviewArrow(
     let before: string | undefined;
     await expect
         .poll(async () => (before = await getEpubPreviewPageAddress(page)), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The ePUB preview is not showing a page whose arrows can be clicked.",
         })
@@ -499,7 +500,7 @@ export async function clickEpubPreviewArrow(
                 return true;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The ${side} arrow of the ePUB preview did not turn away from ${before}.`,
             },
         )
@@ -699,7 +700,7 @@ async function waitForEpubPreviewPageToFinishLoading(
                 return state.loaded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "A page of the ePUB preview never finished loading its fonts and pictures.",
             },
@@ -724,7 +725,7 @@ export async function openBookMetadataDialog(page: Page): Promise<Locator> {
     const dialog = page.locator(BOOK_METADATA_DIALOG);
     await bookMetadataField(page, "summary").waitFor({
         state: "visible",
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     return dialog;
 }
@@ -749,7 +750,7 @@ export async function clickBookMetadataOk(page: Page): Promise<void> {
     await expect(
         dialog,
         "The Book Metadata dialog should close on OK.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** A value of the book's metadata as Bloom holds it, by the key book/metadata gives it. */
@@ -1397,7 +1398,7 @@ export async function playEpubPreviewReadAlong(
                     return audio ? audio.src : "";
                 }),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The ePUB preview's reader never loaded the page's first clip into its audio " +
                     "element, so Play would do nothing.",
@@ -1495,7 +1496,7 @@ export async function playEpubPreviewReadAlong(
                 );
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "After Play, the ePUB preview's reader did not play the page's audio to its end " +
                     "and stop.",
@@ -1539,7 +1540,7 @@ export async function getEpubModeChoices(
     await page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`).click();
     // MUI draws the list's choices in a popup outside the screen's own element.
     const listbox = page.getByRole("listbox");
-    await listbox.waitFor({ state: "visible", timeout: 15000 });
+    await listbox.waitFor({ state: "visible", timeout: slowed(15000) });
     const readChoices = async (): Promise<EpubModeChoice[]> =>
         (
             await listbox.locator("li").evaluateAll((items) =>
@@ -1582,7 +1583,7 @@ export async function getEpubModeChoices(
                     }
                     return choices.length > 0 && choices.every(isReady);
                 },
-                { timeout: 10000 },
+                { timeout: slowed(10000) },
             )
             .toBe(true);
     } catch (pollError) {
@@ -1594,14 +1595,14 @@ export async function getEpubModeChoices(
     await expect(
         listbox,
         'the "ePUB mode" list stayed open after Escape',
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
     return choices;
 }
 
 /** Whether the ePUB screen's "ePUB mode" list can be changed. */
 export async function isEpubModeListEnabled(page: Page): Promise<boolean> {
     const list = page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`);
-    await list.waitFor({ state: "visible", timeout: 30000 });
+    await list.waitFor({ state: "visible", timeout: slowed(30000) });
     return (await list.getAttribute("aria-disabled")) !== "true";
 }
 

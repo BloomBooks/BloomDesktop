@@ -34,6 +34,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { slowed } from "./slowMode";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -571,7 +572,7 @@ export const LAUNCH_DEADLINE_MS = 300000;
  * again on the next pass, so this never fails a launch by itself; it only keeps one unanswered
  * request from holding up the whole wait.
  */
-const PROBE_TIMEOUT_MS = 30000;
+const PROBE_TIMEOUT_MS = slowed(30000);
 
 /**
  * The environment the Bloom we launch runs in. One variable decides where its windows go,
@@ -972,7 +973,7 @@ public static class BloomE2eClose {
             execFileSync(
                 "powershell",
                 ["-NoProfile", "-NonInteractive", "-Command", script],
-                { encoding: "utf8", timeout: 30000 },
+                { encoding: "utf8", timeout: slowed(30000) },
             ).trim(),
         );
     } catch {
@@ -1008,7 +1009,7 @@ public static class BloomE2eWindows {
         const titles = execFileSync(
             "powershell",
             ["-NoProfile", "-NonInteractive", "-Command", script],
-            { encoding: "utf8", timeout: 30000 },
+            { encoding: "utf8", timeout: slowed(30000) },
         ).trim();
         return titles || "none";
     } catch {
@@ -1551,7 +1552,7 @@ export async function launchBloom(
             launched.bloomPid = running.servingPid;
         },
 
-        quitAndRestart: async (timeoutMs = 60000) => {
+        quitAndRestart: async (timeoutMs = slowed(60000)) => {
             await quitAndWaitForExit(running!, timeoutMs);
             // As for restart(): Bloom releases its file handles slightly after it exits.
             await delay(1000);

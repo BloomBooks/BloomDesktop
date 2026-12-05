@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * What one page of a book holds, reduced to the things the tests measure: what a copy should have
@@ -667,7 +668,7 @@ export async function waitForBookWithPageCount(
     page: Page,
     bookFolder: string,
     count: number,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<IBookContents> {
     // Return the very read that satisfied the check. A second read after the poll could catch
     // Bloom mid-write and hand back a different, half-written file.

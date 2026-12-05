@@ -2,6 +2,7 @@ import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as Path from "path";
 import { runPowerShell } from "./fileExplorer";
+import { slowed } from "../fixtures/slowMode";
 
 /** A folder of this computer that a test reaches through a network drive letter. */
 export interface IMappedNetworkDrive {
@@ -40,7 +41,7 @@ export function mapFolderAsNetworkDrive(
         execFileSync(
             "net",
             ["use", `${letter}:`, sharePath, "/persistent:no"],
-            { encoding: "utf8", stdio: "pipe", timeout: 60000 },
+            { encoding: "utf8", stdio: "pipe", timeout: slowed(60000) },
         );
     } catch (error) {
         const failure = error as { stdout?: string; stderr?: string };
@@ -61,7 +62,7 @@ export function mapFolderAsNetworkDrive(
             execFileSync("net", ["use", `${letter}:`, "/delete", "/y"], {
                 encoding: "utf8",
                 stdio: "pipe",
-                timeout: 60000,
+                timeout: slowed(60000),
             });
         },
     };

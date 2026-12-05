@@ -21,6 +21,7 @@ import { expect } from "../fixtures/bloomTest";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "./api";
 import { type IRefusingProxy, startRefusingProxy } from "./refusingProxy";
+import { slowed } from "../fixtures/slowMode";
 
 // Where Bloom files a report (issueTrackingSystemBackend in BloomExe/Resources/
 // current-service-urls.json, the list Bloom falls back on when it cannot fetch the current one).
@@ -80,7 +81,7 @@ export async function withBloomOfflineForReports(
         const page = await bloomApp.restart(undefined, { proxy: proxy.url });
         await expect
             .poll(() => proxy.hostsAsked(), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     `Bloom never asked the proxy for ${kBloomLibraryApiHost}, so it is not proven ` +
                     "offline, and Submit could file a real report: not going on",
@@ -197,7 +198,7 @@ export async function submitReportOffline(
                 return zipPath !== undefined;
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     "the dialog should say that Bloom could not submit the report and name " +
                     `a zip to email to ${kIssuesEmail}`,

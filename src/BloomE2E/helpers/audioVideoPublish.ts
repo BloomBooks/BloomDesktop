@@ -14,6 +14,7 @@ import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "./publish";
+import { slowed } from "../fixtures/slowMode";
 
 /** The "Configure & Preview" step: the one that holds the Preview button. */
 function configureAndPreviewStep(page: Page): Locator {
@@ -70,7 +71,7 @@ async function waitForAudioVideoPreviewReady(
     await expect(
         audioVideoPlayButton(page),
         "Bloom's Play button under the Audio or Video preview never became enabled.",
-    ).toBeEnabled({ timeout: 60000 });
+    ).toBeEnabled({ timeout: slowed(60000) });
     // A language chosen before Bloom Player has settled on the book's first page is laid out on
     // pages Bloom Player is still setting up, and then the preview never plays to its end.
     await waitForPreviewToSettle(player);
@@ -86,9 +87,9 @@ export async function choosePreviewLanguage(
 ): Promise<void> {
     await player.locator('[aria-label="Choose Language"]').click();
     const menu = player.locator('[aria-label="languages"]');
-    await menu.waitFor({ state: "visible", timeout: 30000 });
+    await menu.waitFor({ state: "visible", timeout: slowed(30000) });
     await menu.locator("label").filter({ hasText: languageName }).click();
-    await menu.waitFor({ state: "hidden", timeout: 30000 });
+    await menu.waitFor({ state: "hidden", timeout: slowed(30000) });
 }
 
 /**
@@ -102,11 +103,11 @@ export async function playAudioVideoPreviewToTheEnd(page: Page): Promise<void> {
     await expect(
         play,
         "Bloom's Play button did not give way to its spinner when pressed.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
     await expect(
         play,
         "The Audio or Video preview never finished playing (Bloom never showed its Play button again).",
-    ).toBeVisible({ timeout: 180000 });
+    ).toBeVisible({ timeout: slowed(180000) });
 }
 
 /**

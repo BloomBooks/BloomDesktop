@@ -38,6 +38,7 @@ import type { IChooserBloomApp, IBloomApp } from "../fixtures/bloomTest";
 import { apiGet, apiGetJson, apiPost } from "./api";
 import { waitForCollectionReady } from "./collection";
 import { waitForActiveTab } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * What the pseudo-locale is called in the menu. Bloom hard-codes this (it is not localizable, and
@@ -135,7 +136,7 @@ export async function openUiLanguageMenu(page: Page): Promise<Locator> {
     await page.locator("#uiLanguageMenuButton").click();
     const menu = page.locator("ul[role='menu']:visible");
     await expect(menu, "the UI language menu should open").toHaveCount(1, {
-        timeout: 10000,
+        timeout: slowed(10000),
     });
     return menu;
 }
@@ -145,7 +146,7 @@ export async function closeUiLanguageMenu(page: Page): Promise<void> {
     await page.keyboard.press("Escape");
     await expect
         .poll(async () => page.getByRole("menuitem").count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The UI language menu never closed.",
         })
         .toBe(0);
@@ -228,7 +229,7 @@ async function chooseUiLanguageMenuEntry(
         `expected exactly one menu item matching "${menuText}"`,
     ).toHaveCount(1);
 
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     // If the click fails for a reason other than the teardown race below, we rethrow and never
     // await pageClosed; pre-handling its rejection keeps that from surfacing as an unrelated
     // unhandled-rejection error.
@@ -246,7 +247,7 @@ async function chooseUiLanguageMenuEntry(
     const newPage = await bloomApp.reattachToShell();
     await expect
         .poll(() => getCurrentUiLanguageTag(newPage), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never reported the UI language as "${resolvedTag}" after choosing "${menuText}".`,
         })
         .toBe(resolvedTag);
@@ -283,7 +284,7 @@ export async function setShowUnapprovedTranslations(
     await item.click();
     await expect
         .poll(() => getShowUnapprovedTranslations(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "the unapproved-translations setting never changed after clicking its menu item",
         })
@@ -347,7 +348,7 @@ export async function setUiStateViaApi(
             await postShowUnapproved(true);
         }
         const pageClosed = bloomApp.page.waitForEvent("close", {
-            timeout: 60000,
+            timeout: slowed(60000),
         });
         // Pre-handled so a failed POST below, which leaves this never awaited, cannot surface
         // later as an unhandled rejection charged to some other test.
@@ -363,7 +364,7 @@ export async function setUiStateViaApi(
         const newPage = await bloomApp.reattachToShell();
         await expect
             .poll(() => getCurrentUiLanguageTag(newPage), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom never reported the UI language as "${languageTag}" while setting the UI state.`,
             })
             .toBe(languageTag);
@@ -387,7 +388,7 @@ export async function expectUiStrings(
         `language menu button should show "${strings.languageMenuButton}"`,
     ).toContainText(strings.languageMenuButton, {
         ignoreCase: true,
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     await expect(
         page
@@ -398,16 +399,16 @@ export async function expectUiStrings(
             })
             .first(),
         `Templates collection heading (useL10n) should read "${strings.templates}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await expect(
         page.getByRole("heading", { level: 1, name: strings.sources }).first(),
         `book-sources heading (LocalizableElement) should read "${strings.sources}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     if (strings.editTab !== undefined) {
         await expect(
             page.getByRole("tab", { name: strings.editTab, exact: true }),
             `Edit tab (top bar Span) should read "${strings.editTab}"`,
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
     }
     await expect(
         page
@@ -415,7 +416,7 @@ export async function expectUiStrings(
             .filter({ hasText: strings.basicBook })
             .first(),
         `Basic Book button (C#-localized API data) should read "${strings.basicBook}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -459,7 +460,7 @@ export async function chooseUiLanguageInChooser(
         item,
         `expected exactly one menu item matching "${menuText}"`,
     ).toHaveCount(1);
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     pageClosed.catch(() => undefined);
     // See chooseUiLanguage: a "page closed" error means the click landed while the dialog was
     // already being torn down.
@@ -473,7 +474,7 @@ export async function chooseUiLanguageInChooser(
     const newPage = await chooserApp.reattachToChooser();
     await expect
         .poll(() => getCurrentUiLanguageTag(newPage), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never reported the UI language as "${resolvedTag}" after choosing "${menuText}" in the chooser.`,
         })
         .toBe(resolvedTag);
@@ -494,16 +495,16 @@ export async function expectChooserStrings(
         `chooser language button should show "${strings.languageMenuButton}"`,
     ).toContainText(strings.languageMenuButton, {
         ignoreCase: true,
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     await expect(
         page.locator("#draggable-dialog-title h1"),
         `chooser title should read "${strings.title}"`,
-    ).toHaveText(strings.title, { timeout: 30000 });
+    ).toHaveText(strings.title, { timeout: slowed(30000) });
     await expect(
         page.getByRole("button", { name: strings.createButton }),
         `Create New Collection button should read "${strings.createButton}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -517,7 +518,7 @@ export async function openCollectionFromChooser(
     chooserApp: IChooserBloomApp,
 ): Promise<Page> {
     const page = chooserApp.page;
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     pageClosed.catch(() => undefined);
     await apiPost(
         page,
