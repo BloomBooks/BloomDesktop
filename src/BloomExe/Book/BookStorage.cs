@@ -2873,6 +2873,20 @@ namespace Bloom.Book
             return GetEncodedSeeWebPageString(kFileAccessPermissionHelpUrl);
         }
 
+        /// <summary>
+        /// "See {0}." (localized), with {0} a link to the file permissions help page, for
+        /// StringWithOptionalLink: only the link is markup, and the text around it is not
+        /// HTML-encoded, because StringWithOptionalLink shows that text as it is.
+        /// </summary>
+        internal static string GetHelpLinkForFilePermissionsAsTextWithLink()
+        {
+            var url = kFileAccessPermissionHelpUrl;
+            return String.Format(
+                LocalizationManager.GetString("Common.SeeWebPage", "See {0}."),
+                $"<a href='{url}'>{url}</a>"
+            );
+        }
+
         private static string EncodeAndJoinStringsForHtml(IEnumerable<string> unencodedStrings)
         {
             return String.Join("<br />", unencodedStrings.Select(WebUtility.HtmlEncode));
