@@ -14,17 +14,8 @@
 // of .bloompub zips and a .bloomshelf.
 
 import * as Path from "node:path";
-import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import {
-    addPage,
-    findBookFolder,
-    getContentPages,
-    getPages,
-    goToPage,
-    makeBookFromTemplate,
-    typeInGroup,
-} from "../helpers/bookMaking";
+import { makeBasicBookWithText } from "../helpers/bookMaking";
 import {
     getBloomPubTitle,
     makeAllBloomPubs,
@@ -55,23 +46,6 @@ test.use({
 
 const BOOK_TITLES = ["Bulk BloomPUB Book One", "Bulk BloomPUB Book Two"];
 
-/**
- * Make a Basic Book with a title and one page of text, leave it saved, and return its folder.
- * Setup, not the behavior under test.
- */
-async function makeBookWithText(page: Page, title: string): Promise<string> {
-    await switchTab(page, "collection");
-    await makeBookFromTemplate(page, "Basic Book"); // lands on the cover in the Edit tab
-    await typeInGroup(page, ".bookTitle", "en", title);
-    await addPage(page, "Just Text");
-    const [contentPage] = await getContentPages(page);
-    await goToPage(page, contentPage.id);
-    await typeInGroup(page, ".bloom-translationGroup", "en", `${title}.`);
-    // Leave the content page (back to the cover) so Bloom saves what was typed.
-    await goToPage(page, (await getPages(page))[0].id);
-    return findBookFolder(page, title);
-}
-
 /** The file of this name in the bundle; fails the test, naming what the bundle has, if none. */
 function bundleEntry(entries: IArchiveEntry[], name: string): IArchiveEntry {
     const entry = entries.find((candidate) => candidate.name === name);
@@ -90,7 +64,7 @@ test("Make All BloomPUBs makes a .bloombundle named after the bookshelf [Test Ca
     const bookFolders = await step("Make two books", async () => {
         const folders: string[] = [];
         for (const title of BOOK_TITLES) {
-            folders.push(await makeBookWithText(page, title));
+            folders.push(await makeBasicBookWithText(page, title));
         }
         return folders;
     });
