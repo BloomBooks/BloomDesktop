@@ -11,6 +11,10 @@ import {
 } from "../bloomEditing";
 import { wrapWithRequestPageContentDelay } from "../pageContentDelays";
 import {
+    commitPendingImageOperationUndo,
+    prepareUndoForImageOperation,
+} from "../ImageUndoManager";
+import {
     getBackgroundCanvasElementFromBloomCanvas,
     isPlaceHolderImage,
     kImageContainerClass,
@@ -221,12 +225,18 @@ export class CanvasElementClipboard {
     // the metadata button is what BL-16605 was about.
     // Only background images have a metadata button (see SetupMetadataButton), so there is
     // nothing to refresh on the overlay path.
+    // Like changeImage(), it records an undo step that puts the old picture back, when the
+    // change is undoable.
     private replaceImageInCanvasElement(
         bloomCanvas: HTMLElement,
         canvasElement: HTMLElement,
         img: HTMLImageElement,
         imageInfo: IImageInfo,
     ): void {
+        const undoable = imageInfo.undoable === "true";
+        if (undoable) {
+            prepareUndoForImageOperation(img);
+        }
         changeImageInfo(img, imageInfo);
         // As in updateCanvasElementForChangedImage(), the new picture starts upright and
         // uncropped: the old picture's rotation, mirror and crop, and the rotation of its box,
@@ -249,6 +259,9 @@ export class CanvasElementClipboard {
         } else {
             this.host.adjustContainerAspectRatio(canvasElement, true);
             adjustTarget(canvasElement, getTarget(canvasElement));
+        }
+        if (undoable) {
+            commitPendingImageOperationUndo(img);
         }
         notifyToolOfChangedImage(img);
     }
