@@ -106,7 +106,7 @@ export async function watchUndoMechanisms(page: Page): Promise<void> {
         count(pageExports, "ckeditorUndo", "ckeditor");
         count(
             toolboxExports,
-            "updateMarkupAfterUndoOrRedo",
+            "updateMarkupAfterEditorAction",
             "readerMarkupRepaint",
         );
         // The one undo stack lives in the page frame, and the page's Ctrl+Y (undo/undoKeys.ts in

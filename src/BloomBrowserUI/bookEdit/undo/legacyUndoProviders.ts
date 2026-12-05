@@ -88,7 +88,7 @@ export const toolboxUndoProvider: ILegacyUndoProvider = {
         // highlights are painted over. Nothing else will notice: unlike Ctrl+Z, a click on the
         // Undo button produces no keystroke in the page, so the usual keyup markup update never
         // happens and the highlights would stay dead. (BL-16558)
-        toolbox.updateMarkupAfterUndoOrRedo();
+        toolbox.updateMarkupAfterEditorAction();
         return true;
     },
 };
@@ -136,7 +136,7 @@ export const ckeditorUndoProvider: ILegacyUndoProvider = {
         // command, so the afterCommandExec handler in attachToCkEditor does not see this one.)
         // (BL-16558)
         if (undidSomething) {
-            getToolboxBundleExports()?.updateMarkupAfterUndoOrRedo();
+            getToolboxBundleExports()?.updateMarkupAfterEditorAction();
         }
         return undidSomething;
     },
