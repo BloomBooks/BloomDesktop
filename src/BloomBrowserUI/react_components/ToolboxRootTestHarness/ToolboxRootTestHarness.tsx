@@ -8,6 +8,9 @@ import {
 } from "../../bookEdit/toolbox/toolboxState";
 import { kMotionToolId, kSettingsToolId } from "../../bookEdit/toolbox/toolIds";
 import { useMountEffect } from "../../utils/useMountEffect";
+// The toolbox document links toolbox.css in its <head> (toolbox.pug), and its rules decide how
+// the tools' panels look and which of their parts take clicks (such as "*.disabled").
+import "../../bookEdit/toolbox/toolbox.less";
 
 // A stand-alone host for ToolboxRoot, so that Playwright can drive the real toolbox UI
 // (see component-tests/toolbox-root-react.uitest.ts).
