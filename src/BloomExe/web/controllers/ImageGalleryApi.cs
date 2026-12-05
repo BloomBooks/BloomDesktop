@@ -296,6 +296,21 @@ namespace Bloom.web.controllers
 
                 using (var palasoImage = PalasoImage.FromFileRobustly(sourceFilePath))
                 {
+                    // A JPEG that looks like line art gets the same JPEG Warning as Paste image
+                    // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
+                    var declinedJpeg = (bool)
+                        View.Invoke(
+                            (Func<bool>)(
+                                () => View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                            )
+                        );
+                    if (declinedJpeg)
+                    {
+                        // The caller leaves the picture as it was.
+                        request.ReplyWithJson(new { cancelled = true });
+                        return;
+                    }
+
                     var info = PageEditingModel.ChangePicture(
                         View.Model.CurrentBook.FolderPath,
                         "",
