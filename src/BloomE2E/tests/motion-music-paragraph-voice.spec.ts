@@ -3,9 +3,7 @@
 // and zoom, the page's music and the box's recording all play together, in the Motion tool's
 // Preview and in the BloomPUB preview of the book as a Motion Book. The Motion tool's Preview starts
 // the motion, the narration and the music side by side (motionTool.tsx toggleMotionPreviewPlaying),
-// and the music preview starts a narration player of its own (musicToolControls.tsx
-// previewBackgroundMusic), so the recording should still be read once, to its end, while the music
-// plays under it.
+// so the recording should be read once, to its end, while the music plays under it.
 //
 // Automates the manual test "Motion Music Paragraph Voice" (Test Case ID 550), whose steps are:
 // "Here, preview means checking both Motion Tool Preview and Bloom Reader preview. For voice
@@ -292,11 +290,9 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             );
             await startNotingAudio(toolboxFrame(page));
             const played = await playMotionPreview(page);
-            // The Motion tool starts the narration, and so does the music preview that it starts
-            // with it (musicToolControls.tsx previewBackgroundMusic), both through the toolbox's
-            // #player, so the recording is told to play twice. What a person hears is each
-            // recording that began to sound from its start: one stopped before any sound came is
-            // not heard, and one heard and then started over is heard twice.
+            // What a person hears is each recording that began to sound from its start: one
+            // stopped before any sound came is not heard, and one heard and then started over is
+            // heard twice.
             const audio = await getNotedAudio(toolboxFrame(page));
             const start = audio[0]?.at ?? 0;
             const whatPlayed = `the toolbox's players did: ${JSON.stringify(
