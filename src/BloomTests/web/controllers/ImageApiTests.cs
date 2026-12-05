@@ -1,10 +1,16 @@
 ﻿using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Xml;
+using Bloom;
 using Bloom.Book;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
 using NUnit.Framework;
+using SIL.IO;
+using SIL.TestUtilities;
 
 namespace BloomTests.web.controllers
 {
@@ -387,6 +393,57 @@ namespace BloomTests.web.controllers
                 dom.SelectSingleNode("//body")
             );
             Assert.AreEqual(0, imageNameToPages.Keys.Count, "Unique image is not on a bloom-page");
+        }
+
+        [Test]
+        public void IsGamesTemplateStockGif_NeedsTheNameAndCreatorOfAGamesTemplateGif()
+        {
+            var gamesFolder = BloomFileLocator.GetFactoryBookTemplateDirectory("Games");
+            var stockSmile = Path.Combine(gamesFolder, "smiling-flowers.gif");
+            Assert.IsTrue(
+                File.Exists(stockSmile) && File.Exists(Path.Combine(gamesFolder, "sad-face.gif")),
+                "Setup check: the Games template should ship smiling-flowers.gif and sad-face.gif"
+            );
+            // sad-face.gif as the Games template shipped it in April 2025 (Bloom 6.2 alpha), whose
+            // embedded license text differs from today's copy.
+            var olderStockSad = FileLocationUtilities.GetFileDistributedWithApplication(
+                "src/BloomTests/ImageProcessing/images",
+                "games-sad-face-2025-04.gif"
+            );
+            using (var bookFolder = new TemporaryFolder("IsGamesTemplateStockGif"))
+            {
+                // As a game page copies them into the book.
+                var copiedSmile = Path.Combine(bookFolder.Path, "smiling-flowers.gif");
+                File.Copy(stockSmile, copiedSmile);
+                var copiedOlderSad = Path.Combine(bookFolder.Path, "sad-face.gif");
+                File.Copy(olderStockSad, copiedOlderSad);
+                // A stock GIF that the user saved under a name of their own.
+                var renamedSmile = Path.Combine(bookFolder.Path, "my dancing goat.gif");
+                File.Copy(stockSmile, renamedSmile);
+                // The user's own animation, which credits nobody, under a stock GIF's name.
+                var usersSadFolder = Path.Combine(bookFolder.Path, "user");
+                Directory.CreateDirectory(usersSadFolder);
+                var usersSad = Path.Combine(usersSadFolder, "sad-face.gif");
+                using (var bitmap = new Bitmap(4, 4))
+                    bitmap.Save(usersSad, ImageFormat.Gif);
+
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(copiedSmile),
+                    "A copy of the Games template's GIF under its own name is stock"
+                );
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(copiedOlderSad),
+                    "A copy that an older Games template put in a book is stock"
+                );
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(renamedSmile),
+                    "A GIF under a name the Games template doesn't use is the user's"
+                );
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(usersSad),
+                    "A picture of the user's own that shares a stock GIF's name gets credited"
+                );
+            }
         }
 
         [Test]
