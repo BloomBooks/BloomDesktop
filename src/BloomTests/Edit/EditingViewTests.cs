@@ -1,13 +1,23 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.CompilerServices;
+using System.Text;
+using Bloom;
 using Bloom.Edit;
 using NUnit.Framework;
+using SIL.TestUtilities;
+using SIL.Windows.Forms.ClearShare;
+using SIL.Windows.Forms.ImageToolbox;
 
 namespace BloomTests.Edit
 {
     /// <summary>
-    /// Tests for EditingView.ClipboardContentsSuggestImage, which decides (when the clipboard
-    /// yielded no loadable image) whether the user nevertheless probably intended to paste an
-    /// image, so we can show the more helpful "Bloom failed to interpret..." message instead of
-    /// the generic "copy an image onto your clipboard first" one.
+    /// Tests for the parts of EditingView's Paste Image that run without a clipboard:
+    /// ClipboardContentsSuggestImage, which decides (when the clipboard yielded no loadable
+    /// image) whether the user nevertheless probably intended to paste an image, so we can show
+    /// the more helpful "Bloom failed to interpret..." message instead of the generic "copy an
+    /// image onto your clipboard first" one; and MakePngVersion, which converts a pasted TIFF or
+    /// BMP file to PNG.
     /// </summary>
     [TestFixture]
     public class EditingViewTests
@@ -60,6 +70,78 @@ namespace BloomTests.Edit
         public void ClipboardContentsSuggestImage_NoFilesNoText_ReturnsFalse()
         {
             Assert.That(EditingView.ClipboardContentsSuggestImage(null, null), Is.False);
+        }
+
+        /// <summary>
+        /// BL-17218: Paste Image converts a pasted TIFF (or BMP) file to PNG. The picture that
+        /// goes into the book must still name the TIFF's creator, as a pasted JPEG does.
+        /// </summary>
+        [Test]
+        public void MakePngVersion_TiffNamesCreatorOnlyInXmp_PictureInBookKeepsCreator()
+        {
+            const string creator = "Some Photographer";
+            using (var src = new TemporaryFolder("BL-17218 paste source"))
+            using (var dest = new TemporaryFolder("BL-17218 paste book"))
+            {
+                var tiffPath = src.Combine("photo.tif");
+                WriteTiffWithXmpCreator(tiffPath, creator);
+
+                // Paste Image loads a copied file this way (BloomClipboard).
+                using (var pasted = PalasoImage.FromFileRobustly(tiffPath))
+                {
+                    Assert.That(
+                        pasted.Metadata.Creator,
+                        Is.EqualTo(creator),
+                        "setup: the TIFF should carry its creator"
+                    );
+
+                    using (var png = EditingView.MakePngVersion(pasted, src.Combine("photo.png")))
+                    {
+                        var result = PageEditingModel.ChangePicture(
+                            dest.Path,
+                            "pretendImageId",
+                            UrlPathString.CreateFromUnencodedString("old.png"),
+                            png
+                        );
+
+                        Assert.That(result.src, Is.EqualTo("photo.png"));
+                        Assert.That(result.creator, Is.EqualTo(creator));
+                        Assert.That(
+                            Metadata.FromFile(dest.Combine("photo.png")).Creator,
+                            Is.EqualTo(creator),
+                            "the PNG in the book should carry the creator too"
+                        );
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Write a small TIFF that names its creator only in its XMP (TIFF tag 700), as photo
+        /// software writes it. Metadata.Write would also put the creator in the EXIF Artist tag,
+        /// which GDI+ carries into a PNG saved from the bitmap, so it cannot make such a file.
+        /// </summary>
+        private static void WriteTiffWithXmpCreator(string path, string creator)
+        {
+            var xmp =
+                "<?xpacket begin=\"\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>"
+                + "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">"
+                + "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">"
+                + "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
+                + $"<dc:creator><rdf:Seq><rdf:li>{creator}</rdf:li></rdf:Seq></dc:creator>"
+                + "</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>";
+            var bytes = Encoding.UTF8.GetBytes(xmp);
+            // PropertyItem has no public constructor.
+            var xmpItem = (PropertyItem)RuntimeHelpers.GetUninitializedObject(typeof(PropertyItem));
+            xmpItem.Id = 700; // XMP
+            xmpItem.Type = 1; // bytes
+            xmpItem.Len = bytes.Length;
+            xmpItem.Value = bytes;
+            using (var bitmap = new Bitmap(5, 5, PixelFormat.Format24bppRgb))
+            {
+                bitmap.SetPropertyItem(xmpItem);
+                bitmap.Save(path, ImageFormat.Tiff);
+            }
         }
     }
 }
