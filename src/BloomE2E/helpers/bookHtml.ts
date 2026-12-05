@@ -725,6 +725,29 @@ export function xmatterPackInBookHtml(html: string): string {
     return packs[0];
 }
 
+/**
+ * The content languages of the book saved in `bookFolder`, as its data div records them
+ * (contentLanguage1, then 2 and 3 when it has them). `page` is used only as a DOM parser.
+ */
+export async function readContentLanguages(
+    page: Page,
+    bookFolder: string,
+): Promise<string[]> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate((source) => {
+        const doc = new DOMParser().parseFromString(source, "text/html");
+        return [1, 2, 3]
+            .map((n) =>
+                doc
+                    .querySelector(
+                        `#bloomDataDiv [data-book="contentLanguage${n}"]`,
+                    )
+                    ?.textContent?.trim(),
+            )
+            .filter((tag): tag is string => !!tag);
+    }, html);
+}
+
 /** The front/back matter pack of the book saved in `bookFolder`; see xmatterPackInBookHtml. */
 export function readXmatterPackOfBook(bookFolder: string): string {
     return xmatterPackInBookHtml(
@@ -742,7 +765,28 @@ export async function readBookIgnoringOrder(
     page: Page,
     bookFolder: string,
 ): Promise<string> {
-    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return (await readBookHtmlIgnoringOrder(page, bookHtmlPath(bookFolder)))
+        .whole;
+}
+
+/**
+ * Each page of the book saved in the HTML file at `htmPath`, by page id, normalized as
+ * readBookIgnoringOrder normalizes the whole book, so that two reads can be compared page by page.
+ */
+export async function readPagesIgnoringOrder(
+    page: Page,
+    htmPath: string,
+): Promise<Map<string, string>> {
+    return new Map((await readBookHtmlIgnoringOrder(page, htmPath)).pages);
+}
+
+// The normalization readBookIgnoringOrder describes, of the file at `htmPath`: the whole document,
+// and each page with an id.
+async function readBookHtmlIgnoringOrder(
+    page: Page,
+    htmPath: string,
+): Promise<{ whole: string; pages: [string, string][] }> {
+    const html = fs.readFileSync(htmPath, "utf8");
     return page.evaluate((source) => {
         const document = new DOMParser().parseFromString(source, "text/html");
         for (const element of [...document.querySelectorAll("*")]) {
@@ -761,7 +805,12 @@ export async function readBookIgnoringOrder(
             });
             for (const entry of entries) dataDiv.appendChild(entry);
         }
-        return document.documentElement.outerHTML;
+        return {
+            whole: document.documentElement.outerHTML,
+            pages: [...document.querySelectorAll(".bloom-page[id]")].map(
+                (p) => [p.id, p.outerHTML] as [string, string],
+            ),
+        };
     }, html);
 }
 
