@@ -476,6 +476,85 @@ describe("audio recording tests", () => {
         });
     });
 
+    // The Motion tool's Preview ends only when the narration has finished (BL-17319), and it
+    // learns that from listenAsync's onFinished.
+    describe("- listenAsync() onFinished", () => {
+        const twoSentences =
+            "<div class='bloom-translationGroup'><div id='box1' class='bloom-editable bloom-visibility-code-on' data-audiorecordingmode='Sentence'><p><span id='sent1' class='audio-sentence'>Sentence 1.</span> <span id='sent2' class='audio-sentence'>Sentence 2.</span></p></div></div>";
+
+        // Makes a recording that plays audio as the Talking Book tool does, ready to listen.
+        function makeListeningRecording(): AudioRecording {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoSentences);
+            const recording = new AudioRecording();
+            recording.recordingMode = RecordingMode.Sentence;
+            // Simulate the tool running so doesEffectiveToolPlayAudio() returns true.
+            (
+                recording as unknown as { isTalkingBookToolRunning: boolean }
+            ).isTalkingBookToolRunning = true;
+            recording.setupForListen();
+            return recording;
+        }
+
+        // Tells the recording that the sentence it is playing has ended, as #player would,
+        // and waits until it has moved on.
+        async function endCurrentRecording(recording: AudioRecording) {
+            const playEnded = vi.spyOn(
+                recording as unknown as { playEndedAsync: () => Promise<void> },
+                "playEndedAsync",
+            );
+            document
+                .getElementById("player")!
+                .dispatchEvent(new Event("ended"));
+            expect(playEnded, "test setup problem").toHaveBeenCalledTimes(1);
+            await playEnded.mock.results[0].value;
+            playEnded.mockRestore();
+        }
+
+        it("calls onFinished once, after the last sentence has ended", async () => {
+            const recording = makeListeningRecording();
+            const onFinished = vi.fn();
+            await recording.listenAsync(undefined, onFinished);
+            expect(recording.playingAudio(), "test setup problem").toBe(true);
+
+            await endCurrentRecording(recording);
+            expect(
+                onFinished,
+                "the first of two sentences has ended",
+            ).not.toHaveBeenCalled();
+
+            await endCurrentRecording(recording);
+            expect(onFinished).toHaveBeenCalledTimes(1);
+
+            // A stray 'ended' after the listen is over does not report it again.
+            await endCurrentRecording(recording);
+            expect(onFinished).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not call onFinished when stopListen cuts the listen short", async () => {
+            const recording = makeListeningRecording();
+            const onFinished = vi.fn();
+            await recording.listenAsync(undefined, onFinished);
+            await endCurrentRecording(recording);
+
+            recording.stopListen();
+            await endCurrentRecording(recording);
+
+            expect(onFinished).not.toHaveBeenCalled();
+        });
+
+        it("calls onFinished at once when there is nothing to play", async () => {
+            const recording = makeListeningRecording();
+            const box = getFrameElementById("page", "box1")!;
+            const onFinished = vi.fn();
+
+            // Leaving out the only text box leaves nothing to play.
+            await recording.listenAsync(box.parentElement!, onFinished);
+
+            expect(onFinished).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe("- MakeAudioSentenceElements()", () => {
         it("inserts sentence spans with ids and class when none exist", () => {
             const div = $("<div>This is a sentence. This is another</div>");

@@ -7,9 +7,9 @@
 // Preview, verify checkbox functionality of [x] Voice and [x] Music. (But if Music is turned on,
 // it's a known issue that Voice will also play. BL-6034)". The checkboxes are only in the Motion
 // tool: the BloomPUB preview, which runs Bloom Player as Bloom Reader does, has none, so the test
-// checks them in the Motion tool's Preview only. Because of BL-6034, the test does not check that
-// the narration stays silent with only Music ticked: the music preview starts the narration itself
-// (musicToolControls.tsx previewBackgroundMusic).
+// checks them in the Motion tool's Preview only. The Motion tool's Preview starts the music without
+// the Music tool's own narration player (BL-17319), so the narration stays silent with only Music
+// ticked, and the known issue that the case names no longer happens.
 //
 // Recording needs a microphone, which a test has not got: the test puts a recording under each id
 // the Talking Book tool gave a sentence, where Bloom's own recording would go, and presses "Listen
@@ -182,7 +182,7 @@ test("the Motion tool's Preview plays the narration only with Voice ticked and t
     const combinations: {
         voice: boolean;
         music: boolean;
-        expectNarration: boolean | "not checked";
+        expectNarration: boolean;
         expectMusic: boolean;
     }[] = [
         { voice: true, music: true, expectNarration: true, expectMusic: true },
@@ -198,12 +198,10 @@ test("the Motion tool's Preview plays the narration only with Voice ticked and t
             expectNarration: false,
             expectMusic: false,
         },
-        // With Music ticked, the narration plays whatever Voice says (BL-6034, which the case
-        // names as a known issue), so only the music is checked here.
         {
             voice: false,
             music: true,
-            expectNarration: "not checked",
+            expectNarration: false,
             expectMusic: true,
         },
     ];
@@ -240,12 +238,12 @@ test("the Motion tool's Preview plays the narration only with Voice ticked and t
                 const narrationHeard = [
                     ...new Set(filesHeardFromTheStart(audio, NARRATION_PLAYER)),
                 ];
-                if (c.expectNarration === true)
+                if (c.expectNarration)
                     expect(
                         narrationHeard,
                         `with ${ticked}, the Preview should read the page's recordings; ${whatPlayed}`,
                     ).toEqual(recordings);
-                else if (c.expectNarration === false)
+                else
                     expect(
                         audio.filter((e) => e.player === NARRATION_PLAYER),
                         `with ${ticked}, the Preview should not play the page's recordings at all; ${whatPlayed}`,

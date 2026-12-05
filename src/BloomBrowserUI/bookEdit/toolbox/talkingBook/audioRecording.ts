@@ -1987,8 +1987,14 @@ export default class AudioRecording implements IAudioRecorder {
 
     // 'Listen' is shorthand for playing all the sentences on the page in sequence.
     // Returns a promise that is fulfilled when the play has been STARTED (not completed).
-    public async listenAsync(canvasToExclude?: HTMLElement): Promise<void> {
+    // onFinished, if given, is called once the last sentence has finished playing (at once if
+    // there is nothing to play), but not when stopListen() cuts the listen short.
+    public async listenAsync(
+        canvasToExclude?: HTMLElement,
+        onFinished?: () => void,
+    ): Promise<void> {
         this.resetAudioIfPaused();
+        this.listenFinishedCallback = onFinished;
 
         this.elementsToPlayConsecutivelyStack = jQuery
             .makeArray(this.sortByTabindex(this.getAudioElements(false)))
@@ -2004,6 +2010,7 @@ export default class AudioRecording implements IAudioRecorder {
 
         const stackSize = this.elementsToPlayConsecutivelyStack.length;
         if (stackSize === 0) {
+            this.notifyListenFinished();
             return;
         }
         const firstElementToPlay =
@@ -2019,12 +2026,22 @@ export default class AudioRecording implements IAudioRecorder {
         return this.playCurrentInternalAsync();
     }
     private listening = false;
+    private listenFinishedCallback: (() => void) | undefined;
+
+    // Calls the onFinished callback of the listen in progress, if it has one, and forgets it, so
+    // that it is called only once.
+    private notifyListenFinished(): void {
+        const callback = this.listenFinishedCallback;
+        this.listenFinishedCallback = undefined;
+        callback?.();
+    }
 
     // This is currently used in Motion, which removes all the current
     // audio markup afterwards. If we use it in this tool, we need to do more,
     // such as setting the current state of controls. See stopPlaybackAsync().
     public stopListen(): void {
         this.listening = false;
+        this.listenFinishedCallback = undefined;
         this.clearSubElementHighlightTimeout();
         this.getMediaPlayer().pause();
     }
@@ -2100,6 +2117,7 @@ export default class AudioRecording implements IAudioRecorder {
             this.elementsToPlayConsecutivelyStack = [];
             this.subElementsWithTimings = [];
             this.listening = false;
+            this.notifyListenFinished();
             return;
         }
 
@@ -2148,6 +2166,9 @@ export default class AudioRecording implements IAudioRecorder {
                 }
 
                 this.refreshAudioTextHighlights();
+                // Last, after we have finished with the page's elements, because the caller may
+                // remove the elements that it had us play (a Motion preview's copies) once told.
+                this.notifyListenFinished();
 
                 // For Play (Check) in sentence mode, no need to adjust the current highlight. Just leave it on whatever it was on before.
                 //  (Assumption: Record by Sentence, Play by Text Box mode combination is not allowed)

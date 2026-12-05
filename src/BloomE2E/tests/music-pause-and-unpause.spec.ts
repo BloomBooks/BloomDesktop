@@ -13,7 +13,7 @@
 //   3. Start new music, with a second song
 //
 // In the Music tool, the Play button plays the page's music, and a second click stops it; the next
-// click plays it from the start again (previewBackgroundMusic in musicToolControls.tsx), so the
+// click plays it from the start again (previewMusic in musicToolControls.tsx), so the
 // tool has no pause that resumes, and the test checks only that each click does what it should.
 //
 // In Bloom Player a pause holds the music where it is, and Play resumes it from there

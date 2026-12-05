@@ -363,9 +363,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         // animation canvas, and cleanupAnimation() is what puts the page back together.
         const rootControl = this.rootControl;
         if (rootControl && rootControl.state.playing) {
-            rootControl.setState({ playing: false });
-            window.clearTimeout(this.stopPreviewTimeout);
-            this.cleanupAnimation();
+            this.stopPreview();
         }
 
         const page = getPageIframeDocument();
@@ -791,8 +789,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         if (wasPlaying) {
             // In case we start it again before the old timeout expires, we don't
             // want it to stop in the middle.
-            window.clearTimeout(this.stopPreviewTimeout);
-            this.cleanupAnimation();
+            this.stopPreview();
             return;
         }
         getCanvasElementManager()?.setActiveElement(undefined);
@@ -929,28 +926,48 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         );
         animationEngine.startAnimation();
 
+        // The preview ends when the picture has finished moving (and a second's pause after it)
+        // and the narration has finished too. The narration starts a little after the picture,
+        // while its first recording loads, so the picture's time alone would cut off the end of
+        // the last recording (BL-17319).
+        let pictureFinished = false;
+        let narrationFinished = !rootControl.state.previewVoice;
         if (rootControl.state.previewVoice) {
             // Play the audio during animation. Don't mess with highlight while constructing
             // the recorder.
             this.narrationPlayer = new AudioRecording(false);
             this.narrationPlayer.setupForListen();
-            this.narrationPlayer.listenAsync(bloomCanvasToAnimate);
+            this.narrationPlayer.listenAsync(bloomCanvasToAnimate, () => {
+                narrationFinished = true;
+                if (pictureFinished) {
+                    this.stopPreview();
+                }
+            });
         }
         if (rootControl.state.previewMusic) {
-            MusicToolControls.previewBackgroundMusic(
-                this.getPlayer(),
-                // Enhance: implement pause, by adding playing to state.
-                () => false,
-                (playing) => undefined,
-            );
+            MusicToolControls.playPageMusic(this.getPlayer());
         }
-        this.stopPreviewTimeout = window.setTimeout(
-            () => {
-                this.cleanupAnimation();
-                rootControl.setState({ playing: false });
-            },
-            (duration + 1) * 1000,
-        );
+        const pictureSeconds = duration + 1;
+        this.stopPreviewTimeout = window.setTimeout(() => {
+            pictureFinished = true;
+            if (narrationFinished) {
+                this.stopPreview();
+                return;
+            }
+            // A narration that never says it has finished must not keep the preview open for ever.
+            this.stopPreviewTimeout = window.setTimeout(
+                () => this.stopPreview(),
+                pictureSeconds * 1000,
+            );
+        }, pictureSeconds * 1000);
+    }
+
+    // Ends the preview that is playing: stops its timer, puts the page back together and shows
+    // the Preview button as not playing.
+    private stopPreview() {
+        window.clearTimeout(this.stopPreviewTimeout);
+        this.cleanupAnimation();
+        this.rootControl?.setState({ playing: false });
     }
 
     private cleanupAnimation() {
