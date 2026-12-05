@@ -1460,7 +1460,12 @@ canvas.moving {
     }
     // the "crop" handles on left and right are visible for text boxes
     // (though with a different function).
-    &.has-text:not(.moving):not(.is-button) {
+    // A table counts as a text box, because every cell holds one, but it has no side handles: it
+    // resizes by its corners alone, which set width and height freely. A text box's side handles
+    // would run the text-box resize, which refits the box's height to its text, and there is no
+    // top one. A plausible alternative is to show all four side handles on a table, with code of
+    // their own that simply resizes it in one direction rather than as a text box.
+    &.has-text:not(.moving):not(.is-button):not(.holds-table) {
         .bloom-ui-canvas-element-side-handle-e,
         .bloom-ui-canvas-element-side-handle-w {
             display: block;
@@ -1472,10 +1477,9 @@ canvas.moving {
         // Enhance: Canva uses these handles on text boxes to resize the box by modifying
         // font size. This is nice for tweaking things but it's not clear how it should interact
         // with our style system. For now we're just not showing them for text boxes.
-        // A table keeps them: it counts as a text box because every cell holds one, but its rows
-        // share out the height the way its columns share out the width, so a person needs the
-        // corner that changes both at once.
-        &:not(.holds-table) .bloom-ui-canvas-element-resize-handle {
+        // A table keeps them: its rows share out the height the way its columns share out the
+        // width, so a person needs the corner that changes both at once.
+        .bloom-ui-canvas-element-resize-handle {
             display: none;
         }
     }

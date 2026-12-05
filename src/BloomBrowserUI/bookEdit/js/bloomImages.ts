@@ -17,8 +17,12 @@ import {
     kCanvasElementSelector,
     kImageContainerClass,
     kImageContainerSelector,
+    kVideoContainerClass,
 } from "../toolbox/canvas/canvasElementConstants";
-import { updateCanvasElementClass } from "../toolbox/canvas/canvasElementDomUtils";
+import {
+    getOwnCanvasElementContent,
+    updateCanvasElementClass,
+} from "../toolbox/canvas/canvasElementDomUtils";
 
 import { farthest } from "../../utils/elementUtils";
 import { EditableDivUtils } from "./editableDivUtils";
@@ -956,13 +960,28 @@ export function getImageFromContainer(
     ) as HTMLImageElement;
 }
 
+/** The canvas element's own picture or video element, if it has one. */
+export function getImageOrVideoFromCanvasElement(
+    canvasElement: HTMLElement,
+): HTMLElement | undefined {
+    return (
+        getImageFromCanvasElement(canvasElement) ??
+        getOwnCanvasElementContent(
+            canvasElement,
+            kVideoContainerClass,
+        )?.getElementsByTagName("video")[0]
+    );
+}
+
 // Given a canvas element which may or may not be an image canvas element, if it IS an image canvas element,
 // find its image. Otherwise, return null.
 export function getImageFromCanvasElement(
     canvasElement: HTMLElement,
 ): HTMLImageElement | null {
-    const imageContainer =
-        canvasElement.getElementsByClassName(kImageContainerClass)[0];
+    const imageContainer = getOwnCanvasElementContent(
+        canvasElement,
+        kImageContainerClass,
+    );
     if (!imageContainer) {
         return null;
     }
