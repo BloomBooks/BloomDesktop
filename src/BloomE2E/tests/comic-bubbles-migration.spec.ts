@@ -281,6 +281,15 @@ async function readElementsOnceFitted(
             },
         )
         .toBe(0);
+    // Each box's timer clears overflowCheckTimeout before it starts the page-wide check that marks
+    // a box reaching past its canvas (CheckPageAncestorOverflow, on a setTimeout(0)), so let the
+    // page's pending timers run before reading the marks.
+    await editablePageFrame(page).evaluate(
+        () =>
+            new Promise<void>((resolve) =>
+                setTimeout(() => setTimeout(resolve, 0), 0),
+            ),
+    );
     return readShownElements(page);
 }
 
@@ -375,9 +384,14 @@ async function expectBubblesDrawnOnlyForBubbles(
             )
         )
             continue;
-        const style = (await element.getAttribute("data-bubble"))?.match(
-            /`style`:`(\w+)`/,
-        )?.[1];
+        const style = (
+            JSON.parse(
+                ((await element.getAttribute("data-bubble")) ?? "{}").replace(
+                    /`/g,
+                    '"',
+                ),
+            ) as { style?: string }
+        ).style;
         const box = await getRect(element, `element ${i} on ${where}`);
         const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
         const hasBubble = !!style && style !== "none";
@@ -402,23 +416,24 @@ async function expectHandlesWhereTheElementIs(
 ): Promise<void> {
     const elements = canvasElements(page);
     const count = await elements.count();
-    let chosen = -1;
     const pointingTailOf = async (element: Locator) =>
         (await element.getAttribute("data-bubble"))
             ? (await readBubbleFamilySpec(element)).tails.find((t) => !t.joiner)
             : undefined;
-    for (let i = 0; i < count && chosen < 0; i++)
-        if (await pointingTailOf(elements.nth(i))) chosen = i;
-    if (chosen < 0)
-        for (let i = 0; i < count && chosen < 0; i++)
-            if (
-                !(await elements
-                    .nth(i)
-                    .evaluate((e) =>
-                        e.classList.contains("bloom-backgroundImage"),
-                    ))
+    let firstWithTail = -1;
+    let firstForeground = -1;
+    for (let i = 0; i < count && firstWithTail < 0; i++) {
+        const element = elements.nth(i);
+        if (
+            await element.evaluate((e) =>
+                e.classList.contains("bloom-backgroundImage"),
             )
-                chosen = i;
+        )
+            continue;
+        if (firstForeground < 0) firstForeground = i;
+        if (await pointingTailOf(element)) firstWithTail = i;
+    }
+    const chosen = firstWithTail >= 0 ? firstWithTail : firstForeground;
     const element = await selectCanvasElementAt(
         elements.nth(chosen),
         `element ${chosen} on ${where}`,
@@ -498,7 +513,7 @@ for (const book of kBooks) {
         await step("Read where the old book puts each bubble", async () => {
             const all = await readOldComicPages(page, folder);
             oldPages = all.filter((p) => !hasBubbleBelowItsPicture(p));
-            for (const p of all.filter((p) => !oldPages.includes(p)))
+            for (const p of all.filter(hasBubbleBelowItsPicture))
                 test.info().annotations.push({
                     type: "page left out",
                     description: `page ${p.number}: the old book has a box reaching below its picture`,
