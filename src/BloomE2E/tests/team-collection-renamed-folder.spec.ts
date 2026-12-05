@@ -53,10 +53,10 @@ test("A collection in a renamed folder makes its Team Collection under its own n
     const chosenFolder = fs.mkdtempSync(
         Path.join(os.tmpdir(), "bloom-e2e-tc-renamed-shared-"),
     );
-    const renamedFolder = Path.join(
-        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-tc-renamed-")),
-        kRenamedFolderName,
+    const renamedParent = fs.mkdtempSync(
+        Path.join(os.tmpdir(), "bloom-e2e-tc-renamed-"),
     );
+    const renamedFolder = Path.join(renamedParent, kRenamedFolderName);
     try {
         await step(
             "The collection's folder has another name than the collection (BL-9907)",
@@ -167,5 +167,10 @@ test("A collection in a renamed folder makes its Team Collection under its own n
         );
     } finally {
         fs.rmSync(chosenFolder, { recursive: true, force: true });
+        // Bloom has the copy open: a restart takes it back to the fixture's own collection, and
+        // the copy can go while no Bloom holds it.
+        await bloomApp.restart(() =>
+            fs.rmSync(renamedParent, { recursive: true, force: true }),
+        );
     }
 });
