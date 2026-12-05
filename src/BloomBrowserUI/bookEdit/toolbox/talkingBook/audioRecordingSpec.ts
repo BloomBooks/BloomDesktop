@@ -2706,6 +2706,54 @@ describe("audio recording tests", () => {
         expect(colorSpans[4].innerText).toBe("Three");
     });
 
+    // BL-17203: formatting that crosses a sentence or phrase end after a nested format run
+    // must split into sibling sentences, each character keeping the formatting it had.
+    it.each([
+        {
+            html: 'One small frog jumped. Two <strong>green ducks | swam <span style="color:#ff1616;">far</span></strong><span style="color:#ff1616;"> | away. Three</span> fish hid.',
+            sentences: [
+                "One small frog jumped.",
+                "Two green ducks |",
+                "swam far |",
+                "away.",
+                "Three fish hid.",
+            ],
+        },
+        {
+            html: 'The <strong>big</strong> dog <span style="color:#ff1616;">ran home. It saw</span> a red <strong>cat | and</strong> a <span style="color:#004aad;"><strong>blue bird</strong></span>. Then it slept.',
+            sentences: [
+                "The big dog ran home.",
+                "It saw a red cat |",
+                "and a blue bird.",
+                "Then it slept.",
+            ],
+        },
+    ])(
+        "makeAudioSentenceElementsLeaf keeps formatting across sentence ends: $sentences.1",
+        ({ html, sentences }) => {
+            const recording = new AudioRecording();
+            const elt1$ = $($.parseHTML(`<p>${html}</p>`));
+            const elt1 = elt1$.get(0) as HTMLElement;
+            expect(elt1.innerHTML).toBe(html); // verify original state
+            const formatsBefore = formatOfEachCharacter(elt1);
+            expect(formatsBefore).toContain("bold");
+            expect(formatsBefore).toContain("color:#ff1616;");
+
+            recording.makeAudioSentenceElementsLeafTest(elt1$);
+
+            const sentenceElements = Array.from(
+                elt1.getElementsByClassName("audio-sentence"),
+            ) as HTMLElement[];
+            expect(sentenceElements.map((s) => s.textContent?.trim())).toEqual(
+                sentences,
+            );
+            for (const sentence of sentenceElements) {
+                expect(sentence.parentElement).toBe(elt1);
+            }
+            expect(formatOfEachCharacter(elt1)).toEqual(formatsBefore);
+        },
+    );
+
     describe("- gaps in the highlight", () => {
         // A run of three or more spaces (ordinary, non-breaking or zero-width) is layout, so the
         // highlight leaves it unpainted and paints the words either side separately. Two or fewer
@@ -3256,6 +3304,32 @@ describe("audio recording tests", () => {
         });
     });
 });
+
+// The formatting that applies to each character of the element's text, in order: "bold" when
+// the character is inside a <strong>, and the style of each styled span around it, so that
+// two markups that look the same give the same list.
+function formatOfEachCharacter(element: HTMLElement): string[] {
+    const result: string[] = [];
+    const walker = element.ownerDocument.createTreeWalker(
+        element,
+        NodeFilter.SHOW_TEXT,
+    );
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const formats: string[] = [];
+        for (
+            let ancestor = node.parentElement;
+            ancestor && ancestor !== element;
+            ancestor = ancestor.parentElement
+        ) {
+            if (ancestor.tagName === "STRONG") formats.push("bold");
+            const style = ancestor.getAttribute("style");
+            if (style) formats.push(style);
+        }
+        const format = Array.from(new Set(formats)).sort().join(" ");
+        for (let i = 0; i < node.textContent!.length; i++) result.push(format);
+    }
+    return result;
+}
 
 function StripEmptyClasses(html) {
     // Because after running removeAttr, it leaves class="" in the HTML
