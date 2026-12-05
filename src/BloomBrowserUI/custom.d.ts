@@ -27,6 +27,13 @@ declare module "*.less?inline" {
     export default content;
 }
 
+// Allow importing a LESS file's source as a string (e.g. a test that reads the page sizes
+// declared in paperDimensions.less)
+declare module "*.less?raw" {
+    const content: string;
+    export default content;
+}
+
 // Allow side-effect imports of stylesheets, e.g. import "./App.less".
 // TypeScript 6.0 began requiring a module declaration for side-effect imports
 // (TS2882); Vite handles the actual loading, so an ambient declaration is enough.

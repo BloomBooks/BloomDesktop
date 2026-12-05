@@ -22,6 +22,7 @@ import {
     type Page,
 } from "@playwright/test";
 import { apiGet } from "./api";
+import type { IRect } from "./geometry";
 import {
     waitForBloomEditing,
     waitForBloomToHavePageAsItIs,
@@ -365,5 +366,103 @@ export function pageMenuItem(page: Page, command: PageMenuCommand): Locator {
     // the pattern without escaping.
     return page.getByRole("menuitem", {
         name: new RegExp("^" + command + "(\\.\\.\\.)?$"),
+    });
+}
+
+/** How one thumbnail in the page list draws its page, in CSS pixels of the pane's document. */
+export interface IThumbnailDrawing {
+    /** The page's id, which is the thumbnail's element id. */
+    pageId: string;
+    /** The layout classes (e.g. "A5Landscape") on the thumbnail's frame, which sizes it. */
+    frameLayouts: string[];
+    /** The layout classes on the page drawn inside it. */
+    pageLayouts: string[];
+    /** The part of the frame that shows the page: its box inside the border. */
+    shownArea: IRect;
+    /**
+     * The part of the frame that the page is drawn in: the shown area less the frame's padding,
+     * which the page never covers.
+     */
+    pageArea: IRect;
+    /** Where the page is drawn, scaled down, and so how much of it the frame could show. */
+    drawnPage: IRect;
+    /** The page's own size before the thumbnail scales it, in CSS pixels. */
+    unscaledWidth: number;
+    unscaledHeight: number;
+    /** The page's text, as the thumbnail holds it. */
+    text: string;
+}
+
+const kLayoutClass = /^[A-Za-z0-9]+(Portrait|Landscape|Square)$/;
+
+/**
+ * Read how every page thumbnail draws its page, once each one has been filled with its page's
+ * content (a thumbnail starts as an empty page of the book's size, and asks Bloom for the page
+ * itself afterwards; the real page carries the page's id). Returns undefined while any thumbnail
+ * is still empty, or while Bloom is reloading the pane, so that a poll can ask again.
+ */
+export async function readThumbnailDrawings(
+    page: Page,
+): Promise<IThumbnailDrawing[] | undefined> {
+    return readUnlessDocumentReplaced(async () => {
+        const drawings = await thumbnails(page).evaluateAll(
+            (elements, layoutPattern) => {
+                const layoutClass = new RegExp(layoutPattern);
+                const layoutClasses = (element: Element) =>
+                    [...element.classList].filter((c) => layoutClass.test(c));
+                return elements.map((item) => {
+                    const frame = item.querySelector(".pageContainer");
+                    const drawn = frame?.querySelector(".bloom-page[id]");
+                    if (!frame || !(drawn instanceof HTMLElement)) return null;
+                    // The frame's overflow: hidden clips the page at its padding box, so that is
+                    // the part of the frame that shows.
+                    const frameBox = frame.getBoundingClientRect();
+                    const drawnBox = drawn.getBoundingClientRect();
+                    const style = getComputedStyle(frame);
+                    const padding = {
+                        left: parseFloat(style.paddingLeft),
+                        top: parseFloat(style.paddingTop),
+                        right: parseFloat(style.paddingRight),
+                        bottom: parseFloat(style.paddingBottom),
+                    };
+                    return {
+                        pageId: item.id,
+                        frameLayouts: layoutClasses(frame),
+                        pageLayouts: layoutClasses(drawn),
+                        shownArea: {
+                            x: frameBox.left + frame.clientLeft,
+                            y: frameBox.top + frame.clientTop,
+                            width: frame.clientWidth,
+                            height: frame.clientHeight,
+                        },
+                        pageArea: {
+                            x: frameBox.left + frame.clientLeft + padding.left,
+                            y: frameBox.top + frame.clientTop + padding.top,
+                            width:
+                                frame.clientWidth -
+                                padding.left -
+                                padding.right,
+                            height:
+                                frame.clientHeight -
+                                padding.top -
+                                padding.bottom,
+                        },
+                        drawnPage: {
+                            x: drawnBox.left,
+                            y: drawnBox.top,
+                            width: drawnBox.width,
+                            height: drawnBox.height,
+                        },
+                        unscaledWidth: drawn.offsetWidth,
+                        unscaledHeight: drawn.offsetHeight,
+                        text: drawn.textContent ?? "",
+                    };
+                });
+            },
+            kLayoutClass.source,
+        );
+        if (drawings.length === 0 || drawings.some((d) => d === null))
+            return undefined;
+        return drawings as IThumbnailDrawing[];
     });
 }
