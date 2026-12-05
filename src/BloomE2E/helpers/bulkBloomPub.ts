@@ -153,14 +153,22 @@ async function makeAllBloomPubsInto(
     ).toBeHidden();
 
     const progressLog = page.getByTestId("progress-box-log");
-    await expect
-        .poll(async () => (await getProgressMessages(progressLog)).at(-1), {
-            timeout: 180000,
-            message: "Make All BloomPUBs never said it was done",
-        })
-        .toBe("Done.");
+    const progressDialog = page
+        .getByRole("dialog")
+        .filter({ has: progressLog });
+    // The progress box shows its Close button (Quit, after a fatal error) only once the work has
+    // ended, whether it finished or failed, so a failure is reported at once and Bloom is no
+    // longer writing when the folder is cleaned up. An error line alone does not end the work.
+    await expect(
+        progressDialog.getByRole("button", { name: /^(Close|Quit)$/ }),
+        "Make All BloomPUBs never finished",
+    ).toBeVisible({ timeout: 180000 });
     const messages = await getProgressMessages(progressLog);
     const log = messages.join("\n");
+    expect(
+        messages.at(-1),
+        `Make All BloomPUBs did not finish. The progress box said:\n${log}`,
+    ).toBe("Done.");
     const folder = messages
         .map((message) => /^Creating files in (.+)\.\.\.$/.exec(message)?.[1])
         .find((path) => path !== undefined);
@@ -187,9 +195,6 @@ async function makeAllBloomPubsInto(
         15000,
     );
 
-    const progressDialog = page
-        .getByRole("dialog")
-        .filter({ has: progressLog });
     await realClick(
         progressDialog.getByRole("button", { name: "Close", exact: true }),
     );
