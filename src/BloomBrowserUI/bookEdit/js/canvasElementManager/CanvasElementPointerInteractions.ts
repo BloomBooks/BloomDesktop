@@ -55,6 +55,70 @@ export interface ICanvasElementPointerInteractionsHost {
     resetCropBasis: () => void;
 }
 
+// Whether canvas element `element` paints in front of canvas element `other`, where they
+// overlap. Level is comicaljs's stacking order, and the higher one is in front. A parent bubble
+// and its children share a level, and then the one later in the DOM is in front.
+function isInFrontOf(element: HTMLElement, other: HTMLElement): boolean {
+    const level = Bubble.getBubbleSpec(element).level ?? 0;
+    const otherLevel = Bubble.getBubbleSpec(other).level ?? 0;
+    if (level !== otherLevel) {
+        return level > otherLevel;
+    }
+    return (
+        (other.compareDocumentPosition(element) &
+            Node.DOCUMENT_POSITION_FOLLOWING) !==
+        0
+    );
+}
+
+// Whether a press can land on the canvas element at all. These are the two things comicaljs's
+// own hit search filters on: an invisible element is not there, and one that takes no pointer
+// events cannot be clicked.
+function canBePressed(element: HTMLElement): boolean {
+    const styles = window.getComputedStyle(element);
+    return styles.display !== "none" && styles.pointerEvents !== "none";
+}
+
+// comicaljs ranks the bubbles that a point hits by level alone. The bubbles of a family (a
+// parent bubble and its children) share one level, so where two of them overlap it reports
+// whichever comes first in its list, usually the parent, though the one later in the DOM paints
+// in front. Given comicaljs's hit, this returns the family member that the press is on.
+//
+// A member's outline reaches past its text box, and every text box paints over comicaljs's
+// drawing, so where a child's outline lies over its parent's text box, the parent's words show.
+// So a member whose text box holds the point wins over one whose outline alone holds it, and
+// between two of the same kind, the one in front wins. Like comicaljs's search, this leaves out
+// rotated members, which getRotatedCanvasElementHit deals with, and members that cannot be
+// pressed.
+function getFrontFamilyMemberHit(hit: Bubble, x: number, y: number): Bubble {
+    // isHitByPoint is typed to take a paper.js Point, but paper.js reads any object that has
+    // x and y as a point, and Bloom has no paper.js of its own to make one with.
+    const point = { x, y } as Parameters<Bubble["isHitByPoint"]>[0];
+    let front = hit;
+    let frontIsOnTextBox = hit.isContentHitByPoint(point);
+    for (const relative of Comical.findRelatives(hit)) {
+        if (
+            relative.content.classList.contains(kRotatedClass) ||
+            !canBePressed(relative.content)
+        ) {
+            continue;
+        }
+        const isOnTextBox = relative.isContentHitByPoint(point);
+        if (!isOnTextBox && !relative.isHitByPoint(point)) {
+            continue;
+        }
+        const beatsFront =
+            (isOnTextBox && !frontIsOnTextBox) ||
+            (isOnTextBox === frontIsOnTextBox &&
+                isInFrontOf(relative.content, front.content));
+        if (beatsFront) {
+            front = relative;
+            frontIsOnTextBox = isOnTextBox;
+        }
+    }
+    return front;
+}
+
 export class CanvasElementPointerInteractions {
     private host: ICanvasElementPointerInteractionsHost;
     private guideProvider: CanvasGuideProvider;
@@ -140,13 +204,15 @@ export class CanvasElementPointerInteractions {
         x: number,
         y: number,
     ): Bubble | undefined {
-        const unrotatedHit = Comical.getBubbleHit(
+        const comicalHit = Comical.getBubbleHit(
             bloomCanvas,
             x,
             y,
             true, // only consider canvas elements with pointer events allowed.
             `.${kRotatedClass}`,
         );
+        const unrotatedHit =
+            comicalHit && getFrontFamilyMemberHit(comicalHit, x, y);
         const rotatedHit = this.getRotatedCanvasElementHit(bloomCanvas, x, y);
         if (!rotatedHit) {
             return unrotatedHit;
@@ -154,12 +220,9 @@ export class CanvasElementPointerInteractions {
         if (!unrotatedHit) {
             return rotatedHit;
         }
-        // Level is comicaljs's stacking order; the higher one is in front.
-        const rotatedLevel =
-            Bubble.getBubbleSpec(rotatedHit.content).level ?? 0;
-        const unrotatedLevel =
-            Bubble.getBubbleSpec(unrotatedHit.content).level ?? 0;
-        return rotatedLevel >= unrotatedLevel ? rotatedHit : unrotatedHit;
+        return isInFrontOf(rotatedHit.content, unrotatedHit.content)
+            ? rotatedHit
+            : unrotatedHit;
     }
 
     private getRotatedCanvasElementHit(
@@ -168,7 +231,6 @@ export class CanvasElementPointerInteractions {
         y: number,
     ): Bubble | undefined {
         let hit: HTMLElement | undefined;
-        let hitLevel = Number.NEGATIVE_INFINITY;
         Array.from(bloomCanvas.getElementsByClassName(kRotatedClass)).forEach(
             (element) => {
                 if (
@@ -177,19 +239,13 @@ export class CanvasElementPointerInteractions {
                 ) {
                     return;
                 }
-                const styles = window.getComputedStyle(element);
-                // Match the two things comicaljs filters on: an invisible element is not there,
-                // and one that takes no pointer events cannot be clicked.
                 if (
-                    styles.display === "none" ||
-                    styles.pointerEvents === "none" ||
+                    !canBePressed(element) ||
                     !isPointInsideRotatedCanvasElement(element, x, y)
                 ) {
                     return;
                 }
-                const level = Bubble.getBubbleSpec(element).level ?? 0;
-                if (level >= hitLevel) {
-                    hitLevel = level;
+                if (!hit || isInFrontOf(element, hit)) {
                     hit = element;
                 }
             },
