@@ -20,6 +20,7 @@ import {
 } from "./libSynphony/synphony_lib";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
 import {
+    clearWordCache,
     DataGPC,
     DataWord,
     TextFragment,
@@ -1567,6 +1568,10 @@ export class ReaderToolsModel {
         // add words to the word list
         ReadersSynphonyWrapper.addWords(this.allWords);
         theOneLibSynphony.processVocabularyGroups();
+        // The word cache answers by the graphemes asked about, not by the word list. A question
+        // asked while the list was being reloaded, and so empty, would otherwise keep getting
+        // its empty answer until someone asked about other graphemes. (BL-17314)
+        clearWordCache();
     }
 
     /**
