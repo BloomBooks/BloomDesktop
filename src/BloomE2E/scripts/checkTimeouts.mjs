@@ -11,12 +11,14 @@
 //    "deadline" or "wait ms", as in `click({ timeout: 5000 })`, `{ timeoutMs: 30000 }`,
 //    `timeoutMs = 30000`, `const LAUNCH_DEADLINE_MS = 300000` or `const kTableWaitMs = 5000`;
 //  - a positional argument whose parameter has such a name, as the 30000 of
-//    `confirmRecycleBox(bloomPid, 30000)`, where the function is declared in kHelperFolders or in
-//    the same file;
+//    `confirmRecycleBox(bloomPid, 30000)`, where the function is one that the file declares or
+//    imports from kHelperFolders;
 //  - the argument of `test.setTimeout()`, `testInfo.setTimeout()` or `test.info().setTimeout()`;
 //  - the time now plus a number, as in `const stopAt = Date.now() + 15000`.
-// It is also the fallback in such a value (`options.timeout ?? 15000`) and a number added to a name
-// there (the 15000 of `timeout: kBaseTimeout + 15000`).
+// It is also the fallback in such a value (`options.timeout ?? 15000`), a number added to a name
+// there (the 15000 of `timeout: kBaseTimeout + 15000`), and a number multiplied by a count (the
+// 90000 of `kLayouts.length * 90000`), though not one that multiplies a deadline
+// (`2 * kShellTimeout`), which is already stretched.
 // Code that runs in the page (a function given to page.evaluate() and the like, inline or by name)
 // cannot call slowed(), so its numbers are not checked.
 // A wait that should not stretch is rare, such as a short wait for something that should not
@@ -45,9 +47,12 @@ const kCheckedFolders = [
 /** The folders whose functions any file may call. */
 const kHelperFolders = ["fixtures", "helpers"];
 
-/** True when `name` holds a deadline: kProbeTimeoutMs, LAUNCH_DEADLINE_MS, kTableWaitMs, WAIT_MS. */
+/** Words in a name that holds a deadline: kProbeTimeoutMs, LAUNCH_DEADLINE_MS, kTableWaitMs. */
+const kDeadlinePattern = /timeout|deadline|wait_?ms/i;
+
+/** True when `name` holds a deadline. */
 function isDeadlineName(name) {
-    return /timeout|deadline|wait_?ms/i.test(nameText(name) ?? "");
+    return kDeadlinePattern.test(nameText(name) ?? "");
 }
 
 /** `test.setTimeout`, `testInfo.setTimeout` and `test.info().setTimeout` */
@@ -76,8 +81,10 @@ function isConstantNumber(node) {
 
 /**
  * The bare numbers that `value` holds as a deadline: all of it when it is a number, the fallback
- * of `options.timeout ?? 15000`, and each number added to a name, as the 15000 of
- * `kBaseTimeout + 15000`. A number that multiplies a name scales it, so it is not one.
+ * of `options.timeout ?? 15000`, each number added to a name, as the 15000 of
+ * `kBaseTimeout + 15000`, and a number multiplied by a count, as the 90000 of
+ * `kLayouts.length * 90000`. A number that multiplies a deadline (`2 * kShellTimeout`) scales
+ * a time that is already stretched, so it is not one.
  */
 function bareDeadlinesIn(value) {
     if (!value) return [];
@@ -94,9 +101,23 @@ function bareDeadlinesIn(value) {
                 ...bareDeadlinesIn(value.left),
                 ...bareDeadlinesIn(value.right),
             ];
+        case ts.SyntaxKind.AsteriskToken: {
+            const [number, other] = isConstantNumber(value.left)
+                ? [value.left, value.right]
+                : [value.right, value.left];
+            return isConstantNumber(number) && !holdsDeadline(other)
+                ? [number]
+                : [];
+        }
         default:
             return [];
     }
+}
+
+/** True when the text of `node` mentions a deadline's name or slowed(), so it holds a time. */
+function holdsDeadline(node) {
+    const text = node.getText();
+    return kDeadlinePattern.test(text) || text.includes("slowed(");
 }
 
 function nameText(name) {
@@ -166,34 +187,90 @@ function declaredFunction(node) {
 }
 
 /**
- * The functions in `sources` that take a deadline as a positional parameter, by name, each with
- * the positions of those parameters: `confirmRecycleBox(bloomPid, timeoutMs)` gives
- * confirmRecycleBox → [1]. A number passed there is a deadline too.
+ * The functions in `sources` that take a deadline as a positional parameter, keyed by
+ * functionKey(), each with the positions of those parameters: `confirmRecycleBox(bloomPid,
+ * timeoutMs)` in helpers/winformsConfirmRecycle.ts gives
+ * `…/helpers/winformsconfirmrecycle#confirmRecycleBox` → [1]. A number passed there is a deadline.
  */
 export function deadlineParameters(sources) {
     const result = new Map();
-    const visit = (node) => {
-        const declared = declaredFunction(node);
-        if (declared) {
-            const positions = declared.fn.parameters.flatMap((p, i) =>
-                isDeadlineName(p.name) ? [i] : [],
-            );
-            if (positions.length) result.set(declared.name, positions);
-        }
-        ts.forEachChild(node, visit);
-    };
-    for (const source of sources) visit(source);
+    for (const source of sources) {
+        const visit = (node) => {
+            const declared = declaredFunction(node);
+            if (declared) {
+                const positions = declared.fn.parameters.flatMap((p, i) =>
+                    isDeadlineName(p.name) ? [i] : [],
+                );
+                if (positions.length)
+                    result.set(
+                        functionKey(source.fileName, declared.name),
+                        positions,
+                    );
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+    }
     return result;
+}
+
+/**
+ * The key of the function `name` declared in the module at `file`. Two helpers may share a name
+ * (both messageBox.ts and nativeDialogs.ts have a readAndCloseMessageBox) with the deadline in
+ * different positions, so the key names the module too.
+ */
+function functionKey(file, name) {
+    const module = path
+        .resolve(file)
+        .replace(/\.m?ts$/, "")
+        .replaceAll("\\", "/")
+        .toLowerCase();
+    return `${module}#${name}`;
+}
+
+/** Each named import in `source` (`import { a, b as c } from "x"`), with the module it is from. */
+function namedImports(source) {
+    return source.statements.flatMap((statement) => {
+        const bindings = ts.isImportDeclaration(statement)
+            ? statement.importClause?.namedBindings
+            : undefined;
+        if (!bindings || !ts.isNamedImports(bindings)) return [];
+        const from = statement.moduleSpecifier.text;
+        return bindings.elements.map((element) => ({ element, from }));
+    });
+}
+
+/**
+ * A function that gives, for a function name that `source` calls, the key (functionKey()) of the
+ * function it means: the one that it imports from a relative module under that name, or else its
+ * own.
+ */
+function calledFunctionKeyOf(source) {
+    const keys = new Map(
+        namedImports(source)
+            .filter(({ from }) => from.startsWith("."))
+            .map(({ element, from }) => [
+                element.name.text,
+                functionKey(
+                    path.resolve(path.dirname(source.fileName), from),
+                    (element.propertyName ?? element.name).text,
+                ),
+            ]),
+    );
+    return (name) => keys.get(name) ?? functionKey(source.fileName, name);
 }
 
 /** Every bare deadline in `source`, as the nodes that hold the number. */
 function findBareDeadlines(source, deadlineParams) {
     const found = [];
     const callbackNames = pageCallbackNames(source);
+    const calledKeyOf = calledFunctionKeyOf(source);
     const visit = (node) => {
         if (runsInPage(node, callbackNames)) return;
-        if (ts.isCallExpression(node))
-            for (const i of deadlineParams.get(calleeName(node)) ?? [])
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression))
+            for (const i of deadlineParams.get(
+                calledKeyOf(node.expression.text),
+            ) ?? [])
                 found.push(...bareDeadlinesIn(node.arguments[i]));
         if (
             (ts.isPropertyAssignment(node) ||
@@ -237,14 +314,8 @@ function slowedImport(file) {
 
 /** True when the file already imports slowed. */
 function importsSlowed(source) {
-    return source.statements.some(
-        (s) =>
-            ts.isImportDeclaration(s) &&
-            s.importClause?.namedBindings &&
-            ts.isNamedImports(s.importClause.namedBindings) &&
-            s.importClause.namedBindings.elements.some(
-                (e) => e.name.text === "slowed",
-            ),
+    return namedImports(source).some(
+        ({ element }) => element.name.text === "slowed",
     );
 }
 
