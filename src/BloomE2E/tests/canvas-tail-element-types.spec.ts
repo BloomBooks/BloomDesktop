@@ -152,7 +152,7 @@ async function savePage(
  * ComicalJS writes the same color as "#ffffff" in one drawing and "rgb(255, 255, 255)" in another.
  */
 function paint(value: string): string {
-    // A gradient (a Caption's background) is referred to by an id made afresh for each drawing.
+    // A gradient (a Caption's background) is referred to by an id, which names no color.
     if (value.startsWith("url(")) return "gradient";
     try {
         return cssColorToHex(value);

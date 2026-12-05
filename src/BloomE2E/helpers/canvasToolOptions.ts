@@ -586,6 +586,40 @@ export async function readSavedCanvasShapes(
     );
 }
 
+/**
+ * For each shape of one page's saved drawing (svg.comical-generated) that is filled from a
+ * gradient (fill="url(#id)"), in document order: the colors of that gradient's stops, found the
+ * way a reader of the book finds them, as the first element in the whole saved book with that id;
+ * null when there is no such element, which a reader draws as no fill at all. `page` is used only
+ * as a DOM parser.
+ */
+export async function readSavedGradientFills(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+): Promise<(string[] | null)[]> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id }) => {
+            const saved = new DOMParser().parseFromString(source, "text/html");
+            return Array.from(
+                saved.querySelectorAll(
+                    `.bloom-page[id="${id}"] svg.comical-generated [fill^="url(#"]`,
+                ),
+            ).map((shape) => {
+                // The fill is "url(#<id>)", as the selector requires.
+                const gradientId = shape.getAttribute("fill")!.slice(5, -1);
+                const gradient = saved.getElementById(gradientId);
+                if (!gradient) return null;
+                return Array.from(gradient.querySelectorAll("stop")).map(
+                    (stop) => stop.getAttribute("stop-color") ?? "",
+                );
+            });
+        },
+        { source: html, id: pageId },
+    );
+}
+
 /** What a canvas element's saved data-bubble says about how ComicalJS draws it. */
 export interface ISavedBubbleSpec {
     /** The ComicalJS style, the Element Type's value (e.g. "pointedArcs" for Exclamation). */
