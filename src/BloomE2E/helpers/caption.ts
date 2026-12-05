@@ -14,6 +14,7 @@
 
 import { test, type Page } from "@playwright/test";
 import * as path from "node:path";
+import { slowed } from "../fixtures/slowMode";
 
 /** How a step ended, in the caption's terms. */
 export type CaptionStepStatus = "passed" | "failed" | "fixme";
@@ -48,7 +49,7 @@ export type StepFunction = <T>(
 
 // A call into the page is cosmetic, so it gets a short leash: a shell that is navigating can leave
 // an evaluate pending for as long as the navigation takes, and no test should wait on that.
-const kCaptionCallTimeoutMs = 2000;
+const kCaptionCallTimeoutMs = slowed(2000);
 
 // The current test's "begin", and the shell page that received it. A restarted Bloom has a new
 // shell whose caption knows no test and shows nothing, so the first instruction sent to a page

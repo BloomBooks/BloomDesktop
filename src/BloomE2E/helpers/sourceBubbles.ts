@@ -10,6 +10,7 @@ import { expect, type Page } from "@playwright/test";
 import { clickInGroup, editablePageFrame } from "./bookMaking";
 import { clickInPageFrameAt, pageFrameOrigin } from "./formatDialog";
 import { waitForClickToSettle } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** One language's text, as a box or a source bubble shows it. */
 export interface ILanguageText {
@@ -126,7 +127,7 @@ export async function scrollSourceBubbleIntoView(
                 return steady;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 intervals: [100],
                 message: "The source bubble never held still after the scroll.",
             },
@@ -197,7 +198,7 @@ export async function getSourceBubble(
                 return steady;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 intervals: [250],
                 message: "The source bubble never held still.",
             },
@@ -228,7 +229,7 @@ export async function waitForSourceBubbleSetup(
             .nth(groupIndex)
             .locator(".bloom-editable:focus"),
         "Bloom never put the insertion point in the text box, which it does once the page's source bubbles are set up.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
 }
 
 /**
@@ -255,7 +256,7 @@ export async function expectSourceBubbleLanguageReadable(
     await expect(
         shown,
         `The source bubble's ${language} tab does not show the ${language} text.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     await expect(shown).toContainText(text);
     await expect(
         bubble.locator(`.source-text:not([lang="${language}"]):visible`),
@@ -328,7 +329,7 @@ export async function expectSourceBubbleStates(
                     shown = await getSourceBubbleStates(page);
                     return shown;
                 },
-                { timeout: 15000 },
+                { timeout: slowed(15000) },
             )
             .toEqual(expected);
     } catch {
@@ -544,13 +545,13 @@ export async function clickIntoGroup(
                 "xpath=ancestor::*[contains(@class, 'bloom-canvas-element')][@data-bloom-active='true']",
             ),
             `Clicking the canvas element of text box ${groupIndex + 1} did not select it.`,
-        ).toHaveCount(1, { timeout: 15000 });
+        ).toHaveCount(1, { timeout: slowed(15000) });
         await box.click();
     }
     await expect(
         box,
         `Clicking into the "${lang}" box of text box ${groupIndex + 1} did not give it the insertion point.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
 }
 
 /**
@@ -568,10 +569,10 @@ export async function expectPictureSelected(
             '.bloom-canvas .bloom-backgroundImage[data-bloom-active="true"]',
         ),
         `${message} The click did not select the picture.`,
-    ).toHaveCount(1, { timeout: 15000 });
+    ).toHaveCount(1, { timeout: slowed(15000) });
     await expect
         .poll(() => getFocusedGroupIndex(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${message} A text box kept the insertion point after the click on the picture.`,
         })
         .toBe(-1);
@@ -665,7 +666,7 @@ export async function expectMouseMovesLeaveSourceBubbles(
                         return steady;
                     },
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         intervals: [100],
                         message: `The source bubbles never held still after the page scrolled ${scrolledOver} into view.`,
                     },
@@ -886,7 +887,7 @@ export async function getSourceBubbleTabs(
                 return steady;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 intervals: [250],
                 message: "The source bubble's tabs never held still.",
             },
@@ -935,7 +936,7 @@ export async function chooseSourceBubbleLanguage(
                 (await getSourceBubbleTabs(page, groupSelector, groupIndex))
                     .showing,
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `After choosing ${language}, the source bubble does not show its text alone.`,
             },
         )

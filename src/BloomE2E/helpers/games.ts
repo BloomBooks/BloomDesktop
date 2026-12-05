@@ -31,6 +31,7 @@ import type { IViewRect } from "./pageView";
 import { realClick, waitForClickToSettle } from "./realClick";
 import { armFileChooser } from "./talkingBook";
 import { expandToolByHeader, toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 export type GameTab = "Start" | "Correct" | "Wrong" | "Play";
 export const kGameTabs: GameTab[] = ["Start", "Correct", "Wrong", "Play"];
 
@@ -53,7 +54,7 @@ export async function getGameTabPlacements(page: Page): Promise<{
     await expect(
         gameTab(page, "Play"),
         "The page being edited shows no game tabs.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     const rectOf = (l: Locator) =>
         l.evaluate((e) => {
             const r = e.getBoundingClientRect();
@@ -96,7 +97,7 @@ export async function clickGameTab(page: Page, tab: GameTab): Promise<void> {
     await gameTab(page, tab).click();
     await expect
         .poll(() => getGameTabShowing(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Clicking the ${tab} game tab did not show the page in that state.`,
         })
         .toBe(tab);
@@ -153,7 +154,7 @@ export async function goToGamePage(page: Page, pageId: string): Promise<void> {
     await expect(
         gameTab(page, "Play"),
         "The page being edited never showed its game tabs (Start, Correct, Wrong, Play).",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     if ((await getGameTabShowing(page)) === "Play") {
         await clickGameTab(page, "Start");
     }
@@ -161,7 +162,7 @@ export async function goToGamePage(page: Page, pageId: string): Promise<void> {
     await expect(
         editablePageFrame(page).locator('[data-target-of=""]'),
         "The Game tool never assigned the page's targets to its items.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -205,7 +206,7 @@ export async function expectDraggableItem(
     await expect(
         editablePageFrame(page).locator(`[data-draggable-id="${draggableId}"]`),
         message,
-    ).toHaveCount(present ? 1 : 0, { timeout: 15000 });
+    ).toHaveCount(present ? 1 : 0, { timeout: slowed(15000) });
 }
 
 /** Where each draggable item on the page being edited is now. */
@@ -295,7 +296,7 @@ export async function dragItemOntoItsTarget(page: Page): Promise<string> {
     await expect(
         item,
         `Dragging item ${id} onto its target did not place it there.`,
-    ).toHaveClass(/bloom-draggedToTarget/, { timeout: 10000 });
+    ).toHaveClass(/bloom-draggedToTarget/, { timeout: slowed(10000) });
     return id;
 }
 
@@ -332,7 +333,7 @@ export async function dragGamePaletteItemOntoPage(
     );
     await expect
         .poll(async () => canvasElements(page).count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Dragging the Game tool's ${item} item onto the page did not add a canvas element.`,
         })
         .toBe(existing.length + 1);
@@ -364,7 +365,7 @@ export async function selectTextBoxInsideAnotherItem(
     await expect(
         textBox,
         `Clicking ${what} twice did not select it.`,
-    ).toHaveAttribute("data-bloom-active", "true", { timeout: 15000 });
+    ).toHaveAttribute("data-bloom-active", "true", { timeout: slowed(15000) });
 }
 
 /** How a target shows the picture that belongs on it, as getPictureOnTarget reports it. */
@@ -479,7 +480,7 @@ export async function chooseGameSoundFile(
     await expect(
         control,
         `The Game tool shows no ${soundType} sound menu for this page.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await armFileChooser(page, filePath);
     await control.locator('[aria-haspopup="listbox"]').click();
     // The menu's "Choose..." item, found by its value, since its label is localized.
@@ -487,7 +488,7 @@ export async function chooseGameSoundFile(
     const fileName = path.basename(filePath);
     await expect
         .poll(() => getGameSound(page, soundType), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `The page never named ${fileName} as its ${soundType} sound.`,
         })
         .toBe(fileName);
@@ -533,14 +534,14 @@ export async function chooseDraggableItemSoundFile(
     await movePointerToGamePageCorner(page);
     await expect
         .poll(async () => menus.count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: 'Choosing "Choose..." left a menu on screen.',
         })
         .toBe(0);
     const fileName = path.basename(filePath);
     await expect
         .poll(() => getDraggableItemSound(page, draggableId), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `The draggable item never named ${fileName} as its sound.`,
         })
         .toBe(fileName);
@@ -568,12 +569,12 @@ export async function readDraggableItemSoundMenu(
     await expect(
         row,
         "The draggable item's menu has no sound row (a row with a speaker icon).",
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     const rowLabel = (await row.innerText()).trim();
     await row.hover();
     await expect
         .poll(async () => menus.count(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Resting the pointer on the sound row "${rowLabel}" did not open its submenu.`,
         })
         .toBe(2);
@@ -592,7 +593,7 @@ export async function readDraggableItemSoundMenu(
         await menus.last().press("Escape");
         await expect
             .poll(async () => menus.count(), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Pressing Escape on the sound submenu did not close it.",
             })
@@ -601,7 +602,7 @@ export async function readDraggableItemSoundMenu(
     if ((await menus.count()) > 0) await menus.first().press("Escape");
     await expect
         .poll(async () => menus.count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Pressing Escape did not close the draggable item's menu.",
         })
         .toBe(0);
@@ -837,7 +838,7 @@ export async function waitForDraggableVideosShown(
                     ),
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The game never set up all its draggable videos, showing their first frame, paused.",
             },
@@ -904,7 +905,7 @@ export async function dragDraggableItemOnto(
     await expect(
         item,
         `Dragging item ${itemId} onto the target of ${targetOf} did not leave it on a target.`,
-    ).toHaveClass(/bloom-draggedToTarget/, { timeout: 10000 });
+    ).toHaveClass(/bloom-draggedToTarget/, { timeout: slowed(10000) });
     // Both boxes are read at the same moment, in the page's own document: in the BloomPUB preview
     // the drag also nudges Bloom Player's page slider, which then slides the page back, so a box
     // read before the drag is not where the target is now.

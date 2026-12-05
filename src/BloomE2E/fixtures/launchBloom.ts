@@ -34,6 +34,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { slowed } from "./slowMode";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -564,14 +565,14 @@ export function launchWithDontDisturb(): boolean {
  * the moment Bloom answers. The launching fixture's own timeout (bloomTest.ts) is longer, so a
  * launch that does give up reports why.
  */
-export const LAUNCH_DEADLINE_MS = 300000;
+export const LAUNCH_DEADLINE_MS = slowed(300000);
 
 /**
  * How long one probe of a port's instanceInfo may take. A probe that times out is simply sent
  * again on the next pass, so this never fails a launch by itself; it only keeps one unanswered
  * request from holding up the whole wait.
  */
-const PROBE_TIMEOUT_MS = 30000;
+const PROBE_TIMEOUT_MS = slowed(30000);
 
 /**
  * The environment the Bloom we launch runs in. One variable decides where its windows go,
@@ -972,7 +973,7 @@ public static class BloomE2eClose {
             execFileSync(
                 "powershell",
                 ["-NoProfile", "-NonInteractive", "-Command", script],
-                { encoding: "utf8", timeout: 30000 },
+                { encoding: "utf8", timeout: slowed(30000) },
             ).trim(),
         );
     } catch {
@@ -1008,7 +1009,7 @@ public static class BloomE2eWindows {
         const titles = execFileSync(
             "powershell",
             ["-NoProfile", "-NonInteractive", "-Command", script],
-            { encoding: "utf8", timeout: 30000 },
+            { encoding: "utf8", timeout: slowed(30000) },
         ).trim();
         return titles || "none";
     } catch {
@@ -1226,7 +1227,7 @@ async function startBloomOn(
         // Quick probes: the deadline has passed, and this is only for the message.
         const seen: string[] = [];
         for (const port of CANDIDATE_PORTS) {
-            const info = await readInstanceInfo(port, 2000);
+            const info = await readInstanceInfo(port, slowed(2000));
             if (info?.editableCollectionFolder)
                 seen.push(`${port} -> ${info.editableCollectionFolder}`);
         }
@@ -1321,7 +1322,7 @@ async function waitForRelaunchedBloom(
     const seen: string[] = [];
     // Quick probes: the deadline has passed.
     for (const port of CANDIDATE_PORTS) {
-        const info = await readInstanceInfo(port, 2000);
+        const info = await readInstanceInfo(port, slowed(2000));
         if (!info) continue;
         seen.push(
             `${port} -> ${info.editableCollectionFolder ?? "no collection"}`,
@@ -1361,7 +1362,7 @@ async function killAndWaitForBloomToExit(
 ): Promise<void> {
     killProcessTree(running.pids);
     // Confirm rather than assume: taskkill has been seen to under-kill.
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + slowed(15000);
     // "Dark" means OUR Bloom no longer answers there. Another run's Bloom, started side by side with
     // this one, can take the port the moment ours lets it go, and that is no survivor of ours. A
     // Bloom that does not report its process id is taken to be ours.
@@ -1422,7 +1423,7 @@ function removeTempRoot(tempRoot: string): void {
 
 // How long a teardown keeps trying to delete a temp folder that a process other than Bloom
 // still holds after Bloom has exited. Such holds seen on CI ended within 2 seconds (BL-17100).
-const HELD_TEMP_FOLDER_WAIT_MS = 15000;
+const HELD_TEMP_FOLDER_WAIT_MS = slowed(15000);
 
 export async function launchBloom(
     options: ILaunchBloomOptions,
@@ -1551,7 +1552,7 @@ export async function launchBloom(
             launched.bloomPid = running.servingPid;
         },
 
-        quitAndRestart: async (timeoutMs = 60000) => {
+        quitAndRestart: async (timeoutMs = slowed(60000)) => {
             await quitAndWaitForExit(running!, timeoutMs);
             // As for restart(): Bloom releases its file handles slightly after it exits.
             await delay(1000);

@@ -15,6 +15,7 @@
 // add it here.
 
 import type { Frame, Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Click the element with a real mouse press and release at its centre, after scrolling it into
@@ -22,7 +23,7 @@ import type { Frame, Locator, Page } from "@playwright/test";
  */
 export async function realClick(
     locator: Locator,
-    timeoutMs = 15000,
+    timeoutMs = slowed(15000),
 ): Promise<void> {
     await locator.waitFor({ state: "visible", timeout: timeoutMs });
     await locator.scrollIntoViewIfNeeded({ timeout: timeoutMs });
@@ -46,7 +47,7 @@ export async function realClick(
  */
 export async function realRightClick(
     locator: Locator,
-    timeoutMs = 15000,
+    timeoutMs = slowed(15000),
 ): Promise<void> {
     await locator.waitFor({ state: "visible", timeout: timeoutMs });
     await locator.scrollIntoViewIfNeeded({ timeout: timeoutMs });

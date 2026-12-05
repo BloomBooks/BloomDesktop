@@ -13,6 +13,7 @@ import {
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { realClick } from "./realClick";
 import { armFileChooser } from "./talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Give Bloom a registered user with an email. Creating a Team Collection and checking a book out
@@ -109,7 +110,7 @@ export async function checkOutSelectedBook(page: Page): Promise<void> {
     await realClick(page.locator("button.checkout-button"));
     await expect
         .poll(() => isSelectedBookSaveable(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Bloom never said the book was checked out to me",
         })
         .toBe(true);
@@ -131,7 +132,7 @@ export async function checkInSelectedBook(page: Page): Promise<void> {
     await realClick(page.locator("button.checkin-button"));
     await expect
         .poll(() => isSelectedBookSaveable(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "Bloom never said the book was checked in",
         })
         .toBe(false);

@@ -58,11 +58,12 @@ import {
 } from "./geometry";
 import { realClick } from "./realClick";
 import { undo } from "./undo";
+import { slowed } from "../fixtures/slowMode";
 
 // How long a table helper waits for the page to show something. Everything waited for here is
 // done by the page's own script in a few milliseconds, so a wait that runs out is a failure, and a
 // long timeout only delays the report of it.
-const kTableWaitMs = 5000;
+const kTableWaitMs = slowed(5000);
 
 /** What a cell holds, as the table records it in `data-content-type`. */
 export type CellContentType = "text" | "image" | "video" | "table";
@@ -581,7 +582,7 @@ export async function clickCell(
     // inside the page turned a one-second wait into several minutes.
     try {
         await expect(target).toHaveClass(/\bcell--selected\b/, {
-            timeout: 5000,
+            timeout: slowed(5000),
         });
     } catch {
         throw new Error(
@@ -678,7 +679,9 @@ export async function clickCellPicture(
     await page.mouse.down();
     await page.mouse.up();
     try {
-        await expect(target).toHaveClass(/cell--selected/, { timeout: 5000 });
+        await expect(target).toHaveClass(/cell--selected/, {
+            timeout: slowed(5000),
+        });
     } catch {
         throw new Error(
             `Pressing the picture in the cell at row ${row}, column ${column} did not select ` +
@@ -691,7 +694,7 @@ export async function clickCellPicture(
         target.locator('.bloom-canvas-element[data-bloom-active="true"]'),
         `Pressing the picture in the cell at row ${row}, column ${column} selected the cell but ` +
             `not its picture, so the picture's toolbar is not on offer.`,
-    ).toHaveCount(1, { timeout: 5000 });
+    ).toHaveCount(1, { timeout: slowed(5000) });
     return target;
 }
 
@@ -739,7 +742,7 @@ async function pressToPutCaretIn(
     await page.mouse.down();
     await page.mouse.up();
     try {
-        await expect(textBox).toBeFocused({ timeout: 5000 });
+        await expect(textBox).toBeFocused({ timeout: slowed(5000) });
     } catch {
         throw new Error(
             `One click on ${what} did not put the caret in it. ` +
@@ -846,7 +849,7 @@ async function focusCellTextBox(
     if (isInNestedTable) await clickCell(page, row, column, tableIndex);
     await realClick(box);
     try {
-        await expect(box).toBeFocused({ timeout: 5000 });
+        await expect(box).toBeFocused({ timeout: slowed(5000) });
     } catch {
         const cellBox = await requireBox(box, "the text box");
         throw new Error(
@@ -890,7 +893,7 @@ export async function typeInCell(
     );
     await clearCellTextBox(box);
     if (text) await page.keyboard.insertText(text);
-    await expect(box).toHaveText(text, { timeout: 15000 });
+    await expect(box).toHaveText(text, { timeout: slowed(15000) });
 }
 
 /**
@@ -908,7 +911,7 @@ async function clearCellTextBox(box: Locator): Promise<void> {
     await expect(
         box,
         "Select-all and Delete did not empty the cell's text box.",
-    ).toHaveText("", { timeout: 15000 });
+    ).toHaveText("", { timeout: slowed(15000) });
 }
 
 /**
@@ -935,7 +938,7 @@ export async function typeInCellKeyByKey(
     );
     await clearCellTextBox(box);
     await box.pressSequentially(text, { delay: 30 });
-    await expect(box).toHaveText(text, { timeout: 15000 });
+    await expect(box).toHaveText(text, { timeout: slowed(15000) });
 }
 
 /** What one language's box in a cell holds. */
@@ -1137,7 +1140,7 @@ export async function rightClickCellExpectingNoCellMenu(
     await editablePageFrame(page)
         .locator("[data-btable-menu]:visible, .MuiMenu-list:visible")
         .first()
-        .waitFor({ state: "visible", timeout: 2000 })
+        .waitFor({ state: "visible", timeout: slowed(2000) })
         .catch(() => undefined);
     return getOpenMenus(page);
 }
@@ -1175,7 +1178,7 @@ export async function rightClickCellTextExpectingNoCellMenu(
     await editablePageFrame(page)
         .locator("[data-btable-menu]:visible, .MuiMenu-list:visible")
         .first()
-        .waitFor({ state: "visible", timeout: 2000 })
+        .waitFor({ state: "visible", timeout: slowed(2000) })
         .catch(() => undefined);
     return getOpenMenus(page);
 }
@@ -1238,7 +1241,7 @@ export async function closeAnyMenu(page: Page): Promise<void> {
         await anyMenu.press("Escape").catch(() => undefined);
         await page.keyboard.press("Escape");
         await anyMenu
-            .waitFor({ state: "hidden", timeout: 5000 })
+            .waitFor({ state: "hidden", timeout: slowed(5000) })
             .catch(() => undefined);
     }
 }
@@ -1467,7 +1470,7 @@ export async function selectTableElement(
     );
     await expect
         .poll(async () => active.count(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `Pressing the top left corner of table ${tableIndex} did not select the canvas ` +
                 `element it sits in.`,
@@ -1766,7 +1769,7 @@ export async function expectFormatGearInsideCell(
     await expect(
         target,
         `The format gear belongs to a different cell than row ${row}, column ${column}.`,
-    ).toHaveClass(/cell--selected/, { timeout: 5000 });
+    ).toHaveClass(/cell--selected/, { timeout: slowed(5000) });
     expectInside(
         rects.gear!,
         rects.cell!,
@@ -2119,7 +2122,7 @@ export async function expectOverflowMarksMatchWhatFits(
             },
             {
                 // Bloom's one-second delay, plus room for the check itself.
-                timeout: 1000 + kTableWaitMs,
+                timeout: slowed(1000) + kTableWaitMs,
                 message:
                     "Bloom's overflow marks should agree with which cells' text fits.",
             },
@@ -2185,7 +2188,7 @@ export async function waitForCellOverflowMarks(
     tableIndex = 0,
 ): Promise<void> {
     // Bloom's one-second delay, plus room for the check itself.
-    const deadline = Date.now() + 1000 + kTableWaitMs;
+    const deadline = Date.now() + slowed(1000) + kTableWaitMs;
     let lastReading = "";
     for (;;) {
         try {
@@ -2194,7 +2197,7 @@ export async function waitForCellOverflowMarks(
                 row,
                 column,
                 tableIndex,
-                1000,
+                slowed(1000),
             );
             if (marks.length > 0 === marked) return;
             lastReading = `its marks were: ${marks.join(", ") || "none"}`;
@@ -2378,7 +2381,7 @@ export async function dragAcrossCellText(
     // than with the mouse up. What it ends up as is the caller's to judge, so a drag that selects
     // nothing is returned as nothing rather than thrown here.
     await expect
-        .poll(selection, { timeout: 10000 })
+        .poll(selection, { timeout: slowed(10000) })
         .not.toBe("")
         .catch(() => undefined);
     return selection();
@@ -2723,7 +2726,7 @@ export async function getCellLanguagesShownIn(
     column: number,
 ): Promise<string[]> {
     const target = frame.locator(`[id="${pageId}"] .bloom-table`).first();
-    await target.waitFor({ state: "attached", timeout: 30000 });
+    await target.waitFor({ state: "attached", timeout: slowed(30000) });
     return target.evaluate(
         (element, where) => {
             const widths = element.getAttribute("data-column-widths") ?? "";

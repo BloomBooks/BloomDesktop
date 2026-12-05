@@ -11,6 +11,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { canvas } from "./canvasElements";
+import { slowed } from "../fixtures/slowMode";
 
 /** One tail of a bubble, as ComicalJS saved it, in the drawing surface's own coordinates. */
 export interface ITailSpec {
@@ -120,7 +121,7 @@ export async function drawingPointOnScreen(
     y: number,
 ): Promise<IScreenPoint> {
     const drawing = comicalDrawing(page);
-    const box = await drawing.boundingBox({ timeout: 15000 });
+    const box = await drawing.boundingBox({ timeout: slowed(15000) });
     if (!box)
         throw new Error(
             "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
@@ -151,7 +152,7 @@ export async function findOpaqueDrawingPointNear(
     radius = 8,
 ): Promise<IOpaqueDrawingPoint> {
     const drawing = comicalDrawing(page);
-    const box = await drawing.boundingBox({ timeout: 15000 });
+    const box = await drawing.boundingBox({ timeout: slowed(15000) });
     if (!box)
         throw new Error(
             "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
@@ -225,7 +226,7 @@ export async function isDrawingClearAt(
     at: IScreenPoint,
 ): Promise<boolean> {
     const drawing = comicalDrawing(page);
-    const box = await drawing.boundingBox({ timeout: 15000 });
+    const box = await drawing.boundingBox({ timeout: slowed(15000) });
     if (!box)
         throw new Error(
             "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",
@@ -358,7 +359,7 @@ export async function expectMidpointHandle(
                 const tail = await readTail(element);
                 return getHandleDrawingAt(page, tail.midpointX, tail.midpointY);
             },
-            { timeout: 15000, message: why },
+            { timeout: slowed(15000), message: why },
         )
         .toBe(expected);
 }
@@ -400,7 +401,7 @@ export async function dragTailMidpoint(
     }
     await expect
         .poll(async () => (await readTail(element)).autoCurve, {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Dragging the tail's midpoint handle did not take the tail out of auto mode " +
                 `(the tail was ${JSON.stringify(before)}).`,
@@ -454,7 +455,7 @@ export async function dragTailTip(
                 );
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Dragging the tail's tip handle did not move the tip in the bubble's data-bubble " +
                     `(the tail was ${JSON.stringify(before)}).`,
@@ -494,7 +495,7 @@ export async function readDrawingAlong(
     to: IScreenPoint,
 ): Promise<IDrawingPixel[]> {
     const drawing = comicalDrawing(page);
-    const box = await drawing.boundingBox({ timeout: 15000 });
+    const box = await drawing.boundingBox({ timeout: slowed(15000) });
     if (!box)
         throw new Error(
             "The bubble drawing surface (canvas.comical-editing) has no on-screen box.",

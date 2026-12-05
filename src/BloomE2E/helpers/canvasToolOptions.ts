@@ -13,6 +13,7 @@ import { closeColorPickerWith, colorPicker, typeInHexBox } from "./colorPicker";
 import { cssColorToHex } from "./cssValues";
 import { openCanvasTool } from "./canvasElements";
 import * as fs from "node:fs";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The check boxes that go with the Element Type choice in the Canvas tool: Show Tail, then Rounded
@@ -48,9 +49,9 @@ async function elementTypeCheckBox(
     await expect(
         boxes,
         "The Element Type choice should have two check boxes beside it: Show Tail and Rounded Corners.",
-    ).toHaveCount(2, { timeout: 15000 });
+    ).toHaveCount(2, { timeout: slowed(15000) });
     const box = boxes.nth(position);
-    await box.waitFor({ state: "visible", timeout: 15000 });
+    await box.waitFor({ state: "visible", timeout: slowed(15000) });
     return box;
 }
 
@@ -74,13 +75,13 @@ export async function setShowTail(page: Page, show: boolean): Promise<void> {
         box,
         "Show Tail is disabled for the selected element.",
     ).toBeEnabled({
-        timeout: 15000,
+        timeout: slowed(15000),
     });
     if ((await box.isChecked()) !== show) await box.click();
     await expect(
         box,
         `Clicking Show Tail did not ${show ? "tick" : "untick"} it.`,
-    ).toBeChecked({ checked: show, timeout: 15000 });
+    ).toBeChecked({ checked: show, timeout: slowed(15000) });
 }
 
 /**
@@ -101,7 +102,9 @@ export type CanvasElementType =
 /** The Element Type the Canvas tool shows for the selected element. */
 export async function getCanvasElementTypeShown(page: Page): Promise<string> {
     const toolbox = await openCanvasTool(page);
-    return toolbox.locator(ELEMENT_TYPE_INPUT).inputValue({ timeout: 15000 });
+    return toolbox
+        .locator(ELEMENT_TYPE_INPUT)
+        .inputValue({ timeout: slowed(15000) });
 }
 
 /**
@@ -117,15 +120,15 @@ export async function chooseCanvasElementType(
     const choice = toolbox.locator(
         `${ELEMENT_TYPE_MENU} li[data-value="${type}"]`,
     );
-    await choice.waitFor({ state: "visible", timeout: 15000 });
+    await choice.waitFor({ state: "visible", timeout: slowed(15000) });
     await choice.click();
     await expect(
         toolbox.locator(ELEMENT_TYPE_MENU),
         "The Element Type list did not close after a choice was clicked.",
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
     await expect
         .poll(() => getCanvasElementTypeShown(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Choosing the Element Type "${type}" did not show it in the Canvas tool.`,
         })
         .toBe(type);
@@ -144,12 +147,12 @@ export async function setRoundedCorners(
     await expect(
         box,
         "Rounded Corners is disabled for the selected element.",
-    ).toBeEnabled({ timeout: 15000 });
+    ).toBeEnabled({ timeout: slowed(15000) });
     if ((await box.isChecked()) !== rounded) await box.click();
     await expect(
         box,
         `Clicking Rounded Corners did not ${rounded ? "tick" : "untick"} it.`,
-    ).toBeChecked({ checked: rounded, timeout: 15000 });
+    ).toBeChecked({ checked: rounded, timeout: slowed(15000) });
 }
 
 /**
@@ -175,7 +178,7 @@ async function colorPickerFrame(page: Page): Promise<Frame> {
                 return false;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: "The color picker did not open.",
             },
         )
@@ -207,7 +210,9 @@ export async function chooseCanvasElementBackgroundColor(
     const frame = await openCanvasElementBackgroundColorPicker(page);
     const dialog = frame.locator(COLOR_PICKER).first();
     const swatches = dialog.locator(COLOR_SWATCH);
-    await swatches.first().waitFor({ state: "visible", timeout: 15000 });
+    await swatches
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(15000) });
     const colors = (
         await swatches.evaluateAll((elements) =>
             elements.map((e) => getComputedStyle(e).backgroundColor),
@@ -221,7 +226,7 @@ export async function chooseCanvasElementBackgroundColor(
     await swatches.nth(index).click();
     await dialog.locator('[data-testid="dialog-ok"]').click();
     await expect(dialog, "The color picker did not close after OK.").toBeHidden(
-        { timeout: 15000 },
+        { timeout: slowed(15000) },
     );
 }
 
@@ -247,7 +252,7 @@ export async function getCanvasElementBackgroundColorBarText(
 ): Promise<string> {
     const toolbox = await openCanvasTool(page);
     const bar = toolbox.locator(BACKGROUND_COLOR_BAR).first();
-    await bar.waitFor({ state: "visible", timeout: 15000 });
+    await bar.waitFor({ state: "visible", timeout: slowed(15000) });
     return ((await bar.textContent()) ?? "").trim();
 }
 
@@ -288,7 +293,9 @@ const OUTER_OUTLINE_INPUT = "#canvasElement-outlineColor-dropdown";
 /** The Outer Outline Color the Canvas tool shows for the selected bubble. */
 export async function getOuterOutlineColorShown(page: Page): Promise<string> {
     const toolbox = await openCanvasTool(page);
-    return toolbox.locator(OUTER_OUTLINE_INPUT).inputValue({ timeout: 15000 });
+    return toolbox
+        .locator(OUTER_OUTLINE_INPUT)
+        .inputValue({ timeout: slowed(15000) });
 }
 
 /**
@@ -309,15 +316,15 @@ export async function chooseOuterOutlineColor(
     const choice = toolbox.locator(
         `${ELEMENT_TYPE_MENU} li[data-value="${color}"]`,
     );
-    await choice.waitFor({ state: "visible", timeout: 15000 });
+    await choice.waitFor({ state: "visible", timeout: slowed(15000) });
     await choice.click();
     await expect(
         toolbox.locator(ELEMENT_TYPE_MENU),
         "The Outer Outline Color list did not close after a choice was clicked.",
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
     await expect
         .poll(() => getOuterOutlineColorShown(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Choosing the Outer Outline Color "${color}" did not show it in the Canvas tool.`,
         })
         .toBe(color);
@@ -343,7 +350,7 @@ export async function getCanvasElementTextColors(
     const box = element
         .locator(".bloom-editable.bloom-visibility-code-on")
         .first();
-    await box.waitFor({ state: "visible", timeout: 15000 });
+    await box.waitFor({ state: "visible", timeout: slowed(15000) });
     const colors = await box.evaluate((e) => {
         const style = getComputedStyle(e);
         return {
@@ -382,7 +389,9 @@ async function typeColorFromCanvasToolBar(
     await expect(
         colorPicker(frame).locator('input[type="text"]'),
         `The color picker's hex box did not take ${color}.`,
-    ).toHaveValue(new RegExp(`^${color}(ff)?$`, "i"), { timeout: 15000 });
+    ).toHaveValue(new RegExp(`^${color}(ff)?$`, "i"), {
+        timeout: slowed(15000),
+    });
     await closeColorPickerWith(frame, "OK");
 }
 

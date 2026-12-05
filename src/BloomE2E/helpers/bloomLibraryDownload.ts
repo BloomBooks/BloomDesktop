@@ -16,6 +16,7 @@ import {
     DEV_PARSE_APPLICATION_ID,
     DEV_PARSE_SERVER_URL,
 } from "./bloomLibraryServer";
+import { slowed } from "../fixtures/slowMode";
 
 /** Bloom Library's parse-server, where the book records live. */
 const PARSE_SERVER_URL = "https://server.bloomlibrary.org/parse";
@@ -23,7 +24,7 @@ const PARSE_SERVER_URL = "https://server.bloomlibrary.org/parse";
 const PARSE_APPLICATION_ID = "R6qNTeumQXjJCMutAJYAwPtip1qBulkFyLefkCE5";
 
 /** How long one request to Bloom Library may take before the download gives up. */
-const REQUEST_TIMEOUT_MS = 60000;
+const REQUEST_TIMEOUT_MS = slowed(60000);
 
 /**
  * The files Bloom does not download with a book: a PDF, source maps, Windows' thumbs.db, and the

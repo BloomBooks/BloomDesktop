@@ -15,6 +15,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { armFileChooser } from "./talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 const kOpenFileLabel = "Open File...";
 const kUseThisImageLabel = "Use this image";
@@ -47,7 +48,7 @@ async function waitForImageChooser(page: Page): Promise<Locator> {
                 return false;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The Image Chooser, with its "${kOpenFileLabel}" button, never showed.`,
             },
         )
@@ -75,7 +76,7 @@ export async function pickFileInImageChooser(
         use,
         `After "${kOpenFileLabel}" was answered with ${filePath}, the Image Chooser never ` +
             `enabled "${kUseThisImageLabel}", so it did not take the file.`,
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     return { chooser, use };
 }
 
@@ -85,7 +86,7 @@ export async function cancelImageChooser(chooser: Locator): Promise<void> {
     await expect(
         chooser,
         `The Image Chooser stayed open after "${kCancelLabel}".`,
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -107,7 +108,7 @@ export async function chooseFileInImageChooser(
         chooser,
         `The Image Chooser stayed open after "${kUseThisImageLabel}". It stays open when Bloom ` +
             `could not add the picture, and shows a message saying so.`,
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** What the Image Chooser shows about the picture it offers (bloom-image-gallery's ImageDetails). */
@@ -131,12 +132,12 @@ export async function readChooserPictureDetails(
     await expect(
         preview,
         "The Image Chooser shows no preview of the picture it offers.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await expect
         .poll(
             () => preview.evaluate((img) => (img as HTMLImageElement).complete),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The Image Chooser's preview never finished loading.",
             },
         )

@@ -25,6 +25,7 @@ import {
     unlockOriginalCopyrightSentence,
 } from "./creditsPage";
 import { emptyTextBox } from "./overflowMarks";
+import { slowed } from "../fixtures/slowMode";
 
 /** Fail unless the page being edited draws at `scale` device pixels per CSS pixel. */
 async function expectDisplayScaling(page: Page, scale: number): Promise<void> {
@@ -49,13 +50,13 @@ async function expectBloomFindsTextBoxFits(
     await expect(
         box,
         `test setup: ${what} should have the focus, or Shift would go elsewhere`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.down("Shift");
     await box.evaluate((e) => e.classList.add("overflow"));
     await page.keyboard.up("Shift");
     await expect
         .poll(() => box.evaluate((e) => e.classList.contains("overflow")), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Bloom marked ${what} as overflowing, or never checked it after Shift was pressed in it.`,
         })
         .toBe(false);
@@ -113,7 +114,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
     test("the unlocked sentence about the original book is not marked when it fits", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromSourceBook(
             page,
             "Sample Shells",
@@ -152,7 +153,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
                                 .overflowCheckTimeout === undefined,
                     ),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Bloom never ran its check of the sentence after the page loaded.",
                 },
@@ -172,7 +173,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
     test("a text box filled a line at a time is marked when a line stops fitting, and not before", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         const [contentPage] = await getContentPages(page);
@@ -210,7 +211,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
                                 e.classList.contains("overflow"),
                             ),
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message: `Line ${line} is half out of the box, but Bloom never marked the box as overflowing.`,
                         },
                     )

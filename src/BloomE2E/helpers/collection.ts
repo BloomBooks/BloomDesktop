@@ -21,6 +21,7 @@ import {
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { FIRST_IMAGE } from "./images";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Wait until the editable collection is loaded and its books can be enumerated. Switching to the
@@ -29,7 +30,7 @@ import { realClick } from "./realClick";
  */
 export async function waitForCollectionReady(
     page: Page,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await expect
         .poll(
@@ -156,7 +157,7 @@ export async function scrollToBookTile(
                 ),
             {
                 intervals: [100],
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `the Collections tab never drew a tile for book ${bookId}, after scrolling to each tile placeholder it had`,
             },
         )
@@ -175,14 +176,14 @@ export async function clickBookTile(page: Page, bookId: string): Promise<void> {
     await realClick(tile);
     await expect
         .poll(() => getSelectedBookId(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Bloom never reported book ${bookId} selected after a click on its tile.`,
         })
         .toBe(bookId);
     await expect(
         tile,
         `the tile of book ${bookId} should be drawn as the selected one`,
-    ).toHaveClass(/\bselected\b/, { timeout: 15000 });
+    ).toHaveClass(/\bselected\b/, { timeout: slowed(15000) });
 }
 
 /**
@@ -196,14 +197,14 @@ export async function expectBookTileSelected(
     await waitForCollectionReady(page);
     await expect
         .poll(() => getSelectedBookId(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Bloom does not report book ${bookId} selected.`,
         })
         .toBe(bookId);
     await expect(
         (await scrollToBookTile(page, bookId)).locator(".bookButton"),
         `the tile of book ${bookId} should be drawn as the selected one`,
-    ).toHaveClass(/\bselected\b/, { timeout: 15000 });
+    ).toHaveClass(/\bselected\b/, { timeout: slowed(15000) });
 }
 
 /**
@@ -217,7 +218,7 @@ export async function doubleClickBookTile(
     bookId: string,
 ): Promise<void> {
     const tile = (await scrollToBookTile(page, bookId)).locator(".bookButton");
-    await tile.dblclick({ timeout: 15000 });
+    await tile.dblclick({ timeout: slowed(15000) });
 }
 
 /**
@@ -248,7 +249,7 @@ export async function openSelectedBookMenu(
 ): Promise<void> {
     const selectedTile = page.locator(".bookButton.selected");
     if (openWith === "right-click") {
-        await selectedTile.click({ button: "right", timeout: 15000 });
+        await selectedTile.click({ button: "right", timeout: slowed(15000) });
     } else {
         // The triangle is a sibling of the tile's button, inside the same book tile.
         await realClick(
@@ -258,7 +259,7 @@ export async function openSelectedBookMenu(
     await expect(
         page.locator(kShowingBookMenuEntries).first(),
         `the selected book's menu should open on a ${openWith}`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 }
 
 /** One entry of the selected book's menu. */
@@ -302,7 +303,7 @@ export async function readSelectedBookMenu(
     // The submenu opens in answer to the click, so wait until more entries are showing.
     await expect
         .poll(() => page.locator(kShowingBookMenuEntries).count(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: "the book menu's More submenu never opened",
         })
         .toBeGreaterThan(entries.length);
@@ -321,7 +322,7 @@ export async function readSelectedBookMenu(
     await expect(
         page.locator(kShowingBookMenuEntries),
         "the More submenu should shut when the pointer leaves More",
-    ).toHaveCount(entries.length, { timeout: 15000 });
+    ).toHaveCount(entries.length, { timeout: slowed(15000) });
     await closeBookMenu(page);
     return {
         entries,
@@ -342,7 +343,7 @@ async function readShowingBookMenuEntries(
     await expect(
         showing.and(page.locator("[data-feature-status-pending]")),
         "every entry of the book menu should know whether the subscription allows it",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
     return showing.evaluateAll((items) =>
         items.map((item) => ({
             testId: item.getAttribute("data-testid") ?? "(no id)",
@@ -371,7 +372,7 @@ export async function chooseFromSelectedBookMenu(
         // Each level opens in answer to the click before, so wait for it to appear.
         const item = items.filter({ hasText: entry }).last();
         try {
-            await item.waitFor({ state: "visible", timeout: 15000 });
+            await item.waitFor({ state: "visible", timeout: slowed(15000) });
         } catch {
             const offered = (await items.allInnerTexts()).map((t) => t.trim());
             throw new Error(
@@ -402,7 +403,7 @@ export async function chooseFromSelectedBookMenuByTestId(
         `${kShowingBookMenuEntries}[data-testid="${testId}"]`,
     );
     try {
-        await item.waitFor({ state: "visible", timeout: 15000 });
+        await item.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         const offered = await page
             .locator(kShowingBookMenuEntries)
@@ -438,7 +439,7 @@ export async function chooseFromSelectedBookMoreMenuByTestId(
         `${kShowingBookMenuEntries}[data-testid="${testId}"]`,
     );
     try {
-        await item.waitFor({ state: "visible", timeout: 15000 });
+        await item.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         const offered = await page
             .locator(kShowingBookMenuEntries)
@@ -452,7 +453,7 @@ export async function chooseFromSelectedBookMoreMenuByTestId(
     await expect(
         item.and(page.locator("[data-feature-status-pending]")),
         `"${testId}" should know whether the subscription allows it`,
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
     await realClick(item);
 }
 
@@ -471,8 +472,8 @@ export async function closeBookMenu(page: Page): Promise<void> {
     ).toBeVisible();
     await expect(async () => {
         await page.keyboard.press("Escape");
-        await expect(showingEntries).toHaveCount(0, { timeout: 1000 });
-    }, "the book menu did not close").toPass({ timeout: 10000 });
+        await expect(showingEntries).toHaveCount(0, { timeout: slowed(1000) });
+    }, "the book menu did not close").toPass({ timeout: slowed(10000) });
 }
 
 /**
@@ -494,7 +495,7 @@ export async function openCollectionMenu(page: Page): Promise<void> {
     await page
         .locator(kShowingBookMenuEntries)
         .first()
-        .waitFor({ state: "visible", timeout: 15000 });
+        .waitFor({ state: "visible", timeout: slowed(15000) });
 }
 
 /**
@@ -519,7 +520,7 @@ export async function readCollectionMenu(
     // The submenu adds its entries to the ones showing.
     await expect
         .poll(async () => (await ids()).length, {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `The collection menu's "${submenuTestId}" did not open its submenu.`,
         })
         .toBeGreaterThan(before.length);
@@ -542,8 +543,8 @@ export async function closeCollectionMenu(page: Page): Promise<void> {
     await page.mouse.move(1, 1);
     await expect(async () => {
         await page.keyboard.press("Escape");
-        await expect(showingEntries).toHaveCount(0, { timeout: 1000 });
-    }, "the collection menu did not close").toPass({ timeout: 10000 });
+        await expect(showingEntries).toHaveCount(0, { timeout: slowed(1000) });
+    }, "the collection menu did not close").toPass({ timeout: slowed(10000) });
 }
 
 /** Check that no collection menu is showing: a command chosen from it closes it. */
@@ -571,7 +572,7 @@ export async function chooseFromCollectionMenu(
             `${kShowingBookMenuEntries}[data-testid="${testId}"]`,
         );
         try {
-            await item.waitFor({ state: "visible", timeout: 15000 });
+            await item.waitFor({ state: "visible", timeout: slowed(15000) });
         } catch {
             const offered = await page
                 .locator(kShowingBookMenuEntries)
@@ -644,7 +645,7 @@ export async function chooseOtherCollection(
         has: page.getByText(collectionName, { exact: true }),
     });
     try {
-        await card.waitFor({ state: "visible", timeout: 30000 });
+        await card.waitFor({ state: "visible", timeout: slowed(30000) });
     } catch {
         const offered = (await cards.locator("p").allInnerTexts()).map((t) =>
             t.trim(),
@@ -682,7 +683,7 @@ export async function openCollectionChooser(page: Page): Promise<void> {
     await expect(
         page.getByRole("dialog"),
         "Other Collection should open the collection chooser",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -707,7 +708,7 @@ export async function readCollectionChooserCards(
     await expect(
         cards.first(),
         "The collection chooser should offer at least one collection",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     return (await cards.locator("p").allInnerTexts()).map((t) => t.trim());
 }
 
@@ -737,7 +738,7 @@ export async function browseToOtherCollection(
     await expect(
         browseButton,
         "The collection chooser should offer Browse on this computer",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     // Bloom unescapes a text/plain body as it would a URL, so the path goes escaped.
     await apiPost(
         page,
@@ -776,7 +777,7 @@ export async function followToOtherCollection(
     askForCollection: (page: Page) => Promise<unknown>,
 ): Promise<Page> {
     const page = bloomApp.page;
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     // If asking fails, we rethrow and never await pageClosed; handling its rejection here keeps
     // that from surfacing as an unrelated unhandled-rejection error.
     pageClosed.catch(() => undefined);
@@ -787,7 +788,7 @@ export async function followToOtherCollection(
     const collectionName = Path.basename(collectionFile, ".bloomCollection");
     await expect
         .poll(() => getOpenCollectionName(newPage), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never reported "${collectionName}" as the open collection.`,
         })
         .toBe(collectionName);
@@ -908,7 +909,7 @@ export async function expectBookInPreview(
             .getByText(coverTitle, { exact: true })
             .first(),
         `the Collections tab's preview should show the book titled "${coverTitle}"`,
-    ).toBeVisible({ timeout: 60000 });
+    ).toBeVisible({ timeout: slowed(60000) });
 }
 
 /**
@@ -925,10 +926,10 @@ export async function expectNoBookInPreview(page: Page): Promise<void> {
     await expect(
         pane,
         "the Collections tab should be showing its book pane",
-    ).toBeVisible({ timeout: 60000 });
+    ).toBeVisible({ timeout: slowed(60000) });
     await expect
         .poll(() => getSelectedBookId(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Bloom still has a book selected.",
         })
         .toBeUndefined();
@@ -980,7 +981,7 @@ export async function readBookTileThumbnail(
     await expect(
         image,
         `the Collections tab shows no tile picture for the book in ${bookFolder}`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 
     let result: ITileThumbnail | string = "not read yet";
     try {
@@ -1071,7 +1072,7 @@ export async function readBookTileThumbnail(
                     }, fileBase64);
                     return typeof result !== "string";
                 },
-                { timeout: 60000 },
+                { timeout: slowed(60000) },
             )
             .toBe(true);
     } catch (error) {
@@ -1145,13 +1146,13 @@ export async function readBookInfoIndicator(
     await expect(
         icon,
         "the book pane should show the info icon above the preview",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await icon.hover();
     const tip = page.getByRole("tooltip").filter({ hasText: "Path on disk" });
     await expect(
         tip,
         "the info icon should open a tip with the book's path on disk",
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     const readShownSections = () =>
         tip.locator("p").evaluateAll((paragraphs) => {
             const options = {
@@ -1198,7 +1199,7 @@ export async function readBookInfoIndicator(
                 return valueUnder("Book ID");
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "the info tip never showed the selected book's id",
             },
         )
@@ -1210,7 +1211,7 @@ export async function readBookInfoIndicator(
         );
     await page.mouse.move(0, 0);
     await expect(tip, "the info tip should close").toBeHidden({
-        timeout: 15000,
+        timeout: slowed(15000),
     });
     return { path, id: expectedBookId, theme: valueUnder("Theme") };
 }

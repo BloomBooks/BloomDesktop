@@ -13,6 +13,7 @@ import {
     type IBookPage,
 } from "./bookMaking";
 import { clickInPageFrameAt } from "./formatDialog";
+import { slowed } from "../fixtures/slowMode";
 
 // The most pages the grid of All Pages lays out: kMaxPagesInGrid in
 // src/BloomBrowserUI/bookEdit/js/bookGridLayout.ts. Change the two together.
@@ -125,7 +126,7 @@ export async function choosePageView(
         editablePageFrame(page).locator(".bloom-book-grid-cell"),
         `The page frame never showed ${view === "all" ? "all the pages" : "one page"}.`,
     ).toHaveCount(view === "all" ? await getExpectedGridCellCount(page) : 0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -350,7 +351,7 @@ export async function waitForClickedPageToSettle(page: Page): Promise<void> {
                     )
                     .catch(() => false),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The page being edited never finished dealing with the click that opened it.",
             },
@@ -458,7 +459,7 @@ export async function getGridPageIds(page: Page): Promise<string[]> {
  */
 export async function expectGridToMatchBook(
     page: Page,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     let expected: string[] = [];
     let found: string[] = [];
@@ -515,7 +516,7 @@ export async function textBoxOfOtherPage(
     await expect(
         box,
         `All Pages never drew the text box of page ${pageId}.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     return box;
 }
 
@@ -598,13 +599,13 @@ export async function waitForPageToBeShown(
 ): Promise<void> {
     await expect
         .poll(() => getShownPageId(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Page ${pageId} never became the page being edited.`,
         })
         .toBe(pageId);
     await expect
         .poll(() => isPageChangeUnderway(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The Edit tab never finished showing page ${pageId}.`,
         })
         .toBe(false);
@@ -637,7 +638,7 @@ export async function waitForFocusInGroup(
 ): Promise<void> {
     await expect
         .poll(() => getFocusedGroupIndex(page).catch(() => undefined), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The text box in group ${groupIndex} of the page being edited never got the focus.`,
         })
         .toBe(groupIndex);
@@ -670,7 +671,7 @@ export async function isOtherPageDrawnAtSize(
         .evaluate(
             (element, layout) => element.classList.contains(layout),
             layoutId,
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         );
 }
 
@@ -708,7 +709,7 @@ export async function getMarginBoxOnPage(
         .frameLocator("iframe")
         .locator(".bloom-page")
         .first()
-        .evaluate(measure, undefined, { timeout: 15000 });
+        .evaluate(measure, undefined, { timeout: slowed(15000) });
 }
 
 /** The first picture on a page, as the page shows it; see getPictureOnPage(). */
@@ -761,7 +762,7 @@ export async function getPictureOnPage(
         .frameLocator("iframe")
         .locator(selector)
         .first()
-        .evaluate(describe, undefined, { timeout: 15000 });
+        .evaluate(describe, undefined, { timeout: slowed(15000) });
 }
 
 /** Whether the page frame's view is wider than the frame, so that it scrolls sideways. */
@@ -843,7 +844,7 @@ export async function waitForOtherPagesOnScreenToBeDrawn(
                 return undrawn.length;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `All Pages never drew every page on screen: ${undrawn.join(", ")} stayed undrawn.`,
             },
         )
@@ -886,7 +887,7 @@ export async function waitForGridToHoldStill(
             },
             {
                 intervals: [100],
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The pages never held still for ${quietMs}ms.`,
             },
         )
@@ -1131,5 +1132,5 @@ export async function clickOnLineOf(
     await expect(
         box,
         `Clicking on line ${lineNumber} did not give the text box the focus.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
 }

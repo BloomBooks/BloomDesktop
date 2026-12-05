@@ -34,6 +34,7 @@ import { markEditablePage, waitForEditablePageReload } from "./pageThumbnails";
 import { realClick } from "./realClick";
 import { expectExpandedTool, toolboxFrame } from "./toolbox";
 import { confirmRecycleBox } from "./winformsConfirmRecycle";
+import { slowed } from "../fixtures/slowMode";
 
 /** A one-second, 160x120 video that ships with the suite, for filling a video box. */
 export const SHORT_VIDEO = Path.join(
@@ -116,7 +117,7 @@ export async function chooseVideoFileFromCanvasMenu(
     );
     // The rebuild comes only after the import, which Bloom re-encodes with ffmpeg, so allow this
     // wait as long as waitForVideoInBox allows the import.
-    await waitForEditablePageReload(page, pageId, 120000);
+    await waitForEditablePageReload(page, pageId, slowed(120000));
     await waitForEditTabSettled(page);
     return waitForVideoInBox(videoBox, filePath);
 }
@@ -136,7 +137,7 @@ async function waitForVideoInBox(
                     ? ((await source.first().getAttribute("src")) ?? "")
                     : "",
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     `Importing ${Path.basename(filePath)} never put a video in the box. Bloom ` +
                     `re-encodes the file with ffmpeg, so this is slow, but not this slow.`,
@@ -146,7 +147,7 @@ async function waitForVideoInBox(
     await expect(
         videoBox,
         "The video box still says it has no video selected.",
-    ).not.toHaveClass(/bloom-noVideoSelected/, { timeout: 30000 });
+    ).not.toHaveClass(/bloom-noVideoSelected/, { timeout: slowed(30000) });
     return (await source.first().getAttribute("src")) ?? "";
 }
 
@@ -175,13 +176,13 @@ export async function deleteVideo(
     await expect(
         toolbox.locator("#deleteRecordingWrapper"),
         "The Sign Language tool never turned on its Delete command for the selected video.",
-    ).not.toHaveClass(/\bdisabled\b/, { timeout: 30000 });
+    ).not.toHaveClass(/\bdisabled\b/, { timeout: slowed(30000) });
     await toolbox.locator("#videoDelete").click();
-    await confirmRecycleBox(bloomPid, 30000);
+    await confirmRecycleBox(bloomPid, slowed(30000));
     await expect(
         videoBox,
         "Pressing Delete never took the video out of the box.",
-    ).toHaveClass(/bloom-noVideoSelected/, { timeout: 30000 });
+    ).toHaveClass(/bloom-noVideoSelected/, { timeout: slowed(30000) });
     await expect(videoBox.locator("video")).toHaveCount(0);
 }
 
@@ -206,7 +207,7 @@ export async function showVideoInFolder(
     await expect(
         toolbox.locator("#showInFolderWrapper"),
         "The Sign Language tool never turned on its Show in Folder command for the selected video.",
-    ).not.toHaveClass(/\bdisabled\b/, { timeout: 30000 });
+    ).not.toHaveClass(/\bdisabled\b/, { timeout: slowed(30000) });
     await toolbox.locator("#showInFolder").click();
 }
 
@@ -247,16 +248,16 @@ export async function recordWithOpenSignLanguageTool(
         recordButton,
         "The Sign Language tool's record button never came on: the camera did not start. Was Bloom " +
             "launched with test.use({ fakeCamera: true })?",
-    ).toHaveClass(/\benabled\b/, { timeout: 30000 });
+    ).toHaveClass(/\benabled\b/, { timeout: slowed(30000) });
     await recordButton.click();
     await expect(
         recordButton,
         "Pressing record never started recording.",
-    ).toHaveClass(/\brecordingNow\b/, { timeout: 15000 });
+    ).toHaveClass(/\brecordingNow\b/, { timeout: slowed(15000) });
     // A second of recording: the tool's own clock says when.
     await expect(toolbox.locator("#timeWrapper")).toHaveText(
         /\d:(0[1-9]|[1-5]\d)\s*$/,
-        { timeout: 15000 },
+        { timeout: slowed(15000) },
     );
     await recordButton.click();
     const source = videoBox.locator("video source");
@@ -267,13 +268,13 @@ export async function recordWithOpenSignLanguageTool(
                     ? ((await source.first().getAttribute("src")) ?? "")
                     : "",
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: "The recording never went into the video box.",
             },
         )
         .not.toBe(before);
     await expect(videoBox).not.toHaveClass(/bloom-noVideoSelected/, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     return (await source.first().getAttribute("src")) ?? "";
 }
@@ -297,13 +298,13 @@ export async function trimVideoStart(
     await expect(
         startHandle,
         "The Sign Language tool never showed its Trim slider. It shows one only once it has read the selected video's length.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     for (let i = 0; i < tenthsOfASecond; i++)
         await startHandle.press("ArrowRight");
     const expectedStart = startBefore + tenthsOfASecond / 10;
     await expect
         .poll(async () => (await getVideoTrim(videoBox))?.start, {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Moving the Trim slider's start handle ${tenthsOfASecond} steps did not trim the video's start to ${expectedStart} seconds.`,
         })
         .toBeCloseTo(expectedStart, 5);
@@ -433,16 +434,18 @@ async function openSignLanguageAdvancedSection(page: Page): Promise<void> {
     // as it settles, and a fresh render starts shut), so open it again until it stays open.
     const advancedHeading = toolbox.locator(".expandable > label");
     const advancedContent = toolbox.locator(".expandable > .contentWrap");
-    await advancedHeading.waitFor({ state: "visible", timeout: 30000 });
+    await advancedHeading.waitFor({ state: "visible", timeout: slowed(30000) });
     const contentHeight = () =>
         advancedContent.evaluate((el) => getComputedStyle(el).height);
     for (let attempt = 1; ; attempt++) {
         if ((await contentHeight()) === "0px") await advancedHeading.click();
         try {
-            await expect.poll(contentHeight, { timeout: 3000 }).not.toBe("0px");
+            await expect
+                .poll(contentHeight, { timeout: slowed(3000) })
+                .not.toBe("0px");
             // Let the 0.3s height animation finish, so the click below lands on a still button.
             await expect
-                .poll(contentHeight, { timeout: 3000 })
+                .poll(contentHeight, { timeout: slowed(3000) })
                 .toBe(await advancedContent.evaluate((el) => el.style.height));
             break;
         } catch (e) {
