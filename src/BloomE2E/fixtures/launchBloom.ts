@@ -226,6 +226,12 @@ export interface ILaunchBloomOptions {
     tempFolderName?: string;
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
+    /**
+     * Change the collection folder after it is made and before Bloom first opens it, such as
+     * linking it to a Team Collection that another Bloom made (helpers/teammate.ts). Only for a
+     * folder of this launch's own: it runs on the temp copy, never on a prepared fixture.
+     */
+    prepareCollection?: (collectionDir: string) => void;
 }
 
 // This file lives in <repoRoot>/src/BloomE2E/fixtures. Resolve paths from the file itself rather
@@ -1451,6 +1457,7 @@ export async function launchBloom(
         collectionDir = options.collectionSpec
             ? writeNewCollection(tempRoot, options.collectionSpec)
             : copyPreparedCollection(tempRoot, options.collectionName!);
+        options.prepareCollection?.(collectionDir);
         fs.mkdirSync(userSettingsDir);
         if (tempDir) fs.mkdirSync(tempDir);
     } catch (error) {

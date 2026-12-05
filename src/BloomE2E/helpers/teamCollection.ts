@@ -2,9 +2,11 @@
 // person does: through the Team Collection page of Collection Settings and the status panel on the
 // Collections tab.
 
+import * as Path from "node:path";
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
-import { apiGetJson, apiPost } from "./api";
+import type { Locator, Page } from "@playwright/test";
+import { apiGet, apiGetJson, apiPost } from "./api";
+import { waitForCollectionReady } from "./collection";
 import {
     clickAndFollowRestart,
     openCollectionSettings,
@@ -15,19 +17,34 @@ import { realClick } from "./realClick";
 import { armFileChooser } from "./talkingBook";
 import { slowed } from "../fixtures/slowMode";
 
+/** Who a Bloom is registered to: a Team Collection knows each teammate by their email. */
+export interface ITestUser {
+    firstName: string;
+    surname: string;
+    email: string;
+}
+
+/** The user registerTestUser gives a Bloom unless told otherwise: User A of a two-user test. */
+export const kTestUser: ITestUser = {
+    firstName: "E2E",
+    surname: "Tester",
+    email: "e2e.tester@example.com",
+};
+
 /**
  * Give Bloom a registered user with an email. Creating a Team Collection and checking a book out
  * both need one, and the registration dialog that otherwise asks for it is not what a test of
  * either is about.
  */
-export async function registerTestUser(page: Page): Promise<void> {
+export async function registerTestUser(
+    page: Page,
+    user: ITestUser = kTestUser,
+): Promise<void> {
     await apiPost(
         page,
         "registration/userInfo",
         JSON.stringify({
-            firstName: "E2E",
-            surname: "Tester",
-            email: "e2e.tester@example.com",
+            ...user,
             organization: "SIL",
             usingFor: "Testing",
             hadEmailAlready: false,
@@ -140,4 +157,200 @@ export async function checkInSelectedBook(page: Page): Promise<void> {
         page.locator("button.checkout-button"),
         "the status panel should offer to check the book out",
     ).toBeVisible();
+}
+
+/**
+ * The folder that Create a Team Collection makes inside the folder that a person chose: Bloom
+ * names it after the collection, with " - TC" after the name.
+ */
+export function teamCollectionFolderIn(
+    chosenFolder: string,
+    collectionName: string,
+): string {
+    return Path.join(chosenFolder, `${collectionName} - TC`);
+}
+
+/**
+ * A Bloom whose shell page a test can find again after Bloom rebuilds it, as reloading a
+ * collection does: the fixture's bloomApp, or a teammate (helpers/teammate.ts).
+ */
+export interface IShellOwner {
+    page: Page;
+    reattachToShell: () => Promise<Page>;
+}
+
+/**
+ * Click a button that makes Bloom reload the collection, such as Reload on the status panel or
+ * Reload Collection in the Team Collection dialog. Bloom rebuilds the shell page, so this waits
+ * for the old page to close, finds the new one (app.page from here on) and returns it once the
+ * collection is ready again.
+ */
+export async function clickAndFollowReload(
+    app: IShellOwner,
+    button: Locator,
+): Promise<Page> {
+    const pageClosed = app.page.waitForEvent("close", {
+        timeout: slowed(60000),
+    });
+    // Pre-handled, so that a click that fails for another reason cannot surface later as an
+    // unhandled rejection charged to some other test.
+    pageClosed.catch(() => undefined);
+    // Bloom can tear the page down before Playwright finishes its click; a "closed" error means
+    // that the click landed.
+    await realClick(button).catch((error) => {
+        if (!/closed/i.test(String(error))) throw error;
+    });
+    await pageClosed;
+    const newPage = await app.reattachToShell();
+    await waitForCollectionReady(newPage);
+    return newPage;
+}
+
+/**
+ * Poll `read` until it gives `expected`, in a Bloom that has to notice what a teammate did in the
+ * shared folder. Bloom handles such changes one at a time, one for each WinForms Idle event
+ * (TeamCollection.HandleRemoteBookChangesOnIdle), and Idle comes only after a message reaches
+ * Bloom's UI thread. A person's mouse over the window makes plenty, but the off-screen window of
+ * an e2e run gets few, so each poll first asks Bloom something that it answers on its UI thread
+ * (e2e/shellUrl), which makes sure that another Idle comes.
+ */
+export async function pollWhileBloomCatchesUp<T>(
+    page: Page,
+    read: () => Promise<T>,
+    expected: T,
+    message: string,
+    timeout = slowed(60000),
+): Promise<void> {
+    await expect
+        .poll(
+            async () => {
+                await apiGet(page, "e2e/shellUrl").catch(() => undefined);
+                return read();
+            },
+            { timeout, message },
+        )
+        .toEqual(expected);
+}
+
+/**
+ * The Team Collection button in the top bar. Its label says the Team Collection's state: "Team
+ * Collection", "Updates Available", "Problems Encountered" or "Disconnected".
+ */
+export function teamCollectionButton(page: Page): Locator {
+    return page.getByTestId("team-collection-button");
+}
+
+/**
+ * The avatar on a book's tile in the collection, which a Team Collection shows while the book is
+ * checked out, with the initials of the first name of whoever has it checked out (the test users
+ * have no picture).
+ */
+export function bookTileAvatar(page: Page, bookId: string): Locator {
+    return page.locator(`[data-book-id="${bookId}"] .avatar`);
+}
+
+/** The Team Collection status panel under the selected book's preview. */
+export function statusPanel(page: Page): Locator {
+    return page.locator(".status-panel");
+}
+
+/** One row of a Team Collection history table, as the table shows it. */
+export interface IHistoryRow {
+    /** The book's title; only the Team Collection dialog's table, which lists every book, has it. */
+    title?: string;
+    who: string;
+    what: string;
+    comment: string;
+}
+
+/**
+ * The rows of a history table: the History tab of the book preview (one book), or that of the
+ * Team Collection dialog (every book, with a Title column), newest first, as Bloom lists them.
+ */
+export async function readHistoryTable(table: Locator): Promise<IHistoryRow[]> {
+    const rows = await table.locator("tbody tr").all();
+    const result: IHistoryRow[] = [];
+    for (const row of rows) {
+        const cells = (await row.locator(":scope > td").allInnerTexts()).map(
+            (text) => text.trim(),
+        );
+        // The book's table: When, avatar, Who, What, Comment. The dialog's adds a thumbnail and
+        // the Title after When.
+        const [who, what, comment] = cells.slice(-3);
+        result.push(
+            cells.length > 5
+                ? { title: cells[2], who, what, comment }
+                : { who, what, comment },
+        );
+    }
+    return result;
+}
+
+/**
+ * Wait until a history table's newest row has `expected` (some or all of its columns). The table
+ * shows as soon as it opens and fills in when Bloom answers its request for the history, so a
+ * single read can find it still empty.
+ */
+export async function expectHistoryToStartWith(
+    table: Locator,
+    expected: Partial<IHistoryRow>,
+    message: string,
+): Promise<void> {
+    await expect
+        .poll(async () => (await readHistoryTable(table))[0], {
+            timeout: slowed(15000),
+            message,
+        })
+        .toEqual(expect.objectContaining(expected));
+}
+
+/** Show the History tab of the selected book's preview, and return its table. */
+export async function showSelectedBookHistory(page: Page): Promise<Locator> {
+    const tab = page.getByRole("tab", { name: "History", exact: true });
+    await realClick(tab);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    const table = page.getByRole("tabpanel").locator("table");
+    await expect(table).toBeVisible();
+    return table;
+}
+
+/** Show the Preview tab of the selected book's pane again, after its History tab. */
+export async function showSelectedBookPreview(page: Page): Promise<void> {
+    const tab = page.getByRole("tab", { name: "Preview", exact: true });
+    await realClick(tab);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+}
+
+/** Open the Team Collection dialog with the top bar's Team Collection button, and return it. */
+export async function openTeamCollectionDialog(page: Page): Promise<Locator> {
+    await realClick(teamCollectionButton(page));
+    const dialog = teamCollectionDialog(page);
+    await expect(dialog).toBeVisible();
+    return dialog;
+}
+
+/** The Team Collection dialog, which the top bar's Team Collection button opens. */
+export function teamCollectionDialog(page: Page): Locator {
+    return page
+        .getByRole("dialog")
+        .filter({ has: page.getByRole("tab", { name: "History" }) })
+        .filter({ hasText: "Team Collection" });
+}
+
+/** Show the Status or History tab of the open Team Collection dialog. */
+export async function showTeamCollectionDialogTab(
+    dialog: Locator,
+    tab: "Status" | "History",
+): Promise<void> {
+    const tabLocator = dialog.getByRole("tab", { name: tab, exact: true });
+    await realClick(tabLocator);
+    await expect(tabLocator).toHaveAttribute("aria-selected", "true");
+}
+
+/** Close the Team Collection dialog with its Close button. */
+export async function closeTeamCollectionDialog(
+    dialog: Locator,
+): Promise<void> {
+    await realClick(dialog.getByRole("button", { name: "Close", exact: true }));
+    await expect(dialog).toBeHidden();
 }
