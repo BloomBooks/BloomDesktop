@@ -1236,58 +1236,6 @@ namespace Bloom.Edit
             );
         }
 
-        /// <summary>
-        /// Nothing calls this at present -- it is left from an older path -- so the "clipboard"
-        /// source it reports below is the route it USED to serve, not one derived from anything
-        /// the caller says. Anyone reusing this method from somewhere else must pass the real
-        /// route through instead; see AnalyticsApi.TrackChangePicture for the vocabulary.
-        /// </summary>
-        public void SaveChangedImage(
-            string imageId,
-            UrlPathString priorImageSrc,
-            PalasoImage imageInfo,
-            string exceptionMsg,
-            string pageBackgroundColor
-        )
-        {
-            var imageChanged = false;
-            try
-            {
-                if (ShouldBailOutBecauseUserAgreedNotToUseJpeg(imageInfo))
-                    return;
-                imageChanged = _model.ChangePicture(
-                    imageId,
-                    priorImageSrc,
-                    imageInfo,
-                    "clipboard",
-                    pageBackgroundColor
-                );
-            }
-            catch (System.IO.IOException error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, error.Message);
-            }
-            catch (ApplicationException error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, error.Message);
-            }
-            catch (Exception error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, exceptionMsg);
-            }
-            finally
-            {
-                if (!imageChanged)
-                {
-                    // remove imageId from the element since it's no longer needed
-                    RemoveUnneededImageId(imageId);
-                }
-            }
-        }
-
         public void RemoveUnneededImageId(string imageId)
         {
             Model
@@ -1297,7 +1245,13 @@ namespace Bloom.Edit
                 );
         }
 
-        private bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
+        /// <summary>
+        /// If the picture is a JPEG that looks like line art, show the JPEG Warning box, and
+        /// return true when the person chose "Cancel this import". Returns false, showing nothing,
+        /// for any other picture. Must be called on the UI thread. Both Paste image and the
+        /// Image Chooser (ImageGalleryApi.HandleImageGalleryResult) use it.
+        /// </summary>
+        internal bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
         {
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
