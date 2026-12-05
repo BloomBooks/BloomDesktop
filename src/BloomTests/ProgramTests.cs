@@ -128,6 +128,8 @@ namespace BloomTests
                     settingsFolder,
                     "--experimental-features",
                     "team-collections",
+                    "--log-name",
+                    "bloom-e2e-Ab12_3",
                 },
                 out var firstError
             );
@@ -154,6 +156,7 @@ namespace BloomTests
             Assert.That(Program.StartupLabel, Is.EqualTo(label));
             Assert.That(Program.StartupUserSettingsFolder, Is.EqualTo(settingsFolder));
             Assert.That(Program.StartupExperimentalFeatures, Is.EqualTo("team-collections"));
+            Assert.That(Program.StartupLogName, Is.EqualTo("bloom-e2e-Ab12_3"));
         }
 
         /// <summary>
@@ -179,6 +182,8 @@ namespace BloomTests
                     "dev",
                     "--user-settings-folder",
                     settingsFolder,
+                    "--log-name",
+                    "agent",
                 },
                 out var firstError
             );
@@ -195,6 +200,7 @@ namespace BloomTests
             Assert.That(Program.StartupDontDisturb, Is.True);
             Assert.That(Program.StartupLabel, Is.EqualTo("dev"));
             Assert.That(Program.StartupUserSettingsFolder, Is.EqualTo(settingsFolder));
+            Assert.That(Program.StartupLogName, Is.EqualTo("agent"));
             Assert.That(Program.StartupVitePort, Is.Null);
             Assert.That(Program.RunningE2eTests, Is.False);
         }
@@ -322,6 +328,55 @@ namespace BloomTests
                 Is.EqualTo("team-collections,experimental-source-books")
             );
             Assert.That(remainingArgs, Is.EqualTo(new[] { @"C:\Temp\Example.bloomcollection" }));
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_StoresLogName()
+        {
+            var remainingArgs = Program.ParseStartupPortArguments(
+                new[] { "--log-name", "bloom-e2e-xY9_z", @"C:\Temp\Example.bloomcollection" },
+                out var errorMessage
+            );
+
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupLogName, Is.EqualTo("bloom-e2e-xY9_z"));
+            Assert.That(remainingArgs, Is.EqualTo(new[] { @"C:\Temp\Example.bloomcollection" }));
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_LeavesLogNameNullWhenNotGiven()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out var errorMessage);
+
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupLogName, Is.Null);
+        }
+
+        /// <summary>
+        /// The name goes into a file name in the log folder that every Bloom shares, so a name
+        /// that could point at another folder or another file is refused.
+        /// </summary>
+        [TestCase(@"..\elsewhere")]
+        [TestCase("a/b")]
+        [TestCase("Log.txt")]
+        [TestCase("two words")]
+        [TestCase("")]
+        public void ParseStartupPortArguments_RefusesALogNameThatIsNotAPlainName(string name)
+        {
+            Program.ParseStartupPortArguments(new[] { "--log-name", name }, out var errorMessage);
+
+            Assert.That(errorMessage, Does.Contain("--log-name"));
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_RefusesARepeatedLogName()
+        {
+            Program.ParseStartupPortArguments(
+                new[] { "--log-name", "one", "--log-name", "two" },
+                out var errorMessage
+            );
+
+            Assert.That(errorMessage, Does.Contain("--log-name"));
         }
 
         [Test]

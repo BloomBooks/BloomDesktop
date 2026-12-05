@@ -28,7 +28,6 @@ import {
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import {
     describeProblems,
@@ -53,6 +52,11 @@ interface IBloomAppBase {
     cdpPort: number;
     /** The process id of the Bloom this test drives. */
     bloomPid: number;
+    /**
+     * The log files of this test's Blooms so far, oldest first, and of no other Bloom
+     * (ILaunchedBloom.logPaths): one for each Bloom, so a restart adds one.
+     */
+    logPaths: () => string[];
 }
 
 /**
@@ -228,17 +232,6 @@ interface IBloomTestFixtures {
      * the window; it never changes what the test does or whether it passes.
      */
     step: StepFunction;
-}
-
-/**
- * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
- * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
- * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
- */
-function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
-    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
-    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
 }
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
@@ -494,6 +487,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         httpPort: launched.httpPort,
                         cdpPort: launched.cdpPort,
                         bloomPid: launched.bloomPid,
+                        logPaths: launched.logPaths,
                         collectionToOpen: launched.collectionToOpen,
                         userSettingsDir: launched.userSettingsDir,
                         reattachToChooser: async () => {
@@ -539,6 +533,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     httpPort: launched.httpPort,
                     cdpPort: launched.cdpPort,
                     bloomPid: launched.bloomPid,
+                    logPaths: launched.logPaths,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
                     tempDir: launched.tempDir,
@@ -727,15 +722,25 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // a second error on top of the real one. Each step is contained on its own, and the
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
-            try {
-                const logPath = bloomLogPath(_launchedApp);
-                if (fs.existsSync(logPath))
-                    await testInfo.attach("bloom-log", {
-                        body: fs.readFileSync(logPath),
-                        contentType: "text/plain",
-                    });
-            } catch (error) {
-                console.warn(`Could not keep Bloom's log: ${error}`);
+            // One attachment per Bloom the test ran, oldest first: "bloom-log" when there was
+            // one, "bloom-log-1", "bloom-log-2" and so on when a restart made more.
+            const logPaths = _launchedApp.logPaths();
+            for (const [index, logPath] of logPaths.entries()) {
+                try {
+                    await testInfo.attach(
+                        logPaths.length === 1
+                            ? "bloom-log"
+                            : `bloom-log-${index + 1}`,
+                        {
+                            body: fs.readFileSync(logPath),
+                            contentType: "text/plain",
+                        },
+                    );
+                } catch (error) {
+                    console.warn(
+                        `Could not keep Bloom's log ${logPath}: ${error}`,
+                    );
+                }
             }
             try {
                 const collectionDir =
