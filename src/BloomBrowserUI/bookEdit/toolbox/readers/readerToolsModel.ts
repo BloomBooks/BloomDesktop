@@ -136,6 +136,8 @@ export class ReaderToolsModel {
     public texts: string[] = [];
     public setupType: string = "";
     public fontName: string = "";
+    // The language's "Font size when displayed in tools", in points; 0 for Auto.
+    public toolFontSizeInPoints: number = 0;
     public directoryWatcher: DirectoryWatcher | undefined;
     public maxAllowedWords: number = 10000;
     public refreshFuncLeveled?: () => void;
@@ -195,6 +197,7 @@ export class ReaderToolsModel {
         this.texts = [];
         this.setupType = "";
         this.fontName = "";
+        this.toolFontSizeInPoints = 0;
         this.directoryWatcher = undefined;
         this.maxAllowedWords = 10000;
         this.pageIDToText = [];

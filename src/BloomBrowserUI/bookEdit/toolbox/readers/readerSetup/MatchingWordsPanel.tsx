@@ -3,6 +3,7 @@ import { Chip } from "@mui/material";
 import * as React from "react";
 import { Span } from "../../../../react_components/l10nComponents";
 import { kBloomBlue } from "../../../../utils/colorUtils";
+import { ILanguageFont, languageTextStyles } from "./readerDialogShared";
 
 /**
  * The right-hand panel of the Decodable Stages tab: how many words the selected stage can
@@ -14,7 +15,7 @@ import { kBloomBlue } from "../../../../utils/colorUtils";
  */
 export const MatchingWordsPanel: React.FunctionComponent<{
     matchingWords: string[];
-    fontName: string;
+    languageFont: ILanguageFont;
 }> = (props) => (
     <div
         css={css`
@@ -72,8 +73,7 @@ export const MatchingWordsPanel: React.FunctionComponent<{
                             border-radius: 16px;
                             background: #f1f3f4;
                             color: #4a4a4a;
-                            font-family: ${props.fontName};
-                            font-size: 11pt;
+                            ${languageTextStyles(props.languageFont, "11pt")}
                             .MuiChip-label {
                                 padding: 0;
                             }
