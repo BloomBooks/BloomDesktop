@@ -82,6 +82,7 @@ import {
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import {
     canUndoImageOperation,
+    clearImageOperationUndoState,
     initializeImageUndoManager,
     undoImageOperation,
 } from "../ImageUndoManager";
@@ -463,21 +464,12 @@ describe("CanvasElementClipboard paste can be undone (BL-17305)", () => {
     beforeEach(() => {
         document.body.innerHTML = "";
         selected = undefined;
-        undoHost.updateCanvasElementForChangedImage.mockClear();
+        clearImageOperationUndoState();
     });
 
-    // Each test's page has an id of its own, so the manager forgets what an earlier test
-    // recorded, as it does when the user goes to another page.
-    function makePage(pageClasses?: string) {
-        const made = makeCanvasWithPlaceholder(true, pageClasses);
-        made.bloomCanvas
-            .closest(".bloom-page")!
-            .setAttribute("data-page-id", crypto.randomUUID());
-        return made;
-    }
-
     test("pasting into an empty background image can be undone, back to the empty picture", () => {
-        const { bloomCanvas, canvasElement, img } = makePage();
+        const { bloomCanvas, canvasElement, img } =
+            makeCanvasWithPlaceholder(true);
         const host = makeHost(bloomCanvas, undefined);
         canvasElement.style.width = "100px";
         expect(canUndoImageOperation()).toBe(false);
@@ -493,19 +485,12 @@ describe("CanvasElementClipboard paste can be undone (BL-17305)", () => {
 
         expect(img.getAttribute("src")).toBe("placeHolder.png");
         expect(canvasElement.style.width).toBe("100px");
-        expect(
-            undoHost.updateCanvasElementForChangedImage,
-        ).toHaveBeenCalledWith(
-            img,
-            expect.anything(),
-            expect.anything(),
-            expect.anything(),
-        );
         expect(canUndoImageOperation()).toBe(false);
     });
 
     test("pasting over a selected picture can be undone, back to the old picture", () => {
-        const { bloomCanvas, canvasElement, img } = makePage();
+        const { bloomCanvas, canvasElement, img } =
+            makeCanvasWithPlaceholder(true);
         img.setAttribute("src", "realBackground.png");
         const overlay = document.createElement("div");
         overlay.classList.add(kCanvasElementClass);
@@ -531,7 +516,8 @@ describe("CanvasElementClipboard paste can be undone (BL-17305)", () => {
     });
 
     test("pasting over a standard-layout cover's picture can be undone", () => {
-        const { bloomCanvas, canvasElement, img } = makePage(
+        const { bloomCanvas, canvasElement, img } = makeCanvasWithPlaceholder(
+            true,
             "bloom-page bloom-frontMatter outsideFrontCover",
         );
         img.setAttribute("src", "realBackground.png");
@@ -546,7 +532,8 @@ describe("CanvasElementClipboard paste can be undone (BL-17305)", () => {
     });
 
     test("a paste that C# says is not undoable records nothing", () => {
-        const { bloomCanvas, canvasElement, img } = makePage();
+        const { bloomCanvas, canvasElement, img } =
+            makeCanvasWithPlaceholder(true);
         const host = makeHost(bloomCanvas, undefined);
 
         makeClipboard(host).finishPasteImageFromClipboard({

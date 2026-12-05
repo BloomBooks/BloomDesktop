@@ -17,14 +17,23 @@
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Locator, type Page } from "@playwright/test";
-import { editablePageFrame } from "./bookMaking";
+import {
+    addPage,
+    editablePageFrame,
+    getContentPages,
+    getPages,
+    goToPage,
+    makeBookFromTemplate,
+} from "./bookMaking";
 import {
     clickCanvasElementMenuItem,
+    deleteCanvasElement,
     getRect,
     selectCanvasElementAt,
     waitForCanvasElementToolbar,
 } from "./canvasElements";
 import { copyToClipboard } from "./clipboard";
+import { choosePageLayout } from "./customCover";
 import { readImageFileSize, type IPixelSize } from "./images";
 import { pressKey } from "./keys";
 import { realClickAt } from "./realClick";
@@ -40,7 +49,8 @@ export const kPasteMethods = [
 export type PasteMethod = (typeof kPasteMethods)[number];
 
 /** The methods that work with nothing selected (methods 1 and 2). */
-export const kPasteMethodsWithoutSelection: PasteMethod[] = [
+export type ClipboardPasteMethod = "Ctrl+V" | "the top bar's Paste button";
+export const kPasteMethodsWithoutSelection: ClipboardPasteMethod[] = [
     "Ctrl+V",
     "the top bar's Paste button",
 ];
@@ -261,6 +271,75 @@ export async function clearSelectionBesidePage(page: Page): Promise<void> {
 }
 
 /**
+ * Paste what is on Bloom's clipboard by method 1 or 2 (Ctrl+V or the top bar's Paste button),
+ * leaving whatever is selected selected. Returns once the paste has been asked for.
+ */
+export async function pasteClipboardPicture(
+    page: Page,
+    method: ClipboardPasteMethod,
+): Promise<void> {
+    if (method === "Ctrl+V") {
+        await pressKey(page, "Control+v");
+        return;
+    }
+    const button = topBarPasteButton(page);
+    await expect(
+        button,
+        "The top bar's Paste button is not enabled, with a picture on the clipboard.",
+    ).toBeEnabled({ timeout: 30000 });
+    await button.click();
+}
+
+/** The pages "Image Pasting" (Test Case ID 269) pastes onto. */
+export const kPictureAreaPageTypes = [
+    "an interior Canvas page",
+    "the Standard Layout front cover",
+    "the Custom Layout front cover",
+] as const;
+export type PictureAreaPageType = (typeof kPictureAreaPageTypes)[number];
+
+/**
+ * Make a book and show the page of `pageType` with a blank canvas: an empty background image and
+ * nothing else on its canvas. Returns the page's id.
+ */
+export async function goToBlankCanvas(
+    page: Page,
+    pageType: PictureAreaPageType,
+): Promise<string> {
+    await makeBookFromTemplate(page, "Basic Book");
+    let pageId: string;
+    if (pageType === "an interior Canvas page") {
+        await addPage(page, "Canvas");
+        pageId = (await getContentPages(page))[0].id;
+        await goToPage(page, pageId);
+    } else {
+        pageId = (await getPages(page))[0].id;
+        await goToPage(page, pageId);
+        if (pageType === "the Custom Layout front cover") {
+            await choosePageLayout(page, "Custom");
+            // Delete what the custom layout put on the canvas: the cover texts and the cover
+            // picture's own element.
+            for (let n = await overlays(page).count(); n > 0; n--) {
+                await selectCanvasElementAt(
+                    overlays(page).first(),
+                    "an element on the custom cover",
+                );
+                await deleteCanvasElement(page);
+            }
+        }
+    }
+    await expect(
+        overlays(page),
+        `test setup: the canvas of ${pageType} holds nothing but its background image`,
+    ).toHaveCount(0);
+    expect(
+        (await readBackground(page)).isPlaceholder,
+        `test setup: the background image of ${pageType} starts empty`,
+    ).toBe(true);
+    return pageId;
+}
+
+/**
  * Put `picture` on Bloom's clipboard and paste it by `method`. Methods 1 and 2 are used with
  * nothing selected, as the case's "Specific Case 2" means them; methods 3 to 5 select the
  * background image first, which they need. Returns once the paste has been asked for; what it
@@ -274,19 +353,10 @@ export async function pastePicture(
     await copyToClipboard(page, { picture: picture.path });
     switch (method) {
         case "Ctrl+V":
+        case "the top bar's Paste button":
             await clearSelectionBesidePage(page);
-            await pressKey(page, "Control+v");
+            await pasteClipboardPicture(page, method);
             return;
-        case "the top bar's Paste button": {
-            await clearSelectionBesidePage(page);
-            const button = topBarPasteButton(page);
-            await expect(
-                button,
-                "The top bar's Paste button is not enabled, with a picture on the clipboard.",
-            ).toBeEnabled({ timeout: 30000 });
-            await button.click();
-            return;
-        }
         case "the background image's right-click menu":
             await rightClickBackgroundImage(page);
             await clickCanvasElementMenuItem(page, kPasteImageCommand);
