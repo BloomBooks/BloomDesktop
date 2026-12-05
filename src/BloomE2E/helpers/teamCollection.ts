@@ -86,8 +86,23 @@ export async function createTeamCollection(
     bloomApp: IBloomApp,
     sharedFolder: string,
 ): Promise<Page> {
-    const page = bloomApp.page;
-    await registerTestUser(page);
+    await registerTestUser(bloomApp.page);
+    const createAndRestart = await fillCreateTeamCollectionDialog(
+        bloomApp.page,
+        sharedFolder,
+    );
+    return clickAndFollowRestart(bloomApp, createAndRestart);
+}
+
+/**
+ * Open Collection Settings > Team Collection > Create a Team Collection, choose `sharedFolder` and
+ * tick the four checklist boxes, as createTeamCollection does, and return the Create & Restart
+ * button, enabled, without pressing it.
+ */
+export async function fillCreateTeamCollectionDialog(
+    page: Page,
+    sharedFolder: string,
+): Promise<Locator> {
     await openCollectionSettings(page);
     await showCollectionSettingsPage(page, "Team Collection");
     await realClick(createTeamCollectionButton(page));
@@ -104,8 +119,7 @@ export async function createTeamCollection(
         name: /Create & Restart/i,
     });
     await expect(createAndRestart).toBeEnabled();
-
-    return clickAndFollowRestart(bloomApp, createAndRestart);
+    return createAndRestart;
 }
 
 /** Whether Bloom says the selected book may be changed here (in a Team Collection: checked out to me). */
