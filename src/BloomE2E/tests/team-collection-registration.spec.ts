@@ -188,33 +188,43 @@ test("Creating or joining a Team Collection asks someone who has not registered 
                 )!;
                 await clickBookTile(page, added.id);
                 // The status panel says "Checking in..." in place of its title, above the progress
-                // bar, for as long as Bloom reports progress. Note each text it shows from the
-                // click on, since a small book is checked in quickly.
+                // bar, for as long as Bloom reports progress. Note what it shows from the click
+                // on, since a small book is checked in quickly.
                 await page.evaluate(() => {
                     const shown: string[] = [];
                     (
-                        window as unknown as { shownTitles: string[] }
-                    ).shownTitles = shown;
+                        window as unknown as { panelStates: string[] }
+                    ).panelStates = shown;
                     new MutationObserver(() => {
-                        const text =
-                            document.querySelector(".status-panel")
-                                ?.textContent ?? "";
-                        if (shown[shown.length - 1] !== text) shown.push(text);
+                        const panel = document.querySelector(".status-panel");
+                        const bar = panel?.querySelector(
+                            '[data-testid="check-in-progress-bar"]',
+                        );
+                        const barShows =
+                            !!bar && bar.getBoundingClientRect().width > 0;
+                        const state = `${barShows ? "bar" : "no bar"}: ${panel?.textContent ?? ""}`;
+                        if (shown[shown.length - 1] !== state)
+                            shown.push(state);
                     }).observe(document.body, {
                         subtree: true,
                         childList: true,
                         characterData: true,
+                        attributes: true,
                     });
                 });
                 await checkInSelectedBook(page);
                 const shown = await page.evaluate(
                     () =>
-                        (window as unknown as { shownTitles: string[] })
-                            .shownTitles,
+                        (window as unknown as { panelStates: string[] })
+                            .panelStates,
                 );
                 expect(
-                    shown.some((text) => text.includes("Checking in...")),
-                    `The status panel showed: ${JSON.stringify(shown)}`,
+                    shown.some(
+                        (state) =>
+                            state.startsWith("bar:") &&
+                            state.includes("Checking in..."),
+                    ),
+                    `The status panel should show "Checking in..." with its progress bar. It showed: ${JSON.stringify(shown)}`,
                 ).toBe(true);
                 await expect(statusPanel(page)).toContainText(
                     "This book is available for editing",
