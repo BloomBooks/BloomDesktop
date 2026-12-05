@@ -109,6 +109,8 @@ interface IOldBubble {
     widthPct: number;
     /** Its height as a percentage of its picture box, when the old book gives one. */
     heightPct?: number;
+    /** The text of each of its language boxes, by language tag. */
+    texts: Record<string, string>;
 }
 
 /** A page of the old book that has bubbles. */
@@ -164,6 +166,14 @@ async function readOldComicPages(
                         heightPct: box.style.height.endsWith("%")
                             ? parseFloat(box.style.height)
                             : undefined,
+                        texts: Object.fromEntries(
+                            Array.from(
+                                box.querySelectorAll(".bloom-editable[lang]"),
+                            ).map((ed) => [
+                                ed.getAttribute("lang") ?? "",
+                                ed.textContent ?? "",
+                            ]),
+                        ),
                     };
                 }),
             }))
@@ -195,6 +205,8 @@ interface IShownElement {
     canvasHeight: number;
     /** The text it shows, in the collection's language. */
     text: string;
+    /** The language tag of the text box that it shows. */
+    lang: string;
     /** Whether Bloom marks the element, or a text box in it, as holding more text than it shows. */
     overflowing: boolean;
 }
@@ -232,6 +244,7 @@ async function readShownElements(page: Page): Promise<IShownElement[]> {
                 canvasWidth: canvas.clientWidth,
                 canvasHeight: canvas.clientHeight,
                 text: editable?.innerText.trim() ?? "",
+                lang: editable?.getAttribute("lang") ?? "",
                 overflowing:
                     element.matches(".childOverflowingThis") ||
                     !!element.querySelector(
@@ -357,6 +370,21 @@ function expectElementsMatchOldBubbles(
     expect(
         shown.flatMap((s, i) => (s.text ? [] : [`${s.style} element ${i}`])),
         `every element on ${where} should show its text`,
+    ).toEqual([]);
+    // Whitespace is left out of the comparison: the shown text has line breaks between
+    // paragraphs, while the old book's textContent runs them together.
+    const withoutSpace = (text: string) => text.replace(/\s+/g, "");
+    expect(
+        shown.flatMap((s, i) => {
+            const oldText = old.bubbles[i].texts[s.lang];
+            return oldText !== undefined &&
+                withoutSpace(oldText) === withoutSpace(s.text)
+                ? []
+                : [
+                      `${s.style} element ${i} shows "${s.text}" in "${s.lang}" where the old book has "${oldText}"`,
+                  ];
+        }),
+        `every element on ${where} should show all of the old book's text in its language`,
     ).toEqual([]);
     expect(
         shown.flatMap((s, i) =>
