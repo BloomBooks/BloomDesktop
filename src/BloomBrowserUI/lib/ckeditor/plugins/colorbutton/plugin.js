@@ -203,6 +203,9 @@ CKEDITOR.plugins.add("colorbutton", {
                 }
 
                 editor.fire("saveSnapshot");
+                // Bloom: coloring runs no command, so nothing gets afterCommandExec for it. This
+                // event tells Bloom that the selected text was restyled (see attachToCkEditor).
+                editor.fire("bloomTextColorApplied");
             });
 
             if (config.colorButton_enableAutomatic !== false) {
