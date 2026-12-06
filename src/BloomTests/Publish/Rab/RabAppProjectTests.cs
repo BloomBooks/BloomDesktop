@@ -2983,6 +2983,49 @@ namespace BloomTests.Publish.Rab
             Assert.That(project.KeystorePath, Is.EqualTo(paths.SharedKeystorePath));
         }
 
+        /// <summary>
+        /// BL-16278: the signing key is shared by every collection on this computer, so once
+        /// Prepare made it for one collection, the "Create keystore" step of a new collection
+        /// should already show as done.
+        /// </summary>
+        [Test]
+        public void GetStatus_NewCollection_ShowsSharedSigningKeyStepComplete()
+        {
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var bloomOwnedRabRoot = Path.Combine(tempFolder.Path, "user", "ReadingAppBuilder");
+            var firstCollection = Path.Combine(tempFolder.Path, "First Collection");
+            var secondCollection = Path.Combine(tempFolder.Path, "Second Collection");
+            Directory.CreateDirectory(firstCollection);
+            Directory.CreateDirectory(secondCollection);
+            var firstPaths = new RabWorkspacePaths(firstCollection, bloomOwnedRabRoot);
+            var trackedBooks = new List<RabBookPublishInfo>
+            {
+                new RabBookPublishInfo
+                {
+                    BookId = "book-1",
+                    FolderPath = Path.Combine(firstCollection, "book-1"),
+                    Title = "Book One",
+                    BloomPubPath = Path.Combine(firstPaths.BloomPubRoot, "book-1.bloompub"),
+                },
+            };
+            Directory.CreateDirectory(trackedBooks[0].FolderPath);
+            new TestRabProjectService(firstPaths, "First App", trackedBooks).Prepare();
+            Assert.That(
+                RobustFile.Exists(firstPaths.SharedSigningStatePath),
+                Is.True,
+                "test setup: Prepare should have made the shared signing key"
+            );
+
+            var secondPaths = new RabWorkspacePaths(secondCollection, bloomOwnedRabRoot);
+            var secondService = new TestRabProjectService(
+                secondPaths,
+                "Second App",
+                new List<RabBookPublishInfo>()
+            );
+
+            AssertPrepareStep(secondService.GetStatus(), "publisher-identity-created", true);
+        }
+
         [Test]
         public void SaveAppSettings_ThrowsBeforePrepareCreatesProject()
         {
