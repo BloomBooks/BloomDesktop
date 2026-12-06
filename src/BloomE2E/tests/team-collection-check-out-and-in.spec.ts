@@ -34,6 +34,7 @@ import {
     showSelectedBookPreview,
     showTeamCollectionDialogTab,
     statusPanel,
+    teamCollectionButton,
     typeCheckInComment,
 } from "../helpers/teamCollection";
 import {
@@ -132,10 +133,7 @@ async function expectCheckedOutTo(
 
 /**
  * Check, in the Bloom that did NOT change `book`, what it shows once the other checked it in:
- * the avatar gone, and a status panel that asks for a reload.
- *
- * The case also expects "Updates Available" in the top bar. In a Team Collection in a folder,
- * Bloom never says so for a teammate's check-in (BL-17354), so this does not check it yet.
+ * the avatar gone, "Updates Available" in the top bar, and a status panel that asks for a reload.
  */
 async function expectTeammateCheckInNoticed(
     page: Page,
@@ -146,6 +144,12 @@ async function expectTeammateCheckInNoticed(
         () => bookTileAvatar(page, book.id).count(),
         0,
         "the avatar should leave the tile once the book is checked in",
+    );
+    await pollWhileBloomCatchesUp(
+        page,
+        async () => (await teamCollectionButton(page).innerText()).trim(),
+        "Updates Available",
+        "the top bar should say that a teammate's check-in brought updates (BL-17354)",
     );
     await clickBookTile(page, book.id);
     await expect(statusPanel(page)).toContainText(
