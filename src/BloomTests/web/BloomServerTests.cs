@@ -127,6 +127,29 @@ namespace BloomTests.web
             }
         }
 
+        /// <summary>
+        /// A real file named placeholder.png (say a screenshot in a template's ReadMeImages folder)
+        /// must be served like any other picture (BL-17353).
+        /// </summary>
+        [Test]
+        public void CanGetRealImageNamedPlaceholder()
+        {
+            var dir = Path.Combine(_folder.Path, "BL17353", "ReadMeImages");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "placeholder.png");
+            using (var bmp = new System.Drawing.Bitmap(8, 8))
+                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+            using (var server = CreateBloomServer())
+            {
+                var transaction = new PretendRequestInfo(
+                    BloomServer.ServerUrlWithBloomPrefixEndingInSlash + path
+                );
+                server.MakeReply(transaction);
+                Assert.AreNotEqual(204, transaction.StatusCode);
+                Assert.IsNotNull(transaction.ReplyImagePath);
+            }
+        }
+
         [Test]
         public void CanGetPdf()
         {
