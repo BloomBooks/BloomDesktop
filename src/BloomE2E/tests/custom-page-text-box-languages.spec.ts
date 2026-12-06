@@ -45,6 +45,7 @@ import {
     type TextBoxLanguage,
 } from "../helpers/textBoxProperties";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 // Language 1, 2 and 3 of the collection, in that order.
 const L1 = "en";
@@ -100,7 +101,7 @@ async function expectCustomPageBoxes(
                         await getLanguagesShownIn(textBoxes(page).nth(index))
                     ).sort(),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         `Text box ${index + 1}, set to ${choice}, should show ` +
                         `${expected.join(", ")} ${when}.`,
@@ -120,7 +121,7 @@ test("each text box on a custom page shows the language Text Box Properties set 
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const customPage = await step(
         "Make a trilingual book with a custom page holding four text boxes",

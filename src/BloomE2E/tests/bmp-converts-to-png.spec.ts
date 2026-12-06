@@ -41,6 +41,7 @@ import {
     type IRgba,
 } from "../helpers/paintedPixels";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "bmp-converts-to-png", languages: ["en"] },
@@ -114,7 +115,7 @@ test("a black-and-white line drawing saved as a BMP goes into the book as a PNG,
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The Image Chooser's helpers find its buttons by their English labels, and a fresh Bloom
     // takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);

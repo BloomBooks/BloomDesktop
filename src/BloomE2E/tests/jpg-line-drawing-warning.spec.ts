@@ -30,6 +30,7 @@ import {
     answerJpegWarning,
     type JpegWarningChoice,
 } from "../helpers/winformsJpegWarning";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "jpg-line-drawing-warning", languages: ["en"] },
@@ -85,7 +86,7 @@ async function pasteAndAnswerJpegWarning(
     // The box is modal and Bloom shows it while handling the paste, so watch for it while the
     // menu command is chosen.
     const [warning] = await Promise.all([
-        answerJpegWarning(bloomPid, 60000, choice),
+        answerJpegWarning(bloomPid, slowed(60000), choice),
         clickCanvasElementMenuItem(page, PASTE_IMAGE_COMMAND),
     ]);
     expect(
@@ -121,7 +122,7 @@ test("pasting a black-and-white line drawing saved as a JPEG shows the JPEG Warn
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's helpers find it by English labels, and a fresh Bloom takes the operating
     // system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);
@@ -174,7 +175,7 @@ test("pasting a black-and-white line drawing saved as a JPEG shows the JPEG Warn
                         );
                     },
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             'after "Use the JPEG file" the page never showed the pasted picture',
                     },

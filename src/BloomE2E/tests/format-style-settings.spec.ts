@@ -41,6 +41,7 @@ import {
     type Indent,
 } from "../helpers/formatDialog";
 import { getLinesShownOf } from "../helpers/textBoxScrollBars";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "en";
 
@@ -171,7 +172,7 @@ async function expectBoxToLook(
     what: string,
 ): Promise<void> {
     await expect
-        .poll(() => boxLook(page), { timeout: 15000, message: what })
+        .poll(() => boxLook(page), { timeout: slowed(15000), message: what })
         .toEqual(look);
 }
 
@@ -242,7 +243,7 @@ test.describe("Test Format Style Settings", () => {
     test("Normal's underline and red do not reach a box switched to Heading 1 [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await makeBookFromTemplate(page, "Basic Book");
         firstPageId = await addPageAndGetId(page, "Just Text");
         await goToPage(page, firstPageId);
@@ -278,7 +279,7 @@ test.describe("Test Format Style Settings", () => {
     test("back in Normal the box is red and underlined again; green with no underline shows at once; a new style made from it takes 24pt, blue and centered [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, firstPageId);
         await openFormatDialogOnBox(page, "styleName");
         expect(await getStyleIdShown(page)).toBe(HEADING_1);
@@ -327,7 +328,7 @@ test.describe("Test Format Style Settings", () => {
     test("a second new style takes 20pt, bold, italic, orange, indented and aligned left [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, firstPageId);
         await openFormatDialogOnBox(page, "styleName");
         expect(await getStyleIdShown(page)).toBe(SOMETHING);
@@ -358,7 +359,7 @@ test.describe("Test Format Style Settings", () => {
     test("a new page's box is Normal as the test left it: green, 12pt, defaults otherwise [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, firstPageId);
         secondPageId = await addPageAndGetId(page, "Just Text");
         expect((await getContentPages(page)).map((p) => p.id)).toEqual([
@@ -383,7 +384,7 @@ test.describe("Test Format Style Settings", () => {
     test("the first new style makes the lines blue, 24pt, and each line centered [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, secondPageId);
         await switchBoxTo(page, SOMETHING);
 
@@ -418,7 +419,7 @@ test.describe("Test Format Style Settings", () => {
     test("the second new style makes the lines orange, 20pt, with the first line indented [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, secondPageId);
         await switchBoxTo(page, SOMETHING_ELSE);
 
@@ -432,7 +433,7 @@ test.describe("Test Format Style Settings", () => {
     test("Heading 1 makes the lines black, 16pt, with no indent [Test Case ID 359]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, secondPageId);
         await switchBoxTo(page, HEADING_1);
 

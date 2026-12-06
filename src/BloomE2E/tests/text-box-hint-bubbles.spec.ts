@@ -36,6 +36,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import type { Locator } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "text-box-hint-bubbles", languages: ["en"] },
@@ -56,7 +57,7 @@ async function waitForTextBoxPropertiesSetUp(dialog: Locator): Promise<void> {
     await expect(
         dialog.locator("#tbprop-lang1"),
         "Text Box Properties never filled in the name of the book's first language, so its setup did not finish.",
-    ).toHaveText(/\(.+\)/, { timeout: 15000 });
+    ).toHaveText(/\(.+\)/, { timeout: slowed(15000) });
 }
 
 /** The Hint Bubbles tab of the Text Box Properties dialog, found by its localization id. */
@@ -79,7 +80,7 @@ test("a hint typed on the Hint Bubbles tab of a Template Starter text box shows 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await useEnglishUi(bloomApp);
     const page = bloomApp.page;
 
@@ -150,7 +151,7 @@ test("a hint typed on the Hint Bubbles tab of a Template Starter text box shows 
             await expect(
                 bubble,
                 `The page shows no hint bubble saying "${kHint}".`,
-            ).toHaveCount(1, { timeout: 30000 });
+            ).toHaveCount(1, { timeout: slowed(30000) });
             await expect(bubble).toBeVisible();
             // The bubble must belong to the page's text box: qtip ties a bubble to the element it
             // describes through that element's aria-describedby.
@@ -172,7 +173,7 @@ test("a hint typed on the Hint Bubbles tab of a Template Starter text box shows 
         );
         await expect
             .poll(() => fs.readFileSync(bookHtmlPath(templateFolder), "utf8"), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The template's file has no hint label saying "${kHint}".`,
             })
             .toMatch(hintLabel);
@@ -183,7 +184,7 @@ test("Text Box Properties offers no Hint Bubbles tab in a book that is not a tem
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await useEnglishUi(bloomApp);
     const page = bloomApp.page;
 

@@ -40,6 +40,7 @@ import {
     makePhotoLikePng,
 } from "../helpers/paintedPixels";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "paste-bitmap-from-office", languages: ["en"] },
@@ -133,7 +134,7 @@ async function writeAsBmp(
 /** What Bloom answers when the page being edited asks for its first picture. */
 async function fetchPictureGivenToEditTab(page: Page): Promise<Buffer> {
     const picture = editablePageFrame(page).locator(FIRST_IMAGE).first();
-    await picture.waitFor({ state: "visible", timeout: 30000 });
+    await picture.waitFor({ state: "visible", timeout: slowed(30000) });
     const base64 = await picture.evaluate(async (element) => {
         const img = element as HTMLImageElement;
         await img.decode();
@@ -245,7 +246,7 @@ test("a line drawing and a photograph pasted as bitmaps, as LibreOffice copies t
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's helpers find its commands by their English labels, and a fresh Bloom
     // takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);

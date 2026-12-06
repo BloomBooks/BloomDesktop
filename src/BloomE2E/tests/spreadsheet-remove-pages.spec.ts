@@ -33,6 +33,7 @@ import {
 } from "../helpers/spreadsheet";
 import { deleteSpreadsheetPageRows } from "../helpers/spreadsheetEditing";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -118,7 +119,7 @@ test("pages whose rows were deleted from a book's spreadsheet are removed from t
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const bookId = await step(

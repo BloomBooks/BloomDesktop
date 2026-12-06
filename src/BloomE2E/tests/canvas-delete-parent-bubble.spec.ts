@@ -33,6 +33,7 @@ import {
     type ITailSpec,
     readBubbleFamilySpec,
 } from "../helpers/speechBubbleTail";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -120,7 +121,7 @@ test("Deleting a parent bubble leaves its child with the parent's tail [Test Cas
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

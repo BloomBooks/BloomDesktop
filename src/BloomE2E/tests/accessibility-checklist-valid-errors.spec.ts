@@ -34,6 +34,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { openEpubPublishScreen } from "../helpers/epubPublish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -162,7 +163,7 @@ test("the Accessibility Checklist lists no problem for two accessible books, and
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // The problems' words that this test reads are in English. The UI language is a user
     // setting, so it lasts through the restarts below.

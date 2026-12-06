@@ -26,6 +26,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 // L1, L2 and L3 of the collection, in that order, and the text the test puts in each.
 const L1 = "en";
@@ -79,7 +80,7 @@ async function clickInTextGroup(page: Page): Promise<void> {
                         GROUP,
                     ),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Clicking in the page's text group should put the insertion point there",
             },
@@ -101,7 +102,7 @@ async function expectSourceBubble(
     await expect(
         bubble,
         `The text group should have a source bubble, for ${inBubble.join(" and ")}`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     // Sanity check for expectNoSourceBubble: this mark is how it knows a group has a bubble.
     await expect(
         editablePageFrame(page).locator(GROUP),
@@ -163,7 +164,7 @@ function languageButton(page: Page): Locator {
 async function openLanguageMenu(page: Page): Promise<Locator> {
     await languageButton(page).click();
     const menu = page.getByRole("menu");
-    await menu.waitFor({ state: "visible", timeout: 15000 });
+    await menu.waitFor({ state: "visible", timeout: slowed(15000) });
     return menu;
 }
 
@@ -232,7 +233,10 @@ async function expectLanguageMenuShows(
 ): Promise<void> {
     const menu = await openLanguageMenu(page);
     await expect
-        .poll(() => readLanguageMenuItems(menu), { timeout: 15000, message })
+        .poll(() => readLanguageMenuItems(menu), {
+            timeout: slowed(15000),
+            message,
+        })
         .toEqual(
             [L1, L2, L3].map((language) => ({
                 name: languageNames[language],
@@ -304,7 +308,7 @@ async function okBookSettings(page: Page): Promise<void> {
     );
     await expect(
         page.getByRole("dialog").filter({ hasText: "Book and Page Settings" }),
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     await waitForEditTabSettled(page);
 }
 
@@ -318,7 +322,7 @@ async function cancelBookSettings(page: Page): Promise<void> {
     );
     await expect(
         page.getByRole("dialog").filter({ hasText: "Book and Page Settings" }),
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** Check that the Languages page ticks exactly these languages, and close it with Cancel. */
@@ -357,7 +361,7 @@ test("the top bar and the Languages page choose the same languages, and one alwa
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The top bar's button, the Book and Page Settings dialog and its "Show <language>" rows are
     // found by their English wording, and a freshly launched Bloom takes its UI language from the

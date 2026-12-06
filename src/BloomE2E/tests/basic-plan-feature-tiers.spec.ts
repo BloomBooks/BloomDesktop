@@ -114,6 +114,7 @@ import {
 } from "../helpers/toolbox";
 import { putWidgetOnPage } from "../helpers/widgets";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // French first: the case wants a collection whose first language is not English.
 test.use({
@@ -127,7 +128,7 @@ test("in a Basic collection, the tools, settings, page templates and publish scr
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     await step("Make a book with a text page", async () => {
         await makeBookFromTemplate(page, "Basic Book");
@@ -169,13 +170,13 @@ test("in a Basic collection, the tools, settings, page templates and publish scr
             await expect(
                 radio,
                 "The By Whole Text Box radio is not showing in the Talking Book tool.",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             // Playwright clicks only where the radio would receive the click, so on an inert radio
             // it gives up; either way, what counts is whether the radio was chosen.
-            await radio.click({ timeout: 5000 }).catch(() => undefined);
+            await radio.click({ timeout: slowed(5000) }).catch(() => undefined);
             await expect
                 .poll(() => radio.isChecked(), {
-                    timeout: 3000,
+                    timeout: slowed(3000),
                     message:
                         "Clicking By Whole Text Box in a Basic collection chose it.",
                 })
@@ -331,7 +332,7 @@ test("in a Basic collection, the tools, settings, page templates and publish scr
                 );
                 await expect
                     .poll(() => getAddPageOffer(page), {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message: `The Add Page dialog should offer no Add Page button for "${premium.label}", only the subscription notice.`,
                     })
                     .toEqual({
@@ -340,7 +341,7 @@ test("in a Basic collection, the tools, settings, page templates and publish scr
                     });
                 await expect
                     .poll(() => getAddPageSubscriptionNoticeText(page), {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message: `The notice for "${premium.label}" should name the subscription it needs.`,
                     })
                     .toContain(status.subscriptionTier);
@@ -412,7 +413,7 @@ async function getMotionBookFeature(
     page: Page,
 ): Promise<{ checked: boolean; disabled: boolean }> {
     const box = motionBookCheckbox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     return {
         checked: await box.isChecked(),
         disabled: await box.isDisabled(),
@@ -463,7 +464,7 @@ test("a Basic collection may localize a book made with Pro features: the tools s
     step,
 }, testInfo) => {
     // Building the book, two restarts and staging a BloomPUB.
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
 
     const enterprise = await step("Give the collection Enterprise", async () =>
         restartWithCollectionSettings(bloomApp, {
@@ -503,7 +504,7 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             // The tool enables Check only once it knows the box has a recording.
             await expect
                 .poll(() => isCheckEnabled(enterprise), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Talking Book tool never enabled Check after the import, so it does not know the box has a recording.",
                 })
@@ -527,11 +528,13 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             await expect(
                 motionTool.locator(kMotionCheckbox),
                 "Sanity check: the Motion tool should turn motion on for a page with a picture.",
-            ).toBeChecked({ timeout: 30000 });
+            ).toBeChecked({ timeout: slowed(30000) });
             await expect(
                 editablePageFrame(enterprise).locator(".bloom-canvas").first(),
                 "Sanity check: the Motion tool should give the picture a start rectangle.",
-            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            ).toHaveAttribute("data-initialrect", /\S/, {
+                timeout: slowed(30000),
+            });
             await enableToolForBook(enterprise, folder, "music");
             await goToPage(enterprise, picturePage.id);
             await chooseMusicFile(
@@ -623,7 +626,7 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             await clickInGroup(basic, kTextGroup, "fr");
             await expect
                 .poll(() => getRecordingMode(basic), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The derivative's text box should still be in whole-text-box mode, as its author left it.",
                 })
@@ -669,7 +672,7 @@ test("a Basic collection may localize a book made with Pro features: the tools s
             await openPublishDestination(basic, "BloomPUB");
             await expect
                 .poll(() => getMotionBookFeature(basic), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "On the BloomPUB screen, Motion Book should be checked and enabled for the derivative.",
                 })
@@ -684,7 +687,7 @@ test("a Basic collection may localize a book made with Pro features: the tools s
                         };
                     },
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "On the BloomPUB screen, the Game feature should be checked and enabled for the derivative.",
                     },

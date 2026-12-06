@@ -27,6 +27,7 @@ import {
     showVideoInFolder,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -81,7 +82,7 @@ test("the Sign Language tool's Import, Show in Folder and Delete act on the sele
 
     // Show in Folder
     await showVideoInFolder(page, videoBox);
-    const explorer = await closeExplorerShowing(videoPath, 60000);
+    const explorer = await closeExplorerShowing(videoPath, slowed(60000));
     expect(
         explorer.selected.map((path) => path.toLowerCase()),
         `Show in Folder opened ${explorer.folder} in File Explorer but did not select the video there`,

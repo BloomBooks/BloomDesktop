@@ -32,6 +32,7 @@ import {
     makeBookFromTemplate,
 } from "../helpers/bookMaking";
 import { getBookAppearance } from "../helpers/bookSettings";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "collection-styles-order", languages: ["en"] },
@@ -77,7 +78,7 @@ async function readContentPageLayout(
     const bloomPage = editablePageFrame(page).locator(
         `.bloom-page[id="${contentPage.id}"]`,
     );
-    await bloomPage.waitFor({ state: "visible", timeout: 30000 });
+    await bloomPage.waitFor({ state: "visible", timeout: slowed(30000) });
     return bloomPage.evaluate((element) => {
         if (!element.classList.contains("numberedPage"))
             throw new Error(
@@ -119,7 +120,7 @@ test("customCollectionStyles.css wins over the defaults in appearance.css [Test 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const bookFolder = await step(
         "Make a book with a content page",

@@ -40,6 +40,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "all-pages-pictures", languages: ["en"] },
@@ -69,7 +70,7 @@ test.describe("pictures and videos in All Pages", () => {
     test("builds a book with a picture page, a text page and two video pages", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         await addPage(page, "Just Text");
@@ -126,7 +127,7 @@ test.describe("pictures and videos in All Pages", () => {
         test(`a video ${how} on a page with All Pages showing leaves that page usable, with no wait cursor, and other pages open on a click`, async ({
             page,
         }) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             const onPage = how === "imported" ? videoPage : recordingPage;
             await goToPage(page, onPage.id);
             await choosePageView(page, "all");

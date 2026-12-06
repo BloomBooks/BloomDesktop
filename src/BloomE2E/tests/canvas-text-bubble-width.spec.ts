@@ -24,6 +24,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { kEdgeTolerance, right } from "../helpers/geometry";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -82,7 +83,7 @@ async function waitForHeightToFitText(
                 };
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${when}, the bubble should be ${expected} than ${than}px, with all of its text showing.`,
             },
         )
@@ -105,7 +106,7 @@ test("a text bubble's side handles change its width, and its height follows the 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Canvas");
     // In the middle, since the bubble is widened to the left as well as to the right.

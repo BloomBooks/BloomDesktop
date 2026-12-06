@@ -49,6 +49,7 @@ import {
 import { deleteSpreadsheetPageRows } from "../helpers/spreadsheetEditing";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -129,7 +130,7 @@ async function giveShownPageMotion(
     await expect(
         canvas,
         "the Motion tool should give the picture a start rectangle",
-    ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+    ).toHaveAttribute("data-initialrect", /\S/, { timeout: slowed(30000) });
     await expect(
         canvas,
         "the Motion tool should give the picture an end rectangle",
@@ -140,7 +141,7 @@ test("a Motion Book loses the page whose rows were deleted from its spreadsheet 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const picturePath = testInfo.outputPath("car.jpg");

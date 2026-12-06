@@ -37,6 +37,7 @@ import {
     getSignLanguageTooltipText,
 } from "../helpers/publish";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 const kSignLanguage = "ase";
 
@@ -68,7 +69,7 @@ async function openWebAndExpectNoVideoSignLanguage(page: Page): Promise<void> {
         (response) =>
             response.url().includes("/bloom/api/publish/hasVideo") &&
             response.request().method() === "GET",
-        { timeout: 60000 },
+        { timeout: slowed(60000) },
     );
     await openPublishToWeb(page);
     expect(
@@ -110,7 +111,7 @@ test.describe("Sign Language in a book with no video [Test Case ID 171]", () => 
         page,
     }) => {
         skipIfNoLibraryPassword();
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.

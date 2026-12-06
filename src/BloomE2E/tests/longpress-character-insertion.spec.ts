@@ -30,6 +30,7 @@ import {
     holdKeyUntilLongPressPanelShows,
     putCaretInParagraph,
 } from "../helpers/longPress";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -117,7 +118,7 @@ async function insertAndCheck(
     await typeWithKeys(page, MARK);
     await expect
         .poll(() => getParagraphTexts(box), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `With the caret ${where}, the letter typed after inserting "${SPECIAL}" ` +
                 `should land straight after it.`,
@@ -132,7 +133,7 @@ async function insertAndCheck(
     await box.press("Backspace");
     await expect
         .poll(() => getParagraphTexts(box), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Backspace twice should have taken "${SPECIAL}${MARK}" out again.`,
         })
         .toEqual(PARAGRAPHS);
@@ -165,7 +166,7 @@ test("a long-press character chosen with a mouse click goes in at the caret [Tes
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await insertAtEachPlace(page, step, "with a mouse click", (page) =>
         chooseLongPressCharacterWithClick(page, HELD_KEY, SPECIAL),
     );
@@ -175,7 +176,7 @@ test("a long-press character chosen with the mouse wheel goes in at the caret [T
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await insertAtEachPlace(page, step, "with the mouse wheel", (page, box) =>
         chooseLongPressCharacterWithMouseWheel(page, HELD_KEY, SPECIAL, box),
     );
@@ -185,7 +186,7 @@ test("a long-press character chosen with its shortcut key goes in at the caret [
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await insertAtEachPlace(page, step, "with its shortcut key", (page) =>
         chooseLongPressCharacterWithShortcut(page, HELD_KEY, SPECIAL),
     );

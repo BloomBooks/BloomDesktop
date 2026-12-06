@@ -80,6 +80,7 @@ import {
     type ToolId,
 } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // French first: the case wants a collection whose first language is not English.
 const kLanguages = ["fr", "en"];
@@ -133,30 +134,36 @@ async function useTool(page: Page, tool: ToolId): Promise<void> {
             await expect(
                 box,
                 "The Motion tool did not turn motion on for the picture page.",
-            ).toBeChecked({ timeout: 30000 });
+            ).toBeChecked({ timeout: slowed(30000) });
             await expect(
                 picture,
                 "The Motion tool did not give the picture a start rectangle.",
-            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            ).toHaveAttribute("data-initialrect", /\S/, {
+                timeout: slowed(30000),
+            });
             // Motion comes on by itself for a picture, so the check box is also clicked: off
             // takes the picture's motion away, and on brings it back.
             await box.click();
             await expect(
                 picture,
                 "Unticking Enable Motion did not take the picture's motion away.",
-            ).not.toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            ).not.toHaveAttribute("data-initialrect", /\S/, {
+                timeout: slowed(30000),
+            });
             await box.click();
             await expect(
                 picture,
                 "Ticking Enable Motion again did not give the picture its motion back.",
-            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            ).toHaveAttribute("data-initialrect", /\S/, {
+                timeout: slowed(30000),
+            });
             return;
         }
         case "music": {
             await chooseMusicFile(page, kMusicFile);
             await expect
                 .poll(() => getEditedPageMusic(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Music tool did not give the picture page its music.",
                 })
@@ -252,17 +259,17 @@ async function checkWhatTheTierAllows(
             await expect(
                 radio,
                 "The By Whole Text Box radio is not showing in the Talking Book tool.",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await radio.click();
             await expect
                 .poll(() => getRecordingMode(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: `Clicking By Whole Text Box in a ${tier} collection did not choose it.`,
                 })
                 .toBe("By Whole Text Box");
             await expect
                 .poll(() => isImportRecordingEnabled(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: `Import Recording should be enabled in whole-text-box mode in a ${tier} collection.`,
                 })
                 .toBe(true);
@@ -356,7 +363,7 @@ async function checkWhatTheTierAllows(
             // disabled after, so a single look could come before the answer: it must stay so.
             await expect
                 .poll(() => getCollectionSettingsCheckbox(page, label), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message,
                 })
                 .toEqual(expected);
@@ -437,7 +444,7 @@ async function checkWhatTheTierAllows(
         await expect(
             page.getByTestId("PublishTab.PrintButton"),
             "The PDF & Print screen did not show its Print button.",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
     });
 
     await step("Publishing to BloomPUB is allowed", async () => {
@@ -445,7 +452,7 @@ async function checkWhatTheTierAllows(
         await expect(
             publishScreenBannerTitle(page),
             "The BloomPUB screen did not open.",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
     });
 
     await step("Publishing to the Web is allowed", async () => {
@@ -486,7 +493,7 @@ test("in a Pro collection, the tools, page templates, cover layout and publish s
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await checkWhatTheTierAllows(page, step, "Pro");
 });
 
@@ -494,7 +501,7 @@ test("in a Local Community collection, the same is open, and Team Collections ca
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const localCommunity = await step(
         "Give the collection Local Community",
         async () =>

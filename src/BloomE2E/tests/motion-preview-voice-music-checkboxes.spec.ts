@@ -63,6 +63,7 @@ import {
     toolboxFrame,
 } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -95,7 +96,7 @@ test("the Motion tool's Preview plays the narration only with Voice ticked and t
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     // The Talking Book helpers and the Motion tool's checkboxes are found by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -141,7 +142,7 @@ test("the Motion tool's Preview plays the narration only with Voice ticked and t
             await clickTalkingBookButton(page, "Next");
             await expect
                 .poll(() => getCurrentAudioSegmentText(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Next never made the second sentence the Talking Book tool's current one.",
                 })
@@ -155,7 +156,7 @@ test("the Motion tool's Preview plays the narration only with Voice ticked and t
                         `[id="${id}"][data-duration]`,
                     ),
                     `The Talking Book tool never noted how long the recording of "${SENTENCES[index]}" lasts.`,
-                ).toHaveCount(1, { timeout: 60000 });
+                ).toHaveCount(1, { timeout: slowed(60000) });
             await waitForAudioToStop(page);
             return ids;
         },
@@ -305,7 +306,7 @@ async function waitForAudioToStop(page: Page): Promise<void> {
                     [NARRATION_PLAYER, MUSIC_PLAYER],
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The toolbox's audio players never went quiet before the Motion preview.",
             },

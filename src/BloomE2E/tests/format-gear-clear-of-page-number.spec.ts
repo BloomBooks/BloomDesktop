@@ -35,6 +35,7 @@ import {
 } from "../helpers/formatDialog";
 import { expectNoOverlap, kEdgeTolerance, right } from "../helpers/geometry";
 import { setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -99,7 +100,7 @@ async function measure(
 
 test.describe("the format gear and the page number", () => {
     test("builds a book with a text-only page", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text");
         [textPage] = await getContentPages(page);
@@ -109,7 +110,7 @@ test.describe("the format gear and the page number", () => {
     test("the page number never covers the gear, and the gear moves only when it would [Test Case ID 857]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const a5EdgeToEdge = { size: "A5Portrait", theme: "edge-to-edge" };
         const cases: IGearCase[] = [
             {

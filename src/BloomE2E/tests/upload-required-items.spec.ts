@@ -41,6 +41,7 @@ import {
     waitForTemplateUploadWarning,
 } from "../helpers/libraryPublish";
 import { switchTab, waitForActiveTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "upload-required-items", languages: ["en"] },
@@ -88,7 +89,7 @@ test.describe("the items a book needs before it can be uploaded", () => {
     test("a text-less book with no title and no copyright is refused [Test Case ID 606]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookWithNothingRequired(page, "text-less");
         await openPublishToWeb(page);
 
@@ -112,7 +113,7 @@ test.describe("the items a book needs before it can be uploaded", () => {
     test("a picture-only book with no title and no copyright is refused too [Test Case ID 606]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookWithNothingRequired(page, "picture-only");
         await openPublishToWeb(page);
 
@@ -150,7 +151,7 @@ test.describe("the items a book needs before it can be uploaded", () => {
     test("Click to fix on the title opens the front cover, and the warning stays until a title is typed [Test Case ID 606]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // THE ACTION UNDER TEST: the "Click to fix" link of the Missing Title warning.
         await clickToFixMissingItem(page, "Title");
 
@@ -159,7 +160,7 @@ test.describe("the items a book needs before it can be uploaded", () => {
         expect(frontCover.caption).toBe("Front Cover");
         await expect
             .poll(async () => getShownPageId(page), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "Click to fix on the title did not open the book at its front cover.",
             })
@@ -177,7 +178,7 @@ test.describe("the items a book needs before it can be uploaded", () => {
     test("adding a title clears the last warning and brings up the Agreements [Test Case ID 606]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await switchTab(page, "edit");
         const frontCover = (await getPages(page))[0];
         await goToPage(page, frontCover.id);
@@ -235,7 +236,7 @@ test.describe("the items a book needs before it can be uploaded", () => {
     test("a template is let through without a copyright, after a warning [Test Case ID 606]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // A book made from Template Starter is a template, and Bloom titles it for us, so this one
         // is short of a copyright and nothing else.
         await switchTab(page, "collection");

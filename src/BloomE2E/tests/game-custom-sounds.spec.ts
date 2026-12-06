@@ -49,6 +49,7 @@ import {
 import { realClick } from "../helpers/realClick";
 import { expandToolByHeader } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -217,7 +218,7 @@ test("Quiz and choice pages play the correct and wrong sounds chosen for them [T
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const quizFiles = makeSoundFiles(QUIZ_SOUNDS);
     const choiceFiles = makeSoundFiles(CHOICE_SOUNDS);
 

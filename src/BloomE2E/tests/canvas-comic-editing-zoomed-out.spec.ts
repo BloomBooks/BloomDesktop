@@ -43,6 +43,7 @@ import { describeRect, expectInside, sameEdge } from "../helpers/geometry";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { dragTailTip, readTail } from "../helpers/speechBubbleTail";
 import { setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -123,7 +124,7 @@ test("Comic editing at 75% zoom puts bubbles and tails where the pointer takes t
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

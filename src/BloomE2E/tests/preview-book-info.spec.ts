@@ -16,6 +16,7 @@ import {
     readBookInfoIndicator,
 } from "../helpers/collection";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "preview-book-info", languages: ["en"] },
@@ -35,7 +36,7 @@ test("the preview's info icon shows the book's path, id and theme [Test Case ID 
     step,
 }) => {
     // Two books made and one book's theme changed.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
     const books: { id: string; theme: string }[] = [];
 

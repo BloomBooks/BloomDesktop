@@ -29,6 +29,7 @@ import {
 import { selectPage } from "../helpers/pageThumbnails";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "typing-survives", languages: ["en"] },
@@ -60,7 +61,7 @@ async function expectSavedPageToContain(
                     (p) => p.id === pageId,
                 )?.text ?? "(no such page in the saved book)",
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The saved book's page ${pageId} never held "${text}".`,
             },
         )
@@ -69,7 +70,7 @@ async function expectSavedPageToContain(
 
 test.describe("typing survives leaving the page", () => {
     test("builds a book with four content pages", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image", 4);
         pages = await getContentPages(page);
@@ -129,7 +130,7 @@ test.describe("typing survives leaving the page", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await switchTab(page, "edit");
         await typeOnPage(page, pages[0].id, "typed before quitting");
@@ -147,7 +148,7 @@ test.describe("typing survives leaving the page", () => {
     }) => {
         // Nothing to save on these tabs; the point is that Bloom quits cleanly from each and the
         // book is as it was. quitAndRestart throws if Bloom does not exit.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const before = await readBook(page, bookFolder);
         await switchTab(page, "collection");
         let shell = await bloomApp.quitAndRestart();

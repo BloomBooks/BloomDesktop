@@ -26,6 +26,7 @@ import {
 } from "../helpers/bookMaking";
 import { readBook } from "../helpers/bookHtml";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "typing-before-ckeditor", languages: ["en"] },
@@ -34,7 +35,7 @@ test.use({
 test("text typed while CKEditor is still loading survives its arrival (BL-17022)", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Basic Text & Image");
     const [contentPage] = await getContentPages(page);
@@ -65,7 +66,7 @@ test("text typed while CKEditor is still loading survives its arrival (BL-17022)
         .locator(`.bloom-page[id="${contentPage.id}"]`)
         .locator('.bloom-translationGroup .bloom-editable[lang="en"]')
         .first();
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     await box.click();
     await expect(
         box,
@@ -106,7 +107,7 @@ test("text typed while CKEditor is still loading survives its arrival (BL-17022)
     await page.context().unroute(configPattern);
     await expect
         .poll(editorStatus, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The box's editor never became ready.",
         })
         .toBe("ready");

@@ -26,6 +26,7 @@ import {
     getInlineImageMenuCommands,
     resetInlineImage,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-flip", languages: ["en"] },
@@ -46,7 +47,7 @@ const fixtureImage = (name: string) =>
 test("Flip mirrors every copy of an inline image, and Reset Image takes the mirror away [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Flip");
     await addPage(page, "Just Text");

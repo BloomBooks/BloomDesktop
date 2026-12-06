@@ -27,6 +27,7 @@ import {
     showToolbox,
 } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "duplicate-book", languages: ["en"] },
@@ -195,14 +196,14 @@ test("Duplicate Book right after making a book copies its meta.json exactly and 
                         return `meta.json could not be read: ${e}`;
                     }
                 },
-                { timeout: 15000, message },
+                { timeout: slowed(15000), message },
             )
             .toEqual(comparableMeta(originalMeta));
     };
     await step("See the copy in the collection, selected", async () => {
         await expect
             .poll(async () => (await listEditableBooks(page)).length, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "Duplicate Book should add one book to the collection",
             })
             .toBe(2);
@@ -220,14 +221,14 @@ test("Duplicate Book right after making a book copies its meta.json exactly and 
         );
         await expect
             .poll(() => getSelectedBookId(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "Bloom should select the copy once it is made",
             })
             .toBe(copyId);
         await expect(
             page.locator(`.book-button[data-book-id="${copyId}"]`),
             "the copy should have a tile on the Collections tab",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
     });
 
     await step("Examine the copy's meta.json", async () => {
@@ -270,14 +271,14 @@ test("Duplicate Book right after making a book copies its meta.json exactly and 
         // And the Edit tab shows the copy the way its meta.json says: toolbox open, tool offered.
         await expect
             .poll(() => isToolboxShowing(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "the copy should open with its toolbox open, as the original was left",
             })
             .toBe(true);
         await expect
             .poll(() => getShownTools(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "the copy's toolbox should offer the tool turned on in the original",
             })

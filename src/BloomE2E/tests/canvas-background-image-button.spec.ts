@@ -20,6 +20,7 @@ import {
     movePointerOffPage,
     selectCanvasElement,
 } from "../helpers/canvasElements";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "canvas-background-button", languages: ["en"] },
@@ -39,7 +40,7 @@ test.describe("the background image's Change Image button [Test Case ID 340]", (
     test("on a canvas with nothing on it, it shows only while the pointer is over the canvas", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Canvas");
         expect(

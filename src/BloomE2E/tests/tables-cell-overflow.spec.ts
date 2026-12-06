@@ -52,6 +52,7 @@ import {
 } from "../helpers/tables";
 import { undo } from "../helpers/undo";
 import { switchTab, withZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -107,7 +108,7 @@ test.describe("text that does not fit a table cell", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a book with a table, showing two languages",
             async () => {
@@ -245,7 +246,7 @@ test.describe("overflow marks follow a table as it changes", () => {
         step,
     }) => {
         // This test also pays for making the second book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Make a second book with a table", async () => {
             await makeBookWithTwoLanguageTable(page, SENTENCE);
         });
@@ -429,7 +430,7 @@ test.describe("moving a canvas element checks its text again", () => {
         step,
     }) => {
         // This test also pays for making a third book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a book with a table, showing two languages",
             async () => {
@@ -541,7 +542,7 @@ test.describe("a box added or shown after the page loaded is checked as it is ty
         step,
     }) => {
         // This test also pays for making a fourth book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a book with a table, showing one language",
             async () => {

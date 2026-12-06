@@ -39,6 +39,7 @@ import {
     sampleNarrationFile,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -230,7 +231,7 @@ test("a recording split into sentences is highlighted sentence by sentence in th
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const recording = testInfo.outputPath("narration.mp3");
@@ -261,7 +262,7 @@ test("a recording split into sentences is highlighted sentence by sentence in th
                     .locator(`${kGroup} .bloom-editable[lang="en"]`)
                     .first(),
             ).toHaveText(kSentences.join(" "), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 useInnerText: true,
             });
             await waitForSnapshotStreamIdle(page);
@@ -328,7 +329,7 @@ test("a recording split into sentences is highlighted sentence by sentence in th
                             (change) => change.ended,
                         ),
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "Bloom Player never played the page's narration to its end.",
                     },

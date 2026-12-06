@@ -20,6 +20,7 @@ import {
     turnWheelToZoom,
 } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "change-zoom-level", languages: ["en"] },
@@ -74,7 +75,7 @@ test.describe("the Edit tab's zoom", () => {
     test("makes a book and measures it at 100% [Test Case ID 353]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await showToolbox(page);
         const range = await getZoom(page);
@@ -215,7 +216,7 @@ test.describe("the Edit tab's zoom", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // A zoom that is neither the default nor an end of the range, given with the button and
         // then, after a first restart, with the wheel.
         await setZoom(page, 120);

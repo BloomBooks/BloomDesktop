@@ -23,6 +23,7 @@ import {
     readSavedUserSetting,
     writeSavedUserSetting,
 } from "../helpers/userSettings";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "forum-invitation-schedule", languages: ["en"] },
@@ -67,7 +68,7 @@ test("the Forum Invitation dialog waits two weeks, then comes up until the perso
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const folder = bloomApp.userSettingsDir;
     // Looked up now, while no dialog is open: Bloom answers the request slowly, or not at all,
     // while the invitation is up. The UI language is a user setting, so these hold for every
@@ -99,7 +100,7 @@ test("the Forum Invitation dialog waits two weeks, then comes up until the perso
                             ),
                         ) !== undefined,
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "A newly installed Bloom never saved ForumInvitationLastShown.",
                     },
@@ -136,7 +137,7 @@ test("the Forum Invitation dialog waits two weeks, then comes up until the perso
             await expect(
                 forumInvitationDialog(shell, title),
                 "Bloom did not show the Forum Invitation dialog though it was last shown over two weeks ago.",
-            ).toBeVisible({ timeout: 60000 });
+            ).toBeVisible({ timeout: slowed(60000) });
             return shell;
         },
     ))!;
@@ -178,7 +179,7 @@ test("the Forum Invitation dialog waits two weeks, then comes up until the perso
                             "ForumInvitationAcknowledged",
                         ),
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "Bloom never saved ForumInvitationAcknowledged as True after How to Join.",
                     },

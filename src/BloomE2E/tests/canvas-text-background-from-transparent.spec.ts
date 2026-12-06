@@ -42,6 +42,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { cssColorToHex } from "../helpers/cssValues";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -103,7 +104,7 @@ test("Clicking the saturation box of a transparent Just Text's background makes 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -146,7 +147,7 @@ test("Clicking the saturation box of a transparent Just Text's background makes 
                         async () =>
                             (await readColorPicker(frame)).alphaPercentage,
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message:
                                 "After a click in the saturation box, the alpha slider should show 100% (0% transparency).",
                         },
@@ -224,7 +225,7 @@ test("Clicking the saturation box of a transparent Just Text's background makes 
                 };
                 await expect
                     .poll(describeSaved, {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "The Just Text was not saved with the opaque color made in the picker.",
                     })

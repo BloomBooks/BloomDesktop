@@ -52,6 +52,7 @@ import {
 } from "../helpers/publish";
 import { enableToolForBook, setToolTurnedOn } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -108,7 +109,7 @@ test("pictures placed over a page's picture are where the author put them in the
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const book = await step(
         'Make a Basic Book with a "Just an Image" page and a Canvas page',
@@ -236,7 +237,7 @@ async function expandBackgroundPictureToFillSpace(page: Page): Promise<void> {
             });
     await expect
         .poll(coversCanvas, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "After Expand image to fill space, the picture should cover the whole canvas.",
         })
@@ -317,7 +318,7 @@ async function readPicturesInEdit(
                 return JSON.stringify(layout) === previous;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The page's layout in Edit never stopped changing.",
             },
         )
@@ -414,7 +415,7 @@ async function waitForPicturesToLoad(
                     ].map((picture) => picture.outerHTML.slice(0, 200));
                 }, pageId),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `These pictures on page "${pageId}" never finished loading.`,
             },
         )

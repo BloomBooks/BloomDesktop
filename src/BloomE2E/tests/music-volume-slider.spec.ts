@@ -39,6 +39,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -67,7 +68,7 @@ test("The Music tool's volume slider stays where it is clicked, and sets the mus
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names; a fresh Bloom takes the
     // operating system's UI language. Switching it replaces the page, so read bloomApp.page only
     // afterwards.
@@ -125,7 +126,7 @@ test("The Music tool's volume slider stays where it is clicked, and sets the mus
                     );
                 },
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `After a click ${Math.round(fraction * 100)}% of the way along the volume slider, its handle should be there.`,
                 },
             )

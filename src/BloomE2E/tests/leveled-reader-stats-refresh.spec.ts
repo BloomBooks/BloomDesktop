@@ -26,6 +26,7 @@ import {
     waitForReaderToolToRestore,
 } from "../helpers/readerTools";
 import { enableToolForBook, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -75,11 +76,11 @@ test("the Leveled Reader's book figures drop the words of a removed page (Test C
     await expect(
         wordsThisPage,
         "The Leveled Reader should count the 5 words typed on the second page.",
-    ).toHaveText("5", { timeout: 15000 });
+    ).toHaveText("5", { timeout: slowed(15000) });
     await expect(
         wordsInBook,
         "With both pages, the Leveled Reader should count 12 words in the book (7 + 5).",
-    ).toHaveText("12", { timeout: 15000 });
+    ).toHaveText("12", { timeout: slowed(15000) });
     await expect(
         averagePerSentence,
         "With both pages, the book should average 4.0 words per sentence (12 in 3).",
@@ -97,7 +98,7 @@ test("the Leveled Reader's book figures drop the words of a removed page (Test C
         wordsInBook,
         "After the second page was removed, the Leveled Reader should count only the first " +
             "page's 7 words in the book.",
-    ).toHaveText("7", { timeout: 15000 });
+    ).toHaveText("7", { timeout: slowed(15000) });
     await expect(
         averagePerSentence,
         "After the second page was removed, the book should average 7.0 words per sentence " +
@@ -111,7 +112,7 @@ test("the Leveled Reader's book figures drop the words of a removed page (Test C
     await expect(
         wordsThisPage,
         "On the remaining page of text, the Leveled Reader should count its 7 words.",
-    ).toHaveText("7", { timeout: 15000 });
+    ).toHaveText("7", { timeout: slowed(15000) });
     await expect(
         wordsInBook,
         "On the remaining page of text, the book should still have 7 words.",

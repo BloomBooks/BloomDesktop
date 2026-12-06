@@ -33,14 +33,12 @@ import { fileURLToPath } from "node:url";
 const e2eFolder = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ts = createRequire(import.meta.url)("typescript");
 
-/**
- * The folders and files whose deadlines must all go through slowed(). tests/ is not among them
- * yet (AUTOMATION-DEBT.md, "Specs' own deadlines do not stretch under load").
- */
+/** The folders and files whose deadlines must all go through slowed(). */
 const kCheckedFolders = [
     "fixtures",
     "helpers",
     "reporters",
+    "tests",
     "playwright.config.ts",
 ];
 

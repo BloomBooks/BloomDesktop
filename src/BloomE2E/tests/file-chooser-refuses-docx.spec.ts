@@ -56,6 +56,7 @@ import {
 } from "../helpers/talkingBook";
 import { toolboxFrame } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -66,7 +67,7 @@ test.use({
     },
 });
 
-const kDialogTimeoutMs = 60000;
+const kDialogTimeoutMs = slowed(60000);
 
 /**
  * A file that no chooser of Bloom's asks for. Only its name matters to a dialog's filter, so its
@@ -118,7 +119,7 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
     test("the collection chooser's Browse does not open a .docx as a collection", async ({
         bloomApp,
     }, testInfo) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         const page = bloomApp.page;
         const docx = writeDocx(testInfo.outputPath("documents"));
         const collectionBefore = await getOpenCollectionName(page);
@@ -155,7 +156,7 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
         await expect(
             page.getByRole("dialog"),
             "The collection chooser should still be open after the file dialog was cancelled.",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
         expect(
             await getOpenCollectionName(page),
             "Bloom should still have its own collection open.",
@@ -170,7 +171,7 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
         bloomApp,
         step,
     }, testInfo) => {
-        test.setTimeout(400000);
+        test.setTimeout(slowed(400000));
         const page = bloomApp.page;
         const docx = writeDocx(testInfo.outputPath("documents"));
         const [song] = writeLongSongs(testInfo.outputPath("songs"), [
@@ -204,7 +205,9 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
                 const importButton = toolboxFrame(page).locator(
                     "#import-recording-button",
                 );
-                await expect(importButton).toBeEnabled({ timeout: 30000 });
+                await expect(importButton).toBeEnabled({
+                    timeout: slowed(30000),
+                });
                 const before = audioFiles();
                 const { result, title, answer } = await tryDocxInChooser(
                     page,
@@ -227,7 +230,7 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
                 ).toBe(recording.toLowerCase());
                 await expect
                     .poll(() => audioFiles().length, {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "Bloom never copied the recording chosen after the .docx was refused.",
                     })
@@ -250,7 +253,7 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
                             }
                         },
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message:
                                 "The file Bloom copied into the book should be the recording.",
                         },
@@ -285,7 +288,7 @@ test.describe("a file chooser refuses a .docx typed into it [Test Case ID 763]",
                     .poll(
                         async () => (await getMusicToolState(page)).fileName,
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message:
                                 "The Music tool never showed the song chosen after the .docx was refused.",
                         },

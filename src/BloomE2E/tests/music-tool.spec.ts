@@ -30,6 +30,7 @@ import {
 import { armFileChooser } from "../helpers/talkingBook";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The Music tool is behind a subscription tier (RequiresSubscriptionOverlayWrapper).
 test.use({
@@ -93,7 +94,7 @@ async function audioState(audio: Locator): Promise<IAudioState> {
 async function expectPlaying(audio: Locator, fileName: string, what: string) {
     await expect
         .poll(async () => audioState(audio), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${what}: the music should be playing ${fileName}.`,
         })
         .toMatchObject({
@@ -117,7 +118,7 @@ async function expectPlaying(audio: Locator, fileName: string, what: string) {
                 };
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${what}: the music's time should move on while it plays.`,
             },
         )
@@ -226,7 +227,7 @@ async function settledToolPlayback(audio: Locator) {
         });
     await expect
         .poll(async () => (await read()).playCalls.includes("pending"), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: "The Music tool's player never settled a play() call.",
         })
         .toBe(false);
@@ -250,7 +251,7 @@ async function chooseMusic(page: Page, frame: Frame, file: string) {
     await frame.locator(".musicChooseFile").click();
     await expect
         .poll(async () => (await pageMusic(page)).audio, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Choosing ${Path.basename(file)} did not set the page's music.`,
         })
         .toBe(Path.basename(file));
@@ -271,7 +272,7 @@ test("music set on pages plays in the tool and in the BloomPUB preview, and surv
     page,
     bloomApp,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     const { folder, first, second } = makeMusicFiles();
     try {
         await runMusicTest(page, bloomApp, first, second);
@@ -431,12 +432,12 @@ async function runMusicTest(
     await expect(
         preview.locator('.swiper-button-next[tabindex="5"]'),
         "bloom-player never finished starting up",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const seen: string[] = [];
     let reachedPage4 = false;
     let recording = false;
     for (let step = 0; step < 30; step++) {
-        await expect.poll(shownPageId, { timeout: 15000 }).not.toBe("");
+        await expect.poll(shownPageId, { timeout: slowed(15000) }).not.toBe("");
         const id = await shownPageId();
         seen.push(id);
         reachedPage4 ||= id === pages[3].id;
@@ -448,7 +449,7 @@ async function runMusicTest(
             // the player as the page before left it.
             await expect
                 .poll(async () => musicCallsOnPage(previewMusic, id), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `bloom-player never applied the music of page ${id}.`,
                 })
                 .not.toEqual([]);
@@ -475,7 +476,7 @@ async function runMusicTest(
         }
         if (recording) await clearMusicCalls(previewMusic);
         await next.click();
-        await expect.poll(shownPageId, { timeout: 15000 }).not.toBe(id);
+        await expect.poll(shownPageId, { timeout: slowed(15000) }).not.toBe(id);
     }
     for (const [n, p] of pages.slice(0, 4).entries())
         expect(

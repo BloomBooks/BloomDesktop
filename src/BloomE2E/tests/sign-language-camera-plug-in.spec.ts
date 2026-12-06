@@ -25,6 +25,7 @@ import {
 } from "../helpers/camera";
 import { showToolbox, toolboxFrame } from "../helpers/toolbox";
 import { openSignLanguageToolOnVideoBox, videoBoxes } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "sign-language-camera-plug-in", languages: ["en"] },
@@ -57,7 +58,7 @@ async function readMonitor(
 test("a camera plugged in after Bloom started is noticed and shown [Test Case ID 590]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     const before = new Set((await getContentPages(page)).map((p) => p.id));
     await addPage(page, "Video Over Text");
@@ -80,11 +81,11 @@ test("a camera plugged in after Bloom started is noticed and shown [Test Case ID
     await expect(
         noCamera,
         "With no camera plugged in, the Sign Language tool did not say so.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     // Bloom keeps looking for a camera: it asks again after the first refusal.
     await expect
         .poll(() => getRefusedCameraRequests(page), {
-            timeout: 10000,
+            timeout: slowed(10000),
             message:
                 "The Sign Language tool asked for a camera once and never again, so it could not notice one plugged in later.",
         })
@@ -99,7 +100,7 @@ test("a camera plugged in after Bloom started is noticed and shown [Test Case ID
     // "In a few seconds": Bloom asks once a second, so ten seconds is plenty.
     await expect
         .poll(() => readMonitor(page), {
-            timeout: 10000,
+            timeout: slowed(10000),
             message:
                 "Within a few seconds of the camera being plugged in, the Sign Language tool's monitor did not show what it sees.",
         })

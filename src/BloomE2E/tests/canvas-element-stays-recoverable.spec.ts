@@ -27,6 +27,7 @@ import {
 } from "../helpers/canvasResize";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -128,7 +129,7 @@ async function screenBox(
     locator: Locator,
     what: string,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
-    const box = await locator.boundingBox({ timeout: 30000 });
+    const box = await locator.boundingBox({ timeout: slowed(30000) });
     if (!box) throw new Error(`The ${what} has no on-screen box.`);
     return box;
 }
@@ -298,7 +299,7 @@ test("No canvas element can be dragged so far off its canvas that it cannot be d
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

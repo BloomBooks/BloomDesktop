@@ -76,6 +76,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -152,7 +153,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         step,
     }) => {
         // This test also pays for launching Bloom, making the book, and a change of UI language.
-        test.setTimeout(420000);
+        test.setTimeout(slowed(420000));
 
         await step("Make the two books, in English", async () => {
             if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -417,7 +418,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         const page = bloomApp.page;
         await step("Open the page that has no table", async () => {
             await goToPage(page, layoutPage.id);
@@ -455,7 +456,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         const page = bloomApp.page;
         await step("Leave the page that has the table", async () => {
             await goToPage(page, coverPage.id);
@@ -495,7 +496,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         const page = bloomApp.page;
         await step("Leave the page that has the table", async () => {
             await goToPage(page, coverPage.id);
@@ -539,7 +540,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         await step("Change the UI language to French", async () => {
             await goToPage(bloomApp.page, coverPage.id);
             await switchTab(bloomApp.page, "collection");
@@ -597,7 +598,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Change the UI language back to Pseudo-English",
             async () => {

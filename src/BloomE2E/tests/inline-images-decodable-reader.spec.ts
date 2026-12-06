@@ -37,6 +37,7 @@ import {
     makeBasicBookWithReaderTool,
     type ReaderTool,
 } from "../helpers/readerTools";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -118,7 +119,7 @@ test("with the Decodable Reader open, Choose image changes the inline image's pi
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let imageId = "";
     await step(
         "Make a page with text and a picture, with the Decodable Reader open",
@@ -143,7 +144,7 @@ test("with the Decodable Reader open, Delete on the inline image's menu removes 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let imageId = "";
     await step(
         "Make a page with text and a picture, with the Decodable Reader open",
@@ -168,7 +169,7 @@ test("with the Leveled Reader open, Choose image changes the inline image's pict
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let imageId = "";
     await step(
         "Make a page with text and a picture, with the Leveled Reader open",
@@ -193,7 +194,7 @@ test("with the Leveled Reader open, Delete on the inline image's menu removes it
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let imageId = "";
     await step(
         "Make a page with text and a picture, with the Leveled Reader open",
@@ -233,7 +234,7 @@ for (const tool of ["decodableReader", "leveledReader"] as const) {
         page,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         let imageId = "";
         await step(
             `Make a page with text and a picture, with the ${toolName} open`,
@@ -255,7 +256,7 @@ for (const tool of ["decodableReader", "leveledReader"] as const) {
                             .split(ZERO_WIDTH_SPACE)
                             .join(""),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: why,
                     },
                 )

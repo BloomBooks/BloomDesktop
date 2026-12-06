@@ -43,6 +43,7 @@ import {
     getTextAreaDistancesFromEdge,
     kBleedMm,
 } from "../helpers/pageMargins";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -74,7 +75,7 @@ let creditsPage: IBookPage;
 
 test.describe("text margins with and without full bleed", () => {
     test("builds an A5 book with a picture page", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [picturePage] = await getContentPages(page);
@@ -205,7 +206,7 @@ test.describe("text margins with and without full bleed", () => {
     test("with full bleed at A4, Edge to Edge runs pictures into the bleed on the inside edge of left and right pages too [Test Case ID 846]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await setBookAppearance(page, {
             cssThemeName: "edge-to-edge",
             fullBleed: true,

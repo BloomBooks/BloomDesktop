@@ -58,6 +58,7 @@ import {
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -122,7 +123,7 @@ test("recorded speech bubbles, and a recorded text box beside one, all play in t
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Make All BloomPUBs helpers find the dialog's controls by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;

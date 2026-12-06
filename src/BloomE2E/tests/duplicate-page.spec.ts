@@ -29,6 +29,7 @@ import {
     duplicatePageWithContextMenu,
     movePageToSlotOf,
 } from "../helpers/pageList";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "duplicate-page", languages: ["en"] },
@@ -66,7 +67,7 @@ const expectCopyRightAfter = (
 
 test.describe("duplicating a page", () => {
     test("builds a book with one picture page", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [original] = await getContentPages(page);
@@ -142,7 +143,7 @@ test.describe("duplicating a page", () => {
     test("duplicating works after reordering, and reordering works after duplicating [Test Case ID 349]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const contentPages = await getContentPages(page);
         expect(contentPages.length).toBeGreaterThanOrEqual(3);
         const [first, second, third] = contentPages;

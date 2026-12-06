@@ -56,6 +56,7 @@ import {
 } from "../helpers/uiLanguage";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -158,7 +159,7 @@ async function waitForMotionToEnd(
                 return times !== null && times.stillFor > 1.5;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `${where}: the picture should move and then come to rest.`,
             },
         )
@@ -187,7 +188,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's screens are found by their English names, and a fresh Bloom takes the
     // operating system's UI language. Switching it replaces the page.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -237,7 +238,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             let length: number | null = null;
             await expect
                 .poll(async () => (length = await getRecordedLength(page)), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Listening to the page should note the recording's length.",
                 })
@@ -258,7 +259,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
         await expect(
             editablePageFrame(page).locator(".bloom-canvas[data-initialrect]"),
             "Opening the Motion tool on a page with a picture should turn motion on for it.",
-        ).toHaveCount(1, { timeout: 30000 });
+        ).toHaveCount(1, { timeout: slowed(30000) });
     });
 
     await step(
@@ -274,7 +275,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await expect(
                 preview,
                 "The Motion tool's Preview button should show that it is playing.",
-            ).toHaveClass(/playing/, { timeout: 10000 });
+            ).toHaveClass(/playing/, { timeout: slowed(10000) });
             const seconds = await waitForMotionToEnd(
                 frame,
                 "Motion tool preview",
@@ -304,7 +305,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await expect(
                 page.locator(".deviceFrame.fullSize.landscape"),
                 "Clicking the landscape button should turn the preview sideways.",
-            ).toHaveCount(1, { timeout: 10000 });
+            ).toHaveCount(1, { timeout: slowed(10000) });
             await startTimingMotion(
                 player,
                 ".swiper-slide-active .bloom-ui-animationWrapper .bloom-canvas",

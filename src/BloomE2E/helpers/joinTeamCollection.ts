@@ -94,7 +94,7 @@ export async function findPageShowing(
                 (
                     await page
                         .locator("body")
-                        .innerText({ timeout: 2000 })
+                        .innerText({ timeout: slowed(2000) })
                         .catch(() => "(unreadable)")
                 ).slice(0, 300),
             ),

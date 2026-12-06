@@ -47,6 +47,7 @@ import {
 } from "../helpers/publish";
 import { waitForScrollBarOf } from "../helpers/textBoxScrollBars";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -75,7 +76,7 @@ async function expectThumbnailZigzag(
     await expect
         .poll(
             async () => (await getThumbnailOverflow(page, bookPage.id)).zigzag,
-            { timeout: 15000, message: why },
+            { timeout: slowed(15000), message: why },
         )
         .toBe(zigzag);
 }
@@ -84,7 +85,7 @@ test("a speech bubble with too much text scrolls unmarked on a Device page, is m
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const canvasPage = await step(
         "Make a Device 16x9 book with a Canvas page",

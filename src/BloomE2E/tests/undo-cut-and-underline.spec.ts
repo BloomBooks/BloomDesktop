@@ -18,6 +18,7 @@ import {
 } from "../helpers/bookMaking";
 import { pressKey, typeWithKeys } from "../helpers/keys";
 import { getTextRunFormatting } from "../helpers/selectionToolbar";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "undo-cut-and-underline", languages: ["en"] },
@@ -30,7 +31,7 @@ const SENTENCE = "All of us went to the fun fair.";
 test("Ctrl+Z puts back text cut with Ctrl+X, and takes off an underline added with Ctrl+U [Test Case ID 380]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text");
     const [textPage] = await getContentPages(page);

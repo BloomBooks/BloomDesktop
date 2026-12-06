@@ -39,6 +39,7 @@ import {
     scrollInlineImageToTop,
 } from "../helpers/inlineImages";
 import { getZoom, setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-zoom", languages: ["en"] },
@@ -100,7 +101,7 @@ const dragDownAndMeasure = async (
 test("a drag follows the pointer at every zoom [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Zoom");
     await addPage(page, "Just Text");

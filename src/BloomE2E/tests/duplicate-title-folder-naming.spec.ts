@@ -18,6 +18,7 @@ import { bookHtmlPath } from "../helpers/bookHtml";
 import { readBookId } from "../helpers/collection";
 import { listBookHtmlFiles, waitForBookFolderRenamed } from "../helpers/files";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -65,7 +66,7 @@ test("a second book with the same title gets a folder and file named with part o
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const title = "Two Books One Title";
 
     const first = await step("Make a book and give it a title", () =>

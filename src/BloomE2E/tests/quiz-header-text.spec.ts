@@ -34,6 +34,7 @@ import {
     waitForScrollBarOf,
 } from "../helpers/textBoxScrollBars";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -76,7 +77,7 @@ async function expectPreviewHeaderShowsAll(
     await expect(
         header,
         `At ${points}pt, the preview's quiz page should show the header`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await expect(header).toHaveText(HEADER_TEXT, { useInnerText: true });
     expect(
         await getFontSizePtOf(header),
@@ -103,7 +104,7 @@ test("The quiz header shows several lines of text at the size chosen, with no sc
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     let quizPageId = "";
 
     await step(

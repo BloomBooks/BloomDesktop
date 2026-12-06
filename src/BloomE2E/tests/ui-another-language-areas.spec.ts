@@ -49,6 +49,7 @@ import {
     waitForActiveTab,
     workspaceTab,
 } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "ui-another-language", languages: ["en"] },
@@ -98,10 +99,10 @@ async function expectShowing(
     what: string,
 ): Promise<void> {
     await expect(area, `${what} should be showing.`).toBeVisible({
-        timeout: 60000,
+        timeout: slowed(60000),
     });
     await expect(area, `${what} should read "${wanted}".`).toHaveText(wanted, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -172,7 +173,7 @@ test("the tabs, book pane, toolbox, Change Layout and Publish screen follow the 
     bloomApp,
 }, testInfo) => {
     // A book made and visited three times over, with two project reopens between.
-    testInfo.setTimeout(15 * 60 * 1000);
+    testInfo.setTimeout(slowed(15 * 60 * 1000));
 
     // The English checks assume an English UI with only approved translations; a fresh Bloom's
     // UI language follows the operating system's.

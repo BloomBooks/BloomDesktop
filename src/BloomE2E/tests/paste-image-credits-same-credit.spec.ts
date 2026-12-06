@@ -35,6 +35,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -71,7 +72,7 @@ test("Paste Image Credits names no page when every picture has the same credit [
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The Copyright and License dialog's fields and buttons are found by their English wording,
     // and a freshly launched Bloom takes its UI language from the operating system.
@@ -118,7 +119,7 @@ test("Paste Image Credits names no page when every picture has the same credit [
                                     img.getAttribute("data-copyright") ?? "",
                             ),
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message: `OK in the Copyright and License dialog did not put the copyright on ${picture}.`,
                         },
                     )

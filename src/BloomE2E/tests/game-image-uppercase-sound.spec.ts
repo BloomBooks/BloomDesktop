@@ -30,6 +30,7 @@ import {
     selectFirstDraggableItem,
 } from "../helpers/games";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -61,7 +62,7 @@ function audioFolderFiles(bookFolder: string): string[] {
 test("keeps a game picture's sound file whose name has upper case letters when the book is opened again [Test Case ID 767]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const soundFolder = test.info().outputPath("sounds");
     fs.mkdirSync(soundFolder, { recursive: true });
