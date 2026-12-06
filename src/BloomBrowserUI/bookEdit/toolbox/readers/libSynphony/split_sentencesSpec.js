@@ -369,4 +369,34 @@ describe("Splitting text into sentences", function () {
         expect(fragments[4].text).toBe("Another sentence, |");
         expect(fragments[5].text).toBe("another test!");
     });
+
+    // BL-17348: when formatting runs across a "|", the space after it must still
+    // become the interphrase fragment, as it does for unformatted text (BL-10569).
+    it.each([
+        [
+            "a span that covers the phrase marker",
+            '<span class="test">This is a test| of splitting.</span>',
+        ],
+        [
+            "the card's example of formatting that continues across the marker",
+            'Two <strong>swam <span style="color:#ff1616;">far</span></strong><span style="color:#ff1616;"> | away.</span> Three.',
+        ],
+    ])(
+        "keeps the space after a phrase marker out of the next phrase with %s",
+        (_description, inputText) => {
+            const fragments = theOneLibSynphony.stringToSentences(inputText);
+            const withoutMarkup = (html) => html.replace(/<[^>]*>/g, "");
+            const markerIndex = fragments.findIndex((f) =>
+                withoutMarkup(f.text).endsWith("|"),
+            );
+            expect(markerIndex).toBeGreaterThanOrEqual(0);
+            const afterMarker = fragments
+                .slice(markerIndex + 1)
+                .filter((f) => withoutMarkup(f.text) !== "");
+            expect(afterMarker[0].isSpace).toBe(true);
+            expect(withoutMarkup(afterMarker[0].text)).toBe(" ");
+            expect(afterMarker[1].isSentence).toBe(true);
+            expect(withoutMarkup(afterMarker[1].text)).toMatch(/^\S/);
+        },
+    );
 });
