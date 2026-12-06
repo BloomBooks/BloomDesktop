@@ -185,6 +185,53 @@ namespace BloomTests
             }
         }
 
+        /// <summary>
+        /// BL-9661: Bloom Library shows the harvester's thumbnail-256.png, which the harvester
+        /// makes with GenerateCoverImageOfRequestedMaxSize. A template book's thumbnail carries a
+        /// dashed border everywhere else in Bloom (BL-8058), so that people can tell a template
+        /// from an ordinary book; the Bloom Library thumbnails should carry it too.
+        /// </summary>
+        [TestCase(true, 256)]
+        [TestCase(false, 256)]
+        [TestCase(true, 70)]
+        [TestCase(false, 70)]
+        public void GenerateCoverImageOfRequestedMaxSize_TemplateBook_HasDashedBorder(
+            bool isTemplate,
+            int requestedSize
+        )
+        {
+            var book = SetupBook("coverImage.png", 1024, 768);
+            book.BookInfo.IsSuitableForMakingShells = isTemplate;
+            Assert.That(book.IsTemplateBook, Is.EqualTo(isTemplate), "sanity check: template flag");
+
+            var thumbnailPath = BookThumbNailer.GenerateCoverImageOfRequestedMaxSize(
+                book,
+                requestedSize
+            );
+
+            using (var thumbnail = new Bitmap(thumbnailPath))
+            {
+                // The sample cover is a solid orange (200,100,0), so a black pixel in the top row
+                // can only come from the dashed border.
+                var darkPixelsInTopRow = Enumerable
+                    .Range(0, thumbnail.Width)
+                    .Select(x => thumbnail.GetPixel(x, 0))
+                    .Count(p => p.A > 128 && p.R < 90 && p.G < 90 && p.B < 90);
+                if (isTemplate)
+                    Assert.That(
+                        darkPixelsInTopRow,
+                        Is.GreaterThan(thumbnail.Width / 4),
+                        "a template's thumbnail should have the dashed border along its top edge"
+                    );
+                else
+                    Assert.That(
+                        darkPixelsInTopRow,
+                        Is.EqualTo(0),
+                        "an ordinary book's thumbnail should have no border"
+                    );
+            }
+        }
+
         [TestCase(600, 600)]
         public void GenerateSocialMediaSharingThumbnail_LargerSquareImage_AllOpaque(
             int originalWidth,
