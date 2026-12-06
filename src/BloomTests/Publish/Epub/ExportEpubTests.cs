@@ -184,6 +184,70 @@ namespace BloomTests.Publish.Epub
             );
         }
 
+        /// <summary>
+        /// Each image description that goes on the page becomes an aside, which is a
+        /// "complementary" landmark. Accessibility checkers (Ace by DAISY, via aXe's
+        /// landmark-unique rule) want every landmark on a page to have its own accessible
+        /// name, so that a screen reader user can tell them apart (BL-9027).
+        /// </summary>
+        [Test]
+        public void ImageDescriptions_HowToPublishImageDescriptionsOnPage_EachAsideHasItsOwnLabel()
+        {
+            var extraContentOutsideTranslationGroup =
+                @"<div title='image1.png' class='bloom-canvas'>
+					<img src='image1.png' />
+					<div class='bloom-translationGroup bloom-imageDescription'>
+						<div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='xyz'>
+							<p>Vernacular image description</p>
+						</div>
+						<div class='bloom-editable bloom-contentNational1 bloom-visibility-code-on' lang='en'>
+							<p>English image description</p>
+						</div>
+					</div>
+				</div>";
+            var book = SetupBookLong(
+                "This is a page with a described picture",
+                "xyz",
+                optionalDataDiv: @"<div id='bloomDataDiv'>
+						<div data-book='contentLanguage1' lang='*'>xyz</div>
+						<div data-book='contentLanguage2' lang='*'>en</div>
+					</div>",
+                extraContentOutsideTranslationGroup: extraContentOutsideTranslationGroup,
+                createPhysicalFile: true
+            );
+            MakeImageFiles(book, "image1");
+            MakeEpub(
+                "output",
+                "ImageDescriptions_HowToPublishImageDescriptionsOnPage_EachAsideHasItsOwnLabel",
+                book,
+                BookInfo.HowToPublishImageDescriptions.OnPage,
+                tier: SubscriptionTier.Enterprise
+            );
+            var pageDoc = SafeXmlDocument.Create();
+            pageDoc.LoadXml(GetPageNData(2));
+            var asides = pageDoc.DocumentElement.SafeSelectNodes("//xhtml:aside", _ns);
+            Assert.That(asides.Length, Is.EqualTo(2), "expected one aside per active language");
+            var names = new List<string>();
+            foreach (SafeXmlElement aside in asides)
+            {
+                var name = aside.GetAttribute("aria-label");
+                if (string.IsNullOrWhiteSpace(name))
+                    name = aside.GetAttribute("title");
+                var labelledBy = aside.GetAttribute("aria-labelledby");
+                if (string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(labelledBy))
+                    name = pageDoc
+                        .DocumentElement.SelectSingleNode($"//*[@id='{labelledBy}']")
+                        ?.InnerText;
+                Assert.That(
+                    name?.Trim(),
+                    Is.Not.Null.And.Not.Empty,
+                    $"aside {aside.GetAttribute("id")} has no accessible name"
+                );
+                names.Add(name.Trim());
+            }
+            Assert.That(names, Is.Unique, "each aside on the page needs its own name");
+        }
+
         [TestCase(TalkingBookApi.AudioRecordingMode.Sentence)]
         [TestCase(TalkingBookApi.AudioRecordingMode.TextBox)]
         public void ImageDescriptions_BloomEnterprise_HowToPublishImageDescriptionsOnPage_ConvertedToAsidesCorrectlyOrdered(
