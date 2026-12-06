@@ -7877,6 +7877,31 @@ namespace BloomTests.Book
             Assert.That(Path.GetFileName(book.FolderPath), Is.EqualTo("dog"));
         }
 
+        /// <summary>
+        /// BL-15614: a book with no title that is renamed, and then has its rename cleared,
+        /// should go back to the folder name of an untitled book, not keep the rename's folder.
+        /// </summary>
+        [Test]
+        public void SetAndLockBookName_ClearedOnUntitledBook_FolderLosesTheRename()
+        {
+            var book = CreateBookWithPhysicalFile(
+                @"<div class='bloom-page' id='guid1'>
+                    <div class='bloom-translationGroup'>
+                        <textarea lang='xyz' id='2' data-book='bookTitle'></textarea>
+                    </div>
+                </div>"
+            );
+            book.SetAndLockBookName("Christmas");
+            Assert.That(Path.GetFileName(book.FolderPath), Is.EqualTo("Christmas"));
+            book.SetAndLockBookName("");
+            Assert.That(book.BookInfo.FileNameLocked, Is.False);
+            Assert.That(
+                Path.GetFileName(book.FolderPath),
+                Is.Not.EqualTo("Christmas"),
+                "the folder keeps the name of a rename that the user cleared"
+            );
+        }
+
         [Test]
         public void RemoveXmlMarkup_PlainText_NoChange()
         {
