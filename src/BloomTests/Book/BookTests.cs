@@ -384,6 +384,63 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// BL-15414: the Talking Book playback order of a page's text boxes is the tabindex of each
+        /// bloom-translationGroup. Bringing the book up to date replaces the xmatter with fresh
+        /// template pages, and a playback order that the user set on the cover must survive that.
+        /// </summary>
+        [Test]
+        public void BringBookUpToDate_CoverPlaybackOrderSurvives()
+        {
+            SetDom(
+                @"<div id='bloomDataDiv'>
+						<div data-book='bookTitle' lang='en'><p>My Title</p></div>
+						<div data-book='smallCoverCredits' lang='en'><p>My Author</p></div>
+					</div>
+					<div class='bloom-page cover coverColor bloom-frontMatter frontCover outsideFrontCover side-right A5Portrait' data-page='required singleton' data-xmatter-page='frontCover' data-custom-layout-id='customOutsideFrontCover' id='cover' lang='en'>
+						<div class='marginBox'>
+							<div class='bloom-translationGroup bookTitle' data-default-languages='V,N1' data-visibility-variable='cover-title-LN-show' tabindex='2'>
+								<div class='bloom-editable bloom-nodefaultstylerule Title-On-Cover-style bloom-padForOverflow bloom-content1 bloom-visibility-code-on' data-book='bookTitle' lang='en' contenteditable='true'><p>My Title</p></div>
+							</div>
+							<div class='bottomBlock'>
+								<div class='bottomTextContent'>
+									<div class='creditsRow' data-hint='You may use this space for author/illustrator, or anything else.'>
+										<div class='bloom-translationGroup' data-default-languages='V' tabindex='1'>
+											<div class='bloom-editable smallCoverCredits Cover-Default-style bloom-content1 bloom-visibility-code-on' data-book='smallCoverCredits' lang='en' contenteditable='true'><p>My Author</p></div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>"
+            );
+            var book = CreateBook();
+            var dom = book.RawDom;
+
+            book.BringBookUpToDate(new NullProgress());
+
+            var titleGroup = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[contains(@class,'bloom-page')]//div[contains(@class,'bloom-translationGroup')][div[@data-book='bookTitle']]"
+                );
+            var creditsGroup = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[contains(@class,'bloom-page')]//div[contains(@class,'bloom-translationGroup')][div[@data-book='smallCoverCredits']]"
+                );
+            Assert.That(titleGroup, Is.Not.Null, "sanity check: the cover has a title box");
+            Assert.That(creditsGroup, Is.Not.Null, "sanity check: the cover has a credits box");
+            Assert.That(
+                titleGroup.GetAttribute("tabindex"),
+                Is.EqualTo("2"),
+                "the title should keep its place in the playback order"
+            );
+            Assert.That(
+                creditsGroup.GetAttribute("tabindex"),
+                Is.EqualTo("1"),
+                "the credits should keep their place in the playback order"
+            );
+        }
+
         // Unless it's part of a bloom-canvas that has an image description, an image
         // should have an alt attr that is exactly an empty string.
         [Test]
