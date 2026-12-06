@@ -1577,6 +1577,29 @@ export default class AudioRecording implements IAudioRecorder {
         }
     }
 
+    // The durationchange event comes only when the player loads a recording. A recording that
+    // finished loading after its page was left had no element to note its length on, and the
+    // player does not load it again while it stays the current one (setCurrentAudioId), so
+    // playing it has to note the length that the player already knows. That also replaces the
+    // length of an earlier recording of the same element, which the late one did not overwrite.
+    private noteDurationOfLoadedRecording(player: HTMLMediaElement): void {
+        const current = this.getCurrentAudioSentence();
+        // updatePlayerStatus loads only currentAudioId's recording into the player.
+        if (
+            !current ||
+            current.id !== this.currentAudioId ||
+            player.readyState < HTMLMediaElement.HAVE_METADATA ||
+            !isFinite(player.duration)
+        ) {
+            return;
+        }
+        const duration = player.duration.toString();
+        // Writing the same value again would still make the page send a new snapshot to Bloom.
+        if (current.getAttribute("data-duration") !== duration) {
+            current.setAttribute("data-duration", duration);
+        }
+    }
+
     // Returns the audio-sentence corresponding to audio-current
     // In many cases the two are one and the same.
     // However, in Soft Split mode, the two are different. The audio-current is the visually-highlighted sub-element. Its parent though is the one with audio-sentence class (and has a physical audio file associated with it)
@@ -1796,6 +1819,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
 
             this.setupTimings(currentTextBox);
+            this.noteDurationOfLoadedRecording(mediaPlayer);
 
             // Start playing the audio first.
             mediaPlayer.play();

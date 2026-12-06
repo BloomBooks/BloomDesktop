@@ -41,6 +41,7 @@ import { getMotionPreviewOffered } from "../helpers/subscriptionFeatures";
 import {
     clickTalkingBookButton,
     getTextBoxRecordingMode,
+    getWholeBoxRecordedLength,
     importNarration,
     openToolboxWithTalkingBook,
     sampleNarrationFile,
@@ -167,16 +168,6 @@ async function waitForMotionToEnd(
     return (times as unknown as IMotionTimes).seconds;
 }
 
-/** The length, in seconds, that Bloom noted for the page's text box recording. */
-async function getRecordedLength(page: Page): Promise<number | null> {
-    const value = await editablePageFrame(page)
-        .locator(TEXT_GROUP)
-        .first()
-        .locator('.bloom-editable[lang="en"]')
-        .getAttribute("data-duration");
-    return value ? parseFloat(value) : null;
-}
-
 async function getFrontCoverId(page: Page): Promise<string> {
     const [cover] = await getPages(page);
     if (!cover || cover.isContentPage)
@@ -237,11 +228,19 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await clickTalkingBookButton(page, "Listen");
             let length: number | null = null;
             await expect
-                .poll(async () => (length = await getRecordedLength(page)), {
-                    timeout: slowed(30000),
-                    message:
-                        "Listening to the page should note the recording's length.",
-                })
+                .poll(
+                    async () =>
+                        (length = await getWholeBoxRecordedLength(
+                            page,
+                            TEXT_GROUP,
+                            "en",
+                        )),
+                    {
+                        timeout: slowed(30000),
+                        message:
+                            "Listening to the page should note the recording's length.",
+                    },
+                )
                 .not.toBeNull();
             // The recording is whole copies of a sample of about a second.
             expect(
