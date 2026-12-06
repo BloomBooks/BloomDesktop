@@ -1237,6 +1237,48 @@ namespace BloomTests.ImageProcessing
         }
 
         /// <summary>
+        /// BL-16154: a picture that came into Bloom knowing only its photographer, in an IPTC
+        /// byline (as stock-photo sites and cameras write it), and that got its copyright holder
+        /// in Bloom. Upload trims every picture's metadata with CopyCoreMetadata, and the trimmed
+        /// copy must still carry the copyright and the creator.
+        /// </summary>
+        [Test]
+        public void CopyCoreMetadata_SourceHasIptcByline_KeepsCopyrightAndCreator()
+        {
+            using (var folder = new TemporaryFolder("CopyCoreMetadataIptcByline"))
+            {
+                var sourcePath = Path.Combine(folder.Path, "source.jpg");
+                RobustFile.Copy(
+                    FileLocationUtilities.GetFileDistributedWithApplication(
+                        _pathToTestImages,
+                        "iptc-byline-only.jpg"
+                    ),
+                    sourcePath
+                );
+                const string copyright = "Copyright © 2026, BL-16154 Test";
+                new Metadata
+                {
+                    Creator = "Test Photographer",
+                    CopyrightNotice = copyright,
+                    License = SIL.Windows.Forms.ClearShare.CreativeCommonsLicense.FromToken("by"),
+                }.WriteIntellectualPropertyOnly(sourcePath);
+                Assert.That(
+                    Metadata.FromFile(sourcePath).CopyrightNotice,
+                    Is.EqualTo(copyright),
+                    "The source should carry the copyright before it is trimmed"
+                );
+
+                var trimmedPath = Path.Combine(folder.Path, "trimmed.jpg");
+                RobustFile.Copy(sourcePath, trimmedPath);
+                ImageUtils.CopyCoreMetadata(sourcePath, trimmedPath);
+
+                var trimmed = Metadata.FromFile(trimmedPath);
+                Assert.That(trimmed.CopyrightNotice, Is.EqualTo(copyright));
+                Assert.That(trimmed.Creator, Is.EqualTo("Test Photographer"));
+            }
+        }
+
+        /// <summary>
         /// Copy a test image into a temporary folder and call save(imagePath, copyright) while
         /// another reader holds the image open for four seconds: longer than libpalaso's own
         /// retries (about two seconds) but only a few seconds in all, as a virus scan of a fresh
