@@ -35,6 +35,7 @@ import {
     scrollPageTopAboveView,
     waitForClickedPageToSettle,
 } from "../helpers/pageView";
+import { kPageLayoutUpdateTimeout } from "../helpers/pageLayoutUpdate";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
 import { realClick } from "../helpers/realClick";
 import { getZoom, setZoom } from "../helpers/workspace";
@@ -964,10 +965,6 @@ test.describe("showing the other pages of the book", () => {
         await waitForEditablePage(page);
     });
 });
-
-// How long BL-16893's page layout update may take. It loads every page of the book off-screen, and
-// against the Vite dev server that has taken longer than the suite's 30 seconds for this book.
-const kPageLayoutUpdateTimeout = slowed(120_000);
 
 /**
  * What the saved book records about its page layout: the size its first page is drawn at, and the

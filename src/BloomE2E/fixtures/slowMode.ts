@@ -3,9 +3,9 @@
 // it; "Running on a busy machine" in ../README.md says when to use which factor.
 //
 // It stretches the deadlines that playwright.config.ts sets (the test's timeout, expect's, each
-// action's and each navigation's), and every deadline that is written as slowed(ms). A wait that
-// names its own `timeout` as a bare number keeps it; "Running on a busy machine" in ../README.md
-// says which code writes its deadlines through slowed() and what checks that.
+// action's and each navigation's), and every deadline that is written as slowed(ms). The fixtures,
+// helpers and specs write all of theirs that way, and `pnpm typecheck` fails on a bare one
+// (scripts/checkTimeouts.mjs); "Running on a busy machine" in ../README.md says more.
 
 const kSlowVariable = "BLOOM_E2E_SLOW";
 
