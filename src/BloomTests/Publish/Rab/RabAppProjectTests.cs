@@ -2794,6 +2794,51 @@ namespace BloomTests.Publish.Rab
             Assert.That(service.Commands, Is.Empty);
         }
 
+        // BL-16279: the Choose Books dialog and the app's size bar show the titles that
+        // GetStatus reports, so a book renamed after it was added to the app must show its new
+        // title there before the next build.
+        [Test]
+        public void GetStatus_ReportsCurrentTitleOfTrackedBookRenamedSinceItWasAdded()
+        {
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var paths = new RabWorkspacePaths(tempFolder.Path);
+            var trackedBooks = new List<RabBookPublishInfo>
+            {
+                new RabBookPublishInfo
+                {
+                    BookId = "book-1",
+                    FolderPath = Path.Combine(tempFolder.Path, "book-1"),
+                    Title = "Book One",
+                    BloomPubPath = Path.Combine(paths.BloomPubRoot, "book-1.bloompub"),
+                },
+            };
+            Directory.CreateDirectory(trackedBooks[0].FolderPath);
+
+            var service = new TestRabProjectService(paths, "Sample App", trackedBooks);
+            service.Prepare();
+            service.SaveTrackedBooks(
+                new[]
+                {
+                    new RabTrackedBookInfo
+                    {
+                        BookId = "book-1",
+                        FolderPath = trackedBooks[0].FolderPath,
+                        Title = "Book One",
+                    },
+                }
+            );
+
+            // The user renames the book in the collection.
+            trackedBooks[0].Title = "Renamed Book";
+
+            var status = service.GetStatus();
+            Assert.That(
+                status.TrackedBooks.Select(book => book.Title),
+                Is.EqualTo(new[] { "Renamed Book" })
+            );
+            Assert.That(status.TrackedBookTitles, Is.EqualTo(new[] { "Renamed Book" }));
+        }
+
         [Test]
         public void SaveTrackedBooks_RefreshesPersistedThumbnailFileNameFromExistingBloomPub()
         {
