@@ -1679,6 +1679,71 @@ namespace BloomTests.Publish.BloomPub
             );
         }
 
+        /// <summary>
+        /// BL-16294: the cover and title page show the book's title in the collection's L2 even
+        /// when the publish settings include only L1's text, because xmatter keeps its L2 text.
+        /// The recording of that L2 title must come along, or Bloom Player has nothing to play.
+        /// </summary>
+        [Test]
+        public void CompressBookForDevice_KeepsAudioOfXmatterLanguageWhoseTextIsKept()
+        {
+            const string l1TitleAudioId = "l1-title-audio";
+            const string l2TitleAudioId = "l2-title-audio";
+            var bodyContent =
+                $@"
+                <div id='bloomDataDiv'>
+                    <div data-book='bookTitle' lang='xyz' data-audiorecordingmode='Sentence'><p><span class='audio-sentence' id='{l1TitleAudioId}' data-duration='1.0' recordingmd5='undefined'>Vernacular title</span></p></div>
+                    <div data-book='bookTitle' lang='en' data-audiorecordingmode='Sentence'><p><span class='audio-sentence' id='{l2TitleAudioId}' data-duration='1.0' recordingmd5='undefined'>English title</span></p></div>
+                </div>
+                <div class='bloom-page numberedPage A5Portrait' id='content-page'>
+                    <div class='marginBox'>
+                        <div class='bloom-translationGroup' data-default-languages='V'>
+                            <div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='xyz'>
+                                <p>Some vernacular text</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>";
+
+            TestHtmlAfterCompression(
+                bodyContent,
+                kMinimumValidBookHeadContent,
+                actionsOnFolderBeforeCompressing: folderPath =>
+                {
+                    BookStorageTests.MakeSampleAudioFiles(folderPath, l1TitleAudioId, ".mp3");
+                    BookStorageTests.MakeSampleAudioFiles(folderPath, l2TitleAudioId, ".mp3");
+                },
+                assertionsOnZipArchive: paramObj =>
+                {
+                    var audioEntries = new List<string>();
+                    foreach (ZipEntry entry in paramObj.ZipFile)
+                    {
+                        if (
+                            entry.IsFile
+                            && entry.Name.StartsWith("audio/", StringComparison.Ordinal)
+                        )
+                            audioEntries.Add(entry.Name);
+                    }
+                    Assert.That(
+                        audioEntries,
+                        Does.Contain($"audio/{l1TitleAudioId}.mp3"),
+                        "the L1 title's recording should be published"
+                    );
+                    Assert.That(
+                        audioEntries,
+                        Does.Contain($"audio/{l2TitleAudioId}.mp3"),
+                        "the L2 title shows on the cover, so its recording should be published"
+                    );
+                    AssertThatXmlIn
+                        .Dom(XmlHtmlConverter.GetXmlDomFromHtml(paramObj.Html))
+                        .HasAtLeastOneMatchForXpath(
+                            $"//div[contains(@class,'bloom-page')]//span[@id='{l2TitleAudioId}' and contains(@class,'audio-sentence')]"
+                        );
+                },
+                languagesToInclude: new HashSet<string> { "xyz" }
+            );
+        }
+
         private Stream GetEntryContentsStream(ZipFile zip, string name, bool exact = false)
         {
             Func<ZipEntry, bool> predicate;
