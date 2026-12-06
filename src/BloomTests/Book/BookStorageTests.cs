@@ -3057,6 +3057,59 @@ These are similar but already have game-theme classes
             Assert.That(storage.ErrorMessagesHtml, Is.EqualTo(expectedHtml));
         }
 
+        // BL-15197: Windows refuses to overwrite a file that has the Hidden attribute, even when
+        // its folder is not hidden and its permissions allow writing. The access-denied message
+        // should then say that the file is hidden, since that is what the user has to change.
+        [Test]
+        public void ShowAccessDeniedHtml_HiddenFileInVisibleFolder_SaysFileIsHidden()
+        {
+            using (var folder = new TemporaryFolder("BookStorageTests_hiddenFile"))
+            {
+                var source = Path.Combine(folder.Path, "source.css");
+                RobustFile.WriteAllText(source, "/* new */");
+                var bookFolder = Directory.CreateDirectory(Path.Combine(folder.Path, "book"));
+                var target = Path.Combine(bookFolder.FullName, "customCollectionStyles.css");
+                RobustFile.WriteAllText(target, "/* old */");
+                File.SetAttributes(target, File.GetAttributes(target) | FileAttributes.Hidden);
+                try
+                {
+                    Assert.That(
+                        bookFolder.Attributes & FileAttributes.Hidden,
+                        Is.EqualTo((FileAttributes)0),
+                        "setup: the book folder should not be hidden"
+                    );
+                    UnauthorizedAccessException error = null;
+                    try
+                    {
+                        File.Copy(source, target, true);
+                    }
+                    catch (UnauthorizedAccessException e)
+                    {
+                        error = e;
+                    }
+                    Assert.That(
+                        error,
+                        Is.Not.Null,
+                        "setup: Windows should refuse to overwrite a hidden file"
+                    );
+
+                    var storage = GetInitialStorage();
+                    //SUT
+                    storage.ShowAccessDeniedErrorHtml(error);
+
+                    Assert.That(
+                        storage.ErrorMessagesHtml,
+                        Does.Contain("is hidden"),
+                        "the message should say that the file Bloom could not write is hidden"
+                    );
+                }
+                finally
+                {
+                    File.SetAttributes(target, FileAttributes.Normal);
+                }
+            }
+        }
+
         [Test]
         public void GetUniqueFolderPath_templateUsedNoNumberNecessary_returnsUnnumberedPath()
         {
