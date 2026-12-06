@@ -2,7 +2,8 @@
 //
 // A tester used to try "various combinations" of fast tab switches by hand. This clicks the real
 // top-bar tabs in bursts, one click straight after the other, without waiting for Bloom to finish
-// a switch before the next click. After each burst it waits for Bloom to settle and checks that:
+// a switch before the next click (see clickTabsInABurst for why the clicks are made from inside
+// the page). After each burst it waits for Bloom to settle and checks that:
 //
 // - Bloom ends up on the last tab it was asked for, and the top bar shows that same tab;
 // - no tab stays greyed out, in Bloom or in the top bar (the case allows them to be greyed for a
@@ -114,26 +115,37 @@ async function tabShownSelected(page: Page): Promise<string> {
     );
 }
 
-/** Click the real top-bar tabs in order, each click straight after the one before. */
+/**
+ * Click the real top-bar tabs in order, each click straight after the one before.
+ *
+ * The clicks are dispatched on the tabs from inside the page, one straight after another. Playwright's
+ * page.mouse.click() returns only once the page has handled the click, and after a tab change the
+ * page is busy redrawing, so on a slow machine each mouse click waited until Bloom had already
+ * answered the switch before it (BL-17360): the switches then ran one by one, and the burst never
+ * reached the race that it is here for. Each click still goes through the tab's own click handler,
+ * which ignores a click on the tab that the top bar shows as active (or greyed), so every burst
+ * sends Bloom its requests while the first of them is still open.
+ */
 async function clickTabsInABurst(page: Page, tabs: WorkspaceTabId[]) {
-    // Measure first, so nothing between two clicks waits on the page. The tabs do not move while
-    // a book is selected: all three are shown, at the left of the top bar.
-    const centres = new Map<WorkspaceTabId, { x: number; y: number }>();
-    for (const tab of kAllTabs) {
-        const box = await page
-            .getByTestId(`workspace-tab-${tab}`)
-            .boundingBox();
-        if (!box)
-            throw new Error(`The ${tab} tab is not showing in the top bar.`);
-        centres.set(tab, {
-            x: box.x + box.width / 2,
-            y: box.y + box.height / 2,
-        });
+    for (const tab of new Set(tabs)) {
+        await expect(
+            page.getByTestId(`workspace-tab-${tab}`),
+            `the ${tab} tab should be showing in the top bar`,
+        ).toBeVisible();
     }
-    for (const tab of tabs) {
-        const { x, y } = centres.get(tab)!;
-        await page.mouse.click(x, y);
-    }
+    await page.evaluate(async (tabIds) => {
+        for (const tab of tabIds) {
+            const element = document.querySelector<HTMLElement>(
+                `[data-testid="workspace-tab-${tab}"]`,
+            );
+            if (!element)
+                throw new Error(`The ${tab} tab is not in the top bar.`);
+            element.click();
+            // Each click is a task of its own, as a person's clicks are, so each request is sent
+            // after the one before it and reaches Bloom in the order that the tabs were clicked.
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+    }, tabs);
 }
 
 /**
@@ -276,8 +288,8 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                     requests.resetPeak();
                     await clickTabsInABurst(page, burst);
                     // The top bar ignores a click on the tab already showing or on a greyed one,
-                    // so which clicks became requests depends on timing. Bloom should end on the
-                    // last tab it was asked for, whichever that was.
+                    // so not every click becomes a request. Bloom should end on the last tab it
+                    // was asked for, whichever that was.
                     await expect
                         .poll(() => requests.asked().length, {
                             timeout: slowed(10000),
