@@ -432,9 +432,12 @@ export function keepDataTextUpToDate(boxes: JQuery) {
     });
 }
 
-// In a box whose translation group has bloom-userCannotModifyStyles (BL-5575), paste only the
-// clipboard's plain text, so a paste cannot bring in formatting. (Converting standard format
-// verse markers on paste is BloomField.convertStandardFormatVerseMarkersToSuperscript's job.)
+// In a box whose translation group has bloom-userCannotModifyStyles (BL-5575), and in a box that
+// no CKEditor manages, paste only the clipboard's plain text, so a paste cannot bring in
+// formatting. A box with no CKEditor, such as the ISBN box (lang="*"), has no paste filter, so
+// the browser would otherwise insert what Word put on the clipboard, font names and all
+// (BL-12662). (Converting standard format verse markers on paste is
+// BloomField.convertStandardFormatVerseMarkersToSuperscript's job.)
 export function addPlainTextPasteHandler(boxes: JQuery) {
     boxes.on("paste", function (e) {
         const theEvent = e.originalEvent as ClipboardEvent;
@@ -443,13 +446,24 @@ export function addPlainTextPasteHandler(boxes: JQuery) {
         const s = theEvent.clipboardData.getData("text/plain");
         if (s === null || s === "") return;
 
-        if ($(this).parent().hasClass("bloom-userCannotModifyStyles")) {
+        if (
+            $(this).parent().hasClass("bloom-userCannotModifyStyles") ||
+            !isManagedByCkEditor(this)
+        ) {
             e.preventDefault();
             document.execCommand("insertText", false, s);
             //NB: odd that this doesn't work?! document.execCommand("paste", false, s);
             return;
         }
     });
+}
+
+// Whether a CKEditor is attached to the box. CKEDITOR.inline registers its editor at once, before
+// the editor is ready, so a box whose editor is still loading counts as managed. There is no
+// CKEDITOR during unit testing, and then no box is managed.
+function isManagedByCkEditor(box: HTMLElement): boolean {
+    if (typeof CKEDITOR === "undefined") return false;
+    return !!new CKEDITOR.dom.element(box).getEditor();
 }
 
 //html5 provides for a placeholder attribute, but not for contenteditable divs like we use.
