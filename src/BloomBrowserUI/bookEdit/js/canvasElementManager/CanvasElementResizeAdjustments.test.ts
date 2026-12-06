@@ -158,4 +158,35 @@ describe("adjustCanvasElementChildrenIfSizeChanged", () => {
             false,
         );
     });
+
+    test("a game's Correct item that is hidden in Start keeps its size and place when the page turns landscape (BL-16333)", () => {
+        // A game page's Correct and Wrong items are display:none outside their own tabs, so while
+        // the page shows Start the browser reports a 0 x 0 box at 0,0 for each of them. A GIF in
+        // the Correct tab and a text item that Start shows, on a 400 x 300 canvas.
+        document.body.innerHTML = `<div class="bloom-canvas" data-imgsizebasedon="400,300">
+            <div class="bloom-canvas-element" style="left: 100px; top: 100px; width: 200px; height: 50px;"></div>
+            <div class="bloom-canvas-element bloom-gif drag-item-correct" style="display: none; left: 150px; top: 50px; width: 100px; height: 100px;">
+                <div class="bloom-imageContainer"><img src="smiling-flowers.gif"></div>
+            </div>
+        </div>`;
+        const bloomCanvas = document.querySelector(
+            ".bloom-canvas",
+        ) as HTMLElement;
+        const [shown, hidden] = Array.from(
+            bloomCanvas.getElementsByClassName("bloom-canvas-element"),
+        ) as HTMLElement[];
+        setBox(shown, { left: 100, top: 100, width: 200, height: 50 });
+        setBox(hidden, { left: 0, top: 0, width: 0, height: 0 });
+        // The page has turned from portrait to landscape, so the canvas is now 600 x 300.
+        setBox(bloomCanvas, { left: 0, top: 0, width: 600, height: 300 });
+
+        adjustCanvasElementChildrenIfSizeChanged(bloomCanvas, vi.fn());
+
+        // The GIF keeps a real size, square as it was, and stays clear of the top-left corner.
+        const width = parseFloat(hidden.style.width);
+        const height = parseFloat(hidden.style.height);
+        expect(width).toBeGreaterThan(50);
+        expect(height).toBeCloseTo(width, 0);
+        expect(parseFloat(hidden.style.left)).toBeGreaterThan(100);
+    });
 });
