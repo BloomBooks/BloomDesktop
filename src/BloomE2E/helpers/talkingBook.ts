@@ -1300,6 +1300,23 @@ export async function measureMp3Duration(
 }
 
 /**
+ * The length, in seconds, that Bloom noted (data-duration) for the whole-text-box recording of the
+ * `languageTag` box of the first group that `groupSelector` finds, or null when it noted none.
+ */
+export async function getWholeBoxRecordedLength(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+): Promise<number | null> {
+    const value = await editablePageFrame(page)
+        .locator(groupSelector)
+        .first()
+        .locator(`.bloom-editable[lang="${languageTag}"]`)
+        .getAttribute("data-duration");
+    return value ? parseFloat(value) : null;
+}
+
+/**
  * The tool's Check button. It has no id and its label is localized, so it is found by its picture,
  * which changes with its state (play_enabled, play_expected, and pause_yellow while playing). The
  * button itself ignores the pointer; its picture takes the click.
