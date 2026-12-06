@@ -40,7 +40,11 @@ import {
 } from "../helpers/bookMaking";
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import { setPageSize } from "../helpers/pageSize";
-import { runPageMenuCommand, selectPage } from "../helpers/pageThumbnails";
+import {
+    pageListFrame,
+    runPageMenuCommand,
+    selectPage,
+} from "../helpers/pageThumbnails";
 import { slowed } from "../fixtures/slowMode";
 
 test.use({
@@ -347,4 +351,85 @@ test("Change all similar pages turns every page like the selected one into Image
         expect(now?.firstAncestor).toBe(old.firstAncestor);
         expect(now?.texts).toEqual(old.texts);
     }
+});
+
+/**
+ * For each page id, whether its thumbnail in the page list shows Image on Left, judged as
+ * readSavedPages judges a saved page: a vertical split with the picture on the left.
+ */
+async function readThumbnailsImageOnLeft(
+    page: Page,
+    ids: string[],
+): Promise<boolean[]> {
+    return pageListFrame(page)
+        .locator("body")
+        .evaluate(
+            (body, pageIds) =>
+                pageIds.map((id) => {
+                    const split = body.ownerDocument
+                        .getElementById(id)
+                        ?.querySelector(".marginBox > .split-pane");
+                    const left = split?.querySelector(
+                        ":scope > .split-pane-component.position-left",
+                    );
+                    return (
+                        !!split?.classList.contains("vertical-percent") &&
+                        !!left?.querySelector(".bloom-canvas")
+                    );
+                }),
+            ids,
+        );
+}
+
+// BL-9718: Bloom changes every similar page but redraws only the selected page's thumbnail.
+test("Change all similar pages redraws the thumbnail of every page it changed", async ({
+    page,
+}) => {
+    test.setTimeout(slowed(300000));
+    const bookFolder = await makeBookFromSourceBook(
+        page,
+        "Sample Shells",
+        "The Moon and the Cap",
+    );
+    const contentIds = (await getContentPages(page)).map((p) => p.id);
+    const similarIds = (await readSavedPages(page, bookFolder))
+        .filter(
+            (p) =>
+                contentIds.includes(p.id) &&
+                p.firstAncestor === kBasicTextAndImageId,
+        )
+        .map((p) => p.id);
+    expect(
+        similarIds.length,
+        "test setup: the book has several pages made from Basic Text & Image",
+    ).toBeGreaterThan(2);
+    expect(
+        await readThumbnailsImageOnLeft(page, similarIds),
+        "test setup: no thumbnail starts as Image on Left",
+    ).toEqual(similarIds.map(() => false));
+
+    const dialog = await openChooserOn(page, contentIds[0], "Image on Left");
+    await changeAllSimilar(dialog).check();
+    await pressUseThisLayout(page, dialog);
+    await expect
+        .poll(
+            async () =>
+                (await readSavedPages(page, bookFolder))
+                    .filter((p) => similarIds.includes(p.id))
+                    .every((p) => p.imageOnLeft),
+            {
+                timeout: slowed(30000),
+                message:
+                    "The saved book never showed every similar page as Image on Left.",
+            },
+        )
+        .toBe(true);
+
+    await expect
+        .poll(() => readThumbnailsImageOnLeft(page, similarIds), {
+            timeout: slowed(15000),
+            message:
+                "The page list still shows the old layout on some of the pages that Bloom changed.",
+        })
+        .toEqual(similarIds.map(() => true));
 });
