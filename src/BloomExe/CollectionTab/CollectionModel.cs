@@ -596,9 +596,18 @@ namespace Bloom.CollectionTab
                 AttemptMissingImageReplacements(selectedPath);
         }
 
+        /// <summary>
+        /// Select the book. Selecting brings the book up to date, which renames its folder when the
+        /// folder's name does not match the book's title (as after Import .bloomSource > Replace of
+        /// a book retitled since the .bloomSource was made). The Collections tab names and sorts a
+        /// book by its folder, so when that happens it is told the new name here.
+        /// </summary>
         public void SelectBook(Book.Book book)
         {
+            var folderBefore = book?.FolderPath;
             _bookSelection.SelectBook(book);
+            if (book != null && book.FolderPath != folderBefore)
+                UpdateLabelOfBookInEditableCollection(book);
         }
 
         public Book.Book GetSelectedBookOrNull()
