@@ -857,3 +857,54 @@ function setAllAudioFilesPresent() {
         }
     });
 }
+
+// BL-16641: on a page whose only content is a picture, the Speak (record) button must stay
+// disabled after the user shows and then hides image descriptions, since nothing on the page
+// can be recorded once the descriptions are hidden again.
+describe("talking book on a picture-only page", () => {
+    beforeAll(async () => {
+        await setupForAudioRecordingTests();
+    });
+
+    afterEach(() => {
+        theOneAudioRecorder?.handleToolHiding();
+    });
+
+    it("keeps the Speak button disabled after image descriptions are shown and hidden (BL-16641)", async () => {
+        vi.spyOn(axios, "get").mockImplementation((url: string) => {
+            if (url.includes(kAnyRecordingApiUrl)) {
+                return Promise.resolve({ data: false });
+            }
+            return Promise.reject("Fake 404 error BL-16641.");
+        });
+        // The style stands in for editMode.less, which hides image descriptions unless the
+        // page body has bloom-showImageDescriptions.
+        SetupIFrameFromHtml(
+            `<style>body:not(.bloom-showImageDescriptions) .bloom-imageDescription { display: none; }</style>` +
+                `<div id="page1" class="bloom-page"><div class="marginBox">` +
+                `<div class="bloom-canvas"><div class="bloom-canvas-element bloom-backgroundImage"><div class="bloom-imageContainer"><img src="placeHolder.png"></div></div>` +
+                `<div class="bloom-translationGroup bloom-imageDescription"><div class="bloom-editable bloom-visibility-code-on" id="desc1" lang="en"><p><span id="d1.1" class="audio-sentence">A described picture.</span></p></div></div>` +
+                `</div></div></div>`,
+        );
+
+        const tbTool = new TalkingBookTool();
+        await tbTool.showTool();
+        await tbTool.newPageReady();
+        expect(
+            theOneAudioRecorder.uiState.buttons.record,
+            "with descriptions hidden, the page has nothing to record",
+        ).toBe(Status.Disabled);
+
+        await theOneAudioRecorder.setShowingImageDescriptions(true);
+        expect(
+            theOneAudioRecorder.uiState.buttons.record,
+            "with descriptions shown, the description can be recorded",
+        ).not.toBe(Status.Disabled);
+
+        await theOneAudioRecorder.setShowingImageDescriptions(false);
+        expect(
+            theOneAudioRecorder.uiState.buttons.record,
+            "with descriptions hidden again, the page has nothing to record",
+        ).toBe(Status.Disabled);
+    });
+});
