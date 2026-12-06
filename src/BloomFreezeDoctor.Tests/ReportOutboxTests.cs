@@ -630,6 +630,34 @@ public class ReportOutboxTests
     }
 
     [Test]
+    public async Task DrainAsync_SameBloomDiesAfterItsFreezeWasFiled_CommentsOnTheFreezeCard()
+    {
+        // BL-17359. A freeze is reported, and its card is filed. Two minutes later the same Bloom dies.
+        // The death is the end of the freeze that card is about, so it belongs on that card. Filed on its
+        // own instead, it gets a fingerprint with no stack (a Bloom that has gone has none to read), and
+        // every later death of a frozen Bloom of that build lands on it as "This happened again".
+        var outbox = NewOutbox();
+        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 85032);
+        await outbox.DrainAsync(new NosySubmitter(outbox), CancellationToken.None);
+        Assert.That(
+            outbox.List().Single().Metadata.IssueId,
+            Is.EqualTo("AUT-4242"),
+            "setup: the freeze has its card"
+        );
+
+        _now = _now + TimeSpan.FromMinutes(2);
+        outbox.Enqueue(Report("died-fp"), "AUT", "Alpha", "DiedWhileFrozen", processId: 85032);
+        var second = new NosySubmitter(outbox);
+        await outbox.DrainAsync(second, CancellationToken.None);
+
+        Assert.That(
+            second.CommentedOn,
+            Is.EqualTo("AUT-4242"),
+            "the death should be told to comment on the card of the freeze that it ended"
+        );
+    }
+
+    [Test]
     public async Task DrainAsync_ReportArrivesMidUpload_CommentsOnSameCard()
     {
         // A freeze is reported and starts uploading; the same Bloom then dies, and that report wants to
