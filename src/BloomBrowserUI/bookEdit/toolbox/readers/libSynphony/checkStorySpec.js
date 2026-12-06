@@ -549,6 +549,26 @@ describe("Check Story", function () {
         expect(results.remaining_words.length).toBe(4); // aa aand naad daan
     });
 
+    // BL-10926: a word-forming letter that Unicode counts as punctuation (here the
+    // single quote, which is in lettersInLanguage) belongs to the word even before a
+    // stage teaches it, so a word that starts or ends with it, or consists of it, is
+    // not decodable.
+    it("A word-forming punctuation letter not yet known makes a word at either end not decodable", function () {
+        var inputText = "ten 'ten ten' ''";
+        var knownGPCs = ["t", "e", "n"]; // the single quote is a letter of the language, not yet known
+        var results = theOneLibSynphony.checkStory(
+            [],
+            [],
+            knownGPCs,
+            inputText,
+            "",
+        );
+        expect(results.possible_words).toEqual(["ten"]);
+        expect(_.sortBy(results.remaining_words)).toEqual(
+            _.sortBy(["'ten", "ten'", "''"]),
+        );
+    });
+
     // BL-4720
     it("The only unknown letter is part of a known digraph", function () {
         var inputText = "a an ang gang ga nga ngag";
