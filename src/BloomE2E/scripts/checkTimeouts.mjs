@@ -13,7 +13,10 @@
 //  - a positional argument whose parameter has such a name, as the 30000 of
 //    `confirmRecycleBox(bloomPid, 30000)`, where the function is one that the file declares or
 //    imports from kHelperFolders;
-//  - the argument of `test.setTimeout()`, `testInfo.setTimeout()` or `test.info().setTimeout()`.
+//  - the argument of `test.setTimeout()`, `testInfo.setTimeout()` or `test.info().setTimeout()`;
+//  - the delay of a `setTimeout()` anywhere inside the arguments of `Promise.race()`, as the 60000
+//    of `Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 60000))])`. A timer
+//    outside Promise.race() is taken as a delay, not a deadline.
 // It is also the fallback in such a value (`options.timeout ?? 15000`), a number added to a name
 // there (the 15000 of `const deadline = Date.now() + 15000`, or of
 // `timeout: kBaseTimeout + 15000`), and a number multiplied by a count (the
@@ -258,6 +261,20 @@ function calledFunctionKeyOf(source) {
     return (name) => keys.get(name) ?? functionKey(source.fileName, name);
 }
 
+/** True when `node` is a `setTimeout(fn, ms)` call inside the arguments of `Promise.race()`. */
+function isRacingTimer(node) {
+    if (
+        !ts.isCallExpression(node) ||
+        node.expression.getText() !== "setTimeout" ||
+        node.arguments.length < 2
+    )
+        return false;
+    for (let p = node.parent; p; p = p.parent)
+        if (ts.isCallExpression(p) && p.expression.getText() === "Promise.race")
+            return true;
+    return false;
+}
+
 /** Every bare deadline in `source`, as the nodes that hold the number. */
 function findBareDeadlines(source, deadlineParams) {
     const found = [];
@@ -284,6 +301,8 @@ function findBareDeadlines(source, deadlineParams) {
             node.arguments.length === 1
         ) {
             found.push(...bareDeadlinesIn(node.arguments[0]));
+        } else if (isRacingTimer(node)) {
+            found.push(...bareDeadlinesIn(node.arguments[1]));
         }
         ts.forEachChild(node, visit);
     };
