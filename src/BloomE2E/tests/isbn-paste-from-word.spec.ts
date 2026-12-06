@@ -1,13 +1,23 @@
 // Text pasted from Microsoft Word into the ISBN box comes in as plain text. The ISBN box has no
-// CKEditor (its language is "*"), so CKEditor's paste filter does not clean what Word puts on the
-// clipboard; Word's spans, with their font-family, stayed in the box and in the saved book, and
-// Bloom Library's harvester then refused the book for a font it did not have (BL-12662).
+// CKEditor (its language is "*"), so no CKEditor paste filter cleans what Word puts on the
+// clipboard; Word's spans would carry font names such as AndikaNewBasic-Regular into the saved
+// book, and Bloom Library's harvester refuses a book that names a font it does not have
+// (BL-12662).
+// A box that CKEditor manages still gets CKEditor's paste alone, which keeps bold and the like.
 
 import * as fs from "node:fs";
-import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
-import { editablePageFrame, makeBookFromTemplate } from "../helpers/bookMaking";
-import { goToXmatterPage } from "../helpers/branding";
+import {
+    addPage,
+    clickInGroup,
+    editablePageFrame,
+    getContentPages,
+    goToPage,
+    makeBookFromTemplate,
+} from "../helpers/bookMaking";
+import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
+import { findBookHtmlPath } from "../helpers/bookHtml";
+import { goToCreditsPage } from "../helpers/creditsPage";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -21,6 +31,11 @@ const WORD_HTML =
     '<html><body><!--StartFragment--><p class="MsoNormal"><span style="font-size:10.0pt;line-height:107%;' +
     'font-family:AndikaNewBasic-Regular;mso-fareast-font-family:Calibri">978-9929-794<span style="color:red">' +
     "-24-5</span></span></p><!--EndFragment--></body></html>";
+/** What Word puts on the clipboard for a bold word followed by a plain one. */
+const WORD_BOLD_HTML =
+    '<html><body><!--StartFragment--><p class="MsoNormal"><b><span style="font-family:' +
+    'AndikaNewBasic-Regular">bold</span></b><span style="font-family:AndikaNewBasic-Regular">' +
+    " plain</span></p><!--EndFragment--></body></html>";
 
 test("an ISBN pasted from Word keeps none of Word's formatting", async ({
     page,
@@ -30,7 +45,7 @@ test("an ISBN pasted from Word keeps none of Word's formatting", async ({
     let bookFolder = "";
     await step("Make a book and show its credits page", async () => {
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
-        await goToXmatterPage(page, "credits");
+        await goToCreditsPage(page);
     });
     const box = editablePageFrame(page)
         .locator(".ISBNContainer .bloom-editable:visible")
@@ -67,13 +82,44 @@ test("an ISBN pasted from Word keeps none of Word's formatting", async ({
         ),
     );
     await switchTab(page, "collection");
-    const htm = fs
-        .readdirSync(bookFolder)
-        .find((f) => f.toLowerCase().endsWith(".htm"));
-    const saved = fs.readFileSync(Path.join(bookFolder, htm!), "utf8");
+    const saved = fs.readFileSync(findBookHtmlPath(bookFolder), "utf8");
     expect(styled, "the ISBN box should hold no styled element").toEqual([]);
     expect(
         saved,
         "the saved book should not name the font that Word's paste carried",
     ).not.toContain("AndikaNewBasic-Regular");
+});
+
+test("a paste from Word into a page's text box keeps its bold", async ({
+    page,
+    step,
+}) => {
+    test.setTimeout(slowed(300000));
+    await step("Make a book with a page of text", async () => {
+        await makeBookFromTemplate(page, "Basic Book");
+        await addPage(page, "Just Text", 1);
+    });
+    const [textPage] = await getContentPages(page);
+    await goToPage(page, textPage.id);
+    const box = await clickInGroup(page, ".bloom-translationGroup", "en");
+    await step("Paste a bold word from Word", async () => {
+        await copyToClipboard(page, {
+            text: "bold plain",
+            html: WORD_BOLD_HTML,
+        });
+        await pasteFromClipboard(page);
+        await expect(box).toContainText("bold plain", {
+            timeout: slowed(15000),
+        });
+    });
+    // Were Bloom to take the box for one with no CKEditor, it would insert the plain text as well
+    // as CKEditor's paste, and the box would hold the words twice.
+    expect(
+        (await box.innerText()).trim(),
+        "the paste should go in once, as CKEditor makes it",
+    ).toBe("bold plain");
+    expect(
+        await box.locator("strong").allInnerTexts(),
+        "CKEditor's paste should keep the bold word bold",
+    ).toEqual(["bold"]);
 });
