@@ -33,6 +33,7 @@ import {
 } from "../helpers/canvasToolOptions";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -110,7 +111,7 @@ async function expectSavedCorners(
         );
     };
     await expect
-        .poll(describeSavedCorners, { timeout: 15000, message: why })
+        .poll(describeSavedCorners, { timeout: slowed(15000), message: why })
         .toMatch(new RegExp(`^${corners};`));
     await goToPage(page, element.pageId);
 }
@@ -139,7 +140,7 @@ test("Rounded Corners rounds a caption, and a text block with a background [Test
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

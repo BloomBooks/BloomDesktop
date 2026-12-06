@@ -56,6 +56,7 @@ import {
     type IPdfBox,
 } from "../helpers/pdfPrint";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -96,7 +97,7 @@ test("a US Comic book's Legacy cover keeps its title at the top, its branding at
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     let coverId = "";
     await step(
@@ -142,7 +143,7 @@ test("a US Comic book's Legacy cover keeps its title at the top, its branding at
                     {
                         message:
                             "The cover's bottom branding should show the Little Zebra logo.",
-                        timeout: 15000,
+                        timeout: slowed(15000),
                     },
                 )
                 .toEqual(["Little-Zebra.png"]);

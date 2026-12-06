@@ -59,6 +59,7 @@ import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -103,7 +104,7 @@ async function openBloomPubScreen(page: Page): Promise<void> {
     await selectPublishDestination(page, "BloomPUB");
     await page
         .locator('[aria-label="refresh preview"]')
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
 }
 
 /**
@@ -113,7 +114,7 @@ async function openBloomPubScreen(page: Page): Promise<void> {
  */
 async function getBloomPubProgressText(page: Page): Promise<string> {
     const dialog = page.locator(".MuiDialog-root.progress-dialog");
-    await dialog.waitFor({ state: "visible", timeout: 60000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(60000) });
     return (await dialog.innerText()).replace(/\s+/g, " ").trim();
 }
 
@@ -122,7 +123,7 @@ test("build a Motion & Music book, a Games book and an Overlay book, then take a
     bloomApp,
 }) => {
     // Three books, two BloomPUB stagings, and a restart.
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     await step("Show Bloom in English", async () => {
         // The tooltips and labels below are found by what Bloom calls them in the UI language;
@@ -167,7 +168,7 @@ test("build a Motion & Music book, a Games book and an Overlay book, then take a
                     .frame({ name: "page" })!
                     .locator(".bloom-canvas[data-initialrect]"),
                 "Opening the Motion tool on a page with a picture should turn motion on for it.",
-            ).toHaveCount(1, { timeout: 30000 });
+            ).toHaveCount(1, { timeout: slowed(30000) });
             motionBook = { folder, motionPageId, coverId: "" };
         },
     );
@@ -274,7 +275,7 @@ test("after the downgrade, the Motion tool is disabled and the BloomPUB has neit
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
 
     await step("See the Motion tool disabled in Edit", async () => {
@@ -338,7 +339,7 @@ test("after the downgrade, the Game tool is disabled and the BloomPUB leaves the
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
 
     await step("See the Game tool disabled in Edit", async () => {
@@ -377,7 +378,7 @@ test("after the downgrade, the Game tool is disabled and the BloomPUB leaves the
         );
         await expect
             .poll(() => getBloomPubProgressText(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Making the BloomPUB should warn that it removed the game page.",
             })
@@ -403,7 +404,7 @@ test("after the downgrade, the Canvas tool is disabled and a book with an overla
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
 
     await step("See the Canvas tool disabled in Edit", async () => {

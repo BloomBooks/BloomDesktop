@@ -24,6 +24,7 @@ import {
     setRecordingMode,
     waitForNarrationSentencesToCover,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 const SENTENCE = "Hi.";
 
@@ -52,7 +53,7 @@ test("pasting a marked sentence with Talking Book open does not nest its markers
 
     // sanity check: both pastes really arrived
     await expect(box).toHaveText(SENTENCE.repeat(3), {
-        timeout: 15000,
+        timeout: slowed(15000),
         useInnerText: true,
     });
     await waitForNarrationSentencesToCover(page, SENTENCE.repeat(3));
@@ -65,7 +66,7 @@ test("pasting a marked sentence with Talking Book open does not nest its markers
     await moveCaretToEnd(box);
     await pressKeys(page, ["Control+v", "Control+v", "Control+v"]);
     await expect(box).toHaveText(SENTENCE.repeat(6), {
-        timeout: 15000,
+        timeout: slowed(15000),
         useInnerText: true,
     });
     await waitForNarrationSentencesToCover(page, SENTENCE.repeat(6));

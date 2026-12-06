@@ -36,6 +36,7 @@ import {
     readImageFileSize,
 } from "../helpers/images";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "import-bad-images", languages: ["en"] },
@@ -133,7 +134,7 @@ async function expectMessageAndClose(
     await expect(
         box,
         `Bloom did not say "${message}" after ${what}.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await box
         .getByRole("button", {
             name: await getUiString(page, "Common.OK", "OK"),
@@ -142,7 +143,7 @@ async function expectMessageAndClose(
     await expect(
         box,
         `Bloom's message after ${what} did not close with OK.`,
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** The cover picture's file is still the placeholder a new book starts with. */
@@ -169,7 +170,7 @@ async function expectCoverShowsGoodJpeg(
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `The cover never showed ${what}.`,
             },
         )
@@ -199,7 +200,7 @@ async function pasteOnCover(
 test("pasting what is not a usable picture says why and leaves the picture alone [Test Case ID 279]", async ({
     page,
 }, testInfo) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     const files = await makeBadFiles(page, (name) => testInfo.outputPath(name));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await expectCoverUnchanged(page, "making the book (test setup)");
@@ -274,7 +275,7 @@ test("pasting what is not a usable picture says why and leaves the picture alone
 test("importing a bad picture file keeps the Image Chooser open and leaves the picture alone [Test Case ID 279]", async ({
     page,
 }, testInfo) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     const files = await makeBadFiles(page, (name) => testInfo.outputPath(name));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await expectCoverUnchanged(page, "making the book (test setup)");
@@ -298,13 +299,13 @@ test("importing a bad picture file keeps the Image Chooser open and leaves the p
         await expect(
             message,
             `Bloom said nothing after ${importing}.`,
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
         await message
             .getByRole("button", {
                 name: await getUiString(page, "Common.OK", "OK"),
             })
             .click();
-        await expect(message).toHaveCount(0, { timeout: 15000 });
+        await expect(message).toHaveCount(0, { timeout: slowed(15000) });
         await expect(
             chooser,
             `The Image Chooser closed after ${importing}, as if Bloom had used it.`,
@@ -324,7 +325,7 @@ test("importing a bad picture file keeps the Image Chooser open and leaves the p
     await expect(
         chooser,
         "The Image Chooser stayed open after choosing a JPEG named .png.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     await expectCoverShowsGoodJpeg(page, bookFolder, "the JPEG named .png");
 
     errors.stop();

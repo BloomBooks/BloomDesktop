@@ -44,6 +44,7 @@ import {
     silentMp3Frames,
     typeSegmentMarkerBefore,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -92,7 +93,7 @@ test("segment markers added after timing split the recording at them and at its 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const recording = testInfo.outputPath("narration.mp3");

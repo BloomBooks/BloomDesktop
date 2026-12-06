@@ -26,6 +26,7 @@ import {
 } from "../helpers/pdfPrint";
 import { setPageSize } from "../helpers/pageSize";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "booklet-print-instructions", languages: ["en"] },
@@ -38,7 +39,7 @@ test.describe("the booklet print instructions", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         // A Basic Book is A5 portrait, which prints as a booklet on landscape A4.
         await makeBookFromTemplate(page, "Basic Book");
         await choosePdfMode(page, "Booklet Insides");
@@ -81,7 +82,7 @@ test.describe("the booklet print instructions", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
         await choosePdfMode(page, "Simple");
 
         await clickPrint(page, bloomApp.bloomPid);
@@ -99,7 +100,7 @@ test.describe("the booklet print instructions", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         // A6 prints four pages to a sheet, so the settings come with the longest English note.
         // Leaving Publish for this also gives the next PDF screen a fresh start.
         await switchTab(page, "edit");

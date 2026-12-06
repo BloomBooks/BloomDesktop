@@ -27,6 +27,7 @@ import {
     typeSubscriptionCode,
 } from "../helpers/collectionSettings";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "subscription-settings", languages: ["en"] },
@@ -56,7 +57,7 @@ test("a gated command in a collection without a subscription opens the Subscript
     await expect
         .poll(() => getShowingCollectionSettingsPage(page), {
             message: "the dialog should have opened on its Subscription page",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe("Subscription");
     expect(await getSubscriptionPage(page)).toEqual(kNoSubscription);
@@ -78,7 +79,7 @@ test("a subscription badge inside the dialog takes it to the Subscription page [
         .poll(() => getShowingCollectionSettingsPage(page), {
             message:
                 "the badge should have switched the open dialog to its Subscription page",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe("Subscription");
     await cancelCollectionSettings(page);

@@ -44,6 +44,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -67,7 +68,7 @@ test("Music on the front and back matter pages plays in the Music tool and the B
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and a fresh Bloom takes
     // the operating system's UI language. Switching it replaces the page, so read bloomApp.page
     // only afterwards.
@@ -128,7 +129,7 @@ test("Music on the front and back matter pages plays in the Music tool and the B
                 await goToXmatterPage(page, xmatterPage);
                 await expect
                     .poll(() => getMusicToolState(page), {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message: `After the restart, the Music tool on the ${xmatterPage} page should still show the music chosen there.`,
                     })
                     .toEqual({

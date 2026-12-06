@@ -18,6 +18,7 @@ import {
     openOtherCollection,
 } from "../helpers/collection";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "stale-preview-first", languages: ["en"] },
@@ -41,7 +42,7 @@ test("a book selected in one collection is not previewed in the next [Test Case 
     step,
 }) => {
     // Two books made, and a whole workspace closed and built again twice.
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     const firstCollection = bloomApp.collectionDir;
     const leftBehindTitle = "Left Behind";
     const newTitle = "Newly Made";

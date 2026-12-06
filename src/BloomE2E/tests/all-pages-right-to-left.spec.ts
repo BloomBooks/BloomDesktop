@@ -18,6 +18,7 @@ import {
     expectGridToMatchBook,
     getGridPlaces,
 } from "../helpers/pageView";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -30,7 +31,7 @@ test.use({
 test("in a right-to-left book, All Pages puts the cover alone on the left, then runs each row from right to left, every page on the side the book marks it", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text", 6);
     const content = await getContentPages(page);

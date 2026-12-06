@@ -27,6 +27,7 @@ import {
     setTextBoxLanguage,
     type TextBoxLanguage,
 } from "../helpers/textBoxProperties";
+import { slowed } from "../fixtures/slowMode";
 
 // L1, L2 and L3 of the collection, in that order.
 const L1 = "en";
@@ -51,7 +52,7 @@ test("a text box set to one collection language in Text Box Properties shows tha
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const textPage = await step(
         "Make a book that shows only Language 1, with a Just Text page",

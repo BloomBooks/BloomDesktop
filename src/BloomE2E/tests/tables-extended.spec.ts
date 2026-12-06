@@ -101,6 +101,7 @@ import {
 } from "../helpers/videos";
 import { canUndo, clickUndoButton, undo } from "../helpers/undo";
 import { getZoom, setZoom, switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -173,7 +174,7 @@ test.describe("more ways to use a table", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Make a book and add a text page", async () => {
             bookFolder = await makeBookFromTemplate(page, "Basic Book");
             // A page whose layout a person is allowed to change; that is what offers the list of
@@ -1056,7 +1057,7 @@ test.describe("more ways to use a table", () => {
     });
 
     test("takes a video in a cell", async ({ page, step }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Turn a cell into a video cell", async () => {
             await setCellContentType(page, 1, 0, "video");
         });
@@ -1204,7 +1205,7 @@ test.describe("more ways to use a table", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const sourcePage = await step(
             "Read the page that is about to be copied",
             async () => {

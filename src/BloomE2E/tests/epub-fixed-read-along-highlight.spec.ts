@@ -52,6 +52,7 @@ import {
     waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -82,7 +83,7 @@ test("a fixed-mode ePUB highlights the cover's title while it reads it aloud [Te
     page,
     step,
 }) => {
-    test.setTimeout(480000);
+    test.setTimeout(slowed(480000));
 
     const book = await step(
         "Make a Basic Book with a picture page, turn on the Image Description tool, and type the title",

@@ -19,6 +19,7 @@ import {
     getFeatureStatus,
     getShowingCollectionSettingsPage,
 } from "../helpers/collectionSettings";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "choice-activities-basic", languages: ["en"] },
@@ -43,7 +44,7 @@ test("without a subscription, a Choose Word from Image page is not added and its
         .poll(() => getAddPageOffer(page), {
             message:
                 "The Add Page dialog should show the subscription notice in place of its Add Page button",
-            timeout: 15000,
+            timeout: slowed(15000),
         })
         .toEqual({
             addButtonOffered: false,
@@ -52,7 +53,7 @@ test("without a subscription, a Choose Word from Image page is not added and its
     await expect
         .poll(() => getAddPageSubscriptionNoticeText(page), {
             message: "The notice should name the subscription the games need",
-            timeout: 15000,
+            timeout: slowed(15000),
         })
         .toContain(game.subscriptionTier);
 
@@ -61,7 +62,7 @@ test("without a subscription, a Choose Word from Image page is not added and its
         .poll(() => getShowingCollectionSettingsPage(page), {
             message:
                 "Bloom Subscription Settings should have opened Collection Settings on its Subscription page",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe("Subscription");
     await cancelCollectionSettings(page);

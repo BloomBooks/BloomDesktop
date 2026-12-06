@@ -17,6 +17,7 @@ import {
 } from "../helpers/bookMaking";
 import { realClick } from "../helpers/realClick";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "topic-chooser", languages: ["en"] },
@@ -86,7 +87,7 @@ async function openTopicChooser(page: Page): Promise<void> {
         .locator(".qtip a[href*='showEditViewTopicChooserDialog']")
         .first();
     try {
-        await link.waitFor({ state: "visible", timeout: 15000 });
+        await link.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         throw new Error(
             'The front cover showed no "Choose topic" link on its topic box.',
@@ -96,7 +97,7 @@ async function openTopicChooser(page: Page): Promise<void> {
     await expect(
         topicDialog(page),
         "Clicking the link should open the Choose Topic dialog",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** Check that `topicKey`, and no other topic, is checked and in bold. */
@@ -128,7 +129,7 @@ async function pickTopic(page: Page, topicKey: string): Promise<void> {
 test("the Choose Topic dialog marks the topic picked, and the cover shows it [Test Case ID 88]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "The Golden Touch");
@@ -146,12 +147,12 @@ test("the Choose Topic dialog marks the topic picked, and the cover shows it [Te
     await pickTopic(page, "Story Book");
 
     await topicDialog(page).getByTestId("Common.Close").click();
-    await expect(topicDialog(page)).toBeHidden({ timeout: 30000 });
+    await expect(topicDialog(page)).toBeHidden({ timeout: slowed(30000) });
     // Bloom reloads the page with the topic on the cover.
     await expect(
         topicBox(page),
         "the cover should show the topic picked last",
-    ).toHaveText("Story Book", { timeout: 30000 });
+    ).toHaveText("Story Book", { timeout: slowed(30000) });
 
     // Opening the dialog again starts on the book's topic.
     await openTopicChooser(page);

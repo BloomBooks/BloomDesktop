@@ -76,6 +76,7 @@ import {
 } from "../helpers/talkingBook";
 import { toolboxFrame } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -261,7 +262,7 @@ async function expectRecordingsToPlay(
                     : `waiting for ${ids.join(", ")}; so far: ${JSON.stringify(events)}`;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `${what} never played each of the page's recordings to its end.`,
             },
         )
@@ -313,7 +314,7 @@ test("recordings in mono and stereo, at 44100 Hz and 48000 Hz, play correctly in
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const recordings = recordingsByPage((name) => testInfo.outputPath(name));
 

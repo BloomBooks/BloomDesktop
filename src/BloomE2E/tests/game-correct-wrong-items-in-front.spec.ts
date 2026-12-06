@@ -22,6 +22,7 @@ import {
     makeBookWithGamePage,
 } from "../helpers/games";
 import { realClick } from "../helpers/realClick";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -275,7 +276,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
             await expect(
                 frame().locator(".drag-activity-wrong"),
                 "Sanity check: checking with nothing on its target should show the Wrong items",
-            ).toHaveCount(1, { timeout: 10000 });
+            ).toHaveCount(1, { timeout: slowed(10000) });
             await expectTabItemsInFrontInPlay(
                 page,
                 "Wrong",
@@ -291,7 +292,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
         await expect(
             frame().locator(".drag-activity-wrong"),
             "Sanity check: Try Again should hide the Wrong items",
-        ).toHaveCount(0, { timeout: 10000 });
+        ).toHaveCount(0, { timeout: slowed(10000) });
         const ids = await frame()
             .locator("[data-target-of]")
             .evaluateAll((targets) =>
@@ -307,7 +308,7 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
         await expect(
             frame().locator(".drag-activity-correct"),
             "Sanity check: checking with every item on its target should show the Correct items",
-        ).toHaveCount(1, { timeout: 10000 });
+        ).toHaveCount(1, { timeout: slowed(10000) });
         await expectTabItemsInFrontInPlay(
             page,
             "Correct",

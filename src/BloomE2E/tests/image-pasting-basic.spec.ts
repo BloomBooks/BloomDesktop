@@ -34,6 +34,7 @@ import {
     closeSubscriptionDialog,
     waitForSubscriptionDialog,
 } from "../helpers/requiresSubscription";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "image-pasting-basic", languages: ["en"] },
@@ -64,7 +65,7 @@ test("with no subscription, Ctrl+V and the Paste button onto an interior page's 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const backgroundFile = await goToPageWithPicture(page, "an interior page");
     for (const method of kPasteMethodsWithoutSelection) {
         await step(`Paste another picture with ${method}`, async () => {
@@ -87,7 +88,7 @@ test("with no subscription, Ctrl+V and the Paste button replace the picture on t
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await goToPageWithPicture(page, "the Standard Layout front cover");
     for (const method of kPasteMethodsWithoutSelection) {
         await step(`Paste another picture with ${method}`, async () => {

@@ -49,6 +49,7 @@ import {
     type IPdfLineSegment,
     type IPdfPageBoxes,
 } from "../helpers/pdfPrint";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -107,7 +108,7 @@ test("the PDF of a full bleed book marks the trim at the size of the page and th
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     await step(
         "Make an A5 book from the Paper Comic Book template",

@@ -30,6 +30,7 @@ import {
     type IRect,
 } from "../helpers/formatDialog";
 import { getZoom, setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "format-gear-positioning", languages: ["en"] },
@@ -118,7 +119,7 @@ test.describe("Format gear positioning", () => {
     test("builds a book with a text box at the bottom of a page", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         const [textPage] = await getContentPages(page);

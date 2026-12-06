@@ -20,6 +20,7 @@ import {
     expectMarkedNotDecodable,
 } from "../helpers/readerToolsPacks";
 import { expectExpandedTool } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "french-decodable", languages: ["fr"] },
@@ -83,7 +84,7 @@ test("French DR's pages are decodable from the stage each was written for, and n
                             (await getWordsMarkedNotDecodable(restarted))
                                 .length,
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message: `At stage ${
                                 stage - 1
                             }, the Decodable Reader marked no word of page ${number} as not decodable.`,

@@ -33,6 +33,7 @@ import {
     writeWidgetFile,
     writeWidgetFolder,
 } from "../helpers/widgets";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -90,7 +91,7 @@ async function expectShownWidgetText(page: Page, text: string): Promise<void> {
                     ),
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The widget box should show the widget whose text is "${text}".`,
             },
         )
@@ -101,7 +102,7 @@ test("replacing a widget with one whose name is over 50 characters, in a book wh
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
     expect(
         kBookTitle.length,

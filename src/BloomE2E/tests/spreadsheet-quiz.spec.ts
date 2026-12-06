@@ -46,6 +46,7 @@ import {
 } from "../helpers/spreadsheet";
 import { deleteSpreadsheetPageRows } from "../helpers/spreadsheetEditing";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -275,7 +276,7 @@ test("Comprehension Quiz pages survive export to a spreadsheet and import [Test 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
     const exportFolder = testInfo.outputPath("spreadsheets");
     fs.mkdirSync(exportFolder, { recursive: true });

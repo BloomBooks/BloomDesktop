@@ -48,6 +48,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { cssColorToHex } from "../helpers/cssValues";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { dragTailTip, readTail } from "../helpers/speechBubbleTail";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -137,7 +138,7 @@ async function savePage(
                 )[index];
                 return { style: spec?.style, tails: spec?.tailTips.length };
             },
-            { timeout: 15000, message: why },
+            { timeout: slowed(15000), message: why },
         )
         .toEqual({ style, tails: tailCount });
     const spec = (await readSavedBubbleSpecs(page, bookFolder, pageId))[index]!;
@@ -293,7 +294,7 @@ test("Show Tail draws the tail of each Element Type, and the tail follows a chan
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -317,7 +318,7 @@ test("Show Tail draws the tail of each Element Type, and the tail follows a chan
             await expect(
                 await showTailBox(page),
                 "A new speech bubble should have Show Tail ticked.",
-            ).toBeChecked({ timeout: 15000 });
+            ).toBeChecked({ timeout: slowed(15000) });
         });
 
         let previous: (typeof kElementTypes)[number] | undefined;
@@ -340,7 +341,7 @@ test("Show Tail draws the tail of each Element Type, and the tail follows a chan
                             ? `After the change from ${previous.type} to ${type}, Show Tail should still be ticked.`
                             : `The change from ${previous.type}, which has a tail by default, to ` +
                                   `${type}, which has none, should untick Show Tail.`,
-                    ).toBeChecked({ checked: kept, timeout: 15000 });
+                    ).toBeChecked({ checked: kept, timeout: slowed(15000) });
                     if (!kept) {
                         await savePage(
                             page,

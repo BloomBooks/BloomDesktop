@@ -21,6 +21,7 @@ import {
     type ICollectionSettings,
 } from "../helpers/collectionSettings";
 import { countBooksInLanguageOnDevServer } from "../helpers/bloomLibraryServer";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -83,7 +84,7 @@ async function readProgressBar(page: Page): Promise<IProgressBarShown> {
         .poll(async () => Number(await bar.getAttribute("aria-valuenow")), {
             message:
                 "The progress bar should get a percentage once Bloom has the language's book count.",
-            timeout: 60000,
+            timeout: slowed(60000),
         })
         .toBeGreaterThanOrEqual(0);
     // The bar is the last thing in the clipping box, so it is in view only once the box has opened
@@ -103,7 +104,7 @@ async function readProgressBar(page: Page): Promise<IProgressBarShown> {
             {
                 message:
                     "Once it has a percentage, the progress bar should be revealed, not left clipped out of sight.",
-                timeout: 10000,
+                timeout: slowed(10000),
             },
         )
         .toBe(true);

@@ -56,6 +56,7 @@ import {
     listUploadedBookFiles,
 } from "../helpers/bloomLibraryServer";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -135,7 +136,7 @@ test.describe("uploading a book with a '+' in a picture's file name", () => {
         skipIfNoLibraryPassword();
         // Two real uploads, each with a thumbnail and a PDF to make. A healthy run takes about two
         // minutes.
-        test.setTimeout(900000);
+        test.setTimeout(slowed(900000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.

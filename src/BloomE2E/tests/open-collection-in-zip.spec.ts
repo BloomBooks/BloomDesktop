@@ -21,6 +21,7 @@ import {
     killBloomsWithCommandLine,
     readAndCloseBloomMessageBox,
 } from "../helpers/winformsProblemBox";
+import { slowed } from "../fixtures/slowMode";
 
 const kCollectionName = "zipped-collection";
 
@@ -83,7 +84,11 @@ test("opening a collection from inside a ZIP file tells the user to unzip it fir
             }),
         );
 
-        const box = await readAndCloseBloomMessageBox(zipBloom, "", 120000);
+        const box = await readAndCloseBloomMessageBox(
+            zipBloom,
+            "",
+            slowed(120000),
+        );
         expect(
             box,
             "Bloom never showed a message about the collection inside a ZIP file" +
@@ -103,7 +108,7 @@ test("opening a collection from inside a ZIP file tells the user to unzip it fir
         const exitAfterBox = await Promise.race([
             exited,
             new Promise<string>((resolve) =>
-                setTimeout(() => resolve("still running"), 60000),
+                setTimeout(() => resolve("still running"), slowed(60000)),
             ),
         ]);
         expect(

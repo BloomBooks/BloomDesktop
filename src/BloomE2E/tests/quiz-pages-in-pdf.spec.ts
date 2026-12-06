@@ -34,6 +34,7 @@ import {
 } from "../helpers/pdfPrint";
 import { realClick } from "../helpers/realClick";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -116,7 +117,7 @@ test("a quiz page goes into the PDF with every answer's check box empty, the cor
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     // The PDF & Print helpers find the screen's buttons by their English labels. Switching the UI
     // language can replace the shell page, so the page is read from bloomApp after it.
     await setUiStateViaApi(bloomApp, "en", false);

@@ -46,6 +46,7 @@ import {
     recordWithOpenSignLanguageTool,
     SHORT_VIDEO,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "canvas-sign-language-video", languages: ["en"] },
@@ -80,7 +81,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("builds a book with a canvas page and a page to leave it for", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text");
         await addPage(page, "Canvas");
@@ -127,7 +128,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("Choose Video from your Computer on the toolbar puts the chosen video in the element", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         await apiPost(
             page,
@@ -141,14 +142,14 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
 
         await expect
             .poll(async () => getVideoSource(videoBox(page)), {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     "Choosing a video from the toolbar never put a video in the element. Bloom " +
                     "re-encodes the file with ffmpeg, so this is slow, but not this slow.",
             })
             .not.toBe("");
         await expect(videoBox(page)).not.toHaveClass(/bloom-noVideoSelected/, {
-            timeout: 30000,
+            timeout: slowed(30000),
         });
         const fileName = await getVideoFileName(videoBox(page));
         expect(
@@ -160,7 +161,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("Record yourself on the toolbar opens the Sign Language tool on the element, and a recording replaces its video", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         const chosen = await getVideoFileName(videoBox(page));
         expect(chosen, "test setup: the element should hold a video").not.toBe(
@@ -192,7 +193,7 @@ test.describe("Sign Language video on a canvas page [Test Case ID 336]", () => {
     test("moving and resizing the video element keeps its video, and both stay after leaving the page", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         const source = await getVideoSource(videoBox(page));
         const fileName = await getVideoFileName(videoBox(page));
@@ -315,7 +316,7 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
     test("choosing a video from the computer and adding a speech bubble leaves the video element and the bubble side by side", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectCanvasElement(page, video);
         const before = await getVideoFileName(videoBox(page));
         expect(
@@ -355,7 +356,7 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
     test("selecting the video element, after the speech bubble, does not play its video; its Play button does", async ({
         page,
     }) => {
-        test.setTimeout(120000);
+        test.setTimeout(slowed(120000));
         await startCountingVideoPlays(page);
         expect(
             await getVideoPlayState(page),
@@ -409,7 +410,7 @@ test.describe("Selecting a video on a canvas does not play it [Test Case ID 735]
                         };
                     }),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Clicking the video's Play button never played it, so this test cannot " +
                         "tell whether selecting the element plays it.",

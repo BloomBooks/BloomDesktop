@@ -22,6 +22,7 @@ import {
     moveWindowJustAbove,
     moveWindowToBottom,
 } from "../helpers/windowStacking";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "error-dialog-stays-on-top", languages: ["en"] },
@@ -105,7 +106,7 @@ test("the problem dialog stays above Bloom's window when the user switches away 
                     {
                         message:
                             "Bloom showed its problem dialog, with the test's heading, in a window of its own",
-                        timeout: 30000,
+                        timeout: slowed(30000),
                     },
                 )
                 .toBe(true);
@@ -174,7 +175,7 @@ test("the problem dialog stays above Bloom's window when the user switches away 
                                 ),
                             {
                                 message: "the problem dialog closed",
-                                timeout: 30000,
+                                timeout: slowed(30000),
                             },
                         )
                         .toBe(false);

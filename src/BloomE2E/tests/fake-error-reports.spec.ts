@@ -29,6 +29,7 @@ import {
 } from "../helpers/problemDialogs";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { clickTab, switchTab, waitForActiveTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "fake-error-reports", languages: ["en"] },
@@ -179,7 +180,7 @@ test("books with the fake notify titles show their notices, with the buttons eac
     bloomApp,
     problemDialogWatcher,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const titles = await pinEnglishAndReadDialogTitles(bloomApp);
     // Read after the UI language is pinned: changing it gives Bloom a new shell page.
     const page = bloomApp.page;
@@ -224,7 +225,7 @@ test("books with the fake non-fatal report titles show the problem report dialog
     bloomApp,
     problemDialogWatcher,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const titles = await pinEnglishAndReadDialogTitles(bloomApp);
     // Read after the UI language is pinned: changing it gives Bloom a new shell page.
     const page = bloomApp.page;
@@ -260,7 +261,7 @@ test("books with the fake fatal titles show the fatal report dialog, and Bloom q
     bloomApp,
     problemDialogWatcher,
 }) => {
-    test.setTimeout(480000);
+    test.setTimeout(slowed(480000));
     const titles = await pinEnglishAndReadDialogTitles(bloomApp);
     const cases: [string, string][] = [
         ["Error ReportFatalException", kFakeException],
@@ -300,7 +301,7 @@ test("a fake fatal title's dialog gets its message while the Collections tab's b
     bloomApp,
     problemDialogWatcher,
 }) => {
-    test.setTimeout(180000);
+    test.setTimeout(slowed(180000));
     const titles = await pinEnglishAndReadDialogTitles(bloomApp);
     const page = bloomApp.page;
     await makeBook(page);
@@ -337,7 +338,7 @@ test("a fake fatal title's dialog gets its message while the Collections tab's b
         await switchTab(page, "collection");
         await expect
             .poll(() => held.length, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The Collections tab's book buttons should ask Bloom for the editable collection's name, at least ${kMoreThanTheConnections} times`,
             })
             .toBeGreaterThanOrEqual(kMoreThanTheConnections);

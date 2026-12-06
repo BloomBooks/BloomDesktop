@@ -48,6 +48,7 @@ import {
 import { chooseImageFile } from "../helpers/images";
 import { addNarration, waitForSentencesMarked } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -88,7 +89,7 @@ test("an ePUB without image descriptions on the page hides them but still reads 
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const pages = await step(
         "Make a book whose cover and one content page each have a picture with a description, and the title and page text",

@@ -58,6 +58,7 @@ import {
 } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -100,7 +101,7 @@ test("Next, Back and playback follow the playback order set for a page's recorde
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The publish screen's helpers find its controls by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -271,7 +272,7 @@ test("Next, Back and playback follow the playback order set for a page's recorde
                         (e) => e.event === "ended",
                     ).length,
                 {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message: `${what} never played three recordings to their end.`,
                 },
             )
@@ -319,7 +320,7 @@ test("Next, Back and playback follow the playback order set for a page's recorde
     ): Promise<void> {
         await expect
             .poll(() => isTalkingBookButtonEnabled(page, which), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message,
             })
             .toBe(false);
@@ -332,7 +333,7 @@ test("Next, Back and playback follow the playback order set for a page's recorde
     ): Promise<void> {
         await expect
             .poll(() => getCurrentAudioSegmentText(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `${when}, the Talking Book tool's current segment should be "${text}"`,
             })
             .toBe(text);

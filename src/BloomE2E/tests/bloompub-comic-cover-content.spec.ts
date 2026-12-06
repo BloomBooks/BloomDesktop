@@ -19,6 +19,7 @@ import {
     setL2Published,
     typeLanguage2OnCoverPages,
 } from "../helpers/bloomPubCoverContent";
+import { slowed } from "../fixtures/slowMode";
 
 const LANGUAGES = ["fr", "de"];
 const [L1, L2] = LANGUAGES;
@@ -57,7 +58,7 @@ test("Language 2 text on a Digital Comic Book's End Extra pages is in the BloomP
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     await step(
         "Make a Digital Comic Book with a content page in both languages",

@@ -65,6 +65,7 @@ import {
 import { sampleNarrationFile } from "../helpers/talkingBook";
 import { getUiString } from "../helpers/api";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -146,7 +147,7 @@ test.describe("re-uploading a large book to dev.bloomlibrary.org", () => {
     }) => {
         skipIfNoLibraryPassword();
         // Two real uploads, the first of more than a thousand files.
-        test.setTimeout(2400000);
+        test.setTimeout(slowed(2400000));
 
         let page = bloomApp.page;
         login = await signBloomIntoLibraryForReal(page);
@@ -184,7 +185,7 @@ test.describe("re-uploading a large book to dev.bloomlibrary.org", () => {
         await setCopyrightHolder(page, "Bloom Automated Test");
 
         // ---- First upload: every file goes up ------------------------------------------------------
-        const first = await upload(page, 1800000);
+        const first = await upload(page, slowed(1800000));
         expect(first.log, "The first upload reported a problem.").not.toContain(
             problemNotice,
         );
@@ -202,7 +203,7 @@ test.describe("re-uploading a large book to dev.bloomlibrary.org", () => {
         // Bloom drops a page add made before the Edit tab finishes loading (AUTOMATION-DEBT.md, "The
         // Edit tab silently drops a jump to a page while it is loading"), and this is the first
         // visit to Edit since the restart, with a page of 1100 sentences to load.
-        await waitForEditTabSettled(page, 180000);
+        await waitForEditTabSettled(page, slowed(180000));
         const contentPagesBefore = (await getContentPages(page)).map(
             (p) => p.id,
         );
@@ -219,7 +220,7 @@ test.describe("re-uploading a large book to dev.bloomlibrary.org", () => {
         const picture = (await getImagePlacement(page)).fileName;
         await goToPage(page, (await getPages(page))[0].id);
 
-        const second = await upload(page, 900000);
+        const second = await upload(page, slowed(900000));
         expect(second.log, "The re-upload reported a problem.").not.toContain(
             problemNotice,
         );

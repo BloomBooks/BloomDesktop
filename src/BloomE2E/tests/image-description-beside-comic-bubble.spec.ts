@@ -40,6 +40,7 @@ import {
     openImageDescriptionTool,
 } from "../helpers/imageDescription";
 import { enableToolForBook } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -60,7 +61,7 @@ test("a speech bubble on the right of a comic page leaves the picture's descript
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const made = await step(
         "Make a Digital Comic Book and put a speech bubble on the right side of its comic page",
@@ -149,7 +150,7 @@ test("a speech bubble on the right of a comic page leaves the picture's descript
                     {
                         message:
                             "the speech bubble should move clear of the description box",
-                        timeout: 15000,
+                        timeout: slowed(15000),
                     },
                 )
                 .toBe("clear");

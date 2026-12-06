@@ -35,6 +35,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { pressKey } from "../helpers/keys";
 import { makeJpegFile, readImageFileSize } from "../helpers/images";
 import { realClickAt } from "../helpers/realClick";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -110,7 +111,7 @@ async function pastePicture(
                 '.bloom-canvas-element[data-bloom-active="true"]',
             ),
             "Clicking the page beside the canvas left a canvas element selected.",
-        ).toHaveCount(0, { timeout: 15000 });
+        ).toHaveCount(0, { timeout: slowed(15000) });
     }
     await pressKey(page, "Control+v");
 }
@@ -140,7 +141,7 @@ test("a short, wide picture pasted onto a canvas keeps its shape [Test Case ID 7
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const wideFile = testInfo.outputPath("wide-picture.jpg");
     const ratio = WIDE_WIDTH / WIDE_HEIGHT;
 
@@ -167,7 +168,7 @@ test("a short, wide picture pasted onto a canvas keeps its shape [Test Case ID 7
             .poll(async () => (await getPictureBox(background)).natural, {
                 message:
                     "The pasted picture never loaded as the canvas's background.",
-                timeout: 30000,
+                timeout: slowed(30000),
             })
             .toEqual({ width: WIDE_WIDTH, height: WIDE_HEIGHT });
         expect(
@@ -184,7 +185,7 @@ test("a short, wide picture pasted onto a canvas keeps its shape [Test Case ID 7
                 {
                     message:
                         "The background picture's box never took the picture's shape.",
-                    timeout: 15000,
+                    timeout: slowed(15000),
                 },
             )
             .toBeLessThan(0.5);
@@ -200,12 +201,12 @@ test("a short, wide picture pasted onto a canvas keeps its shape [Test Case ID 7
         await expect(
             canvasElements(page),
             "Pasting onto a canvas that holds a picture did not add a new picture element.",
-        ).toHaveCount(before + 1, { timeout: 30000 });
+        ).toHaveCount(before + 1, { timeout: slowed(30000) });
         const added = canvasElements(page).nth(before);
         await expect
             .poll(async () => (await getPictureBox(added)).natural, {
                 message: "The pasted picture never loaded in its new element.",
-                timeout: 30000,
+                timeout: slowed(30000),
             })
             .toEqual({ width: WIDE_WIDTH, height: WIDE_HEIGHT });
         // Bloom makes the box the canvas's shape first and then fits it to the picture. This waits
@@ -219,7 +220,7 @@ test("a short, wide picture pasted onto a canvas keeps its shape [Test Case ID 7
                 {
                     message:
                         "The new picture's box never took the picture's shape.",
-                    timeout: 15000,
+                    timeout: slowed(15000),
                 },
             )
             .toBeLessThan(0.5);

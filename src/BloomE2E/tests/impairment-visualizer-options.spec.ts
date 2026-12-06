@@ -37,6 +37,7 @@ import {
     readPaintedColorAt,
 } from "../helpers/paintedPixels";
 import { expandTool, setToolTurnedOn, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "impairment-visualizer", languages: ["en"] },
@@ -122,7 +123,7 @@ async function expectStripes(
                     last = await readStripes(page);
                     return check(last);
                 },
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(true);
     } catch {
@@ -217,7 +218,7 @@ test("each Impairment Visualizer option changes the picture as that impairment w
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
 
     await step(
         "Make a book with a picture of red, green and blue stripes",

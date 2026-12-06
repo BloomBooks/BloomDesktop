@@ -41,6 +41,7 @@ import {
     scrollFormatGearIntoView,
     showFormatDialogTab,
 } from "../helpers/formatDialog";
+import { slowed } from "../fixtures/slowMode";
 
 const LANG = "en";
 const GROUP = ".bloom-translationGroup";
@@ -124,7 +125,7 @@ const makeBookAndReadNormal = async (
     const pageId = await addPageAndGetId(page, "Just Text");
     await expect
         .poll(() => getShownPageId(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Bloom did not show the new "Just Text" page of the ${template} book.`,
         })
         .toBe(pageId);

@@ -56,6 +56,7 @@ import {
     hideToolbox,
     showToolbox,
 } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "all-format-controls", languages: ["en", "fr"] },
@@ -165,7 +166,7 @@ test.describe("All Format Controls", () => {
     test("builds a book with four text boxes on three pages, in two languages", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await makeBookFromTemplate(page, "Basic Book");
         for (const label of PAGE_LABELS) await addPage(page, label);
         await setContentLanguages(page, [L1, L2]);
@@ -204,7 +205,7 @@ test.describe("All Format Controls", () => {
     test("each Characters-tab control takes effect at once on the L1 box, and reaches all eight boxes [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         await openFormatDialogOn(page, L1, 0, "characters");
         const boxOnPage = async (lang: string) =>
@@ -253,7 +254,7 @@ test.describe("All Format Controls", () => {
     test("a font size typed into the size box changes all eight boxes, shows in the control, and joins its list [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const customSize = 17;
         await goToPage(page, pages[1].id);
         await openFormatDialogOn(page, L1, 0, "characters");
@@ -284,7 +285,7 @@ test.describe("All Format Controls", () => {
     test("changes made on the L2 box change the four L2 boxes and leave the L1 boxes as they were [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const before = await getTextBoxFormattingOnPages(page, pages);
         await goToPage(page, pages[0].id);
         await openFormatDialogOn(page, L2, 0, "characters");
@@ -311,7 +312,7 @@ test.describe("All Format Controls", () => {
     test("Paragraph-tab changes reach all eight boxes [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         await openFormatDialogOn(page, L2, 0, "paragraph");
         await chooseIndent(page, PARAGRAPH.indent);
@@ -331,7 +332,7 @@ test.describe("All Format Controls", () => {
     test("the Highlighting tab's colors are the ones the Talking Book tool highlights with [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[2].id);
         await openFormatDialogOn(page, L1, 0, "highlighting");
         await chooseHighlightBackgroundColor(page, PALE_GREEN);
@@ -350,7 +351,7 @@ test.describe("All Format Controls", () => {
     test("creating a style keeps the box's look, applies to both languages of its group only, and joins the menu [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[1].id);
         const before = await getTextBoxFormatting(page);
         // Sanity check: this page has two groups, and every box is still Normal.
@@ -395,7 +396,7 @@ test.describe("All Format Controls", () => {
     test("changing the Testing style changes only the Testing boxes [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await closeFormatDialog(page);
         const before = await getTextBoxFormattingOnPages(page, pages);
         await goToPage(page, pages[1].id);
@@ -425,7 +426,7 @@ test.describe("All Format Controls", () => {
     test("applying Testing to the L2 box of another page changes both languages of that group [Test Case ID 357]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[2].id);
         const before = await getTextBoxFormatting(page);
         for (const box of before) expect(box.style).toBe(NORMAL);
@@ -445,7 +446,7 @@ test.describe("All Format Controls", () => {
     test("the Testing style takes its own paragraph spacing, and Normal keeps its own [Test Case ID 374]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const before = await getTextBoxFormattingOnPages(page, pages);
         // Sanity check: Normal and Testing start with the spacing the Paragraph-tab test gave
         // Normal, which Testing copied when it was created.
@@ -478,7 +479,7 @@ test.describe("All Format Controls", () => {
     test("switching a box between Normal and Testing switches its paragraph spacing [Test Case ID 374]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[1].id);
         const spacingOfGroup = async (group: number) =>
             (await getTextBoxFormatting(page))

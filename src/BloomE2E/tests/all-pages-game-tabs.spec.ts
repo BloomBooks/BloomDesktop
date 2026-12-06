@@ -28,6 +28,7 @@ import {
     resizeWindow,
     restoreWindowSize,
 } from "../helpers/windowSize";
+import { slowed } from "../fixtures/slowMode";
 
 // The Games template's pages are subscription-gated.
 test.use({
@@ -48,7 +49,7 @@ const asRect = (r: IViewRect): IRect => ({
 test("on two kinds of game page, in both views and in a narrow window, the game tabs stay on one line in the bar above the page and still work", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Match Word with Image", 1, "Games");
     await addPage(page, "Order Words", 1, "Games");

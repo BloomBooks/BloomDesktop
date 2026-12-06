@@ -60,6 +60,7 @@ import {
     type IBloomLibraryLogin,
 } from "../helpers/bloomLibraryServer";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -135,7 +136,7 @@ async function waitForRecordToNameSubscription(): Promise<void> {
                 (await findBooksUploadedBy(login!, BOOK_TITLE))[0]
                     ?.subscription,
             {
-                timeout: 300000,
+                timeout: slowed(300000),
                 intervals: [5000],
                 message:
                     "The book's record on the sandbox never named the Test subscription; has the sandbox's harvester stopped? (BL-17234)",
@@ -201,7 +202,7 @@ test.describe("updating a branded book on dev.bloomlibrary.org", () => {
     }) => {
         skipIfNoLibraryPassword();
         // Three real uploads, each with a thumbnail to make, and a restart.
-        test.setTimeout(900000);
+        test.setTimeout(slowed(900000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.

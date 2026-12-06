@@ -32,6 +32,7 @@ import {
 } from "../helpers/pdfPrint";
 import { setTextBoxBorderAndBackground } from "../helpers/textBoxProperties";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 const LANG = "en";
 
@@ -102,7 +103,7 @@ test("a text box's border and background from Text Box Properties show in the PD
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     // The PDF & Print helpers find the screen's buttons by their English labels. Switching the UI
     // language can replace the shell page, so the page is read from bloomApp after it.
     await setUiStateViaApi(bloomApp, "en", false);

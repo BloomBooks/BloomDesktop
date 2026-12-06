@@ -26,6 +26,7 @@ import {
 } from "../helpers/readerTools";
 import { getUiStrings } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "spanish-decodable-report", languages: ["es"] },
@@ -153,7 +154,7 @@ test("Generate Report lists each stage's letters, sight words, new decodable wor
     // them in the panel, so a sample word in the panel means all of them are in.
     await expect
         .poll(async () => getDecodableStageWords(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The Decodable Reader never listed mesa, so it has not loaded the sample texts.",
         })

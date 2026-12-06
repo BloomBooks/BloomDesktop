@@ -25,6 +25,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "book-license-cc-icons", languages: ["en"] },
@@ -231,7 +232,7 @@ async function showLicenseTab(page: Page): Promise<void> {
 async function openLicenseTab(page: Page): Promise<void> {
     await openCopyrightDialogFromCreditsPage(page);
     const holder = dialog(page).getByLabel("Copyright Holder");
-    await expect(holder).toBeEnabled({ timeout: 15000 });
+    await expect(holder).toBeEnabled({ timeout: slowed(15000) });
     if ((await holder.inputValue()) !== HOLDER) {
         await holder.fill(HOLDER);
         await expect(holder).toHaveValue(HOLDER);
@@ -241,9 +242,9 @@ async function openLicenseTab(page: Page): Promise<void> {
 
 async function clickOk(page: Page): Promise<void> {
     const ok = dialog(page).getByRole("button", { name: "OK", exact: true });
-    await expect(ok).toBeEnabled({ timeout: 15000 });
+    await expect(ok).toBeEnabled({ timeout: slowed(15000) });
     await ok.click();
-    await expect(dialog(page)).toHaveCount(0, { timeout: 30000 });
+    await expect(dialog(page)).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** What the credits page shows of the book's license. */
@@ -377,7 +378,7 @@ async function expectCreditsShow(
                     );
                     return matches();
                 },
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(true);
     } catch {
@@ -428,7 +429,7 @@ test.describe("a book's license on the credits page", () => {
     test("each license shows its own Creative Commons icon and version on the credits page [Test Case ID 86]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const page = await startBook(bloomApp);
 
         for (const choice of kLicenseChoices) {
@@ -449,7 +450,7 @@ test.describe("a book's license on the credits page", () => {
         test(`choosing Creative Commons after ${from} gives CC BY 4.0 (BL-11032) [Test Case ID 86]`, async ({
             bloomApp,
         }) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             const page = await startBook(bloomApp);
             const before = kLicenseChoices.find((c) => c.name === from)!;
             const ccBy = kLicenseChoices.find((c) => c.name === "CC BY")!;

@@ -39,6 +39,7 @@ import {
     retypeGroupWithKeys,
 } from "../helpers/textBoxScrollBars";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -195,7 +196,7 @@ async function expectBloomFindsNoOverflow(
     await expect(
         answer,
         "The long answer does not have the focus, so Shift would go elsewhere.",
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.down("Shift");
     await answer.evaluate(
         (a, mark) => a.closest(".bloom-page")!.classList.add(mark),
@@ -217,7 +218,7 @@ async function expectBloomFindsNoOverflow(
                     };
                 }, kMark),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Bloom never found the quiz page free of overflow after Shift was pressed in the long answer (BL-9952).",
             },
@@ -229,7 +230,7 @@ test("A quiz answer of several lines shows all of them, in the Edit tab and the 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     // The Publish screen and its BloomPUB destination are found by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -278,7 +279,7 @@ test("A quiz answer of several lines shows all of them, in the Edit tab and the 
             await expect(
                 longAnswer,
                 "The preview's quiz page should show the long answer",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await expect(longAnswer).toHaveText(LONG_ANSWER, {
                 useInnerText: true,
             });

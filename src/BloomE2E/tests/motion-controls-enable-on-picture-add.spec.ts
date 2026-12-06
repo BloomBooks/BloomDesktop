@@ -47,6 +47,7 @@ import {
     getExpandedTool,
     toolboxFrame,
 } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -213,7 +214,7 @@ for (const { how, templatePage, paste } of kPastes) {
         bloomApp,
         step,
     }, testInfo) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const page = bloomApp.page;
         const picturePath = testInfo.outputPath("tc714-picture.jpg");
 
@@ -233,7 +234,7 @@ for (const { how, templatePage, paste } of kPastes) {
                 ).toBe(kPlaceholder);
                 await expect
                     .poll(() => getNewPageReadyCallsOnThisPage(page), {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "test setup: the toolbox never told the Motion tool twice that the new page is ready.",
                     })
@@ -246,7 +247,7 @@ for (const { how, templatePage, paste } of kPastes) {
             async () => {
                 await expect
                     .poll(() => readMotionControls(page), {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Motion tool's controls were not greyed out on a page whose picture box is empty.",
                     })
@@ -283,7 +284,7 @@ for (const { how, templatePage, paste } of kPastes) {
                             );
                         },
                         {
-                            timeout: 60000,
+                            timeout: slowed(60000),
                             message: `The page never showed the picture pasted with ${how}.`,
                         },
                     )
@@ -296,7 +297,7 @@ for (const { how, templatePage, paste } of kPastes) {
             async () => {
                 await expect
                     .poll(() => readMotionControls(page), {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Motion tool's controls stayed greyed out after a picture went into the picture box (BL-15320).",
                     })
@@ -308,7 +309,7 @@ for (const { how, templatePage, paste } of kPastes) {
                     });
                 await expect
                     .poll(() => countMotionRectangles(page), {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Motion tool never drew its start and end rectangles on the pasted picture.",
                     })

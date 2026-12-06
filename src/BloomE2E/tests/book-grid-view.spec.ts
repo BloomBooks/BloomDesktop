@@ -35,10 +35,12 @@ import {
     scrollPageTopAboveView,
     waitForClickedPageToSettle,
 } from "../helpers/pageView";
+import { kPageLayoutUpdateTimeout } from "../helpers/pageLayoutUpdate";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
 import { realClick } from "../helpers/realClick";
 import { getZoom, setZoom } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "book-grid-view", languages: ["en"] },
@@ -220,7 +222,7 @@ test.describe("showing the other pages of the book", () => {
     test("builds a book with six text pages [Test Case ID 835]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 6);
         const contentPages = await getContentPages(page);
@@ -406,7 +408,9 @@ test.describe("showing the other pages of the book", () => {
             cellFrame(page, facing.id)
                 .locator(".bloom-editable[lang='en']")
                 .first(),
-        ).toHaveText(textOfPage(facingContentIndex), { timeout: 15000 });
+        ).toHaveText(textOfPage(facingContentIndex), {
+            timeout: slowed(15000),
+        });
     });
 
     test("All Pages stays chosen for the next page, and saving a page leaves the others out of the book [Test Case ID 835]", async ({
@@ -448,7 +452,7 @@ test.describe("showing the other pages of the book", () => {
         const textBox = cellFrame(page, target.id)
             .locator(".bloom-editable[lang='en']")
             .first();
-        await expect(textBox).toBeVisible({ timeout: 15000 });
+        await expect(textBox).toBeVisible({ timeout: slowed(15000) });
         const cellBox = await boxOf(targetCell, "The page to click");
         const textBoxBox = await boxOf(textBox, "The text box to click");
 
@@ -459,7 +463,7 @@ test.describe("showing the other pages of the book", () => {
         );
 
         await expect
-            .poll(() => getShownPageId(page), { timeout: 30000 })
+            .poll(() => getShownPageId(page), { timeout: slowed(30000) })
             .toBe(target.id);
         await waitForEditablePage(page);
         const newPageBox = await boxOf(
@@ -485,7 +489,7 @@ test.describe("showing the other pages of the book", () => {
                                 ?.closest(".bloom-editable")
                                 ?.getAttribute("lang") ?? "",
                     ),
-                { timeout: 10000 },
+                { timeout: slowed(10000) },
             )
             .toBe("en");
     });
@@ -500,7 +504,7 @@ test.describe("showing the other pages of the book", () => {
         const targetCell = cell(page, target.id);
         await targetCell.scrollIntoViewIfNeeded();
         await expect(targetCell).toHaveClass(/bloom-book-grid-rendered/, {
-            timeout: 15000,
+            timeout: slowed(15000),
         });
 
         // On every animation frame, look at whichever page frame is on top (the page being left
@@ -554,11 +558,11 @@ test.describe("showing the other pages of the book", () => {
         // THE ACTION UNDER TEST: a real click on the other page.
         await realClick(targetCell.locator(".bloom-book-grid-veil"));
         await expect
-            .poll(() => getShownPageId(page), { timeout: 30000 })
+            .poll(() => getShownPageId(page), { timeout: slowed(30000) })
             .toBe(target.id);
         await waitForEditablePage(page);
         await expect(page.locator("#page-outgoing")).toHaveCount(0, {
-            timeout: 15000,
+            timeout: slowed(15000),
         });
 
         const samples = (await page.evaluate(() => {
@@ -632,7 +636,7 @@ test.describe("showing the other pages of the book", () => {
         const picture = cellFrame(page, target.id)
             .locator(".bloom-canvas-element:has(img)")
             .first();
-        await expect(picture).toBeVisible({ timeout: 15000 });
+        await expect(picture).toBeVisible({ timeout: slowed(15000) });
         const pictureBox = await boxOf(picture, "The picture to click");
 
         // THE ACTION UNDER TEST: a real click on the picture on the other page.
@@ -642,13 +646,13 @@ test.describe("showing the other pages of the book", () => {
         );
 
         await expect
-            .poll(() => getShownPageId(page), { timeout: 30000 })
+            .poll(() => getShownPageId(page), { timeout: slowed(30000) })
             .toBe(target.id);
         await waitForEditablePage(page);
         const selected = editablePageFrame(page).locator(
             '.bloom-canvas-element[data-bloom-active="true"]',
         );
-        await expect(selected).toHaveCount(1, { timeout: 10000 });
+        await expect(selected).toHaveCount(1, { timeout: slowed(10000) });
         await expect(selected.locator("img")).toHaveCount(1);
         const selectedBox = await boxOf(selected, "The selected picture");
         expect(Math.abs(selectedBox.x - pictureBox.x)).toBeLessThan(3);
@@ -658,7 +662,7 @@ test.describe("showing the other pages of the book", () => {
     test("in a long book the grid holds only the pages around the page being edited, and draws only those near the screen [Test Case ID 835]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await addPage(page, "Just Text", 14);
         const pages = await getPages(page);
         expect(
@@ -685,7 +689,7 @@ test.describe("showing the other pages of the book", () => {
         const rendered = frame.locator(
             ".bloom-book-grid-cell.bloom-book-grid-rendered",
         );
-        await expect(rendered.first()).toBeAttached({ timeout: 15000 });
+        await expect(rendered.first()).toBeAttached({ timeout: slowed(15000) });
         const renderedAtTop = await rendered.count();
         expect(renderedAtTop).toBeLessThan(inGrid.length - 1);
         const lastCell = cell(page, lastInGrid.id);
@@ -695,12 +699,12 @@ test.describe("showing the other pages of the book", () => {
             window.scrollTo(0, document.documentElement.scrollHeight),
         );
         await expect(lastCell).toHaveClass(/bloom-book-grid-rendered/, {
-            timeout: 15000,
+            timeout: slowed(15000),
         });
         // And the pages at the top, now far away, have been dropped.
         await expect(cell(page, pages[0].id)).not.toHaveClass(
             /bloom-book-grid-rendered/,
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         );
 
         // THE ACTION UNDER TEST: a real click on the last page in the grid.
@@ -712,7 +716,7 @@ test.describe("showing the other pages of the book", () => {
         );
 
         await expect
-            .poll(() => getShownPageId(page), { timeout: 30000 })
+            .poll(() => getShownPageId(page), { timeout: slowed(30000) })
             .toBe(lastInGrid.id);
         await waitForEditablePage(page);
         const newPageBox = await boxOf(
@@ -734,7 +738,7 @@ test.describe("showing the other pages of the book", () => {
     test("in a long book, a page far from both covers has only the pages around it, and clicking the first of them opens it where it was [Test Case ID 835]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // For the grid around the middle page to hold neither cover, the book needs more pages than
         // the grid holds, with at least one spread left over at each end.
         const wanted = kMaxPagesInGrid + 4;
@@ -780,7 +784,7 @@ test.describe("showing the other pages of the book", () => {
         );
 
         await expect
-            .poll(() => getShownPageId(page), { timeout: 30000 })
+            .poll(() => getShownPageId(page), { timeout: slowed(30000) })
             .toBe(firstInGrid.id);
         await waitForEditablePage(page);
         await waitForClickedPageToSettle(page);
@@ -844,7 +848,7 @@ test.describe("showing the other pages of the book", () => {
 
         await expect
             .poll(() => getShownPageId(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The clicked page never became the page being edited, or Bloom went on to other pages by itself",
             })
@@ -888,7 +892,7 @@ test.describe("showing the other pages of the book", () => {
         expect(await chosenPageView(page)).toBe("all");
         await expect
             .poll(async () => (await pageAndBubbles(page)).bubbles.length, {
-                timeout: 15000,
+                timeout: slowed(15000),
             })
             .toBeGreaterThan(0);
         await expectBubblesBesidePage(page, "With All Pages");
@@ -961,10 +965,6 @@ test.describe("showing the other pages of the book", () => {
         await waitForEditablePage(page);
     });
 });
-
-// How long BL-16893's page layout update may take. It loads every page of the book off-screen, and
-// against the Vite dev server that has taken longer than the suite's 30 seconds for this book.
-const kPageLayoutUpdateTimeout = 120_000;
 
 /**
  * What the saved book records about its page layout: the size its first page is drawn at, and the

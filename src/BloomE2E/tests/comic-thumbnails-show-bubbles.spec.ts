@@ -32,6 +32,7 @@ import {
     readUnlessDocumentReplaced,
     selectPage,
 } from "../helpers/pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -249,7 +250,7 @@ async function expectThumbnailShowsBubble(
                         outlineAroundText: last?.outlineAroundText ?? false,
                     };
                 },
-                { timeout: 30000, message: why },
+                { timeout: slowed(30000), message: why },
             )
             .toEqual({
                 showsText: true,
@@ -283,7 +284,7 @@ test("comic page thumbnails show each speech bubble's background and outline aro
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const FIRST = "TC315 first bubble";
     const SECOND = "TC315 second bubble";
@@ -324,7 +325,7 @@ test("comic page thumbnails show each speech bubble's background and outline aro
                 await expect(
                     pageThumbnail(page, id).locator(".bloom-canvas"),
                     "test setup: a comic page's thumbnail never got the page's content",
-                ).not.toHaveCount(0, { timeout: 30000 });
+                ).not.toHaveCount(0, { timeout: slowed(30000) });
                 await expect(
                     pageThumbnail(page, id).locator(
                         "svg.comical-generated path",

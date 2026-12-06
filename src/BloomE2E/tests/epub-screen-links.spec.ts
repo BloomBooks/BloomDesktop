@@ -35,6 +35,7 @@ import {
 import { getAddressesStartedOutsideBloom } from "../helpers/externalLinks";
 import { openHelpAndReadTopic } from "../helpers/helpWindow";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -162,7 +163,7 @@ test("Every link of the ePUB screen opens what it is about [Test Case ID 159]", 
                             startedBefore,
                         ),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: `${what} did not have Bloom open ${link.address} in the system browser`,
                     },
                 )

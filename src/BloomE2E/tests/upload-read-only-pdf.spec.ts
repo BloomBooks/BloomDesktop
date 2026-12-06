@@ -41,6 +41,7 @@ import {
     openPublishToWeb,
     uploadBookForReal,
 } from "../helpers/libraryPublish";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -99,7 +100,7 @@ test.describe("uploading a book with a read-only PDF to dev.bloomlibrary.org", (
         page,
     }) => {
         skipIfNoLibraryPassword();
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.

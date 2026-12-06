@@ -41,6 +41,7 @@ import {
     sampleNarrationFile,
 } from "../helpers/talkingBook";
 import { getUiStrings } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -186,7 +187,7 @@ async function waitForPlayback(
 ): Promise<IMediaEvent[]> {
     await expect
         .poll(async () => (await getPlayback(page)).length - after, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: what,
         })
         .toBeGreaterThanOrEqual(count);
@@ -285,10 +286,10 @@ async function chooseFromMore(
     await dialog.getByText(moreLabel, { exact: true }).click();
     const item = page.getByRole("menuitem").and(page.getByTestId(itemTestId));
     await expect(item, `The More menu has no item ${itemTestId}.`).toBeVisible({
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     await item.press("Enter");
-    await expect(item).toBeHidden({ timeout: 30000 });
+    await expect(item).toBeHidden({ timeout: slowed(30000) });
 }
 
 /** Parse a timings file: one line per segment, start, end and text separated by tabs. */
@@ -309,7 +310,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const recording = testInfo.outputPath("narration.mp3");
@@ -345,7 +346,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
                     .locator(`${kGroup} .bloom-editable[lang="en"]`)
                     .first(),
             ).toHaveText(kSentences.join(" "), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 useInnerText: true,
             });
             await waitForSnapshotStreamIdle(page);
@@ -370,13 +371,13 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
         await expect(
             button,
             "Adjust Timings... is disabled; it needs a text box recorded as a whole.",
-        ).toBeEnabled({ timeout: 30000 });
+        ).toBeEnabled({ timeout: slowed(30000) });
         // The button itself ignores the pointer (pointer-events: none); its picture takes the click.
         await button.locator("img").click();
         await expect(
             dialog.locator("#waveform .playButton"),
             "The Adjust Timings dialog never showed one segment for each sentence.",
-        ).toHaveCount(kSentences.length, { timeout: 60000 });
+        ).toHaveCount(kSentences.length, { timeout: slowed(60000) });
     });
 
     // Play the first segment to its end. That also gives the recording's length, which places the
@@ -489,7 +490,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
                         (await getShownSegments(page, duration))[0].end -
                         segments[0].end,
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message: "Dragging the boundary did not move it.",
                     },
                 )
@@ -514,7 +515,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
                             .map((event) => event.what)
                             .join(" "),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The dialog did not play, and then stop, the segment after the dragged boundary.",
                     },
@@ -571,14 +572,14 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
             await expect(
                 message,
                 "Edit Timings File... did not say which file to edit.",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             const messageText = (await message.textContent()) ?? "";
             await message
                 .getByRole("button", { name: ui["Common.OK"], exact: true })
                 .click();
             await expect
                 .poll(() => opened.length, {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "OK on the message did not ask Bloom to open the timings file.",
                 })
@@ -670,7 +671,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
             );
             await expect
                 .poll(() => chooserRequests.length, {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Apply Timings File... did not open a file chooser.",
                 })
@@ -689,7 +690,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
                             .slice(0, 2)
                             .map((segment) => Number(segment.end.toFixed(2))),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The dialog's boundaries never moved to the times in the edited file.",
                     },
@@ -705,14 +706,14 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
         "OK, then Check: each segment is highlighted from the time the file gave it",
         async () => {
             await dialog.getByTestId("dialog-ok").click();
-            await expect(dialog).toBeHidden({ timeout: 30000 });
+            await expect(dialog).toBeHidden({ timeout: slowed(30000) });
             const box = editablePageFrame(page).locator(
                 ".bloom-editable.bloom-postAudioSplit",
             );
             await expect(
                 box,
                 "OK in Adjust Timings did not mark the text box as split into timed segments.",
-            ).toHaveCount(1, { timeout: 30000 });
+            ).toHaveCount(1, { timeout: slowed(30000) });
             const saved = (
                 (await box.getAttribute("data-audiorecordingendtimes")) ?? ""
             )
@@ -744,7 +745,7 @@ test("Adjust Timings plays to its boundaries, and its timings file round-trips i
                         );
                     },
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "Check never played the recording to its last sentence and its end.",
                     },

@@ -73,6 +73,21 @@ test("leaves deadlines through slowed(), names, and code that runs in the page a
     assert.deepEqual(checkText(helperFile, text).deadlines, []);
 });
 
+test("finds the delay of a timer that races something, and only there", () => {
+    const text = [
+        "await Promise.race([",
+        "    exited,",
+        '    new Promise((resolve) => setTimeout(() => resolve("x"), 60000)),',
+        "]);",
+        "await Promise.race([held, new Promise((_, no) => setTimeout(no, kLoadTimeout))]);",
+        "await new Promise((resolve) => setTimeout(resolve, 250));",
+        "await Promise.all([new Promise((resolve) => setTimeout(resolve, 500))]);",
+    ].join("\n");
+    assert.deepEqual(checkText(helperFile, text).deadlines, [
+        { line: 3, text: "60000" },
+    ]);
+});
+
 test("finds a number passed by position as a deadline parameter", () => {
     const helpers = helperDeadlineParams({
         "helpers/recycle.ts":

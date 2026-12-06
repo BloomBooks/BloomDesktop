@@ -39,6 +39,7 @@ import { clickBookTileThroughOneProblemDialog } from "../helpers/problemDialogs"
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { confirmRecycleBox } from "../helpers/winformsConfirmRecycle";
 import { getTabs, switchTab, waitForActiveTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "corrupt-book-html-and-css", languages: ["en"] },
@@ -142,7 +143,7 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
     problemDialogWatcher,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     let goodFolder = "";
     let goodId = "";
     let brokenFolder = "";
@@ -177,7 +178,7 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
                             .map((b) => b.title)
                             .sort(),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "Sanity check: the collection should hold the two books just made",
                     },
@@ -206,7 +207,7 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
                 .poll(
                     () => fs.readFileSync(bookHtmPath(brokenFolder), "utf8"),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "Bloom never saved the small change to the book's .htm",
                     },
@@ -347,7 +348,7 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
         await switchTab(afterCss, "collection");
         await expect
             .poll(() => fs.readFileSync(bookHtmPath(brokenFolder), "utf8"), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Bloom never saved what was typed after the stylesheet broke",
             })
@@ -376,7 +377,7 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
             await expect(
                 collectionBookPreview(noBackup).locator("body"),
                 "the preview should show Bloom's notice about the book's problem",
-            ).toContainText(kBookProblemNotice, { timeout: 60000 });
+            ).toContainText(kBookProblemNotice, { timeout: slowed(60000) });
             // A book Bloom cannot read is not offered for editing.
             expect((await getTabs(noBackup)).tabStates.edit).toBe("hidden");
             expect(
@@ -401,7 +402,7 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
                         "utf8",
                     ),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Bloom never saved what was typed in the other book",
                 },
@@ -414,20 +415,20 @@ test("a book with an unreadable .htm or a broken basePage.css does not crash Blo
         await expect(
             collectionBookPreview(noBackup).locator("body"),
             "Sanity check: the broken book should be the one selected",
-        ).toContainText(kBookProblemNotice, { timeout: 60000 });
+        ).toContainText(kBookProblemNotice, { timeout: slowed(60000) });
         // The file system may round the Recycle Bin record's time down, so allow a second.
         const beforeDelete = new Date(Date.now() - 1000);
         await chooseFromSelectedBookMenuByTestId(
             noBackup,
             "CollectionTab.BookMenu.DeleteBook",
         );
-        await confirmRecycleBox(bloomApp.bloomPid, 30000);
+        await confirmRecycleBox(bloomApp.bloomPid, slowed(30000));
         await expect
             .poll(
                 async () =>
                     (await listEditableBooks(noBackup)).map((b) => b.id),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "the broken book should leave the collection, and only it",
                 },

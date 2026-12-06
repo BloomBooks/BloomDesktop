@@ -21,6 +21,7 @@ import {
     scrollLineUnderControlsBar,
 } from "../helpers/pageView";
 import { getZoom, setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "controls-bar-caret-line", languages: ["en"] },
@@ -32,7 +33,7 @@ const LINES = ["First line", "Second line", "Third line", "Fourth line"];
 test("moving the caret onto a line under the controls bar scrolls the line into view [Test Case ID 864]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text", 1);
     const contentPages = await getContentPages(page);

@@ -36,6 +36,7 @@ import {
 } from "../helpers/epubPublish";
 import { chooseImageFile } from "../helpers/images";
 import { expectSameLayout, getPageLayout } from "../helpers/pageLayout";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -64,7 +65,7 @@ test("a comic page published as a fixed-mode ePUB is laid out as it is in Edit [
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const comicPage = await step(
         "Make a book with a Canvas page and give the page a picture",

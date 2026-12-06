@@ -41,6 +41,7 @@ import {
 } from "../helpers/inlineImages";
 import { right, sameEdge } from "../helpers/geometry";
 import { setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-resize", languages: ["en"] },
@@ -71,7 +72,7 @@ test.describe("how big a corner drag can make an inline image [Test Case ID 815]
     test("on a landscape page the picture stops at the bottom of its text block", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", "Inline Images Resize");
         await addPage(page, "Just Text");
@@ -144,7 +145,7 @@ test.describe("how big a corner drag can make an inline image [Test Case ID 815]
     test("on a portrait page the picture reaches the full width of the text", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await setPageSize(page, "A5Portrait");
         await scrollBlockToTop(page, BLOCK, LANG);
         // Check the starting state: the picture is narrower than the text, docked left, and the

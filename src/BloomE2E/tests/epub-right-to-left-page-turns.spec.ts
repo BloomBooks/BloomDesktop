@@ -41,6 +41,7 @@ import {
 } from "../helpers/epubPublish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -58,7 +59,7 @@ test("in a book whose language is right to left, the ePUB preview's left arrow t
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     // The helpers find the Settings dialog's pages and rows, and the Add Page dialog's pages, by
     // their English names. Switching the UI language can replace the shell page, so the page is
@@ -156,7 +157,7 @@ async function expectArrowsToTurn(
     ).toBeGreaterThanOrEqual(3);
     await expect
         .poll(() => getEpubPreviewPageAddress(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The preview should open on the ePUB's first page.",
         })
         .toBe(pages[0]);

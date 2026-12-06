@@ -25,6 +25,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { type IRect } from "../helpers/geometry";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -81,7 +82,7 @@ test("A bubble dragged onto the canvas is selected, and the one selected before 
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -123,7 +124,7 @@ test("A bubble dragged onto the canvas is selected, and the one selected before 
                 );
                 await expect
                     .poll(() => getSelectedIndexes(page), {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             `After a ${bubble.what} was dragged onto the canvas, it should be the ` +
                             `only selected element; the element selected before should not be.`,
@@ -163,7 +164,7 @@ test("A bubble dragged onto the canvas is selected, and the one selected before 
                             );
                         },
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message:
                                 `After a ${bubble.what} was dragged onto the canvas, the ` +
                                 `selection's handles should be on it.`,

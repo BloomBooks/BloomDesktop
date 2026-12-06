@@ -71,6 +71,7 @@ import {
     videoBoxes,
 } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -157,7 +158,7 @@ test.describe("re-uploading a book to dev.bloomlibrary.org", () => {
         skipIfNoLibraryPassword();
         // Five real uploads, each with a thumbnail to make, plus two video re-encodings. A healthy
         // run takes about four minutes.
-        test.setTimeout(1200000);
+        test.setTimeout(slowed(1200000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.
@@ -296,7 +297,7 @@ test.describe("re-uploading a book to dev.bloomlibrary.org", () => {
         // re-encoded new one comes in under a new name.
         await expect
             .poll(() => getVideoFileName(videoBoxes(page).first()), {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: `The video box never showed a video other than ${media.video}.`,
             })
             .not.toBe(media.video);

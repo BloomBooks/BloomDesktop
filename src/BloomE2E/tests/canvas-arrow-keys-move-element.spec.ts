@@ -23,6 +23,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { pressKey } from "../helpers/keys";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -82,7 +83,7 @@ async function expectEachArrowMoves(
         await pressKey(page, key);
         await expect
             .poll(() => movedFrom(element, before), {
-                timeout: 5000,
+                timeout: slowed(5000),
                 message: `Pressing ${key} with ${what} selected should have moved it ${step} pixels.`,
             })
             .toEqual({ dx: arrow.dx * step, dy: arrow.dy * step });
@@ -93,7 +94,7 @@ test("The arrow keys move the selected canvas element, by a pixel with Ctrl, and
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -164,7 +165,7 @@ test("The arrow keys move the selected canvas element, by a pixel with Ctrl, and
                 await typeInCanvasElement(page, kText);
                 await expect
                     .poll(() => getCaretOffsetInSelectedCanvasElement(page), {
-                        timeout: 5000,
+                        timeout: slowed(5000),
                         message:
                             "Typing did not leave the caret at the end of the text.",
                     })
@@ -186,7 +187,7 @@ test("The arrow keys move the selected canvas element, by a pixel with Ctrl, and
                                 () =>
                                     getCaretOffsetInSelectedCanvasElement(page),
                                 {
-                                    timeout: 5000,
+                                    timeout: slowed(5000),
                                     message: `${press.key} in the text block's text did not move the caret one character.`,
                                 },
                             )

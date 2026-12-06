@@ -42,6 +42,7 @@ import {
     readImageFileSize,
 } from "../helpers/images";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "large-image-import", languages: ["en"] },
@@ -160,7 +161,7 @@ test("very large pictures chosen in the Image Chooser go into the book shrunk to
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
     // The Image Chooser's helpers find its buttons and lines by their English labels, and a fresh
     // Bloom takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);
