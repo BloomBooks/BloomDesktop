@@ -7,6 +7,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** A pixel's colour, each channel 0 to 255. */
 export interface IRgba {
@@ -102,6 +103,41 @@ export async function makeSolidColorPng(
             return btoa(binary);
         },
         { width, height, color },
+    );
+    fs.mkdirSync(Path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
+}
+
+/**
+ * Write a PNG of `width` by `height` pixels to `filePath` made of vertical stripes of equal width,
+ * one of each of `colors`, left to right, every pixel opaque. With no white in it, Bloom shows it as
+ * it is, so the colour painted at the middle of each stripe can be read back.
+ */
+export async function makeVerticalStripesPng(
+    page: Page,
+    filePath: string,
+    width: number,
+    height: number,
+    colors: IRgba[],
+): Promise<void> {
+    const base64 = await page.evaluate(
+        async ({ width, height, colors }) => {
+            const canvas = new OffscreenCanvas(width, height);
+            const context = canvas.getContext("2d")!;
+            colors.forEach((color, index) => {
+                const from = Math.round((index * width) / colors.length);
+                const to = Math.round(((index + 1) * width) / colors.length);
+                context.fillStyle = `rgb(${color.r}, ${color.g}, ${color.b})`;
+                context.fillRect(from, 0, to - from, height);
+            });
+            const blob = await canvas.convertToBlob({ type: "image/png" });
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 0x8000)
+                binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            return btoa(binary);
+        },
+        { width, height, colors },
     );
     fs.mkdirSync(Path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
@@ -272,7 +308,7 @@ export async function readPaintedPictureColors(
     picture: Locator,
     points: IPicturePoint[],
 ): Promise<IRgba[]> {
-    await picture.waitFor({ state: "visible", timeout: 30000 });
+    await picture.waitFor({ state: "visible", timeout: slowed(30000) });
     await picture.evaluate(
         (img) =>
             (img as HTMLImageElement).decode().catch(() => {
@@ -281,7 +317,7 @@ export async function readPaintedPictureColors(
                 );
             }),
         undefined,
-        { timeout: 30000 },
+        { timeout: slowed(30000) },
     );
     const content = await picture.evaluate((element) => {
         const img = element as HTMLImageElement;
@@ -375,6 +411,55 @@ export async function readBackgroundColor(element: Locator): Promise<IRgba> {
         const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data;
         return { r, g, b, a };
     });
+}
+
+/** Every pixel of a decoded picture, row by row, four channels (r, g, b, a) each. */
+export interface IDecodedPicture {
+    width: number;
+    height: number;
+    /** The channels, 0 to 255: pixel (x, y) starts at index (y * width + x) * 4. */
+    data: number[];
+}
+
+/** The colour of pixel (x, y) of a decoded picture. */
+export function pixelOf(picture: IDecodedPicture, x: number, y: number): IRgba {
+    const i = (y * picture.width + x) * 4;
+    const d = picture.data;
+    return { r: d[i], g: d[i + 1], b: d[i + 2], a: d[i + 3] };
+}
+
+/**
+ * Every pixel of a PNG or JPEG picture, from its encoded bytes. Meant for small pictures, such as
+ * a screenshot of one control: the pixels come back as a plain array.
+ */
+export async function readEncodedImagePixels(
+    page: Page,
+    bytes: Buffer,
+): Promise<IDecodedPicture> {
+    return page.evaluate(
+        async ({ base64 }) => {
+            const binary = atob(base64);
+            const encoded = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++)
+                encoded[i] = binary.charCodeAt(i);
+            const bitmap = await createImageBitmap(new Blob([encoded]));
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const context = canvas.getContext("2d")!;
+            context.drawImage(bitmap, 0, 0);
+            const data = context.getImageData(
+                0,
+                0,
+                bitmap.width,
+                bitmap.height,
+            ).data;
+            return {
+                width: bitmap.width,
+                height: bitmap.height,
+                data: Array.from(data),
+            };
+        },
+        { base64: bytes.toString("base64") },
+    );
 }
 
 /** The colours of a PNG or JPEG picture's pixels at each of `points`, from its encoded bytes. */

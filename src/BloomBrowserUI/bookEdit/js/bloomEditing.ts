@@ -29,6 +29,7 @@ import {
     setupInlineImages,
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
+import { noteBoxesSetUp } from "./boxesSetUp";
 import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
@@ -50,6 +51,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -365,30 +367,11 @@ function AddEditKeyHandlers(container) {
         }
     });
 
+    // Ctrl+R is a reload key in WebView2, and reloading the page being edited is never what the
+    // user wants, so swallow it.
     $(document).on("keydown", (e) => {
-        // Ctrl+R: right justify
         if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "r") {
             e.preventDefault();
-            document.execCommand("justifyright", false);
-            return;
-        }
-        // Ctrl+L: left justify
-        if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "l") {
-            e.preventDefault();
-            document.execCommand("justifyleft", false);
-            return;
-        }
-        // Ctrl+Shift+E: center (matches Google Docs behavior)
-        if (
-            e.ctrlKey &&
-            e.shiftKey &&
-            !e.altKey &&
-            e.key &&
-            e.key.toLowerCase() === "e"
-        ) {
-            e.preventDefault();
-            document.execCommand("justifycenter", false);
-            return;
         }
     });
 
@@ -511,7 +494,13 @@ export function AddLanguageTags(container) {
 // than once per box. (The tag is drawn by an absolutely positioned :after, so it does not change a
 // box's width.)
 export function addLanguageTagsToBoxes(boxes: JQuery) {
-    const editableBoxes = boxes.filter("[contentEditable=true]").toArray();
+    // An AI translation's box keeps the name stored with it (see languageName.ts), even where
+    // languageTagFor would give it no tag: removing the attribute would lose the name from the
+    // book when the page is saved.
+    const editableBoxes = boxes
+        .filter("[contentEditable=true]")
+        .toArray()
+        .filter((box) => !storedAiLanguageName(box));
     const tags = editableBoxes.map((box) => languageTagFor(box));
     editableBoxes.forEach((box, index) => {
         // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
@@ -558,14 +547,10 @@ function languageTagFor(box: HTMLElement): string | undefined {
         return undefined;
     }
 
-    let whatToSay = "";
-    if (key !== undefined) {
-        whatToSay = theOneLocalizationManager.getText(key);
-        if (!whatToSay) {
-            whatToSay = key; //just show the code
-        }
+    if (key === undefined) {
+        return "";
     }
-    return whatToSay;
+    return languageNameForBox(box);
 }
 
 function SetBookCopyrightAndLicenseButtonVisibility(container) {
@@ -593,7 +578,11 @@ export function SetupThingsSensitiveToStyleChanges(container: HTMLElement) {
 // Gives each group the font size of its main box, so that we can use em units when setting
 // padding of the translation group. Every size is read before any is written, so the page's
 // styles are worked out once however many groups there are.
+// A box whose style names no size of its own (such as Normal) inherits the group's size, so the
+// size an earlier call gave the group is cleared before the boxes are measured; otherwise a box
+// switched to such a style would keep the size of the style it had before.
 export function matchGroupFontSizesToLanguage1(groups: HTMLElement[]) {
+    groups.forEach((group) => group.style.removeProperty("font-size"));
     const sizes = groups.map((group) => {
         // If visibility is under the control of the appearance system for this field the child we
         // want has bloom-contentFirst, otherwise, bloom-content1.
@@ -1164,6 +1153,9 @@ export function SetupElements(
     const editableJQuery = $(container).find(".bloom-editable");
 
     activateLongPressFor(editableJQuery);
+    // So that a table operation that follows does not set these boxes up a second time, while it
+    // still sets up the copies it makes of them.
+    noteBoxesSetUp(editableJQuery);
 
     // make any added over-picture elements draggable and clickable
     if (theOneCanvasElementManager) {
@@ -2140,6 +2132,17 @@ export function activateLongPressFor(jQuerySetOfMatchedElements) {
             }
         })
         .catch((e) => console.log("useLongpress query failed:" + e));
+}
+
+/**
+ * True when long-press is attached to this text box, so that holding a letter down in it offers
+ * the letter's special characters. activateLongPressFor attaches it only after Bloom has answered
+ * two requests, and nothing on the page shows when it has. For the e2e suite, which waits on this
+ * before it holds a key down.
+ */
+export function isLongPressAttachedTo(element: Element): boolean {
+    // The name the plugin keeps its instance under: "plugin_" + pluginName in jquery.longpress.js.
+    return $.data(element, "plugin_longPress") !== undefined;
 }
 
 export function IsPageXMatter($target: JQuery): boolean {

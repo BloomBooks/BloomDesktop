@@ -458,7 +458,7 @@ export default class OverflowChecker {
         const bottom = (child: HTMLElement) =>
             child.offsetTop + child.offsetHeight;
         // Other content needs its bottom margin too: the box's automatic height includes it, as
-        // with the gap below a picture docked at the side.
+        // with a floated picture that has a bottom margin.
         const otherBottom = (child: HTMLElement) =>
             bottom(child) +
             parseFloat(window.getComputedStyle(child).marginBottom);

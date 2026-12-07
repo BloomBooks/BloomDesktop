@@ -56,6 +56,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -137,7 +138,7 @@ test("an A5 book makes a Simple PDF, a Booklet Cover and Booklet Insides, each w
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;

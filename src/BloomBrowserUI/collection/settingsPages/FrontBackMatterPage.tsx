@@ -181,6 +181,6 @@ export function useFrontBackMatterPage(
     return {
         element,
         helpTopic:
-            "Tasks/Basic_tasks/Select_front_matter_or_back_matter_from_a_pack.htm",
+            "Tasks/Basic_tasks/Using_front_matter_or_back_matter_tab.htm",
     };
 }

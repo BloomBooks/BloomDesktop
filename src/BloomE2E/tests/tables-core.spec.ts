@@ -83,6 +83,7 @@ import {
 } from "../helpers/tables";
 import { undo } from "../helpers/undo";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -115,7 +116,7 @@ test.describe("a table on a canvas page", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Check that this collection may use tables", async () => {
             // Sanity check the two gates on tables before anything depends on them, so that a
             // missing Table icon later is not mistaken for a broken palette. `enabled` is the

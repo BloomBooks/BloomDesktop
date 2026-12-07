@@ -19,18 +19,18 @@ House rules:
 
 ---
 
+## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
+
+- **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
+- **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
+- **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
+
 ## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
 
 - **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
 - **Idea:** Say so in run-bloom's `reference.md`: to reset the UI, switch tabs or `--restart`, never reload. Also note that a background (`--dont-disturb`) Bloom freezes MUI menu fade-outs, so screenshots taken after choosing from a menu show the menu.
 - **Context:** BL-16844 follow-up preflight, taking PR screenshots. Claude Opus 5.5.
 - seen again 2026-12-01: a Vite full reload after a `.tsx` edit does the same ("File not found"), so the AGENTS.md promise that edits reach a running Bloom without a restart doesn't hold for edits that trigger a full reload.
-
-## 2026-11-30 — Browser vitest project dies when Windows reserves port 63315
-
-- **Cut:** The `browser` vitest project serves on vitest's default port 63315. Once WSL or Hyper-V has started, Windows can reserve 63300–63399 (`netsh int ipv4 show excludedportrange protocol=tcp`), and every `*.browser.spec.ts` run then reports "no tests" with `listen EACCES ::1:63315`; `--browser.api.port` on the command line does not reach the project.
-- **Idea:** Give the browser project an explicit `browser.api.port` outside the ranges Windows hands out, or let an env var set it.
-- **Context:** BL-17157 preflight, after a stray WSL launch. Claude Opus 5.5.
 
 ## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
 
@@ -43,12 +43,6 @@ House rules:
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
 - **Idea:** Before the shards start, read the previous night's `e2e-junit-shard-*` artifacts, total each spec file's time, and deal the files out longest-first to the shard with the least time so far; each shard runs `playwright test <its files>`, falling back to `--shard` when no timings are available.
 - **Context:** BL-17210 (PR #8889), which went to 12 shards with a 3-hour limit instead.
-
-## 2026-11-30 — Many BloomE2E tests raise their own timeout far above the 3-minute default
-
-- **Cut:** About 260 spec files call `test.setTimeout`, some to many minutes, so a test that hangs there costs that long before it fails. `derivative-page-numbers.spec.ts:87` raises its timeout to 20 minutes and took 20.0 minutes (and passed) in [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606).
-- **Idea:** List the tests whose timeout is above about 5 minutes with how long each really takes in the nightly, and shorten the slow ones (or split them) so their timeouts can come down.
-- **Context:** BL-17210 (PR #8889).
 
 ## 2026-11-23 — An e2e failure's "bloom-log" is often another Bloom's log
 

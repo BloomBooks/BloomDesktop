@@ -155,6 +155,24 @@ export function getAudioRecorder(): IAudioRecorder {
 // Focused: See "actively focused."
 // Selected: Means that the element is selected, e.g. it will be highlighted during the next stable state. However, it might not be currently highlighted YET.
 
+// A sentence that was marked up for audio before a text box is split into sentences again:
+// its span's id and recording checksum, and where the span's text starts and ends in the box's text.
+interface SavedRecording {
+    id: string | undefined;
+    md5: string | undefined;
+    start: number;
+    end: number;
+}
+
+// A new sentence of a text box being split again, with what attachSavedRecordings compares.
+interface SentenceToMatch {
+    fragment: TextFragment;
+    md5: string;
+    md5WithoutBreaks: string;
+    start: number;
+    end: number;
+}
+
 // TODO: Maybe a lot of this code should move to TalkingBook.ts (regarding the tool) instead of AudioRecording.ts (regarding recording/playing the audio files)
 export default class AudioRecording implements IAudioRecorder {
     private recording: boolean;
@@ -3959,15 +3977,24 @@ export default class AudioRecording implements IAudioRecorder {
             `${kAudioSentenceClassSelector},.${kSegmentClass}`,
         );
         //  TODO: Shouldn't re-use audio if the text box has a different lang associated. "Jesus" pronounced differently in differently langs.
-        const reuse: any[] = []; // an array of id/md5 pairs for any existing sentences marked up for audio in the element.
+        // The existing sentences marked up for audio in the element.
+        const reuse: SavedRecording[] = [];
+        const root = copy.get(0);
         // If caller has manually specified a custom ID list, then let's say (for now) that we won't allow IDs to be re-used
         markedSentences.each(function (index) {
+            const textBefore = root.ownerDocument.createRange();
+            textBefore.setStart(root, 0);
+            textBefore.setEndBefore(this);
+            const start = textBefore.toString().length;
             reuse.push({
                 id: $(this).attr("id"),
                 md5: $(this).attr("recordingmd5"),
+                start,
+                end: start + (this.textContent ?? "").length,
             });
             $(this).replaceWith($(this).contents()); // strip out the audio-sentence wrapper so we can re-partition.
         });
+        const rootTextLength = (root.textContent ?? "").length;
 
         const htmlFragments =
             AudioRecording.elementToSentencesWithCleanup(copy);
@@ -3990,23 +4017,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
-        // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
-        for (let i = 0; i < htmlFragments.length; i++) {
-            const fragment = htmlFragments[i];
-            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
-            if (this.isRecordable(fragment)) {
-                const currentMd5 = getChecksum(fragment.text);
-                for (let j = 0; j < reuse.length; j++) {
-                    if (currentMd5 === reuse[j].md5) {
-                        // It's convenient here (very locally) to add a field to fragment which is not part
-                        // of its spec in theOneLibSynphony.
-                        (<any>fragment).matchingAudioSpan = reuse[j];
-                        reuse.splice(j, 1); // don't reuse again
-                        break;
-                    }
-                }
-            }
-        }
+        this.attachSavedRecordings(htmlFragments, reuse, rootTextLength);
 
         // Assemble the new HTML, reusing old IDs where possible and generating new ones where needed.
         let newHtml = "";
@@ -4573,6 +4584,105 @@ export default class AudioRecording implements IAudioRecorder {
         //
         // The caching feature, if returned, should ideally only be live when you are running AutoSegment.
         return theOneLibSynphony.stringToSentences(text);
+    }
+
+    // Sets matchingAudioSpan on each recordable fragment that gets one of the saved recordings in reuse
+    // (removing it from reuse). rootTextLength is the length of the text the fragments were split from,
+    // in which each saved recording's start and end were measured.
+    private attachSavedRecordings(
+        htmlFragments: TextFragment[],
+        reuse: SavedRecording[],
+        rootTextLength: number,
+    ): void {
+        htmlFragments.forEach((fragment) => {
+            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
+        });
+        if (reuse.length === 0) {
+            return;
+        }
+        // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
+        // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
+        let fragmentStart = 0;
+        const sentences: SentenceToMatch[] = htmlFragments.map((fragment) => {
+            const { text, textWithoutBreaks } = AudioRecording.fragmentText(
+                fragment.text,
+            );
+            const start = fragmentStart;
+            fragmentStart += textWithoutBreaks.length;
+            return {
+                fragment,
+                md5: getChecksum(text),
+                md5WithoutBreaks: getChecksum(textWithoutBreaks),
+                start,
+                end: fragmentStart,
+            };
+        });
+        const recordableSentences = sentences.filter((sentence) =>
+            this.isRecordable(sentence.fragment),
+        );
+        // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
+        // When several sentences have the same words, the recording goes first to the one that lies inside
+        // the span it was recorded in, so that a sentence edited to read like another recorded one does not
+        // take its recording. That needs the sentences to hold exactly the element's text, which they should.
+        // Inside its span, a sentence also matches without its line breaks, since a <br> added after a
+        // sentence with no final punctuation joins that sentence without changing its words. Exact matches
+        // inside a span are claimed first, so that a pasted copy that differs only by a line break does not
+        // take the recording from the sentence that was recorded.
+        const rangesAreReliable = fragmentStart === rootTextLength;
+        const claimMatches = (
+            matches: (
+                sentence: SentenceToMatch,
+                saved: SavedRecording,
+            ) => boolean,
+        ) => {
+            recordableSentences.forEach((sentence) => {
+                if ((<any>sentence.fragment).matchingAudioSpan) {
+                    return;
+                }
+                const j = reuse.findIndex((saved) => matches(sentence, saved));
+                if (j >= 0) {
+                    // It's convenient here (very locally) to add a field to fragment which is not part
+                    // of its spec in theOneLibSynphony.
+                    (<any>sentence.fragment).matchingAudioSpan = reuse[j];
+                    reuse.splice(j, 1); // don't reuse again
+                }
+            });
+        };
+        if (rangesAreReliable) {
+            const isInsideSpan = (
+                sentence: SentenceToMatch,
+                saved: SavedRecording,
+            ) => sentence.start >= saved.start && sentence.end <= saved.end;
+            claimMatches(
+                (sentence, saved) =>
+                    sentence.md5 === saved.md5 && isInsideSpan(sentence, saved),
+            );
+            claimMatches(
+                (sentence, saved) =>
+                    sentence.md5WithoutBreaks === saved.md5 &&
+                    isInsideSpan(sentence, saved),
+            );
+        }
+        claimMatches((sentence, saved) => sentence.md5 === saved.md5);
+    }
+
+    // Returns the text that an HTML fragment shows, without its markup and with its entities decoded,
+    // as innerText gives it for a recorded sentence: "The <strong>dog</strong> &amp; cat<br>" gives
+    // "The dog & cat\n". Also returns its textContent, in which a <br> is empty: "The dog & cat".
+    // The fragment is parsed into a template's content, which is inert, so that an inline image in it
+    // is not fetched. (visibleTextOfHtmlString and mapVisibleText add newlines at block edges and merge
+    // line breaks, so their text would not match a recording's checksum.)
+    private static fragmentText(html: string): {
+        text: string;
+        textWithoutBreaks: string;
+    } {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const holder = template.content;
+        const textWithoutBreaks = holder.textContent ?? "";
+        // innerText, which recorded checksums are made from, gives a newline for each <br>.
+        holder.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+        return { text: holder.textContent ?? "", textWithoutBreaks };
     }
 
     // Return the html of the element broken up into sentences. Each sentence is a complete

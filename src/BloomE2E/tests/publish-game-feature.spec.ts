@@ -25,6 +25,7 @@ import {
 } from "../helpers/pageList";
 import { expectGameFeature, getGameTooltipText } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -41,7 +42,7 @@ test("the Game feature follows the book's game pages and the subscription tier [
     bloomApp,
 }) => {
     // Building the book and two restarts.
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const book = await step("Make a book with a game page", async () =>
         makeBookWithGamePage(page, "Drag Images to Targets"),

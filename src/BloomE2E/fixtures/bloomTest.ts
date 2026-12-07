@@ -42,6 +42,13 @@ import {
     type StepFunction,
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
+import {
+    readRegistrationFile,
+    restoreRegistrationFile,
+    startWatchingRegistration,
+    testChangedRegistration,
+} from "./registrationFile";
+import { slowed } from "./slowMode";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -212,9 +219,17 @@ interface IBloomTestFixtures {
     failOnBloomProblem: void;
     /**
      * When a test fails, keeps what explains it beside Playwright's own trace and screenshot: Bloom's
-     * log, and a copy of the collection as Bloom left it. Runs automatically.
+     * log, and a copy of the collection as Bloom left it. Runs automatically. The timeline of Bloom
+     * API calls beside them comes from the suite's global teardown (fixtures/apiTimelineTeardown.ts),
+     * since the trace it is read from does not exist until every fixture has been torn down.
      */
     keepEvidenceOnFailure: void;
+    /**
+     * Puts Bloom's registration file back after a test that registered a user as it was before
+     * the test, so that the test leaves the registration of whoever runs the suite as it found it
+     * (see fixtures/registrationFile.ts). Runs automatically.
+     */
+    keepUserRegistration: void;
     /**
      * Puts this test's name and clock on the caption strip in the Bloom window, and stops the
      * clock when it ends. Runs automatically, so a test that never calls `step` still shows.
@@ -241,7 +256,7 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
 // The first navigation after launch is slow: WebView2 starts, the bundle loads, and React mounts.
-const SHELL_READY_TIMEOUT_MS = 90000;
+const SHELL_READY_TIMEOUT_MS = slowed(90000);
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -312,7 +327,7 @@ export async function connectOverCdpWithRetry(
  * Polling matters: the WebView2 target exists, as about:blank, for a second or two before Bloom
  * navigates it to the shell, and the React top bar mounts later still.
  */
-async function findShellPage(
+export async function findShellPage(
     browser: Browser,
     httpPort: number,
 ): Promise<Page> {
@@ -611,7 +626,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         // then says why, rather than being cut off by Playwright's timeout.
         {
             scope: "worker",
-            timeout: LAUNCH_DEADLINE_MS + 2 * SHELL_READY_TIMEOUT_MS + 60000,
+            timeout:
+                LAUNCH_DEADLINE_MS + 2 * SHELL_READY_TIMEOUT_MS + slowed(60000),
         },
     ],
 
@@ -758,6 +774,21 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 });
             } catch (error) {
                 console.warn(`Could not copy the collection folder: ${error}`);
+            }
+        },
+        { auto: true },
+    ],
+
+    // Not tied to Bloom: it holds no fixture, so it also covers a test whose Bloom failed to start.
+    // eslint-disable-next-line no-empty-pattern
+    keepUserRegistration: [
+        async ({}, use) => {
+            const saved = readRegistrationFile();
+            startWatchingRegistration();
+            try {
+                await use();
+            } finally {
+                if (testChangedRegistration()) restoreRegistrationFile(saved);
             }
         },
         { auto: true },

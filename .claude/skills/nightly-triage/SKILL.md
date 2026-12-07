@@ -90,8 +90,12 @@ not upload.
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>
 ```
 
-For a Playwright trace, unzip `trace.zip` and read its `test.trace` (test steps), `0-trace.trace`
-(console) and `0-trace.network` (API calls). Once a sentence or two describes the failure, stop
+A failed e2e test's folder in `e2e-report-shard-<n>` holds `api-timeline.txt`: the calls that
+Bloom's UI made to its API, in the order they started, with each request's body. When the order of
+those calls is what says whether the test or Bloom is wrong, read that first; for a trace without
+one, `node src/BloomE2E/scripts/apiTimeline.mjs <the test's folder>` prints the same. For the rest
+of a Playwright trace, unzip `trace.zip` and read its `test.trace` (test steps) and `0-trace.trace`
+(console). Once a sentence or two describes the failure, stop
 there. Delete the downloaded artifacts when you are done; they have deep paths, so on Windows use
 `rm -rf` from Git Bash.
 

@@ -38,6 +38,7 @@ import {
     selectPublishDestination,
 } from "../helpers/publish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -150,7 +151,7 @@ test("A BloomPUB of a book with an unsafe title gets a safe file name and keeps 
         "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
             "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // selectPublishDestination finds the BloomPUB tab by its English label.
     await setUiStateViaApi(bloomApp, "en", false);
@@ -198,7 +199,7 @@ test("A BloomPUB of a book with an unsafe title gets a safe file name and keeps 
                             findBookFolderById(collectionDir, bookId),
                         ),
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "Bloom should have renamed the book's folder after its new title.",
                     },
@@ -212,7 +213,7 @@ test("A BloomPUB of a book with an unsafe title gets a safe file name and keeps 
             await expect(
                 page.getByTestId("PublishTab.Save"),
                 "The BloomPUB screen's Save button should be enabled.",
-            ).toBeEnabled({ timeout: 180000 });
+            ).toBeEnabled({ timeout: slowed(180000) });
         },
     );
 
@@ -239,13 +240,13 @@ test("A BloomPUB of a book with an unsafe title gets a safe file name and keeps 
                     new URL(response.url()).pathname.endsWith(
                         "/publish/bloompub/file/save",
                     ),
-                { timeout: 300000 },
+                { timeout: slowed(300000) },
             );
             await page.getByTestId("PublishTab.Save").click();
             const suggested = await answerSaveAsDialog(
                 bloomApp.bloomPid,
                 savedPath,
-                60000,
+                slowed(60000),
                 foregroundBefore,
             );
             // Windows leaves ".bloompub" out of the box where Explorer hides known extensions.

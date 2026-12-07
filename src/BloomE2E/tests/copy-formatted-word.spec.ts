@@ -25,6 +25,7 @@ import {
     toggleSelectionFormatting,
     type ITextRunFormatting,
 } from "../helpers/selectionToolbar";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "copy-formatted-word", languages: ["en"] },
@@ -52,7 +53,7 @@ test("a word given bold, italic, underline and a color keeps them when copied to
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a book with two pages of text", async () => {
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 2);
@@ -104,7 +105,7 @@ test("a word given bold, italic, underline and a color keeps them when copied to
         await expect(box).toHaveText("", { useInnerText: true });
         await pressKey(page, "Control+v");
         await expect(box, "The paste did not arrive.").toHaveText(WORD, {
-            timeout: 15000,
+            timeout: slowed(15000),
             useInnerText: true,
         });
     });

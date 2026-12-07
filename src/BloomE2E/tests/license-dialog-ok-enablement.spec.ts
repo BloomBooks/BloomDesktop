@@ -22,6 +22,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "license-dialog-ok-enablement", languages: ["en"] },
@@ -84,7 +85,7 @@ test("the Copyright and License dialog enables OK only while its required fields
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The dialog's fields and license choices are found by their English wording, and a freshly
     // launched Bloom takes its UI language from the operating system.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -255,5 +256,5 @@ test("the Copyright and License dialog enables OK only while its required fields
     await dialog(page)
         .getByRole("button", { name: "Cancel", exact: true })
         .click();
-    await expect(dialog(page)).toHaveCount(0, { timeout: 30000 });
+    await expect(dialog(page)).toHaveCount(0, { timeout: slowed(30000) });
 });

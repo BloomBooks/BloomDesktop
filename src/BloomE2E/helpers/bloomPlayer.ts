@@ -1,5 +1,5 @@
 // Drive and read Bloom Player as the BloomPUB preview shows it: move between its pages, click the
-// answers of a choice activity, and hear which sound it plays.
+// answers of a choice activity, hear which sound it plays, and follow its narration.
 //
 // The preview is Bloom Player itself, running in a frame of the Publish tab (showBloomPubPreview in
 // helpers/publish.ts returns that frame), so what a test sees here is what a reader sees in Bloom
@@ -20,6 +20,7 @@ import {
 } from "@playwright/test";
 import { getPages } from "./bookMaking";
 import type { IRect } from "./geometry";
+import { slowed } from "../fixtures/slowMode";
 
 /** The page Bloom Player is showing. */
 export function activePreviewPage(player: Frame): Locator {
@@ -30,7 +31,7 @@ export function activePreviewPage(player: Frame): Locator {
 export async function getActivePreviewPageId(player: Frame): Promise<string> {
     const shown = activePreviewPage(player);
     await expect(shown, "Bloom Player is not showing a page.").toHaveCount(1, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     return (await shown.getAttribute("id")) ?? "";
 }
@@ -68,7 +69,7 @@ export async function goToPreviewPage(
             .click();
         await expect
             .poll(() => getActivePreviewPageId(player), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom Player's ${forward ? "Next" : "Previous"} arrow did not turn the page.`,
             })
             .not.toBe(shown);
@@ -98,7 +99,7 @@ export async function goToPreviewXmatterPage(
         await expect(
             activePreviewPage(player),
             "Bloom Player is not showing a page.",
-        ).toHaveCount(1, { timeout: 30000 });
+        ).toHaveCount(1, { timeout: slowed(30000) });
         const shown =
             (await activePreviewPage(player).getAttribute(
                 "data-xmatter-page",
@@ -134,7 +135,7 @@ export async function waitForPreviewTurnToFinish(player: Frame): Promise<void> {
                         )?.swiper?.animating === false,
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The BloomPUB preview's page turn never finished sliding.",
             },
@@ -175,7 +176,7 @@ export async function turnPreviewPage(
         .click();
     await expect
         .poll(() => getActivePreviewPageId(player), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Bloom Player's ${direction} arrow did not turn the page.`,
         })
         .not.toBe(before);
@@ -196,7 +197,7 @@ export async function getPreviewArrowsShown(
         await expect(
             arrows.first(),
             `Bloom Player has no "${selector}" arrow in its document at all.`,
-        ).toBeAttached({ timeout: 30000 });
+        ).toBeAttached({ timeout: slowed(30000) });
         // display: none and visibility: hidden both leave the reader nothing to see, tap or reach
         // with the Tab key. An arrow at opacity 0 still takes taps and focus, so it still lets the
         // reader leave the page, and counts as there.
@@ -225,7 +226,7 @@ export async function getPreviewWidgetFrame(
     await expect(
         frameElement,
         "The page Bloom Player is showing should hold one widget frame.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     return frameElement.contentFrame();
 }
 
@@ -245,7 +246,7 @@ export async function getPreviewPlayPauseButton(
     await expect(
         button,
         "Bloom Player's control bar should have one Play/Pause button.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const icons = button.locator("svg");
     if ((await icons.count()) === 0) return "none";
     const shown = await icons.first().evaluate(
@@ -261,6 +262,14 @@ export async function getPreviewPlayPauseButton(
 }
 
 /**
+ * Click Bloom Player's Play/Pause button in its control bar, as a reader does to pause the page's
+ * sound or to start it again. The caller waits for whatever the click should change.
+ */
+export async function clickPreviewPlayPause(player: Frame): Promise<void> {
+    await player.locator('[aria-label="PlayPause"]').click();
+}
+
+/**
  * Wait until Bloom Player has settled on the first page of a book it has just loaded. Until then
  * it holds the book on that page, so a click on an arrow is undone (startingUpSwiper in
  * bloom-player-core). When it lets go, it makes the arrows reachable with the Tab key by giving
@@ -270,7 +279,7 @@ export async function waitForPreviewToSettle(player: Frame): Promise<void> {
     await expect(
         player.locator(".swiper-button-next[tabindex]").first(),
         "Bloom Player never finished settling on the first page of the book.",
-    ).toBeAttached({ timeout: 30000 });
+    ).toBeAttached({ timeout: slowed(30000) });
 }
 
 /**
@@ -323,7 +332,7 @@ export async function getPreviewChoices(
     await expect(
         buttons.first(),
         "The page Bloom Player is showing has no answer buttons.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     return buttons.evaluateAll(async (elements) => {
         // Bloom Player draws a button's picture as the background of its canvas, once the page
         // is near enough to showing to be worth loading. A background that names a file the
@@ -434,7 +443,7 @@ export async function clickPreviewChoice(
         `Bloom Player did not mark the ${role} it was clicked.`,
     ).toHaveClass(
         role === "correct-answer" ? /chosen-correct/ : /chosen-wrong/,
-        { timeout: 15000 },
+        { timeout: slowed(15000) },
     );
 }
 
@@ -458,12 +467,12 @@ export async function clickPreviewQuizAnswer(
     await expect(
         answer,
         "The page Bloom Player is showing has no such quiz answer.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await answer.click();
     await expect(
         answer,
         `Bloom Player did not mark the ${correct ? "correct" : "wrong"} quiz answer it was clicked.`,
-    ).toHaveClass(/\bwasSelectedAtOnePoint\b/, { timeout: 15000 });
+    ).toHaveClass(/\bwasSelectedAtOnePoint\b/, { timeout: slowed(15000) });
 }
 
 /**
@@ -572,7 +581,7 @@ export async function expectPreviewSoundsPlayed(
                 );
             },
             expected.length,
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         )
         .catch((error: Error) => {
             // On a timeout, the comparison below says what was played instead.
@@ -674,7 +683,10 @@ export async function expectPreviewVideosPlayed(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(() => getPreviewVideosPlayed(player), { timeout: 30000, message })
+        .poll(() => getPreviewVideosPlayed(player), {
+            timeout: slowed(30000),
+            message,
+        })
         .toEqual(expected);
 }
 
@@ -689,4 +701,298 @@ export async function tapPreviewVideo(player: Frame): Promise<void> {
         "The page Bloom Player is showing should have one video.",
     ).toHaveCount(1);
     await videos.click();
+}
+
+/**
+ * One thing that happened in Bloom Player: one of its media elements started a file ("play"),
+ * played it to its end ("ended") or failed to load it ("error"), or what it highlights changed
+ * ("highlight").
+ */
+interface IPlaybackEvent {
+    event: string;
+    /** The file name of what the media element was playing; empty for "highlight". */
+    name: string;
+    /** The text of each element Bloom Player was highlighting as read, at that moment. */
+    highlighted: string[];
+    /** The id of the page Bloom Player was showing; empty for "highlight". */
+    pageId?: string;
+    /**
+     * Whether Bloom Player was moving the showing page's picture, as it does in a Motion Book (it
+     * moves a copy of the picture in a .bloom-ui-animationWrapper); absent for "highlight".
+     */
+    moving?: boolean;
+}
+
+/**
+ * Start noting, in Bloom Player's document, each IPlaybackEvent. Called again, it empties the
+ * record.
+ */
+async function startNotingPlayback(player: Frame): Promise<void> {
+    await player.evaluate(() => {
+        const w = window as unknown as { e2ePlayback?: unknown[] };
+        if (w.e2ePlayback) {
+            w.e2ePlayback.length = 0;
+            return;
+        }
+        const events: unknown[] = [];
+        w.e2ePlayback = events;
+        // Bloom Player marks the sentence it is reading ui-audioCurrent (bloom-player's
+        // narration.ts), on the page showing.
+        const highlighted = () =>
+            Array.from(
+                document.querySelectorAll(
+                    ".swiper-slide-active .ui-audioCurrent",
+                ),
+            ).map((e) => (e.textContent ?? "").trim());
+        let lastHighlight = "";
+        new MutationObserver(() => {
+            const now = highlighted();
+            if (JSON.stringify(now) === lastHighlight) return;
+            lastHighlight = JSON.stringify(now);
+            events.push({ event: "highlight", name: "", highlighted: now });
+        }).observe(document.body, {
+            attributes: true,
+            attributeFilter: ["class"],
+            subtree: true,
+        });
+        // A media element's events do not bubble, so they are caught on their way down, which is
+        // also before Bloom Player's own handlers move the highlight on. The page's background
+        // music, which Bloom Player plays through its #music-player under the narration, is not a
+        // recording (music.ts getPreviewMusic and startNotingAudio follow it).
+        for (const type of ["play", "ended", "error"])
+            document.addEventListener(
+                type,
+                (e) => {
+                    const media = e.target;
+                    if (
+                        !(media instanceof HTMLMediaElement) ||
+                        media.id === "music-player"
+                    )
+                        return;
+                    events.push({
+                        event: type,
+                        name: decodeURIComponent(
+                            (media.currentSrc || media.src || "")
+                                .split("?")[0]
+                                .split("/")
+                                .pop() ?? "",
+                        ),
+                        highlighted: highlighted(),
+                        pageId:
+                            document.querySelector(
+                                ".swiper-slide-active .bloom-page",
+                            )?.id ?? "",
+                        moving: !!document.querySelector(
+                            ".swiper-slide-active .bloom-ui-animationWrapper",
+                        ),
+                    });
+                },
+                true,
+            );
+    });
+}
+
+async function getPlayback(player: Frame): Promise<IPlaybackEvent[]> {
+    return player.evaluate(
+        () =>
+            (window as unknown as { e2ePlayback: IPlaybackEvent[] })
+                .e2ePlayback,
+    );
+}
+
+/**
+ * Where in `events` Bloom Player finished reading the page, or -1 while it has not: every one of
+ * `expected` has ended, and since the last of them Bloom Player has taken its highlight off the
+ * page, as it does when the page's narration is over rather than moving it to another sentence.
+ * What comes after is the next page's: Bloom Player turns a Motion Book's pages by itself.
+ */
+function pageFinishedAt(events: IPlaybackEvent[], expected: string[]): number {
+    const lastEnd = Math.max(
+        ...expected.map((name) =>
+            events.findIndex((e) => e.event === "ended" && e.name === name),
+        ),
+    );
+    if (
+        expected.some(
+            (name) =>
+                !events.some((e) => e.event === "ended" && e.name === name),
+        )
+    )
+        return -1;
+    const cleared = events
+        .slice(lastEnd + 1)
+        .findIndex(
+            (e) => e.event === "highlight" && e.highlighted.length === 0,
+        );
+    return cleared < 0 ? -1 : lastEnd + 1 + cleared;
+}
+
+/**
+ * One recording that a page of the BloomPUB preview should play: the id that names its file in
+ * audio/, and the text Bloom Player should highlight while it plays.
+ */
+export interface IPreviewRecording {
+    id: string;
+    /** The text of the sentence or the whole text box, as Bloom Player's highlight covers it. */
+    text: string;
+}
+
+/**
+ * Turn the preview to `pageId` and check that Bloom Player, as it does for a reader, plays each of
+ * the page's `recordings` once, to its end, while highlighting that recording's text, and
+ * plays nothing else before it finishes the page. Returns the ids of the recordings in the order
+ * Bloom Player started them, for a caller to which that order matters.
+ */
+export async function expectPreviewPageToPlayRecordings(
+    page: Page,
+    player: Frame,
+    pageId: string,
+    recordings: IPreviewRecording[],
+    what: string,
+): Promise<string[]> {
+    await startNotingPlayback(player);
+    await goToPreviewPage(page, player, pageId);
+    return (await waitForPageReading(player, 0, recordings, what)).played;
+}
+
+/**
+ * One page that Bloom Player should read in a Motion Book (see expectMotionBookPreviewToReadPages):
+ * the page's id, its recordings, and how a failure names it.
+ */
+export interface IPreviewPageReading {
+    pageId: string;
+    recordings: IPreviewRecording[];
+    what: string;
+}
+
+/**
+ * Turn the preview to the first of `pages`, and check that Bloom Player reads it and then each
+ * of the others in turn, as it reads a Motion Book shown in landscape: it turns to the next page by
+ * itself once a page's narration is over. Each page is checked as expectPreviewPageToPlayRecordings
+ * checks one, from where the page before it finished. `pages` must follow one another in the
+ * book.
+ */
+export async function expectMotionBookPreviewToReadPages(
+    page: Page,
+    player: Frame,
+    pages: IPreviewPageReading[],
+): Promise<void> {
+    await startNotingPlayback(player);
+    await goToPreviewPage(page, player, pages[0].pageId);
+    let from = 0;
+    for (const reading of pages) {
+        const result = await waitForPageReading(
+            player,
+            from,
+            reading.recordings,
+            reading.what,
+        );
+        expect(
+            result.events
+                .filter((e) => e.event === "play")
+                .map(
+                    (e) =>
+                        `${e.name}: page ${e.pageId}${e.moving ? ", moving" : ", NOT moving"}`,
+                )
+                .sort(),
+            `each recording of ${reading.what} should play while Bloom Player shows that page and moves its picture`,
+        ).toEqual(
+            reading.recordings
+                .map((r) => `${r.id}.mp3: page ${reading.pageId}, moving`)
+                .sort(),
+        );
+        from = result.next;
+    }
+}
+
+/**
+ * Wait until Bloom Player has finished reading a page whose narration starts at `from` in the
+ * record of startNotingPlayback, and check that it played each of the page's `recordings` once, to
+ * its end, while highlighting that recording's text, and played nothing else before it finished
+ * the page. Returns the ids of the recordings in the order Bloom Player started them, and where in
+ * the record the next page's narration starts.
+ */
+async function waitForPageReading(
+    player: Frame,
+    from: number,
+    recordings: IPreviewRecording[],
+    what: string,
+): Promise<{ played: string[]; next: number; events: IPlaybackEvent[] }> {
+    const expected = recordings.map((r) => `${r.id}.mp3`);
+    await expect
+        .poll(
+            async () => {
+                const events = (await getPlayback(player)).slice(from);
+                // A file that fails to load can never end; stop waiting and let the checks below
+                // say which.
+                if (events.some((e) => e.event === "error")) return "error";
+                return pageFinishedAt(events, expected) >= 0
+                    ? "finished"
+                    : "waiting";
+            },
+            {
+                timeout: slowed(60000),
+                message: `Bloom Player never finished reading ${what}, playing each of its recordings to its end.`,
+            },
+        )
+        .not.toBe("waiting");
+    const allEvents = (await getPlayback(player)).slice(from);
+    const finishedAt = pageFinishedAt(allEvents, expected);
+    // Up to the end of the page: a Motion Book goes on to read the next page by itself.
+    const events =
+        finishedAt < 0 ? allEvents : allEvents.slice(0, finishedAt + 1);
+    expect(
+        events.filter((e) => e.event === "error").map((e) => e.name),
+        `no recording of ${what} should fail to load`,
+    ).toEqual([]);
+    expect(
+        events
+            .filter((e) => e.event === "play")
+            .map((e) => e.name)
+            .sort(),
+        `${what} should play each of its recordings once, and nothing else`,
+    ).toEqual([...expected].sort());
+    expect(
+        events
+            .filter((e) => e.event === "ended")
+            .map((e) => e.name)
+            .sort(),
+        `each recording of ${what} should play to its end once`,
+    ).toEqual([...expected].sort());
+    for (const recording of recordings)
+        expect(
+            events
+                .filter(
+                    (e) =>
+                        (e.event === "play" || e.event === "ended") &&
+                        e.name === `${recording.id}.mp3`,
+                )
+                .map((e) => `${e.event}: ${e.highlighted.join(" | ")}`),
+            `"${recording.text}" should be the sentence highlighted while its recording starts and ends`,
+        ).toEqual([`play: ${recording.text}`, `ended: ${recording.text}`]);
+    // Every change in what Bloom Player highlights is noted, so none between a recording's start
+    // and its end means its sentence stayed highlighted all the while it played.
+    for (const recording of recordings) {
+        const name = `${recording.id}.mp3`;
+        const start = events.findIndex(
+            (e) => e.event === "play" && e.name === name,
+        );
+        const end = events.findIndex(
+            (e) => e.event === "ended" && e.name === name,
+        );
+        expect(
+            events
+                .slice(start + 1, end)
+                .filter((e) => e.event === "highlight")
+                .map((e) => e.highlighted.join(" | ")),
+            `"${recording.text}" should stay highlighted, and nothing else be highlighted, while its recording plays`,
+        ).toEqual([]);
+    }
+    return {
+        played: events
+            .filter((e) => e.event === "play")
+            .map((e) => e.name.replace(/\.mp3$/, "")),
+        next: from + events.length,
+        events,
+    };
 }

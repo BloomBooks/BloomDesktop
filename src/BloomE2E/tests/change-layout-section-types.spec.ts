@@ -32,6 +32,7 @@ import {
     setChangeLayoutMode,
     type SectionType,
 } from "../helpers/origami";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -97,7 +98,7 @@ async function expectPlaceholderPictureFillsSection(
                     .first()
                     .evaluate((el) => getComputedStyle(el).backgroundImage),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The ${type} box should show the ${type === "canvas" ? "easel" : "flower"} placeholder.`,
             },
         )
@@ -139,7 +140,7 @@ test("each type that Change Layout offers can be put on a Custom page and stays 
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
     // A page to go to and come back from: the front cover, which every book has.
     const [cover] = await getPages(page);

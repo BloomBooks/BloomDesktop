@@ -22,6 +22,7 @@ import {
     selectTextIn,
     toggleSelectionFormatting,
 } from "../helpers/selectionToolbar";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "paste-paratext-scripture", languages: ["en"] },
@@ -56,7 +57,7 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a book with a page of text", async () => {
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 1);
@@ -70,7 +71,7 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
     await expect
         .poll(() => getStatusOfFocusedEditor(page), {
             message: "the text box's editor should be ready before the paste",
-            timeout: 15000,
+            timeout: slowed(15000),
         })
         .toBe("ready");
     await step("Paste one line of Scripture as plain text", async () => {
@@ -80,7 +81,7 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
             .poll(() => paragraphTexts(box), {
                 message:
                     "the line should show once, in one paragraph, with numbers in place of the verse markers",
-                timeout: 15000,
+                timeout: slowed(15000),
             })
             .toEqual([ONE_LINE_SHOWN]);
         expect(
@@ -114,7 +115,7 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
             .poll(() => paragraphTexts(box), {
                 message:
                     "each pasted line should show once, in its own paragraph, in order",
-                timeout: 15000,
+                timeout: slowed(15000),
             })
             .toEqual([ONE_LINE_SHOWN, ...TWO_LINES_SHOWN]);
         expect(await superscriptTexts(box)).toEqual(["2", "3", "4"]);
@@ -137,7 +138,7 @@ test("Scripture with verse markers pastes once, with the verse numbers as supers
                 .poll(() => paragraphTexts(box), {
                     message:
                         "the copied verse should show once, in a paragraph of its own",
-                    timeout: 15000,
+                    timeout: slowed(15000),
                 })
                 .toEqual([ONE_LINE_SHOWN, ...TWO_LINES_SHOWN, HTML_COPY_SHOWN]);
         },

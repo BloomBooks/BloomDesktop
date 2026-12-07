@@ -18,6 +18,7 @@ import { readImageFileSize, type IPixelSize } from "./images";
 import { waitForLanguageChooser } from "./languageChooser";
 import { kPageLayoutUpdateTimeout } from "./pageLayoutUpdate";
 import { switchTab } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** The publish destinations, by the label each one shows in the left-hand column. */
 export type PublishDestination =
@@ -118,7 +119,7 @@ export async function selectPublishDestination(
 ): Promise<void> {
     await switchTab(page, "publish");
     const target = publishDestinationTab(page, destination);
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     await target.click();
 }
 
@@ -128,6 +129,15 @@ export async function selectPublishDestination(
  */
 export function publishScreenBannerTitle(page: Page): Locator {
     return page.locator("#publishScreenBanner h4");
+}
+
+/**
+ * The messages of the progress dialog that the ePUB and BloomPUB screens show while they save or
+ * share a book (PublishProgressDialogInner.tsx). It is not the shared progress box, so it has no
+ * "progress-box-log" test id.
+ */
+export function publishProgressMessages(page: Page): Locator {
+    return page.locator(".MuiDialog-root.progress-dialog .progress-messages");
 }
 
 /**
@@ -148,7 +158,7 @@ export async function closePublishProgressDialog(
             async () =>
                 (await dialog.count()) === 0 || (await close.isVisible()),
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `The ${destination} progress dialog neither went away nor offered its Close button.`,
             },
         )
@@ -157,7 +167,7 @@ export async function closePublishProgressDialog(
     await expect(
         dialog,
         `The ${destination} progress dialog should be gone.`,
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -176,7 +186,7 @@ export async function openPublishDestination(
     await selectPublishDestination(page, destination);
     await languagesGroup(page, "text").waitFor({
         state: "visible",
-        timeout: 60000,
+        timeout: slowed(60000),
     });
 }
 
@@ -216,7 +226,7 @@ export async function openPublishTab(page: Page): Promise<void> {
                 (await getPublishDestinationsOffered(page)).length > 0 ||
                 (await isPublishingBlockedNoticeShowing(page)),
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "The Publish tab showed neither a destination to publish to nor a notice " +
                     "saying why it cannot be published.",
@@ -286,7 +296,7 @@ export async function getLanguageRows(
 ): Promise<ILanguageRow[]> {
     await languagesGroup(page, group).waitFor({
         state: "visible",
-        timeout: 60000,
+        timeout: slowed(60000),
     });
     return page.evaluate((testId) => {
         const group = document.querySelector(`[data-testid="${testId}"]`);
@@ -324,7 +334,7 @@ export async function expectLanguageRows(
 ): Promise<void> {
     await expect
         .poll(async () => JSON.stringify(await getLanguageRows(page, group)), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${message} (the ${groupNames[group]} list)`,
         })
         .toBe(JSON.stringify(expected));
@@ -346,7 +356,7 @@ export async function expectLanguageRowsInAnyOrder(
         JSON.stringify([...rows].sort((a, b) => a.name.localeCompare(b.name)));
     await expect
         .poll(async () => byName(await getLanguageRows(page, group)), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${message} (the ${groupNames[group]} list)`,
         })
         .toBe(byName(expected));
@@ -362,7 +372,7 @@ export async function clickLanguage(
     name: string,
 ): Promise<void> {
     const row = languageRow(page, group, name);
-    await row.waitFor({ state: "visible", timeout: 30000 });
+    await row.waitFor({ state: "visible", timeout: slowed(30000) });
     await row.locator('input[type="checkbox"]').click();
 }
 
@@ -383,7 +393,7 @@ function languageRow(page: Page, group: LanguageGroup, name: string): Locator {
  */
 export async function isTalkingBookFeatureOn(page: Page): Promise<boolean> {
     const feature = page.getByTestId("feature-talking-book");
-    await feature.waitFor({ state: "visible", timeout: 30000 });
+    await feature.waitFor({ state: "visible", timeout: slowed(30000) });
     return (await feature.getAttribute("data-feature-on")) === "true";
 }
 
@@ -398,7 +408,7 @@ export async function expectTalkingBookFeature(
 ): Promise<void> {
     await expect
         .poll(async () => isTalkingBookFeatureOn(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBe(expected);
@@ -429,12 +439,31 @@ export async function showBloomPubPreview(page: Page): Promise<Frame> {
                     .catch(() => 0);
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: "The BloomPUB preview never showed the book.",
             },
         )
         .toBeGreaterThan(0);
     return player!;
+}
+
+/**
+ * Turn the BloomPUB preview's device sideways with its landscape orientation button, as a person
+ * does to see a Motion Book move, and wait until the device frame is drawn in landscape. The
+ * buttons show only for a book that can rotate (subscriptionFeatures.ts getMotionPreviewOffered),
+ * and the screen sets the orientation back to its default each time it redraws the preview, so
+ * call this after showBloomPubPreview.
+ */
+export async function turnBloomPubPreviewToLandscape(
+    page: Page,
+): Promise<void> {
+    await page
+        .locator(".deviceAndControls .orientation-button.landscape")
+        .click();
+    await expect(
+        page.locator(".deviceAndControls .deviceFrame.fullSize"),
+        "The BloomPUB preview's device never turned to landscape.",
+    ).toHaveClass(/\blandscape\b/, { timeout: slowed(30000) });
 }
 
 /**
@@ -478,7 +507,7 @@ export async function refreshBloomPubPreview(
                 return false;
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: "The BloomPUB preview never showed the rebuilt book.",
             },
         )
@@ -518,7 +547,7 @@ export async function showPreviewPage(
         await next.click();
         await expect
             .poll(idOfShownPage, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The BloomPUB preview's next-page button did not turn the page.",
             })
@@ -551,10 +580,76 @@ export function getPreviewTextBox(previewPage: Locator, text: string): Locator {
 export async function getPreviewLanguages(player: Frame): Promise<string[]> {
     await player.locator('[aria-label="Choose Language"]').click();
     const options = player.locator('[aria-label="languages"] label');
-    await options.first().waitFor({ state: "visible", timeout: 30000 });
+    await options.first().waitFor({ state: "visible", timeout: slowed(30000) });
     const names = (await options.allInnerTexts()).map((t) => t.trim());
     await player.getByRole("button", { name: "Close" }).click();
     return names;
+}
+
+/**
+ * The tags of the languages bloom-player offers in its "Languages in this book:" menu, sorted.
+ * The menu is closed again, so the preview is left as it was found.
+ */
+export async function getPreviewLanguageTags(player: Frame): Promise<string[]> {
+    await player.locator('[aria-label="Choose Language"]').click();
+    const options = player.locator(
+        '[aria-label="languages"] input[type="radio"]',
+    );
+    await options
+        .first()
+        .waitFor({ state: "attached", timeout: slowed(30000) });
+    const tags = await options.evaluateAll((inputs) =>
+        inputs.map((input) => (input as HTMLInputElement).value),
+    );
+    await player.getByRole("button", { name: "Close" }).click();
+    return tags.sort();
+}
+
+/**
+ * Choose the language with this tag in bloom-player's "Languages in this book:" menu, the way a
+ * reader does: open the menu and click the language's radio button, which closes the menu.
+ */
+export async function choosePreviewLanguage(
+    player: Frame,
+    languageTag: string,
+): Promise<void> {
+    await player.locator('[aria-label="Choose Language"]').click();
+    const menu = player.locator('[aria-label="languages"]');
+    await menu
+        .locator(`input[type="radio"][value="${languageTag}"]`)
+        .click({ timeout: slowed(30000) });
+    await expect(
+        menu,
+        `bloom-player's language menu did not close after ${languageTag} was chosen.`,
+    ).toBeHidden({ timeout: slowed(30000) });
+}
+
+/**
+ * The text boxes a reader sees on a page of a BloomPUB preview (a page showPreviewPage returned),
+ * from the top of the page down (Bloom orders a group's boxes with CSS, not by their order in the
+ * document), each with its language and its text, with each run of white space made one space.
+ */
+export async function getShownPreviewTexts(
+    previewPage: Locator,
+): Promise<{ lang: string; text: string }[]> {
+    return previewPage.locator(".bloom-editable[lang]").evaluateAll((boxes) =>
+        boxes
+            .filter(
+                (box) =>
+                    box.getAttribute("lang") !== "z" &&
+                    (box as HTMLElement).getClientRects().length > 0 &&
+                    getComputedStyle(box).visibility !== "hidden",
+            )
+            .map((box) => ({
+                top: box.getBoundingClientRect().top,
+                lang: box.getAttribute("lang") ?? "",
+                text: (box as HTMLElement).innerText
+                    .replace(/\s+/g, " ")
+                    .trim(),
+            }))
+            .sort((a, b) => a.top - b.top)
+            .map(({ lang, text }) => ({ lang, text })),
+    );
 }
 
 /**
@@ -632,13 +727,13 @@ export async function hoverForTooltip(
     await page.mouse.move(0, 0);
     await expect
         .poll(async () => tooltip.count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The tooltip from what was hovered before never went away.",
         })
         .toBe(0);
     await target.hover();
-    await tooltip.first().waitFor({ state: "visible", timeout: 30000 });
+    await tooltip.first().waitFor({ state: "visible", timeout: slowed(30000) });
     return tooltip.first();
 }
 
@@ -662,7 +757,7 @@ export async function getSignLanguageFeature(
     const checkbox = page.getByRole("checkbox", {
         name: await getSignLanguageLabel(page),
     });
-    await checkbox.waitFor({ state: "attached", timeout: 30000 });
+    await checkbox.waitFor({ state: "attached", timeout: slowed(30000) });
     const tooltip = await hoverSignLanguageFeature(page);
     return {
         enabled: await checkbox.isEnabled(),
@@ -683,7 +778,7 @@ export async function expectSignLanguageFeature(
 ): Promise<void> {
     await expect
         .poll(() => getSignLanguageFeature(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The Sign Language feature never showed as expected.",
         })
         .toEqual(expected);
@@ -736,7 +831,7 @@ export interface IGameFeature {
  */
 export async function getGameFeature(page: Page): Promise<IGameFeature> {
     const label = page.getByText(await getGameLabel(page), { exact: true });
-    await label.waitFor({ state: "visible", timeout: 30000 });
+    await label.waitFor({ state: "visible", timeout: slowed(30000) });
     const row = page.locator(".bloom-checkbox").filter({ has: label });
     const checked = await row.locator('[data-testid="CheckIcon"]').isVisible();
     const opacity = await row
@@ -761,7 +856,7 @@ export async function expectGameFeature(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(() => getGameFeature(page), { timeout: 30000, message })
+        .poll(() => getGameFeature(page), { timeout: slowed(30000), message })
         .toEqual(expected);
 }
 
@@ -810,13 +905,22 @@ function getGameLabel(page: Page): Promise<string> {
 }
 
 /**
- * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, or
+ * What the Sign Language row's tooltip says, in the UI language, when the book has no videos, when
+ * the collection has no sign language (the words of its link without the braces around them), or
  * when its videos are in the sign language named `signLanguageName`.
  */
 export async function getSignLanguageTooltipText(
     page: Page,
-    tooltip: "noVideos" | { signLanguageName: string },
+    tooltip: "noVideos" | "noSignLanguage" | { signLanguageName: string },
 ): Promise<string> {
+    if (tooltip === "noSignLanguage")
+        return (
+            await getUiString(
+                page,
+                "PublishTab.Feature.SignLanguage.Unknown",
+                "This is disabled because this collection has {no sign language selected}.",
+            )
+        ).replace(/[{}]/g, "");
     if (tooltip === "noVideos")
         return getUiString(
             page,

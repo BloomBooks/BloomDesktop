@@ -20,6 +20,7 @@ import {
     listEditableBooks,
 } from "../helpers/collection";
 import { getTabs, switchTab, waitForActiveTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "double-click-opens-edit", languages: ["en"] },
@@ -51,7 +52,7 @@ async function expectBookOpenInEdit(
                 shown = await getShownPageId(page);
                 return shown !== undefined && pageIds.includes(shown);
             },
-            { timeout: 30000 },
+            { timeout: slowed(30000) },
         )
         .toBe(true)
         .catch(() => {

@@ -13,6 +13,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as Path from "path";
 import { apiGet, apiGetJson, getUiString } from "./api";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
 
 /** How an ePUB lays its pages out: as Bloom shows them, or however the reader likes. */
 export type EpubMode = "fixed" | "flowable";
@@ -50,7 +51,56 @@ export async function openEpubPublishScreen(page: Page): Promise<void> {
     await selectPublishDestination(page, "ePUB");
     await page
         .locator(PREVIEW_BUTTON)
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
+}
+
+/**
+ * A link of the ePUB screen, by the text that it shows in Bloom's UI language. The string of
+ * `l10nKey` is the link's whole text when `inSentence` is false (the help links in the screen's
+ * Help group), and a sentence whose link is the part in square brackets when it is true (the
+ * notes beside Save..., PWithLink.tsx).
+ */
+export async function getEpubScreenLink(
+    page: Page,
+    l10nKey: string,
+    englishText: string,
+    inSentence: boolean,
+): Promise<Locator> {
+    const text = await getUiString(page, l10nKey, englishText);
+    return page.locator(PUBLISH_SCREEN).getByRole("link", {
+        name: (inSentence ? linkTextInSentence(text) : text).trim(),
+    });
+}
+
+/**
+ * The part of a sentence that PWithLink shows as its link: from the first "]" back to the "["
+ * nearest before it, as splitAtLinkText (utils/textUtils.ts) finds it, so that a translation
+ * that wraps the whole sentence in brackets as well, as Pseudo-English does, still gives the
+ * link's own text. A sentence with no such pair is all link.
+ */
+function linkTextInSentence(text: string): string {
+    const close = text.indexOf("]");
+    const open = close < 0 ? -1 : text.lastIndexOf("[", close);
+    return open < 0 ? text : text.substring(open + 1, close);
+}
+
+/**
+ * Check that Bloom's window still shows the ePUB screen at the address that it had: a click on one
+ * of the screen's links must open what it links to somewhere else (the help window, the system
+ * browser, a dialog), and leave the screen where it was.
+ */
+export async function expectEpubScreenStillShown(
+    page: Page,
+    screenUrl: string,
+    afterWhat: string,
+): Promise<void> {
+    expect(page.url(), `Bloom's window left the ePUB screen ${afterWhat}`).toBe(
+        screenUrl,
+    );
+    await expect(
+        page.locator(PREVIEW_BUTTON),
+        `the ePUB screen's Preview button is not showing ${afterWhat}`,
+    ).toBeVisible();
 }
 
 /**
@@ -95,7 +145,7 @@ export async function chooseEpubMode(
     // MUI draws the list's choices in a popup outside the screen's own element; each carries the
     // mode it stands for in data-value.
     const choice = page.locator(`li[role="option"][data-value="${mode}"]`);
-    await choice.waitFor({ state: "visible", timeout: 15000 });
+    await choice.waitFor({ state: "visible", timeout: slowed(15000) });
     if ((await choice.getAttribute("aria-disabled")) === "true")
         throw new Error(
             `The ePUB screen offers the "${mode}" mode only as a disabled choice for this book.`,
@@ -103,7 +153,7 @@ export async function chooseEpubMode(
     await choice.click();
     await expect
         .poll(() => getEpubMode(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Bloom never took "${mode}" as the book's ePUB mode.`,
         })
         .toBe(mode);
@@ -132,7 +182,7 @@ export async function getIncludeImageDescriptionsBoxState(
     page: Page,
 ): Promise<{ ticked: boolean; enabled: boolean }> {
     const box = await includeImageDescriptionsBox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     return { ticked: await box.isChecked(), enabled: await box.isEnabled() };
 }
 
@@ -163,17 +213,17 @@ export async function setIncludeImageDescriptionsOnPage(
     include: boolean,
 ): Promise<void> {
     const box = await includeImageDescriptionsBox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     if (!(await box.isEnabled()))
         throw new Error(
             'The ePUB screen\'s "Include image descriptions on page" check box is disabled. ' +
                 `The ePUB mode is "${await getEpubMode(page)}"; the box can be changed only in flowable mode.`,
         );
     if ((await box.isChecked()) !== include) await box.click();
-    await expect(box).toBeChecked({ checked: include, timeout: 15000 });
+    await expect(box).toBeChecked({ checked: include, timeout: slowed(15000) });
     await expect
         .poll(() => getIncludeImageDescriptionsSetting(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Bloom never saved "Include image descriptions on page" as ${include ? "on" : "off"}.`,
         })
         .toBe(include);
@@ -254,7 +304,7 @@ export async function showEpubPreview(page: Page): Promise<string> {
     await page.locator(PREVIEW_BUTTON).click();
     await expect
         .poll(async () => (await getIdOfEpubPreviewPage(page)) !== undefined, {
-            timeout: 180000,
+            timeout: slowed(180000),
             message: "The ePUB preview never showed the book.",
         })
         .toBe(true);
@@ -266,7 +316,7 @@ export async function showEpubPreview(page: Page): Promise<string> {
             async () =>
                 (await dialog.count()) === 0 || (await close.isVisible()),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     'The "Creating ePUB" dialog neither went away nor offered its Close ' +
                     "button, though the preview is showing.",
@@ -281,7 +331,7 @@ export async function showEpubPreview(page: Page): Promise<string> {
     await expect(
         dialog,
         'The "Creating ePUB" dialog should be gone.',
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     return said;
 }
 
@@ -331,7 +381,7 @@ export async function showEpubPreviewPage(
                     return true;
                 },
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         `The ePUB preview did not turn to another page, and has not shown page ` +
                         `"${pageId}". It showed: ${seen.join(", ")}.`,
@@ -422,7 +472,7 @@ export async function clickEpubPreviewArrow(
     let before: string | undefined;
     await expect
         .poll(async () => (before = await getEpubPreviewPageAddress(page)), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The ePUB preview is not showing a page whose arrows can be clicked.",
         })
@@ -450,7 +500,7 @@ export async function clickEpubPreviewArrow(
                 return true;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The ${side} arrow of the ePUB preview did not turn away from ${before}.`,
             },
         )
@@ -650,7 +700,7 @@ async function waitForEpubPreviewPageToFinishLoading(
                 return state.loaded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "A page of the ePUB preview never finished loading its fonts and pictures.",
             },
@@ -675,7 +725,7 @@ export async function openBookMetadataDialog(page: Page): Promise<Locator> {
     const dialog = page.locator(BOOK_METADATA_DIALOG);
     await bookMetadataField(page, "summary").waitFor({
         state: "visible",
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     return dialog;
 }
@@ -700,7 +750,7 @@ export async function clickBookMetadataOk(page: Page): Promise<void> {
     await expect(
         dialog,
         "The Book Metadata dialog should close on OK.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** A value of the book's metadata as Bloom holds it, by the key book/metadata gives it. */
@@ -810,14 +860,15 @@ export async function chooseBookMetadataA11yLevel(
 }
 
 /**
- * Tick a top-level Thema subject in the Book Metadata dialog's Subjects chooser, by its label in
- * ThemaData.json, the way a person does: open the chooser's tree and tick the subject. The chooser
- * then shows the subject as a tag. Only the top of the tree can be reached: the chooser hides its
- * search box (SubjectChooser.less), and its toggles that expand a subject are not drawn (BL-17241).
+ * Tick a Thema subject in the Book Metadata dialog's Subjects chooser the way a person does: open
+ * the chooser's tree, expand each subject above it with its toggle, and tick it. `path` holds the
+ * labels in ThemaData.json from the top of the tree down to the subject, such as
+ * ["Fiction & Related items", "Biographical fiction"]. The chooser then shows the subject as a tag.
+ * The chooser hides its search box (SubjectChooser.less), so the toggles are the only way down.
  */
 export async function chooseBookMetadataSubject(
     page: Page,
-    label: string,
+    path: string[],
 ): Promise<void> {
     const chooser = page
         .locator(BOOK_METADATA_DIALOG)
@@ -829,13 +880,22 @@ export async function chooseBookMetadataSubject(
         content,
         "The Subjects chooser should open its tree of subjects.",
     ).toBeVisible();
-    await content
-        .locator('li.node[aria-level="1"]')
-        .filter({
-            has: page.locator(".node-label").getByText(label, { exact: true }),
-        })
-        .locator("input.checkbox-item")
-        .check();
+    const nodeAt = (level: number) =>
+        content.locator(`li.node[aria-level="${level}"]`).filter({
+            has: page
+                .locator(".node-label")
+                .getByText(path[level - 1], { exact: true }),
+        });
+    for (let level = 1; level < path.length; level++) {
+        const collapsedToggle = nodeAt(level).locator("i.toggle.collapsed");
+        if (await collapsedToggle.count()) await collapsedToggle.click();
+        await expect(
+            nodeAt(level + 1),
+            `Expanding "${path[level - 1]}" should show "${path[level]}" under it.`,
+        ).toBeVisible();
+    }
+    const label = path[path.length - 1];
+    await nodeAt(path.length).locator("input.checkbox-item").check();
     await expect(
         chooser.locator(".tag-list").getByLabel(label, { exact: true }),
         `The Subjects chooser should show "${label}" as chosen.`,
@@ -1105,6 +1165,48 @@ export async function getEpubPreviewPageReadAloud(
 }
 
 /**
+ * Where sound first starts in an audio file of the ePUB preview (a clip's `audioUrl`, from
+ * getEpubPreviewPageReadAloud) at or after each of `fromSeconds`: the first moment, in seconds
+ * from the file's start, when a sample is louder than `loudness` (on a scale where 1 is full
+ * scale). Null for a start after which the file is silent to its end. The file is fetched and
+ * decoded as the reader plays it, so this tells what the audio holds, where the media overlay
+ * only says what it should hold.
+ */
+export async function getEpubAudioSoundOnsets(
+    page: Page,
+    audioUrl: string,
+    fromSeconds: number[],
+    loudness = 0.01,
+): Promise<(number | null)[]> {
+    return page.evaluate(
+        async ({ address, starts, threshold }) => {
+            const response = await fetch(address);
+            if (!response.ok)
+                throw new Error(
+                    `Fetching ${address} answered ${response.status}.`,
+                );
+            const audio = await new OfflineAudioContext(
+                1,
+                1,
+                44100,
+            ).decodeAudioData(await response.arrayBuffer());
+            const samples = audio.getChannelData(0);
+            return starts.map((start) => {
+                for (
+                    let i = Math.max(0, Math.floor(start * audio.sampleRate));
+                    i < samples.length;
+                    i++
+                )
+                    if (Math.abs(samples[i]) > threshold)
+                        return i / audio.sampleRate;
+                return null;
+            });
+        },
+        { address: audioUrl, starts: fromSeconds, threshold: loudness },
+    );
+}
+
+/**
  * The words of the element that a clip of the page's read-aloud reads (its `textId`, from
  * getEpubPreviewPageReadAloud), in the page of the ePUB preview in `frame`, whether or not the
  * element is shown. Undefined when the page has no element with that id, which is a read-aloud
@@ -1296,7 +1398,7 @@ export async function playEpubPreviewReadAlong(
                     return audio ? audio.src : "";
                 }),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The ePUB preview's reader never loaded the page's first clip into its audio " +
                     "element, so Play would do nothing.",
@@ -1394,7 +1496,7 @@ export async function playEpubPreviewReadAlong(
                 );
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "After Play, the ePUB preview's reader did not play the page's audio to its end " +
                     "and stop.",
@@ -1438,7 +1540,7 @@ export async function getEpubModeChoices(
     await page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`).click();
     // MUI draws the list's choices in a popup outside the screen's own element.
     const listbox = page.getByRole("listbox");
-    await listbox.waitFor({ state: "visible", timeout: 15000 });
+    await listbox.waitFor({ state: "visible", timeout: slowed(15000) });
     const readChoices = async (): Promise<EpubModeChoice[]> =>
         (
             await listbox.locator("li").evaluateAll((items) =>
@@ -1481,7 +1583,7 @@ export async function getEpubModeChoices(
                     }
                     return choices.length > 0 && choices.every(isReady);
                 },
-                { timeout: 10000 },
+                { timeout: slowed(10000) },
             )
             .toBe(true);
     } catch (pollError) {
@@ -1493,14 +1595,14 @@ export async function getEpubModeChoices(
     await expect(
         listbox,
         'the "ePUB mode" list stayed open after Escape',
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
     return choices;
 }
 
 /** Whether the ePUB screen's "ePUB mode" list can be changed. */
 export async function isEpubModeListEnabled(page: Page): Promise<boolean> {
     const list = page.locator(`${PUBLISH_SCREEN} ${MODE_LIST}`);
-    await list.waitFor({ state: "visible", timeout: 30000 });
+    await list.waitFor({ state: "visible", timeout: slowed(30000) });
     return (await list.getAttribute("aria-disabled")) !== "true";
 }
 

@@ -10,6 +10,7 @@ import { apiPost, getUiString } from "./api";
 import { readZip } from "./bulkBloomPub";
 import { chooseFromSelectedBookMoreMenuByTestId } from "./collection";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** What one run of a spreadsheet command said in the progress box. */
 export interface ISpreadsheetProgress {
@@ -57,9 +58,9 @@ async function readProgress(page: Page): Promise<ISpreadsheetProgress> {
  * person does with More > Export to Spreadsheet... and the dialog's Choose Folder and Export
  * buttons, and return the spreadsheet's path once Bloom has written it.
  *
- * Bloom then opens the spreadsheet in whatever program the machine opens .xlsx files with, and
- * brings that program's window to the front; nothing in Bloom holds that back under --e2e (see
- * AUTOMATION-DEBT.md).
+ * For a person, Bloom then opens the spreadsheet in whatever program the machine opens .xlsx
+ * files with. Under --e2e it does not (SpreadsheetApi.OpenExportedSpreadsheet), so the file is
+ * left for the test to read and rewrite.
  *
  * When the export goes well Bloom closes its progress box by itself; when it reports an error or a
  * warning the box stays open, and this fails with what the box says.
@@ -83,7 +84,7 @@ export async function exportSelectedBookToSpreadsheet(
         dialog,
         "the Export to Spreadsheet dialog should open",
     ).toBeVisible({
-        timeout: 15000,
+        timeout: slowed(15000),
     });
 
     await apiPost(
@@ -102,7 +103,7 @@ export async function exportSelectedBookToSpreadsheet(
     await expect(
         dialog.getByText(Path.resolve(parentFolder), { exact: true }),
         "the dialog should show the folder chosen for the spreadsheet",
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 
     const bookFolders = new Set(fs.readdirSync(parentFolder));
     await realClick(
@@ -148,7 +149,7 @@ export async function exportSelectedBookToSpreadsheet(
                     : "working";
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     "Bloom never finished writing the spreadsheet and closing its progress box",
             },
@@ -196,7 +197,7 @@ export async function importSpreadsheetIntoSelectedBook(
                 );
             },
             {
-                timeout: 180000,
+                timeout: slowed(180000),
                 message: "The spreadsheet import never said it was done",
             },
         )

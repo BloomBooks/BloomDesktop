@@ -90,15 +90,17 @@ message box a test did not expect. Tests must avoid them (the
 `E2eTestingApi` for the common cases (choose image file, choose video), so journeys
 that need them become automatable.
 
+The save dialog and recording from a microphone have entries of their own: "Save commands ask
+for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer" and "Recording
+audio needs a real microphone".
+
 seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
 picture, a recording, and a video on a page. The picture has a route: the image chooser is a
 web dialog now, and once a file is chosen it posts `imageGallery/imageGalleryResult` and then
 applies the answer with the page bundle's `changeImageByElement`, so `helpers/images.ts` does
 those two steps for a file the test supplies and never opens the picker. The video has one too,
 since 2026-09-04: `e2e/nextFileToChoose` arms the answer the Sign Language tool's file picker
-would have given, and `helpers/videos.ts` drives the rest of the import through the real UI. The
-recording has none: the Talking Book tool records from a real microphone, so that section of the
-manual test stays manual.
+would have given, and `helpers/videos.ts` drives the rest of the import through the real UI.
 
 fixed for file and folder CHOOSERS 2026-09-04 (Test Case ID 170, `import-recording.spec.ts`,
 and `helpers/videos.ts`): a test can now pre-answer the next native "choose a file" or "choose a
@@ -110,9 +112,32 @@ showing the dialog, and Bloom goes back to showing the real one afterwards.
 deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
 machine-wide settings shared with the developer's own Bloom.
 
-Still open on this entry: video capture is untouched, and it needs a camera, not just buttons. And a microphone is still a microphone: recording audio
-cannot be automated at all, which is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
-where a recording would have gone) alongside the Import Recording path.
+## Recording audio needs a real microphone
+
+The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
+cannot record audio at all. That is why `helpers/talkingBook.ts` has `addNarration` (put the mp3
+where a recording would have gone) alongside the Import Recording path. Video capture is not part
+of this gap: the Sign Language tool records in the browser, and a Bloom launched with
+`test.use({ fakeCamera: true })` gets a camera that Chromium makes up, which
+`helpers/videos.ts` (`recordVideo`) records from. Fix direction: none known for the recording
+itself; a test puts a prepared mp3 where the recording would have gone, as `addNarration` does.
+
+seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
+recording on a page, and the recording has no route: the Talking Book tool records from a real
+microphone, so that section of the manual test stays manual.
+
+## Save commands ask for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer
+
+Publish > ePUB's Save... asks for the file in a plain `SaveFileDialog`
+(`MiscUtils.GetOutputFilePathOutsideCollectionFolder`, which the PDF, BloomPUB and other save
+commands use too), and `e2e/nextFileToChoose` does not answer it. `helpers/epub.ts` (`saveEpub`)
+answers it over UI Automation instead, by the common dialog's control ids (1001 for the file
+name, 1 for Save), which needs the Win32 client-side proxies registered first. Windows activates
+the dialog whatever `--dont-disturb` says, so `publish-sign-language-epub.spec.ts` skips on a
+developer's machine and runs on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
+`GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no native
+window.
+(Found 2026-11-25 while automating Test Case ID 595, `publish-sign-language-epub.spec.ts`.)
 
 ## A Playwright worker occasionally dies at startup, before any test runs
 
@@ -168,6 +193,16 @@ at font-chooser's first test. The last three runs that day were clean, and two r
 code in between were too, so it follows neither one test nor that branch. Windows logged no crash
 event for it. The next step is still a crash dump of the worker.
 
+seen again 2026-12-07 (`reupload-sign-language-collision.spec.ts`, BL-17309): the file's first
+two runs both crashed, about two minutes in, near where a passing run ends, though still reported
+at 0ms. A run with `DEBUG=pw:api` and two plain runs after it passed, and so did a run of
+`upload-sign-language-feature.spec.ts` in between. Later the same day it struck
+`reupload-permission-levels.spec.ts` once in three runs, about two and a half minutes in, around
+its first "same book?" dialog. So across the two new files it was three crashes in about ten runs,
+each two to three minutes in, while the older upload tests run alongside never crashed. Both new
+files open that dialog and read it, which no older test does as much; that is the first thing to
+suspect. No dump was taken: procdump is not installed and WER LocalDumps needs an administrator.
+
 ## The Sign in button's trip through the system browser cannot be driven
 
 A test can now sign a Bloom in to dev.bloomlibrary.org for real (`signBloomIntoLibraryForReal`,
@@ -181,6 +216,19 @@ sign-in and sign-out buttons stay manual; every case that merely needs to be sig
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
 (Found 2026-09-04 automating Test Case ID 211, `bulk-upload-quick-test.spec.ts`.)
+
+## Download for Editing cannot be driven
+
+Bloom Library's "Download for Editing" button hands the book to Bloom through a `bloom://` link
+that the system browser passes to a newly started Bloom, which makes a collection from the book's
+uploaded settings and opens it. No test drives the website or that hand-off. A test that needs a
+book as Bloom Library has it copies the book's files from the sandbox into its own collection
+instead (`downloadBookFromBloomLibrary`, `helpers/bloomLibraryDownload.ts`), which gives Bloom the
+same book with the same id, but not the collection Bloom would make for it, nor the note Bloom
+writes that the book was downloaded for editing. Cost: whatever Bloom does differently with such a
+collection or book goes untested. Fix direction: an `E2eTestingApi` hook that runs the same
+download-and-open code on a book id, without the browser.
+(Found 2026-12-07 automating Test Case ID 204, `reupload-permission-levels.spec.ts`.)
 
 ## Which front end the e2e suite tests depends on what else is running
 
@@ -213,14 +261,6 @@ of master's own tests against a day-old bundle, looking exactly like a regressio
 the fixture does not start a dev server of its own, so a developer still chooses between a rebuild
 and `BLOOM_E2E_VITE_PORT`.
 (Found 2026-09-01 while fixing the top-bar test ids.)
-
-## The Edit tab's page thumbnail menu has no stable test ids, so tests match on localized text
-
-The items `pageThumbnailList.tsx` renders carry no id, class or `data-testid` (all their
-styling is inline), so `src/BloomE2E/helpers/pageThumbnails.ts` has to find "Copy Page" and "Paste Page"
-by their English labels, exactly as the top bar does. Same fix: a `data-testid` per command,
-taken from the `commandId` the menu already has.
-(Found 2026-09-01 while scaffolding src/BloomE2E.)
 
 ## One test's tab is the next test's starting state
 
@@ -631,45 +671,6 @@ already has everything that shape of suite needs, so after the port, adding it i
 edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
 is worth keeping — page loads are the slow part either way.
 
-## A failed run's Bloom API traffic is what settles things, and only hand-parsing reaches it
-
-`import-recording.spec.ts:84` failed in the 2026-09-15 nightly (run 34994810480) with a good
-message — it named the imported file's id and the ids actually on the page — but that alone does
-not say whether the test or Bloom is wrong. What settled it was the **order of Bloom's own API
-calls**: `checkForAnyRecording?ids=i40279cf0…` repeatedly before the import, `fileIO/copyFile`
-naming `i69cdb056…`, and then `checkForAnyRecording?ids=i69cdb056…` — an id that appears in no
-page query anywhere in the trace. That sequence is what proved a real product bug (BL-16873,
-Import Recording naming the mp3 after an element that is not the one owning the audio) rather
-than a flaky test, and it is what told us *which* of two possible mechanisms had fired.
-
-Getting at it meant downloading the artifact, unzipping `trace.zip`, and writing a throwaway
-Node script: `0-trace.network` is newline-delimited JSON with a `startedDateTime` on every
-entry, so sorting the `bloom/api/` requests by time reconstructs what the tool did. Playwright's
-HTML report has the same data behind a GUI, which is no use to a terminal session or to anyone
-reading a CI artifact. That cost most of an hour, and it is the third nightly investigation this
-month to need it.
-
-Fix direction: a small `src/BloomE2E/tools/apiTimeline.mjs` that takes a `trace.zip` (or a
-`test-results/<test>/` folder) and prints the `bloom/api/` calls in time order; and have
-`keepEvidenceOnFailure` write that timeline beside the kept collection, so the artifact carries
-it and nobody unzips anything. (Found 2026-09-15.)
-
-## Helpers' own deadlines do not stretch under load
-
-`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
-but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`, and those keep
-it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
-die at a helper's deadline: an Import button that was not clickable within 5s ended one
-investigation of BL-16873 before the step under test, and a run that ends that way says nothing
-about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
-assertions that write out the config's own default and could simply drop it. Not all: a
-`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
-govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
-those need theirs through `slowed()`. The shorter ones need their deadline taken through
-`slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
-`timeout:` would keep new ones from slipping past.
-(Found 2026-11-29.)
-
 ## A component test lost its connection to the dev server, and we cannot say why
 
 On 2026-09-21 the nightly failed on one component test — `registration-validation.uitest.ts:279`
@@ -792,19 +793,6 @@ the labels they came with, and does not check a label typed by the template's au
 direction: fix BL-17185, then have that test type a label of its own on each page. (Found
 2026-11-25 while automating Test Case ID 79.)
 
-## Export to Spreadsheet opens the spreadsheet
-
-When More > Export to Spreadsheet... finishes, Bloom opens the spreadsheet in the program the
-machine opens `.xlsx` files with and brings that program's window to the front
-(`ProcessExtra.SafeStartInFront`, from `SpreadsheetApi.ExportToSpreadsheet`), under `--e2e` and
-`--dont-disturb` too. That takes the keyboard from whoever is at the machine, so
-`spreadsheet-roundtrip.spec.ts` (Test Case ID 626) skips itself under `--dont-disturb` and runs only
-where Bloom may take the foreground: on CI, or with `BLOOM_E2E_DONT_DISTURB=0`. The test reads the
-spreadsheet from disk, so nothing it checks depends on the window. Cost: no unattended local run,
-and a spreadsheet window left open on a machine with a spreadsheet program. Fix direction: skip
-opening the spreadsheet when `Program.RunningE2eTests` is true, or route it through a hook a test
-can read, as the file choosers are. (Found 2026-11-26 while automating Test Case ID 626.)
-
 ## Collection menu commands open Notepad and File Explorer
 
 Three commands of the collection's own menu on the Collections tab end by opening a window of
@@ -838,3 +826,19 @@ ended that for Close. Pressing the other buttons the same way (with `closedByRep
 `closedByAlternateButton` as the body) is untried, and needs one more change: after those buttons
 Bloom keeps the notice's page until what follows has ended, so "the notice has gone" has to be
 read from its window rather than its page. (Found 2026-11-27 while automating Test Case ID 52.)
+
+## The Apps screen installs Reading App Builder before it checks anything
+
+Publish > Apps runs Prepare, and Prepare's first steps make sure Reading App Builder is installed at
+the version Bloom wants, with its JDK and Android SDK, downloading and running installers when they
+are not (`RabProjectService.EnsureRabInstalledForPrepare`, `EnsureRabBuildPrerequisites`). Only
+after that does it export the books and refuse one whose language is not licensed
+(`EnsureBooksAreLicensedForPublishing`). A test must not run an installer, so a test of anything
+Prepare does reads `publish/rab/status` first and skips, saying why, on a machine where Prepare
+would have to install something. Cost: on such a machine (any CI agent without Reading App
+Builder) the Apps step of "Block Unlicensed Language Publish" does not run. Fix direction: under
+`--e2e`, an `E2eTestingApi` hook that lets Prepare skip the install checks, so the checks that come
+after them can run anywhere; or make the license check before the install, which is also what a
+user with an unlicensed book would want, since they would not have to wait for an install to learn
+that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 619,
+`publish-unlicensed-language.spec.ts`.)
