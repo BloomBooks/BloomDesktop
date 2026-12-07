@@ -119,10 +119,6 @@ export const PublishProgressDialog: React.FunctionComponent<{
         (e) => {
             const progressEvent = e as IBloomWebSocketProgressEvent;
 
-            // // the epub maker
-            // if(progressState === ProgressState.Closed){
-            //     setProgressState(ProgressState.Working);
-            // }
             const html = `<span class='${progressEvent.progressKind}'>${e.message}</span><br/>`;
             if (e.id == "message") {
                 switch (progressEvent.progressKind) {
@@ -132,6 +128,15 @@ export const PublishProgressDialog: React.FunctionComponent<{
                     // deliberately fall through
                     case "Note":
                         setInterestingMessageEncountered(true);
+                        // The server sends progress messages over the websocket and answers
+                        // apiForStartingTask over http, and the answer can arrive first. Then the
+                        // dialog has already closed itself as if the task had nothing to say, so a
+                        // message the user must see opens it again, with its Close button.
+                        setProgressStateProp((state) =>
+                            state === ProgressState.Closed
+                                ? ProgressState.Done
+                                : state,
+                        );
                     // deliberately fall through
                     case "Progress":
                         setAccumulatedMessages(
