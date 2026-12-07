@@ -69,7 +69,7 @@ async function getBrowserCommandLine(page: Page): Promise<string> {
         return await runPowerShell(
             '(Get-CimInstance Win32_Process -Filter "ProcessId=$env:BLOOM_E2E_PID" -ErrorAction Stop).CommandLine',
             { BLOOM_E2E_PID: String(browserPid) },
-            30000,
+            slowed(30000),
         );
     } catch (e) {
         return `(could not read it: ${e instanceof Error ? e.message : String(e)})`;
