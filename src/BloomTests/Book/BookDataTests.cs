@@ -3743,6 +3743,69 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// BL-17341: bloom-canvas, bloom-backgroundImage and bloom-imageContainer say what an element
+        /// is on its page. In an old book, the element that carries data-book='coverImage' can be the
+        /// image's container itself; saving it must not give the data-div entry those classes, though
+        /// the entry still gets the element's other classes.
+        /// </summary>
+        [Test]
+        public void SuckInDataFromEditedDom_CoverImageElementHasCanvasClasses_DataDivEntryDoesNotGetThem()
+        {
+            var dom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div id='bloomDataDiv'>
+					<div data-book='coverImage' lang='*' src='aor.png'>aor.png</div>
+				</div>
+				<div class='bloom-page'>
+					<div class='bloom-canvas bloom-backgroundImage bloom-imageContainer someOtherClass' data-book='coverImage' style=""background-image:url('aor.png')""></div>
+				</div>
+				</body></html>"
+            );
+            var data = new BookData(dom, _collectionSettings, null);
+            var editedPageDom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div class='bloom-page'>
+					<div class='bloom-canvas bloom-backgroundImage bloom-imageContainer someOtherClass' data-book='coverImage' style=""background-image:url('new.png')""></div>
+				</div>
+				</body></html>"
+            );
+
+            data.SuckInDataFromEditedDom(editedPageDom);
+
+            var entry = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='bloomDataDiv']/div[@data-book='coverImage']"
+                );
+            Assert.That(
+                entry.InnerText,
+                Is.EqualTo("new.png"),
+                "sanity: the save reached the entry"
+            );
+            Assert.That(
+                entry.HasClass("someOtherClass"),
+                Is.True,
+                "sanity: the entry gets the saved element's other classes; its class is '"
+                    + entry.GetAttribute("class")
+                    + "'"
+            );
+            foreach (
+                var className in new[]
+                {
+                    "bloom-canvas",
+                    "bloom-backgroundImage",
+                    "bloom-imageContainer",
+                }
+            )
+            {
+                Assert.That(
+                    entry.HasClass(className),
+                    Is.False,
+                    $"the data-div entry should not get {className}; its class is '{entry.GetAttribute("class")}'"
+                );
+            }
+        }
+
         [Test]
         public void SynchronizeDataItemsThroughoutDOM_CopiesTextBoxAudioData_ButNotJunkData_RemovesUnwantedItems()
         {

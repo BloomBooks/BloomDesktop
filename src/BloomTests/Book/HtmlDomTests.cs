@@ -3501,5 +3501,58 @@ p {
             var script = HtmlDom.AddScriptFile(doc, "someRandomCode.js", true);
             Assert.That(script.GetAttribute("type"), Is.EqualTo("module"));
         }
+
+        /// <summary>
+        /// BL-17341: the cleanup runs every time a book is brought up to date, so on a book that has
+        /// no canvas classes on its cover image entry it must change nothing, not even the spacing of
+        /// the entry's class attribute.
+        /// </summary>
+        [Test]
+        public void RemoveCanvasClassesFromCoverImageDataDivEntry_EntryHasNone_LeavesBookUnchanged()
+        {
+            var dom = new HtmlDom(
+                @"<html><head></head><body>
+					<div id='bloomDataDiv'>
+						<div data-book='bookTitle' lang='en'>A title</div>
+						<div data-book='coverImage' lang='*' src='aor.png' class=' bloom-imageLoadError  bloom-opaque'>aor.png</div>
+					</div>
+					<div class='bloom-page'>
+						<div class='bloom-canvas bloom-has-canvas-element'>
+							<div class='bloom-canvas-element bloom-backgroundImage'>
+								<div class='bloom-imageContainer'><img data-book='coverImage' src='aor.png' /></div>
+							</div>
+						</div>
+					</div>
+				</body></html>"
+            );
+            var before = dom.RawDom.OuterXml;
+
+            HtmlDom.RemoveCanvasClassesFromCoverImageDataDivEntry(dom);
+
+            Assert.That(dom.RawDom.OuterXml, Is.EqualTo(before));
+        }
+
+        [Test]
+        public void RemoveCanvasClassesFromCoverImageDataDivEntry_EntryHasThem_RemovesOnlyThose()
+        {
+            var dom = new HtmlDom(
+                @"<html><head></head><body>
+					<div id='bloomDataDiv'>
+						<div data-book='coverImage' lang='*' src='aor.png' class='bloom-imageContainer bloom-backgroundImage bloom-canvas bloom-opaque hoverUp'>aor.png</div>
+					</div>
+				</body></html>"
+            );
+
+            HtmlDom.RemoveCanvasClassesFromCoverImageDataDivEntry(dom);
+
+            var entry = (SafeXmlElement)
+                dom.RawDom.SelectSingleNode(
+                    "//div[@id='bloomDataDiv']/div[@data-book='coverImage']"
+                );
+            Assert.That(
+                entry.GetAttribute("class").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                Is.EquivalentTo(new[] { "bloom-opaque", "hoverUp" })
+            );
+        }
     }
 }

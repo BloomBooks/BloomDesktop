@@ -1974,6 +1974,9 @@ namespace Bloom.Book
             Storage.MigrateToLevel14CoverIsImageToCustomLayout(_bookData);
 
             Storage.DoBackMigrations();
+            // Not a migration: it runs every time, because an older Bloom can put the classes back.
+            // Needs to be after the bloom-canvas migration, which can turn one of them into bloom-canvas.
+            HtmlDom.RemoveCanvasClassesFromCoverImageDataDivEntry(OurHtmlDom);
 
             // Following code (roughly) was in the main BBUD but we were doing it when the book gets selected.
             // We've now simplified to only three states, so it makes most sense to do everything we can

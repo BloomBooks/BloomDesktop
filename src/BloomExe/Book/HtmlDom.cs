@@ -4357,6 +4357,46 @@ namespace Bloom.Book
             };
 
         /// <summary>
+        /// Remove bloom-canvas, bloom-backgroundImage and bloom-imageContainer from the cover image's
+        /// entry in the data div. That entry only stores the image's file name and attributes, but in
+        /// some books it carries those classes: a Bloom from before 6.0 wrote bloom-imageContainer and
+        /// bloom-backgroundImage on it, the entry's classes are only ever added to (BookData merges
+        /// them), new books made from such a book inherit them, and the bloom-canvas migration (level 7)
+        /// then renames bloom-imageContainer to bloom-canvas. Code that looks for those classes,
+        /// anywhere in the book, must not find an element that is neither a canvas nor in one, and
+        /// no element should have both bloom-canvas and bloom-backgroundImage.
+        /// Called every time a book is brought up to date, because an older Bloom can still put the
+        /// classes back. A book without them is left untouched.
+        /// </summary>
+        public static void RemoveCanvasClassesFromCoverImageDataDivEntry(HtmlDom dom)
+        {
+            // The data div is normally the first child of the body, so look there rather than
+            // searching the whole book.
+            var dataDiv = dom
+                .Body.ChildNodes.OfType<SafeXmlElement>()
+                .FirstOrDefault(e => e.GetAttribute("id") == "bloomDataDiv");
+            if (dataDiv == null)
+                return;
+            var coverImageEntry = dataDiv
+                .ChildNodes.OfType<SafeXmlElement>()
+                .FirstOrDefault(e => e.GetAttribute("data-book") == "coverImage");
+            if (coverImageEntry == null)
+                return;
+            foreach (
+                var className in new[]
+                {
+                    kBloomCanvasClass,
+                    kBackgroundImageClass,
+                    kImageContainerClass,
+                }
+            )
+            {
+                if (coverImageEntry.HasClass(className))
+                    coverImageEntry.RemoveClass(className);
+            }
+        }
+
+        /// <summary>
         /// Whether the values gathered under <see cref="BackgroundImgTupleNames"/> describe a
         /// background image whose wrapper we can rebuild. Only the first two are required: the
         /// third is extra information about the rebuilt container rather than part of the
