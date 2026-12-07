@@ -35,6 +35,7 @@ import {
     readThumbnailDrawings,
     type IThumbnailDrawing,
 } from "../helpers/pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "page-thumbnails-at-each-size", languages: ["en"] },
@@ -104,7 +105,7 @@ async function waitForThumbnailsAt(
                 return "ready";
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `The page list never showed every page at ${size}.`,
             },
         )
@@ -115,7 +116,7 @@ async function waitForThumbnailsAt(
 test("page thumbnails show each page whole at every book size [Test Case ID 85]", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Thumbnail Sizes");
     await addPage(page, "Just Text");

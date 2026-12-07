@@ -1308,3 +1308,23 @@ export async function editBook(page: Page, bookFolder: string): Promise<void> {
     await switchTab(page, "edit");
     await waitForEditablePage(page);
 }
+
+/**
+ * Give the selected book a new title in `language`, the way a person does: in the Edit tab, type it
+ * over the cover's title, then leave the cover, which saves the book and renames its folder after
+ * the new title. Returns the book's folder under its new name. Ends in the Edit tab, on the page
+ * after the cover.
+ */
+export async function retitleBook(
+    page: Page,
+    language: string,
+    title: string,
+): Promise<string> {
+    await switchTab(page, "edit");
+    await waitForEditTabSettled(page);
+    const pages = await getPages(page);
+    await goToPage(page, pages[0].id);
+    await typeInGroup(page, ".bookTitle", language, title);
+    await goToPage(page, pages[1].id);
+    return findBookFolder(page, title);
+}
