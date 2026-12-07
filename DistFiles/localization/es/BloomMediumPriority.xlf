@@ -2584,8 +2584,13 @@
         <target xml:lang="es-ES" state="translated">Bueno para modificar una imagen. Deja intactas las partes que no se pidió cambiar. No sigue instrucciones tan bien como Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+        <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
+        <target xml:lang="es-ES" state="needs-translation">Faster than GPT Image 2.5 Sunburst, but costs more.</target>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
-        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
+        <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
         <target xml:lang="es-ES" state="translated">Bueno para modificar una imagen. Deja intactas las partes que no se pidió cambiar. Sigue instrucciones mejor que los demás de esta lista, pero cuesta más.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
       </trans-unit>
