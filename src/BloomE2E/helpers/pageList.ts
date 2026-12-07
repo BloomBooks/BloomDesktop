@@ -105,17 +105,7 @@ export async function duplicatePageWithContextMenu(
     // still loading one. See waitForEditTabSettled.
     await waitForEditTabSettled(page);
     const before = await getPages(page);
-    const target = thumbnail(page, pageId);
-    await target.waitFor({ state: "visible", timeout: slowed(30000) });
-    await target.click({ button: "right" });
-    // The menu is portaled into the shell document, not the page list's own frame.
-    const item = pageMenuItem(page, "Duplicate Page");
-    await item.waitFor({ state: "visible", timeout: slowed(30000) });
-    await expect(
-        item,
-        "Duplicate Page is disabled in the page's right-click menu.",
-    ).toBeEnabled();
-    await item.click();
+    await rightClickAndChoose(page, pageId, "Duplicate Page");
     return waitForOneNewPage(
         page,
         before,
@@ -134,6 +124,16 @@ export async function clickPageMenuItem(
     itemName: PageMenuCommand,
 ): Promise<void> {
     await waitForEditTabSettled(page);
+    await rightClickAndChoose(page, pageId, itemName);
+}
+
+// Right-click a page's thumbnail and click an item of its menu. The caller has already waited for
+// the Edit tab to settle.
+async function rightClickAndChoose(
+    page: Page,
+    pageId: string,
+    itemName: PageMenuCommand,
+): Promise<void> {
     const target = thumbnail(page, pageId);
     await target.waitFor({ state: "visible", timeout: slowed(30000) });
     await target.click({ button: "right" });
