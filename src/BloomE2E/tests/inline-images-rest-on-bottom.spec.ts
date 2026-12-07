@@ -50,6 +50,7 @@ import {
     typeAtCaretInBlock,
 } from "../helpers/inlineImages";
 import { getZoom, setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -179,7 +180,7 @@ for (const third of ["middle", "left", "right"] as const) {
         page,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         let id = "";
         await step(
             "Make a page with a few lines of text and a picture",
@@ -255,7 +256,7 @@ for (const zoom of [50, 200]) {
         page,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         let id = "";
         await step(
             "Make a page with a few lines of text and a picture",
@@ -300,7 +301,7 @@ test("in a block full of text, a picture dragged down the middle to the end has 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let id = "";
     await step(
         "Make a page full of text with a picture in the middle",
@@ -380,7 +381,7 @@ test("a picture dragged down the middle is put straight after the text while its
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let id = "";
     await step(
         "Make a page with a few lines of text and a picture in the middle",
@@ -485,7 +486,7 @@ test("a picture dragged down the middle is put straight after the text while its
                     (copy) => copy.dock !== "bottom",
                 ).length,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "After the picture was let go straight after the text, every language's " +
                     "copy should be there.",
@@ -531,7 +532,7 @@ test("a picture whose middle is dragged below the block is put centred straight 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let id = "";
     await step(
         "Make a page with a few lines of text and a picture",
@@ -606,7 +607,7 @@ test("beside a picture that hangs below the text, a picture dragged down the mid
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let hanging = "";
     let dragged = "";
     await step(
@@ -694,7 +695,7 @@ test("a picture dragged down the middle is put after a picture already straight 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let first = "";
     let second = "";
     await step(

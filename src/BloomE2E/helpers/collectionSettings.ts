@@ -26,6 +26,7 @@ import {
     type IChooserLanguage,
 } from "./languageChooser";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The collection settings a test can rewrite. Everything else keeps Bloom's defaults. */
 export interface ICollectionSettings {
@@ -246,7 +247,7 @@ export async function openCollectionSettings(page: Page): Promise<void> {
     await expect(
         collectionSettingsDialog(page).getByRole("tab").first(),
         "the Collection Settings dialog never showed its pages",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -959,6 +960,19 @@ export async function saveCollectionSettings(page: Page): Promise<void> {
 }
 
 /**
+ * Click the dialog's Help button and let the request reach Bloom, which opens its help window. To
+ * read the topic that window shows, pass this to openHelpAndReadTopic (helpers/helpWindow.ts).
+ */
+export async function pressCollectionSettingsHelp(page: Page): Promise<void> {
+    await realClick(
+        collectionSettingsDialog(page).getByRole("button", {
+            name: "Help",
+            exact: true,
+        }),
+    );
+}
+
+/**
  * Click the dialog's Help button and return the help topic it asks Bloom to open, such as
  * "Tasks/Basic_tasks/Change_languages.htm". The request is answered here and never reaches Bloom,
  * so no help window opens on the machine running the test.
@@ -973,12 +987,7 @@ export async function clickCollectionSettingsHelp(page: Page): Promise<string> {
         await route.fulfill({ status: 200, body: "" });
     });
     try {
-        await realClick(
-            collectionSettingsDialog(page).getByRole("button", {
-                name: "Help",
-                exact: true,
-            }),
-        );
+        await pressCollectionSettingsHelp(page);
         await expect
             .poll(() => requestedTopic, {
                 message: "Help never asked Bloom for a topic",
@@ -1053,7 +1062,7 @@ export async function clickAndFollowRestart(
     renamedTo?: string,
 ): Promise<Page> {
     const page = bloomApp.page;
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     // Pre-handled so a click failing for another reason cannot surface later as an unhandled
     // rejection charged to some other test.
     pageClosed.catch(() => undefined);

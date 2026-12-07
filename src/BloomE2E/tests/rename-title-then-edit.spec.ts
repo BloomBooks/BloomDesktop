@@ -30,6 +30,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { pageListFrame } from "../helpers/pageList";
 import { selectPage, waitForPageCount } from "../helpers/pageThumbnails";
 import { recordVideo, videoBoxes } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -157,7 +158,7 @@ test("after the title is renamed, clicking pages and adding a recorded video pag
     page,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     const firstFolder = await step(
         `Make a book from the "${kShell}" shell and replace its cover title with "${kNewTitle}"`,
@@ -248,7 +249,7 @@ test("after the title is renamed, clicking pages and adding a recorded video pag
             ).toBe(added[0].id);
             await expect
                 .poll(() => getShownPageId(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: "Adding the page did not open it",
                 })
                 .toBe(added[0].id);

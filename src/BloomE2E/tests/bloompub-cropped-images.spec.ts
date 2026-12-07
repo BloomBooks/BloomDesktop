@@ -57,6 +57,7 @@ import {
     stageBloomPub,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -165,7 +166,7 @@ test("pictures cropped in Edit are cropped in the BloomPUB preview and in its fi
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const pageIds = await step(
         'Make a Basic Book with a "Just an Image", a "Basic Text & Image" and an "Image & Word" page',
@@ -329,7 +330,7 @@ async function expandPictureToFillSpace(page: Page): Promise<void> {
             });
     await expect
         .poll(coversBox, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "After Expand image to fill space, the picture should cover its whole box.",
         })
@@ -380,7 +381,7 @@ async function getShownPartOfPicture(page: Page): Promise<IShownPart> {
                 return JSON.stringify(shown) === previous;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The cropped picture in Edit never stopped changing.",
             },
         )
@@ -541,7 +542,7 @@ async function waitForPicturesToLoad(
                     ].map((picture) => picture.outerHTML.slice(0, 200));
                 }, pageId),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `These pictures on page "${pageId}" never finished loading.`,
             },
         )

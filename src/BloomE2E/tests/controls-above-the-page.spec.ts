@@ -24,6 +24,7 @@ import { openImageDescriptionTool } from "../helpers/imageDescription";
 import { isChangeLayoutSwitchShowing } from "../helpers/origami";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -59,7 +60,7 @@ async function expectControlsShowing(
 ): Promise<void> {
     await expect
         .poll(() => getControlsShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The bar above the page did not show the controls expected on ${where}.`,
         })
         .toEqual(expected);
@@ -82,7 +83,7 @@ let book: {
 test("each page shows the controls above it that apply to it, and none from the page before", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const folder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Basic Text & Image");
     await addPage(page, "Drag Images to Targets", 1, "Games");
@@ -146,7 +147,7 @@ test("each page shows the controls above it that apply to it, and none from the 
 test("while image descriptions show, Play cannot be chosen and the Change Layout switch is hidden", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await enableToolForBook(page, book.folder, "imageDescription");
 
     await goToGamePage(page, book.gamePageId);
@@ -157,7 +158,7 @@ test("while image descriptions show, Play cannot be chosen and the Change Layout
     await openImageDescriptionTool(page);
     await expect
         .poll(() => isGameTabEnabled(page, "Play"), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Play should not be available while image descriptions show",
         })
@@ -169,7 +170,7 @@ test("while image descriptions show, Play cannot be chosen and the Change Layout
     await expandToolByHeader(page, "game");
     await expect
         .poll(() => isGameTabEnabled(page, "Play"), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Play should be available again once image descriptions are hidden",
         })

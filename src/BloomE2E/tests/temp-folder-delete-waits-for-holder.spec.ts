@@ -12,6 +12,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { deleteFolderOnceLetGo } from "../fixtures/deleteTempFolder";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Make a folder holding one file, named as Chromium names its temp files, and have another
@@ -94,7 +95,7 @@ test("the temp folder's delete waits for a process that holds a file in it for a
             "a plain delete fails while the file is held, so the test holds it as Windows " +
                 "would for the process outside Bloom",
         ).toThrow();
-        await deleteFolderOnceLetGo(folder, 15000);
+        await deleteFolderOnceLetGo(folder, slowed(15000));
         expect(
             fs.existsSync(folder),
             "the folder is gone once the holder let go",
@@ -109,7 +110,7 @@ test("the temp folder's delete fails, naming the held file and its holder, when 
         await makeFolderWithHeldFile("until stopped");
     try {
         const started = Date.now();
-        const failure = await deleteFolderOnceLetGo(folder, 1000).then(
+        const failure = await deleteFolderOnceLetGo(folder, slowed(1000)).then(
             () => undefined,
             (error: Error) => error,
         );

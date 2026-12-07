@@ -59,6 +59,7 @@ import {
 } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -88,7 +89,7 @@ test("changing the playback order, with an image description, changes the order 
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const book = await step(
         "Make a book with a Basic Text & Image page whose picture has a description, and record the text and the description",

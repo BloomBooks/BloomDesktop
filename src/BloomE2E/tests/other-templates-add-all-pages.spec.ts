@@ -25,6 +25,7 @@ import {
 } from "../helpers/addAllPages";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { slowed } from "../fixtures/slowMode";
 
 // Canvas, the comic pages, the games and the book grid page need a subscription; without one the
 // dialog shows a notice in place of its Add Page button for them.
@@ -57,7 +58,7 @@ for (const { template, ownPagesFrom } of OTHER_TEMPLATES) {
         page,
         step,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         const bookFolder = await step(`Make a book from ${template}`, () =>
             makeBookFromTemplate(page, template),

@@ -20,6 +20,7 @@ import { setPageSize } from "../helpers/pageSize";
 import { choosePageView } from "../helpers/pageView";
 import { waitForSourceBubbleSetup } from "../helpers/sourceBubbles";
 import { setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -75,7 +76,7 @@ async function getBubbleTopsAtTopOfPage(page: Page): Promise<number[]> {
                 return steady;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 intervals: [250],
                 message: "The source bubbles never held still.",
             },
@@ -87,7 +88,7 @@ async function getBubbleTopsAtTopOfPage(page: Page): Promise<number[]> {
 test("a source bubble near the top of the page is not cut off at the top of the view, with one page or all pages showing", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromSourceBook(page, "Sample Shells", "The Moon and the Cap");
     await setPageSize(page, "Device16x9Portrait");
     await setZoom(page, 80);

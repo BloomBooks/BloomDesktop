@@ -39,6 +39,7 @@ import {
     waitForReaderToolToRestore,
 } from "../helpers/readerTools";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "decodable-hyphen-letter", languages: ["en"] },
@@ -66,7 +67,7 @@ async function expectMarkedNotDecodable(
 ): Promise<void> {
     await expect
         .poll(async () => getWordsMarkedNotDecodable(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message,
         })
         .toEqual([...words].sort());

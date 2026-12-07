@@ -42,6 +42,7 @@ import {
 } from "../helpers/publish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -131,7 +132,7 @@ async function expectFolderAndFileNamed(
 ): Promise<string> {
     await expect
         .poll(() => Path.basename(findBookFolderById(collectionDir, bookId)), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${why}: the book's folder should be named "${name}"`,
         })
         .toBe(name);
@@ -163,7 +164,7 @@ async function expectRenameBoxReady(page: Page, how: string): Promise<void> {
     await expect(
         renameBox(page),
         `${how} should give the rename box the focus`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await expect
         .poll(
             () =>
@@ -174,7 +175,7 @@ async function expectRenameBoxReady(page: Page, how: string): Promise<void> {
                         (box as HTMLElement).innerText.length > 0,
                 ),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${how} should select the book's whole name in the rename box`,
             },
         )
@@ -187,9 +188,9 @@ async function typeNewName(page: Page, name: string): Promise<void> {
     await expect(
         renameBox(page),
         "the rename box should show the name typed",
-    ).toHaveText(name, { useInnerText: true, timeout: 15000 });
+    ).toHaveText(name, { useInnerText: true, timeout: slowed(15000) });
     await pressKey(page, "Enter");
-    await expect(renameBox(page)).toBeHidden({ timeout: 15000 });
+    await expect(renameBox(page)).toBeHidden({ timeout: slowed(15000) });
 }
 
 /** The frame of the HTML5 widget in the Collections tab's preview of the selected book. */
@@ -226,7 +227,7 @@ test("Rename Book and F2 rename the folder and lock it against title changes, an
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const collectionDir = bloomApp.collectionDir;
     let bookId = "";
 
@@ -267,7 +268,7 @@ test("Rename Book and F2 rename the folder and lock it against title changes, an
             // Bloom saves meta.json after it renames the folder.
             await expect
                 .poll(() => isNameLocked(folder), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Rename Book should lock the book's name (meta.json nameLocked)",
                 })
@@ -309,7 +310,7 @@ test("Rename Book and F2 rename the folder and lock it against title changes, an
                             findBookFolderById(collectionDir, bookId),
                         ),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "Sanity check: the book should be saved with its new title",
                     },
@@ -337,9 +338,11 @@ test("Rename Book and F2 rename the folder and lock it against title changes, an
             await expect(
                 renameBox(page),
                 "Delete should leave the rename box empty",
-            ).toHaveText("", { useInnerText: true, timeout: 15000 });
+            ).toHaveText("", { useInnerText: true, timeout: slowed(15000) });
             await pressKey(page, "Enter");
-            await expect(renameBox(page)).toBeHidden({ timeout: 15000 });
+            await expect(renameBox(page)).toBeHidden({
+                timeout: slowed(15000),
+            });
             const folder = await expectFolderAndFileNamed(
                 collectionDir,
                 bookId,
@@ -348,7 +351,7 @@ test("Rename Book and F2 rename the folder and lock it against title changes, an
             );
             await expect
                 .poll(() => isNameLocked(folder), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "renaming to nothing should unlock the book's name (meta.json nameLocked)",
                 })
@@ -374,7 +377,7 @@ test("A book with an ActivePresenter widget can be renamed from its menu (BL-125
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const downloaded = await step(
         "Put a book with an ActivePresenter widget in the collection",
         async () => {
@@ -409,7 +412,7 @@ test("A book with an ActivePresenter widget can be renamed from its menu (BL-125
                     .locator(".ap-slide:visible")
                     .first(),
                 "Sanity check: the preview should run the ActivePresenter widget and show its first slide",
-            ).toBeVisible({ timeout: 60000 });
+            ).toBeVisible({ timeout: slowed(60000) });
             // Two turns, so that a task the player queues from its own queued task has run too.
             // (Not requestAnimationFrame: Chrome never runs it in a sandboxed frame scrolled out
             // of view, as the widget's page is in the preview.)
@@ -454,7 +457,7 @@ test("After a rename, a BloomPUB's file name defaults to the folder's name, not 
         "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
             "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     // selectPublishDestination finds the BloomPUB tab by its English label.
     await setUiStateViaApi(bloomApp, "en", false);
     // Changing the UI language can replace the shell page.
@@ -487,7 +490,7 @@ test("After a rename, a BloomPUB's file name defaults to the folder's name, not 
             await expect(
                 page.getByTestId("PublishTab.Save"),
                 "The BloomPUB screen's Save button should be enabled.",
-            ).toBeEnabled({ timeout: 180000 });
+            ).toBeEnabled({ timeout: slowed(180000) });
         },
     );
 
@@ -504,13 +507,13 @@ test("After a rename, a BloomPUB's file name defaults to the folder's name, not 
                     new URL(response.url()).pathname.endsWith(
                         "/publish/bloompub/file/save",
                     ),
-                { timeout: 300000 },
+                { timeout: slowed(300000) },
             );
             await page.getByTestId("PublishTab.Save").click();
             const suggested = await answerSaveAsDialog(
                 bloomApp.bloomPid,
                 savedPath,
-                60000,
+                slowed(60000),
                 foregroundBefore,
             );
             // Windows leaves ".bloompub" out of the box where Explorer hides known extensions.

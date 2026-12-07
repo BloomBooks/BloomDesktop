@@ -11,6 +11,7 @@ import {
     waitForEditablePage,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** The two layouts the page layout menu offers. */
 export type PageLayout = "Standard" | "Custom";
@@ -43,7 +44,7 @@ export async function choosePageLayout(
         .click();
     await expect
         .poll(async () => isCustomLayout(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Choosing the ${layout} layout did not give the page that layout.`,
         })
         .toBe(wantCustom);

@@ -20,6 +20,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
 import { editBook } from "./bookMaking";
 import { realClick, waitForClickToSettle } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The tool ids Bloom's toolbox uses, as the accordion headers carry them in data-toolid. */
 export type ToolId =
@@ -68,7 +69,7 @@ export async function showToolbox(page: Page): Promise<Frame> {
         await label.click();
         await expect
             .poll(async () => isToolboxShowing(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Clicking the toolbox toggle did not open the toolbox.",
             })
@@ -83,7 +84,7 @@ export async function hideToolbox(page: Page): Promise<void> {
     await page.locator(TOOLBOX_LABEL).click();
     await expect
         .poll(async () => isToolboxShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Clicking the toolbox toggle did not shut the toolbox.",
         })
         .toBe(false);
@@ -130,7 +131,7 @@ async function waitForToolHeader(
 ): Promise<Locator> {
     const header = frame.locator(toolHeader(tool)).first();
     try {
-        await header.waitFor({ state: "attached", timeout: 30000 });
+        await header.waitFor({ state: "attached", timeout: slowed(30000) });
     } catch {
         throw new Error(
             `The toolbox is not offering the "${tool}" tool. It shows: ` +
@@ -163,7 +164,7 @@ export async function expandTool(
     await frame
         .locator(controlsSelector)
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
     return frame;
 }
 
@@ -372,7 +373,7 @@ export async function setToolTurnedOn(
     if ((await box.isChecked()) !== on) await box.click();
     await expect
         .poll(async () => (await getShownTools(page)).includes(tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Turning the "${tool}" tool ${on ? "on" : "off"} under "More..." did not ${
                 on ? "add" : "remove"
             } it.`,
@@ -409,7 +410,7 @@ export async function enableToolForBook(
     await editBook(page, bookFolder);
     await expect
         .poll(async () => (await getShownTools(page)).includes(tool), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The toolbox never offered the "${tool}" tool after it was enabled and the Edit tab was re-entered.`,
         })
         .toBe(true);
@@ -429,7 +430,7 @@ export async function waitForExpandedTool(page: Page): Promise<ToolId> {
                 return expanded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The toolbox never expanded a tool. It shows: ${(
                     await getShownTools(page)
                 ).join(", ")}.`,
@@ -446,6 +447,9 @@ export async function expectExpandedTool(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(async () => getExpandedTool(page), { timeout: 30000, message })
+        .poll(async () => getExpandedTool(page), {
+            timeout: slowed(30000),
+            message,
+        })
         .toBe(tool);
 }

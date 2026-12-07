@@ -44,6 +44,7 @@ import {
 import { readSavedUserSetting } from "../helpers/userSettings";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** Language 1 is one the book has no text in; Language 2 is German, as the case says. */
 const kVernacular = "tpi";
@@ -100,14 +101,14 @@ async function expectTabs(
         expect(tabs.tabs.length, shows).toBe(2);
         expect(tabs.tabs.slice(0, first.length), shows).toEqual(first);
         expect(tabs.showing, shows).toEqual([first[0]]);
-    }).toPass({ timeout: 15000 });
+    }).toPass({ timeout: slowed(15000) });
 }
 
 test("the source bubble remembers the last two languages chosen, across pages and a restart [Test Case ID 755]", async ({
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const downloaded = await step(
         "Download an Open Bible Story from Bloom Library into the collection",
@@ -195,7 +196,7 @@ test("the source bubble remembers the last two languages chosen, across pages an
                     ),
                 ],
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Bloom's user settings do not hold Swahili and then Hausa as the source languages viewed last.",
                 },
@@ -243,7 +244,7 @@ test("the source bubble remembers the last two languages chosen, across pages an
                             .replace(/\s+/g, " ")
                             .trim(),
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "The copy button did not put the bubble's Swahili text on the clipboard.",
                     },

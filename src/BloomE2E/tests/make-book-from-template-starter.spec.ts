@@ -30,6 +30,7 @@ import {
     typeInGroup,
 } from "../helpers/bookMaking";
 import { readPagesOnDisk } from "../helpers/bookHtml";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "template-starter-book", languages: ["en"] },
@@ -79,7 +80,7 @@ test("a book made from a Template Starter template is blank and offers the templ
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const templateFolder = await step(
         "Make a template with Template Starter and give it a title",
@@ -227,7 +228,7 @@ test("a book made from a Template Starter template is blank and offers the templ
                             : `the dialog's image at ${shown.imageUrl} is not the file ${generated}`;
                     },
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "Add Page never showed the thumbnail Bloom made for the template page",
                     },
@@ -266,7 +267,7 @@ test("a book made from a Template Starter template is blank and offers the templ
                         )
                         .map((p) => p.label),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "the book's file never held a page made from the template's page",
                 },

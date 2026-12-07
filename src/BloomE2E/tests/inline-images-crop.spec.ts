@@ -32,6 +32,7 @@ import {
     selectInlineImage,
 } from "../helpers/inlineImages";
 import { clickUndoButton } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-crop", languages: ["en"] },
@@ -107,8 +108,8 @@ async function dragCropHandleInward(
             `${BLOCK} > .bloom-editable[lang="${LANG}"] > [data-bloom-inline-image-id="${id}"] .bloom-ui-inlineImage-side-handle-${side}`,
         )
         .first();
-    await handle.waitFor({ state: "visible", timeout: 30000 });
-    const box = await handle.boundingBox({ timeout: 30000 });
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await handle.boundingBox({ timeout: slowed(30000) });
     if (!box)
         throw new Error(
             `The ${side} crop handle of inline image ${id} has no box, so there is nowhere to drag from.`,
@@ -127,7 +128,7 @@ async function dragCropHandleInward(
 test("a side handle crops an inline image in every language, Flip keeps the crop, and Reset Image removes it [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
     await addPage(page, "Just Text");
@@ -168,7 +169,7 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
             async () =>
                 (await getCropInEveryLanguage(page, imageId))[0].crop.right,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Dragging the right-hand crop handle did not crop the picture.",
             },
@@ -206,7 +207,7 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
             async () =>
                 (await getCropInEveryLanguage(page, imageId))[0].crop.left,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Undo did not take back the flip of the cropped picture.",
             },
@@ -238,7 +239,7 @@ test("a side handle crops an inline image in every language, Flip keeps the crop
                     (copy) => copy.crop,
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Reset Image did not take the crop away in every language.",
             },

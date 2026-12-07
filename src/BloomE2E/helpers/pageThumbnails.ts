@@ -27,6 +27,7 @@ import {
     waitForBloomToHavePageAsItIs,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** A command in a page thumbnail's context menu, named as the menu shows it in English. */
 export type PageMenuCommand =
@@ -66,7 +67,7 @@ function thumbnails(page: Page): Locator {
  */
 export async function getPageIds(
     page: Page,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<string[]> {
     await thumbnails(page).first().waitFor({ timeout: timeoutMs });
     return thumbnails(page).evaluateAll((elements) =>
@@ -86,7 +87,7 @@ export async function getPageIds(
 export async function waitForPageCount(
     page: Page,
     count: number,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await expect
         .poll(
@@ -140,7 +141,7 @@ export async function readUnlessDocumentReplaced<T>(
 export async function selectPage(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await waitForBloomToHavePageAsItIs(page);
     await waitForEditTabSettled(page);
@@ -165,7 +166,7 @@ export async function selectPage(
 export async function waitForThumbnailSelected(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     const selected = pageListFrame(page).locator(
         "#pageGridWrapper .gridItem.gridSelected",
@@ -193,7 +194,7 @@ export async function waitForThumbnailSelected(
 export async function waitForEditablePage(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await page
         .frameLocator("#page")
@@ -258,7 +259,7 @@ export async function markEditablePage(page: Page): Promise<void> {
 export async function waitForEditablePageReload(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await expect
         .poll(
@@ -305,7 +306,7 @@ export async function waitForPageMenuCommandEnabled(
     page: Page,
     pageId: string,
     command: PageMenuCommand,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await expect
         .poll(
@@ -336,7 +337,7 @@ export async function runPageMenuCommand(
     page: Page,
     pageId: string,
     command: PageMenuCommand,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await waitForPageMenuCommandEnabled(page, pageId, command, timeoutMs);
     await pageListFrame(page)
