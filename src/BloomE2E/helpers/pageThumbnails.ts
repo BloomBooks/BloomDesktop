@@ -38,7 +38,8 @@ export type PageMenuCommand =
     | "Choose Different Layout"
     | "Remove Page";
 
-// Bloom's own name for each command, which is what the enabled/clicked APIs speak.
+// Bloom's own name for each command, which is what the enabled/clicked APIs speak. Each menu item
+// also carries it in its test id, as `page-menu-<command id>`.
 const COMMAND_ID: Record<PageMenuCommand, string> = {
     "Copy Page": "copyPage",
     "Paste Page": "pastePage",
@@ -357,14 +358,9 @@ export async function runPageMenuCommand(
  * The menu item for a command, in the shell page (the menu is portaled out of the iframe).
  * Exported so a test can assert on a command's enabled state without running it.
  *
- * A command whose menu entry has addEllipsis (Choose Different Layout) is shown with "..." after
- * it. The match accepts an optional trailing "...", so callers do not need to know which commands
- * open a dialog.
+ * It matches the item's test id, which holds the command id, so it finds the item whatever
+ * language Bloom's interface is in.
  */
 export function pageMenuItem(page: Page, command: PageMenuCommand): Locator {
-    // No PageMenuCommand contains a regular-expression metacharacter, so the label can go into
-    // the pattern without escaping.
-    return page.getByRole("menuitem", {
-        name: new RegExp("^" + command + "(\\.\\.\\.)?$"),
-    });
+    return page.getByTestId(`page-menu-${COMMAND_ID[command]}`);
 }
