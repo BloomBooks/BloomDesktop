@@ -642,6 +642,13 @@ export default defineConfig(async ({ command }) => {
                                   src: "node_modules/bloom-player/dist/*",
                                   dest: "./bloom-player/dist/",
                               },
+                              // Copy the ePUB previewer (Bloom's fork of R2D2BC, see
+                              // Readium/ReadMe.txt) so Bloom serves it at /bloom/Readium/.
+                              // scripts/dev.mjs stages the same files in dev.
+                              {
+                                  src: "node_modules/@d-i-t-a/reader/dist/*",
+                                  dest: "./Readium/",
+                              },
                               // Copy the AI Image Editor's prebuilt app (dist-app/) so Bloom
                               // serves it at /bloom/aiImageEditor/. Mirrors the dev-time
                               // staging in go.mjs/aiImageEditorBuild.mjs.
