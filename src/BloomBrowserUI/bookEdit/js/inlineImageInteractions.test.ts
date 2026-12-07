@@ -101,6 +101,7 @@ import {
     getInlineImageHandleHorizontalSign,
     inlineImageResizeKeepsBottom,
     computeInlineImageOffsetNoLowerThanAsked,
+    computeInlineImageKeptBottomOrderTopRange,
     getInlineImageMenuItemsForClick,
     inlineImagePictureChanged,
     kInlineImageContextControlsId,
@@ -788,6 +789,89 @@ describe("inlineImageInteractions", () => {
             expect(computeInlineImageOffsetNoLowerThanAsked(15, -40, 1)).toBe(
                 0,
             );
+        });
+    });
+
+    describe("computeInlineImageKeptBottomOrderTopRange", () => {
+        // Two right pictures stacked at the top, the second starting at 200.
+        const rightPictures: {
+            dock: InlineImageDock;
+            topViewportPx: number;
+        }[] = [
+            { dock: kInlineImageRightClass, topViewportPx: 0 },
+            { dock: kInlineImageRightClass, topViewportPx: 200 },
+        ];
+
+        it("leaves a picture free to go before or after pictures on the other side", () => {
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageLeftClass,
+                    rightPictures,
+                ),
+            ).toEqual({
+                min: Number.NEGATIVE_INFINITY,
+                max: Number.POSITIVE_INFINITY,
+            });
+        });
+
+        it("keeps a picture between the nearest pictures above and below it that it stacks with", () => {
+            const others: { dock: InlineImageDock; topViewportPx: number }[] = [
+                ...rightPictures,
+                { dock: kInlineImageLeftClass, topViewportPx: 100 },
+                { dock: kInlineImageLeftClass, topViewportPx: 180 },
+                { dock: kInlineImageLeftClass, topViewportPx: 500 },
+                { dock: kInlineImageLeftClass, topViewportPx: 400 },
+            ];
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageLeftClass,
+                    others,
+                ),
+            ).toEqual({ min: 180, max: 400 });
+        });
+
+        it("counts pictures on both sides as stacked with a middle picture", () => {
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageMiddleClass,
+                    rightPictures,
+                ),
+            ).toEqual({ min: 200, max: Number.POSITIVE_INFINITY });
+        });
+
+        it("lets a growing picture go before the lower of two pictures stacked on the other side, and keeps the stacked pair in order", () => {
+            // A float starts no higher than any float before it in the DOM, so a left picture
+            // that began at 310 and has grown up to 150 can be there only if it comes before
+            // the lower right picture, which starts at 200.
+            const range = computeInlineImageKeptBottomOrderTopRange(
+                310,
+                kInlineImageLeftClass,
+                rightPictures,
+            );
+            const order = computeInlineImageFloatOrder([
+                {
+                    dock: kInlineImageRightClass,
+                    wantedTopViewportPx: 0,
+                    heightViewportPx: 200,
+                },
+                {
+                    dock: kInlineImageRightClass,
+                    wantedTopViewportPx: 200,
+                    heightViewportPx: 60,
+                },
+                {
+                    dock: kInlineImageLeftClass,
+                    wantedTopViewportPx: Math.min(
+                        range.max,
+                        Math.max(range.min, 150),
+                    ),
+                    heightViewportPx: 250,
+                },
+            ]);
+            expect(order).toEqual([0, 2, 1]);
         });
     });
 
