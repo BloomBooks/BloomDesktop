@@ -478,9 +478,7 @@ export class MusicToolAdaptor extends ToolboxToolReactAdaptor {
         }
     }
     public hideTool() {
-        if (this.controlsElement) {
-            this.controlsElement.pausePlaying();
-        }
+        this.controlsElement?.stopPreview();
     }
     // See ITool.stopPlayback.
     public stopPlayback() {

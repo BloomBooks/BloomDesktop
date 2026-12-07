@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { MusicToolControls } from "./musicToolControls";
+import { MusicToolAdaptor, MusicToolControls } from "./musicToolControls";
 
 // The narration the preview plays along with the music. It is a private static of the controls.
 type WithNarration = { narrationPlayer?: { stopListen: () => void } };
@@ -27,5 +27,23 @@ describe("MusicToolControls.stopPreview", () => {
             (MusicToolControls as unknown as WithNarration).narrationPlayer,
             "a later preview starts its own narration",
         ).toBeUndefined();
+    });
+});
+
+describe("MusicToolAdaptor.hideTool", () => {
+    it("stops the whole preview, narration included", () => {
+        const controls = new MusicToolControls({});
+        const stopPreview = vi
+            .spyOn(controls, "stopPreview")
+            .mockImplementation(() => {});
+        const tool = new MusicToolAdaptor();
+        // The controls the toolbox would have rendered for the tool.
+        (
+            tool as unknown as { controlsElement: MusicToolControls }
+        ).controlsElement = controls;
+
+        tool.hideTool();
+
+        expect(stopPreview).toHaveBeenCalledTimes(1);
     });
 });
