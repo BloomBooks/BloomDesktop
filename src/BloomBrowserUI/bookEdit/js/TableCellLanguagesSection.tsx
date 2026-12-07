@@ -89,7 +89,6 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
         left: number;
         top: number;
     }>();
-    const section = useRef<HTMLDivElement>(null);
     const item = useRef<HTMLDivElement>(null);
     const submenu = useRef<HTMLDivElement>(null);
 
@@ -114,20 +113,23 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
             left: roomOnRight ? itemRect.right - 2 : itemRect.left - width + 2,
             top: itemRect.top - 4,
         });
-        const menu = item.current.closest<HTMLElement>("[data-btable-menu]")!;
+        // The section holds both the Languages item and the submenu.
+        const section = item.current.parentElement!;
+        const menu = section.closest<HTMLElement>("[data-btable-menu]")!;
         const close = () => setOpen(false);
-        const closeOverAnotherItem = (event: MouseEvent) => {
-            const over = event.target as Node;
-            if (over !== menu && !section.current!.contains(over)) close();
-        };
-        menu.addEventListener("scroll", close);
-        menu.addEventListener("mouseover", closeOverAnotherItem);
-        menu.addEventListener("mouseleave", close);
-        return () => {
-            menu.removeEventListener("scroll", close);
-            menu.removeEventListener("mouseover", closeOverAnotherItem);
-            menu.removeEventListener("mouseleave", close);
-        };
+        const listening = new AbortController();
+        const options = { signal: listening.signal };
+        menu.addEventListener("scroll", close, options);
+        menu.addEventListener(
+            "mouseover",
+            (event) => {
+                const over = event.target as Node;
+                if (over !== menu && !section.contains(over)) close();
+            },
+            options,
+        );
+        menu.addEventListener("mouseleave", close, options);
+        return () => listening.abort();
     }, [open]);
 
     const someCellHasOneLanguage = someGroupHasOneLanguage(
@@ -136,11 +138,7 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     );
 
     return (
-        <div
-            ref={section}
-            data-table-cell-languages=""
-            onMouseEnter={() => setOpen(true)}
-        >
+        <div data-table-cell-languages="" onMouseEnter={() => setOpen(true)}>
             <div
                 ref={item}
                 role="menuitem"
