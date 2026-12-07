@@ -475,7 +475,7 @@ namespace Bloom.Api
                 // javascript code will strip the XHTML markup out of the returned strings.  This guarantees
                 // that entire books and individual pages are treated the same way.  (See BL-10129.)
                 foreach (SafeXmlElement node in textDivs)
-                    pageWords += " " + node.InnerXml;
+                    pageWords += " " + HtmlOfOwnText(node);
 
                 pageTexts.Add(
                     "\""
@@ -487,6 +487,27 @@ namespace Bloom.Api
             }
 
             return "{" + String.Join(",", pageTexts.ToArray()) + "}";
+        }
+
+        /// <summary>
+        /// The XML of a text box's own text: its InnerXml without the children that its editor
+        /// cannot edit (contenteditable="false"), as htmlOfOwnText in editableDivUtils.ts gives it.
+        /// Those are a table in the box's text, whose cells' text boxes are counted as boxes of
+        /// their own, and inline images, which hold no text.
+        /// </summary>
+        private static string HtmlOfOwnText(SafeXmlElement textBox)
+        {
+            var result = new StringBuilder();
+            foreach (var child in textBox.ChildNodes)
+            {
+                if (
+                    child is SafeXmlElement element
+                    && element.GetAttribute("contenteditable") == "false"
+                )
+                    continue;
+                result.Append(child.OuterXml);
+            }
+            return result.ToString();
         }
 
         private static string GenerateXPathClassStringSearch(string className)
