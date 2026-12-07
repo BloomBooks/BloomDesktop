@@ -27,6 +27,7 @@ import {
 } from "../helpers/images";
 import { choosePageView } from "../helpers/pageView";
 import { getZoom, setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "all-pages-picture-toolbar", languages: ["en"] },
@@ -35,7 +36,7 @@ test.use({
 test("a selected picture keeps its toolbar in sight beside it when All Pages is shown, when the zoom changes and when the view scrolls [Test Case ID 865]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Basic Text & Image");
     await addPage(page, "Just Text");

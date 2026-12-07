@@ -656,7 +656,7 @@ export async function expectCanvasElementToolbarShownBesideElement(
                 return last.side !== "elsewhere" && last.inView;
             },
             {
-                timeout: 10000,
+                timeout: slowed(10000),
                 message: `${when}, the selected picture's toolbar was not shown beside it.`,
             },
         )
