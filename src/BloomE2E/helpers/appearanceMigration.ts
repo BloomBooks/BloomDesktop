@@ -14,6 +14,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type FrameLocator } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** The appearance migrations in the source tree, which the build copies for Bloom to read. */
 export const kAppearanceMigrationsFolder = Path.resolve(
@@ -356,7 +357,7 @@ export async function waitForBookLaidOut(
                         .evaluate(
                             (body) => body.ownerDocument.location.href,
                             undefined,
-                            { timeout: 10000 },
+                            { timeout: slowed(10000) },
                         )
                         .then((href) => {
                             lastReadError = undefined;
@@ -371,7 +372,7 @@ export async function waitForBookLaidOut(
                         }),
                 {
                     message: `the preview should hold the document of book ${bookId}`,
-                    timeout: 60000,
+                    timeout: slowed(60000),
                 },
             )
             .toContain(`dummy=${bookId}`);
@@ -386,7 +387,7 @@ export async function waitForBookLaidOut(
     await frame
         .locator(".bloom-page")
         .nth(pageCount - 1)
-        .waitFor({ timeout: 60000 });
+        .waitFor({ timeout: slowed(60000) });
     await frame.locator("body").evaluate(async (body) => {
         const doc = body.ownerDocument;
         await doc.fonts.ready;

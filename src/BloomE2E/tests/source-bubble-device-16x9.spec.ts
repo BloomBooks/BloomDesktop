@@ -33,6 +33,7 @@ import {
     scrollSourceBubbleIntoView,
     waitForSourceBubbleSetup,
 } from "../helpers/sourceBubbles";
+import { slowed } from "../fixtures/slowMode";
 
 const kVernacular = "tpi";
 
@@ -115,7 +116,7 @@ async function expectBubbleShows(
 ): Promise<void> {
     await expect
         .poll(async () => (await getSourceBubbleStates(page))[groupIndex], {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${when}, the text box's source bubble does not show in full.`,
         })
         .toBe("full");
@@ -176,7 +177,7 @@ async function expectBubbleShowsWhateverHasFocus(
     await clickOutsidePage(page);
     await expect
         .poll(() => getFocusedGroupIndex(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `At ${size}, the text box kept the insertion point after a click outside the page.`,
         })
         .not.toBe(groupIndex);
@@ -219,7 +220,7 @@ test("the source bubble shows whatever has the focus at Ebook 16x9 Landscape and
         .poll(
             async () => (await getGroupAndBubble(page, groupIndex)) !== null,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "At Ebook 9x16 Portrait, Bloom never made the text box's source bubble.",
             },

@@ -29,6 +29,7 @@ import {
     librarySummaryBox,
     openPublishToWeb,
 } from "../helpers/libraryPublish";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -51,7 +52,7 @@ test("the ePUB's description is the book's summary, edited on the Web screen or 
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     await step("Make a book", async () => {
         await makeBookFromTemplate(page, "Basic Book");
@@ -78,7 +79,7 @@ test("the ePUB's description is the book's summary, edited on the Web screen or 
         ).toHaveValue(WEB_SUMMARY);
         await expect
             .poll(() => getBookSummary(page), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Bloom never saved the summary typed on the Web screen.",
             })
@@ -124,7 +125,7 @@ test("the ePUB's description is the book's summary, edited on the Web screen or 
             await clickBookMetadataOk(page);
             await expect
                 .poll(() => getBookMetadataValue(page, "summary"), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Bloom never saved the summary changed in Book Metadata.",
                 })
@@ -139,7 +140,7 @@ test("the ePUB's description is the book's summary, edited on the Web screen or 
             await expect(
                 librarySummaryBox(page),
                 "The Web screen's Summary box should show the summary changed in Book Metadata.",
-            ).toHaveValue(EPUB_SUMMARY, { timeout: 15000 });
+            ).toHaveValue(EPUB_SUMMARY, { timeout: slowed(15000) });
             expect(
                 await getBookSummary(page),
                 "The Web screen's summary, the one uploaded to BloomLibrary.org, should be the changed one.",

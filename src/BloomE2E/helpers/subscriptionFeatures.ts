@@ -14,6 +14,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, getUiString } from "./api";
 import { getGameTooltipText, hoverForTooltip } from "./publish";
 import { toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /** The wrapper RequiresSubscriptionOverlayWrapper draws around one tool's controls. */
 function toolSubscriptionWrapper(page: Page, featureName: string): Locator {
@@ -34,7 +35,7 @@ export async function isToolCoveredBySubscriptionNotice(
     const wrapper = toolSubscriptionWrapper(page, featureName);
     await wrapper
         .first()
-        .waitFor({ state: "attached", timeout: 30000 })
+        .waitFor({ state: "attached", timeout: slowed(30000) })
         .catch(() => {
             throw new Error(
                 `The toolbox has no subscription wrapper for "${featureName}"; is that tool expanded?`,
@@ -55,7 +56,7 @@ export async function expectToolCoveredBySubscriptionNotice(
 ): Promise<void> {
     await expect
         .poll(() => isToolCoveredBySubscriptionNotice(page, featureName), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBe(true);
@@ -87,7 +88,7 @@ export async function getMotionFeature(page: Page): Promise<IMotionFeature> {
         "Motion Book",
     );
     const box = page.getByRole("checkbox", { name: label, exact: true });
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     const tooltip = await hoverForTooltip(
         page,
         page.getByText(label, { exact: true }),
@@ -128,7 +129,7 @@ export async function expectMotionFeature(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(() => getMotionFeature(page), { timeout: 30000, message })
+        .poll(() => getMotionFeature(page), { timeout: slowed(30000), message })
         .toEqual(expected);
 }
 
@@ -147,7 +148,7 @@ export async function getMotionPreviewOffered(page: Page): Promise<boolean> {
         page.locator(".deviceAndControls .orientation-button"),
         `Bloom says the preview ${canRotate ? "can" : "cannot"} rotate, so the BloomPUB screen ` +
             `should show ${canRotate ? "both" : "neither"} of its orientation buttons.`,
-    ).toHaveCount(canRotate ? 2 : 0, { timeout: 30000 });
+    ).toHaveCount(canRotate ? 2 : 0, { timeout: slowed(30000) });
     return canRotate;
 }
 
@@ -238,7 +239,7 @@ export async function getSubscriptionCover(
     featureName: string,
 ): Promise<ISubscriptionCover> {
     const wrapper = frame.locator(overlayWrapperSelector(featureName)).first();
-    await wrapper.waitFor({ state: "visible", timeout: 30000 });
+    await wrapper.waitFor({ state: "visible", timeout: slowed(30000) });
     return wrapper.evaluate((w) => {
         const content = w.children[0] as HTMLElement | undefined;
         const notice = w.children[1] as HTMLElement | undefined;
@@ -274,7 +275,7 @@ export async function expectCoveredBySubscriptionNotice(
 ): Promise<void> {
     await expect
         .poll(() => getSubscriptionCover(frame, featureName), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${what} should be covered by a notice that names the ${tier} subscription, so that nothing under it can be clicked.`,
         })
         .toEqual({
@@ -300,7 +301,9 @@ export async function expectNotCoveredBySubscriptionNotice(
     await expect(
         frame.locator(overlayWrapperSelector(featureName)).first(),
         `${what} never heard from Bloom that its feature is enabled.`,
-    ).toHaveAttribute("data-feature-status", "enabled", { timeout: 30000 });
+    ).toHaveAttribute("data-feature-status", "enabled", {
+        timeout: slowed(30000),
+    });
     expect(
         await getSubscriptionCover(frame, featureName),
         `${what} should have no subscription notice over it, and a click on it should reach its controls.`,
@@ -334,7 +337,7 @@ export async function frameWithOverlayWrapper(
                 return false;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `No frame of Bloom's shows the subscription wrapper for "${featureName}".`,
             },
         )

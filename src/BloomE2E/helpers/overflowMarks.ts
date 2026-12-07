@@ -21,6 +21,7 @@ import { bookHtmlPath } from "./bookHtml";
 import { bottom, kEdgeTolerance, right, type IRect } from "./geometry";
 import { pressKeys, type Key } from "./keys";
 import { pageListFrame } from "./pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 const LAYER = "#bloom-overflow-indicator-layer";
 
@@ -102,7 +103,7 @@ export async function expectNoOverflowMarks(
                     ...marks.pageBands.map(() => "a band past the margin"),
                 ];
             },
-            { timeout: 15000, message: why },
+            { timeout: slowed(15000), message: why },
         )
         .toEqual([]);
 }
@@ -264,7 +265,7 @@ export async function fillGrowingTextBoxPastItsBottom(
                     return cannotGrow || view.hidden < view.lineHeight / 2;
                 },
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `After line ${line}, Bloom neither made room for the text nor classed the box as overflowing.`,
                 },
             )
@@ -300,7 +301,7 @@ export async function pressUntilTextBoxFitsOrNot(
             else expect(view.hidden).toBeGreaterThan(view.lineHeight);
         },
         `Pressing ${key} never left the text box with text that ${until === "fits" ? "all fits" : "does not fit"}.`,
-    ).toPass({ timeout: 30000 });
+    ).toPass({ timeout: slowed(30000) });
 }
 
 /**
@@ -312,13 +313,13 @@ export async function emptyTextBox(box: Locator): Promise<void> {
     await expect(
         box,
         "Clicking the text box did not give it the focus.",
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await box.press("Control+a");
     await box.press("Delete");
     await expect(
         box,
         "Select-all and Delete did not empty the text box.",
-    ).toHaveText("", { timeout: 15000, useInnerText: true });
+    ).toHaveText("", { timeout: slowed(15000), useInnerText: true });
 }
 
 /**
@@ -364,9 +365,9 @@ export async function scrollTextBox(
             await box.hover({ position: { x: size.width / 2, y: 12 } });
             await page.mouse.wheel(0, (to === "top" ? -1 : 1) * (left + 50));
         }
-        await expect.poll(leftToScroll, { timeout: 2000 }).toBe(0);
+        await expect.poll(leftToScroll, { timeout: slowed(2000) }).toBe(0);
     }, `The mouse wheel never scrolled the text box to its ${to}.`).toPass({
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -457,7 +458,7 @@ export async function expectTextBoxMarkedAsOverflowing(
                 view.languageLabelAboveBottom,
                 `test setup: ${what} should have no language label`,
             ).toBeUndefined();
-    }).toPass({ timeout: 15000 });
+    }).toPass({ timeout: slowed(15000) });
 }
 
 /**
@@ -491,7 +492,7 @@ export async function expectLanguageLabelAtBottomOf(
 ): Promise<void> {
     await expect(async () => {
         expectLanguageLabelAtBottom(await getTextBoxView(box), what);
-    }).toPass({ timeout: 5000 });
+    }).toPass({ timeout: slowed(5000) });
 }
 
 function expectSameY(actual: number, expected: number, what: string): void {
@@ -559,7 +560,7 @@ export async function expectPageMarkedAsOverflowing(page: Page): Promise<void> {
             [...marks.fades, ...marks.washes],
             "no single box is too full, so none should be marked",
         ).toEqual([]);
-    }).toPass({ timeout: 15000 });
+    }).toPass({ timeout: slowed(15000) });
 }
 
 /**
@@ -612,7 +613,7 @@ export async function getThumbnailOverflow(
     const thumbnail = pageListFrame(page).locator(
         `#pageGridWrapper .gridItem[id="${pageId}"]`,
     );
-    await thumbnail.waitFor({ timeout: 30000 });
+    await thumbnail.waitFor({ timeout: slowed(30000) });
     return thumbnail.evaluate((item) => {
         const shows = (selector: string) =>
             Array.from(item.querySelectorAll<HTMLElement>(selector)).some(

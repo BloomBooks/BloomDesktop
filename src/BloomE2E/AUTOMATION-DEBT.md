@@ -239,14 +239,6 @@ the fixture does not start a dev server of its own, so a developer still chooses
 and `BLOOM_E2E_VITE_PORT`.
 (Found 2026-09-01 while fixing the top-bar test ids.)
 
-## The Edit tab's page thumbnail menu has no stable test ids, so tests match on localized text
-
-The items `pageThumbnailList.tsx` renders carry no id, class or `data-testid` (all their
-styling is inline), so `src/BloomE2E/helpers/pageThumbnails.ts` has to find "Copy Page" and "Paste Page"
-by their English labels, exactly as the top bar does. Same fix: a `data-testid` per command,
-taken from the `commandId` the menu already has.
-(Found 2026-09-01 while scaffolding src/BloomE2E.)
-
 ## One test's tab is the next test's starting state
 
 `fixtures/bloomTest.ts` launches one Bloom per worker, and Playwright gives every test with the
@@ -655,22 +647,6 @@ fixtures (`bloomTest` plus a prepared collection holding a known canvas page); t
 already has everything that shape of suite needs, so after the port, adding it is a config
 edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
 is worth keeping — page loads are the slow part either way.
-
-## Helpers' own deadlines do not stretch under load
-
-`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
-but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`, and those keep
-it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
-die at a helper's deadline: an Import button that was not clickable within 5s ended one
-investigation of BL-16873 before the step under test, and a run that ends that way says nothing
-about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
-assertions that write out the config's own default and could simply drop it. Not all: a
-`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
-govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
-those need theirs through `slowed()`. The shorter ones need their deadline taken through
-`slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
-`timeout:` would keep new ones from slipping past.
-(Found 2026-11-29.)
 
 ## A component test lost its connection to the dev server, and we cannot say why
 

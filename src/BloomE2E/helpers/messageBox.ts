@@ -5,6 +5,7 @@
 // the Shell's window in UI Automation, not a child of the desktop, so the search covers both.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
 
 /** What a MessageBox said. */
 export interface IMessageBox {
@@ -79,7 +80,7 @@ do {
                     BLOOM_E2E_TITLE: title,
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                 },
-                timeout: timeoutMs + 30000,
+                timeout: timeoutMs + slowed(30000),
             },
             (error, stdout, stderr) =>
                 error

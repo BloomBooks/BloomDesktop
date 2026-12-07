@@ -21,6 +21,7 @@ import {
     originalContributionsBox,
     pasteImageCredits,
 } from "../helpers/titlePage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -48,7 +49,7 @@ test("Paste Image Credits credits a game page's pictures once, without the Pixab
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     let bookFolder = "";
     let gamePageId = "";

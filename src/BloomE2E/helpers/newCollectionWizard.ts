@@ -14,6 +14,7 @@ import { execFile, execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiPost, getUiString } from "./api";
+import { slowed } from "../fixtures/slowMode";
 
 /** The Bloom whose wizard a helper drives: its page (for Bloom's API) and its process id. */
 export interface IWizardBloom {
@@ -87,7 +88,7 @@ function runWizardScript(
                     ...env,
                     BLOOM_E2E_PID: String(bloomPid),
                 },
-                timeout: 60000,
+                timeout: slowed(60000),
             },
             (error, stdout, stderr) =>
                 error
@@ -196,7 +197,7 @@ export async function startNewCollectionFromChooser(
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).open, {
             message: "the New Collection wizard should open",
-            timeout: 60000,
+            timeout: slowed(60000),
         })
         .toBe(true);
 }
@@ -251,7 +252,7 @@ export async function goToNewCollectionNamePage(
                 async () => (await readNewCollectionWizard(bloom)).nextEnabled,
                 {
                     message: `Next should be enabled on the wizard's language page and the two after it (page ${page})`,
-                    timeout: 30000,
+                    timeout: slowed(30000),
                 },
             )
             .toBe(true);
@@ -260,7 +261,7 @@ export async function goToNewCollectionNamePage(
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).name, {
             message: "the New Collection wizard should reach its name page",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .not.toBeNull();
 }
@@ -289,7 +290,7 @@ $nameBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Se
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).name, {
             message: `the wizard's name box should come to hold "${name}"`,
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(name);
 }
@@ -309,7 +310,7 @@ export async function goToNewCollectionFinishPage(
     await expect
         .poll(async () => await isButtonEnabled(bloom, finish), {
             message: `the New Collection wizard's last page should offer "${finish}"`,
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(true);
     return finish;
@@ -357,7 +358,7 @@ export async function cancelNewCollectionWizard(
     await expect
         .poll(async () => (await readNewCollectionWizard(bloom)).open, {
             message: "the New Collection wizard should close",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(false);
 }

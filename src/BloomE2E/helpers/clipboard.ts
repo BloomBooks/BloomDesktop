@@ -18,6 +18,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiGetJson, apiPost } from "./api";
 import { runPowerShell } from "./fileExplorer";
+import { slowed } from "../fixtures/slowMode";
 
 /** What Bloom's clipboard holds. A form that is missing is one the clipboard does not hold. */
 export interface IClipboardContents {
@@ -85,7 +86,7 @@ export async function copyTextInAnotherProgram(text: string): Promise<void> {
     const printed = await runPowerShell(
         'Set-Clipboard -Value $env:E2E_CLIPBOARD_TEXT\n"[" + (Get-Clipboard -Raw) + "]"',
         { E2E_CLIPBOARD_TEXT: text },
-        30000,
+        slowed(30000),
     );
     const held = printed.slice(1, -1);
     if (held !== text)

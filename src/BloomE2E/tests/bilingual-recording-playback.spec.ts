@@ -71,6 +71,7 @@ import {
 } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -140,7 +141,7 @@ test("a bilingual page recorded in a different mode for each language plays corr
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const book = await step(
         "Make a bilingual book with a Basic Text & Image page, and type its text and its picture's description in both languages",

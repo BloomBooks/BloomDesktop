@@ -37,6 +37,7 @@ import {
 import { getPublishDestinationsOffered } from "../helpers/publish";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { getTabs, switchTab, type WorkspaceTabId } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "rapid-tab-switching", languages: ["en"] },
@@ -146,7 +147,7 @@ async function expectSettledOn(
 ) {
     await expect
         .poll(() => requests.openCount(), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "Bloom never answered every request to change tabs.",
         })
         .toBe(0);
@@ -165,7 +166,7 @@ async function expectSettledOn(
                 };
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom did not settle on the ${tab} tab, the last one it was asked for, with every tab available again.`,
             },
         )
@@ -192,7 +193,7 @@ async function expectTabShowsItsContent(
             await expect(
                 editablePageFrame(page).locator(".bloom-page"),
                 "the Edit tab should show the page that was being edited",
-            ).toContainText(typed, { timeout: 30000 });
+            ).toContainText(typed, { timeout: slowed(30000) });
             break;
         case "publish":
             await expect
@@ -200,7 +201,7 @@ async function expectTabShowsItsContent(
                     async () =>
                         (await getPublishDestinationsOffered(page)).length,
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "The Publish tab never offered anywhere to publish to.",
                     },
@@ -219,7 +220,7 @@ async function expectTabShowsItsContent(
                     .getByText(typed)
                     .first(),
                 "the Collections tab should preview this book, with the text typed on its page",
-            ).toBeVisible({ timeout: 60000 });
+            ).toBeVisible({ timeout: slowed(60000) });
             break;
     }
 }
@@ -241,7 +242,7 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const typed = "typed just before the tabs flipped";
 
     const made = await step("Make a book with a page of text", async () => {
@@ -279,7 +280,7 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                     // last tab it was asked for, whichever that was.
                     await expect
                         .poll(() => requests.asked().length, {
-                            timeout: 10000,
+                            timeout: slowed(10000),
                             message:
                                 "The burst of clicks sent Bloom no request to change tabs.",
                         })

@@ -20,6 +20,7 @@ import {
     typeSubscriptionCode,
 } from "../helpers/collectionSettings";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 // The manual case's code: the Juarez-Guatemala subscription, whose code says it expired on
 // 2019-08-09. Bloom has that subscription's branding, so the code is not reported as unknown.
@@ -113,7 +114,7 @@ test("an expired subscription code says it has expired, in Settings and on the C
                     {
                         message:
                             "the Collections tab should say the subscription expired, naming it, and how to renew it",
-                        timeout: 30000,
+                        timeout: slowed(30000),
                     },
                 )
                 .toEqual([

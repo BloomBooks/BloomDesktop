@@ -2,6 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import type { IProblemDialogWatcher } from "../fixtures/problemDialogWatcher";
 import { closeReactDialog, isDroppedConnection } from "./api";
 import { clickBookTile } from "./collection";
+import { slowed } from "../fixtures/slowMode";
 
 /** Every page of Bloom's browser but DevTools, which is where a problem dialog may show. */
 export function bloomPages(page: Page): Page[] {
@@ -58,7 +59,7 @@ export async function waitForReportDialogPage(page: Page): Promise<Page> {
                 return false;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: "Bloom's Report a Problem dialog never showed",
             },
         )
@@ -203,7 +204,7 @@ export async function closeReportDialog(
                 return count === 0;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "the Report a Problem dialog should close",
             },
         )
@@ -272,7 +273,7 @@ export async function doThroughOneProblemDialog(
                     return ready ? found.length : found.map((f) => f.shown);
                 },
                 {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message:
                         "Bloom should show exactly one problem dialog, with its whole content",
                 },
@@ -292,7 +293,7 @@ export async function doThroughOneProblemDialog(
             });
             await expect
                 .poll(() => isProcessRunning(bloomQuitsWithPid), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: `Bloom (process ${bloomQuitsWithPid}) should quit once its "${shown.title}" dialog was closed`,
                 })
                 .toBe(false);
@@ -310,7 +311,7 @@ export async function doThroughOneProblemDialog(
                         // A page that closed or navigated no longer shows the dialog.
                         .catch(() => 0)) === 0,
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: `the dialog that said "${shown.message}" never closed`,
                 },
             )

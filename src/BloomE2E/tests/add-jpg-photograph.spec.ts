@@ -39,6 +39,7 @@ import {
 import { compareEncodedPictures } from "../helpers/paintedPixels";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { answerJpegWarning } from "../helpers/winformsJpegWarning";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "add-jpg-photograph", languages: ["en"] },
@@ -54,7 +55,7 @@ const PHOTO_SIZE = { width: 640, height: 480 };
 // How long to watch for a JPEG Warning box after Paste image: as long as the test waits for the
 // pasted picture. Bloom shows the box, when it shows one, while it handles the paste, before the
 // picture reaches the page (EditingView's paste handler), so the picture showing ends the watch.
-const PASTE_WAIT_MS = 60000;
+const PASTE_WAIT_MS = slowed(60000);
 const JPEG_SIGNATURE = "ffd8ff";
 
 /**
@@ -230,7 +231,7 @@ test("a photograph saved as a JPEG goes into the book as it is, with no JPEG war
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's and the Image Chooser's helpers find them by English labels, and a fresh
     // Bloom takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);
