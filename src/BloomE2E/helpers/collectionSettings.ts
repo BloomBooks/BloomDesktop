@@ -162,10 +162,16 @@ export const kLocalCommunitySubscriptionCode = "Fake-LC-009926-1483";
 
 /**
  * The bookshelves the Test subscription (kEnterpriseSubscriptionCode) owns on Bloom Library, by
- * url key, which Contentful knows about. A collection under that code can name either as the
- * bookshelf its books are uploaded to, as the Settings dialog offers a person.
+ * url key, which Contentful knows about. A collection under that code can name any of them as the
+ * bookshelf its books are uploaded to, as the Settings dialog offers a person. The third is the
+ * one the collection editor test account may change books on (kCollectionEditorBookshelf in
+ * bloomLibraryAccount.ts); other tests use the first two.
  */
-export const kTestBookshelves = ["test-bookshelf-1", "test-bookshelf-2"];
+export const kTestBookshelves = [
+    "test-bookshelf-1",
+    "test-bookshelf-2",
+    "e2e-test-bookshelf",
+];
 
 /**
  * What Bloom says about one feature, as features/status reports it. It answers with more than
