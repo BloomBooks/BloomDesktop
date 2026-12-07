@@ -63,6 +63,12 @@ export class CanvasElementPointerInteractions {
     private bubbleDragGrabOffset: { x: number; y: number } = { x: 0, y: 0 };
 
     private activeElementAtMouseDown: HTMLElement | undefined;
+    // Whether a listener that runs before ours had already claimed the press (prevented its
+    // default) when it reached us. bloom-table does that, from its document-level mousedown
+    // handler, when it gives a press to a cell other than the one whose text was pressed: a
+    // single press inside a table nested in a cell goes to the outer cell. The mouse up must
+    // then leave the focus where the table put it.
+    private mouseDownClaimedEarlier = false;
     private mouseIsDown = false;
     private clientXAtMouseDown: number;
     private clientYAtMouseDown: number;
@@ -382,6 +388,7 @@ export class CanvasElementPointerInteractions {
     // be passed directly to addEventListener and still get the correct 'this'.
     public onMouseDown = (event: MouseEvent) => {
         this.activeElementAtMouseDown = this.host.getActiveElement();
+        this.mouseDownClaimedEarlier = event.defaultPrevented;
         const bloomCanvas = event.currentTarget as HTMLElement;
         // Let standard clicks on the bloom editable or other UI elements only be processed by that element
         if (this.isMouseEventAlreadyHandled(event)) {
@@ -544,28 +551,6 @@ export class CanvasElementPointerInteractions {
                     startDraggingBubble(new Bubble(newCanvasElement));
                     return;
                 }
-            }
-
-            // A plain press on the text of a table cell is a click into that text. For other text
-            // canvas elements the first press selects the element and may start dragging it, and
-            // only a second press edits; a table is moved by its own chrome, and a cell whose first
-            // click is swallowed reads as a cell that cannot be typed in. So select the table,
-            // count it as being text-edited, and leave the press to the browser, which puts the
-            // caret where it landed.
-            const pressedText = (event.target as HTMLElement).closest?.(
-                ".bloom-cell .bloom-editable",
-            );
-            if (
-                event.button === 0 &&
-                !event.ctrlKey &&
-                pressedText &&
-                bubble.content.contains(pressedText)
-            ) {
-                if (bubble.content !== this.host.getActiveElement())
-                    this.host.setActiveElement(bubble.content);
-                this.host.setCanvasElementWeAreTextEditing(bubble.content);
-                bubble.content.classList.add("bloom-focusedCanvasElement");
-                return;
             }
 
             const canvasElementWeAreEditing =
@@ -797,6 +782,7 @@ export class CanvasElementPointerInteractions {
         if (
             !this.gotAMoveWhileMouseDown &&
             editable &&
+            !this.mouseDownClaimedEarlier &&
             this.activeElementAtMouseDown === this.host.getActiveElement()
         ) {
             const canvasElement = editable.closest(

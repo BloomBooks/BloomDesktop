@@ -42,10 +42,11 @@ import {
     dragPaletteItemOntoCanvas,
     getCanvasElementCount,
     getCanvasElementMenuItems,
+    clearCanvasElementSelection,
     getCanvasRect,
     openCanvasTool,
 } from "../helpers/canvasElements";
-import { bottom, right } from "../helpers/geometry";
+import { bottom, describeRect, right } from "../helpers/geometry";
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import {
     getFeatureStatus,
@@ -57,6 +58,7 @@ import {
 } from "../helpers/publish";
 import {
     cell,
+    cellTextBox,
     clickAddButton,
     countCellPictures,
     countDrawingSurfacesInCells,
@@ -74,6 +76,7 @@ import {
     getCellText,
     getTableCount,
     getTableShape,
+    tableElement,
     measureTable,
     openTableMenu,
     rightClickCell,
@@ -81,6 +84,7 @@ import {
     typeInCell,
     waitForTableAttached,
 } from "../helpers/tables";
+import { realClick } from "../helpers/realClick";
 import { undo } from "../helpers/undo";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
@@ -217,6 +221,104 @@ test.describe("a table on a canvas page", () => {
             // a person sees that Bloom has placed it against the wrong box.
             await expectFormatGearInsideCell(page, 0, 0);
         });
+    });
+
+    // A table's canvas element answers a press on its text the way every text canvas element does:
+    // the first press selects the element, and may drag it, without putting the caret in the text;
+    // a press on the text of the selected element puts the caret there (BL-17269).
+    test("is selected, not edited, by a first click on a cell's text, and can be dragged by it", async ({
+        page,
+        step,
+    }) => {
+        const textBox = await cellTextBox(page, 1, 1, "en");
+        // The middle of the cell's text box, in the window's coordinates.
+        const middleOfText = async () => {
+            const box = await textBox.boundingBox();
+            if (!box)
+                throw new Error(
+                    "The text box in the cell at row 1, column 1 has no box on screen.",
+                );
+            return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        };
+
+        await step("Click once on the text of a cell", async () => {
+            await clearCanvasElementSelection(page);
+            await realClick(textBox);
+            await expect(
+                tableElement(page),
+                "The first click on a cell's text should have selected the table.",
+            ).toHaveAttribute("data-bloom-active", "true", {
+                timeout: slowed(15000),
+            });
+            await expect(
+                textBox,
+                "The first click on a cell's text should select the table, not put the caret " +
+                    "in the cell.",
+            ).not.toBeFocused();
+        });
+
+        await step("Drag the table by the text of a cell", async () => {
+            await clearCanvasElementSelection(page);
+            const there = await dragTableBy(
+                page,
+                0,
+                40,
+                30,
+                await middleOfText(),
+            );
+            // Not the exact distance: Bloom snaps a dragged element to a grid in the page's own
+            // pixels, which the zoom scales. Moving right and down by a good part of the drag is
+            // what shows the press started a move rather than a text selection.
+            expect(
+                {
+                    right: there.after.x - there.before.x > 20,
+                    down: there.after.y - there.before.y > 15,
+                },
+                "Dragging from the text of a cell of an unselected table should have moved the " +
+                    `table right and down, from ${describeRect(there.before)} to ` +
+                    `${describeRect(there.after)}.`,
+            ).toEqual({ right: true, down: true });
+            await expect(
+                textBox,
+                "Dragging the table should not have put the caret in the cell.",
+            ).not.toBeFocused();
+            await expectTableInsideCanvas(page);
+
+            // Back to where it was, because a later test duplicates this table and the copy goes
+            // below and to the right of it. The table is selected now, and a drag from a cell's
+            // text moves a selected table that is not being typed in, too.
+            const back = await dragTableBy(
+                page,
+                0,
+                -40,
+                -30,
+                await middleOfText(),
+            );
+            expect(
+                Math.abs(back.after.x - there.before.x) <= 15 &&
+                    Math.abs(back.after.y - there.before.y) <= 15,
+                "Dragging the selected table back by the text of a cell should have put it " +
+                    `about where it started, ${describeRect(there.before)}, but it is at ` +
+                    `${describeRect(back.after)}.`,
+            ).toBe(true);
+            await expect(
+                textBox,
+                "Dragging the selected table should not have put the caret in the cell.",
+            ).not.toBeFocused();
+        });
+
+        await step(
+            "Click the text of the cell in the selected table",
+            async () => {
+                await expect(
+                    tableElement(page),
+                    "The table should still be selected after it was dragged.",
+                ).toHaveAttribute("data-bloom-active", "true");
+                // clickCellText presses once, now that the table is selected, and fails unless
+                // that press puts the caret in the cell.
+                await clickCellText(page, 1, 1, "en");
+            },
+        );
     });
 
     // The table's "+" button for a new row sits just under its bottom edge, in the same band as
