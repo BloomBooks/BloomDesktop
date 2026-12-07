@@ -217,8 +217,7 @@ export async function waitForReaderToolToRestore(
  * The stage or level a book has saved for a reader tool, read from its meta.json, or undefined
  * when it has none yet. Bloom stores the Decodable Reader's as "stage:3;sort:alphabetic" and the
  * Leveled Reader's as "3". Bloom writes meta.json when it saves the book, so this is what the book
- * had when it was last saved. Expanding a reader tool or turning its switch on saves the book, so
- * Bloom may be swapping a new meta.json in when this reads it; readMetaJsonText waits that out.
+ * had when it was last saved.
  */
 async function getSavedReaderPhase(
     bookFolder: string,

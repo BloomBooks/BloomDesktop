@@ -69,30 +69,11 @@ export async function readMetaJsonText(
     timeoutMs = slowed(30000),
 ): Promise<string> {
     const metaPath = Path.join(bookFolder, "meta.json");
-    let text: string | undefined;
-    let lastError: Error | undefined;
-    try {
-        await expect
-            .poll(
-                () => {
-                    try {
-                        text = fs.readFileSync(metaPath, "utf8");
-                        return true;
-                    } catch (error) {
-                        lastError = error as Error;
-                        return false;
-                    }
-                },
-                { timeout: timeoutMs },
-            )
-            .toBe(true);
-    } catch {
-        // The message is built after the wait fails, so that it can name the last error.
-        throw new Error(
-            `Could not read ${metaPath} within ${timeoutMs} ms: ${lastError?.message}`,
-        );
-    }
-    return text!;
+    let text = "";
+    await expect(() => {
+        text = fs.readFileSync(metaPath, "utf8");
+    }, `Could not read ${metaPath}`).toPass({ timeout: timeoutMs });
+    return text;
 }
 
 /**
