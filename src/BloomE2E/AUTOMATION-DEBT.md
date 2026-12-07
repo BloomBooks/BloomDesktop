@@ -239,14 +239,6 @@ the fixture does not start a dev server of its own, so a developer still chooses
 and `BLOOM_E2E_VITE_PORT`.
 (Found 2026-09-01 while fixing the top-bar test ids.)
 
-## The Edit tab's page thumbnail menu has no stable test ids, so tests match on localized text
-
-The items `pageThumbnailList.tsx` renders carry no id, class or `data-testid` (all their
-styling is inline), so `src/BloomE2E/helpers/pageThumbnails.ts` has to find "Copy Page" and "Paste Page"
-by their English labels, exactly as the top bar does. Same fix: a `data-testid` per command,
-taken from the `commandId` the menu already has.
-(Found 2026-09-01 while scaffolding src/BloomE2E.)
-
 ## One test's tab is the next test's starting state
 
 `fixtures/bloomTest.ts` launches one Bloom per worker, and Playwright gives every test with the
