@@ -145,7 +145,7 @@
         "@types/react-transition-group": "4.4.1",
         "@use-it/event-listener": "0.1.7",
         "axios": "0.21.1",
-        "bloom-ai-image-tools": "github:BloomBooks/bloom-ai-image-tools#dist-v0.2.15",
+        "bloom-ai-image-tools": "github:BloomBooks/bloom-ai-image-tools#dist-v0.2.18",
         "bloom-image-gallery": "github:BloomBooks/bloom-image-gallery#c4ec63ac06aaa993678082d4a2527d0a94096934",
         "bloom-player": "2.20.2",
         "calculate-aspect-ratio": "0.1.3",
