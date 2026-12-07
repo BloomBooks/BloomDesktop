@@ -264,6 +264,11 @@ body {
         height: @gridHeight;
         opacity: 1;
         //overflow:hidden;
+        // The frame's height depends on the page size, and the caption follows it, so the
+        // caption sits just below its thumbnail at every size.
+        .pageContainer {
+            display: block;
+        }
         &:nth-child(even) {
             .thumbnailCaption {
                 text-align: left;
@@ -271,10 +276,11 @@ body {
         }
         &:nth-child(odd) {
             .pageContainer {
-                float: right;
+                margin-left: auto;
             }
             .thumbnailCaption {
-                right: 4px; // position is absolute, so float:right won't work
+                position: relative;
+                right: 4px;
             }
         }
     }
@@ -293,8 +299,7 @@ body {
 
 /* div.gridItem.dragging { opacity: .8; } */
 .thumbnailCaption {
-    position: absolute;
-    top: 63px;
+    padding-top: 1px; // more would push a three-line caption under the tallest frames into the next row
     color: white;
     overflow: hidden;
     text-align: right;
