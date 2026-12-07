@@ -873,6 +873,16 @@ export default defineConfig(async ({ command }) => {
                     // The app's optimizeDeps and plugins stop Vite from pre-bundling the
                     // CommonJS dependencies a browser needs, and the jsdom setup file (which
                     // mocks canvas, innerText and more) would break real layout measurement.
+                    // Its server may serve ../content too, so that a test can load the page
+                    // stylesheets there (basePage.less) and lay out a page the way Bloom does.
+                    server: {
+                        fs: {
+                            allow: [
+                                __dirname,
+                                path.resolve(__dirname, "../content"),
+                            ],
+                        },
+                    },
                     test: {
                         name: "browser",
                         setupFiles: ["./vitest.browser.setup.ts"],
