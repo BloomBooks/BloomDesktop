@@ -459,6 +459,35 @@ describe("audio recording tests", () => {
             expect(recording.playingAudio()).toBe(true);
         });
 
+        it("Listen to the whole page plays nothing if stopped while it was getting ready", async () => {
+            SetupIFrameFromHtml(
+                "<div id='page1'><div class='bloom-translationGroup'><div id='box1' class='bloom-editable bloom-visibility-code-on audio-sentence' data-audiorecordingmode='TextBox'>p>Sentence 1.</p></div></div></div>",
+            );
+            const recording = new AudioRecording();
+            // What starts the player playing.
+            const play = vi
+                .spyOn(
+                    recording as unknown as {
+                        playCurrentInternalAsync: () => Promise<void>;
+                    },
+                    "playCurrentInternalAsync",
+                )
+                .mockResolvedValue(undefined);
+            await recording.listenAsync();
+            expect(
+                play,
+                "Sanity check: Listen that is not stopped plays the audio",
+            ).toHaveBeenCalled();
+
+            play.mockClear();
+            const listening = recording.listenAsync();
+            // Stopped before Listen has got the first audio ready.
+            recording.stopListen();
+            await listening;
+
+            expect(play).not.toHaveBeenCalled();
+        });
+
         it("returns false while preloading", () => {
             SetupIFrameFromHtml(
                 "<div id='page1'><div id='box1' class='bloom-editable audio-sentence' data-audiorecordingmode='TextBox'>p>Sentence 1.</p></div><div id='box2' class='bloom-editable audio-sentence' data-test-preselect='true' data-audiorecordingmode='TextBox'>p>Sentence 2.</p></div></div>",
