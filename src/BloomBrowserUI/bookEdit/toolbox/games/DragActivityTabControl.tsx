@@ -54,6 +54,12 @@ export const DragActivityTabControl: React.FunctionComponent<{
             <div
                 css={css`
                     margin-right: 20px;
+                    // Wrapped, it is taller than the bar; so when the bar is narrow, it gives up
+                    // the room the tabs need and is cut short instead.
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    min-width: 0;
                 `}
             >
                 {setupMode}
