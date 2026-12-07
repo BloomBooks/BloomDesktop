@@ -193,6 +193,16 @@ at font-chooser's first test. The last three runs that day were clean, and two r
 code in between were too, so it follows neither one test nor that branch. Windows logged no crash
 event for it. The next step is still a crash dump of the worker.
 
+seen again 2026-12-07 (`reupload-sign-language-collision.spec.ts`, BL-17309): the file's first
+two runs both crashed, about two minutes in, near where a passing run ends, though still reported
+at 0ms. A run with `DEBUG=pw:api` and two plain runs after it passed, and so did a run of
+`upload-sign-language-feature.spec.ts` in between. Later the same day it struck
+`reupload-permission-levels.spec.ts` once in three runs, about two and a half minutes in, around
+its first "same book?" dialog. So across the two new files it was three crashes in about ten runs,
+each two to three minutes in, while the older upload tests run alongside never crashed. Both new
+files open that dialog and read it, which no older test does as much; that is the first thing to
+suspect. No dump was taken: procdump is not installed and WER LocalDumps needs an administrator.
+
 ## The Sign in button's trip through the system browser cannot be driven
 
 A test can now sign a Bloom in to dev.bloomlibrary.org for real (`signBloomIntoLibraryForReal`,
@@ -206,6 +216,19 @@ sign-in and sign-out buttons stay manual; every case that merely needs to be sig
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
 (Found 2026-09-04 automating Test Case ID 211, `bulk-upload-quick-test.spec.ts`.)
+
+## Download for Editing cannot be driven
+
+Bloom Library's "Download for Editing" button hands the book to Bloom through a `bloom://` link
+that the system browser passes to a newly started Bloom, which makes a collection from the book's
+uploaded settings and opens it. No test drives the website or that hand-off. A test that needs a
+book as Bloom Library has it copies the book's files from the sandbox into its own collection
+instead (`downloadBookFromBloomLibrary`, `helpers/bloomLibraryDownload.ts`), which gives Bloom the
+same book with the same id, but not the collection Bloom would make for it, nor the note Bloom
+writes that the book was downloaded for editing. Cost: whatever Bloom does differently with such a
+collection or book goes untested. Fix direction: an `E2eTestingApi` hook that runs the same
+download-and-open code on a book id, without the browser.
+(Found 2026-12-07 automating Test Case ID 204, `reupload-permission-levels.spec.ts`.)
 
 ## Which front end the e2e suite tests depends on what else is running
 
