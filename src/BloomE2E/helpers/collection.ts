@@ -834,6 +834,24 @@ export function readBookId(bookFolder: string): string {
 }
 
 /**
+ * Give the book in `bookFolder` the bookInstanceId `newId`, in its meta.json and wherever its .htm
+ * names the old one. For a test that needs the book to be a particular copy on Bloom Library again,
+ * after an upload as "different books" gave it a new id. Bloom must not be running.
+ */
+export function setBookId(bookFolder: string, newId: string): void {
+    const metaPath = Path.join(bookFolder, "meta.json");
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    const oldId = meta.bookInstanceId as string;
+    meta.bookInstanceId = newId;
+    fs.writeFileSync(metaPath, JSON.stringify(meta));
+    const htmPath = Path.join(bookFolder, `${Path.basename(bookFolder)}.htm`);
+    fs.writeFileSync(
+        htmPath,
+        fs.readFileSync(htmPath, "utf8").split(oldId).join(newId),
+    );
+}
+
+/**
  * The folder of the book whose meta.json has this bookInstanceId, among the books in
  * `collectionDir`. For a book whose folder Bloom may have renamed since, as it does when the
  * book's title changes.
