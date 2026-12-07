@@ -246,6 +246,9 @@ jobs:
                   PLAYWRIGHT_HTML_OPEN: never
                   BLOOM_AUTOMATION_MONITOR: headless
                   BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD: ${{ secrets.BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD }}
+                  BLOOM_E2E_MODERATOR_BLORG_PASSWORD: ${{ secrets.BLOOM_E2E_MODERATOR_BLORG_PASSWORD }}
+                  BLOOM_E2E_COLLECTION_EDITOR_BLORG_PASSWORD: ${{ secrets.BLOOM_E2E_COLLECTION_EDITOR_BLORG_PASSWORD }}
+                  BLOOM_E2E_OTHER_USER_BLORG_PASSWORD: ${{ secrets.BLOOM_E2E_OTHER_USER_BLORG_PASSWORD }}
               run: |
                   # Playwright reads each spec argument as a pattern over file paths, so a bare file
                   # name is enough; drop any leading folders the request carried.
