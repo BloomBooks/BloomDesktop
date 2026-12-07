@@ -12,8 +12,8 @@
 //     (pageThumbnailList.tsx bails out). Selection is a round trip through C# and back over
 //     a websocket, so a test has to wait for the selection to arrive before it opens the menu.
 //
-// The menu items are matched by their English labels because they carry no test ids; see the
-// entry in AUTOMATION-DEBT.md.
+// The menu items are matched by their test ids, `page-menu-<command id>`, so a test finds them
+// whatever language Bloom's interface is in (see pageMenuItem).
 
 import {
     expect,
