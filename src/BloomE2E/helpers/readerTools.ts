@@ -9,7 +9,6 @@
 
 import { expect, type Frame, type Page } from "@playwright/test";
 import * as fs from "node:fs";
-import * as Path from "node:path";
 import { apiGet, apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
 import {
@@ -22,6 +21,7 @@ import {
     waitForEditTabSettled,
 } from "./bookMaking";
 import { changeSavedReaderSettings } from "./readerSetup";
+import { readMetaJsonText } from "./files";
 import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
@@ -192,7 +192,7 @@ export async function waitForReaderToolToRestore(
     tool: ReaderTool,
     bookFolder: string,
 ): Promise<void> {
-    const saved = getSavedReaderPhase(bookFolder, tool);
+    const saved = await getSavedReaderPhase(bookFolder, tool);
     const expected =
         saved ?? Number((await apiGet(page, DEFAULT_API[tool])).body);
     await expect
@@ -219,13 +219,13 @@ export async function waitForReaderToolToRestore(
  * Leveled Reader's as "3". Bloom writes meta.json when it saves the book, so this is what the book
  * had when it was last saved.
  */
-function getSavedReaderPhase(
+async function getSavedReaderPhase(
     bookFolder: string,
     tool: ReaderTool,
-): number | undefined {
-    const meta = JSON.parse(
-        fs.readFileSync(Path.join(bookFolder, "meta.json"), "utf8"),
-    ) as { tools?: { name: string; state?: string | null }[] };
+): Promise<number | undefined> {
+    const meta = JSON.parse(await readMetaJsonText(bookFolder)) as {
+        tools?: { name: string; state?: string | null }[];
+    };
     const state = meta.tools?.find((t) => t.name === tool)?.state;
     if (!state) return undefined;
     const match =
