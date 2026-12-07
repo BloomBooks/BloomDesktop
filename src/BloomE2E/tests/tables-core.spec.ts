@@ -49,6 +49,11 @@ import {
 import { bottom, describeRect, right } from "../helpers/geometry";
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import {
+    getInlineImageInEveryLanguage,
+    nudgeInlineImageDown,
+    pastePictureIntoText,
+} from "../helpers/inlineImages";
+import {
     getFeatureStatus,
     kEnterpriseSubscriptionCode,
 } from "../helpers/collectionSettings";
@@ -86,6 +91,7 @@ import {
 } from "../helpers/tables";
 import { realClick } from "../helpers/realClick";
 import { undo } from "../helpers/undo";
+import { copyToClipboard } from "../helpers/clipboard";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -319,6 +325,74 @@ test.describe("a table on a canvas page", () => {
                 await clickCellText(page, 1, 1, "en");
             },
         );
+    });
+
+    // A press on an inline picture in a cell's text belongs to the picture, which the person is
+    // dragging along the text; it must not also start dragging the table, even when the table is
+    // not selected and so a press on the text around the picture would.
+    test("drags a picture in a cell's text without moving the table", async ({
+        page,
+        step,
+    }) => {
+        // The first cell's text group. A cell's place among the table's children is its place
+        // in the grid, and this page has one table, so this finds one group.
+        const group =
+            ".bloom-table > .bloom-cell:nth-child(1 of .bloom-cell) .bloom-translationGroup";
+        let imageId = "";
+        await step("Put a picture in the text of a cell", async () => {
+            await clickCellText(page, 0, 0, "en");
+            // Pasted, because a right-click in a cell opens the Cell menu, which has no Insert Image.
+            // Not IMAGE_FILE: a later test chooses that for a picture cell and expects its own name,
+            // which a copy already in the book folder would make Bloom change.
+            await copyToClipboard(page, {
+                picture: Path.resolve(
+                    Path.dirname(IMAGE_FILE),
+                    "blue-square.png",
+                ),
+            });
+            imageId = await pastePictureIntoText(page, group, "en");
+        });
+
+        await step(
+            "Drag the picture along the text of the unselected table",
+            async () => {
+                await clearCanvasElementSelection(page);
+                const before = (await measureTable(page)).rect;
+                // Whether the picture can move down this short text is not what this checks.
+                await nudgeInlineImageDown(page, group, "en", imageId, 20);
+                const after = (await measureTable(page)).rect;
+                expect(
+                    { x: after.x, y: after.y },
+                    "Dragging a picture in a cell's text should not have moved the table, which " +
+                        `was at ${describeRect(before)} and is now at ${describeRect(after)}.`,
+                ).toEqual({ x: before.x, y: before.y });
+            },
+        );
+
+        await step("Take the picture out again", async () => {
+            // Later tests save, duplicate and publish this table, and expect no picture in it.
+            // Undone, because a right-click on the picture opens the Cell menu, which has no
+            // Delete for it. The paste is the oldest change here, so undoing it is the last
+            // undo; the picture's move along the text may be one more before it.
+            const picturesInCell = async () =>
+                (await getInlineImageInEveryLanguage(page, group, imageId))
+                    .length;
+            for (let undos = 0; undos < 3; undos++) {
+                await undo(page);
+                const gone = await expect
+                    .poll(picturesInCell, { timeout: slowed(5000) })
+                    .toBe(0)
+                    .then(
+                        () => true,
+                        () => false,
+                    );
+                if (gone) break;
+            }
+            expect(
+                await picturesInCell(),
+                `Undo did not take picture ${imageId} out of the cell again.`,
+            ).toBe(0);
+        });
     });
 
     // The table's "+" button for a new row sits just under its bottom edge, in the same band as

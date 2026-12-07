@@ -24,6 +24,7 @@ import {
 import { inPlayMode } from "./CanvasElementPositioning";
 import { dragToResize } from "bloom-table";
 import { tablesMayBeRestructured } from "../tableFeature";
+import { kInlineImageClass } from "../inlineImageConstants";
 
 export interface ICanvasElementPointerInteractionsHost {
     getActiveElement: () => HTMLElement | undefined;
@@ -840,6 +841,11 @@ export class CanvasElementPointerInteractions {
             targetElement.closest(".bloom-videoReplayIcon") ||
             targetElement.closest(".bloom-videoPauseIcon")
         ) {
+            return true;
+        }
+        // A picture in a table cell's text is dragged along the text by inlineImageInteractions,
+        // so a press on it must not also start dragging the canvas element that holds the table.
+        if (targetElement.closest("." + kInlineImageClass)) {
             return true;
         }
         if (ev.ctrlKey || ev.altKey) {
