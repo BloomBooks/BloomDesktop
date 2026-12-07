@@ -114,12 +114,13 @@ export function resetAbovePageControls(pageId: string | undefined): void {
     setState({ ...defaultState, pageId });
 }
 
-// Do what a control asks of the page. A control's click ends a Motion preview first: the page is
-// hidden while one plays, and what the control does should be seen, not played over. The command
-// reaches the page only if the page frame is still showing the page the controls are for, so a
-// click as one page gives way to the next cannot change the wrong page.
+// Do what a control asks of the page. A control's click first stops anything the toolbox's tool is
+// playing on the page (a Motion preview, which hides the page, or Talking Book playback): what
+// the control does should be seen, not played over. The command reaches the page only if the page
+// frame is still showing the page the controls are for, so a click as one page gives way to the
+// next cannot change the wrong page.
 function runPageCommand(command: (page: IPageFrameExports) => unknown): void {
-    getToolboxBundleExports()?.stopMotionPreview();
+    getToolboxBundleExports()?.stopToolPlayback();
     const page = getEditablePageBundleExports();
     if (
         !page ||

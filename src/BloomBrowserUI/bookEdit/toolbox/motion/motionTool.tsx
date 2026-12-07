@@ -36,13 +36,6 @@ import {
 
 /// The motion tool lets you define two rectangles; Bloom Reader will pan & zoom from one to the other
 export class MotionTool extends ToolboxToolReactAdaptor {
-    // The one MotionTool, once the toolbox has made it (see stopMotionPreview).
-    public static theOneMotionTool: MotionTool | undefined;
-
-    public constructor() {
-        super();
-        MotionTool.theOneMotionTool = this;
-    }
     // The MotionControl the toolbox has mounted for us, or null before our panel has been
     // rendered (and again if the toolbox stops offering the tool). Everything below that drives
     // the control only happens while the tool is running -- which is not the same as mounted: the
@@ -769,7 +762,7 @@ export class MotionTool extends ToolboxToolReactAdaptor {
     readonly hiddenStyleName: string = "bloom-hidden-for-animation";
 
     /** Stop the preview of the motion, if one is playing, and show the page again. */
-    public stopPreview(): void {
+    public stopPlayback(): void {
         if (this.rootControl?.state.playing) {
             this.toggleMotionPreviewPlaying();
         }
@@ -1231,12 +1224,4 @@ export class MotionControl extends React.Component<IMotionProps, IMotionState> {
             </RequiresSubscriptionOverlayWrapper>
         );
     }
-}
-
-/**
- * Stop the Motion tool's preview, if one is playing. The bar of controls above the page does this
- * before it does what one of its controls asks, since the preview hides the page.
- */
-export function stopMotionPreview(): void {
-    MotionTool.theOneMotionTool?.stopPreview();
 }

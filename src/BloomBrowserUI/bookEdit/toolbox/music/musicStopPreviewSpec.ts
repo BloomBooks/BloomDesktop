@@ -1,0 +1,31 @@
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { MusicToolControls } from "./musicToolControls";
+
+// The narration the preview plays along with the music. It is a private static of the controls.
+type WithNarration = { narrationPlayer?: { stopListen: () => void } };
+
+afterEach(() => {
+    document.getElementById("musicPlayer")?.remove();
+    (MusicToolControls as unknown as WithNarration).narrationPlayer = undefined;
+});
+
+describe("MusicToolControls.stopPreview", () => {
+    it("stops both the music and the narration of a preview", () => {
+        const player = document.createElement("audio");
+        player.id = "musicPlayer";
+        document.body.appendChild(player);
+        const pause = vi.spyOn(player, "pause").mockImplementation(() => {});
+        const narration = { stopListen: vi.fn() };
+        (MusicToolControls as unknown as WithNarration).narrationPlayer =
+            narration;
+
+        new MusicToolControls({}).stopPreview();
+
+        expect(pause).toHaveBeenCalledTimes(1);
+        expect(narration.stopListen).toHaveBeenCalledTimes(1);
+        expect(
+            (MusicToolControls as unknown as WithNarration).narrationPlayer,
+            "a later preview starts its own narration",
+        ).toBeUndefined();
+    });
+});

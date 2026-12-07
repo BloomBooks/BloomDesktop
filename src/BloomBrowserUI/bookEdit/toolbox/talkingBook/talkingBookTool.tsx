@@ -152,6 +152,14 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         }
     }
 
+    // Stops Play, Check or Listen to the Whole Page, if one is playing. See ITool.stopPlayback.
+    public stopPlayback() {
+        const audioRecorder = getAudioRecorder();
+        if (audioRecorder) {
+            void audioRecorder.stopPlaybackAsync();
+        }
+    }
+
     // The bloom-describedImage wrappers and the visible "|" phrase-delimiter spans. Everything else
     // this tool adds is bloom-ui, not in the DOM (the ::highlight registry), or tool state, which
     // detachFromPage deals with.

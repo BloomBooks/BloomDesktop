@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoot, unmountRoot } from "../../utils/reactRender";
 
 // The bar asks the page frame (through its exports) to do what a control asks, and the toolbox to
-// end a Motion preview first. Both frames are stand-ins here.
+// stop anything its tool is playing first. Both frames are stand-ins here.
 const mocks = vi.hoisted(() => ({
     pageIdInFrame: "page-a" as string | undefined,
     setChangeLayoutMode: vi.fn(),
     setToolboxEnabled: vi.fn(),
     setTemplatePageLabel: vi.fn(),
-    stopMotionPreview: vi.fn(),
+    stopToolPlayback: vi.fn(),
     editingDisabled: false,
 }));
 
@@ -23,7 +23,7 @@ vi.mock("./workspaceFrames", () => ({
                   setTemplatePageLabel: mocks.setTemplatePageLabel,
               },
     getToolboxBundleExports: () => ({
-        stopMotionPreview: mocks.stopMotionPreview,
+        stopToolPlayback: mocks.stopToolPlayback,
     }),
     getWorkspaceBundleExports: () => ({}),
 }));
@@ -47,7 +47,7 @@ beforeEach(() => {
     mocks.pageIdInFrame = "page-a";
     mocks.setChangeLayoutMode.mockClear();
     mocks.setToolboxEnabled.mockClear();
-    mocks.stopMotionPreview.mockClear();
+    mocks.stopToolPlayback.mockClear();
     mocks.setTemplatePageLabel.mockClear();
     mocks.editingDisabled = false;
     container = document.createElement("div");
@@ -85,12 +85,12 @@ function click(element: HTMLElement): void {
 }
 
 describe("a control in the bar above the page", () => {
-    it("asks the page it was shown for to do what it does, after ending a Motion preview", () => {
+    it("asks the page it was shown for to do what it does, after stopping what the toolbox is playing", () => {
         const input = showSwitchForPage("page-a");
 
         click(input);
 
-        expect(mocks.stopMotionPreview).toHaveBeenCalledTimes(1);
+        expect(mocks.stopToolPlayback).toHaveBeenCalledTimes(1);
         expect(mocks.setChangeLayoutMode).toHaveBeenCalledWith(true);
     });
 

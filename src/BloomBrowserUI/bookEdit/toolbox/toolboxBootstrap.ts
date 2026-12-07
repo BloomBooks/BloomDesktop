@@ -5,6 +5,7 @@ import {
     applyToolboxStateToUpdatedPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
+    stopToolPlayback,
 } from "./toolbox";
 import {
     scheduleMarkupUpdateAfterPaste,
@@ -16,7 +17,6 @@ import { ToolBox } from "./toolbox";
 import TalkingBookTool from "./talkingBook/talkingBookTool";
 import "errorHandler";
 import { isGamePageInPlay, setActiveDragActivityTab } from "./games/GameTool";
-import { stopMotionPreview } from "./motion/motionTool";
 import { registerAllToolboxTools } from "./registerAllToolboxTools";
 // Explicit imports needed so that these symbols are in local scope for the window.toolboxBundle object
 import {
@@ -90,7 +90,7 @@ export interface IToolboxFrameExports {
     removeToolMarkupFromPageClone(pageClone: HTMLElement): void;
     setActiveDragActivityTab(tab: number): void;
     isGamePageInPlay(): boolean;
-    stopMotionPreview(): void;
+    stopToolPlayback(): void;
     getTheOneAudioRecorderForExportOnly(): IAudioRecorder;
     simulateBlurOnPageFrameMouseDown(): void;
 }
@@ -101,7 +101,7 @@ export {
     removeToolMarkupFromPageClone,
     setActiveDragActivityTab,
     isGamePageInPlay,
-    stopMotionPreview,
+    stopToolPlayback,
 };
 export {
     showSetupDialog,
@@ -222,7 +222,7 @@ const toolboxBundle: ToolboxBundleApi = {
     restartReaderToolsHistoryIn,
     setActiveDragActivityTab,
     isGamePageInPlay,
-    stopMotionPreview,
+    stopToolPlayback,
     getTheOneAudioRecorderForExportOnly,
     copyLeveledReaderStatsToClipboard,
     simulateBlurOnPageFrameMouseDown,

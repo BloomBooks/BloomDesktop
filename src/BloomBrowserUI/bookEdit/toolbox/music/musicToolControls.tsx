@@ -307,6 +307,15 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
         this.setState({ playing: false });
     }
 
+    /** Stop the preview of the background music, and the narration it plays with the music. */
+    public stopPreview() {
+        this.pausePlaying();
+        if (MusicToolControls.narrationPlayer) {
+            MusicToolControls.narrationPlayer.stopListen();
+            MusicToolControls.narrationPlayer = undefined;
+        }
+    }
+
     private setRadio(val: string) {
         const audioEnabled =
             val === "newMusic" && this.state.musicName.length > 0;
@@ -472,6 +481,10 @@ export class MusicToolAdaptor extends ToolboxToolReactAdaptor {
         if (this.controlsElement) {
             this.controlsElement.pausePlaying();
         }
+    }
+    // See ITool.stopPlayback.
+    public stopPlayback() {
+        this.controlsElement?.stopPreview();
     }
     public newPageReady() {
         if (this.controlsElement) {
