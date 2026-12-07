@@ -18,7 +18,12 @@ import {
     waitForEditTabSettled,
     type IBookPage,
 } from "./bookMaking";
-import { runPageMenuCommand, selectPage } from "./pageThumbnails";
+import {
+    pageMenuItem,
+    runPageMenuCommand,
+    selectPage,
+    type PageMenuCommand,
+} from "./pageThumbnails";
 import { slowed } from "../fixtures/slowMode";
 
 /** The Edit tab's frame holding the page thumbnails. Throws if the Edit tab is not showing. */
@@ -100,20 +105,7 @@ export async function duplicatePageWithContextMenu(
     // still loading one. See waitForEditTabSettled.
     await waitForEditTabSettled(page);
     const before = await getPages(page);
-    const target = thumbnail(page, pageId);
-    await target.waitFor({ state: "visible", timeout: slowed(30000) });
-    await target.click({ button: "right" });
-    // The menu is portaled into the shell document, not the page list's own frame.
-    const item = page.getByRole("menuitem", {
-        name: "Duplicate Page",
-        exact: true,
-    });
-    await item.waitFor({ state: "visible", timeout: slowed(30000) });
-    await expect(
-        item,
-        "Duplicate Page is disabled in the page's right-click menu.",
-    ).toBeEnabled();
-    await item.click();
+    await rightClickAndChoose(page, pageId, "Duplicate Page");
     return waitForOneNewPage(
         page,
         before,
@@ -129,14 +121,24 @@ export async function duplicatePageWithContextMenu(
 export async function clickPageMenuItem(
     page: Page,
     pageId: string,
-    itemName: string,
+    itemName: PageMenuCommand,
 ): Promise<void> {
     await waitForEditTabSettled(page);
+    await rightClickAndChoose(page, pageId, itemName);
+}
+
+// Right-click a page's thumbnail and click an item of its menu. The caller has already waited for
+// the Edit tab to settle.
+async function rightClickAndChoose(
+    page: Page,
+    pageId: string,
+    itemName: PageMenuCommand,
+): Promise<void> {
     const target = thumbnail(page, pageId);
     await target.waitFor({ state: "visible", timeout: slowed(30000) });
     await target.click({ button: "right" });
     // The menu is portaled into the shell document, not the page list's own frame.
-    const item = page.getByRole("menuitem", { name: itemName, exact: true });
+    const item = pageMenuItem(page, itemName);
     await item.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         item,

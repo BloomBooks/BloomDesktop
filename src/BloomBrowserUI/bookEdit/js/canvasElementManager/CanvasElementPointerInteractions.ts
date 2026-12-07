@@ -34,7 +34,6 @@ export interface ICanvasElementPointerInteractionsHost {
         element: HTMLElement | undefined,
     ) => void;
 
-    isPictureCanvasElement: (canvasElement: HTMLElement) => boolean;
     duplicateCanvasElementBox: (
         canvasElement: HTMLElement,
         sameLocation?: boolean,
@@ -364,6 +363,21 @@ export class CanvasElementPointerInteractions {
         );
     }
 
+    /**
+     * The canvas element that holds the table under the mouse, if any. The event's target is
+     * whatever is painted over the table (the Comical canvas), so this looks at the point. A
+     * nested table lies in a cell of the outer one, so this finds the outer table's canvas
+     * element too; so does a cell's picture, whose own canvas element lies inside the table.
+     */
+    private canvasElementHoldingTableAt(
+        event: MouseEvent,
+    ): HTMLElement | undefined {
+        const cell = (event.target as Element).ownerDocument
+            .elementsFromPoint(event.clientX, event.clientY)
+            .find((element) => element.classList.contains("bloom-cell"));
+        return cell?.closest<HTMLElement>(kCanvasElementSelector) ?? undefined;
+    }
+
     // MUST be defined this way, rather than as a member function, so that it can
     // be passed directly to addEventListener and still get the correct 'this'.
     public onMouseDown = (event: MouseEvent) => {
@@ -393,6 +407,14 @@ export class CanvasElementPointerInteractions {
         ) {
             event.preventDefault();
             event.stopPropagation();
+            // A line of the table belongs to the canvas element that holds the table, so
+            // pressing one makes that canvas element the active one, as a press in a text cell
+            // does. After a press on a picture in a cell, which makes the picture's own canvas
+            // element active, this is how the table gets its handles and toolbar back.
+            const tableElement = this.canvasElementHoldingTableAt(event);
+            if (tableElement && tableElement !== this.host.getActiveElement()) {
+                this.host.setActiveElement(tableElement);
+            }
             return;
         }
 

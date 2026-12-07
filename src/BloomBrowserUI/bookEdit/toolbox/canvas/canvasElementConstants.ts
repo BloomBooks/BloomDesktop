@@ -40,3 +40,7 @@ export const kImageFitModeCoverValue = "cover";
 // name as HtmlDom.kImageContainerClass.
 export const kImageContainerClass = "bloom-imageContainer";
 export const kImageContainerSelector = `.${kImageContainerClass}`;
+
+// The class Bloom puts on a video slot. Lives here for the same reason as kImageContainerClass;
+// videoUtils.ts re-exports it.
+export const kVideoContainerClass = "bloom-videoContainer";
