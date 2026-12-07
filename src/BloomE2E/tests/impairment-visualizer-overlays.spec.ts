@@ -48,6 +48,7 @@ import {
     setToolTurnedOn,
     toolboxFrame,
 } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 // Putting a picture over a picture takes the Canvas tool, which is a Pro feature, so the collection
 // is on the Test enterprise subscription.
@@ -166,7 +167,7 @@ async function expectColors(
                     last = await readColors(page, front);
                     return check(last);
                 },
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(true);
     } catch {
@@ -257,7 +258,7 @@ test("the Impairment Visualizer changes a picture placed over a picture, and kee
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const frontIndex = await step(
         "Make a book with a picture of red, green and blue stripes, and put a green picture over its blue stripe",

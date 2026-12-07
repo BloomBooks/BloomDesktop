@@ -28,6 +28,7 @@ import {
     keepDataTextUpToDate,
     matchGroupFontSizesToLanguage1,
 } from "./bloomEditing";
+import { noteBoxesSetUp } from "./boxesSetUp";
 import { setupInlineImages } from "./inlineImages";
 
 /**
@@ -293,6 +294,7 @@ export function setUpBoxesBuiltAfterLoad(
     boxes.forEach((box) => attachToCkEditor(box));
     // After CKEditor, which can replace the boxes' nodes, as at page load.
     activateLongPressFor($boxes);
+    noteBoxesSetUp(boxes);
 }
 
 function boxesOf(group: HTMLElement): HTMLElement[] {

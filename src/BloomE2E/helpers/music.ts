@@ -33,6 +33,7 @@ import {
 } from "./bookMaking";
 import { realClickAt } from "./realClick";
 import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /** The three choices of the Music tool, by the value its radio buttons carry. */
 export type MusicChoice = "noMusic" | "continueMusic" | "newMusic";
@@ -100,7 +101,7 @@ export async function chooseMusicFile(
     await expect(
         frame.locator("#musicFilename"),
         `The Music tool never showed ${Path.basename(filePath)} as the page's music.`,
-    ).toHaveText(Path.parse(filePath).name, { timeout: 30000 });
+    ).toHaveText(Path.parse(filePath).name, { timeout: slowed(30000) });
 }
 
 /**
@@ -236,7 +237,7 @@ export async function playMusicInTool(page: Page): Promise<void> {
                 return playback.playing && playback.currentTime > kHeardSeconds;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "The Music tool's Play button never got its player under way.",
             },
@@ -263,7 +264,7 @@ export async function expectPreviewMusicHeard(
                     underWay: music.currentTime > kHeardSeconds,
                 };
             },
-            { timeout: 15000, message },
+            { timeout: slowed(15000), message },
         )
         .toEqual({ file, playing: true, underWay: true });
 }
@@ -278,7 +279,7 @@ export async function stopMusicInTool(page: Page): Promise<void> {
     await frame.locator("#musicPreview").click();
     await expect
         .poll(async () => (await getMusicToolPlayback(page)).playing, {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: "The Music tool's Play button never stopped its player.",
         })
         .toBe(false);

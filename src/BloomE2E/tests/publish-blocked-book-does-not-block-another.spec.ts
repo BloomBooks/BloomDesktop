@@ -34,6 +34,7 @@ import {
 import { readFeatureContent } from "../helpers/subscriptionFeatures";
 import { enableToolForBook } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -49,7 +50,7 @@ test("a book that cannot be published because of its overlay does not stop anoth
     bloomApp,
 }) => {
     // Two books and a restart.
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     const page = bloomApp.page;
 
     const overlayFolder = await step(
@@ -127,7 +128,7 @@ test("a book that cannot be published because of its overlay does not stop anoth
             await switchTab(basic, "publish");
             await expect
                 .poll(() => getPublishDestinationsOffered(basic), {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message:
                         "The Publish tab should offer destinations for the book with no overlay.",
                 })

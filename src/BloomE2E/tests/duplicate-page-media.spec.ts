@@ -44,6 +44,7 @@ import {
     trimVideoStart,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "duplicate-page-media", languages: ["en"] },
@@ -67,7 +68,7 @@ test.describe("duplicating a page with narration or a video", () => {
     test("builds a book with a text page and a video page [Test Case ID 810]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // Import Recording, which redoes the recording, is a Pro-tier feature; see
         // import-recording.spec.ts.
         await setBranding(page, "Sample-Pro");
@@ -83,7 +84,7 @@ test.describe("duplicating a page with narration or a video", () => {
     test("recording again on a copy leaves the original page's recording alone [Test Case ID 810]", async ({
         page,
     }, testInfo) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const secondRecordingFile = testInfo.outputPath("second-recording.mp3");
         writeSecondSampleNarration(secondRecordingFile);
 
@@ -166,7 +167,7 @@ test.describe("duplicating a page with narration or a video", () => {
     test("trimming the video on a copy leaves the original page's video untrimmed [Test Case ID 810]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         // "Add a video."
         await goToPage(page, videoPage.id);

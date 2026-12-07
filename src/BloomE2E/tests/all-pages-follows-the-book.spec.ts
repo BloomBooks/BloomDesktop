@@ -51,6 +51,7 @@ import {
     movePageToSlotOf,
     openRemovePageDialog,
 } from "../helpers/pageList";
+import { kPageLayoutUpdateTimeout } from "../helpers/pageLayoutUpdate";
 import { askForPageSize, getPageSize, setPageSize } from "../helpers/pageSize";
 import { selectPage } from "../helpers/pageThumbnails";
 import {
@@ -90,6 +91,7 @@ import {
     switchTab,
 } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "all-pages-follows", languages: ["en"] },
@@ -104,9 +106,6 @@ let widerBookFolder: string;
 let calendarFolder: string;
 
 const kGroup = ".bloom-translationGroup";
-
-// How long BL-16893's page layout update may take: it loads every page of the book off-screen.
-const kPageLayoutUpdateTimeout = 120_000;
 
 /** Wait until the Edit tab's zoom is `zoom`. */
 async function expectZoom(page: Page, zoom: number, when: string) {
@@ -154,7 +153,7 @@ async function waitForGridAtPageSize(page: Page, layoutId: string) {
 
 test.describe("All Pages follows the book", () => {
     test("builds a book with six text pages", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 6);
         const contentPages = await getContentPages(page);
@@ -169,7 +168,7 @@ test.describe("All Pages follows the book", () => {
     test("adding, duplicating, removing and moving a page each leave All Pages showing the book's new order, with a page that can be edited", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await goToPage(page, (await getContentPages(page))[1].id);
         await expectGridToMatchBook(page);
 
@@ -289,7 +288,7 @@ test.describe("All Pages follows the book", () => {
     test("the zoom buttons, and a window made narrower and wider, keep the page being edited where it is on screen, and each time the pages then hold still", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const edited = (await getContentPages(page))[2];
         await goToPage(page, edited.id);
         await choosePageView(page, "all");
@@ -390,7 +389,7 @@ test.describe("All Pages follows the book", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         // All Pages at the zoom that fits two A5 portrait pages, then a little further out.
         await choosePageView(page, "one");
         const { minZoom, maxZoom } = await getZoom(page);
@@ -472,7 +471,7 @@ test.describe("All Pages follows the book", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // All Pages, fitted to the book in the window the run started with.
         await editBook(page, bookFolder);
         await choosePageView(page, "one");
@@ -503,7 +502,7 @@ test.describe("All Pages follows the book", () => {
     test("a very small page size keeps the facing pages side by side without zooming out, and a size for a screen shows single pages in reading order", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         // Start from the zoom that fits two of the book's A4 landscape pages.
         await choosePageView(page, "one");
         await choosePageView(page, "all");
@@ -553,7 +552,7 @@ test.describe("All Pages follows the book", () => {
     test("after the book's appearance changes, every page around the one being edited is drawn in the new appearance", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const contentPages = await getContentPages(page);
         const edited = contentPages[1];
         await goToPage(page, edited.id);
@@ -595,7 +594,7 @@ test.describe("All Pages follows the book", () => {
                 .poll(
                     () => getMarginBoxOnPage(page, other).catch(() => before),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: `Page ${other} was not drawn in the new appearance.`,
                     },
                 )
@@ -605,7 +604,7 @@ test.describe("All Pages follows the book", () => {
     test("in a long book, clicking the last page and then the first in the page list shows the pages around each", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, (await getContentPages(page))[0].id);
         await addPage(page, "Just Text", 22);
         const pages = await getPages(page);
@@ -632,7 +631,7 @@ test.describe("All Pages follows the book", () => {
     test("after a page size change with One Page, choosing All Pages and clicking another page before the progress box goes to that page, and the update comes back to it", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const pages = await getPages(page);
         const start = (await getContentPages(page))[2];
         const target = getFacingPage(pages, start.id);
@@ -655,7 +654,7 @@ test.describe("All Pages follows the book", () => {
         // The page clicked asks for the update itself once it shows, and Bloom starts it then.
         await expect
             .poll(() => getUpdateBookProgressCount(page), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "Bloom never brought the book up to date after the click on another page.",
             })
@@ -674,7 +673,7 @@ test.describe("All Pages follows the book", () => {
     test("a click on another page while the progress box is up changes nothing, and once it is done the page being edited is back and other pages open on a click", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const pages = await getPages(page);
         const edited = (await getContentPages(page))[2];
         const other = getFacingPage(pages, edited.id);
@@ -700,7 +699,7 @@ test.describe("All Pages follows the book", () => {
 
         await expect
             .poll(() => isPageChangeUnderway(page), {
-                timeout: 5000,
+                timeout: slowed(5000),
                 message:
                     "The wait cursor stayed over the pages after a click Bloom could not take.",
             })
@@ -720,7 +719,7 @@ test.describe("All Pages follows the book", () => {
     test("Duplicate Page from the page list's menu, overtaken by a click on another page in the grid, goes to the page clicked and still duplicates the page right-clicked", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // The page list offers its menu only on the page being edited.
         const rightClicked = (await getContentPages(page))[6];
         const clicked = getFacingPage(await getPages(page), rightClicked.id);
@@ -744,7 +743,7 @@ test.describe("All Pages follows the book", () => {
 
         await expect
             .poll(async () => (await getPages(page)).length, {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: "Bloom never duplicated the page.",
             })
             .toBe(before.length + 1);
@@ -770,7 +769,7 @@ test.describe("All Pages follows the book", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await choosePageView(page, "one");
         calendarFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 28);
@@ -822,7 +821,7 @@ test.describe("All Pages follows the book", () => {
     test("in a calendar longer than the grid, a page clicked in the bottom row opens exactly where it was on screen", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const pages = await getPages(page);
         const edited = pages[Math.round((pages.length * 2) / 3)];
         await goToPage(page, edited.id);
@@ -866,7 +865,7 @@ test.describe("All Pages follows the book", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const level = readPageLayoutUpdateLevel(bookFolder);
         expect(level, "test setup: the book should record its level").toMatch(
             /^\d+$/,

@@ -7,6 +7,7 @@
 // AutomationId, so that nothing depends on the words of Bloom's UI language.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
 
 /** Which of the box's two choices to take before pressing OK. */
 export type JpegWarningChoice = "useJpeg" | "cancelImport";
@@ -120,7 +121,7 @@ do {
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_CHOICE: choice,
                 },
-                timeout: timeoutMs + 60000,
+                timeout: timeoutMs + slowed(60000),
             },
             (error, stdout, stderr) =>
                 error

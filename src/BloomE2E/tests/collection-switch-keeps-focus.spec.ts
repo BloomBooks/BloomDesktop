@@ -34,6 +34,7 @@ import {
     isBloomActive,
     startFocusRecording,
 } from "../helpers/windowFocus";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "switch-focus-first", languages: ["en"] },
@@ -49,7 +50,7 @@ test("Bloom stays the active application when the user changes collections [Test
             "on CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
     // A book made, and a whole workspace closed and built again twice.
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     const firstCollection = bloomApp.collectionDir;
     const bookTitle = "Focus Book";
 
@@ -68,7 +69,7 @@ test("Bloom stays the active application when the user changes collections [Test
             bloomApp.bloomPid,
             "Sanity check: Bloom should be the active application before the user changes " +
                 "collections",
-            60000,
+            slowed(60000),
         );
     });
 

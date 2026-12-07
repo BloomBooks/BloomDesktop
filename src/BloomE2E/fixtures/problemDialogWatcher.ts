@@ -21,6 +21,7 @@
 
 import type { Browser, Page } from "@playwright/test";
 import { closeReactDialog } from "../helpers/api";
+import { slowed } from "./slowMode";
 
 /** One problem Bloom reported while a test was running. */
 export interface IBloomProblem {
@@ -104,10 +105,10 @@ async function gatherProblemDetail(
     let detail: string | undefined;
     const learnMore = page.getByText(/learn more/i).first();
     if (await learnMore.count()) {
-        await learnMore.click({ timeout: 3000 });
+        await learnMore.click({ timeout: slowed(3000) });
         const full = await page
             .locator(".problem-dialog")
-            .innerText({ timeout: 3000 })
+            .innerText({ timeout: slowed(3000) })
             .catch(() => undefined);
         if (full) {
             // Trim to the useful part: from "Exception Details" onward when it is there.

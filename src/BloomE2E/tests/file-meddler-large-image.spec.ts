@@ -37,6 +37,7 @@ import {
     readImageFileSize,
 } from "../helpers/images";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "file-meddler-large-image", languages: ["en"] },
@@ -85,7 +86,7 @@ async function expectMeddlerLocksNewFiles(
     };
     await expect
         .poll(lockedNow, {
-            timeout: 30000,
+            timeout: slowed(30000),
             intervals: [20],
             message:
                 "meddle.exe never locked a new file in the collection's folder, so it is not meddling.",
@@ -93,7 +94,7 @@ async function expectMeddlerLocksNewFiles(
         .toBe(true);
     await expect
         .poll(() => tryOpen(probe), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "meddle.exe never let go of the file it locked.",
         })
         .toBe("open");
@@ -154,7 +155,7 @@ async function pasteOnCover(page: Page): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     "The cover never showed the pasted picture while the meddler was running.",
             },
@@ -192,7 +193,7 @@ async function expectCoverInPreview(
                     };
                 }),
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "The Collections tab's preview never showed the cover with the pasted picture.",
             },
@@ -225,7 +226,7 @@ async function readWhenFree<T>(read: () => T, what: string): Promise<T> {
                     return true;
                 }, false),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `meddle.exe never let go of ${what}.`,
             },
         )
@@ -275,7 +276,7 @@ async function expectBookSaved(
 ): Promise<void> {
     await expect
         .poll(() => readSavedCoverPicture(bookFolder), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never saved ${bookHtmlPath(bookFolder)} with the pasted picture on its cover.`,
         })
         .toBe(pictureFile);
@@ -304,7 +305,7 @@ async function expectBookSaved(
                     : false;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom never made ${thumbnailPath} from the pasted picture (an old file, none, or its square error icon).`,
             },
         )
@@ -342,7 +343,7 @@ async function expectBookSaved(
                         : undefined;
                 }),
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "The book's button on the Collections tab never showed its new thumbnail.",
             },
@@ -356,7 +357,7 @@ for (const titled of [false, true]) {
         page,
         bloomApp,
     }, testInfo) => {
-        test.setTimeout(400000);
+        test.setTimeout(slowed(400000));
         const largePicture = testInfo.outputPath("large-photo.jpg");
         await makeJpegFile(page, largePicture, LARGE_WIDTH, LARGE_HEIGHT);
         expect(

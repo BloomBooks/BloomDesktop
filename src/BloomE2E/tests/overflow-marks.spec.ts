@@ -57,6 +57,7 @@ import {
 } from "../helpers/publish";
 import { getZoom, setZoom, switchTab } from "../helpers/workspace";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "overflow-marks", languages: ["en"] },
@@ -89,7 +90,7 @@ test.describe("marks on text that does not fit", () => {
     test("builds an A5 book with three Basic Text & Image pages", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image", 3);
         pages = await getContentPages(page);
@@ -463,7 +464,7 @@ test.describe("marks on text that does not fit", () => {
         page,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const box = await textBoxOnPage(page, pages[1].id);
         await fillTextBoxPastItsBottom(page, box);
         await expectTextBoxMarkedAsOverflowing(page, box, "the box");

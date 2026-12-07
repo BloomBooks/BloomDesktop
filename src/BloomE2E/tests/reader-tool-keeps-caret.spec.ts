@@ -34,6 +34,7 @@ import {
     makeLeveledBookWithTextPage,
 } from "../helpers/readerTools";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reader-tool-keeps-caret", languages: ["en"] },
@@ -47,7 +48,7 @@ async function waitForWordsOnPage(page: Page, count: number, why: string) {
     await expect(
         leveledReaderStat(page, "words-this-page"),
         `The Leveled Reader never counted ${count} words on the page ${why}.`,
-    ).toHaveText(String(count), { timeout: 15000 });
+    ).toHaveText(String(count), { timeout: slowed(15000) });
 }
 
 /**

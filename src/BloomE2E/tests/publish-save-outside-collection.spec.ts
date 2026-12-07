@@ -29,6 +29,7 @@ import {
     type PublishDestination,
 } from "../helpers/publish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -115,7 +116,7 @@ test("Bloom refuses to save a published file inside the collection folder, and s
         "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
             "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const collectionDir = bloomApp.collectionDir;
     let bookFolder = "";
@@ -171,7 +172,7 @@ test("Bloom refuses to save a published file inside the collection folder, and s
                     await expect(
                         save,
                         `The ${format.destination} screen's save button should be enabled.`,
-                    ).toBeEnabled({ timeout: 180000 });
+                    ).toBeEnabled({ timeout: slowed(180000) });
 
                     const foregroundBefore = await getForegroundWindow();
                     const answered = page.waitForResponse(
@@ -180,13 +181,13 @@ test("Bloom refuses to save a published file inside the collection folder, and s
                             new URL(response.url()).pathname.endsWith(
                                 `/${format.endpoint}`,
                             ),
-                        { timeout: 300000 },
+                        { timeout: slowed(300000) },
                     );
                     await save.click();
                     await answerSaveAsDialog(
                         bloomApp.bloomPid,
                         refusedPath,
-                        60000,
+                        slowed(60000),
                         foregroundBefore,
                     );
 
@@ -210,7 +211,7 @@ test("Bloom refuses to save a published file inside the collection folder, and s
                     await answerSaveAsDialog(
                         bloomApp.bloomPid,
                         allowedPath,
-                        60000,
+                        slowed(60000),
                         foregroundBefore,
                     );
                     const response = await answered;
@@ -225,7 +226,7 @@ test("Bloom refuses to save a published file inside the collection folder, and s
                                     ? fs.statSync(allowedPath).size
                                     : 0,
                             {
-                                timeout: 120000,
+                                timeout: slowed(120000),
                                 message: `Bloom should have saved the ${format.destination} file to ${allowedPath}`,
                             },
                         )

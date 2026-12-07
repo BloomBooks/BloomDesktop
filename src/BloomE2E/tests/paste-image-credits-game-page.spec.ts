@@ -40,6 +40,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -71,7 +72,7 @@ test("Paste Image Credits credits neither a game page's stock GIFs nor its butto
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The Copyright and License dialog's fields and buttons are found by their English wording,
     // and a freshly launched Bloom takes its UI language from the operating system.
@@ -114,7 +115,7 @@ test("Paste Image Credits credits neither a game page's stock GIFs nor its butto
                 userPicture,
                 "OK in the Copyright and License dialog did not put the copyright on the user's picture.",
             ).toHaveAttribute("data-copyright", new RegExp(USER_HOLDER), {
-                timeout: 30000,
+                timeout: slowed(30000),
             });
         },
     );

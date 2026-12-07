@@ -5,6 +5,7 @@
 // person does: type into the search box, click a result, then OK or Cancel.
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** A language to pick in the language chooser. */
 export interface IChooserLanguage {
@@ -35,7 +36,10 @@ function languageChooser(page: Page): Locator {
 
 /** Wait until the language chooser is showing. */
 export async function waitForLanguageChooser(page: Page): Promise<void> {
-    await languageChooser(page).waitFor({ state: "visible", timeout: 30000 });
+    await languageChooser(page).waitFor({
+        state: "visible",
+        timeout: slowed(30000),
+    });
 }
 
 /**
@@ -52,7 +56,7 @@ export async function pickLanguageInChooser(
     // Each result card shows its code on its own; the search results come in as you type.
     const result = chooser.getByText(language.code, { exact: true }).first();
     try {
-        await result.waitFor({ state: "visible", timeout: 30000 });
+        await result.waitFor({ state: "visible", timeout: slowed(30000) });
     } catch (e) {
         throw new Error(
             `Searching the language chooser for "${language.search}" offered no language "${language.code}". ` +

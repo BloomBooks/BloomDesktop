@@ -79,6 +79,7 @@ export const TeamCollectionButton: React.FunctionComponent<{
                 />
             )}
             <TopBarButton
+                testId="team-collection-button"
                 iconPath={iconPath}
                 labelL10nKey=""
                 labelEnglish={statusLabel}

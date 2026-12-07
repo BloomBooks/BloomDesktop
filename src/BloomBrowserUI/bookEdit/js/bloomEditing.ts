@@ -29,6 +29,7 @@ import {
     setupInlineImages,
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
+import { noteBoxesSetUp } from "./boxesSetUp";
 import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
@@ -50,6 +51,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -492,7 +494,13 @@ export function AddLanguageTags(container) {
 // than once per box. (The tag is drawn by an absolutely positioned :after, so it does not change a
 // box's width.)
 export function addLanguageTagsToBoxes(boxes: JQuery) {
-    const editableBoxes = boxes.filter("[contentEditable=true]").toArray();
+    // An AI translation's box keeps the name stored with it (see languageName.ts), even where
+    // languageTagFor would give it no tag: removing the attribute would lose the name from the
+    // book when the page is saved.
+    const editableBoxes = boxes
+        .filter("[contentEditable=true]")
+        .toArray()
+        .filter((box) => !storedAiLanguageName(box));
     const tags = editableBoxes.map((box) => languageTagFor(box));
     editableBoxes.forEach((box, index) => {
         // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
@@ -539,14 +547,10 @@ function languageTagFor(box: HTMLElement): string | undefined {
         return undefined;
     }
 
-    let whatToSay = "";
-    if (key !== undefined) {
-        whatToSay = theOneLocalizationManager.getText(key);
-        if (!whatToSay) {
-            whatToSay = key; //just show the code
-        }
+    if (key === undefined) {
+        return "";
     }
-    return whatToSay;
+    return languageNameForBox(box);
 }
 
 function SetBookCopyrightAndLicenseButtonVisibility(container) {
@@ -1149,6 +1153,9 @@ export function SetupElements(
     const editableJQuery = $(container).find(".bloom-editable");
 
     activateLongPressFor(editableJQuery);
+    // So that a table operation that follows does not set these boxes up a second time, while it
+    // still sets up the copies it makes of them.
+    noteBoxesSetUp(editableJQuery);
 
     // make any added over-picture elements draggable and clickable
     if (theOneCanvasElementManager) {

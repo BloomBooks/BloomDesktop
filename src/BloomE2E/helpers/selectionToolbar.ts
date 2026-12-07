@@ -10,6 +10,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
+import { slowed } from "../fixtures/slowMode";
 
 /** The toolbar's buttons that turn one kind of formatting on or off for the selection. */
 export type SelectionToolbarButton =
@@ -45,7 +46,7 @@ export async function selectLastWordIn(
     await expect(
         shownToolbar(frame),
         `Bloom did not show the selection toolbar although "${selected}" is selected.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     return selected;
 }
 
@@ -82,7 +83,7 @@ export async function selectTextIn(
     await expect(
         shownToolbar(frame),
         `Bloom did not show the selection toolbar although "${selected}" is selected.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 }
 
 /**
@@ -188,7 +189,7 @@ export async function toggleSelectionFormatting(
     await clickSelectionToolbarButton(page, button);
     await expect
         .poll(() => isSelectionToolbarButtonOn(frame, button), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Clicking the selection toolbar's ${button} button did not turn it ${wasOn ? "off" : "on"}.`,
         })
         .toBe(!wasOn);
@@ -213,7 +214,9 @@ export async function chooseSelectionTextColor(
         .contentFrame()
         .locator(".cke_colorblock");
     const swatches = panel.locator("a.cke_colorbox > span.cke_colorbox");
-    await swatches.first().waitFor({ state: "visible", timeout: 15000 });
+    await swatches
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(15000) });
     const colors = (
         await swatches.evaluateAll((elements) =>
             elements.map((e) => getComputedStyle(e).backgroundColor),
@@ -228,7 +231,7 @@ export async function chooseSelectionTextColor(
     await expect(
         frame.locator(".cke_panel:visible"),
         "The selection toolbar's color panel did not close after a color was clicked.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** How a run of text in a text box is drawn. */

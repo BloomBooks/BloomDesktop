@@ -28,6 +28,7 @@ import { expectSameRect, type IRect } from "../helpers/geometry";
 import { chooseImageFile } from "../helpers/images";
 import { expectNoOverflowMarks } from "../helpers/overflowMarks";
 import { setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -73,7 +74,7 @@ for (const size of ["A5Landscape", "A5Portrait"]) {
         page,
         step,
     }) => {
-        test.setTimeout(420000);
+        test.setTimeout(slowed(420000));
 
         await step(
             `Make an ${size} Edge to Edge book with full bleed`,

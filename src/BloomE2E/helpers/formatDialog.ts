@@ -37,6 +37,7 @@ import { cssColorToHex, cssPxToPt } from "./cssValues";
 import type { IRect as IGeometryRect } from "./geometry";
 import { realClickAt } from "./realClick";
 import { getZoom, setZoom } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** The gear Bloom adds beside the text box that has the focus. */
 const GEAR = "#formatButton";
@@ -125,7 +126,7 @@ export async function waitForFormatGear(page: Page): Promise<IRect> {
                 return !!gear && gear.width > 0;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "No text box is showing its format gear. A box has to have the focus for its gear to appear (see clickInGroup).",
             },
@@ -288,7 +289,7 @@ export async function openFormatDialog(page: Page): Promise<void> {
     await expect(
         editablePageFrame(page).locator(DIALOG),
         "Clicking the format gear did not open the Format dialog.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -304,11 +305,11 @@ export async function openFormatDialogFromCanvasElementToolbar(
         .locator(
             '#canvas-element-context-controls [data-testid="toolbar-format"]',
         )
-        .click({ timeout: 30000 });
+        .click({ timeout: slowed(30000) });
     await expect(
         frame.locator(DIALOG),
         "Clicking the canvas element's format gear did not open the Format dialog.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** True while the Format dialog is open. */
@@ -355,7 +356,7 @@ export async function showFormatDialogTab(
     await expect(
         pages.first(),
         "The Format dialog is not open, or has no tabs.",
-    ).toBeAttached({ timeout: 30000 });
+    ).toBeAttached({ timeout: slowed(30000) });
     const count = await pages.count();
     let index = -1;
     for (let i = 0; i < count && index < 0; i++) {
@@ -368,11 +369,14 @@ export async function showFormatDialogTab(
             `The Format dialog has no "${tab}" tab for this box. Its tabs: ${tabs.map((t) => t.trim()).join(", ")}.`,
         );
     }
-    await frame.locator(TABS).nth(index).click({ timeout: 30000 });
+    await frame
+        .locator(TABS)
+        .nth(index)
+        .click({ timeout: slowed(30000) });
     await expect(
         pages.nth(index),
         `Clicking the Format dialog's "${tab}" tab did not show its page.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -406,7 +410,7 @@ export async function clickOutsideFormatDialog(page: Page): Promise<void> {
     await expect(
         editablePageFrame(page).locator(DIALOG),
         "The Format dialog stayed open after a click outside it.",
-    ).toBeHidden({ timeout: 30000 });
+    ).toBeHidden({ timeout: slowed(30000) });
 }
 
 /**
@@ -419,7 +423,7 @@ export async function dragFormatDialog(
     dy: number,
 ): Promise<void> {
     const titleBar = editablePageFrame(page).locator(DIALOG_TITLE_BAR);
-    await titleBar.waitFor({ state: "visible", timeout: 30000 });
+    await titleBar.waitFor({ state: "visible", timeout: slowed(30000) });
     const before = (await getFormatDialogPlacement(page)).dialog!;
     const box = (await titleBar.boundingBox())!;
     // Grab the bar left of its middle: the language code sits at its right end.
@@ -443,7 +447,7 @@ export async function dragFormatDialog(
                     : 0;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Dragging the Format dialog's title bar by (${dx}, ${dy}) did not move the dialog.`,
             },
         )
@@ -488,7 +492,7 @@ async function scrollFormatGearTo(
                 return !!gear && isPlaced(gear, viewport);
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The format gear never came to be ${description}.`,
             },
         )
@@ -632,7 +636,7 @@ async function getSelectOptions(
     // been localized, so an empty list means "not yet", never "nothing to offer".
     await expect
         .poll(() => frame.locator(`#${selectId} option`).count(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `The Format dialog's #${selectId} list never got its entries.`,
         })
         .toBeGreaterThan(0);
@@ -651,7 +655,7 @@ async function openSelect2(frame: Frame, selectId: string): Promise<void> {
     await expect(
         frame.locator(".select2-container--open .select2-results__options"),
         `The dropdown for #${selectId} did not open.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 }
 
 /** The dialog's lists of numbers: line spacing on the Characters tab, paragraph spacing on the Paragraph tab. */
@@ -699,7 +703,7 @@ export async function readSpacingListShown(
     await expect(
         frame.locator(".select2-container--open"),
         `The dropdown for #${selectId} did not close.`,
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
     return { chosen, entries };
 }
 
@@ -730,7 +734,7 @@ async function chooseSelect2Option(
         .click();
     await expect
         .poll(() => frame.locator(`#${selectId}`).inputValue(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Choosing ${wanted} did not change the dialog's selection.`,
         })
         .toBe(options[index].value);
@@ -745,7 +749,7 @@ export async function chooseFont(page: Page, fontName: string): Promise<void> {
     const control = frame.locator('#fontSelectComponent [role="combobox"]');
     await control.click();
     const list = frame.locator('[role="listbox"]');
-    await list.waitFor({ state: "visible", timeout: 15000 });
+    await list.waitFor({ state: "visible", timeout: slowed(15000) });
     const option = list.getByRole("option", { name: fontName, exact: true });
     if ((await option.count()) === 0) {
         const offered = await list.getByRole("option").allInnerTexts();
@@ -759,7 +763,7 @@ export async function chooseFont(page: Page, fontName: string): Promise<void> {
     await expect(
         control,
         `The font control did not change to "${fontName}".`,
-    ).toContainText(fontName, { timeout: 15000 });
+    ).toContainText(fontName, { timeout: slowed(15000) });
 }
 
 /**
@@ -779,7 +783,7 @@ export async function chooseFontSize(
     await search.press("Enter");
     await expect
         .poll(() => frame.locator("#size-select").inputValue(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Typing ${points} into the font size box did not select that size.`,
         })
         .toBe(String(points));
@@ -895,7 +899,7 @@ export async function toggleEmphasis(
     await formatDialog(page).locator(`#${emphasis}`).click();
     await expect
         .poll(() => isEmphasisOn(page, emphasis), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Clicking the ${emphasis} button did not turn it ${wasOn ? "off" : "on"}.`,
         })
         .toBe(!wasOn);
@@ -916,9 +920,11 @@ async function backgroundColorOf(element: Locator): Promise<string> {
  */
 async function pickColor(frame: Frame, color: string): Promise<void> {
     const dialog = frame.locator(COLOR_PICKER);
-    await dialog.waitFor({ state: "visible", timeout: 15000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(15000) });
     const swatches = dialog.locator(COLOR_SWATCH);
-    await swatches.first().waitFor({ state: "visible", timeout: 15000 });
+    await swatches
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(15000) });
     const colors = (
         await swatches.evaluateAll((elements) =>
             elements.map((e) => getComputedStyle(e).backgroundColor),
@@ -932,7 +938,7 @@ async function pickColor(frame: Frame, color: string): Promise<void> {
     await swatches.nth(index).click();
     await dialog.getByRole("button", { name: "OK" }).click();
     await expect(dialog, "The color picker did not close after OK.").toBeHidden(
-        { timeout: 15000 },
+        { timeout: slowed(15000) },
     );
 }
 
@@ -950,7 +956,7 @@ async function chooseColorWithButton(
     await pickColor(editablePageFrame(page), color);
     await expect
         .poll(() => backgroundColorOf(button), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `The ${description} button did not change to ${color}.`,
         })
         .toBe(color.toLowerCase());
@@ -990,7 +996,7 @@ async function chooseButton(
     await expect(
         button,
         `Clicking the ${description} button did not select it.`,
-    ).toHaveClass(/selectedIcon/, { timeout: 15000 });
+    ).toHaveClass(/selectedIcon/, { timeout: slowed(15000) });
 }
 
 /** Choose an indent on the Paragraph tab. */
@@ -1063,7 +1069,7 @@ export async function chooseHighlightTextColor(
         await expect(
             checkbox,
             'Clicking "Text Color" on the Highlighting tab did not turn it on.',
-        ).toBeChecked({ timeout: 15000 });
+        ).toBeChecked({ timeout: slowed(15000) });
     }
     await chooseColorWithButton(
         page,
@@ -1141,17 +1147,17 @@ export async function createStyle(
     const dialog = formatDialog(page);
     await dialog.locator("#show-createStyle").click();
     const input = dialog.locator("#style-select-input");
-    await input.waitFor({ state: "visible", timeout: 15000 });
+    await input.waitFor({ state: "visible", timeout: slowed(15000) });
     await input.pressSequentially(styleName);
     const create = dialog.locator("#create-button");
     await expect(
         create,
         `Typing "${styleName}" did not enable the Create button. Style names are letters only.`,
-    ).toBeEnabled({ timeout: 15000 });
+    ).toBeEnabled({ timeout: slowed(15000) });
     await create.click();
     await expect
         .poll(() => getStyleShown(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Creating the style "${styleName}" did not make it the current style.`,
         })
         .toBe(styleName);

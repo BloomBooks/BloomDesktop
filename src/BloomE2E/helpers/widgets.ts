@@ -15,6 +15,7 @@ import {
     waitForEditTabSettled,
 } from "./bookMaking";
 import { armFileChooser } from "./talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 const kWidgetTextId = "widget-text";
 
@@ -42,7 +43,9 @@ export async function putWidgetOnPage(
  * widget of the suite's fixtures (fixtures/widgets) shows its text in the same element.
  */
 export async function getWidgetText(widget: FrameLocator): Promise<string> {
-    return widget.locator(`#${kWidgetTextId}`).innerText({ timeout: 30000 });
+    return widget
+        .locator(`#${kWidgetTextId}`)
+        .innerText({ timeout: slowed(30000) });
 }
 
 /**
@@ -70,7 +73,7 @@ export async function movePointerOffWidgetBox(page: Page): Promise<void> {
             () =>
                 editablePageFrame(page).locator(".chooseWidgetButton").count(),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "The widget box kept its Choose Widget button after the pointer left it.",
             },
@@ -93,10 +96,10 @@ export async function waitForEditTabWidget(
             () =>
                 editTabWidgetFrame(page)
                     .locator(`#${kWidgetTextId}`)
-                    .innerText({ timeout: 2000 })
+                    .innerText({ timeout: slowed(2000) })
                     .catch((e: Error) => `(no widget text yet: ${e.message})`),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The widget on the page should show "${text}".`,
             },
         )
@@ -241,7 +244,7 @@ export async function chooseWidgetOnPage(
     await expect(
         box,
         "The widget box never took the chosen widget.",
-    ).not.toHaveClass(/bloom-noWidgetSelected/, { timeout: 30000 });
+    ).not.toHaveClass(/bloom-noWidgetSelected/, { timeout: slowed(30000) });
     await expect(
         box.locator("iframe"),
         "The widget box should show the widget in a frame.",
@@ -256,7 +259,7 @@ export async function chooseWidgetOnPage(
 export async function getWidgetSrcOnPage(page: Page): Promise<string> {
     const src = await editablePageFrame(page)
         .locator(".bloom-widgetContainer iframe")
-        .getAttribute("src", { timeout: 30000 });
+        .getAttribute("src", { timeout: slowed(30000) });
     if (src === null) throw new Error("The widget frame has no src.");
     return src;
 }
@@ -282,7 +285,7 @@ export async function replaceWidgetOnPage(
     await clickChooseWidgetAndPick(page, widgetPath);
     await expect
         .poll(() => getWidgetSrcOnPage(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The widget box never took the new widget; its frame still shows ${before}.`,
         })
         .not.toBe(before);
@@ -313,7 +316,7 @@ async function clickChooseWidgetAndPick(
                 return chooseButton.isVisible();
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Hovering the widget box never showed its Choose Widget button.",
             },
