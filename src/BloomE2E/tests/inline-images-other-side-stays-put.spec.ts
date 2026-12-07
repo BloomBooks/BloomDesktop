@@ -38,6 +38,7 @@ import {
     resizeInlineImage,
     scrollBlockToTop,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -150,7 +151,7 @@ test("dragging one picture down, pushing the one below it, does not move the pic
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let ids = { upperRight: "", lowerRight: "", left: "" };
     await step("Make a page with text and three pictures", async () => {
         ids = await makePageWithThreePictures(page);
@@ -192,7 +193,7 @@ test("resizing one picture larger, pushing the one below it, does not move the p
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let ids = { upperRight: "", lowerRight: "", left: "" };
     await step("Make a page with text and three pictures", async () => {
         ids = await makePageWithThreePictures(page);
@@ -237,7 +238,7 @@ test("a picture below on the same side moves down only when the picture above it
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let ids = { upperRight: "", lowerRight: "", left: "" };
     await step("Make a page with text and three pictures", async () => {
         ids = await makePageWithThreePictures(page);

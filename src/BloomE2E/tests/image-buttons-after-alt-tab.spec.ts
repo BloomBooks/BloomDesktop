@@ -36,6 +36,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchToAnotherProgramAndBack } from "../helpers/windowSwitch";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -122,7 +123,7 @@ test("a picture's buttons still show after switching to another program and back
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The Copyright and License dialog's fields and buttons are found by their English wording,
     // and a freshly launched Bloom takes its UI language from the operating system.
@@ -139,7 +140,7 @@ test("a picture's buttons still show after switching to another program and back
             await expect(
                 picture(page),
                 "The chosen picture is not on the page.",
-            ).toHaveAttribute("src", /bird/, { timeout: 30000 });
+            ).toHaveAttribute("src", /bird/, { timeout: slowed(30000) });
             await realClick(
                 imageInfoButton(page, pictureCanvasOf(picture(page))),
             );
@@ -148,7 +149,7 @@ test("a picture's buttons still show after switching to another program and back
                 picture(page),
                 "OK in the Copyright and License dialog did not put the copyright on the picture.",
             ).toHaveAttribute("data-copyright", /Kingfisher Pictures/, {
-                timeout: 30000,
+                timeout: slowed(30000),
             });
         },
     );

@@ -63,6 +63,7 @@ import {
     getZoom,
     setZoom,
 } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "player-scroll-bar-position", languages: ["en"] },
@@ -132,7 +133,7 @@ async function expectScrollBarAtRightOfBox(
                     : describe(placement);
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${when}: the scroll bar should be drawn along the right edge of the text box`,
             },
         )
@@ -201,7 +202,7 @@ async function expectRailFollowsZoom(page: Page, when: string): Promise<void> {
         );
         await expectRailScaledWithPage(page, placement, when);
     }, `${when}: the scroll bar did not follow the zoom`).toPass({
-        timeout: 15000,
+        timeout: slowed(15000),
     });
 }
 
@@ -216,7 +217,7 @@ test.describe("Player Scroll Bar Position", () => {
     test("builds a Basic Book whose Just Text page has four paragraphs, more than fits [Test Case ID 726]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text");
         [textPage] = await getContentPages(page);
@@ -239,7 +240,7 @@ test.describe("Player Scroll Bar Position", () => {
         await expect(
             box.locator("p"),
             "test setup: the box should hold four paragraphs",
-        ).toHaveCount(kParagraphs, { timeout: 15000 });
+        ).toHaveCount(kParagraphs, { timeout: slowed(15000) });
         await waitForScrollBarOf(box, true, "The text box");
         const placement = await expectScrollBarAtRightOfBox(box, "At 100%");
         railShareOfPageAt100 = await railShareOfPage(page, placement);
@@ -285,14 +286,14 @@ test.describe("Player Scroll Bar Position", () => {
     test("the BloomPUB preview shows the paragraph, with its scroll bar at the right after turning away from the page and back [Test Case ID 726]", async ({
         page,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         await waitForPageToSettle(page);
         await openPublishDestination(page, "BloomPUB");
         player = await showBloomPubPreview(page);
         await expect(
             activePreviewPage(player),
             "The book should appear in the preview.",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
 
         await showPreviewPage(player, textPage.id);
         await expect(

@@ -20,6 +20,7 @@ import {
 } from "@playwright/test";
 import { getPages } from "./bookMaking";
 import type { IRect } from "./geometry";
+import { slowed } from "../fixtures/slowMode";
 
 /** The page Bloom Player is showing. */
 export function activePreviewPage(player: Frame): Locator {
@@ -30,7 +31,7 @@ export function activePreviewPage(player: Frame): Locator {
 export async function getActivePreviewPageId(player: Frame): Promise<string> {
     const shown = activePreviewPage(player);
     await expect(shown, "Bloom Player is not showing a page.").toHaveCount(1, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     return (await shown.getAttribute("id")) ?? "";
 }
@@ -68,7 +69,7 @@ export async function goToPreviewPage(
             .click();
         await expect
             .poll(() => getActivePreviewPageId(player), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom Player's ${forward ? "Next" : "Previous"} arrow did not turn the page.`,
             })
             .not.toBe(shown);
@@ -98,7 +99,7 @@ export async function goToPreviewXmatterPage(
         await expect(
             activePreviewPage(player),
             "Bloom Player is not showing a page.",
-        ).toHaveCount(1, { timeout: 30000 });
+        ).toHaveCount(1, { timeout: slowed(30000) });
         const shown =
             (await activePreviewPage(player).getAttribute(
                 "data-xmatter-page",
@@ -134,7 +135,7 @@ export async function waitForPreviewTurnToFinish(player: Frame): Promise<void> {
                         )?.swiper?.animating === false,
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The BloomPUB preview's page turn never finished sliding.",
             },
@@ -175,7 +176,7 @@ export async function turnPreviewPage(
         .click();
     await expect
         .poll(() => getActivePreviewPageId(player), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Bloom Player's ${direction} arrow did not turn the page.`,
         })
         .not.toBe(before);
@@ -196,7 +197,7 @@ export async function getPreviewArrowsShown(
         await expect(
             arrows.first(),
             `Bloom Player has no "${selector}" arrow in its document at all.`,
-        ).toBeAttached({ timeout: 30000 });
+        ).toBeAttached({ timeout: slowed(30000) });
         // display: none and visibility: hidden both leave the reader nothing to see, tap or reach
         // with the Tab key. An arrow at opacity 0 still takes taps and focus, so it still lets the
         // reader leave the page, and counts as there.
@@ -225,7 +226,7 @@ export async function getPreviewWidgetFrame(
     await expect(
         frameElement,
         "The page Bloom Player is showing should hold one widget frame.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     return frameElement.contentFrame();
 }
 
@@ -245,7 +246,7 @@ export async function getPreviewPlayPauseButton(
     await expect(
         button,
         "Bloom Player's control bar should have one Play/Pause button.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const icons = button.locator("svg");
     if ((await icons.count()) === 0) return "none";
     const shown = await icons.first().evaluate(
@@ -278,7 +279,7 @@ export async function waitForPreviewToSettle(player: Frame): Promise<void> {
     await expect(
         player.locator(".swiper-button-next[tabindex]").first(),
         "Bloom Player never finished settling on the first page of the book.",
-    ).toBeAttached({ timeout: 30000 });
+    ).toBeAttached({ timeout: slowed(30000) });
 }
 
 /**
@@ -331,7 +332,7 @@ export async function getPreviewChoices(
     await expect(
         buttons.first(),
         "The page Bloom Player is showing has no answer buttons.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     return buttons.evaluateAll(async (elements) => {
         // Bloom Player draws a button's picture as the background of its canvas, once the page
         // is near enough to showing to be worth loading. A background that names a file the
@@ -442,7 +443,7 @@ export async function clickPreviewChoice(
         `Bloom Player did not mark the ${role} it was clicked.`,
     ).toHaveClass(
         role === "correct-answer" ? /chosen-correct/ : /chosen-wrong/,
-        { timeout: 15000 },
+        { timeout: slowed(15000) },
     );
 }
 
@@ -466,12 +467,12 @@ export async function clickPreviewQuizAnswer(
     await expect(
         answer,
         "The page Bloom Player is showing has no such quiz answer.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await answer.click();
     await expect(
         answer,
         `Bloom Player did not mark the ${correct ? "correct" : "wrong"} quiz answer it was clicked.`,
-    ).toHaveClass(/\bwasSelectedAtOnePoint\b/, { timeout: 15000 });
+    ).toHaveClass(/\bwasSelectedAtOnePoint\b/, { timeout: slowed(15000) });
 }
 
 /**
@@ -580,7 +581,7 @@ export async function expectPreviewSoundsPlayed(
                 );
             },
             expected.length,
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         )
         .catch((error: Error) => {
             // On a timeout, the comparison below says what was played instead.
@@ -682,7 +683,10 @@ export async function expectPreviewVideosPlayed(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(() => getPreviewVideosPlayed(player), { timeout: 30000, message })
+        .poll(() => getPreviewVideosPlayed(player), {
+            timeout: slowed(30000),
+            message,
+        })
         .toEqual(expected);
 }
 
@@ -927,7 +931,7 @@ async function waitForPageReading(
                     : "waiting";
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom Player never finished reading ${what}, playing each of its recordings to its end.`,
             },
         )

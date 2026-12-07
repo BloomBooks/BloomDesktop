@@ -41,6 +41,7 @@ import {
     scrollFormatGearIntoView,
     showFormatDialogTab,
 } from "../helpers/formatDialog";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "text-color-picker", languages: ["en"] },
@@ -96,7 +97,7 @@ async function expectTextColor(
 ): Promise<void> {
     await expect
         .poll(async () => colorDistance(await textColor(page), expected), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${why}: the text should be ${describe(expected)}, but is ${describe(await textColor(page))}.`,
         })
         .toBeLessThanOrEqual(kChannelTolerance);
@@ -110,7 +111,7 @@ async function expectEverythingShows(page: Page, hex: string): Promise<void> {
     const frame = editablePageFrame(page);
     await expect
         .poll(async () => (await readColorPicker(frame)).hex.toUpperCase(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: "The hex box did not show the color chosen.",
         })
         .toBe(hex.toUpperCase());
@@ -170,14 +171,17 @@ async function openTextColorPicker(page: Page): Promise<void> {
     await showFormatDialogTab(page, "characters");
     const frame = editablePageFrame(page);
     await frame.locator("#colorSelectButton").click();
-    await colorPicker(frame).waitFor({ state: "visible", timeout: 15000 });
+    await colorPicker(frame).waitFor({
+        state: "visible",
+        timeout: slowed(15000),
+    });
 }
 
 // The id is in the describe's title so that `-g "Test Case ID 365"` also runs the test that builds
 // the book, which the others cannot do without.
 test.describe("Text Color Picker [Test Case ID 365]", () => {
     test("builds a book with a page of text", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text");
         const [textPage] = await getContentPages(page);
@@ -280,7 +284,7 @@ test.describe("Text Color Picker [Test Case ID 365]", () => {
         await clickAlphaSliderMiddle(frame);
         await expect
             .poll(async () => (await readColorPicker(frame)).alphaPercentage, {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: "The alpha slider's percentage did not change.",
             })
             .not.toBe(100);

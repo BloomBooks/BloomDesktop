@@ -44,6 +44,7 @@ import {
     waitForUndoAvailableFrom,
     watchUndoMechanisms,
 } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "undo-routing", languages: ["en"] },
@@ -78,7 +79,7 @@ test.describe("undo reaches the mechanism that owns the change", () => {
     test("the Undo button undoes typing through CKEditor, and Ctrl+Z and Ctrl+Y stay CKEditor's", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [picturePage] = await getContentPages(page);
@@ -189,7 +190,7 @@ test.describe("undo reaches the mechanism that owns the change", () => {
         );
         await expect
             .poll(async () => (await getImagePlacement(page)).fileName, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The Undo button did not put the placeholder back.",
             })
             .toBe("placeHolder.png");
@@ -198,7 +199,7 @@ test.describe("undo reaches the mechanism that owns the change", () => {
     test("with a reader tool active, the Undo button reaches the reader tools' undo, and Ctrl+Y stays theirs", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBasicBookWithReaderTool(page, "decodableReader");
         await addPage(page, "Just Text");
         const [textPage] = await getContentPages(page);

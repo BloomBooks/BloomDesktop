@@ -30,6 +30,7 @@ import {
 } from "../helpers/pageThumbnails";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "page-list-many-pages", languages: ["en"] },
@@ -70,7 +71,7 @@ test("a long book's page list scrolls by its scroll bar and stays put when a pag
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const pages = (await step(
         "Make a book with more pages than the page list can show",

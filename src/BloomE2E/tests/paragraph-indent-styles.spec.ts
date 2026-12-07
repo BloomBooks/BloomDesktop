@@ -35,6 +35,7 @@ import {
     showFormatDialogTab,
     type FormatDialogTab,
 } from "../helpers/formatDialog";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "en";
 
@@ -149,7 +150,7 @@ test.describe("Paragraph Indent Styles", () => {
     test("builds two pages, each with one box of two paragraphs [Test Case ID 375]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 2);
         pages = await getContentPages(page);
@@ -166,7 +167,7 @@ test.describe("Paragraph Indent Styles", () => {
     test("an indent given to Big Words takes effect on its box and not on a Normal one [Test Case ID 375]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         await switchBoxTo(page, BIG_WORDS);
         expect(await boxOnPage(page)).toEqual(boxIn(BIG_WORDS, "none"));
@@ -180,7 +181,7 @@ test.describe("Paragraph Indent Styles", () => {
     test("a new style starts with the box's indent, and an indent given to it takes effect on its box only [Test Case ID 375]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         await openFormatDialogOnBox(page, "styleName");
         expect(await getStyleIdShown(page)).toBe(BIG_WORDS);
@@ -198,7 +199,7 @@ test.describe("Paragraph Indent Styles", () => {
     test("an indent given to Normal on one page reaches the Normal box on the other page [Test Case ID 375]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         await switchBoxTo(page, NORMAL);
         expect(await boxOnPage(page)).toEqual(boxIn(NORMAL, "none"));
@@ -213,7 +214,7 @@ test.describe("Paragraph Indent Styles", () => {
     test("switching a box between the styles changes its indent each time [Test Case ID 375]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         await goToPage(page, pages[0].id);
         expect(await boxOnPage(page)).toEqual(boxIn(NORMAL, "indented"));
 
@@ -233,7 +234,7 @@ test.describe("Paragraph Indent Styles", () => {
     test("the saved book keeps each style's indent [Test Case ID 375]", async ({
         page,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         // Leaving a page saves the book.
         await goToPage(page, pages[1].id);
         await expect
@@ -252,7 +253,7 @@ test.describe("Paragraph Indent Styles", () => {
                         ]),
                     ),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "the paragraph indent of each style in the saved book",
                 },

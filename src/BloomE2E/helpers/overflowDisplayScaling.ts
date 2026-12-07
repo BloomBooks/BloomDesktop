@@ -24,14 +24,56 @@ import {
     unlockedOriginalCopyrightBox,
     unlockOriginalCopyrightSentence,
 } from "./creditsPage";
+import { runPowerShell } from "./fileExplorer";
 import { emptyTextBox } from "./overflowMarks";
+import { slowed } from "../fixtures/slowMode";
 
-/** Fail unless the page being edited draws at `scale` device pixels per CSS pixel. */
+/**
+ * Fail unless the page being edited draws at `scale` device pixels per CSS pixel. The display
+ * scaling reaches Bloom's browser as --force-device-scale-factor in
+ * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so a failure says which switches the browser was started
+ * with (BL-17273).
+ */
 async function expectDisplayScaling(page: Page, scale: number): Promise<void> {
-    expect(
-        await editablePageFrame(page).evaluate(() => window.devicePixelRatio),
-        "test setup: the page should be drawn at the display scaling the test asked for",
-    ).toBe(scale);
+    const ratio = await editablePageFrame(page).evaluate(
+        () => window.devicePixelRatio,
+    );
+    let message =
+        "test setup: the page should be drawn at the display scaling the test asked for";
+    if (ratio !== scale)
+        message += `\n  The browser's command line: ${await getBrowserCommandLine(page)}`;
+    expect(ratio, message).toBe(scale);
+}
+
+/**
+ * The command line that Bloom's browser process was started with, as Windows has it, or why it
+ * could not be read. Chromium's own Browser.getBrowserCommandLine answers only a browser started
+ * with --enable-automation, which Bloom's is not, so this asks Chromium which process is the
+ * browser and Windows for that process's command line. Only for a failure message, so a failure
+ * to read it is reported in the text rather than thrown over the failure it explains.
+ */
+async function getBrowserCommandLine(page: Page): Promise<string> {
+    const browser = page.context().browser();
+    if (!browser) return "(not known: the page has no browser)";
+    try {
+        const session = await browser.newBrowserCDPSession();
+        let browserPid: number | undefined;
+        try {
+            const info = await session.send("SystemInfo.getProcessInfo");
+            browserPid = info.processInfo.find((p) => p.type === "browser")?.id;
+        } finally {
+            await session.detach();
+        }
+        if (browserPid === undefined)
+            return "(not known: Chromium listed no browser process)";
+        return await runPowerShell(
+            '(Get-CimInstance Win32_Process -Filter "ProcessId=$env:BLOOM_E2E_PID" -ErrorAction Stop).CommandLine',
+            { BLOOM_E2E_PID: String(browserPid) },
+            slowed(30000),
+        );
+    } catch (e) {
+        return `(could not read it: ${e instanceof Error ? e.message : String(e)})`;
+    }
 }
 
 /**
@@ -49,13 +91,13 @@ async function expectBloomFindsTextBoxFits(
     await expect(
         box,
         `test setup: ${what} should have the focus, or Shift would go elsewhere`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.down("Shift");
     await box.evaluate((e) => e.classList.add("overflow"));
     await page.keyboard.up("Shift");
     await expect
         .poll(() => box.evaluate((e) => e.classList.contains("overflow")), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Bloom marked ${what} as overflowing, or never checked it after Shift was pressed in it.`,
         })
         .toBe(false);
@@ -113,7 +155,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
     test("the unlocked sentence about the original book is not marked when it fits", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromSourceBook(
             page,
             "Sample Shells",
@@ -152,7 +194,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
                                 .overflowCheckTimeout === undefined,
                     ),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Bloom never ran its check of the sentence after the page loaded.",
                 },
@@ -172,7 +214,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
     test("a text box filled a line at a time is marked when a line stops fitting, and not before", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         const [contentPage] = await getContentPages(page);
@@ -210,7 +252,7 @@ export function defineOverflowAtDisplayScalingTests(scale: number): void {
                                 e.classList.contains("overflow"),
                             ),
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message: `Line ${line} is half out of the box, but Bloom never marked the box as overflowing.`,
                         },
                     )

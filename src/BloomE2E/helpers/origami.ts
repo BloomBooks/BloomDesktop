@@ -17,6 +17,7 @@ import {
     type IBookPage,
 } from "./bookMaking";
 import { waitForTableAttached } from "./tables";
+import { slowed } from "../fixtures/slowMode";
 
 /** The types origami offers an empty section, by the i18n key each link carries. */
 const TYPE_KEY = {
@@ -94,7 +95,7 @@ export async function setChangeLayoutMode(
     await label.click();
     await expect
         .poll(async () => isChangeLayoutMode(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 `Clicking the Change Layout switch did not turn the mode ` +
                 `${on ? "on" : "off"}.`,
@@ -115,7 +116,7 @@ export async function setChangeLayoutMode(
                         )
                         .catch(() => false),
                 {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message:
                         "Bloom did not rebuild the page after Change Layout mode was turned off.",
                 },
@@ -263,7 +264,7 @@ export async function chooseSectionType(
     await expect(
         section.locator(".selector-links"),
         `Choosing the "${type}" type left the list of types in place, so origami did not take it.`,
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -281,15 +282,15 @@ export async function splitSection(
     const section = sections(page).nth(sectionIndex);
     // The "+" buttons are drawn only while the pointer is over the section they belong to, so
     // bring it there first, which is also what a person does.
-    await section.hover({ timeout: 30000 });
+    await section.hover({ timeout: slowed(30000) });
     const button = section
         .locator(`.origami-controls a.button.add-${edge}`)
         .first();
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await button.click();
     await expect
         .poll(async () => sections(page).count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 `Pressing the "+" on the ${edge} edge did not split section ` +
                 `${sectionIndex}.`,
@@ -444,7 +445,7 @@ export async function dragSplitterOf(
             `Expected the section to be one half of a split with one splitter, but found ` +
                 `${await divider.count()} splitters beside it.`,
         );
-    await divider.scrollIntoViewIfNeeded({ timeout: 30000 });
+    await divider.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
     const box = await divider.boundingBox();
     if (!box) throw new Error("The splitter beside the section is not drawn.");
     const x = box.x + box.width / 2;

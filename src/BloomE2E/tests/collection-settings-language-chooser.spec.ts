@@ -39,6 +39,7 @@ import {
     setLanguageChooserName,
 } from "../helpers/languageChooser";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "language-chooser-settings", languages: ["en"] },
@@ -148,7 +149,7 @@ test("a right-to-left script makes the language run right to left in the editor,
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The first test leaves Chechen in Cyrillic, so only the script changes here.
     expect(
         readSavedLanguageSetting(
@@ -218,6 +219,6 @@ async function getTextDirection(page: Page, languageTag: string) {
         .locator(`.bloom-editable[lang="${languageTag}"]`)
         .filter({ visible: true })
         .first();
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     return box.evaluate((element) => getComputedStyle(element).direction);
 }

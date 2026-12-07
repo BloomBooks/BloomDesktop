@@ -17,6 +17,7 @@
 // behavior a test measures is always driven through the real UI.
 
 import { expect, type Page, type Request, type Route } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** The response of a Bloom API call: its HTTP status and its body as text. */
 export interface IApiResponse {
@@ -59,7 +60,7 @@ export async function apiPost(
 export async function closeReactDialog(page: Page): Promise<void> {
     await request(page, "common/closeReactDialog", {
         method: "POST",
-        timeoutMs: 30000,
+        timeoutMs: slowed(30000),
     });
 }
 
@@ -242,7 +243,7 @@ export async function holdBackAnswers(
                         othersAsked.size > 0 &&
                         othersAnswered.size === othersAsked.size,
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             `Waiting for the page to have asked ${endpoint} and to have had ` +
                             `every answer from ${others}.`,

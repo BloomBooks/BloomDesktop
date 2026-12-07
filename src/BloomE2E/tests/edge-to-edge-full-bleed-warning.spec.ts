@@ -25,6 +25,7 @@ import {
 } from "../helpers/bookSettings";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -40,7 +41,7 @@ test.describe("Edge to Edge full bleed warning", () => {
     test("builds an A5 book in Edge to Edge without full bleed", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         expect(await getPageSize(page)).toBe("A5Portrait");

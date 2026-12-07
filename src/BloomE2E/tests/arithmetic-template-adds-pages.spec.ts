@@ -61,6 +61,7 @@ import {
 import { typeWithKeys } from "../helpers/keys";
 import { getPageSize } from "../helpers/pageSize";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 const kArithmeticTemplate = "Arithmetic Template";
 const kLanguage = "en";
@@ -83,7 +84,7 @@ test("a book made from the Arithmetic Template offers its pages first, and each 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
 
     // The Add Page helpers find the dialog and its buttons by their English names.
     await step("Show Bloom in English", () =>
@@ -332,7 +333,7 @@ test("a book made from the Arithmetic Template offers its pages first, and each 
                                     `${p.id} from ${p.lineage[p.lineage.length - 1]}`,
                             ),
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "the saved book never held the added pages, each made from its template page, in order",
                     },
@@ -350,7 +351,7 @@ test("a book made from the Arithmetic Template offers its pages first, and each 
                             kLanguage,
                         ),
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "the saved book never held each page's heading, pictures and equations",
                     },

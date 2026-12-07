@@ -36,6 +36,7 @@ import {
     selectAllAndDeleteInBlock,
     typeAtEndOfBlock,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -73,7 +74,7 @@ let coverId: string;
 test("Ctrl+A DEL does not take out a picture inserted after the page was set up [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(
         page,
@@ -119,7 +120,7 @@ test("Ctrl+A DEL does not take out a picture inserted after the page was set up 
     // than for a fixed time.
     await expect
         .poll(async () => getBlockText(page, BLOCK, LANG), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Ctrl+A then Delete did not clear the block's text.",
         })
         .toBe("");
@@ -138,7 +139,7 @@ test("Ctrl+A DEL does not take out a picture inserted after the page was set up 
 test("a picture deleted from its own menu stays deleted through the next keystroke, a save and a reload [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture's menu is how a person deletes it. That deletion has to reach every language,
     // or normalizeInlineImages brings the picture back from a language that still has it.
     await goToPage(page, contentPageId);
