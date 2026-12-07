@@ -9,7 +9,7 @@
 //
 // Bloom saves nothing about the page while the person is arranging boxes. When they leave Change
 // Layout mode, origami saves the page and asks Bloom to rebuild it
-// (changeLayoutModeToggleClickHandler posts common/saveChangesAndRethinkPageEvent). So the code
+// (setChangeLayoutMode posts common/saveChangesAndRethinkPageEvent). So the code
 // that measures the picture again when the page is set up is what has to fix the offset, and
 // origami does not need to call it itself. This test checks that.
 

@@ -15,6 +15,7 @@ import $ from "jquery";
 import { get, post } from "../../utils/bloomApi";
 import {
     getWorkspaceBundleExports,
+    isLiveEditTabPage,
     tryGetWorkspaceBundleExports,
 } from "./workspaceFrames";
 import { postPageClicked } from "../pageThumbnailList/postPageClicked";
@@ -251,8 +252,7 @@ export function setupBookGridView(): Promise<void> {
  */
 export function isShowingOtherPagesHere(): boolean {
     return (
-        window.frameElement?.id === "page" &&
-        getWorkspaceBundleExports().isShowingOtherPages()
+        isLiveEditTabPage() && getWorkspaceBundleExports().isShowingOtherPages()
     );
 }
 
