@@ -14,7 +14,9 @@ describe("MusicToolControls.stopPreview", () => {
         const player = document.createElement("audio");
         player.id = "musicPlayer";
         document.body.appendChild(player);
-        const pause = vi.spyOn(player, "pause").mockImplementation(() => {});
+        // A pause of its own: vitest.setup.ts gives every media element one shared mock pause().
+        const pause = vi.fn();
+        player.pause = pause;
         const narration = { stopListen: vi.fn() };
         (MusicToolControls as unknown as WithNarration).narrationPlayer =
             narration;
@@ -27,6 +29,21 @@ describe("MusicToolControls.stopPreview", () => {
             (MusicToolControls as unknown as WithNarration).narrationPlayer,
             "a later preview starts its own narration",
         ).toBeUndefined();
+    });
+});
+
+describe("MusicToolControls.stopPreview with no preview playing", () => {
+    it("leaves the player alone", () => {
+        const player = document.createElement("audio");
+        player.id = "musicPlayer";
+        document.body.appendChild(player);
+        // A pause of its own: vitest.setup.ts gives every media element one shared mock pause().
+        const pause = vi.fn();
+        player.pause = pause;
+
+        new MusicToolControls({}).stopPreview();
+
+        expect(pause).not.toHaveBeenCalled();
     });
 });
 

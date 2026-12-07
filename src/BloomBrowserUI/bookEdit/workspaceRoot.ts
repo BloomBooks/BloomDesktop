@@ -34,7 +34,6 @@ export interface IWorkspaceExports {
     listenForPageViewSettings(listener: () => void): () => void;
     noteAllPagesShown(): void;
     listenForAllPagesShown(listener: () => void): () => void;
-    setToolboxEnabled(enabled: boolean): void;
     setEditingDisabled(disabled: boolean): void;
     updateAbovePageControls(
         stateUpdate: Partial<IAbovePageControlsState>,
@@ -221,13 +220,12 @@ function getPageIdOfSource(source: string): string | undefined {
 
 /**
  * Before the page frame loads a page: the page the bar of controls above it is for, with none of
- * the previous page's controls; and the toolbox and editing enabled, as the page being left may
- * have disabled them (Change Layout mode, a game in Play). The new page sets these again as it
- * loads, if it needs to.
+ * the previous page's controls, out of Change Layout mode (which shows the toolbox again); and
+ * editing enabled, as the page being left may have disabled it (a game in Play). The new page sets
+ * these again as it loads, if it needs to.
  */
 export function prepareForPageLoad(source: string): void {
     resetAbovePageControls(getPageIdOfSource(source));
-    setToolboxEnabled(true);
     setEditingDisabled(false);
 }
 
@@ -562,7 +560,6 @@ interface WorkspaceBundleApi {
     listenForAllPagesShown: typeof listenForAllPagesShown;
     showDialog: typeof showDialog;
     closeDialog: typeof closeDialog;
-    setToolboxEnabled: typeof setToolboxEnabled;
     setEditingDisabled: typeof setEditingDisabled;
     toolboxIsShowing: typeof toolboxIsShowing;
     doWhenToolboxLoaded: typeof doWhenToolboxLoaded;
@@ -626,7 +623,6 @@ window.workspaceBundle = {
     listenForAllPagesShown,
     showDialog,
     closeDialog,
-    setToolboxEnabled,
     setEditingDisabled,
     updateAbovePageControls,
     toolboxIsShowing,

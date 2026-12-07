@@ -50,20 +50,14 @@ export function setupOrigami() {
                 "bloom-page",
             )[0] as HTMLElement | undefined;
             // Off-screen (pages loaded to process them) there are no controls and no toolbox.
+            // A page always loads out of Change Layout mode (a save takes the mode off), and the
+            // workspace sets the bar and the toolbox up for that before each page loads, so only
+            // whether this page offers the controls needs saying.
             if (bloomPage && isLiveEditTabPage()) {
-                const showChangeLayoutModeControls = customPages.length > 0;
-                const isChangeLayoutMode = $(".marginBox").hasClass(
-                    "origami-layout-mode",
-                );
                 getWorkspaceBundleExports().updateAbovePageControls({
                     isDragGamePage: isDragGamePage(bloomPage),
-
-                    showChangeLayoutModeToggle: showChangeLayoutModeControls,
-                    isChangeLayoutMode,
+                    showChangeLayoutModeToggle: customPages.length > 0,
                 });
-                getWorkspaceBundleExports().setToolboxEnabled(
-                    !isChangeLayoutMode,
-                );
             }
             // I'm not clear why the rest of this needs to wait until we have
             // the feature results, but none of the controls shows up if we leave it all

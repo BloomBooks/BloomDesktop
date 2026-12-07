@@ -142,6 +142,19 @@ describe("the Change Layout switch in the bar above the page", () => {
         expect(mocks.setToolboxEnabled).toHaveBeenLastCalledWith(true);
     });
 
+    it("shows the toolbox again when the bar is set up for the next page", () => {
+        const input = showSwitchForPage("page-a");
+        click(input);
+        expect(
+            mocks.setToolboxEnabled,
+            "Sanity check: Change Layout mode hid the toolbox",
+        ).toHaveBeenLastCalledWith(false);
+
+        act(() => resetAbovePageControls("page-b"));
+
+        expect(mocks.setToolboxEnabled).toHaveBeenLastCalledWith(true);
+    });
+
     it("leaves the mode and the toolbox alone when the page frame has moved on", () => {
         const input = showSwitchForPage("page-a");
         mocks.pageIdInFrame = "page-b";

@@ -82,6 +82,11 @@ function throwUnlessInWorkspace(): void {
 }
 
 function setState(state: IAbovePageControlsState): void {
+    // The toolbox is hidden in Change Layout mode (BL-16069), so it follows the bar's record of
+    // the mode, however that changes: the switch, or the bar being set up for the next page.
+    if (state.isChangeLayoutMode !== currentState.isChangeLayoutMode) {
+        setToolboxEnabled(!state.isChangeLayoutMode);
+    }
     currentState = state;
     stateListeners.notify();
 }
@@ -212,9 +217,6 @@ export const AbovePageControls: React.FunctionComponent = () => {
                                             updateAbovePageControls({
                                                 isChangeLayoutMode: on,
                                             });
-                                            // The toolbox is hidden in Change Layout mode
-                                            // (BL-16069).
-                                            setToolboxEnabled(!on);
                                         })
                                     }
                                     css={css`
@@ -252,19 +254,10 @@ const TemplatePageLabel: React.FunctionComponent<{
     text: string;
 }> = (props) => {
     const editingDisabled = useEditingDisabled();
-    // The box keeps its own copy of the text, so typing is never held up waiting for the page to
-    // report back. It follows the page when the page changes the label itself (localizing it, for
-    // one).
-    const [text, setText] = React.useState(props.text);
-    const [textFromPage, setTextFromPage] = React.useState(props.text);
-    if (props.text !== textFromPage) {
-        setTextFromPage(props.text);
-        setText(props.text);
-    }
     return (
         <input
             className="template-page-label"
-            value={text}
+            value={props.text}
             disabled={editingDisabled}
             // Every change goes into the page at once, as typing in a text box does, so that the
             // page has it whenever Bloom saves the page, however the author leaves it. Both the
@@ -286,7 +279,7 @@ const TemplatePageLabel: React.FunctionComponent<{
                         event.target.value = kept;
                         event.target.setSelectionRange(at, at);
                     }
-                    setText(kept);
+                    updateAbovePageControls({ templatePageLabel: kept });
                 });
             }}
             css={css`

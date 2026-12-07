@@ -34,6 +34,7 @@ export interface IAudioRecorder {
     startRecordCurrentAsync(): Promise<void>;
     endRecordCurrentAsync(): Promise<void>;
     togglePlayCurrentAsync(): Promise<void>;
+    isPlaying(): boolean;
     stopPlaybackAsync(): Promise<void>;
     playESpeakPreview(): void;
     showAdjustTimingsDialog(): Promise<void>;

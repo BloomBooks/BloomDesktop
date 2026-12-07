@@ -2020,6 +2020,11 @@ export default class AudioRecording implements IAudioRecorder {
     }
     private listening = false;
 
+    /** True while Play, Check or Listen to the Whole Page is playing. */
+    public isPlaying(): boolean {
+        return this.listening || !this.getMediaPlayer().paused;
+    }
+
     // This is currently used in Motion, which removes all the current
     // audio markup afterwards. If we use it in this tool, we need to do more,
     // such as setting the current state of controls. See stopPlaybackAsync().

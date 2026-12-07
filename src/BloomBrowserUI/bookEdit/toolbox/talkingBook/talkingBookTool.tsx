@@ -153,9 +153,11 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
     }
 
     // Stops Play, Check or Listen to the Whole Page, if one is playing. See ITool.stopPlayback.
+    // Only then: stopPlaybackAsync also puts the tool's highlight and its next button back as
+    // they are after playback, which would disturb an idle tool.
     public stopPlayback() {
         const audioRecorder = getAudioRecorder();
-        if (audioRecorder) {
+        if (audioRecorder?.isPlaying()) {
             void audioRecorder.stopPlaybackAsync();
         }
     }
