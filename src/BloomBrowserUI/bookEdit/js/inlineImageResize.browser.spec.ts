@@ -8,7 +8,14 @@ import {
     afterEach,
     vi,
 } from "vitest";
-import { cdp, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
+import {
+    centerOf,
+    IPoint,
+    moveMouseAlong,
+    nextFrame,
+    sendMouse,
+} from "../../utils/browserTestMouse";
 
 // Tests must not reach the network, and there is no Bloom here to answer.
 // setupInlineImageInteractions asks whether AI image editing is on; the mock answers that it is
@@ -65,10 +72,6 @@ const kTextBlockCss = `
 `;
 
 type Corner = "nw" | "ne" | "sw" | "se";
-interface IPoint {
-    x: number;
-    y: number;
-}
 
 let root: HTMLElement;
 let style: HTMLStyleElement;
@@ -215,11 +218,6 @@ function editableOf(group: HTMLElement): HTMLElement {
     return group.querySelector(".bloom-editable") as HTMLElement;
 }
 
-function centerOf(element: Element): IPoint {
-    const box = element.getBoundingClientRect();
-    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-}
-
 function widthPercentOf(wrapper: HTMLElement): number {
     return parseFloat(wrapper.style.getPropertyValue(kInlineImageWidthVar));
 }
@@ -257,33 +255,10 @@ async function dragPictureTo(wrapper: HTMLElement, to: IPoint): Promise<void> {
     });
 }
 
-// Sends one event of the real mouse, at a point in this test page's own coordinates.
-// userEvent.dragAndDrop makes a whole drag in one movement, so a drag that has to be watched part
-// way through, or made slowly, is built from these. The browser takes mouse coordinates in the
-// outer page, which shows the test page in a scaled iframe.
-async function sendMouse(
-    type: "mouseMoved" | "mousePressed" | "mouseReleased",
-    point: IPoint,
-    buttonIsDown: boolean,
-): Promise<void> {
-    const frame = window.frameElement!.getBoundingClientRect();
-    const scale = frame.width / window.innerWidth;
-    await cdp().send("Input.dispatchMouseEvent", {
-        type,
-        x: frame.left + point.x * scale,
-        y: frame.top + point.y * scale,
-        button: type === "mouseMoved" && !buttonIsDown ? "none" : "left",
-        buttons: buttonIsDown ? 1 : 0,
-        clickCount: type === "mouseMoved" ? 0 : 1,
-    });
-}
-
-function nextFrame(): Promise<void> {
-    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
 // Drags with the real mouse from one point to another in `steps` equal movements, calling
-// `afterEachMove` once the page has been laid out after each one.
+// `afterEachMove` once the page has been laid out after each one. userEvent.dragAndDrop makes a
+// whole drag in one movement, so a drag that has to be watched part way through, or made slowly,
+// is built from this.
 async function dragSlowly(
     from: IPoint,
     to: IPoint,
@@ -292,18 +267,7 @@ async function dragSlowly(
 ): Promise<void> {
     await sendMouse("mouseMoved", from, false);
     await sendMouse("mousePressed", from, true);
-    for (let step = 1; step <= steps; step++) {
-        await sendMouse(
-            "mouseMoved",
-            {
-                x: from.x + ((to.x - from.x) * step) / steps,
-                y: from.y + ((to.y - from.y) * step) / steps,
-            },
-            true,
-        );
-        await nextFrame();
-        afterEachMove();
-    }
+    await moveMouseAlong(from, to, steps, true, afterEachMove);
     await sendMouse("mouseReleased", to, false);
     await nextFrame();
 }

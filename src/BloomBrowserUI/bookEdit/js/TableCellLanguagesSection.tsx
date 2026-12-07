@@ -98,6 +98,11 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     // than the window, which would carry the Languages item away from the fixed submenu, and a
     // person scrolling the menu is looking for another item anyway. (The page scrolling moves
     // neither, since the library's menu is fixed too.)
+    //
+    // The submenu closes when the mouse moves on to another item of the menu, or out of the menu,
+    // but not when it is over the menu itself. A menu taller than the window has a scrollbar
+    // between the Languages item and the submenu, and the browser paints that scrollbar over the
+    // submenu's edge, so the mouse on its way to the submenu is over the menu itself for a moment.
     useLayoutEffect(() => {
         if (!open || !item.current || !submenu.current) return;
         const itemRect = item.current.getBoundingClientRect();
@@ -108,10 +113,23 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
             left: roomOnRight ? itemRect.right - 2 : itemRect.left - width + 2,
             top: itemRect.top - 4,
         });
-        const menu = item.current.closest<HTMLElement>("[data-btable-menu]")!;
+        // The section holds both the Languages item and the submenu.
+        const section = item.current.parentElement!;
+        const menu = section.closest<HTMLElement>("[data-btable-menu]")!;
         const close = () => setOpen(false);
-        menu.addEventListener("scroll", close);
-        return () => menu.removeEventListener("scroll", close);
+        const listening = new AbortController();
+        const options = { signal: listening.signal };
+        menu.addEventListener("scroll", close, options);
+        menu.addEventListener(
+            "mouseover",
+            (event) => {
+                const over = event.target as Node;
+                if (over !== menu && !section.contains(over)) close();
+            },
+            options,
+        );
+        menu.addEventListener("mouseleave", close, options);
+        return () => listening.abort();
     }, [open]);
 
     const someCellHasOneLanguage = someGroupHasOneLanguage(
@@ -120,11 +138,7 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     );
 
     return (
-        <div
-            data-table-cell-languages=""
-            onMouseEnter={() => setOpen(true)}
-            onMouseLeave={() => setOpen(false)}
-        >
+        <div data-table-cell-languages="" onMouseEnter={() => setOpen(true)}>
             <div
                 ref={item}
                 role="menuitem"
