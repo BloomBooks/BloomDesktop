@@ -34,6 +34,8 @@ import { slowed } from "../fixtures/slowMode";
 
 const kCollectionName = "tc-renamed-folder";
 const kRenamedFolderName = "A folder renamed in Explorer";
+// Bloom's FileAccessStartupCheck.kProbeFolderPrefix.
+const kAccessCheckFolderPrefix = ".bloom-access-check-";
 
 // Team Collections need a tier above Basic and their experimental feature.
 test.use({
@@ -61,8 +63,14 @@ test("A collection in a renamed folder makes its Team Collection under its own n
         await step(
             "The collection's folder has another name than the collection (BL-9907)",
             async () => {
+                // Leave out the folder that Bloom's background write-access check makes in the
+                // open collection: it is no part of it, and it can vanish mid-copy.
                 fs.cpSync(bloomApp.collectionDir, renamedFolder, {
                     recursive: true,
+                    filter: (source) =>
+                        !Path.basename(source).startsWith(
+                            kAccessCheckFolderPrefix,
+                        ),
                 });
                 await openOtherCollection(bloomApp, renamedFolder);
                 expect(Path.basename(bloomApp.collectionDir)).toBe(
