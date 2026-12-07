@@ -300,30 +300,11 @@ function AddEditKeyHandlers(container) {
         }
     });
 
+    // Ctrl+R is a reload key in WebView2, and reloading the page being edited is never what the
+    // user wants, so swallow it.
     $(document).on("keydown", (e) => {
-        // Ctrl+R: right justify
         if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "r") {
             e.preventDefault();
-            document.execCommand("justifyright", false);
-            return;
-        }
-        // Ctrl+L: left justify
-        if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "l") {
-            e.preventDefault();
-            document.execCommand("justifyleft", false);
-            return;
-        }
-        // Ctrl+Shift+E: center (matches Google Docs behavior)
-        if (
-            e.ctrlKey &&
-            e.shiftKey &&
-            !e.altKey &&
-            e.key &&
-            e.key.toLowerCase() === "e"
-        ) {
-            e.preventDefault();
-            document.execCommand("justifycenter", false);
-            return;
         }
     });
 
