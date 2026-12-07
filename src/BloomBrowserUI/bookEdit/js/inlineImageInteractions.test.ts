@@ -99,6 +99,8 @@ import {
     getInlineImageActionTarget,
     getInlineImageDock,
     getInlineImageHandleHorizontalSign,
+    inlineImageResizeKeepsBottom,
+    computeInlineImageOffsetNoLowerThanAsked,
     getInlineImageMenuItemsForClick,
     inlineImagePictureChanged,
     kInlineImageContextControlsId,
@@ -737,6 +739,55 @@ describe("inlineImageInteractions", () => {
             expect(getInlineImageHandleHorizontalSign("se")).toBe(1);
             expect(getInlineImageHandleHorizontalSign("nw")).toBe(-1);
             expect(getInlineImageHandleHorizontalSign("sw")).toBe(-1);
+        });
+
+        it("keeps the bottom of the picture for a top corner and its top for a bottom corner", () => {
+            expect(inlineImageResizeKeepsBottom("nw", false)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("ne", false)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("sw", false)).toBe(false);
+            expect(inlineImageResizeKeepsBottom("se", false)).toBe(false);
+        });
+
+        it("keeps the bottom of a picture resting on the bottom of its block, whichever corner", () => {
+            expect(inlineImageResizeKeepsBottom("sw", true)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("se", true)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("nw", true)).toBe(true);
+        });
+    });
+
+    describe("computeInlineImageOffsetNoLowerThanAsked", () => {
+        it("moves the picture up by taking the distance off its offset, at the page's zoom", () => {
+            // 30 screen pixels up at 1.5x zoom is 20 layout pixels.
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -30, 1.5),
+            ).toBe(80);
+        });
+
+        it("rounds so the picture ends no lower than asked, whichever way it moves", () => {
+            // Up 10.4: 89.6 would be exact, and 90 would leave the picture 0.4px too low, so
+            // that a bottom resting on the block would hang below it.
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -10.4, 1),
+            ).toBe(89);
+            // Down 10.4: 110 leaves it 0.4px higher than asked, never lower.
+            expect(computeInlineImageOffsetNoLowerThanAsked(100, 10.4, 1)).toBe(
+                110,
+            );
+        });
+
+        it("leaves the offset alone for no movement, or floating point noise", () => {
+            expect(computeInlineImageOffsetNoLowerThanAsked(100, 0, 1)).toBe(
+                100,
+            );
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -0.001, 1),
+            ).toBe(100);
+        });
+
+        it("never puts the picture above the top of its block, so it grows down from there", () => {
+            expect(computeInlineImageOffsetNoLowerThanAsked(15, -40, 1)).toBe(
+                0,
+            );
         });
     });
 

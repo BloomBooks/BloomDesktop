@@ -29,10 +29,11 @@ import {
     reloadPageBeingEdited,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { bottom } from "../helpers/geometry";
+import { bottom, expectSameRect, sameEdge } from "../helpers/geometry";
 import {
     addInlineImage,
     changeInlineImagePicture,
+    dragInlineImageDown,
     dragInlineImageInSteps,
     dragInlineImageToBottomOfBlock,
     dragInlineImageToBottomOfBlockInOneMove,
@@ -47,6 +48,8 @@ import {
     type IInlineImageDragStep,
     scrollBlockToTop,
     putCaretAtEndOfBlockText,
+    resizeInlineImage,
+    resizeInlineImagePastBlockEdge,
     typeAtCaretInBlock,
 } from "../helpers/inlineImages";
 import { getZoom, setZoom } from "../helpers/workspace";
@@ -811,4 +814,145 @@ test("a picture dragged down the middle is put after a picture already straight 
         `Dragged further, the upper picture should follow the pointer as a middle picture. The ` +
             `steps: ${describeSteps(upper)}.`,
     ).toBe(true);
+});
+
+// A picture resting on the bottom of its block keeps its bottom there when it is resized from any
+// corner, so it grows upward (BL-17374). Kept at its top, it could only grow down, past the bottom
+// of the block, and a resize refuses every width that does that.
+for (const third of ["left", "middle", "right"] as const) {
+    for (const edge of ["top", "bottom"] as const) {
+        // The corner on the side away from the edge of the block that the picture is docked to,
+        // so that outward has room.
+        const corner =
+            `${edge === "top" ? "n" : "s"}${third === "right" ? "w" : "e"}` as const;
+        test(`a picture resting on the bottom of its block in the ${third} third grows upward from its ${corner} corner, and its bottom stays on the bottom of the block (BL-17374)`, async ({
+            page,
+            step,
+        }) => {
+            test.setTimeout(slowed(300000));
+            let id = "";
+            await step(
+                "Make a page with a few lines of text and a picture resting on the bottom of the block",
+                async () => {
+                    await makeTextPage(page, TEXT);
+                    id = await addPicture(page);
+                    await scrollBlockToTop(page, BLOCK, LANG);
+                    if (third !== "right")
+                        await dragInlineImageToDock(
+                            page,
+                            BLOCK,
+                            LANG,
+                            id,
+                            third,
+                        );
+                    await dragInlineImageToBottomOfBlock(
+                        page,
+                        BLOCK,
+                        LANG,
+                        id,
+                        third,
+                    );
+                },
+            );
+            await expectAtBottomOfBlock(
+                page,
+                id,
+                third,
+                "After a drag down to the bottom of the block",
+            );
+            const before = (await getInlineImageRects(page, BLOCK, LANG, id))
+                .picture;
+
+            const dragPx = 40;
+            await step(`Drag the ${corner} corner outward`, async () => {
+                // This waits only for the stored width to change, which it does at the first
+                // resize of a picture that had no width stored, even when the picture stays the
+                // same size. So the size on the screen is checked below.
+                await resizeInlineImage(page, BLOCK, LANG, id, corner, dragPx);
+            });
+            const after = (await getInlineImageRects(page, BLOCK, LANG, id))
+                .picture;
+            expect(
+                after.width - before.width,
+                `Dragging the ${corner} corner ${dragPx}px outward should make the picture ` +
+                    `wider than the ${Math.round(before.width)}px it was.`,
+            ).toBeGreaterThan(dragPx / 4);
+            expect(
+                after.height,
+                "The wider picture should be taller too, since it keeps its shape.",
+            ).toBeGreaterThan(before.height + 1);
+            expect(
+                sameEdge(bottom(after), bottom(before)),
+                `The picture's bottom edge moved from ${Math.round(bottom(before))} to ` +
+                    `${Math.round(bottom(after))}; it should have stayed where it was.`,
+            ).toBe(true);
+            await expectAtBottomOfBlock(
+                page,
+                id,
+                third,
+                `After dragging the ${corner} corner outward`,
+            );
+        });
+    }
+}
+
+// A top corner asks for the picture's top to rise as it grows. When another picture on the same
+// side is above it, the resized picture must stop under that picture, not pass it and take its
+// place.
+test("a picture grown from a top corner stays below the picture above it on the same side, which does not move (BL-17374)", async ({
+    page,
+    step,
+}) => {
+    test.setTimeout(slowed(300000));
+    let upper = "";
+    let lower = "";
+    await step(
+        "Make a page with text and two pictures on the right, the lower one a couple of lines below the upper one",
+        async () => {
+            await makeTextPage(page, TEXT);
+            upper = await addPicture(page);
+            lower = await addPicture(page);
+            await scrollBlockToTop(page, BLOCK, LANG);
+            await dragInlineImageDown(
+                page,
+                BLOCK,
+                LANG,
+                lower,
+                Math.round(2 * (await lineHeightOnScreen(page))),
+            );
+        },
+    );
+    const pictureRect = async (id: string) =>
+        (await getInlineImageRects(page, BLOCK, LANG, id)).picture;
+    const upperBefore = await pictureRect(upper);
+    const lowerBefore = await pictureRect(lower);
+    expect(
+        lowerBefore.y,
+        "The lower picture should start below the upper one, with a gap.",
+    ).toBeGreaterThan(bottom(upperBefore) + SAME_PLACE_PX);
+
+    await step(
+        "Drag the lower picture's top left corner outward, past the edge of the block",
+        async () => {
+            await resizeInlineImagePastBlockEdge(
+                page,
+                BLOCK,
+                LANG,
+                lower,
+                "nw",
+            );
+        },
+    );
+    const upperAfter = await pictureRect(upper);
+    const lowerAfter = await pictureRect(lower);
+    expect(
+        lowerAfter.width,
+        "The lower picture should have grown.",
+    ).toBeGreaterThan(lowerBefore.width + SAME_PLACE_PX);
+    expectSameRect(upperAfter, upperBefore, "The upper picture");
+    expect(
+        lowerAfter.y,
+        `The resized picture starts at ${Math.round(lowerAfter.y)}, above the bottom of the ` +
+            `picture above it (${Math.round(bottom(upperAfter))}).`,
+    ).toBeGreaterThanOrEqual(bottom(upperAfter) - SAME_PLACE_PX);
 });
