@@ -8,45 +8,38 @@ vi.mock("./CanvasElementContextControls", () => ({
 
 // This import deliberately comes after the vi.mock call above.
 import { Bubble, Comical } from "comicaljs";
+import { getCanvasElementHit } from "./CanvasElementPointerInteractions";
 import {
-    CanvasElementPointerInteractions,
-    ICanvasElementPointerInteractionsHost,
-} from "./CanvasElementPointerInteractions";
-import { CanvasSnapProvider } from "./CanvasSnapProvider";
-import { CanvasGuideProvider } from "./CanvasGuideProvider";
-import { setCanvasElementRotation } from "./canvasElementRotation";
-import basePageCss from "../../../../content/bookLayout/basePage.less?inline";
-import editModeCss from "../../css/editMode.less?inline";
+    kRotatedClass,
+    setCanvasElementRotation,
+} from "./canvasElementRotation";
+import { kComicalGeneratedClass } from "../../toolbox/canvas/canvasElementConstants";
+import { kCanvasElementTestCss } from "../testPageCss";
 
-// Which canvas element a press on a bloom-canvas lands on, worked out over real layout and
-// Bloom's real stylesheets, so this runs in the "browser" vitest project rather than jsdom.
-//
-// The press should land on whatever the user sees on top at that point. That is not simply the
-// canvas element with the highest comicaljs `level`, because comicaljs draws every bubble's
-// outline onto one canvas, and the stylesheets stack that canvas between two layers of canvas
-// elements. Text (a translation group) and video paint above it; pictures, and every rotated
-// canvas element, paint below it. So a bubble's outline covers a picture at any level, and a
-// text box's words show through the outline of a bubble at any level.
+// Which canvas element a press on a bloom-canvas lands on: the one the user sees on top there
+// (see getCanvasElementHit for why that is not simply the highest comicaljs level). This needs
+// real layout and Bloom's real stylesheets, so it runs in the "browser" vitest project rather
+// than jsdom, and each test first checks what the browser shows at the point.
 //
 // A child bubble shares its parent's `level`; the two are one "family", told apart by `order`.
 // The child comes later in the DOM, so it paints over its parent (BL-17204).
 
 type Box = { left: number; top: number; width: number; height: number };
 
+// The page each test builds, holding its own copy of the stylesheets.
 let page: HTMLElement | undefined;
-let bloomCanvas: HTMLElement | undefined;
-let styleSheet: HTMLStyleElement | undefined;
 
 afterEach(() => {
     if (page) {
         Comical.stopEditing();
         page.remove();
-        styleSheet!.remove();
         page = undefined;
-        bloomCanvas = undefined;
-        styleSheet = undefined;
     }
 });
+
+function bloomCanvas(): HTMLElement {
+    return page!.getElementsByClassName("bloom-canvas")[0] as HTMLElement;
+}
 
 // A data-bubble attribute as Bubble.persistBubbleSpec writes it: JSON with backticks for quotes.
 // `order` makes the bubble a member of the family at its level.
@@ -60,9 +53,15 @@ function bubbleSpec(style: string, level: number, order?: number): string {
     }).replace(/"/g, "`");
 }
 
-function boxStyle(box: Box): string {
-    return `position: absolute; left: ${box.left}px; top: ${box.top}px;
-        width: ${box.width}px; height: ${box.height}px;`;
+function canvasElement(
+    id: string,
+    box: Box,
+    spec: string,
+    contentHtml: string,
+): string {
+    return `<div id="${id}" class="bloom-canvas-element" data-bubble="${spec}"
+        style="position: absolute; left: ${box.left}px; top: ${box.top}px;
+        width: ${box.width}px; height: ${box.height}px;">${contentHtml}</div>`;
 }
 
 // A canvas element holding text, with a bubble of the given style around it ("none" is
@@ -74,42 +73,49 @@ function textBox(
     level: number,
     order?: number,
 ): string {
-    return `<div id="${id}" class="bloom-canvas-element" data-bubble="${bubbleSpec(style, level, order)}"
-        style="${boxStyle(box)}"><div class="bloom-translationGroup">
-        <div class="bloom-editable bloom-visibility-code-on" style="height: 100%"><p>${id}</p></div>
-        </div></div>`;
+    return canvasElement(
+        id,
+        box,
+        bubbleSpec(style, level, order),
+        `<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on"
+        style="height: 100%"><p>${id}</p></div></div>`,
+    );
 }
 
 // A canvas element holding a picture. The picture itself is a colored block: what matters is
 // the box, which is where the picture paints.
 function picture(id: string, box: Box, level: number): string {
-    return `<div id="${id}" class="bloom-canvas-element" data-bubble="${bubbleSpec("none", level)}"
-        style="${boxStyle(box)}"><div class="bloom-imageContainer"
-        style="width: 100%; height: 100%; background: #8c8"></div></div>`;
+    return canvasElement(
+        id,
+        box,
+        bubbleSpec("none", level),
+        `<div class="bloom-imageContainer" style="width: 100%; height: 100%; background: #8c8"></div>`,
+    );
 }
 
 function video(id: string, box: Box, level: number): string {
-    return `<div id="${id}" class="bloom-canvas-element" data-bubble="${bubbleSpec("none", level)}"
-        style="${boxStyle(box)}"><div class="bloom-videoContainer bloom-noVideoSelected"></div></div>`;
+    return canvasElement(
+        id,
+        box,
+        bubbleSpec("none", level),
+        `<div class="bloom-videoContainer bloom-noVideoSelected"></div>`,
+    );
 }
 
 // A page holding a bloom-canvas with the given canvas elements, styled by Bloom's stylesheets,
 // with comicaljs editing it. The canvas elements must come in the order of their levels, as
 // Bloom keeps them.
 function setUpCanvas(canvasElementsHtml: string): void {
-    styleSheet = document.createElement("style");
-    styleSheet.textContent = basePageCss + editModeCss;
-    document.head.appendChild(styleSheet);
     page = document.createElement("div");
     page.className = "bloom-page customPage";
     page.setAttribute(
         "style",
         "position: absolute; left: 0; top: 0; width: 400px; height: 300px;",
     );
-    page.innerHTML = `<div class="bloom-canvas" style="position: relative; width: 400px; height: 300px;">${canvasElementsHtml}</div>`;
+    page.innerHTML = `<style>${kCanvasElementTestCss}</style>
+        <div class="bloom-canvas" style="position: relative; width: 400px; height: 300px;">${canvasElementsHtml}</div>`;
     document.body.appendChild(page);
-    bloomCanvas = page.getElementsByClassName("bloom-canvas")[0] as HTMLElement;
-    Comical.startEditing([bloomCanvas]);
+    Comical.startEditing([bloomCanvas()]);
 }
 
 function element(id: string): HTMLElement {
@@ -118,37 +124,30 @@ function element(id: string): HTMLElement {
 
 // The canvas element that a press at (x, y), in the bloom-canvas's own coordinates, lands on.
 function canvasElementHitAt(x: number, y: number): HTMLElement | undefined {
-    const interactions = new CanvasElementPointerInteractions(
-        {} as ICanvasElementPointerInteractionsHost,
-        {} as CanvasSnapProvider,
-        {} as CanvasGuideProvider,
-    );
-    const rect = bloomCanvas!.getBoundingClientRect();
-    return interactions["getCanvasElementHit"](
-        bloomCanvas!,
-        x,
-        y,
-        rect.left + x,
-        rect.top + y,
-    )?.content;
+    const rect = bloomCanvas().getBoundingClientRect();
+    return getCanvasElementHit(bloomCanvas(), x, y, rect.left + x, rect.top + y)
+        ?.content;
 }
 
 // What the browser shows on top at (x, y), in the bloom-canvas's own coordinates: the canvas
 // element there, or "drawing" where comicaljs's canvas is on top.
 function shownAt(x: number, y: number): Element | "drawing" | undefined {
-    const rect = bloomCanvas!.getBoundingClientRect();
+    const rect = bloomCanvas().getBoundingClientRect();
     const top = document.elementFromPoint(rect.left + x, rect.top + y);
-    if (top?.classList.contains("comical-generated")) {
+    if (top?.classList.contains(kComicalGeneratedClass)) {
         return "drawing";
     }
     return top?.closest(".bloom-canvas-element") ?? undefined;
 }
 
 // Whether the outline that comicaljs draws for the canvas element with this id holds (x, y).
+// This is a sanity check on a test's layout, so it asks comicaljs directly rather than through
+// the code under test.
 function isInDrawnBubble(id: string, x: number, y: number): boolean {
     // comicaljs's own Bubble for the element, which holds the drawn shapes; a new Bubble made
     // here would have none.
-    const bubbles: Bubble[] = Comical["getBubblesInSameCanvas"](element(id));
+    const bubbles: Bubble[] =
+        Comical.activeContainers.get(bloomCanvas())?.bubbleList ?? [];
     const bubble = bubbles.find((b) => b.content === element(id))!;
     return bubble.isHitByPoint({ x, y } as Parameters<
         Bubble["isHitByPoint"]
@@ -296,7 +295,7 @@ describe("the canvas element that a press lands on", () => {
                     ),
             );
             setCanvasElementRotation(element(rotatedOne), 10);
-            expect(element("upper").classList.contains("bloom-rotated")).toBe(
+            expect(element("upper").classList.contains(kRotatedClass)).toBe(
                 rotatedOne === "upper",
             );
 

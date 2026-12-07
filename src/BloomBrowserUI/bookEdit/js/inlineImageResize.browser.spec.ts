@@ -26,7 +26,7 @@ vi.mock("./canvasElementManager/CanvasElementContextControls", () => ({
     CanvasElementContextControls: () => null,
     renderCanvasElementContextControls: () => {},
 }));
-import { kInlineImageTestCss } from "./inlineImageTestCss";
+import { kInlineImageTestCss } from "./testPageCss";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
 import {

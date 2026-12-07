@@ -51,6 +51,7 @@ import {
     kBloomCanvasSelector,
     kCanvasElementClass,
     kCanvasElementSelector,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber as pxToNumberFromCssUtils } from "../../toolbox/canvas/canvasElementCssUtils";
 import { updateCanvasElementClass } from "../../toolbox/canvas/canvasElementDomUtils";
@@ -140,7 +141,6 @@ import {
     pushUndoForImageTransform,
 } from "../ImageUndoManager";
 
-const kComicalGeneratedClass: string = "comical-generated";
 const kAdjustContainerAspectRatioDelayId =
     "adjustContainerAspectRatioImageLoad";
 

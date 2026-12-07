@@ -5,9 +5,10 @@ import { handlePlayClick } from "../bloomVideo";
 import {
     kBackgroundImageClass,
     kBloomCanvasSelector,
-    kCanvasElementClass,
     kCanvasElementSelector,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
+import { getCanvasElementsInZOrder } from "./CanvasElementZOrder";
 import { CanvasGuideProvider } from "./CanvasGuideProvider";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import {
@@ -53,9 +54,6 @@ export interface ICanvasElementPointerInteractionsHost {
     resetCropBasis: () => void;
 }
 
-// The class of the canvas on which comicaljs draws the bubbles of a bloom-canvas.
-const kComicalGeneratedClass = "comical-generated";
-
 // Whether the bubble of canvas element `element` is drawn in front of that of canvas element
 // `other`, where they overlap. comicaljs draws a higher level in front. A parent bubble and its
 // children share a level, and then the one later in the DOM is in front.
@@ -78,36 +76,19 @@ function canBePressed(element: HTMLElement): boolean {
     return window.getComputedStyle(element).pointerEvents !== "none";
 }
 
-// The canvas element of this bloom-canvas that `element` is part of, if any. A table cell can
-// hold a bloom-canvas of its own, so this looks for the ancestor that is a child of this
-// bloom-canvas rather than the nearest canvas element.
-function getCanvasElementOf(
-    element: Element,
-    bloomCanvas: HTMLElement,
-): HTMLElement | undefined {
-    let current: Element | null = element;
-    while (current && current.parentElement !== bloomCanvas) {
-        current = current.parentElement;
-    }
-    return current instanceof HTMLElement &&
-        current.classList.contains(kCanvasElementClass)
-        ? current
-        : undefined;
-}
-
 // The bubble whose drawing comicaljs shows at (x, y) in the bloom-canvas, if any: of the
 // bubbles whose outline holds the point, the one drawn in front. A bubble that comicaljs draws
 // nothing for, such as a picture's or a Just Text box's, is left out.
 //
 // This needs comicaljs's own Bubbles, which hold the shapes it draws (a Bubble made here would
-// have none), and comicaljs keeps its list of them private.
+// have none).
 function getBubbleDrawnAt(
     bloomCanvas: HTMLElement,
     x: number,
     y: number,
 ): Bubble | undefined {
     const bubbles: Bubble[] =
-        Comical["activeContainers"].get(bloomCanvas)?.bubbleList ?? [];
+        Comical.activeContainers.get(bloomCanvas)?.bubbleList ?? [];
     // isHitByPoint is typed to take a paper.js Point, but paper.js reads any object that has
     // x and y as a point, and Bloom has no paper.js of its own to make one with.
     const point = { x, y } as Parameters<Bubble["isHitByPoint"]>[0];
@@ -115,8 +96,8 @@ function getBubbleDrawnAt(
     for (const bubble of bubbles) {
         if (
             bubble.isTransparent() ||
-            !canBePressed(bubble.content) ||
-            !bubble.isHitByPoint(point)
+            !bubble.isHitByPoint(point) ||
+            !canBePressed(bubble.content)
         ) {
             continue;
         }
@@ -125,6 +106,54 @@ function getBubbleDrawnAt(
         }
     }
     return front;
+}
+
+// Which canvas element the user pressed: the one that the user sees on top at the point,
+// given both in the coordinates of the bloom-canvas, (x, y), and in the viewport's,
+// (clientX, clientY).
+//
+// That is not simply the one with the highest comicaljs level. comicaljs draws every
+// bubble's outline on one canvas, and the stylesheets put that canvas between two layers of
+// canvas elements: text and video paint above it, and pictures and every rotated canvas
+// element paint below it. So a bubble's outline covers a picture at any level, a text box's
+// words show through the outline of a bubble at any level, and where a child bubble's
+// outline reaches past its text box, its parent's words show there.
+//
+// So we ask the browser what is under the point, front to back. Where that reaches
+// comicaljs's canvas, the press is on the bubble drawn there, if any; otherwise it goes on
+// to what lies under the canvas. Nothing behind the bloom-canvas itself belongs to it.
+export function getCanvasElementHit(
+    bloomCanvas: HTMLElement,
+    x: number,
+    y: number,
+    clientX: number,
+    clientY: number,
+): Bubble | undefined {
+    // A table cell can hold a bloom-canvas of its own, so an element under the point belongs to
+    // the canvas element of this bloom-canvas that contains it, not to the nearest one.
+    const canvasElements = getCanvasElementsInZOrder(bloomCanvas);
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+        if (element === bloomCanvas) {
+            break;
+        }
+        if (
+            element.parentElement === bloomCanvas &&
+            element.classList.contains(kComicalGeneratedClass)
+        ) {
+            const drawnBubble = getBubbleDrawnAt(bloomCanvas, x, y);
+            if (drawnBubble) {
+                return drawnBubble;
+            }
+            continue;
+        }
+        const canvasElement = canvasElements.find((candidate) =>
+            candidate.contains(element),
+        );
+        if (canvasElement && canBePressed(canvasElement)) {
+            return new Bubble(canvasElement);
+        }
+    }
+    return undefined;
 }
 
 export class CanvasElementPointerInteractions {
@@ -198,46 +227,6 @@ export class CanvasElementPointerInteractions {
             if (!topBox) return;
             topBox.classList.remove("bloom-allowAutoShrink");
         };
-    }
-
-    // Which canvas element the user pressed: the one that the user sees on top at the point,
-    // given both in the coordinates of the bloom-canvas, (x, y), and in the viewport's,
-    // (clientX, clientY).
-    //
-    // That is not simply the one with the highest comicaljs level. comicaljs draws every
-    // bubble's outline on one canvas, and the stylesheets put that canvas between two layers of
-    // canvas elements: text and video paint above it, and pictures and every rotated canvas
-    // element paint below it. So a bubble's outline covers a picture at any level, a text box's
-    // words show through the outline of a bubble at any level, and where a child bubble's
-    // outline reaches past its text box, its parent's words show there.
-    //
-    // So we ask the browser what is under the point, front to back. Where that reaches
-    // comicaljs's canvas, the press is on the bubble drawn there, if any; otherwise it goes on
-    // to what lies under the canvas.
-    private getCanvasElementHit(
-        bloomCanvas: HTMLElement,
-        x: number,
-        y: number,
-        clientX: number,
-        clientY: number,
-    ): Bubble | undefined {
-        for (const element of document.elementsFromPoint(clientX, clientY)) {
-            if (
-                element.parentElement === bloomCanvas &&
-                element.classList.contains(kComicalGeneratedClass)
-            ) {
-                const drawnBubble = getBubbleDrawnAt(bloomCanvas, x, y);
-                if (drawnBubble) {
-                    return drawnBubble;
-                }
-                continue;
-            }
-            const canvasElement = getCanvasElementOf(element, bloomCanvas);
-            if (canvasElement && canBePressed(canvasElement)) {
-                return new Bubble(canvasElement);
-            }
-        }
-        return undefined;
     }
 
     // Where inside the canvas element the user took hold of it. The move code subtracts this
@@ -461,7 +450,7 @@ export class CanvasElementPointerInteractions {
             return;
         }
 
-        const bubble = this.getCanvasElementHit(
+        const bubble = getCanvasElementHit(
             bloomCanvas,
             coordinates.getUnscaledX(),
             coordinates.getUnscaledY(),
@@ -548,11 +537,6 @@ export class CanvasElementPointerInteractions {
         };
 
         if (bubble) {
-            if (
-                window.getComputedStyle(bubble.content).pointerEvents === "none"
-            ) {
-                return;
-            }
             if (event.altKey) {
                 event.preventDefault();
                 event.stopPropagation();
