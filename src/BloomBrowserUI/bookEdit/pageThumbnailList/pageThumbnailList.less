@@ -92,16 +92,16 @@ body {
 @thumbnailPageMaxHeight: 59; // px, the tallest a (portrait) page is drawn
 @thumbnailFrameEdge: 3px; // padding + border on each side, selected or not
 
-// The sizes that a book's page can have, other than A5Portrait (the default frame below) and
-// Legal (BL-9420). A size missing here gets the A5Portrait frame.
+// The sizes that a book's page can have, other than A5Portrait (the default frame below).
+// A size missing here gets the A5Portrait frame.
 @thumbnailLayouts: A5Landscape, A4Portrait, A4Landscape, A3Portrait,
     A3Landscape, A6Portrait, A6Landscape, B5Portrait, LetterPortrait,
     LetterLandscape, HalfLetterPortrait, HalfLetterLandscape,
     QuarterLetterPortrait, QuarterLetterLandscape, HalfFolioPortrait,
-    HalfLegalPortrait, HalfLegalLandscape, Device16x9Portrait,
-    Device16x9Landscape, PictureStoryLandscape, Ebook2x3Portrait,
-    Ebook7x5Landscape, Cm13Landscape, USComicPortrait, Size6x9Portrait,
-    Size6x9Landscape;
+    LegalPortrait, LegalLandscape, HalfLegalPortrait, HalfLegalLandscape,
+    Device16x9Portrait, Device16x9Landscape, PictureStoryLandscape,
+    Ebook2x3Portrait, Ebook7x5Landscape, Cm13Landscape, USComicPortrait,
+    Size6x9Portrait, Size6x9Landscape;
 
 .thumbnailFrameFor(@layout) {
     @widthName: "@{layout}-Width";

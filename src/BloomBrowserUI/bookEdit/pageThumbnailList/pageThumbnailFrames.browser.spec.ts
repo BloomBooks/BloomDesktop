@@ -10,13 +10,9 @@ import paperDimensions from "../../../content/bookLayout/paperDimensions.less?ra
 import "../../../content/bookLayout/pageBoxesSizing.less";
 import "./pageThumbnailList.less";
 
-// Legal pages are BL-9420.
-const kSizesNotYetHandled = ["LegalPortrait", "LegalLandscape"];
-
 const kLayouts = [...paperDimensions.matchAll(/^@(\w+)-Width:/gm)]
     .map((m) => m[1])
-    .filter((layout) => paperDimensions.includes(`@${layout}-Height:`))
-    .filter((layout) => !kSizesNotYetHandled.includes(layout));
+    .filter((layout) => paperDimensions.includes(`@${layout}-Height:`));
 
 /** Lays out one page's thumbnail as the page list does, and returns its frame and page. */
 function layOutThumbnail(layout: string, selected: boolean) {
