@@ -33,7 +33,6 @@ import {
 import {
     deleteCanvasElement,
     dragCanvasElementCorner,
-    dragCanvasElementSide,
     dragPaletteItemOntoCanvas,
     getCanvasElementCount,
     getCanvasElementToolbarRect,
@@ -988,19 +987,22 @@ test.describe("more ways to use a table", () => {
             await chooseImageFile(page, IMAGE_FILE, await cell(page, 1, 1));
         });
 
-        await step("Drag the table's side handle outwards", async () => {
+        await step("Drag the table's corner straight outwards", async () => {
             await clickCell(page, 0, 0);
-            // The east side handle, which changes the width alone. The case that follows
-            // covers the corner, which changes width and height together.
-            const { before, after } = await dragCanvasElementSide(
+            // A table's canvas element has corner handles and no side handles
+            // (`holds-table` in editMode.less), so the width alone changes by dragging a corner
+            // sideways. The corner case near the end of this file drags it out and down.
+            const { before, after } = await dragCanvasElementCorner(
                 page,
-                "e",
+                "se",
                 60,
+                0,
             );
             expect(
                 after.width > before.width,
-                `Dragging the east handle out should have made the table wider, but it went ` +
-                    `from ${Math.round(before.width)} to ${Math.round(after.width)} wide.`,
+                `Dragging the bottom right corner sideways should have made the table wider, ` +
+                    `but it went from ${Math.round(before.width)} to ` +
+                    `${Math.round(after.width)} wide.`,
             ).toBe(true);
         });
 
