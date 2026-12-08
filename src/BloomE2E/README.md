@@ -501,10 +501,10 @@ one through. Which to use depends on the failure:
 - **A deadline that ran out on the runner** (a `TimeoutError`): pass `--slow 0`, so the deadlines
   are the runner's own. A stretched deadline would let exactly that failure pass.
 
-`BLOOM_E2E_SLOW` does not stretch a wait that names its own `timeout`, and most helpers' waits do,
-so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
-do not stretch under load"). When a run fails at such a wait, read the trace before calling it
-the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
+`BLOOM_E2E_SLOW` also stretches every deadline written as `slowed(ms)`. The fixtures, helpers and
+specs write all of theirs that way, and `pnpm typecheck` runs `scripts/checkTimeouts.mjs`, which
+fails on a bare number given as a deadline there (`node scripts/checkTimeouts.mjs --fix` wraps
+them). So a new wait takes its deadline through `slowed()`.
 
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 

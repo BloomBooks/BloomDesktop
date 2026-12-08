@@ -174,8 +174,12 @@ export class SignLanguageToolControls extends React.Component<
                                             (this.state.recording
                                                 ? " recordingNow"
                                                 : "") +
+                                            // A press does nothing until the camera's stream
+                                            // has arrived (see toggleRecording), so the button
+                                            // looks ready only once it has.
                                             (this.state.enabled &&
-                                            this.state.cameraAccess
+                                            this.state.cameraAccess &&
+                                            this.videoStream
                                                 ? " enabled"
                                                 : " disabled")
                                         }
@@ -644,6 +648,8 @@ export class SignLanguageToolControls extends React.Component<
             this.videoStream = null; // prevent recursive calls
             oldStream.getVideoTracks().forEach((t) => t.stop());
             oldStream.getAudioTracks().forEach((t) => t.stop());
+            // render() reads videoStream to decide whether the record button looks ready.
+            this.forceUpdate();
         }
     }
 
@@ -684,10 +690,12 @@ export class SignLanguageToolControls extends React.Component<
             stream.getAudioTracks().forEach((t) => t.stop());
             return;
         }
+        this.videoStream = stream;
+        // Besides recording cameraAccess, this re-renders the record button, which looks ready
+        // once videoStream is set.
         this.setState({
             cameraAccess: true,
         });
-        this.videoStream = stream;
         const videoMonitor = document.getElementById(
             "videoMonitor",
         ) as HTMLVideoElement;

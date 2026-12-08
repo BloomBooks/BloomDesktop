@@ -39,6 +39,7 @@ import {
     answerJpegWarning,
     type JpegWarningChoice,
 } from "../helpers/winformsJpegWarning";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "jpg-line-drawing-warning", languages: ["en"] },
@@ -110,7 +111,7 @@ async function addAndAnswerJpegWarning(
     // The box is modal and Bloom shows it while handling the picture, so watch for it while the
     // picture is added.
     const [warning] = await Promise.all([
-        answerJpegWarning(bloomPid, 60000, choice),
+        answerJpegWarning(bloomPid, slowed(60000), choice),
         route.add(),
     ]);
     expect(
@@ -154,7 +155,7 @@ async function expectJpegShown(page: Page, route: IRoute): Promise<void> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `after "Use the JPEG file" the page never showed the picture added with ${route.how}`,
             },
         )
@@ -199,7 +200,7 @@ test("pasting a black-and-white line drawing saved as a JPEG shows the JPEG Warn
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's helpers find it by English labels, and a fresh Bloom takes the operating
     // system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);
@@ -249,7 +250,7 @@ test("choosing a black-and-white line drawing saved as a JPEG in the Image Choos
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's and the Image Chooser's helpers find them by English labels, and a fresh
     // Bloom takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);
@@ -319,7 +320,7 @@ test("choosing a black-and-white line drawing saved as a JPEG in the Image Choos
             await expect(
                 chooser!,
                 'after "Use the JPEG file" the Image Chooser should close',
-            ).toHaveCount(0, { timeout: 30000 });
+            ).toHaveCount(0, { timeout: slowed(30000) });
             await expectJpegShown(page, choose);
         },
     );
@@ -332,7 +333,7 @@ test("choosing a black-and-white line drawing saved as a WebP in the Image Choos
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's and the Image Chooser's helpers find them by English labels, and a fresh
     // Bloom takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);

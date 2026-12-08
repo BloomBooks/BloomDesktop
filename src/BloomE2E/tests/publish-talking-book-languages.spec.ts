@@ -42,6 +42,7 @@ import {
     openToolboxWithTalkingBook,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // German is Language 2 so that the cover title can be typed in German -- the cover title box shows
 // Language 1 and Language 2 only. German then has text in the front matter and nowhere else, which
@@ -106,7 +107,7 @@ test.describe("the Talking Book Languages publish list", () => {
     test("builds a book with English and French text and narration in English only", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         await makeBookFromTemplate(page, "Basic Book");
 
@@ -199,7 +200,7 @@ test.describe("the Talking Book Languages publish list", () => {
         bloomApp,
     }) => {
         const page = bloomApp.page;
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         // Narrate French too. Its box has never been clicked, so Bloom is still free to compute
         // its state, and a newly narrated language comes in ticked.
@@ -226,7 +227,7 @@ test.describe("the Talking Book Languages publish list", () => {
         bloomApp,
     }) => {
         const page = bloomApp.page;
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         await openPublishDestination(page, "Web");
         await expectTalkingBookFeature(
@@ -270,7 +271,7 @@ test.describe("the Talking Book Languages publish list", () => {
     test("keeps the choice a person makes, across screens and across a restart [Test Case ID 170]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         // French is the excluded one, from the test before. The BloomPUB screen shows the same
         // setting, because there is only one.
@@ -334,7 +335,7 @@ test.describe("the Talking Book Languages publish list", () => {
         bloomApp,
     }) => {
         const page = bloomApp.page;
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         // French is still the excluded one, from the tests above. Sanity check that, so that a
         // publication carrying one language's audio means the setting worked rather than that

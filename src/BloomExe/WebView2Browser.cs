@@ -411,6 +411,36 @@ namespace Bloom
         private static bool _alreadyOpenedAWebView2Instance;
 
         /// <summary>
+        /// Write into Bloom's log the command line that the browser process behind
+        /// <paramref name="core"/> was started with. WebView2 builds that command line from the
+        /// switches Bloom passes and from the WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS environment
+        /// variable, through which an e2e test sets the display scaling it draws at; this shows
+        /// which of them the browser really got (BL-17273). Called only under --e2e.
+        ///
+        /// The command line comes from Windows: Chromium's own Browser.getBrowserCommandLine
+        /// answers only a browser started with --enable-automation, which Bloom's is not.
+        /// </summary>
+        private static async void LogBrowserCommandLineForE2eTests(CoreWebView2 core)
+        {
+            try
+            {
+                var processId = (int)core.BrowserProcessId;
+                var commandLine = await Task.Run(() => MiscUtils.GetProcessCommandLine(processId));
+                Logger.WriteEvent(
+                    $"e2e: WebView2 browser process {processId} command line: {commandLine ?? "(none: the process has gone)"}"
+                );
+            }
+            catch (Exception e)
+            {
+                // This method is async void, so anything not caught here would surface as an
+                // error report, and a missing diagnostic is not worth one.
+                Logger.WriteEvent(
+                    $"e2e: could not read the WebView2 browser command line: {e.Message}"
+                );
+            }
+        }
+
+        /// <summary>
         /// True only in an e2e run whose test records a video: the BloomE2E fixture sets
         /// BLOOM_E2E_FAKE_CAMERA=1 for it, and the run's browsers then get a camera and microphone
         /// that Chromium makes up. Read only under --e2e, so it changes nothing for a user.
@@ -732,6 +762,7 @@ namespace Bloom
             // never appeared.
             if (env == null && Program.RunningE2eTests && Program.RunningOnUiThread)
                 env = _environmentForE2eTests;
+            var madeEnvironmentForE2eTests = false;
             if (env == null)
             {
                 string dataFolder;
@@ -760,9 +791,15 @@ namespace Bloom
                     && Program.RunningOnUiThread
                     && RemoteDebuggingPort.HasValue
                 )
+                {
                     _environmentForE2eTests = env;
+                    madeEnvironmentForE2eTests = true;
+                }
             }
             await _webview.EnsureCoreWebView2Async(env);
+            // The browser process that the e2e run's tests attach to has just started.
+            if (madeEnvironmentForE2eTests)
+                LogBrowserCommandLineForE2eTests(_webview.CoreWebView2);
             // WebView2 has now created its host window, which is where it gets the size wrong
             // (BL-16876), so correct it. In practice this one call is enough: once the host window
             // has the right size, WebView2's own resizing keeps it that way.

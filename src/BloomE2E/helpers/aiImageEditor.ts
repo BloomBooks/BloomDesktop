@@ -17,6 +17,7 @@ import {
     getCanvasElementMenuItems,
 } from "./canvasElements";
 import { realRightClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The localization id, and so the test id, of the picture menu's "Edit with AI..." command. */
 const kEditWithAiCommand = "EditTab.Image.EditWithAI";
@@ -45,7 +46,7 @@ export async function openAiImageEditorFromPicture(page: Page): Promise<void> {
                     (item) => item.id === kEditWithAiCommand,
                 )?.enabled,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The picture's menu has no enabled "Edit with AI..." command (${kEditWithAiCommand}).`,
             },
         )
@@ -53,7 +54,7 @@ export async function openAiImageEditorFromPicture(page: Page): Promise<void> {
     await clickCanvasElementMenuItem(page, kEditWithAiCommand);
     await aiImageEditorFrame(page)
         .getByTestId("thumbnail-strip-bookImages")
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
 }
 
 /**
@@ -94,9 +95,9 @@ export async function declineOpenRouterWelcome(page: Page): Promise<void> {
     await expect(
         button,
         "The AI image editor did not offer to connect to OpenRouter, though it had no key.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await button.click();
-    await expect(button).toBeHidden({ timeout: 30000 });
+    await expect(button).toBeHidden({ timeout: slowed(30000) });
 }
 
 /**
@@ -112,7 +113,7 @@ export async function dismissLookAroundNotice(page: Page): Promise<void> {
     await aiImageEditorFrame(page)
         .getByTestId("playground-notice-dismiss")
         .click();
-    await expect(lookAroundNotice(page)).toBeHidden({ timeout: 30000 });
+    await expect(lookAroundNotice(page)).toBeHidden({ timeout: slowed(30000) });
 }
 
 /**
@@ -141,7 +142,7 @@ export async function showAllAiImageTools(page: Page): Promise<string[]> {
         await groupButtons.nth(i).click();
         await expect
             .poll(() => toolCards.count(), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Group ${i + 1} of the editor's tools showed no tools when opened.`,
             })
             .toBeGreaterThan(cardsBefore);
@@ -167,7 +168,7 @@ export async function selectAiImageTool(
     const runButton = card.locator(
         "button.MuiButton-fullWidth.MuiButton-contained",
     );
-    await runButton.waitFor({ state: "visible", timeout: 30000 });
+    await runButton.waitFor({ state: "visible", timeout: slowed(30000) });
     return runButton;
 }
 
@@ -175,6 +176,6 @@ export async function selectAiImageTool(
 export async function cancelAiImageEditor(page: Page): Promise<void> {
     await aiImageEditorFrame(page).getByTestId("bloom-host-cancel").click();
     await expect(page.locator("#ai-image-editor-overlay")).toHaveCount(0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }

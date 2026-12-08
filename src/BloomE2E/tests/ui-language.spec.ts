@@ -32,6 +32,7 @@ import {
     type IUiLanguageStrings,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The collection's own content is irrelevant here: every string checked comes from the workspace
 // shell or from the factory source collections, which any collection shows.
@@ -76,7 +77,7 @@ test("change UI language repeatedly [Test Case ID 69]", async ({
     // Five project reopens, two full Bloom restarts, and making a book - plus the launch of
     // Bloom itself, which the worker fixture charges to this (first) test. Each helper has its
     // own tighter wait with a more specific message.
-    testInfo.setTimeout(15 * 60 * 1000);
+    testInfo.setTimeout(slowed(15 * 60 * 1000));
 
     // The assertions assume English with approved-only translations. A fresh Bloom has the
     // latter, but its UI language follows the operating system's. (No UI refresh is needed here:

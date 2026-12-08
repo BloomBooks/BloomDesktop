@@ -63,6 +63,7 @@ import {
 } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "all-pages-typing", languages: ["en"] },
@@ -124,7 +125,7 @@ test.describe("straight after a page change", () => {
     test("builds a book with six text pages, a page with two text boxes and an empty text page", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 6);
         textPages = await getContentPages(page);
@@ -525,7 +526,7 @@ test.describe("straight after a page change", () => {
                             .map((s) => s.text)
                             .join(" "),
                     {
-                        timeout: 60000,
+                        timeout: slowed(60000),
                         message:
                             "The Talking Book tool never marked the sentences of the new page.",
                     },
@@ -568,7 +569,7 @@ test.describe("straight after a page change", () => {
     test("with All Pages, after typing on a page and clicking another page in the grid, the PDF has the book's own pages and nothing more", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const typedOn = textPages[3];
         const clicked = textPages[4];
         await goToPage(page, typedOn.id);
@@ -595,7 +596,7 @@ test.describe("straight after a page change", () => {
         test(`the page can be typed in after coming back from the Collections tab and from the Publish tab (${view === "one" ? "One Page" : "All Pages"})`, async ({
             page,
         }) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             await goToPage(page, textPages[0].id);
             await choosePageView(page, view);
 

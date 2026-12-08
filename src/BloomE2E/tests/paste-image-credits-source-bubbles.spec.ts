@@ -45,6 +45,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 const kCollectionName = "paste-image-credits-source-bubbles";
 
@@ -97,7 +98,7 @@ test("Paste Image Credits works from the contributions box's source bubble when 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The Copyright and License dialog's fields and buttons are found by their English wording,
     // and a freshly launched Bloom takes its UI language from the operating system.
@@ -135,7 +136,7 @@ test("Paste Image Credits works from the contributions box's source bubble when 
                             (img) => img.getAttribute("data-copyright") ?? "",
                         ),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "OK in the Copyright and License dialog did not put the copyright on the picture.",
                     },
@@ -228,17 +229,17 @@ test("Paste Image Credits works from the contributions box's source bubble when 
             await expect(
                 link,
                 'The "i" tab of the contributions box\'s source bubble shows no "Paste Image Credits" link.',
-            ).toBeVisible({ timeout: 15000 });
+            ).toBeVisible({ timeout: slowed(15000) });
             // Playwright's click presses on a point of the link that it has checked the link
             // receives, and fails if another element, such as the funding box's bubble, is on top
             // of it there. Bloom pastes only when the click leaves the link focused
             // (EditableDivUtils.pasteImageCredits reads document.activeElement).
-            await link.click({ timeout: 15000 });
+            await link.click({ timeout: slowed(15000) });
             await expect
                 .poll(
                     async () => (await getOriginalContributions(page)).length,
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             'Clicking "Paste Image Credits" put nothing into the Spanish contributions box.',
                     },

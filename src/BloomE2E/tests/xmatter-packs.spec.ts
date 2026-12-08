@@ -29,6 +29,7 @@ import {
     setBranding,
 } from "../helpers/collectionSettings";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const COLLECTION_NAME = "xmatter-packs";
 const LANGUAGES = ["en"];
@@ -147,7 +148,7 @@ function expectPackPages(
 
 test.describe("the front/back matter packs Bloom ships", () => {
     test("builds a book to try each pack on", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
         // One content page, so the book has an inside for the front and back matter to wrap.
@@ -167,7 +168,7 @@ test.describe("the front/back matter packs Bloom ships", () => {
         test(`${pack.option} gives a book its front and back matter pages [Test Case ID 66]`, async ({
             bloomApp,
         }) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             const page = await restartWithCollectionSettings(bloomApp, {
                 languages: LANGUAGES,
                 xmatterPack: pack.key,
@@ -182,7 +183,7 @@ test.describe("the front/back matter packs Bloom ships", () => {
     test(`${STORY_PRODUCER.option} gives a book its front and back matter pages [Test Case ID 66]`, async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // Start from the default pack, so the pages seen below can only have come from the
         // branding. The branding is applied from the Collections tab, where the book is selected
         // but not being edited.

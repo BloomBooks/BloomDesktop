@@ -36,6 +36,7 @@ import {
     importSpreadsheetIntoSelectedBook,
 } from "../helpers/spreadsheet";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** Chetana's "My Beach" on Bloom Library: https://bloomlibrary.org/chetana/book/IwqAGQAkVI */
 const kBloomLibraryBookId = "IwqAGQAkVI";
@@ -160,7 +161,7 @@ test("A Bloom Library book's content survives export to a spreadsheet and import
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const downloaded = await step(
         "Download the book from Bloom Library into the collection",
