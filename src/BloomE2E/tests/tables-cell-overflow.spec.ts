@@ -2,7 +2,7 @@
 // boundary keeps that height whatever is put in it, so a second language in a short row has no
 // room. Bloom then cuts the text off at the edge of the cell's content area, as it does in a
 // split-pane text box, rather than letting it hang over the row below, and marks the cell red.
-// When the row is given room again (Grow, Hug, or a drag), the mark goes. A table's rows never add
+// When the row is given room again (Expand, Shrink, or a drag), the mark goes. A table's rows never add
 // up to more than its own box (BL-17166), so pulling its bottom edge outward neither pushes a row
 // past the box nor marks anything.
 //
@@ -154,8 +154,8 @@ test.describe("text that does not fit a table cell", () => {
         );
     });
 
-    test("choosing Grow for the row clears the mark", async ({ page }) => {
-        await setRowSize(page, ROW, "Grow");
+    test("choosing Expand for the row clears the mark", async ({ page }) => {
+        await setRowSize(page, ROW, "Expand");
         await waitForCellOverflowMarks(page, ROW, COLUMN, false);
         expect(
             (await getCellTextClipping(page, ROW, COLUMN, "fr"))
@@ -173,11 +173,11 @@ test.describe("text that does not fit a table cell", () => {
         await waitForCellOverflowMarks(page, ROW, COLUMN, false);
     });
 
-    test("choosing Hug for the row clears the mark", async ({ page }) => {
+    test("choosing Shrink for the row clears the mark", async ({ page }) => {
         await dragBoundary(page, "row", ROW, -GROW_ROW_BY);
         await waitForCellOverflowMarks(page, ROW, COLUMN, true);
 
-        await setRowSize(page, ROW, "Hug");
+        await setRowSize(page, ROW, "Shrink");
         await waitForCellOverflowMarks(page, ROW, COLUMN, false);
         expect(
             (await getCellTextClipping(page, ROW, COLUMN, "fr"))
@@ -253,7 +253,7 @@ test.describe("overflow marks follow a table as it changes", () => {
         await step(
             "Give the row a fixed height with a little room to spare",
             async () => {
-                await setRowSize(page, ROW, "Hug");
+                await setRowSize(page, ROW, "Shrink");
                 await dragBoundary(page, "row", ROW, ROOM_TO_SPARE);
             },
         );
@@ -339,7 +339,7 @@ test.describe("overflow marks follow a table as it changes", () => {
         const sentenceCell = { row: ROW, column: COLUMN };
         const rowsBefore = (await getTableShape(page)).rows;
         await step("Let both rows share the table's height", async () => {
-            await setRowSize(page, ROW, "Grow");
+            await setRowSize(page, ROW, "Expand");
             expect(
                 await expectOverflowMarksMatchWhatFits(page),
                 "With the rows sharing the table, only the cell holding the sentence should be too small.",

@@ -382,3 +382,14 @@ content-copy steps the tests need.
   holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
   `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
   its own test host, or say that an orphan is still holding the tree.
+
+## 2026-12-08 — run-bloom: driveCollectionSettings.mjs misses a Bloom that restarted
+
+- **Cut:** After a collection restart, WebView2 listened for CDP only on `[::1]:8094`, but
+  `driveCollectionSettings.mjs` connects to `127.0.0.1`, so it reported "No Bloom main window".
+  And while the collection reopens, its `saveCollectionSettings` wait (and any script) asking
+  `api/collection/settings` raises a native "Cannot Find API Endpoint" message box that keeps
+  Bloom from reopening until someone closes it.
+- **Idea:** Connect to `localhost` (as the other run-bloom scripts can), and wait on the
+  launcher's status or `common/instanceInfo` rather than a collection endpoint during a restart.
+- **Context:** BL-17193, checking what a user sees when tables are unavailable.
