@@ -30,9 +30,9 @@ import { slowed } from "../fixtures/slowMode";
 
 /**
  * Fail unless the page being edited draws at `scale` device pixels per CSS pixel. The display
- * scaling reaches Bloom's browser as --force-device-scale-factor in
- * WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so a failure says which switches the browser was started
- * with (BL-17273).
+ * scaling reaches Bloom's browser as --force-device-scale-factor among the switches Bloom starts
+ * it with (ILaunchBloomOptions.displayScaling), so a failure says which switches the browser was
+ * started with (BL-17273).
  */
 async function expectDisplayScaling(page: Page, scale: number): Promise<void> {
     const ratio = await editablePageFrame(page).evaluate(
