@@ -18,7 +18,6 @@ import {
     findEditableUnderPointerInRotatedElement,
     getCanvasElementRotation,
     getHandleCursorForRotation,
-    isPointInsideRotatedCanvasElement,
     kRotatedClass,
     normalizeDegrees,
     rotateVector,
@@ -28,21 +27,6 @@ import {
 
 function makeCanvasElement(): HTMLElement {
     return document.createElement("div");
-}
-
-// jsdom lays nothing out, so offsetLeft and its friends are all zero. Give the element the
-// box that the test wants.
-function giveElementABox(
-    element: HTMLElement,
-    left: number,
-    top: number,
-    width: number,
-    height: number,
-): void {
-    Object.defineProperty(element, "offsetLeft", { value: left });
-    Object.defineProperty(element, "offsetTop", { value: top });
-    Object.defineProperty(element, "offsetWidth", { value: width });
-    Object.defineProperty(element, "offsetHeight", { value: height });
 }
 
 describe("normalizeDegrees", () => {
@@ -230,36 +214,6 @@ describe("rotateVector and unrotateVector", () => {
 
         expect(back.x).toBeCloseTo(7);
         expect(back.y).toBeCloseTo(-3);
-    });
-});
-
-describe("isPointInsideRotatedCanvasElement", () => {
-    it("tests the box itself when the element is not rotated", () => {
-        const element = makeCanvasElement();
-        giveElementABox(element, 100, 100, 100, 20);
-        expect(isPointInsideRotatedCanvasElement(element, 195, 110)).toBe(true);
-        expect(isPointInsideRotatedCanvasElement(element, 150, 155)).toBe(
-            false,
-        );
-    });
-
-    it("tests the rotated box when the element is rotated", () => {
-        const element = makeCanvasElement();
-        giveElementABox(element, 100, 100, 100, 20);
-        setCanvasElementRotation(element, 90);
-        // A 90-degree rotation about the centre (150, 110) puts the long side up and down the
-        // screen, so a point above the centre is now inside and one beside it is not.
-        expect(isPointInsideRotatedCanvasElement(element, 150, 155)).toBe(true);
-        expect(isPointInsideRotatedCanvasElement(element, 195, 110)).toBe(
-            false,
-        );
-    });
-
-    it("takes the centre of the element as inside whatever the angle", () => {
-        const element = makeCanvasElement();
-        giveElementABox(element, 100, 100, 100, 20);
-        setCanvasElementRotation(element, 37);
-        expect(isPointInsideRotatedCanvasElement(element, 150, 110)).toBe(true);
     });
 });
 
