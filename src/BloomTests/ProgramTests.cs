@@ -200,7 +200,8 @@ namespace BloomTests
         }
 
         /// <summary>
-        /// An ordinary Bloom (no --automation, no --e2e) restarts exactly as it always has.
+        /// An ordinary Bloom (no --automation, no --e2e, no --user-settings-folder) restarts exactly
+        /// as it always has.
         /// </summary>
         [Test]
         public void StartupArgumentsToForward_IsEmptyForAnOrdinaryBloom()
@@ -214,6 +215,30 @@ namespace BloomTests
             Assert.That(Program.RunningE2eTests, Is.False);
 
             Assert.That(Program.StartupArgumentsToForward(), Is.EqualTo(""));
+        }
+
+        /// <summary>
+        /// A Bloom given --user-settings-folder without --automation or --e2e keeps that folder
+        /// when it restarts itself, so the copy reads the same user settings and registration
+        /// rather than the user's own (BL-17201).
+        /// </summary>
+        [Test]
+        public void StartupArgumentsToForward_KeepsTheUserSettingsFolderOfAnOtherwiseOrdinaryBloom()
+        {
+            var settingsFolder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "Own settings"
+            );
+            Program.ParseStartupPortArguments(
+                new[] { "--user-settings-folder", settingsFolder },
+                out var firstError
+            );
+            Assert.That(firstError, Is.Null, "Sanity check: the original options parse");
+
+            Assert.That(
+                Program.StartupArgumentsToForward(),
+                Is.EqualTo("--user-settings-folder " + Program.QuoteArgument(settingsFolder))
+            );
         }
 
         [Test]

@@ -154,7 +154,11 @@ export async function startTeammate(
             prepareCollection: (dir) => linkToTeamCollection(dir, sharedFolder),
         });
         const firstStart = await attach();
-        await registerTestUser(firstStart, options.user ?? kTeammateUser);
+        await registerTestUser(
+            firstStart,
+            launched.userSettingsDir,
+            options.user ?? kTeammateUser,
+        );
         // restart() kills Bloom. Killed in the middle of copying a book in, the first start would
         // leave a book folder with some of its files and no TeamCollection.status, which the second
         // start takes for a new local book with the same name as one in the Team Collection. Bloom
