@@ -19,15 +19,32 @@
     margin-top: 1em;
 }
 
-// These notes are long, and the smallest sizes run out of room on the credits page
-// (A6Landscape overflows outright). As SIL-LEAD does for its rare small sizes, shrink
-// just the notes there rather than every size.
+// These notes are long. On the small sizes the credits page has no room for them at the
+// normal size: below them come the Acknowledgments and ISBN boxes, which must stay on the
+// page. So there the notes are set as small print. The short, wide pages need more: there
+// the notes run in two columns, where a line at full width would be long, and Bloom's
+// license text above them is a little smaller too.
+.A6Landscape,
+.A6Portrait,
+.QuarterLetterLandscape,
+.QuarterLetterPortrait,
+.Cm13Landscape,
+.Device16x9Landscape {
+    .licenseNotes {
+        font-size: 7pt;
+        line-height: 1.25;
+        margin-top: 0.5em;
+    }
+}
 .A6Landscape,
 .QuarterLetterLandscape,
-.QuarterLetterPortrait {
-    .licenseNotes {
+.Device16x9Landscape {
+    .licenseDescription {
         font-size: 8pt;
-        margin-top: 0.6em;
+    }
+    .licenseNotes {
+        column-count: 2;
+        column-gap: 0.4cm;
     }
 }
 
