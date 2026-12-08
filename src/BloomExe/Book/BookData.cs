@@ -1778,20 +1778,28 @@ namespace Bloom.Book
         );
 
         /// <summary>
-        /// Remove any of <see cref="_classesNotToCopy"/> from a data-div entry. Bloom never copies
-        /// them into the data div (see <see cref="GetAttributesToSave"/>), but the merge only adds
-        /// classes, so an entry that got them some other way (from an older Bloom, or a migration
-        /// that renamed a class) would keep them. Removing them on every update makes the entries of
-        /// such a book match those of a book made by this Bloom.
+        /// Whether a class never goes into a data-div entry: one of <see cref="_classesNotToCopy"/>,
+        /// or any class ending in -style.
+        /// </summary>
+        private static bool IsClassNotToCopy(string className) =>
+            _classesNotToCopy.Contains(className)
+            || className.EndsWith("-style", StringComparison.Ordinal);
+
+        /// <summary>
+        /// Remove every class that <see cref="IsClassNotToCopy"/> rejects from a data-div entry.
+        /// Bloom never copies them into the data div (see <see cref="GetAttributesToSave"/>), but the
+        /// merge only adds classes, so an entry that got them some other way (from an older Bloom,
+        /// or a migration that renamed a class) would keep them. Removing them on every update makes
+        /// the entries of such a book match those of a book made by this Bloom.
         /// </summary>
         private static void RemoveClassesNotToCopy(SafeXmlElement dataDivEntry)
         {
             var classes = dataDivEntry.GetClasses();
             // An entry without any of them is left exactly as it was.
-            if (classes.Any(_classesNotToCopy.Contains))
+            if (classes.Any(IsClassNotToCopy))
                 dataDivEntry.SetAttribute(
                     "class",
-                    string.Join(" ", classes.Where(c => !_classesNotToCopy.Contains(c)))
+                    string.Join(" ", classes.Where(c => !IsClassNotToCopy(c)))
                 );
         }
 
@@ -1839,10 +1847,7 @@ namespace Bloom.Book
                     var classes = attr
                         .Value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
                         .ToList();
-                    classes.RemoveAll(x =>
-                        _classesNotToCopy.Contains(x)
-                        || x.EndsWith("-style", StringComparison.Ordinal)
-                    );
+                    classes.RemoveAll(IsClassNotToCopy);
                     result.Add(
                         Tuple.Create("class", XmlString.FromUnencoded(string.Join(" ", classes)))
                     );

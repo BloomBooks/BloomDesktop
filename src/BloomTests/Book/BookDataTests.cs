@@ -3790,9 +3790,10 @@ namespace BloomTests.Book
         }
 
         /// <summary>
-        /// BL-17341: Bloom never copies the classes in _classesNotToCopy into the data div, but a book
-        /// from an older Bloom can have them there. Updating the data div removes them from every
-        /// entry, keeping the entry's other classes, and leaves the page elements' own classes alone.
+        /// BL-17341: Bloom never copies the classes in _classesNotToCopy, or any class ending in
+        /// -style, into the data div, but a book from an older Bloom can have them there. Updating
+        /// the data div removes them from every entry, keeping the entry's other classes, and leaves
+        /// the page elements' own classes alone.
         /// </summary>
         [Test]
         public void UpdateVariablesAndDataDivThroughDOM_DataDivEntryHasClassesNotToCopy_RemovesThemFromEntryOnly()
@@ -3824,8 +3825,8 @@ namespace BloomTests.Book
             Assert.That(titleEntry.InnerText, Is.EqualTo("A title"), "sanity: the entry survives");
             Assert.That(
                 titleEntry.GetClasses(),
-                Is.EquivalentTo(new[] { "bloom-editable", "Title-On-Cover-style" }),
-                "the text entry loses its language and visibility classes and keeps its others"
+                Is.EquivalentTo(new[] { "bloom-editable" }),
+                "the text entry loses its language, visibility and style classes and keeps its others"
             );
             var coverImageEntry = (SafeXmlElement)
                 dom.SelectSingleNodeHonoringDefaultNS(
@@ -3850,6 +3851,11 @@ namespace BloomTests.Book
                 pageTitle.HasClass("bloom-visibility-code-on"),
                 Is.True,
                 "the page's title keeps its visibility class"
+            );
+            Assert.That(
+                pageTitle.HasClass("Title-On-Cover-style"),
+                Is.True,
+                "the page's title keeps its style class"
             );
             var pageImage = (SafeXmlElement)
                 dom.SelectSingleNodeHonoringDefaultNS(
