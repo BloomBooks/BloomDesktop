@@ -2349,11 +2349,11 @@ export async function getCellTextBottom(
 }
 
 /** The Size choices in a row's menu, by the aria-label the library gives each. */
-export type RowSize = "Grow" | "Hug";
+export type RowSize = "Expand" | "Shrink";
 
 /**
- * Choose Grow or Hug in a row's menu, as a person does, wait until the table records it, and close
- * the menu. Grow is "fill" in the table's own record, Hug is "hug".
+ * Choose Expand or Shrink in a row's menu, as a person does, wait until the table records it, and
+ * close the menu. Expand is "fill" in the table's own record, Shrink is "hug".
  */
 export async function setRowSize(
     page: Page,
@@ -2366,7 +2366,7 @@ export async function setRowSize(
         `[data-btable-menu="row"] button[aria-label="${size}"]`,
     );
     await clickChrome(choice, `the row menu's ${size} choice`);
-    const recorded = size === "Grow" ? "fill" : "hug";
+    const recorded = size === "Expand" ? "fill" : "hug";
     await expect
         .poll(
             async () => (await getTableShape(page, tableIndex)).rowHeights[row],
@@ -3030,7 +3030,7 @@ export async function chooseBorderScope(
 
 /**
  * Click the control in the open table menu whose accessible name is `label`, such as the Size
- * control's "Fixed size" button, and leave the menu as the click leaves it.
+ * control's "Drag to size" button, and leave the menu as the click leaves it.
  *
  * `label` is the wording in the UI language Bloom is running in; get it from getUiStrings
  * (helpers/uiLanguage.ts) by the string's id, so the test names no English.

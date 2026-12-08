@@ -31,6 +31,7 @@ import { selectPage } from "./pageThumbnails";
 import { compareScreenshotsAllowingSmallShifts } from "./paintedPixels";
 import { captureElement } from "./screenshot";
 import { switchTab } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** What the name of each reference collection starts with. */
 export const kReferenceCollectionPrefix = "visit-";
@@ -221,7 +222,7 @@ async function waitForStoredBookLaidOut(page: Page): Promise<void> {
             );
         },
         kStoredBookFrameId,
-        { timeout: 60000 },
+        { timeout: slowed(60000) },
     );
     await page
         .frameLocator(`#${kStoredBookFrameId}`)
