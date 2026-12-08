@@ -2774,16 +2774,14 @@ namespace Bloom
                 // If the user has not set the interface language, try to use the system language if we can.
                 // (See http://issues.bloomlibrary.org/youtrack/issue/BL-4393.)
                 var desiredLanguage = GetDesiredUiLanguage(installedStringFileFolder);
-                lm = LocalizationManagerWinforms.Create(
+                lm = CreateLocalizationManager(
                     desiredLanguage,
                     "Bloom",
                     "Bloom",
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
+                    productVersion,
                     //the parameters that follow are namespace beginnings:
-                    new string[] { "Bloom" }
+                    "Bloom"
                 );
 
                 //We had a case where someone translated stuff into another language, and sent in their tmx. But their tmx had soaked up a bunch of string
@@ -2804,37 +2802,31 @@ namespace Bloom
 
                 SIL.Localizer.Default = new L10NSharpLocalizer();
 
-                LocalizationManagerWinforms.Create(
+                CreateLocalizationManager(
                     uiLanguage,
                     "Palaso",
                     "Palaso", /*review: this is just bloom's version*/
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "SIL" }
+                    productVersion,
+                    "SIL"
                 );
 
-                LocalizationManagerWinforms.Create(
+                CreateLocalizationManager(
                     uiLanguage,
                     "BloomMediumPriority",
                     "BloomMediumPriority",
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "Bloom" }
+                    productVersion,
+                    "Bloom"
                 );
 
-                LocalizationManagerWinforms.Create(
+                CreateLocalizationManager(
                     uiLanguage,
                     "BloomLowPriority",
                     "BloomLowPriority",
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "Bloom" }
+                    productVersion,
+                    "Bloom"
                 );
 
                 Settings.Default.UserInterfaceLanguage = LocalizationManager.UILanguageId;
@@ -2884,6 +2876,59 @@ namespace Bloom
                 //otherwise, we don't know what caused it.
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Create the L10NSharp localization manager appId (or get it, when it exists) in the UI
+        /// language uiLanguageId. Every Bloom of a user shares the folder where L10NSharp keeps its
+        /// writable .xlf files (%LOCALAPPDATA%\SIL\Bloom\localizations), and another Bloom may be
+        /// rewriting one of them for a moment, since several may run at once (--automation, as the
+        /// e2e tests do). So this waits for the file rather than failing to start. (BL-17383)
+        /// A try that failed registered no manager, so trying again is safe.
+        /// </summary>
+        private static ILocalizationManager CreateLocalizationManager(
+            string uiLanguageId,
+            string appId,
+            string appName,
+            string installedStringFileFolder,
+            string productVersion,
+            params string[] namespaceBeginnings
+        )
+        {
+            return RobustFileIO.RetryWhileFileInUse(
+                () =>
+                    LocalizationManagerWinforms.Create(
+                        uiLanguageId,
+                        appId,
+                        appName,
+                        productVersion,
+                        installedStringFileFolder,
+                        "SIL/Bloom",
+                        Resources.BloomIcon,
+                        namespaceBeginnings
+                    ),
+                TimeSpan.FromSeconds(10),
+                $"the {appId} localization files",
+                IsLocalizationFileInUseError
+            );
+        }
+
+        /// <summary>
+        /// True if e, which LocalizationManagerWinforms.Create threw, may mean that a localization
+        /// file was in use. L10NSharp wraps a failed read in an error of its own, and replaces a
+        /// failed save with a new IOException that keeps only the original message, so that one
+        /// is recognized by how L10NSharp's XliffLocalizedStringCache starts its message.
+        /// </summary>
+        public static bool IsLocalizationFileInUseError(Exception e)
+        {
+            return RobustFileIO.IsOrWrapsFileInUseError(e)
+                || (
+                    e is IOException
+                    && e.Message.StartsWith(
+                        "Failed to save localization changes",
+                        StringComparison.Ordinal
+                    )
+                );
         }
 
         /// <summary>
