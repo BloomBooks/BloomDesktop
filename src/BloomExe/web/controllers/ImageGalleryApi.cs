@@ -300,7 +300,7 @@ namespace Bloom.web.controllers
                     // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
                     // A WebP that we converted to a JPEG above gets no box, since the box would
                     // tell the person that the file they chose is a JPEG.
-                    var declinedJpeg =
+                    if (
                         convertedFilePath == null
                         && (bool)
                             View.Invoke(
@@ -308,10 +308,10 @@ namespace Bloom.web.controllers
                                     () =>
                                         View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
                                 )
-                            );
-                    if (declinedJpeg)
+                            )
+                    )
                     {
-                        // The caller leaves the picture as it was.
+                        // The person cancelled the import, and the caller leaves the picture as it was.
                         request.ReplyWithJson(new { cancelled = true });
                         return;
                     }

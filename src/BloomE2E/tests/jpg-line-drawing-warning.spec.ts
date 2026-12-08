@@ -7,10 +7,11 @@
 //
 // The manual case adds a line drawing from the team's drive; the test draws its own, black lines on
 // white, and saves it as a JPEG. One test adds the picture with the picture menu's Paste image, and
-// the other with the Image Chooser ("Choose image from your computer..."), which Bloom checks too
+// another with the Image Chooser ("Choose image from your computer..."), which Bloom checks too
 // (ImageGalleryApi.HandleImageGalleryResult, BL-17237). Each answers the box over UI Automation
 // (helpers/winformsJpegWarning.ts): "Cancel this import" must leave the picture box empty, and "Use
-// the JPEG file" must put the JPEG on the page.
+// the JPEG file" must put the JPEG on the page. A third test chooses the drawing saved as a WebP,
+// which Bloom converts to a JPEG, and checks that no box appears.
 
 import * as fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
@@ -25,6 +26,8 @@ import {
 } from "../helpers/bookMaking";
 import { clickCanvasElementMenuItem } from "../helpers/canvasElements";
 import { copyToClipboard } from "../helpers/clipboard";
+import { kPasteImageCommand } from "../helpers/imagePasting";
+import { kChooseImageCommand } from "../helpers/inlineImages";
 import {
     cancelImageChooser,
     pickFileInImageChooser,
@@ -47,10 +50,6 @@ test.use({
 
 /** What an empty picture box shows. */
 const PLACEHOLDER = "placeHolder.png";
-/** The Paste image command on a picture's "..." menu, by its localization id. */
-const PASTE_IMAGE_COMMAND = "EditTab.Image.PasteImage";
-/** The "Choose image from your computer..." command on that menu, by its localization id. */
-const CHOOSE_IMAGE_COMMAND = "EditTab.Image.ChooseImage";
 
 /**
  * Draw a line drawing, black strokes on white, in the page's browser, and save it at `filePath`
@@ -90,7 +89,7 @@ interface IRoute {
     /** How the picture is added, for messages, e.g. "Paste image". */
     how: string;
     /** Add the picture. Returns once Bloom has the picture, which may be while its box is open. */
-    add: () => Promise<unknown>;
+    add: () => Promise<void>;
 }
 
 /**
@@ -210,7 +209,7 @@ test("pasting a black-and-white line drawing saved as a JPEG shows the JPEG Warn
         how: "Paste image",
         add: async () => {
             await selectFirstPictureBox(page);
-            await clickCanvasElementMenuItem(page, PASTE_IMAGE_COMMAND);
+            await clickCanvasElementMenuItem(page, kPasteImageCommand);
         },
     };
 
@@ -264,7 +263,7 @@ test("choosing a black-and-white line drawing saved as a JPEG in the Image Choos
         add: async () => {
             if (!chooser || !(await chooser.isVisible())) {
                 await selectFirstPictureBox(page);
-                await clickCanvasElementMenuItem(page, CHOOSE_IMAGE_COMMAND);
+                await clickCanvasElementMenuItem(page, kChooseImageCommand);
             }
             const picked = await pickFileInImageChooser(page, jpegPath);
             chooser = picked.chooser;
