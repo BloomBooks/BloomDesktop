@@ -307,8 +307,27 @@ export async function pressUntilTextBoxFitsOrNot(
 /**
  * Empty a text box with the keys a person uses, Ctrl+A and Delete, and leave the caret in it. The
  * Delete is a real key, so Bloom checks the box for overflow afterwards.
+ *
+ * A first click on the text of a canvas element that is not selected (a table's cell, a speech
+ * bubble) only selects the element, so for such a box this clicks twice: once to select its
+ * element and once to put the caret in the text.
  */
 export async function emptyTextBox(box: Locator): Promise<void> {
+    const canvasElement = box.locator(
+        "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' bloom-canvas-element ')][1]",
+    );
+    if (
+        (await canvasElement.count()) > 0 &&
+        (await canvasElement.getAttribute("data-bloom-active")) !== "true"
+    ) {
+        await box.click();
+        await expect(
+            canvasElement,
+            "Clicking the text box did not select the canvas element that holds it.",
+        ).toHaveAttribute("data-bloom-active", "true", {
+            timeout: slowed(15000),
+        });
+    }
     await box.click();
     await expect(
         box,
