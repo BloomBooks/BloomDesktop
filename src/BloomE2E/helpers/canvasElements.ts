@@ -1216,8 +1216,8 @@ export type Side = "n" | "e" | "s" | "w";
  * positive number on the east or south side, and for a negative one on the west or north.
  *
  * A canvas element holding text gets the east and west handles, plus the south one when its
- * height is not automatic, and no corners (`has-text` in `editMode.less`). A table gets these and
- * the corners as well, so either helper works on one.
+ * height is not automatic, and no corners (`has-text` in `editMode.less`). A table gets the corners
+ * and no side handles (`holds-table`), so only dragCanvasElementCorner works on one.
  *
  * Returns the element's rect before and after, so the caller can say what should have changed.
  */

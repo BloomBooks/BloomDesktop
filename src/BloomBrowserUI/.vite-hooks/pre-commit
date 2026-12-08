@@ -45,7 +45,7 @@ export PATH="$repo_root/src/BloomBrowserUI/node_modules/.bin:$PATH"
 #
 # We still cd into src/BloomBrowserUI to run it, because that is what applies BOTH
 # ignore files -- the repo-root one and the front-end one that keeps prettier off
-# vendored third-party code (lib, Readium, modified_libraries, bookEdit/iconfont,
+# vendored third-party code (lib, modified_libraries, bookEdit/iconfont,
 # font-awesome). Running it from the repo root would reformat all of that.
 
 # Read a pinned version out of the front-end package.json, so the dlx fallback below

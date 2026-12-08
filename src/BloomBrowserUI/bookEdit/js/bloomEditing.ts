@@ -29,6 +29,7 @@ import {
     setupInlineImages,
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
+import { noteBoxesSetUp } from "./boxesSetUp";
 import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
@@ -172,6 +173,21 @@ function focusTextBoxOnNewPage(textBox: Element): void {
     (textBox as HTMLElement).focus({
         preventScroll: isShowingOtherPagesHere(),
     });
+}
+
+// Starts noting whether the user presses the mouse (or touches) anywhere in this page. The function
+// returned stops noting and says whether they did. Code that moves the focus after a delay uses it
+// so as not to undo a click that the user made in the meantime (BL-17300).
+function startNotingAPress(): () => boolean {
+    let pressed = false;
+    const note = () => {
+        pressed = true;
+    };
+    document.addEventListener("pointerdown", note, { capture: true });
+    return () => {
+        document.removeEventListener("pointerdown", note, { capture: true });
+        return pressed;
+    };
 }
 
 function isBrOrWhitespace(node) {
@@ -978,7 +994,11 @@ export function SetupElements(
     // bloomQtipUtils.mightCauseHorizontallyOverlappingBubbles(); see the comment on this last method.
     // For getting focus set reliably, it seems best to do this whole loop inside one delay, rather than
     // have separate delays invoked each time through the loop.
+    const stopNotingAPress = startNotingAPress();
     setTimeout(() => {
+        // A click made during the delay put the focus where the user wants it, so the code
+        // below must not move it (BL-17300).
+        const userPressedDuringTheDelay = stopNotingAPress();
         makeSourceBubblesIntoQtips(bubbleDivs, divsThatHaveSourceBubbles);
         BloomSourceBubbles.setupSizeChangedHandling(divsThatHaveSourceBubbles);
         if (theOneCanvasElementManager.isCanvasElementEditingOn) {
@@ -1049,7 +1069,7 @@ export function SetupElements(
                 return;
             }
 
-            if (elementToFocus !== "none") {
+            if (elementToFocus !== "none" && !userPressedDuringTheDelay) {
                 // the check for visibility-code-on here prevents focusing a bloom-editable that we are just
                 // showing as a prompt.
                 const focusable = elementToFocus
@@ -1154,6 +1174,9 @@ export function SetupElements(
     const editableJQuery = $(container).find(".bloom-editable");
 
     activateLongPressFor(editableJQuery);
+    // So that a table operation that follows does not set these boxes up a second time, while it
+    // still sets up the copies it makes of them.
+    noteBoxesSetUp(editableJQuery);
 
     // make any added over-picture elements draggable and clickable
     if (theOneCanvasElementManager) {

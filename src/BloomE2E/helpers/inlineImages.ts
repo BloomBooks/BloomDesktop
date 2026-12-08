@@ -79,6 +79,7 @@ const kWrapperClass = "bloom-inlineImage";
 const kIdAttribute = "data-bloom-inline-image-id";
 const kSelectedClass = "bloom-inlineImage-selected";
 const kHandleClass = "bloom-ui-inlineImage-handle";
+const kSideHandleClass = "bloom-ui-inlineImage-side-handle";
 // The toolbar under the selected picture, and the prefix Bloom puts on each of its buttons.
 const kToolbarSelector = "#inline-image-context-controls";
 const kToolbarButtonPrefix = "toolbar-";
@@ -1431,6 +1432,40 @@ export async function resizeInlineImagePastBlockEdge(
         corner,
         toFarSide + 30,
     );
+}
+
+/**
+ * Drag the middle of one side handle of an inline image toward the middle of the picture, the way
+ * a person crops it, by `pixels`.
+ */
+export async function dragInlineImageCropHandleInward(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+    side: "n" | "e" | "s" | "w",
+    pixels: number,
+): Promise<void> {
+    await selectInlineImage(page, groupSelector, languageTag, id);
+    const handle = inlineImageWrapper(page, groupSelector, languageTag, id)
+        .locator(`.${kSideHandleClass}-${side}`)
+        .first();
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await handle.boundingBox({ timeout: slowed(30000) });
+    if (!box)
+        throw new Error(
+            `The ${side} crop handle of inline image ${id} has no box, so there is nowhere to ` +
+                `drag from.`,
+        );
+    const inward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side];
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + inward[0] * pixels, y + inward[1] * pixels, {
+        steps: 12,
+    });
+    await page.mouse.up();
 }
 
 /**

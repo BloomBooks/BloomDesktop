@@ -193,6 +193,16 @@ at font-chooser's first test. The last three runs that day were clean, and two r
 code in between were too, so it follows neither one test nor that branch. Windows logged no crash
 event for it. The next step is still a crash dump of the worker.
 
+seen again 2026-12-07 (`reupload-sign-language-collision.spec.ts`, BL-17309): the file's first
+two runs both crashed, about two minutes in, near where a passing run ends, though still reported
+at 0ms. A run with `DEBUG=pw:api` and two plain runs after it passed, and so did a run of
+`upload-sign-language-feature.spec.ts` in between. Later the same day it struck
+`reupload-permission-levels.spec.ts` once in three runs, about two and a half minutes in, around
+its first "same book?" dialog. So across the two new files it was three crashes in about ten runs,
+each two to three minutes in, while the older upload tests run alongside never crashed. Both new
+files open that dialog and read it, which no older test does as much; that is the first thing to
+suspect. No dump was taken: procdump is not installed and WER LocalDumps needs an administrator.
+
 ## The Sign in button's trip through the system browser cannot be driven
 
 A test can now sign a Bloom in to dev.bloomlibrary.org for real (`signBloomIntoLibraryForReal`,
@@ -206,6 +216,19 @@ sign-in and sign-out buttons stay manual; every case that merely needs to be sig
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
 (Found 2026-09-04 automating Test Case ID 211, `bulk-upload-quick-test.spec.ts`.)
+
+## Download for Editing cannot be driven
+
+Bloom Library's "Download for Editing" button hands the book to Bloom through a `bloom://` link
+that the system browser passes to a newly started Bloom, which makes a collection from the book's
+uploaded settings and opens it. No test drives the website or that hand-off. A test that needs a
+book as Bloom Library has it copies the book's files from the sandbox into its own collection
+instead (`downloadBookFromBloomLibrary`, `helpers/bloomLibraryDownload.ts`), which gives Bloom the
+same book with the same id, but not the collection Bloom would make for it, nor the note Bloom
+writes that the book was downloaded for editing. Cost: whatever Bloom does differently with such a
+collection or book goes untested. Fix direction: an `E2eTestingApi` hook that runs the same
+download-and-open code on a book id, without the browser.
+(Found 2026-12-07 automating Test Case ID 204, `reupload-permission-levels.spec.ts`.)
 
 ## Which front end the e2e suite tests depends on what else is running
 
@@ -238,25 +261,6 @@ of master's own tests against a day-old bundle, looking exactly like a regressio
 the fixture does not start a dev server of its own, so a developer still chooses between a rebuild
 and `BLOOM_E2E_VITE_PORT`.
 (Found 2026-09-01 while fixing the top-bar test ids.)
-
-## The Edit tab's page thumbnail menu has no stable test ids, so tests match on localized text
-
-The items `pageThumbnailList.tsx` renders carry no id, class or `data-testid` (all their
-styling is inline), so `src/BloomE2E/helpers/pageThumbnails.ts` has to find "Copy Page" and "Paste Page"
-by their English labels, exactly as the top bar does. Same fix: a `data-testid` per command,
-taken from the `commandId` the menu already has.
-(Found 2026-09-01 while scaffolding src/BloomE2E.)
-
-## One test's tab is the next test's starting state
-
-`fixtures/bloomTest.ts` launches one Bloom per worker, and Playwright gives every test with the
-same fixture options that same worker. So a test that ends on the Edit tab makes the next one
-start there, and `tests/workspace-tabs.spec.ts` fails its opening sanity check with
-`collection: "enabled"` rather than for any reason to do with tabs. `tests/capture-book-page.spec.ts`
-switches back to the collection tab at its end to avoid exactly this, which is a convention no
-helper enforces and nothing reminds a new test about. Fix direction: reset the workspace in the
-fixture's per-test setup, so the tab a test starts on is not a matter of file order.
-(Found 2026-09-01, when adding capture-book-page.spec.ts broke workspace-tabs.spec.ts.)
 
 ## AI-image-editor selectors are an untested cross-repo contract
 

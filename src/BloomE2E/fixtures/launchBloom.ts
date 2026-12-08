@@ -35,6 +35,8 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { slowed } from "./slowMode";
+import { registrationFileOf } from "../helpers/registration";
+import type { ITestUser } from "../helpers/teamCollection";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -209,11 +211,12 @@ export interface ILaunchBloomOptions {
     fakeCamera?: boolean;
     /**
      * The display scaling this Bloom's browser draws at, as Windows' Scale setting gives it (1.25
-     * for 125%), whatever the monitor's own scaling. Passed as Chromium's
-     * --force-device-scale-factor in WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, which WebView2 adds to
-     * the browser arguments Bloom gives it. Unlike CDP's device-metrics emulation, this lays the
-     * page out as a scaled monitor does, font metrics rounded to whole device pixels included.
-     * Left out, the browser draws at the monitor's scaling.
+     * for 125%), whatever the monitor's own scaling. Passed as BLOOM_E2E_DEVICE_SCALE_FACTOR, which
+     * Bloom reads only under --e2e and turns into Chromium's --force-device-scale-factor among its
+     * own browser arguments (WebView2Browser.DeviceScaleFactorSwitchForE2eTests says why it does
+     * not go through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS). Unlike CDP's device-metrics
+     * emulation, this lays the page out as a scaled monitor does, font metrics rounded to whole
+     * device pixels included. Left out, the browser draws at the monitor's scaling.
      */
     displayScaling?: number;
     /**
@@ -1205,15 +1208,11 @@ async function startBloomOn(
         env.TEMP = tempDir;
         env.TMP = tempDir;
     }
-    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling).
-    if (displayScaling) {
-        env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
-            env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
-            `--force-device-scale-factor=${displayScaling}`,
-        ]
-            .filter(Boolean)
-            .join(" ");
-    }
+    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling). Always set,
+    // so a value left in the shell never reaches a Bloom that did not ask for it.
+    env.BLOOM_E2E_DEVICE_SCALE_FACTOR = displayScaling
+        ? String(displayScaling)
+        : "";
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
     bloomProcess.stdout?.on("data", (d) => recordOutput(String(d)));
@@ -1763,6 +1762,12 @@ export interface ILaunchJoinOptions {
      * Collection" and goes no further.
      */
     asIfAnotherBloomRuns?: boolean;
+    /**
+     * The person this Bloom is registered to, written into the Registration.json of its new
+     * user-settings folder before it starts. Without it, nobody is registered, and joining shows
+     * the registration dialog first.
+     */
+    registeredAs?: ITestUser;
 }
 
 /**
@@ -1795,6 +1800,20 @@ export async function launchBloomOnJoinFile(
                 PID: process.pid,
                 ProcessName: Path.parse(process.execPath).name,
                 Timestamp: 0,
+            }),
+        );
+    if (options.registeredAs)
+        // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
+        // filled in keep Bloom from asking again, or from looking for an older registration.
+        fs.writeFileSync(
+            registrationFileOf(userSettingsDir),
+            JSON.stringify({
+                Email: options.registeredAs.email,
+                FirstName: options.registeredAs.firstName,
+                Surname: options.registeredAs.surname,
+                Organization: "SIL",
+                HowUsing: "Testing",
+                LaunchCount: 1,
             }),
         );
 
