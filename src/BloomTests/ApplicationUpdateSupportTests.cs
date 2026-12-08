@@ -346,11 +346,40 @@ namespace BloomTests
         /// Put a fake update server answering as <paramref name="scenario"/> in place of the real
         /// one, with the update code starting afresh.
         /// </summary>
-        private static FakeUpdateSource UseFake(FakeUpdateScenario scenario)
+        private static RecordingFakeUpdateSource UseFake(FakeUpdateScenario scenario)
         {
-            var source = new FakeUpdateSource(scenario);
+            var source = new RecordingFakeUpdateSource(scenario);
             ApplicationUpdateSupport.ResetForUnitTests(source);
             return source;
+        }
+
+        /// <summary>
+        /// A fake update server that also keeps what Bloom asked it to apply, for a test to look at.
+        /// </summary>
+        private class RecordingFakeUpdateSource : FakeUpdateSource
+        {
+            public RecordingFakeUpdateSource(FakeUpdateScenario scenario)
+                : base(scenario) { }
+
+            /// <summary>
+            /// True once Bloom has handed the downloaded update over to be installed on exit.
+            /// </summary>
+            public bool AskedToApplyUpdates { get; private set; }
+
+            /// <summary>
+            /// The restart argument of the last WaitExitThenApplyUpdates call.
+            /// </summary>
+            public bool AskedToRestartAfterApplying { get; private set; }
+
+            public override void WaitExitThenApplyUpdates(
+                Velopack.VelopackAsset toApply,
+                bool silent,
+                bool restart
+            )
+            {
+                AskedToApplyUpdates = true;
+                AskedToRestartAfterApplying = restart;
+            }
         }
 
         private static void Check(

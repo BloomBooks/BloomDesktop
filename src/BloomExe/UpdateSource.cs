@@ -140,7 +140,11 @@ namespace Bloom
     /// <summary>
     /// An update server that answers as a test asks, so a test can see what Bloom does with each
     /// answer without installing Bloom or reaching the internet. It is its own update manager, and
-    /// it never installs anything: WaitExitThenApplyUpdates only records that Bloom asked for it.
+    /// it never installs anything: WaitExitThenApplyUpdates does nothing.
+    ///
+    /// It lives in BloomExe, not BloomTests, because an e2e run drives the real Bloom.exe, which
+    /// never loads BloomTests. A unit test that needs to see what Bloom asked of it uses the
+    /// recording subclass in BloomTests.
     ///
     /// An e2e run chooses one with BLOOM_E2E_FAKE_UPDATES (see
     /// ApplicationUpdateSupport.UpdateSource); a unit test sets it directly.
@@ -168,16 +172,6 @@ namespace Bloom
             "Fake update download failed partway through";
 
         public FakeUpdateScenario Scenario { get; }
-
-        /// <summary>
-        /// True once Bloom has handed the downloaded update over to be installed on exit.
-        /// </summary>
-        public bool AskedToApplyUpdates { get; private set; }
-
-        /// <summary>
-        /// The restart argument of the last WaitExitThenApplyUpdates call.
-        /// </summary>
-        public bool AskedToRestartAfterApplying { get; private set; }
 
         public FakeUpdateSource(FakeUpdateScenario scenario)
         {
@@ -251,11 +245,11 @@ namespace Bloom
             return Task.CompletedTask;
         }
 
-        public void WaitExitThenApplyUpdates(VelopackAsset toApply, bool silent, bool restart)
-        {
-            AskedToApplyUpdates = true;
-            AskedToRestartAfterApplying = restart;
-        }
+        public virtual void WaitExitThenApplyUpdates(
+            VelopackAsset toApply,
+            bool silent,
+            bool restart
+        ) { }
 
         public bool InstallsUpdates => false;
     }
