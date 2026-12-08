@@ -49,6 +49,7 @@ import {
     testChangedRegistration,
 } from "./registrationFile";
 import { slowed } from "./slowMode";
+import { getTabs, switchTab } from "../helpers/workspace";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -231,6 +232,13 @@ interface IBloomTestFixtures {
      */
     keepUserRegistration: void;
     /**
+     * Puts Bloom on the Collection tab before the first test of each spec file that this worker's
+     * Bloom runs, so that a file starts where a freshly launched Bloom starts, whichever file ran
+     * before it. Runs automatically. Tests within one file still start where the test before them
+     * left Bloom, because the serial files build each test on the state the one before left.
+     */
+    startOnCollectionTab: void;
+    /**
      * Puts this test's name and clock on the caption strip in the Bloom window, and stops the
      * clock when it ends. Runs automatically, so a test that never calls `step` still shows.
      */
@@ -259,6 +267,10 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 const SHELL_READY_TIMEOUT_MS = slowed(90000);
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The spec file whose tests each launched Bloom ran last, which startOnCollectionTab reads to tell
+// the first test of a file from the ones after it.
+const lastFileRunBy = new WeakMap<IAnyBloomApp, string>();
 
 // How we recognize a candidate for Bloom's shell document: it is a page holding the top bar, which
 // carries this test id (react_components/TopBar/TopBar.tsx).
@@ -790,6 +802,35 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             } finally {
                 if (testChangedRegistration()) restoreRegistrationFile(saved);
             }
+        },
+        { auto: true },
+    ],
+
+    // Depends on failOnBloomProblem so that the watcher is already charging problems to this test
+    // when the switch runs: a problem dialog that the switch raises fails this test rather than
+    // being discarded.
+    startOnCollectionTab: [
+        async ({ _launchedApp, failOnBloomProblem }, use, testInfo) => {
+            void failOnBloomProblem;
+            if (
+                _launchedApp.mode === "collection" &&
+                lastFileRunBy.get(_launchedApp) !== testInfo.file
+            ) {
+                lastFileRunBy.set(_launchedApp, testInfo.file);
+                const tabs = await getTabs(_launchedApp.page);
+                if (tabs.tabStates.collection !== "active") {
+                    try {
+                        await switchTab(_launchedApp.page, "collection");
+                    } catch (error) {
+                        throw new Error(
+                            `An earlier spec file left Bloom with tab states ` +
+                                `${JSON.stringify(tabs.tabStates)}, and the fixture could not put ` +
+                                `it back on the Collection tab before this file's first test: ${error}`,
+                        );
+                    }
+                }
+            }
+            await use();
         },
         { auto: true },
     ],
