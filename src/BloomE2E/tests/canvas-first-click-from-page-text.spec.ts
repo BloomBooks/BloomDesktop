@@ -8,8 +8,7 @@
 
 import { expect, test } from "../fixtures/bloomTest";
 import {
-    addPage,
-    getContentPages,
+    addPageAndGetId,
     goToPage,
     makeBookFromTemplate,
     typeInGroup,
@@ -17,6 +16,7 @@ import {
 import {
     canvasElement,
     dragPaletteItemOntoCanvas,
+    expectCanvasElementSelected,
     getCanvasElementCount,
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -52,10 +52,12 @@ test("a first click on a canvas element takes the caret out of the page's text",
         'Make a book with a "Basic Text & Image" page that the Canvas tool can add to',
         async () => {
             const bookFolder = await makeBookFromTemplate(page, "Basic Book");
-            await addPage(page, "Basic Text & Image");
+            const textPageId = await addPageAndGetId(
+                page,
+                "Basic Text & Image",
+            );
             await enableToolForBook(page, bookFolder, "canvas");
-            const [textPage] = await getContentPages(page);
-            await goToPage(page, textPage.id);
+            await goToPage(page, textPageId);
         },
     );
 
@@ -64,7 +66,7 @@ test("a first click on a canvas element takes the caret out of the page's text",
     const kinds = [
         {
             name: "speech bubble",
-            add: async () =>
+            add: () =>
                 dragPaletteItemOntoCanvas(
                     page,
                     "speech",
@@ -97,24 +99,21 @@ test("a first click on a canvas element takes the caret out of the page's text",
                 const index = await kind.add();
                 await typeInGroup(page, TEXT_GROUP, "en", PAGE_TEXT);
                 const element = canvasElement(page, index);
-                // Sanity checks: the element is there and not selected, and the caret is in the
-                // page's text, so the click below is a first click made while typing there.
+                // Sanity check: the element is not selected, and (typeInGroup checked this) the
+                // caret is in the page's text, so the click below is a first click made while
+                // typing there.
                 await expect(
                     element,
                     `Typing in the page's text should have left the ${kind.name} unselected.`,
                 ).not.toHaveAttribute("data-bloom-active", "true");
-                expect(await getBlockText(page, TEXT_GROUP, "en")).toBe(
-                    PAGE_TEXT,
-                );
-                const before = await getCanvasElementCount(page);
+                // dragPaletteItemOntoCanvas returns the count before its drop as the new index.
+                const before = index + 1;
 
                 await realClick(await kind.pressPoint(index));
-                await expect(
+                await expectCanvasElementSelected(
                     element,
                     `One click on the ${kind.name} should have selected it.`,
-                ).toHaveAttribute("data-bloom-active", "true", {
-                    timeout: slowed(15000),
-                });
+                );
                 await pressKey(page, "Backspace");
 
                 await expect

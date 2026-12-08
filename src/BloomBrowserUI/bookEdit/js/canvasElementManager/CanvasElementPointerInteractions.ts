@@ -496,12 +496,15 @@ export class CanvasElementPointerInteractions {
             // But the focus must not stay in a text box outside it, such as the page's own text
             // (setActiveElement only takes it out of another canvas element): keys meant for the
             // selected element, like Backspace to delete it, would go into that text instead.
+            // Its selection goes too: the markup pass that runs 500ms after typing puts the caret
+            // back wherever the selection is, and doing that focuses the box again.
             const focused = document.activeElement as HTMLElement | null;
             if (
                 focused?.isContentEditable &&
                 !bubbleToStart.content.contains(focused)
             ) {
                 focused.blur();
+                window.getSelection()?.removeAllRanges();
             }
 
             this.mouseIsDown = true;
