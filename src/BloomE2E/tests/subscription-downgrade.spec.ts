@@ -118,6 +118,29 @@ async function getBloomPubProgressText(page: Page): Promise<string> {
     return (await dialog.innerText()).replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Wait for the BloomPUB progress dialog to warn that making the BloomPUB removed pages that need a
+ * higher subscription tier, then close it. Bloom leaves the dialog open because of the warning; a
+ * person closes it to go on.
+ */
+async function closeRemovingPagesWarning(
+    page: Page,
+    message: string,
+): Promise<void> {
+    const removing = await getUiString(
+        page,
+        "Publish.RemovingDisallowedPages",
+        "Removing one or more pages which require a higher subscription tier",
+    );
+    await expect
+        .poll(() => getBloomPubProgressText(page), {
+            timeout: slowed(30000),
+            message,
+        })
+        .toContain(removing);
+    await closePublishProgressDialog(page, "BloomPUB");
+}
+
 test("build a Motion & Music book, a Games book and an Overlay book, then take away the subscription [Test Case ID 794]", async ({
     step,
     bloomApp,
@@ -371,20 +394,10 @@ test("after the downgrade, the Game tool is disabled and the BloomPUB leaves the
 
     await step("See the warning that the game page was removed", async () => {
         await showBloomPubPreview(page);
-        const removing = await getUiString(
+        await closeRemovingPagesWarning(
             page,
-            "Publish.RemovingDisallowedPages",
-            "Removing one or more pages which require a higher subscription tier",
+            "Making the BloomPUB should warn that it removed the game page.",
         );
-        await expect
-            .poll(() => getBloomPubProgressText(page), {
-                timeout: slowed(30000),
-                message:
-                    "Making the BloomPUB should warn that it removed the game page.",
-            })
-            .toContain(removing);
-        // Bloom leaves the dialog open because of the warning; a person closes it to go on.
-        await closePublishProgressDialog(page, "BloomPUB");
     });
 
     await step("See the game page really gone from the BloomPUB", async () => {
@@ -397,6 +410,13 @@ test("after the downgrade, the Game tool is disabled and the BloomPUB leaves the
             "Without a subscription, the BloomPUB should not have the game page.",
         ).not.toContain(gameBook.gamePageId);
         expect(staged.gamePageIds).toEqual([]);
+        // Staging makes the BloomPUB again, so it gives the same warning over the same progress
+        // channel, and the BloomPUB screen opens its progress dialog again to show it. Close it,
+        // so that the next test does not find it covering the tabs.
+        await closeRemovingPagesWarning(
+            page,
+            "Staging the BloomPUB again should warn again that it removed the game page.",
+        );
     });
 });
 
