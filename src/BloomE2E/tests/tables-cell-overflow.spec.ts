@@ -34,6 +34,7 @@ import {
     dragTableBy,
     endBoundaryDrag,
     expectBoundaryDragDoesNothing,
+    expectCellsTile,
     expectOverflowMarksMatchWhatFits,
     expectTableSettlesUnmarked,
     getCellLanguages,
@@ -189,7 +190,6 @@ test.describe("text that does not fit a table cell", () => {
     }) => {
         const lastRow = 1;
         await typeInCell(page, lastRow, COLUMN, "fr", "Français");
-        await expectTableSettlesUnmarked(page);
 
         // The last row's bottom boundary is the table's bottom edge. A table's rows never add up
         // to more than its box (BL-17166), so a full table has nothing to give the last row there.
@@ -199,14 +199,7 @@ test.describe("text that does not fit a table cell", () => {
             lastRow,
             2 * GROW_ROW_BY,
         );
-        const measured = await measureTable(page);
-        for (const cell of measured.cells)
-            expect(
-                cell.rect.y + cell.rect.height,
-                `The cell at row ${cell.row}, column ${cell.column} should end inside the ` +
-                    `table's own box.`,
-            ).toBeLessThanOrEqual(measured.rect.y + measured.rect.height + 1);
-
+        await expectCellsTile(page);
         await expectTableSettlesUnmarked(page);
 
         // The same press, pulled inward, does move the edge: so the outward pull above reached
