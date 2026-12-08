@@ -1030,6 +1030,24 @@ interface IRunningBloom {
 // NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
 
+// The short message of EditingModel.ReportUnwrittenBookChanges: Bloom found a change to the book
+// that it held in memory but never wrote, which is lost work whatever the test is about.
+const UNWRITTEN_BOOK_CHANGES_MESSAGE =
+    "Bloom has changes to this book that it did not save";
+
+// Every unwritten-changes report from any Bloom this worker started, kept apart from
+// takeNonFatalProblems so that a test that takes its own problems cannot swallow one. One Bloom
+// runs per worker, so this list is that Bloom's.
+const unwrittenBookChangeReports: string[] = [];
+
+/**
+ * The reports of book changes that Bloom never wrote (EditingModel.ReportUnwrittenBookChanges)
+ * since the last call, which it then forgets. The fixture fails a test that leaves any.
+ */
+export function takeUnwrittenBookChangeReports(): string[] {
+    return unwrittenBookChangeReports.splice(0);
+}
+
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
  * which arrives in chunks that need not end at a line's end. Each problem is kept as the line
@@ -1050,12 +1068,13 @@ function makeNonFatalProblemCollector(): {
             if (lastNewline < 0) return;
             for (const line of unread.substring(0, lastNewline).split("\n")) {
                 const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
-                if (at >= 0)
-                    problems.push(
-                        line
-                            .substring(at + NON_FATAL_PROBLEM_MARKER.length)
-                            .trim(),
-                    );
+                if (at < 0) continue;
+                const problem = line
+                    .substring(at + NON_FATAL_PROBLEM_MARKER.length)
+                    .trim();
+                problems.push(problem);
+                if (problem.startsWith(UNWRITTEN_BOOK_CHANGES_MESSAGE))
+                    unwrittenBookChangeReports.push(problem);
             }
             unread = unread.substring(lastNewline + 1);
         },

@@ -2274,6 +2274,10 @@ namespace Bloom.Edit
         /// to the book and left for a save that nothing asked for (see UnwrittenBookChanges). On a
         /// long book the check takes long enough to notice, which is why it is not made for every
         /// user, nor on the other saves (copying a page) where the user is waiting to go on.
+        ///
+        /// Beta and release builds skip all of this, so it must only read: nothing here may change
+        /// the book in memory or on disk, or those builds would behave differently from the ones
+        /// that test them. BookStorageTests checks that UnwrittenBookChanges.Find changes nothing.
         /// </summary>
         private void ReportUnwrittenBookChanges()
         {
@@ -2299,10 +2303,11 @@ namespace Bloom.Edit
             }
             if (differences.Count == 0)
                 return;
-            // NonFatalProblem writes these details to the log too.
+            // A change that nothing wrote is lost work, so this is a dialog, not a toast, in every
+            // build that gets this far. NonFatalProblem writes these details to the log too.
             NonFatalProblem.Report(
-                ModalIf.None,
-                PassiveIf.Alpha,
+                ModalIf.All,
+                PassiveIf.All,
                 "Bloom has changes to this book that it did not save",
                 book.FolderPath
                     + Environment.NewLine

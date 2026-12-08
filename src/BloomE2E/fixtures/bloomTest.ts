@@ -25,6 +25,7 @@ import {
     type ILaunchedChooserBloom,
     type ICollectionSpec,
     type IRelaunchChanges,
+    takeUnwrittenBookChangeReports,
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
@@ -771,6 +772,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // Discard anything raised before this test started, so one test's problem is not
             // reported against the next.
             problemDialogWatcher.takeProblems();
+            takeUnwrittenBookChangeReports();
             await use();
             // One immediate scan, so a dialog raised in the test's last moments is charged to
             // this test rather than lost or blamed on the next one.
@@ -778,6 +780,14 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             const problems = problemDialogWatcher.takeProblems();
             if (problems.length > 0)
                 throw new Error(describeProblems(problems));
+            // Under --e2e Bloom shows this report to nobody (NonFatalProblem), so no dialog
+            // carries it; a person would have seen it as a dialog.
+            const unwritten = takeUnwrittenBookChangeReports();
+            if (unwritten.length > 0)
+                throw new Error(
+                    `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom's log, kept with a failing test's evidence, says what differed.\n` +
+                        unwritten.join("\n"),
+                );
         },
         { auto: true },
     ],

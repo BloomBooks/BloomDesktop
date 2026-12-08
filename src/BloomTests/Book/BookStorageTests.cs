@@ -1382,6 +1382,46 @@ namespace BloomTests.Book
             Assert.That(UnwrittenBookChanges.Find(storage), Is.Empty);
         }
 
+        // Beta and release builds skip the check, so if it changed anything they would behave
+        // differently from the developer and alpha builds that test them (see
+        // EditingModel.ReportUnwrittenBookChanges). So, with differences for it to find, the book in
+        // memory and every file in its folder must be exactly as they were before it looked.
+        [Test]
+        public void UnwrittenBookChanges_Find_ChangesNothingInMemoryOrOnDisk()
+        {
+            var storage = GetInitialStorageWithCustomHtml(kBookWithTwoDataDivEntriesAndTwoPages);
+            storage.Dom.SelectSingleNode("//div[@id='page-1']//p").InnerText = "Changed";
+            storage.Dom.Body.SetAttribute("data-decodablestage", "3");
+            storage.BookInfo.MetaData.Summary = "A new summary";
+            var info = storage.BookInfo;
+            Func<string> inMemory = () =>
+                string.Join(
+                    "\n---\n",
+                    storage.Dom.RawDom.OuterXml,
+                    info.MetaData.Json,
+                    info.PublishSettings.Json,
+                    info.AppearanceSettings.Json
+                );
+            Func<string> onDisk = () =>
+                string.Join(
+                    "\n",
+                    Directory
+                        .GetFiles(storage.FolderPath, "*", SearchOption.AllDirectories)
+                        .OrderBy(f => f, StringComparer.Ordinal)
+                        .Select(f =>
+                            $"{f} {File.GetLastWriteTimeUtc(f).Ticks} {Convert.ToBase64String(File.ReadAllBytes(f))}"
+                        )
+                );
+            var memoryBefore = inMemory();
+            var diskBefore = onDisk();
+
+            var found = UnwrittenBookChanges.Find(storage);
+
+            Assert.That(found.Count, Is.EqualTo(3), string.Join("\n", found)); // sanity: it compared
+            Assert.That(inMemory(), Is.EqualTo(memoryBefore));
+            Assert.That(onDisk(), Is.EqualTo(diskBefore));
+        }
+
         private BookStorage GetInitialStorageWithCustomHtml(
             string html,
             bool doSave = true,
