@@ -2,10 +2,10 @@
 // same pixels, and asks nothing about it. Bloom warns about a JPEG only when it looks like line
 // art saved in the wrong format, which it judges from three rows of the picture: one row more than
 // half white, and no row with more than 100 colours (JpegWarningDialog.ShouldWarnAboutJpeg). It
-// checks this when a JPEG is pasted with the picture menu's Paste image
-// (EditingView.ShouldBailOutBecauseUserAgreedNotToUseJpeg); the Image Chooser adds one without
-// checking (BL-17237). The book's folder keeps a JPEG as it is, adding only the picture's licence
-// and credits to its metadata (ImageUtils.ProcessAndSaveImageIntoFolder).
+// checks this when a JPEG is pasted with the picture menu's Paste image and when one is added with
+// the Image Chooser (EditingView.ShouldBailOutBecauseUserAgreedNotToUseJpeg). The book's folder
+// keeps a JPEG as it is, adding only the picture's licence and credits to its metadata
+// (ImageUtils.ProcessAndSaveImageIntoFolder).
 //
 // Automates the manual test "Add JPG Photograph" (Test Case ID 265).
 //
@@ -13,8 +13,10 @@
 // with a white sky over half of each row and a colourful scene beside it, so that only their
 // colours tell Bloom they are not line art. It adds one photo with the Image Chooser and another
 // with Paste image, and checks each time that the page shows it, that no JPEG Warning box opens,
-// and that the book's folder holds a JPEG with that photo's pixels. Bloom showing a problem fails
-// the test on its own: the suite fails any test during which Bloom reports one.
+// and that the book's folder holds a JPEG with that photo's pixels. (A box from the Image Chooser
+// would hold its reply, so the chooser would not close and the test would fail on that.) Bloom
+// showing a problem fails the test on its own: the suite fails any test during which Bloom
+// reports one.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
