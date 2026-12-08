@@ -427,7 +427,11 @@ books may contain divs with box-header-off, so we need a rule to hide them.*/
 // The role of :not(:has(.overflow)) is to avoid an apparent bug where paragraphs will
 // be drawn on top of each other. If we're overflowing anyways, then vertical centering
 // has no meaning, so we can side-step that bug. See BL-12750
-.bloom-vertical-align-center:not(:has(.overflow)) {
+// A table cell's translation group gets the same rules from the cell's Middle and Bottom
+// (data-valign); see the cell rules at the end of this file.
+.bloom-vertical-align-center:not(:has(.overflow)),
+.bloom-cell[data-valign="center"]
+    > .bloom-translationGroup:not(:has(.overflow)) {
     justify-content: center;
 
     &:not(.bloom-bilingual):not(.bloom-trilingual) .bloom-editable {
@@ -437,7 +441,9 @@ books may contain divs with box-header-off, so we need a rule to hide them.*/
 // The role of :not(:has(.overflow)) is to avoid an apparent bug where paragraphs will
 // be drawn on top of each other. If we're overflowing anyways, then vertical centering
 // has no meaning, so we can side-step that bug. See BL-12750
-.bloom-vertical-align-bottom:not(:has(.overflow)) {
+.bloom-vertical-align-bottom:not(:has(.overflow)),
+.bloom-cell[data-valign="bottom"]
+    > .bloom-translationGroup:not(:has(.overflow)) {
     justify-content: flex-end;
 
     &:not(.bloom-bilingual):not(.bloom-trilingual) .bloom-editable {
@@ -1131,4 +1137,27 @@ The buffer would be absent if the marginBox had a border or the page has a backg
 .bloom-cell:has(> .bloom-translationGroup) {
     overflow: clip;
     overflow-clip-margin: content-box;
+}
+
+// A cell's vertical alignment (the Cell menu's Top, Middle and Bottom; data-valign). The table
+// library carries it out with align-items on the cell, which moves the cell's content box. Here
+// that box is the translation group, and its text boxes grow to fill the cell, so moving the box
+// moves no text. Instead, the cell's translation group shares the rules of a text box whose
+// Vertical Alignment is set (.bloom-vertical-align-center and -bottom, earlier in this file and in
+// langVisibility.less), which move the text inside the group and its text boxes.
+//
+// With more than one language showing, growing text boxes would each take a share of the cell,
+// and each language would be aligned within its own share: Bottom would leave the first language
+// in the middle of the cell. So the boxes keep their own height, and the group's justify-content
+// moves them together. (A text box tells this case by the page's bloom-bilingual class; a cell
+// chooses its own languages, so the page's class does not describe it.)
+.bloom-cell[data-valign="center"],
+.bloom-cell[data-valign="bottom"] {
+    > .bloom-translationGroup:has(
+            > .bloom-editable.bloom-visibility-code-on
+                ~ .bloom-editable.bloom-visibility-code-on
+        )
+        > .bloom-editable {
+        flex-grow: 0;
+    }
 }
