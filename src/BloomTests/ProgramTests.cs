@@ -22,6 +22,42 @@ namespace BloomTests
             Program.ParseStartupPortArguments(System.Array.Empty<string>(), out _);
         }
 
+        /// <summary>
+        /// L10NSharp reports an in-use localization file in two ways that hide the in-use error:
+        /// a read failure wrapped in an InvalidOperationException, and a save failure replaced by a
+        /// new IOException. SetUpLocalization waits for the file on both (BL-17383).
+        /// </summary>
+        [Test]
+        public void IsLocalizationFileInUseError_RecognizesL10NSharpsReportsOfAFileInUse()
+        {
+            var inUse = RobustFileIOTests.InUseErrorFromHeldFile();
+            Assert.That(
+                Program.IsLocalizationFileInUseError(
+                    new System.InvalidOperationException(
+                        "DefaultXliffDocument could not be loaded",
+                        inUse
+                    )
+                ),
+                Is.True,
+                "A read failure that L10NSharp wraps"
+            );
+            Assert.That(
+                Program.IsLocalizationFileInUseError(
+                    new System.IO.IOException(
+                        "Failed to save localization changes in the following files:\r\n\r\nFile: Bloom.xlf\r\nMessage: "
+                            + inUse.Message
+                    )
+                ),
+                Is.True,
+                "A save failure that L10NSharp replaces"
+            );
+            Assert.That(
+                Program.IsLocalizationFileInUseError(new System.IO.IOException("disk full")),
+                Is.False,
+                "Another IO error"
+            );
+        }
+
         [Test]
         public void ParseStartupPortArguments_RemovesPortsAndStoresExplicitValues()
         {
