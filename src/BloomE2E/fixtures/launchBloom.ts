@@ -1065,14 +1065,15 @@ interface IRunningBloom {
 // NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
 
-// The short message of EditingModel.ReportUnwrittenBookChanges: Bloom found a change to the book
-// that it held in memory but never wrote, which is lost work whatever the test is about.
-const UNWRITTEN_BOOK_CHANGES_MESSAGE =
-    "Bloom has changes to this book that it did not save";
+// What Bloom writes to stderr, under --e2e, when it finds a change to the book that it held in
+// memory but never wrote (EditingModel.ReportUnwrittenBookChanges), which is lost work whatever
+// the test is about. The differences follow it on the same line.
+const UNWRITTEN_BOOK_CHANGES_MARKER = "Unwritten book changes (e2e): ";
 
-// Every unwritten-changes report from any Bloom this worker started, kept apart from
-// takeNonFatalProblems so that a test that takes its own problems cannot swallow one. One Bloom
-// runs per worker, so this list is that Bloom's.
+// Every unwritten-changes report from any Bloom this worker started (a teammate's included), kept
+// apart from takeNonFatalProblems so that a test that takes its own problems cannot swallow one,
+// and kept across restarts, since a Bloom that quits writes its last report as it exits. A copy
+// that Bloom relaunched itself is not our child, so its reports never reach this list.
 const unwrittenBookChangeReports: string[] = [];
 
 /**
@@ -1102,14 +1103,23 @@ function makeNonFatalProblemCollector(): {
             const lastNewline = unread.lastIndexOf("\n");
             if (lastNewline < 0) return;
             for (const line of unread.substring(0, lastNewline).split("\n")) {
+                const unwrittenAt = line.indexOf(UNWRITTEN_BOOK_CHANGES_MARKER);
+                if (unwrittenAt >= 0)
+                    unwrittenBookChangeReports.push(
+                        line
+                            .substring(
+                                unwrittenAt +
+                                    UNWRITTEN_BOOK_CHANGES_MARKER.length,
+                            )
+                            .trim(),
+                    );
                 const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
-                if (at < 0) continue;
-                const problem = line
-                    .substring(at + NON_FATAL_PROBLEM_MARKER.length)
-                    .trim();
-                problems.push(problem);
-                if (problem.startsWith(UNWRITTEN_BOOK_CHANGES_MESSAGE))
-                    unwrittenBookChangeReports.push(problem);
+                if (at >= 0)
+                    problems.push(
+                        line
+                            .substring(at + NON_FATAL_PROBLEM_MARKER.length)
+                            .trim(),
+                    );
             }
             unread = unread.substring(lastNewline + 1);
         },

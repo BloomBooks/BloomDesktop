@@ -2232,15 +2232,7 @@ namespace Bloom.Edit
         /// </summary>
         public bool SaveCurrentPageAndBook(bool waitForInFlightPageWork = true)
         {
-            var selectedBook = _bookSelection?.CurrentSelection;
-            var scope = DecideSaveScope(
-                haveSelectedBook: selectedBook != null,
-                selectedBookIsTheOneDisplayed: selectedBook != null
-                    && selectedBook == _currentlyDisplayedBook,
-                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab,
-                havePageToSave: _havePageToSave && _pageSelection.CurrentSelection != null,
-                editing: _stateMachine.Editing
-            );
+            var scope = CurrentSaveScope();
             if (scope == SaveScope.Nothing)
                 return true;
             var pageContent =
@@ -2266,6 +2258,20 @@ namespace Bloom.Edit
             return true;
         }
 
+        /// <summary>What SaveCurrentPageAndBook would write now (see DecideSaveScope).</summary>
+        private SaveScope CurrentSaveScope()
+        {
+            var selectedBook = _bookSelection?.CurrentSelection;
+            return DecideSaveScope(
+                haveSelectedBook: selectedBook != null,
+                selectedBookIsTheOneDisplayed: selectedBook != null
+                    && selectedBook == _currentlyDisplayedBook,
+                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab,
+                havePageToSave: _havePageToSave && _pageSelection.CurrentSelection != null,
+                editing: _stateMachine.Editing
+            );
+        }
+
         /// <summary>
         /// Called just after SaveCurrentPageAndBook succeeded as the user leaves the book: leaving
         /// the Edit tab, or closing Bloom. Everything waiting to be written has been written, so
@@ -2281,13 +2287,12 @@ namespace Bloom.Edit
         /// </summary>
         private void ReportUnwrittenBookChanges()
         {
-            // Only the book that was just saved: when the selection has already moved to another
-            // book, SaveCurrentPageAndBook saved nothing.
+            // Only a book that the save just wrote: when the selection has moved to another book, or
+            // the book is about to be reloaded from a newer copy on disk, it wrote nothing.
             var book = _currentlyDisplayedBook;
             if (
                 !ApplicationUpdateSupport.IsDevOrAlpha
-                || book == null
-                || book != _bookSelection?.CurrentSelection
+                || CurrentSaveScope() == SaveScope.Nothing
                 || !book.IsSaveable
             )
                 return;
@@ -2303,6 +2308,12 @@ namespace Bloom.Edit
             }
             if (differences.Count == 0)
                 return;
+            // The e2e fixture (launchBloom.ts) fails the test on this line, which carries the
+            // details that NonFatalProblem's own stderr line leaves out.
+            if (Program.RunningE2eTests)
+                Console.Error.WriteLine(
+                    "Unwritten book changes (e2e): " + string.Join(" | ", differences)
+                );
             // A change that nothing wrote is lost work, so this is a dialog, not a toast, in every
             // build that gets this far. NonFatalProblem writes these details to the log too.
             NonFatalProblem.Report(

@@ -843,7 +843,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             const unwritten = takeUnwrittenBookChangeReports();
             if (unwritten.length > 0)
                 throw new Error(
-                    `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom's log, kept with a failing test's evidence, says what differed.\n` +
+                    `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
                         unwritten.join("\n"),
                 );
         },

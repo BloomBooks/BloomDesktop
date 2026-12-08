@@ -46,12 +46,15 @@ namespace Bloom.Book
         }
 
         // Both sides go through the same HTML writer and reader, so that only a real difference in
-        // content shows, not a difference between the DOM and how it reads back from disk.
+        // content shows, not a difference between the DOM and how it reads back from disk. Just
+        // after a save the file holds exactly what a save would write, so that case is settled by
+        // comparing the text, without parsing either side.
         private static IEnumerable<string> FindHtmlDifferences(IBookStorage storage)
         {
-            var inMemory = new BookParts(
-                new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtml(storage.GetHtmlAsSaveWouldWriteIt()))
-            );
+            var html = storage.GetHtmlAsSaveWouldWriteIt();
+            if (html == RobustFile.ReadAllText(storage.PathToExistingHtml))
+                yield break;
+            var inMemory = new BookParts(new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtml(html)));
             var onDisk = new BookParts(
                 new HtmlDom(XmlHtmlConverter.GetXmlDomFromHtmlFile(storage.PathToExistingHtml))
             );
