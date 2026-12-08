@@ -2768,94 +2768,18 @@ namespace Bloom
 
             try
             {
-                // If the user has not set the interface language, try to use the system language if we can.
-                // (See http://issues.bloomlibrary.org/youtrack/issue/BL-4393.)
-                var desiredLanguage = GetDesiredUiLanguage(installedStringFileFolder);
-                lm = LocalizationManagerWinforms.Create(
-                    desiredLanguage,
-                    "Bloom",
-                    "Bloom",
-                    productVersion,
-                    installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    //the parameters that follow are namespace beginnings:
-                    new string[] { "Bloom" }
+                // Every Bloom of a user shares the folder that L10NSharp keeps its writable copies
+                // of the .xlf files in (%LOCALAPPDATA%\SIL\Bloom\localizations), and L10NSharp
+                // keeps a file there from being read while it rewrites it: when it brings the
+                // file up to a new version, and, in a developer's build, whenever it meets a string
+                // that the file lacks. Several Blooms may run at once (--automation, which the e2e
+                // tests use), so a Bloom starting up can find such a file in use for a moment. Rather
+                // than failing to start, it waits for the file and tries again. (BL-17383)
+                RobustFileIO.RetryWhileFileInUse(
+                    () => CreateLocalizationManagers(installedStringFileFolder, productVersion),
+                    kLocalizationFilesInUseTimeout,
+                    "Bloom's localization files"
                 );
-
-                //We had a case where someone translated stuff into another language, and sent in their tmx. But their tmx had soaked up a bunch of string
-                //from their various templates, which were not Bloom standard templates. So then someone else sitting down to localize bloom would be
-                //faced with a bunch of string that made no sense to them, because they don't have those templates.
-                //So for now, we only soak up new strings if it's a developer, and hope that the Commit process will be enough for them to realize "oh no, I
-                //don't want to check that stuff in".
-
-#if DEBUG
-                lm.CollectUpNewStringsDiscoveredDynamically = true;
-#else
-                lm.CollectUpNewStringsDiscoveredDynamically = false;
-#endif
-
-                var uiLanguage = LocalizationManager.UILanguageId; //just feeding this into subsequent creates prevents asking the user twice if the language of their os isn't one we have a tmx for
-                if (uiLanguage != desiredLanguage)
-                    Settings.Default.UserInterfaceLanguageSetExplicitly = true;
-
-                SIL.Localizer.Default = new L10NSharpLocalizer();
-
-                LocalizationManagerWinforms.Create(
-                    uiLanguage,
-                    "Palaso",
-                    "Palaso", /*review: this is just bloom's version*/
-                    productVersion,
-                    installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "SIL" }
-                );
-
-                LocalizationManagerWinforms.Create(
-                    uiLanguage,
-                    "BloomMediumPriority",
-                    "BloomMediumPriority",
-                    productVersion,
-                    installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "Bloom" }
-                );
-
-                LocalizationManagerWinforms.Create(
-                    uiLanguage,
-                    "BloomLowPriority",
-                    "BloomLowPriority",
-                    productVersion,
-                    installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "Bloom" }
-                );
-
-                Settings.Default.UserInterfaceLanguage = LocalizationManager.UILanguageId;
-                // Deliberately NOT saved here, unlike the other settings this branch made save
-                // promptly. This runs on every startup path, and very early: before Main sets
-                // RunningInConsoleMode and dispatches the command-line verbs, so saving would make
-                // `bloom upload`, `hydrate` and friends rewrite the user's settings file - a smaller
-                // version of the very problem BL-16660 is about - and would risk failing an
-                // unattended run at startup. It is also before Main migrates the previous version's
-                // settings, whose Reload() would discard whatever we wrote anyway.
-                // Nothing is lost: this is a value derived at startup, not a user's choice, and
-                // GetDesiredUiLanguage derives it again next launch. When the user actually picks a
-                // language, WorkspaceView.ApplyUiLanguageChange saves both settings immediately.
-
-                // Per BL-6449, these two languages should try Spanish before English if a localization is missing.
-                // (If they ever get localized enough to show up in our list.)
-                // The full names are Mam and K'iche'.
-                if (
-                    LocalizationManager.UILanguageId == "mam"
-                    || LocalizationManager.UILanguageId == "quc"
-                )
-                {
-                    LocalizationManager.FallbackLanguageIds = new[] { "es", "en" };
-                }
             }
             catch (Exception error)
             {
@@ -2880,6 +2804,115 @@ namespace Bloom
 
                 //otherwise, we don't know what caused it.
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// How long SetUpLocalization waits for another Bloom to finish with a localization file
+        /// that they share before it gives up. L10NSharp rewrites such a file in well under a
+        /// second, but a Bloom that starts while several others start can find one file after
+        /// another in use.
+        /// </summary>
+        private static readonly TimeSpan kLocalizationFilesInUseTimeout = TimeSpan.FromSeconds(20);
+
+        /// <summary>
+        /// Create the L10NSharp localization managers that Bloom uses, in the UI language that the
+        /// user chose or, failing that, the one that their system uses. This can safely run again
+        /// after it failed part way: L10NSharp registers a manager only once it is created, and
+        /// hands back the one that it has when asked to create it again.
+        /// </summary>
+        private static void CreateLocalizationManagers(
+            string installedStringFileFolder,
+            string productVersion
+        )
+        {
+            // If the user has not set the interface language, try to use the system language if we can.
+            // (See http://issues.bloomlibrary.org/youtrack/issue/BL-4393.)
+            var desiredLanguage = GetDesiredUiLanguage(installedStringFileFolder);
+            var lm = LocalizationManagerWinforms.Create(
+                desiredLanguage,
+                "Bloom",
+                "Bloom",
+                productVersion,
+                installedStringFileFolder,
+                "SIL/Bloom",
+                Resources.BloomIcon,
+                //the parameters that follow are namespace beginnings:
+                new string[] { "Bloom" }
+            );
+
+            //We had a case where someone translated stuff into another language, and sent in their tmx. But their tmx had soaked up a bunch of string
+            //from their various templates, which were not Bloom standard templates. So then someone else sitting down to localize bloom would be
+            //faced with a bunch of string that made no sense to them, because they don't have those templates.
+            //So for now, we only soak up new strings if it's a developer, and hope that the Commit process will be enough for them to realize "oh no, I
+            //don't want to check that stuff in".
+
+#if DEBUG
+            lm.CollectUpNewStringsDiscoveredDynamically = true;
+#else
+            lm.CollectUpNewStringsDiscoveredDynamically = false;
+#endif
+
+            var uiLanguage = LocalizationManager.UILanguageId; //just feeding this into subsequent creates prevents asking the user twice if the language of their os isn't one we have a tmx for
+            if (uiLanguage != desiredLanguage)
+                Settings.Default.UserInterfaceLanguageSetExplicitly = true;
+
+            SIL.Localizer.Default = new L10NSharpLocalizer();
+
+            LocalizationManagerWinforms.Create(
+                uiLanguage,
+                "Palaso",
+                "Palaso", /*review: this is just bloom's version*/
+                productVersion,
+                installedStringFileFolder,
+                "SIL/Bloom",
+                Resources.BloomIcon,
+                new string[] { "SIL" }
+            );
+
+            LocalizationManagerWinforms.Create(
+                uiLanguage,
+                "BloomMediumPriority",
+                "BloomMediumPriority",
+                productVersion,
+                installedStringFileFolder,
+                "SIL/Bloom",
+                Resources.BloomIcon,
+                new string[] { "Bloom" }
+            );
+
+            LocalizationManagerWinforms.Create(
+                uiLanguage,
+                "BloomLowPriority",
+                "BloomLowPriority",
+                productVersion,
+                installedStringFileFolder,
+                "SIL/Bloom",
+                Resources.BloomIcon,
+                new string[] { "Bloom" }
+            );
+
+            Settings.Default.UserInterfaceLanguage = LocalizationManager.UILanguageId;
+            // Deliberately NOT saved here, unlike the other settings this branch made save
+            // promptly. This runs on every startup path, and very early: before Main sets
+            // RunningInConsoleMode and dispatches the command-line verbs, so saving would make
+            // `bloom upload`, `hydrate` and friends rewrite the user's settings file - a smaller
+            // version of the very problem BL-16660 is about - and would risk failing an
+            // unattended run at startup. It is also before Main migrates the previous version's
+            // settings, whose Reload() would discard whatever we wrote anyway.
+            // Nothing is lost: this is a value derived at startup, not a user's choice, and
+            // GetDesiredUiLanguage derives it again next launch. When the user actually picks a
+            // language, WorkspaceView.ApplyUiLanguageChange saves both settings immediately.
+
+            // Per BL-6449, these two languages should try Spanish before English if a localization is missing.
+            // (If they ever get localized enough to show up in our list.)
+            // The full names are Mam and K'iche'.
+            if (
+                LocalizationManager.UILanguageId == "mam"
+                || LocalizationManager.UILanguageId == "quc"
+            )
+            {
+                LocalizationManager.FallbackLanguageIds = new[] { "es", "en" };
             }
         }
 

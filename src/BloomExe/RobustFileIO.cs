@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using Bloom.ImageProcessing;
 using SIL.Code;
 using SIL.Core.ClearShare;
@@ -57,6 +59,39 @@ namespace Bloom
                 write();
             }
         }
+
+        /// <summary>
+        /// Run action, which reads or writes files that another process may have open for a
+        /// moment. While it fails because something else has a file open, wait a little and run
+        /// it again from the start, until timeout has passed; then rethrow the in-use error. Any
+        /// other error is thrown at once. action must be safe to run again after it failed part
+        /// way. (BL-17383)
+        /// </summary>
+        /// <param name="what">What action works on, for the log, such as "Bloom's localization files".</param>
+        public static void RetryWhileFileInUse(Action action, TimeSpan timeout, string what)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    action();
+                    return;
+                }
+                catch (Exception e) when (IsFileInUseError(e) && stopwatch.Elapsed < timeout)
+                {
+                    SIL.Reporting.Logger.WriteEvent(
+                        $"{what}: a file is in use ({e.Message}); trying again"
+                    );
+                    Thread.Sleep(kInUseRetryInterval);
+                }
+            }
+        }
+
+        /// <summary>
+        /// How long RetryWhileFileInUse waits between tries.
+        /// </summary>
+        private static readonly TimeSpan kInUseRetryInterval = TimeSpan.FromMilliseconds(100);
 
         /// <summary>
         /// Get the image metadata from the file as reliably as possible.
