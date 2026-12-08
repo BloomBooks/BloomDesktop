@@ -24,6 +24,9 @@
 // page. So there the notes are set as small print. The short, wide pages need more: there
 // the notes run in two columns, where a line at full width would be long, and Bloom's
 // license text above them is a little smaller too.
+// The sizes are relative to the 10pt credits text, and the columns have a minimum width,
+// because a flowable ePUB keeps these rules: there the notes follow the reader's own text
+// size, and a narrow screen gets one column.
 .A6Landscape,
 .A6Portrait,
 .QuarterLetterLandscape,
@@ -31,7 +34,7 @@
 .Cm13Landscape,
 .Device16x9Landscape {
     .licenseNotes {
-        font-size: 7pt;
+        font-size: 70%;
         line-height: 1.25;
         margin-top: 0.5em;
     }
@@ -40,10 +43,11 @@
 .QuarterLetterLandscape,
 .Device16x9Landscape {
     .licenseDescription {
-        font-size: 8pt;
+        font-size: 80%;
     }
     .licenseNotes {
         column-count: 2;
+        column-width: 5cm;
         column-gap: 0.4cm;
     }
 }
