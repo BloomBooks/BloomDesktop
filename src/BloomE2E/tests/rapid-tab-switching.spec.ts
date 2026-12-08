@@ -4,11 +4,11 @@
 // top-bar tabs in bursts, one click straight after the other, without waiting for Bloom to finish
 // a switch before the next click. After each burst it waits for Bloom to settle and checks that:
 //
-// - Bloom ends up on the last tab it was asked for, and the top bar shows that same tab;
+// - Bloom ends up on the last tab it was asked for, and the top bar shows that same tab (only
+//   when the burst's switches overlapped; a burst that Bloom answered one switch at a time is
+//   noted in the test's report instead);
 // - no tab stays greyed out, in Bloom or in the top bar (the case allows them to be greyed for a
 //   moment during the switches);
-//   these two only when the burst's switches overlapped; a burst that Bloom answered one switch
-//   at a time is noted in the test's report instead;
 // - that tab shows what it should: the page being edited, the publish destinations, or the
 //   preview of this book;
 // - no script error and no "Bloom had a problem" dialog came up (the fixture fails a test on the
@@ -152,36 +152,49 @@ async function expectEveryRequestAnswered(
 
 /**
  * Check that Bloom settled on the given tab, the last one it was asked for, with the top bar
- * agreeing and no tab left greyed out.
+ * showing that same tab as selected.
  */
 async function expectSettledOn(page: Page, tab: WorkspaceTabId) {
     await expect
         .poll(
             async () => {
-                const { tabStates, navigationLocked } = await getTabs(page);
+                const { tabStates } = await getTabs(page);
                 return {
                     // Only the three tabs: Bloom's reply carries other fields beside them.
                     tabStates: Object.fromEntries(
                         kAllTabs.map((t) => [t, tabStates[t]]),
                     ),
-                    navigationLocked,
                     shownSelected: await tabShownSelected(page),
-                    shownGreyed: await tabsShownGreyed(page),
                 };
             },
             {
                 timeout: slowed(30000),
-                message: `Bloom did not settle on the ${tab} tab, the last one it was asked for, with every tab available again.`,
+                message: `Bloom did not settle on the ${tab} tab, the last one it was asked for.`,
             },
         )
         .toEqual({
             tabStates: Object.fromEntries(
                 kAllTabs.map((t) => [t, t === tab ? "active" : "enabled"]),
             ),
-            navigationLocked: false,
             shownSelected: tab,
-            shownGreyed: [],
         });
+}
+
+/** Check that Bloom unlocked navigation and left no tab greyed out, in Bloom or in the top bar. */
+async function expectEveryTabAvailable(page: Page) {
+    await expect
+        .poll(
+            async () => ({
+                navigationLocked: (await getTabs(page)).navigationLocked,
+                shownGreyed: await tabsShownGreyed(page),
+            }),
+            {
+                timeout: slowed(30000),
+                message:
+                    "Bloom did not make every tab available again after the burst.",
+            },
+        )
+        .toEqual({ navigationLocked: false, shownGreyed: [] });
 }
 
 /** Check that the tab now showing shows its content, not a blank or half-built screen. */
@@ -296,8 +309,9 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                     // only once the page has handled the click, and after a tab change the page
                     // is busy, so on a slow machine Bloom can answer each switch before the next
                     // click comes. Such a burst never reaches the race this test is for, so it
-                    // is noted in the report and its settling is not checked.
+                    // is noted in the report, and which tab it settled on is not checked.
                     const peakOpen = requests.peakOpen();
+                    await expectEveryTabAvailable(page);
                     if (peakOpen >= 2) {
                         await expectSettledOn(page, settledOn);
                     } else {
