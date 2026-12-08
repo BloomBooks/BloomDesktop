@@ -626,7 +626,9 @@
     visibility: unset;
 }
 
-.bloom-canvas-element.bloom-passive-element:has(.GameHeader-style) {
+// Every passive canvas element is a game header. Don't select it with :has(): Chrome and
+// Android WebView before 105 drop the whole rule, and the header shrinks to its text's width.
+.bloom-canvas-element.bloom-passive-element {
     top: 0 !important;
     left: 0 !important;
     width: 100% !important;
