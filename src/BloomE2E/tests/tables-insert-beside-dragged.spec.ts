@@ -11,18 +11,18 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { editablePageFrame } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { getRect } from "../helpers/canvasElements";
 import { expectInside } from "../helpers/geometry";
 import {
-    clickCell,
-    clickTableMenuCommand,
+    addColumnFromMenu,
+    addRowFromMenu,
     dragBoundary,
     expectCellsTile,
     getTableShape,
     makeBookWithTableOnCanvasPage,
     measureTable,
-    openTableMenu,
+    tableElement,
 } from "../helpers/tables";
 import { slowed } from "../fixtures/slowMode";
 
@@ -37,15 +37,16 @@ test.use({
 
 test.describe.configure({ mode: "serial" });
 
-/** Assert that every cell of the table lies inside the canvas element that holds the table. */
+/**
+ * Assert that every cell of the table lies inside the canvas element that holds the table, and
+ * that the cells tile the table.
+ */
 async function expectCellsInsideCanvasElement(page: Page): Promise<void> {
-    const canvasElement = await editablePageFrame(page)
-        .locator(".bloom-canvas-element:has(.bloom-table)")
-        .first()
-        .boundingBox();
-    if (!canvasElement)
-        throw new Error("The table's canvas element is not on the page.");
-    const measurement = await measureTable(page);
+    const canvasElement = await getRect(
+        tableElement(page),
+        "the table's canvas element",
+    );
+    const measurement = await expectCellsTile(page);
     for (const c of measurement.cells)
         expectInside(
             c.rect,
@@ -75,31 +76,24 @@ test.describe("a line added beside a dragged one", () => {
                 )!;
                 // A quarter of the first column: the first column is then wider than half the
                 // table, so a copy of it cannot fit beside it.
-                await dragBoundary(
+                const { after } = await dragBoundary(
                     page,
                     "column",
                     0,
                     Math.round(firstColumn.rect.width / 4),
                 );
-                const shape = await getTableShape(page);
                 expect(
-                    shape.columnWidths[0],
+                    after.columnWidths[0],
                     "The dragged column should have a fixed width.",
                 ).toMatch(/px$/);
+                // Sanity check: the drag alone leaves the table inside its box, so a failure
+                // below is the insertion's.
                 await expectCellsInsideCanvasElement(page);
             },
         );
 
         await step("Add a column to the right of the first one", async () => {
-            await clickCell(page, 0, 0);
-            await openTableMenu(page, "column", 0);
-            await clickTableMenuCommand(page, "Add Column Right");
-            await expect
-                .poll(async () => (await getTableShape(page)).columns, {
-                    message:
-                        "Add Column Right should have made a third column.",
-                })
-                .toBe(3);
+            await addColumnFromMenu(page, "beside the dragged column");
             const shape = await getTableShape(page);
             expect(
                 shape.columnWidths[1],
@@ -112,7 +106,6 @@ test.describe("a line added beside a dragged one", () => {
             "Check every cell is inside the canvas element",
             async () => {
                 await expectCellsInsideCanvasElement(page);
-                await expectCellsTile(page);
             },
         );
     });
@@ -134,18 +127,12 @@ test.describe("a line added beside a dragged one", () => {
                 0,
                 Math.round(secondRow.rect.height / 2),
             );
+            // Sanity check, as for the column.
             await expectCellsInsideCanvasElement(page);
         });
 
         await step("Add a row below the first one", async () => {
-            await clickCell(page, 0, 0);
-            await openTableMenu(page, "row", 0);
-            await clickTableMenuCommand(page, "Add Row Below");
-            await expect
-                .poll(async () => (await getTableShape(page)).rows, {
-                    message: "Add Row Below should have made a third row.",
-                })
-                .toBe(3);
+            await addRowFromMenu(page, "beside the dragged row");
             const shape = await getTableShape(page);
             expect(
                 shape.rowHeights[1],
@@ -157,7 +144,6 @@ test.describe("a line added beside a dragged one", () => {
             "Check every cell is inside the canvas element",
             async () => {
                 await expectCellsInsideCanvasElement(page);
-                await expectCellsTile(page);
             },
         );
     });
