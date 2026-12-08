@@ -4369,30 +4369,6 @@ namespace Bloom.Book
         };
 
         /// <summary>
-        /// Remove <see cref="kCanvasStructureClasses"/> from the cover image's entry in the data div.
-        /// Books whose ancestry goes back before Bloom 6.0 can have bloom-imageContainer and
-        /// bloom-backgroundImage there, which the bloom-canvas migration (level 7) turns into
-        /// bloom-canvas bloom-backgroundImage: an element that claims to be a canvas, though it is
-        /// not on any page. Called every time a book is brought up to date, because an older Bloom
-        /// can put the classes back. A book without them is left untouched.
-        /// </summary>
-        public static void RemoveCanvasClassesFromCoverImageDataDivEntry(HtmlDom dom)
-        {
-            // Rooted at the body, so it looks only at the body's own data div, not the whole book.
-            var coverImageEntry =
-                dom.Body.SelectSingleNode("div[@id='bloomDataDiv']/div[@data-book='coverImage']")
-                as SafeXmlElement;
-            if (coverImageEntry == null)
-                return;
-            foreach (var className in kCanvasStructureClasses)
-            {
-                // RemoveClass rewrites the class attribute even when the class is absent.
-                if (coverImageEntry.HasClass(className))
-                    coverImageEntry.RemoveClass(className);
-            }
-        }
-
-        /// <summary>
         /// Whether the values gathered under <see cref="BackgroundImgTupleNames"/> describe a
         /// background image whose wrapper we can rebuild. Only the first two are required: the
         /// third is extra information about the rebuilt container rather than part of the

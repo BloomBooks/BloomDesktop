@@ -1021,6 +1021,7 @@ namespace Bloom.Book
                 {
                     SetNodeXml(key, form, node);
                     MergeAttrsIntoElement(attrs, node as SafeXmlElement);
+                    RemoveClassesNotToCopy(node as SafeXmlElement);
                 }
                 //Debug.WriteLine("updating in datadiv: {0}[{1}]={2}", key, languageForm.WritingSystemId,
                 //				languageForm.Form);
@@ -1773,6 +1774,23 @@ namespace Bloom.Book
                 "bloom-transparent",
             }
         );
+
+        /// <summary>
+        /// Remove any of <see cref="_classesNotToCopy"/> from a data-div entry. Bloom never copies
+        /// them into the data div (see <see cref="GetAttributesToSave"/>), but the merge only adds
+        /// classes, so an entry that got them some other way (from an older Bloom, or a migration
+        /// that renamed a class) would keep them. Removing them on every update makes the entries of
+        /// such a book match those of a book made by this Bloom.
+        /// </summary>
+        private static void RemoveClassesNotToCopy(SafeXmlElement dataDivEntry)
+        {
+            foreach (var className in _classesNotToCopy)
+            {
+                // RemoveClass rewrites the class attribute even when the class is absent.
+                if (dataDivEntry.HasClass(className))
+                    dataDivEntry.RemoveClass(className);
+            }
+        }
 
         private List<Tuple<string, XmlString>> GetAttributesToSave(SafeXmlElement node)
         {

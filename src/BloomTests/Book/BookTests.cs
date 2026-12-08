@@ -388,9 +388,10 @@ namespace BloomTests.Book
         /// BL-17341: in some books the cover image's data-div entry carries canvas classes, either as a
         /// book from before 6.0 left them (bloom-imageContainer bloom-backgroundImage) or as the
         /// bloom-canvas migration renamed them (bloom-backgroundImage bloom-canvas). Bringing the book
-        /// up to date removes them from the entry, and only from the entry: the cover page's own canvas
-        /// and background canvas element keep theirs, the entry keeps its other classes, and the cover
-        /// image is still restored from it.
+        /// up to date ends with a Save, which updates every data-div entry and so removes them from
+        /// the entry, and only from the entry: the cover page's own canvas and background canvas
+        /// element keep theirs, the entry keeps its other classes, and the cover image is still
+        /// restored from it.
         /// </summary>
         [TestCase(
             "bloom-backgroundImage bloom-canvas bloom-opaque",
