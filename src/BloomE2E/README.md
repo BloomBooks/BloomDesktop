@@ -52,7 +52,8 @@ Two more things are decided at launch, because Bloom reads them once and keeps t
   them as `--experimental-features`, which Bloom accepts only beside `--e2e`.
 
 Either way the fixture launches Bloom on a temp copy and attaches to the WebView2. One Bloom
-serves every test in a worker, because launching takes several seconds.
+serves every test in a worker, because launching takes several seconds. Each spec file starts on
+the Collection tab, whichever file ran before it (`startOnCollectionTab` in `fixtures/bloomTest.ts`).
 
 ## The fixture API
 
