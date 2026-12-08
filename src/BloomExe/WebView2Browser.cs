@@ -412,10 +412,10 @@ namespace Bloom
 
         /// <summary>
         /// Write into Bloom's log the command line that the browser process behind
-        /// <paramref name="core"/> was started with. WebView2 builds that command line from the
-        /// switches Bloom passes and from the WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS environment
-        /// variable, through which an e2e test sets the display scaling it draws at; this shows
-        /// which of them the browser really got (BL-17273). Called only under --e2e.
+        /// <paramref name="core"/> was started with: the switches Bloom passes, among them the
+        /// display scaling an e2e test asked for (DeviceScaleFactorSwitchForE2eTests), and any that
+        /// WebView2 adds of its own, so a failed test can show which of them the browser really got
+        /// (BL-17273). Called only under --e2e.
         ///
         /// The command line comes from Windows: Chromium's own Browser.getBrowserCommandLine
         /// answers only a browser started with --enable-automation, which Bloom's is not.
@@ -448,6 +448,45 @@ namespace Bloom
         private static bool UseFakeCameraForE2eTests =>
             Program.RunningE2eTests
             && Environment.GetEnvironmentVariable("BLOOM_E2E_FAKE_CAMERA") == "1";
+
+        /// <summary>
+        /// The Chromium switch that makes an e2e run's browsers draw at the display scaling its test
+        /// asked for, or null when it asked for none. The BloomE2E fixture sets
+        /// BLOOM_E2E_DEVICE_SCALE_FACTOR (1.25 for Windows' 125%) for a test that draws at a
+        /// scaling of its own. Bloom passes the switch with its own browser arguments, not through
+        /// WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: on the nightly's GitHub runner, the switch set in
+        /// that variable did not appear on the browser's command line, while the switches that
+        /// Bloom passes did (BL-17273; why the runner drops it is not known). Read only under
+        /// --e2e, so it changes nothing for a user.
+        /// </summary>
+        private static string DeviceScaleFactorSwitchForE2eTests =>
+            Program.RunningE2eTests
+                ? DeviceScaleFactorSwitch(
+                    Environment.GetEnvironmentVariable("BLOOM_E2E_DEVICE_SCALE_FACTOR")
+                )
+                : null;
+
+        /// <summary>
+        /// Chromium's --force-device-scale-factor switch for <paramref name="scale"/>, written
+        /// the way Chromium reads it whatever the culture, or null when <paramref name="scale"/>
+        /// is empty or is not a positive number. Nothing else reaches the browser's command line.
+        /// </summary>
+        internal static string DeviceScaleFactorSwitch(string scale)
+        {
+            if (
+                !double.TryParse(
+                    scale,
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var factor
+                )
+                || !(factor > 0)
+                || double.IsInfinity(factor)
+            )
+                return null;
+            return "--force-device-scale-factor="
+                + factor.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         static int dataFolderCounter = 0;
 
@@ -679,6 +718,9 @@ namespace Bloom
                 additionalBrowserArgs +=
                     " --use-fake-device-for-media-stream --use-fake-ui-for-media-stream";
             }
+            var deviceScaleFactorSwitch = DeviceScaleFactorSwitchForE2eTests;
+            if (deviceScaleFactorSwitch != null)
+                additionalBrowserArgs += " " + deviceScaleFactorSwitch;
             if (featuresToDisable.Count > 0)
                 additionalBrowserArgs +=
                     " --disable-features=" + string.Join(",", featuresToDisable);
