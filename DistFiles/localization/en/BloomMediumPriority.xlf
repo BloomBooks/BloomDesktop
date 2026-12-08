@@ -911,24 +911,6 @@
         <note>ID: EditTab.Table.Size.Label</note>
         <note>Label of the control in the Row and Column menus of a table that chooses how the row's height or the column's width is decided.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Grow">
-        <source xml:lang="en">Grow</source>
-        <note>ID: EditTab.Table.Size.Grow</note>
-        <note>Tooltip on a button in the Size control of the Row and Column menus of a table: the row or column grows to share the space the table has.</note>
-        <note>Obsolete as of Bloom 6.6</note>
-      </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Hug">
-        <source xml:lang="en">Hug</source>
-        <note>ID: EditTab.Table.Size.Hug</note>
-        <note>Tooltip on a button in the Size control of the Row and Column menus of a table: the row or column shrinks to fit closely around its contents.</note>
-        <note>Obsolete as of Bloom 6.6</note>
-      </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Fixed">
-        <source xml:lang="en">Fixed size</source>
-        <note>ID: EditTab.Table.Size.Fixed</note>
-        <note>Tooltip on a button in the Size control of the Row and Column menus of a table: the row or column keeps a fixed size, given in millimetres.</note>
-        <note>Obsolete as of Bloom 6.6</note>
-      </trans-unit>
       <trans-unit id="EditTab.Table.Size.Expand" translate="no">
         <source xml:lang="en">Expand</source>
         <note>ID: EditTab.Table.Size.Expand</note>
@@ -958,12 +940,6 @@
         <source xml:lang="en">Drag the divider to change the size</source>
         <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
         <note>Tooltip on the Drag to size button in the Size control of a table's Row and Column menus. "The divider" is the line between two rows or two columns of the table.</note>
-      </trans-unit>
-      <trans-unit id="EditTab.Table.Size.FixedButton">
-        <source xml:lang="en">mm</source>
-        <note>ID: EditTab.Table.Size.FixedButton</note>
-        <note>The text on the button that gives a table row or column a fixed size. "mm" is the abbreviation for millimetres; use your language's usual abbreviation.</note>
-        <note>Obsolete as of Bloom 6.6</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Units.Pixels">
         <source xml:lang="en">{0}px</source>
