@@ -493,6 +493,16 @@ export class CanvasElementPointerInteractions {
         const startDraggingBubble = (bubbleToStart: Bubble) => {
             // Note: at this point we do NOT want to focus it. Only if we decide in mouse up that we want to text-edit it.
             this.host.setActiveElement(bubbleToStart.content);
+            // But the focus must not stay in a text box outside it, such as the page's own text
+            // (setActiveElement only takes it out of another canvas element): keys meant for the
+            // selected element, like Backspace to delete it, would go into that text instead.
+            const focused = document.activeElement as HTMLElement | null;
+            if (
+                focused?.isContentEditable &&
+                !bubbleToStart.content.contains(focused)
+            ) {
+                focused.blur();
+            }
 
             this.mouseIsDown = true;
             this.clientXAtMouseDown = event.clientX;
