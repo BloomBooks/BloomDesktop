@@ -31,6 +31,7 @@ import {
     type IBookPage,
 } from "../helpers/bookMaking";
 import {
+    clearCanvasElementSelection,
     deleteCanvasElement,
     dragCanvasElementCorner,
     dragPaletteItemOntoCanvas,
@@ -48,6 +49,7 @@ import {
 } from "../helpers/geometry";
 import { chooseImageFile } from "../helpers/images";
 import { pressKey, pressKeyIn } from "../helpers/keys";
+import { realClick } from "../helpers/realClick";
 import {
     chooseSectionType,
     findEmptySection,
@@ -84,6 +86,7 @@ import {
     measureChrome,
     measureTable,
     rightClickCell,
+    selectTableElement,
     toggleCellLanguageInCellMenu,
     setCellContentType,
     table,
@@ -1128,6 +1131,34 @@ test.describe("more ways to use a table", () => {
                     await getCellText(page, 0, 0, "en", 1),
                     "The inner table's text should survive the page being rebuilt.",
                 ).toBe("Inner");
+            },
+        );
+
+        // While the outer table is the table library's current one, it gives a single press
+        // inside the inner table to the outer cell, and only a double-click goes into the inner
+        // table. Bloom must not then put the caret in the inner cell's text itself, which it
+        // would do for a press on the text of any selected canvas element (BL-17269).
+        await step(
+            "Press once on the inner table's text, with the outer table current and selected",
+            async () => {
+                // A cell of the outer table makes the outer table the current one.
+                await clickCell(page, 0, 0);
+                // Then a press away from the table, so that the table is no longer being typed
+                // in, and a press on its corner to select it again.
+                await clearCanvasElementSelection(page);
+                await selectTableElement(page);
+                const innerBox = await cellTextBox(page, 0, 0, "en", 1);
+                await realClick(innerBox);
+                await expect(
+                    await cell(page, 0, 1),
+                    "A single press inside the inner table should select the outer cell that " +
+                        "holds it.",
+                ).toHaveClass(/\bcell--selected\b/, { timeout: slowed(5000) });
+                await expect(
+                    innerBox,
+                    "A single press inside the inner table should not put the caret in the " +
+                        "inner cell; that takes a double-click.",
+                ).not.toBeFocused();
             },
         );
     });

@@ -199,6 +199,13 @@ House rules:
   (MSB3027) -- the one thing AGENTS.md otherwise arranges for agents never to have to do. Cost
   here: 16 failed tests and a full suite run. Worth saying in the fixture's error text, which
   names the file but not how to rebuild it.
+- **Seen again 2026-12-07:** the escape does not cover the editable page's own code either. Bloom
+  adds `editablePageBundle.js` to the page from its own server (`Book.cs`), which serves the built
+  `output/browser`, so a change to page code such as `CanvasElementPointerInteractions.ts` is not
+  in a `BLOOM_E2E_VITE_PORT` run. Because that variable also turns off the stale-bundle check, the
+  run silently tests the old page code. Two runs (with and without a fix) both failed the same way
+  before this showed. The README's "loads every React control from the dev server" should say
+  that page code still needs `pnpm build`. Hit by Claude on BL-17269.
 
 ## 2026-09-02 — Two BloomE2E sessions on one machine compete for the same port block
 

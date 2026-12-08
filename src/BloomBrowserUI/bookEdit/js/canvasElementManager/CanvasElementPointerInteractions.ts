@@ -24,6 +24,7 @@ import {
 import { inPlayMode } from "./CanvasElementPositioning";
 import { dragToResize } from "bloom-table";
 import { tablesMayBeRestructured } from "../tableFeature";
+import { kInlineImageClass } from "../inlineImageConstants";
 
 export interface ICanvasElementPointerInteractionsHost {
     getActiveElement: () => HTMLElement | undefined;
@@ -63,6 +64,12 @@ export class CanvasElementPointerInteractions {
     private bubbleDragGrabOffset: { x: number; y: number } = { x: 0, y: 0 };
 
     private activeElementAtMouseDown: HTMLElement | undefined;
+    // Whether a listener that runs before ours had already claimed the press (prevented its
+    // default) when it reached us. bloom-table does that, from its document-level mousedown
+    // handler, when it gives a press to a cell other than the one whose text was pressed: a
+    // single press inside a table nested in a cell goes to the outer cell. The mouse up must
+    // then leave the focus where the table put it.
+    private mouseDownClaimedEarlier = false;
     private mouseIsDown = false;
     private clientXAtMouseDown: number;
     private clientYAtMouseDown: number;
@@ -382,6 +389,7 @@ export class CanvasElementPointerInteractions {
     // be passed directly to addEventListener and still get the correct 'this'.
     public onMouseDown = (event: MouseEvent) => {
         this.activeElementAtMouseDown = this.host.getActiveElement();
+        this.mouseDownClaimedEarlier = event.defaultPrevented;
         const bloomCanvas = event.currentTarget as HTMLElement;
         // Let standard clicks on the bloom editable or other UI elements only be processed by that element
         if (this.isMouseEventAlreadyHandled(event)) {
@@ -485,6 +493,19 @@ export class CanvasElementPointerInteractions {
         const startDraggingBubble = (bubbleToStart: Bubble) => {
             // Note: at this point we do NOT want to focus it. Only if we decide in mouse up that we want to text-edit it.
             this.host.setActiveElement(bubbleToStart.content);
+            // But the focus must not stay in a text box outside it, such as the page's own text
+            // (setActiveElement only takes it out of another canvas element): keys meant for the
+            // selected element, like Backspace to delete it, would go into that text instead.
+            // Its selection goes too: the markup pass that runs 500ms after typing puts the caret
+            // back wherever the selection is, and doing that focuses the box again.
+            const focused = document.activeElement as HTMLElement | null;
+            if (
+                focused?.isContentEditable &&
+                !bubbleToStart.content.contains(focused)
+            ) {
+                focused.blur();
+                window.getSelection()?.removeAllRanges();
+            }
 
             this.mouseIsDown = true;
             this.clientXAtMouseDown = event.clientX;
@@ -544,28 +565,6 @@ export class CanvasElementPointerInteractions {
                     startDraggingBubble(new Bubble(newCanvasElement));
                     return;
                 }
-            }
-
-            // A plain press on the text of a table cell is a click into that text. For other text
-            // canvas elements the first press selects the element and may start dragging it, and
-            // only a second press edits; a table is moved by its own chrome, and a cell whose first
-            // click is swallowed reads as a cell that cannot be typed in. So select the table,
-            // count it as being text-edited, and leave the press to the browser, which puts the
-            // caret where it landed.
-            const pressedText = (event.target as HTMLElement).closest?.(
-                ".bloom-cell .bloom-editable",
-            );
-            if (
-                event.button === 0 &&
-                !event.ctrlKey &&
-                pressedText &&
-                bubble.content.contains(pressedText)
-            ) {
-                if (bubble.content !== this.host.getActiveElement())
-                    this.host.setActiveElement(bubble.content);
-                this.host.setCanvasElementWeAreTextEditing(bubble.content);
-                bubble.content.classList.add("bloom-focusedCanvasElement");
-                return;
             }
 
             const canvasElementWeAreEditing =
@@ -797,6 +796,7 @@ export class CanvasElementPointerInteractions {
         if (
             !this.gotAMoveWhileMouseDown &&
             editable &&
+            !this.mouseDownClaimedEarlier &&
             this.activeElementAtMouseDown === this.host.getActiveElement()
         ) {
             const canvasElement = editable.closest(
@@ -854,6 +854,11 @@ export class CanvasElementPointerInteractions {
             targetElement.closest(".bloom-videoReplayIcon") ||
             targetElement.closest(".bloom-videoPauseIcon")
         ) {
+            return true;
+        }
+        // A picture in a table cell's text is dragged along the text by inlineImageInteractions,
+        // so a press on it must not also start dragging the canvas element that holds the table.
+        if (targetElement.closest("." + kInlineImageClass)) {
             return true;
         }
         if (ev.ctrlKey || ev.altKey) {
