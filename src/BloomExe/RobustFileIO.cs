@@ -62,36 +62,36 @@ namespace Bloom
 
         /// <summary>
         /// Run action, which reads or writes files that another process may have open for a
-        /// moment. While it fails because something else has a file open, wait a little and run
-        /// it again from the start, until timeout has passed; then rethrow the in-use error. Any
-        /// other error is thrown at once. action must be safe to run again after it failed part
-        /// way. (BL-17383)
+        /// moment, and return its result. While it fails because something else has a file open,
+        /// wait a little longer each time (up to a second) and run it again, until timeout has
+        /// passed; then rethrow the in-use error. Any other error is thrown at once. action must
+        /// be safe to run again after it failed. (BL-17383)
         /// </summary>
-        /// <param name="what">What action works on, for the log, such as "Bloom's localization files".</param>
-        public static void RetryWhileFileInUse(Action action, TimeSpan timeout, string what)
+        /// <param name="what">What action works on, for the log, such as "the Bloom localization files".</param>
+        public static T RetryWhileFileInUse<T>(Func<T> action, TimeSpan timeout, string what)
         {
             var stopwatch = Stopwatch.StartNew();
-            while (true)
+            var wait = TimeSpan.FromMilliseconds(100);
+            for (var tries = 1; ; tries++)
             {
                 try
                 {
-                    action();
-                    return;
+                    var result = action();
+                    if (tries > 1)
+                        SIL.Reporting.Logger.WriteEvent($"{what}: succeeded on try {tries}");
+                    return result;
                 }
                 catch (Exception e) when (IsFileInUseError(e) && stopwatch.Elapsed < timeout)
                 {
-                    SIL.Reporting.Logger.WriteEvent(
-                        $"{what}: a file is in use ({e.Message}); trying again"
-                    );
-                    Thread.Sleep(kInUseRetryInterval);
+                    if (tries == 1)
+                        SIL.Reporting.Logger.WriteEvent(
+                            $"{what}: a file is in use ({e.Message}); waiting for it"
+                        );
+                    Thread.Sleep(wait);
+                    wait = TimeSpan.FromMilliseconds(Math.Min(wait.TotalMilliseconds * 2, 1000));
                 }
             }
         }
-
-        /// <summary>
-        /// How long RetryWhileFileInUse waits between tries.
-        /// </summary>
-        private static readonly TimeSpan kInUseRetryInterval = TimeSpan.FromMilliseconds(100);
 
         /// <summary>
         /// Get the image metadata from the file as reliably as possible.

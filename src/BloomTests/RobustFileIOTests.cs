@@ -27,13 +27,14 @@ namespace BloomTests
             {
                 var path = Path.Combine(folder.Path, "Bloom.xlf");
                 File.WriteAllText(path, kContent);
-                var holder = new FileStream(
-                    path,
-                    FileMode.Open,
-                    FileAccess.ReadWrite,
-                    FileShare.None
-                );
-                try
+                using (
+                    var holder = new FileStream(
+                        path,
+                        FileMode.Open,
+                        FileAccess.ReadWrite,
+                        FileShare.None
+                    )
+                )
                 {
                     var inUse = Assert.Catch(() => File.ReadAllText(path));
                     Assert.That(
@@ -44,14 +45,13 @@ namespace BloomTests
                     );
 
                     var runs = 0;
-                    string read = null;
-                    RobustFileIO.RetryWhileFileInUse(
+                    var read = RobustFileIO.RetryWhileFileInUse(
                         () =>
                         {
                             runs++;
                             if (runs == 2)
                                 holder.Dispose();
-                            read = File.ReadAllText(path);
+                            return File.ReadAllText(path);
                         },
                         TimeSpan.FromSeconds(30),
                         "the test file"
@@ -63,10 +63,6 @@ namespace BloomTests
                         "The first run should fail and the second succeed"
                     );
                     Assert.That(read, Is.EqualTo(kContent));
-                }
-                finally
-                {
-                    holder.Dispose();
                 }
             }
         }
@@ -90,7 +86,7 @@ namespace BloomTests
                             () =>
                             {
                                 runs++;
-                                File.ReadAllText(path);
+                                return File.ReadAllText(path);
                             },
                             TimeSpan.Zero,
                             "the test file"
@@ -115,7 +111,7 @@ namespace BloomTests
         {
             var runs = 0;
             Assert.Throws<FileNotFoundException>(() =>
-                RobustFileIO.RetryWhileFileInUse(
+                RobustFileIO.RetryWhileFileInUse<string>(
                     () =>
                     {
                         runs++;
