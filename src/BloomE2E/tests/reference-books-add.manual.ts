@@ -24,7 +24,6 @@ import {
     kReferenceCollectionPrefix,
     type INewReferenceBook,
 } from "../helpers/referenceBooks";
-import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reference-books-add", languages: ["en"] },
