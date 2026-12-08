@@ -16,6 +16,9 @@ importers:
 
   .:
     dependencies:
+      '@d-i-t-a/reader':
+        specifier: github:BloomBooks/R2D2BC#dist-v2.3.3-bloom.2
+        version: https://codeload.github.com/BloomBooks/R2D2BC/tar.gz/e92790e5c21dcd8d93186b90fd5d7475b65482da
       '@dnd-kit/core':
         specifier: 6.1.0
         version: 6.1.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1119,6 +1122,10 @@ packages:
   '@csstools/css-tokenizer@3.0.4':
     resolution: {integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==}
     engines: {node: '>=18'}
+
+  '@d-i-t-a/reader@https://codeload.github.com/BloomBooks/R2D2BC/tar.gz/e92790e5c21dcd8d93186b90fd5d7475b65482da':
+    resolution: {gitHosted: true, integrity: sha512-Q8KqEVu3jgPJEf2w+12T/2dsHFA/QPp/Tbr7cC0ZOJMBKQ8+m5cqI/gGqOqqoIjo1RnmJmkWLej6kUfOgABxoA==, tarball: https://codeload.github.com/BloomBooks/R2D2BC/tar.gz/e92790e5c21dcd8d93186b90fd5d7475b65482da}
+    version: 2.3.3-bloom.2
 
   '@dnd-kit/accessibility@3.1.1':
     resolution: {integrity: sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==}
@@ -7773,6 +7780,8 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
 
   '@csstools/css-tokenizer@3.0.4': {}
+
+  '@d-i-t-a/reader@https://codeload.github.com/BloomBooks/R2D2BC/tar.gz/e92790e5c21dcd8d93186b90fd5d7475b65482da': {}
 
   '@dnd-kit/accessibility@3.1.1(react@18.3.1)':
     dependencies:
