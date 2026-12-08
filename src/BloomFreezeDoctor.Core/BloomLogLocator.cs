@@ -122,7 +122,7 @@ public static class BloomLogLocator
         try
         {
             files = new DirectoryInfo(directory)
-                .GetFiles("Log*.txt")
+                .GetFiles("*Log*.txt")
                 .OrderByDescending(f => f.LastWriteTime)
                 .Take(maxFiles);
         }

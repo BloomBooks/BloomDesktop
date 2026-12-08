@@ -7,13 +7,9 @@
 // starts to Bloom's log, as `DEBUG SafeStartInFront("<address>")`, on every channel but Release
 // (ProcessExtra.LogDebugInfo); the Bloom that the suite builds from source is on the Developer
 // channel. So a test reads the addresses there.
-//
-// Bloom logs to %TEMP%\SIL\Bloom\Log.txt, which every Bloom on the machine shares, so a test that
-// reads the addresses gives its Bloom a temp folder of its own with test.use({ tempFolderName }).
 
-import * as fs from "node:fs";
-import * as Path from "node:path";
 import type { IBloomApp } from "../fixtures/bloomTest";
+import { readBloomLogLines } from "./bloomLog";
 
 const kStartLine = /DEBUG SafeStartInFront\("(.*)"\)\s*$/;
 
@@ -24,15 +20,8 @@ const kStartLine = /DEBUG SafeStartInFront\("(.*)"\)\s*$/;
  * the program, so poll for the one you expect.
  */
 export function getAddressesStartedOutsideBloom(bloomApp: IBloomApp): string[] {
-    if (!bloomApp.tempDir)
-        throw new Error(
-            "Reading what Bloom started needs test.use({ tempFolderName }): without a temp " +
-                "folder of its own, this Bloom shares its log with every other Bloom on the machine.",
-        );
-    const logPath = Path.join(bloomApp.tempDir, "SIL", "Bloom", "Log.txt");
-    if (!fs.existsSync(logPath)) return [];
     const started: string[] = [];
-    for (const line of fs.readFileSync(logPath, "utf8").split(/\r?\n/)) {
+    for (const line of readBloomLogLines(bloomApp)) {
         const match = kStartLine.exec(line);
         if (match) started.push(match[1]);
     }

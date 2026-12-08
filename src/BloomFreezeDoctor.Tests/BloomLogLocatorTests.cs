@@ -220,4 +220,28 @@ public class BloomLogLocatorTests
 
         Assert.That(chosen, Is.Null);
     }
+
+    [Test]
+    public void ReadCandidates_IncludesALogThatBloomWasToldToName()
+    {
+        // A Bloom started with --log-name writes <name>-<process id>_Log.txt (the e2e suite gives
+        // every Bloom it launches one), and it can freeze like any other.
+        var directory = Path.Combine(Path.GetTempPath(), "BloomLogLocatorTests-" + Guid.NewGuid());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            foreach (var name in new[] { "Log.txt", "bloom-e2e-Ab12-4242_Log.txt", "notes.txt" })
+                File.WriteAllText(Path.Combine(directory, name), "");
+
+            var names = BloomLogLocator
+                .ReadCandidates(directory)
+                .Select(candidate => Path.GetFileName(candidate.Path));
+
+            Assert.That(names, Is.EquivalentTo(new[] { "Log.txt", "bloom-e2e-Ab12-4242_Log.txt" }));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
 }

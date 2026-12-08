@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -138,6 +139,13 @@ namespace Bloom
         // reporting what was requested.
         internal static string StartupUserSettingsFolder { get; private set; }
 
+        // The name --log-name gave this Bloom's log, or null when none was named. Bloom then logs
+        // to %TEMP%\SIL\Bloom\<name>-<its process id>_Log.txt instead of the Log.txt that every
+        // Bloom on the machine shares. The process id keeps each Bloom of one run to a file of its
+        // own: the copy that finishes a collection rename starts while its parent still holds the
+        // parent's log open, and the parent rewrites that file as it shuts down.
+        internal static string StartupLogName { get; private set; }
+
         internal static string StartupRequestedPortSummary =>
             string.Join(
                 ", ",
@@ -164,8 +172,6 @@ namespace Bloom
             // AttachConsole(-1);	// Enable this to allow Console.Out.WriteLine to be viewable (must run Bloom from terminal, AFAIK)
             _ownsSingleInstanceToken = false;
             _uiThreadId = Thread.CurrentThread.ManagedThreadId;
-            Logger.Init();
-            BloomAssertListener.Install();
             // Configure TempFile to create temp files with a "bloom" prefix so we can
             // catch stuff we make that doesn't get cleaned up properly, including in our
             // final call to CleanupTempFolder. Also prevents our temp files competing with
@@ -175,8 +181,16 @@ namespace Bloom
             // Parse our own startup arguments before anything reads Settings.Default:
             // --user-settings-folder decides where the settings live (the parser hands it to
             // BloomSettingsProvider), and a settings provider fixes its location when it is
-            // constructed, which happens the first time a setting is read.
+            // constructed, which happens the first time a setting is read. The parser also comes
+            // before the logger starts, because --log-name decides where the log goes; so the
+            // parser must not write to the log.
             var args = ParseStartupPortArguments(args1, out var startupPortErrorMessage);
+            // A rejected command line may have left a name that was never checked.
+            if (StartupLogName == null || startupPortErrorMessage != null)
+                Logger.Init();
+            else
+                Logger.Init(StartupLogName + "-" + Environment.ProcessId);
+            BloomAssertListener.Install();
             if (startupPortErrorMessage != null)
             {
                 // A rejected launch touches no settings, its own or anyone else's, so the error is
@@ -821,6 +835,7 @@ namespace Bloom
             BloomSettingsProvider.SetUserSettingsFolder(null);
             RunningE2eTests = false;
             StartupExperimentalFeatures = null;
+            StartupLogName = null;
 
             // Collected here and handed to BloomSettingsProvider only once the whole command line
             // has been accepted, so a rejected launch never owns a settings folder: Main reports
@@ -894,6 +909,14 @@ namespace Bloom
                         ref userSettingsFolder,
                         out errorMessage
                     )
+                    || TryHandleStartupStringArgument(
+                        args,
+                        ref i,
+                        "--log-name",
+                        () => StartupLogName,
+                        value => StartupLogName = value,
+                        out errorMessage
+                    )
                 )
                 {
                     if (errorMessage != null)
@@ -910,6 +933,15 @@ namespace Bloom
             if (StartupExperimentalFeatures != null && !RunningE2eTests)
             {
                 errorMessage = "Bloom only accepts --experimental-features together with --e2e.";
+                return Array.Empty<string>();
+            }
+
+            // The name becomes part of a file name in the shared log folder, so it may not name
+            // another folder or another Bloom's file.
+            if (StartupLogName != null && !Regex.IsMatch(StartupLogName, "^[A-Za-z0-9_-]+$"))
+            {
+                errorMessage =
+                    $"Bloom cannot use \"{StartupLogName}\" as the --log-name: it may hold only letters, digits, '-' and '_'.";
                 return Array.Empty<string>();
             }
 
@@ -1583,7 +1615,7 @@ namespace Bloom
         /// <summary>
         /// The command-line options this Bloom was started with that a copy it starts of itself
         /// (RestartBloom) must be given again, or "" when there are none. An ordinary Bloom has
-        /// none. An automation run (an agent's or a test's Bloom) keeps what makes its session its
+        /// none but --log-name, which any Bloom that was given one keeps. An automation run (an agent's or a test's Bloom) keeps what makes its session its
         /// own: without these, the copy that finishes a collection rename would use the shared user
         /// settings, take the developer's foreground, and collide with the developer's own Bloom.
         /// Only an e2e run also keeps --vite-port and its e2e options: a Bloom from ./go.sh, which
@@ -1593,9 +1625,12 @@ namespace Bloom
         /// </summary>
         internal static string StartupArgumentsToForward()
         {
-            if (!StartupAutomation && !RunningE2eTests)
-                return "";
             var forwarded = new List<string>();
+            // Whoever named the log wants every Bloom of the run to write one of its own.
+            if (StartupLogName != null)
+                forwarded.Add("--log-name " + QuoteArgument(StartupLogName));
+            if (!StartupAutomation && !RunningE2eTests)
+                return string.Join(" ", forwarded);
             if (StartupAutomation)
                 forwarded.Add("--automation");
             if (StartupDontDisturb)
