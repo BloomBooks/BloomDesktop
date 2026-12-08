@@ -3783,27 +3783,10 @@ namespace BloomTests.Book
                 "sanity: the save reached the entry"
             );
             Assert.That(
-                entry.HasClass("someOtherClass"),
-                Is.True,
-                "sanity: the entry gets the saved element's other classes; its class is '"
-                    + entry.GetAttribute("class")
-                    + "'"
+                entry.GetAttribute("class").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                Is.EquivalentTo(new[] { "someOtherClass" }),
+                "the entry gets the saved element's other classes, but not its canvas classes"
             );
-            foreach (
-                var className in new[]
-                {
-                    "bloom-canvas",
-                    "bloom-backgroundImage",
-                    "bloom-imageContainer",
-                }
-            )
-            {
-                Assert.That(
-                    entry.HasClass(className),
-                    Is.False,
-                    $"the data-div entry should not get {className}; its class is '{entry.GetAttribute("class")}'"
-                );
-            }
         }
 
         [Test]

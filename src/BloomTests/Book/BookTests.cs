@@ -446,22 +446,11 @@ namespace BloomTests.Book
                 "sanity check: the book went through the bloom-canvas migration"
             );
             var entry = (SafeXmlElement)dom.SelectSingleNodeHonoringDefaultNS(entryXpath);
-            foreach (
-                var className in new[]
-                {
-                    "bloom-canvas",
-                    "bloom-backgroundImage",
-                    "bloom-imageContainer",
-                }
-            )
-            {
-                Assert.That(
-                    entry.HasClass(className),
-                    Is.False,
-                    $"the data-div entry should not keep {className}; its class is '{entry.GetAttribute("class")}'"
-                );
-            }
-            Assert.That(entry.HasClass("bloom-opaque"), Is.True, "the entry's other classes stay");
+            Assert.That(
+                entry.GetAttribute("class").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                Is.EquivalentTo(new[] { "bloom-opaque" }),
+                "the entry loses its canvas classes and keeps its others"
+            );
 
             var pageImage = (SafeXmlElement)
                 dom.SelectSingleNodeHonoringDefaultNS(

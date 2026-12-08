@@ -4357,40 +4357,36 @@ namespace Bloom.Book
             };
 
         /// <summary>
-        /// Remove bloom-canvas, bloom-backgroundImage and bloom-imageContainer from the cover image's
-        /// entry in the data div. That entry only stores the image's file name and attributes, but in
-        /// some books it carries those classes: a Bloom from before 6.0 wrote bloom-imageContainer and
-        /// bloom-backgroundImage on it, the entry's classes are only ever added to (BookData merges
-        /// them), new books made from such a book inherit them, and the bloom-canvas migration (level 7)
-        /// then renames bloom-imageContainer to bloom-canvas. Code that looks for those classes,
-        /// anywhere in the book, must not find an element that is neither a canvas nor in one, and
-        /// no element should have both bloom-canvas and bloom-backgroundImage.
-        /// Called every time a book is brought up to date, because an older Bloom can still put the
-        /// classes back. A book without them is left untouched.
+        /// Classes that say what an element is within a bloom-canvas: the canvas itself, its
+        /// background canvas element, and the image container inside that. No data-div entry
+        /// should carry them.
+        /// </summary>
+        public static readonly string[] kCanvasStructureClasses =
+        {
+            kBloomCanvasClass,
+            kBackgroundImageClass,
+            kImageContainerClass,
+        };
+
+        /// <summary>
+        /// Remove <see cref="kCanvasStructureClasses"/> from the cover image's entry in the data div.
+        /// Books whose ancestry goes back before Bloom 6.0 can have bloom-imageContainer and
+        /// bloom-backgroundImage there, which the bloom-canvas migration (level 7) turns into
+        /// bloom-canvas bloom-backgroundImage: an element that claims to be a canvas, though it is
+        /// not on any page. Called every time a book is brought up to date, because an older Bloom
+        /// can put the classes back. A book without them is left untouched.
         /// </summary>
         public static void RemoveCanvasClassesFromCoverImageDataDivEntry(HtmlDom dom)
         {
-            // The data div is normally the first child of the body, so look there rather than
-            // searching the whole book.
-            var dataDiv = dom
-                .Body.ChildNodes.OfType<SafeXmlElement>()
-                .FirstOrDefault(e => e.GetAttribute("id") == "bloomDataDiv");
-            if (dataDiv == null)
-                return;
-            var coverImageEntry = dataDiv
-                .ChildNodes.OfType<SafeXmlElement>()
-                .FirstOrDefault(e => e.GetAttribute("data-book") == "coverImage");
+            // Rooted at the body, so it looks only at the body's own data div, not the whole book.
+            var coverImageEntry =
+                dom.Body.SelectSingleNode("div[@id='bloomDataDiv']/div[@data-book='coverImage']")
+                as SafeXmlElement;
             if (coverImageEntry == null)
                 return;
-            foreach (
-                var className in new[]
-                {
-                    kBloomCanvasClass,
-                    kBackgroundImageClass,
-                    kImageContainerClass,
-                }
-            )
+            foreach (var className in kCanvasStructureClasses)
             {
+                // RemoveClass rewrites the class attribute even when the class is absent.
                 if (coverImageEntry.HasClass(className))
                     coverImageEntry.RemoveClass(className);
             }

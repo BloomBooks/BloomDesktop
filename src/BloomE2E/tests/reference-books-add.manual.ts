@@ -18,6 +18,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import {
     addReferenceCollection,
     kReferenceCollectionPrefix,
@@ -98,7 +99,7 @@ const kReferenceBooks: INewReferenceBook[] = [
 test("add books from Bloom Library to the reference books", async ({
     bloomApp,
 }) => {
-    test.setTimeout(1800000);
+    test.setTimeout(slowed(1800000));
     const testingInputsDir = process.env.BLOOM_TESTING_INPUTS_DIR;
     expect(
         testingInputsDir,

@@ -1751,14 +1751,10 @@ namespace Bloom.Book
                 "bloom-content3",
                 "bloom-contentNational1",
                 "bloom-contentNational2",
-                // Structural classes: they say what an element is on its page (a bloom-canvas, the
-                // background canvas element inside one, or the image container inside that). Copied
-                // through data-book, they would make some other element, such as the cover image's
-                // data-div entry, claim to be one. See HtmlDom.RemoveCanvasClassesFromCoverImageDataDivEntry.
-                HtmlDom.kBloomCanvasClass,
-                HtmlDom.kBackgroundImageClass,
-                HtmlDom.kImageContainerClass,
             }
+            // They say what an element is on its page. Copied through data-book, they would make some
+            // other element, such as the cover image's data-div entry, claim to be a canvas.
+            .Concat(HtmlDom.kCanvasStructureClasses)
         );
 
         // These bloom-managed classes must actually be removed from the destination if the element we're copying from
