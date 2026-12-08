@@ -519,31 +519,6 @@ namespace Bloom.Collection
         }
 
         /// <summary>
-        /// The same refusals, in the same words, that WorkspaceView.CheckForUpdatesImpl applies
-        /// before it drives this machinery from the menu. They belong to the caller rather than
-        /// to the update code, so we have to repeat them, and the user is owed the same
-        /// explanation whichever route they came by. (WorkspaceView also refuses for an all-users
-        /// install -- SharedByAllUsers -- but we no longer ship one, so that is not repeated
-        /// here.)
-        /// </summary>
-        private static bool CanThisBloomUpdateItself(out string whyNot)
-        {
-            if (Debugger.IsAttached)
-            {
-                whyNot = "Sorry, you cannot check for updates from the debugger.";
-                return false;
-            }
-            if (ApplicationUpdateSupport.IsDev)
-            {
-                whyNot =
-                    "Checking for updates is disabled on developer builds. No relevant channel.";
-                return false;
-            }
-            whyNot = null;
-            return true;
-        }
-
-        /// <summary>
         /// How long we are prepared to watch an update that never reports back. This is not a
         /// judgement about how long an upgrade should take -- it is a ninety-megabyte download, and
         /// some of our users are on links where that really does take hours, which is what the
@@ -673,7 +648,9 @@ namespace Bloom.Collection
                 (progress, worker) =>
                 {
                     reporter.WriteTo(progress);
-                    if (!CanThisBloomUpdateItself(out var whyNot))
+                    // The same refusals, in the same words, as Check for Updates on the menu.
+                    var whyNot = ApplicationUpdateSupport.WhyThisBloomCannotUpdateItself();
+                    if (whyNot != null)
                     {
                         reporter.SayProblem(whyNot, null);
                         reporter.Finished(UpdateAttemptOutcome.CannotUpdateThisBloom, null, whyNot);

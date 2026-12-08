@@ -61,6 +61,7 @@ import {
     waitForEditTabWidget,
 } from "../helpers/widgets";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const widgetFixtures = Path.resolve(
     Path.dirname(fileURLToPath(import.meta.url)),
@@ -126,7 +127,7 @@ test("both kinds of widget page take a widget from a .wdgt file or an .htm in a 
     await expect(
         counter.locator("#count"),
         "Clicking the counter widget's button should count, which only its counter.js does",
-    ).toHaveText("1", { timeout: 15000 });
+    ).toHaveText("1", { timeout: slowed(15000) });
     await movePointerOffWidgetBox(page);
 
     const captivePageId = await addWidgetPage(
@@ -143,7 +144,7 @@ test("both kinds of widget page take a widget from a .wdgt file or an .htm in a 
     await expect(
         greeting.locator("#widget-text"),
         "The greeting widget's text should take its colour from its own stylesheet, greeting.css",
-    ).toHaveCSS("color", kGreetingColor, { timeout: 15000 });
+    ).toHaveCSS("color", kGreetingColor, { timeout: slowed(15000) });
 
     // Bloom copied every file of each widget into the book.
     for (const file of [
@@ -164,7 +165,7 @@ test("both kinds of widget page take a widget from a .wdgt file or an .htm in a 
     await expect
         .poll(() => readSavedWidgetSources(page, bookFolder), {
             message: "The saved book should keep each page's widget",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toEqual({
             [widgetPageId]: kWdgtWidgetSrc,
@@ -187,7 +188,7 @@ test("below Pro, a subscriber's widget book can be translated and published, wit
     step,
 }) => {
     // Two books made, two restarts, three BloomPUBs staged and a PDF.
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const englishText = "A counter to count with";
     const frenchText = "Un compteur pour compter";
 
@@ -288,7 +289,7 @@ test("below Pro, a subscriber's widget book can be translated and published, wit
             await expect(
                 counter.locator("#count"),
                 "The subscriber's widget should still work in the translator's book.",
-            ).toHaveText("1", { timeout: 15000 });
+            ).toHaveText("1", { timeout: slowed(15000) });
         },
     );
 

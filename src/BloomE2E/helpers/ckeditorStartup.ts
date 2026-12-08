@@ -7,6 +7,7 @@
 // (typing-before-ckeditor-is-ready.spec.ts was the first test to do this.)
 
 import { expect, type Page, type Route } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 const kConfigPattern = "**/lib/ckeditor/config.js*";
 
@@ -74,7 +75,7 @@ export async function waitForEditorsToBeReady(page: Page): Promise<void> {
                     .catch(() => "page frame changing");
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "CKEditor never became ready on every text box of the page being edited.",
             },

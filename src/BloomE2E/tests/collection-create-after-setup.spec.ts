@@ -41,6 +41,7 @@ import {
     chooseUiLanguage,
     getCurrentUiLanguageTag,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "create-after-setup", languages: ["en"] },
@@ -59,7 +60,7 @@ test("with a collection open, Other Collection makes a new collection and opens 
     step,
 }, testInfo) => {
     // A cold Bloom launch, a UI language change and two changes of collection.
-    testInfo.setTimeout(6 * 60 * 1000);
+    testInfo.setTimeout(slowed(6 * 60 * 1000));
     const startingCollection = bloomApp.collectionDir;
     const parent = newCollectionParentFolder();
     const newName = `TC648 ${randomUUID().slice(0, 8)}`;
@@ -166,7 +167,7 @@ test("with a collection open, Other Collection makes a new collection and opens 
                         exact: true,
                     }),
                     "the new collection's workspace should show Other Collection in Tamil",
-                ).toBeVisible({ timeout: 30000 });
+                ).toBeVisible({ timeout: slowed(30000) });
             },
         );
     } finally {

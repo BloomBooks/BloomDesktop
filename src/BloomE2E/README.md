@@ -52,7 +52,8 @@ Two more things are decided at launch, because Bloom reads them once and keeps t
   them as `--experimental-features`, which Bloom accepts only beside `--e2e`.
 
 Either way the fixture launches Bloom on a temp copy and attaches to the WebView2. One Bloom
-serves every test in a worker, because launching takes several seconds.
+serves every test in a worker, because launching takes several seconds. Each spec file starts on
+the Collection tab, whichever file ran before it (`startOnCollectionTab` in `fixtures/bloomTest.ts`).
 
 ## The fixture API
 
@@ -82,6 +83,16 @@ with the rest of the run. A restart keeps it, so what one launch saved the next 
 real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fixture checks that
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
+
+The same folder holds the Bloom's registration, `Registration.json` (the name, email address and
+organization that Help > Registration asks for). A Bloom that is given no folder keeps it in
+`%LOCALAPPDATA%\SIL\Bloom`, shared by every Bloom of every version, so a test that registered would
+replace the developer's own registration. In `userSettingsDir` it starts unregistered and nothing is
+brought in from the developer's registration. `helpers/registration.ts` sets one for a test and puts
+back what was there; `registerTestUser` (`helpers/teamCollection.ts`) registers a Team Collection
+user, and the fixture puts that Bloom's file back after the test (`fixtures/registrationFile.ts`). A
+Bloom that `startJoiningBloom` starts on a join file gets a folder of its own, registered to User B
+unless the test names another user, or nobody.
 
 No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
 sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
@@ -501,10 +512,10 @@ one through. Which to use depends on the failure:
 - **A deadline that ran out on the runner** (a `TimeoutError`): pass `--slow 0`, so the deadlines
   are the runner's own. A stretched deadline would let exactly that failure pass.
 
-`BLOOM_E2E_SLOW` does not stretch a wait that names its own `timeout`, and most helpers' waits do,
-so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
-do not stretch under load"). When a run fails at such a wait, read the trace before calling it
-the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
+`BLOOM_E2E_SLOW` also stretches every deadline written as `slowed(ms)`. The fixtures, helpers and
+specs write all of theirs that way, and `pnpm typecheck` runs `scripts/checkTimeouts.mjs`, which
+fails on a bare number given as a deadline there (`node scripts/checkTimeouts.mjs --fix` wraps
+them). So a new wait takes its deadline through `slowed()`.
 
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 

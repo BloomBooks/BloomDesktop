@@ -29,6 +29,7 @@ import {
 } from "../helpers/collection";
 import { selectPage } from "../helpers/pageThumbnails";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "surrogate-pair-title", languages: ["en"] },
@@ -50,7 +51,7 @@ test("a pasted title in a script made of surrogate pairs names the book's files,
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     expect(
         [...kTitle].some((letter) => letter.length === 2),
@@ -99,7 +100,7 @@ test("a pasted title in a script made of surrogate pairs names the book's files,
             await selectPage(page, otherPageId);
             await expect
                 .poll(() => fs.existsSync(oldFolder), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The book's folder was never renamed from its placeholder name.",
                 })
@@ -161,7 +162,10 @@ test("a pasted title in a script made of surrogate pairs names the book's files,
             await expect(
                 await clickInGroup(restartedPage, ".bookTitle", "en"),
                 "the cover's title after a restart",
-            ).toHaveText(kTitle, { timeout: 15000, useInnerText: true });
+            ).toHaveText(kTitle, {
+                timeout: slowed(15000),
+                useInnerText: true,
+            });
         },
     );
 

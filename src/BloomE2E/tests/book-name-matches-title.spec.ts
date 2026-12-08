@@ -18,6 +18,7 @@ import {
 import { findBookFolderById, readBookId } from "../helpers/collection";
 import { getPageIds, selectPage } from "../helpers/pageThumbnails";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "book-name-matches-title", languages: ["en"] },
@@ -89,7 +90,7 @@ async function expectFolderAndFileNamed(
 ): Promise<string> {
     await expect
         .poll(() => Path.basename(findBookFolderById(collectionDir, bookId)), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `the book's folder should be renamed to "${title}"`,
         })
         .toBe(title);
@@ -109,7 +110,7 @@ test("the book's name on the Collections tab, its folder and its file follow its
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let bookId = "";
     let placeholderFolder = "";
 
@@ -134,7 +135,7 @@ test("the book's name on the Collections tab, its folder and its file follow its
         await expect(
             tileLabel(page, bookId),
             "Sanity check: the new book should have a tile on the Collections tab",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
         await expect(
             tileLabel(page, bookId),
             "Sanity check: before it has a title, the tile should not show the title to come",
@@ -155,7 +156,7 @@ test("the book's name on the Collections tab, its folder and its file follow its
             await expect(
                 tileLabel(page, bookId),
                 "the book's tile on the Collections tab should show its new title",
-            ).toHaveText(kFirstTitle, { timeout: 30000 });
+            ).toHaveText(kFirstTitle, { timeout: slowed(30000) });
             await expectFolderAndFileNamed(
                 bloomApp.collectionDir,
                 bookId,
@@ -184,7 +185,7 @@ test("the book's name on the Collections tab, its folder and its file follow its
         await expect(
             tileLabel(page, bookId),
             "the book's tile on the Collections tab should show the changed title",
-        ).toHaveText(kSecondTitle, { timeout: 30000 });
+        ).toHaveText(kSecondTitle, { timeout: slowed(30000) });
         await expectFolderAndFileNamed(
             bloomApp.collectionDir,
             bookId,

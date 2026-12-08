@@ -18,6 +18,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiGetJson } from "./api";
 import { editablePageFrame } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** The container the Format dialog renders the chooser into (StyleEditor.pug). */
 const CHOOSER_CONTAINER = "#fontSelectComponent";
@@ -189,7 +190,7 @@ export async function pickFont(
                 candidates = fonts.filter((f) => f.name && isKind(f, kind));
                 return candidates.length;
             },
-            { timeout: 30000 },
+            { timeout: slowed(30000) },
         )
         .toBeGreaterThan(0)
         .catch(() => undefined);
@@ -292,11 +293,11 @@ export async function openFontList(
     const list = place.scope.locator(LIST);
     const firstFont = place.scope.locator(`${LIST} ${LIST_ITEM}`).first();
     const clickToOpen = async () => {
-        await place.chooser.click({ timeout: 30000 });
+        await place.chooser.click({ timeout: slowed(30000) });
         await expect(
             list,
             "Clicking the font chooser did not open its list.",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
     };
     await clickToOpen();
     // Until the chooser has its fonts its list is empty, and in the Collection Settings dialog the
@@ -305,12 +306,12 @@ export async function openFontList(
     await expect(async () => {
         if ((await firstFont.isVisible()) || !(await list.isVisible())) return;
         throw new Error("The font list opened but never listed a font.");
-    }).toPass({ timeout: 30000 });
+    }).toPass({ timeout: slowed(30000) });
     if (!(await list.isVisible())) await clickToOpen();
     await expect(
         firstFont,
         "The font list opened but never listed a font.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** True while the font list is pulled down. */
@@ -352,7 +353,7 @@ export async function waitForFontsInList(
         await expect(
             listRow(place, fontName),
             `The font list has no row for "${fontName}".`,
-        ).toHaveCount(1, { timeout: 30000 });
+        ).toHaveCount(1, { timeout: slowed(30000) });
 }
 
 /** Wait for the information pane to open, then read it. */
@@ -365,7 +366,7 @@ const waitForPane = async (
     await expect(
         pane,
         `Hovering ${what} did not open the font information pane.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     return readFontInformationPane(page, place);
 };
 
@@ -386,8 +387,8 @@ export async function hoverFontMarkInList(
     await expect(
         row,
         `The font list has no row for "${fontName}".`,
-    ).toHaveCount(1, { timeout: 30000 });
-    await row.locator("svg").hover({ timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
+    await row.locator("svg").hover({ timeout: slowed(30000) });
     return waitForPane(
         page,
         place,
@@ -403,7 +404,7 @@ export async function hoverChosenFontMark(
     page: Page,
     place: IFontChooserPlace = formatDialogFontChooser(page),
 ): Promise<IFontInformation> {
-    await place.chooser.locator("svg").hover({ timeout: 30000 });
+    await place.chooser.locator("svg").hover({ timeout: slowed(30000) });
     return waitForPane(page, place, "the mark in the font chooser");
 }
 
@@ -487,12 +488,12 @@ export async function closeFontInformationPane(
     // done.
     await expect(async () => {
         if (!(await pane.isVisible())) return;
-        await pane.locator(PANE_CLOSE_BUTTON).click({ timeout: 3000 });
-    }).toPass({ timeout: 30000 });
+        await pane.locator(PANE_CLOSE_BUTTON).click({ timeout: slowed(3000) });
+    }).toPass({ timeout: slowed(30000) });
     await expect(
         pane,
         "The font information pane stayed open after its close button was clicked.",
-    ).toBeHidden({ timeout: 30000 });
+    ).toBeHidden({ timeout: slowed(30000) });
 }
 
 /**
@@ -508,7 +509,7 @@ export async function showFontDetails(
     await expect(
         icon,
         "The open font information pane offers no information icon.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     // Listen before clicking: Playwright dismisses a dialog nobody is listening for.
     const message = new Promise<string>((resolve) => {
         page.once("dialog", async (dialog) => {
@@ -521,8 +522,8 @@ export async function showFontDetails(
     // "not stable", then detached, for the whole 30 seconds of one click attempt), so try the click
     // afresh, against the icon as it is now, rather than waiting on one that is being replaced.
     await expect(async () => {
-        await icon.click({ timeout: 3000 });
-    }).toPass({ timeout: 30000 });
+        await icon.click({ timeout: slowed(3000) });
+    }).toPass({ timeout: slowed(30000) });
     return message;
 }
 
@@ -540,16 +541,16 @@ export async function chooseFont(
     await expect(
         row,
         `The font list has no row for "${fontName}".`,
-    ).toHaveCount(1, { timeout: 30000 });
-    await row.click({ timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
+    await row.click({ timeout: slowed(30000) });
     await expect(
         place.scope.locator(LIST),
         `The font list stayed open after "${fontName}" was chosen.`,
-    ).toBeHidden({ timeout: 30000 });
+    ).toBeHidden({ timeout: slowed(30000) });
     await expect(
         place.chooser,
         `The font chooser does not show "${fontName}" after it was chosen.`,
-    ).toContainText(fontName, { timeout: 30000 });
+    ).toContainText(fontName, { timeout: slowed(30000) });
 }
 
 /** The font the closed chooser shows, with the mark and colours beside its name. */
@@ -558,7 +559,7 @@ export async function getChosenFont(
     place: IFontChooserPlace = formatDialogFontChooser(page),
 ): Promise<IFontMarkDisplay> {
     const chooser = place.chooser;
-    await chooser.waitFor({ state: "visible", timeout: 30000 });
+    await chooser.waitFor({ state: "visible", timeout: slowed(30000) });
     const [raw] = await chooser.evaluateAll(readRawMarkDisplays);
     return nameMarkDisplay(raw);
 }

@@ -8,6 +8,7 @@
 
 import type { Page } from "@playwright/test";
 import { resetViewportSize, setViewportSize } from "../fixtures/viewport";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Give the Bloom window's page area this size, in CSS pixels, as if the window had been resized.
@@ -21,7 +22,7 @@ export async function resizeWindow(
     await page.waitForFunction(
         ({ width }) => window.innerWidth === width,
         { width: size.width },
-        { timeout: 10000 },
+        { timeout: slowed(10000) },
     );
 }
 

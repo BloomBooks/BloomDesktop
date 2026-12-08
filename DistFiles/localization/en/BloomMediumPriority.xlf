@@ -2504,9 +2504,16 @@
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Tooltip on one row of the list of AI models the user chooses from. 'Gemini 3 Pro' is the name of another model and stays as it is.</note>
+        <note>Obsolete as of Bloom 6.5</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+        <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on the row for the Nano Banana 2.1 model in the list of AI models the user chooses from. 'GPT Image 2.5 Sunburst' is the name of another model and stays as it is.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
-        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
+        <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Tooltip on one row of the list of AI models the user chooses from.</note>

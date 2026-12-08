@@ -33,6 +33,7 @@ import {
     resizeInlineImage,
 } from "../helpers/inlineImages";
 import { duplicatePageWithContextMenu } from "../helpers/pageList";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -58,7 +59,7 @@ const fixtureImage = (name: string) =>
 test("a duplicated page's picture is independent of the original's [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Duplicate Page");
     await addPage(page, "Just Text");

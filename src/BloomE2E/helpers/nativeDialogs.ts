@@ -11,6 +11,7 @@
 
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
+import { slowed } from "../fixtures/slowMode";
 
 // PowerShell shared by both: UI Automation with the Win32 client-side proxies, the foreground
 // helpers, and FindDialogs, which lists the Bloom's #32770 dialogs, whether UI Automation shows them
@@ -169,7 +170,7 @@ function runUiaScript(
                     ...env,
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                 },
-                timeout: timeoutMs + 60000,
+                timeout: timeoutMs + slowed(60000),
             },
             (error, stdout, stderr) =>
                 error
@@ -198,7 +199,7 @@ public static class Fg { [DllImport("user32.dll")] public static extern IntPtr G
 '@
 [Fg]::GetForegroundWindow().ToInt64()`,
             ],
-            { encoding: "utf8", timeout: 60000 },
+            { encoding: "utf8", timeout: slowed(60000) },
             (error, stdout, stderr) =>
                 error
                     ? reject(new Error(`${error.message}\n${stderr}`))

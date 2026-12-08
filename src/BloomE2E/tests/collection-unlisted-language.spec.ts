@@ -66,6 +66,7 @@ import {
 import { realClick } from "../helpers/realClick";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -89,7 +90,7 @@ test("an unlisted language gets the tag qaa-<country>-x-<name>, which the collec
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     // The helpers find the Settings dialog's pages and groups, and the chooser's countries, by
     // their English names. Switching the UI language can replace the shell page, so the page is
@@ -197,7 +198,10 @@ test("an unlisted language gets the tag qaa-<country>-x-<name>, which the collec
                             reopened,
                             fs.readFileSync(bookHtmlPath(folder), "utf8"),
                         ),
-                    { message: "the book's HTML on disk", timeout: 30000 },
+                    {
+                        message: "the book's HTML on disk",
+                        timeout: slowed(30000),
+                    },
                 )
                 .toEqual({ contentLanguage1: kTag, langOfText: [kTag] });
             return folder;

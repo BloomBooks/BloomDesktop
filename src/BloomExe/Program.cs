@@ -1583,9 +1583,11 @@ namespace Bloom
         /// <summary>
         /// The command-line options this Bloom was started with that a copy it starts of itself
         /// (RestartBloom) must be given again, or "" when there are none. An ordinary Bloom has
-        /// none. An automation run (an agent's or a test's Bloom) keeps what makes its session its
-        /// own: without these, the copy that finishes a collection rename would use the shared user
-        /// settings, take the developer's foreground, and collide with the developer's own Bloom.
+        /// none. A Bloom given --user-settings-folder always keeps it, so the copy reads the same
+        /// user.config and registration rather than the user's own. An automation run (an agent's
+        /// or a test's Bloom) also keeps the rest of what makes its session its own: without
+        /// these, the copy that finishes a collection rename would take the developer's foreground
+        /// and collide with the developer's own Bloom.
         /// Only an e2e run also keeps --vite-port and its e2e options: a Bloom from ./go.sh, which
         /// has --automation but not --e2e, has a launcher that stops its Vite server when it exits,
         /// so a copy given --vite-port would load nothing. --launcher-port is never forwarded, for
@@ -1593,17 +1595,18 @@ namespace Bloom
         /// </summary>
         internal static string StartupArgumentsToForward()
         {
-            if (!StartupAutomation && !RunningE2eTests)
-                return "";
             var forwarded = new List<string>();
+            var settingsFolderArgument = BloomSettingsProvider.CommandLineArgumentsForChildBloom;
+            if (settingsFolderArgument != "")
+                forwarded.Add(settingsFolderArgument);
+            if (!StartupAutomation && !RunningE2eTests)
+                return string.Join(" ", forwarded);
             if (StartupAutomation)
                 forwarded.Add("--automation");
             if (StartupDontDisturb)
                 forwarded.Add("--dont-disturb");
             if (StartupLabel != null)
                 forwarded.Add("--label " + QuoteArgument(StartupLabel));
-            if (StartupUserSettingsFolder != null)
-                forwarded.Add("--user-settings-folder " + QuoteArgument(StartupUserSettingsFolder));
             if (RunningE2eTests)
             {
                 forwarded.Add("--e2e");

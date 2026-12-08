@@ -2,8 +2,9 @@
 // boundary keeps that height whatever is put in it, so a second language in a short row has no
 // room. Bloom then cuts the text off at the edge of the cell's content area, as it does in a
 // split-pane text box, rather than letting it hang over the row below, and marks the cell red.
-// When the row is given room again (Grow, Hug, or a drag), the mark goes. Text only has to fit its
-// cell: rows dragged taller than the table's own box are no reason for a mark.
+// When the row is given room again (Grow, Hug, or a drag), the mark goes. A table's rows never add
+// up to more than its own box (BL-17166), so pulling its bottom edge outward neither pushes a row
+// past the box nor marks anything.
 //
 // The tests are serial and share one book: each starts from the state the one before it left, so
 // the first failure is the one to read. Tables are a Pro-tier feature behind the "tables"
@@ -32,6 +33,8 @@ import {
     dragBoundary,
     dragTableBy,
     endBoundaryDrag,
+    expectBoundaryDragDoesNothing,
+    expectCellsTile,
     expectOverflowMarksMatchWhatFits,
     expectTableSettlesUnmarked,
     getCellLanguages,
@@ -52,6 +55,7 @@ import {
 } from "../helpers/tables";
 import { undo } from "../helpers/undo";
 import { switchTab, withZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -107,7 +111,7 @@ test.describe("text that does not fit a table cell", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a book with a table, showing two languages",
             async () => {
@@ -181,29 +185,26 @@ test.describe("text that does not fit a table cell", () => {
         ).toBe(false);
     });
 
-    test("rows dragged taller than the table's box are not marked when their text fits", async ({
+    test("pulling the table's bottom edge outward leaves its rows inside its box, and unmarked", async ({
         page,
     }) => {
         const lastRow = 1;
         await typeInCell(page, lastRow, COLUMN, "fr", "Français");
 
-        // Both rows fixed, as dragging leaves them. A Hug row would be squeezed to its minimum
-        // once the rows below it run past the table's box (BL-17111), and then its text really
-        // would not fit.
-        await dragBoundary(page, "row", ROW, GROW_ROW_BY);
-        await waitForCellOverflowMarks(page, ROW, COLUMN, false);
-        // The last row's bottom boundary is the table's bottom edge.
-        await dragBoundary(page, "row", lastRow, 2 * GROW_ROW_BY);
-        const measured = await measureTable(page);
-        const lastCell = measured.cells.find(
-            (c) => c.row === lastRow && c.column === COLUMN,
-        )!;
-        expect(
-            lastCell.rect.y + lastCell.rect.height,
-            "The last row should now run past the table's own box, or this tests nothing.",
-        ).toBeGreaterThan(measured.rect.y + measured.rect.height);
-
+        // The last row's bottom boundary is the table's bottom edge. A table's rows never add up
+        // to more than its box (BL-17166), so a full table has nothing to give the last row there.
+        await expectBoundaryDragDoesNothing(
+            page,
+            "row",
+            lastRow,
+            2 * GROW_ROW_BY,
+        );
+        await expectCellsTile(page);
         await expectTableSettlesUnmarked(page);
+
+        // The same press, pulled inward, does move the edge: so the outward pull above reached
+        // the table's bottom edge and was refused, rather than missing it.
+        await dragBoundary(page, "row", lastRow, SHRINK_ROW_BY);
     });
 });
 
@@ -245,7 +246,7 @@ test.describe("overflow marks follow a table as it changes", () => {
         step,
     }) => {
         // This test also pays for making the second book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Make a second book with a table", async () => {
             await makeBookWithTwoLanguageTable(page, SENTENCE);
         });
@@ -429,7 +430,7 @@ test.describe("moving a canvas element checks its text again", () => {
         step,
     }) => {
         // This test also pays for making a third book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a book with a table, showing two languages",
             async () => {
@@ -541,7 +542,7 @@ test.describe("a box added or shown after the page loaded is checked as it is ty
         step,
     }) => {
         // This test also pays for making a fourth book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a book with a table, showing one language",
             async () => {

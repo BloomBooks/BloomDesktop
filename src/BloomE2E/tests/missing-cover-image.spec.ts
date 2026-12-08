@@ -56,6 +56,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "missing-cover-image", languages: ["en"] },
@@ -153,7 +154,7 @@ function expectBrokenPicture(
 async function getBoxSize(
     box: ReturnType<typeof coverCanvas>,
 ): Promise<{ width: number; height: number }> {
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     const rect = await box.boundingBox();
     if (!rect) throw new Error("The box is visible but has no on-screen size.");
     return { width: rect.width, height: rect.height };
@@ -163,7 +164,7 @@ test("a cover picture whose file is missing shows as a broken picture, with Chan
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // The Copyright and License dialog's fields and buttons are found by their English wording,
     // and the missing-picture message is compared in English; a freshly launched Bloom takes its
@@ -210,7 +211,7 @@ test("a cover picture whose file is missing shows as a broken picture, with Chan
                         (img) => img.getAttribute("data-copyright") ?? "",
                     ),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "OK in the Copyright and License dialog did not put the copyright on the cover picture.",
                 },
@@ -325,7 +326,7 @@ test("a cover picture whose file is missing shows as a broken picture, with Chan
                 .poll(
                     async () => (await getPictureLoad(picture)).markedLoadError,
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "Bloom never marked the cover picture as one that failed to load.",
                     },
@@ -366,7 +367,7 @@ test("a cover picture whose file is missing shows as a broken picture, with Chan
             ).toBeVisible();
             await expect
                 .poll(async () => (await getPictureLoad(picture)).alt, {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The broken cover picture does not carry the message that its file is missing.",
                 })

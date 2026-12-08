@@ -28,6 +28,7 @@ import {
 } from "./canvasElements";
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The first image on the page: the background picture of the page's first image slot. */
 export const FIRST_IMAGE =
@@ -88,7 +89,7 @@ export async function chooseImageFile(
         license: string;
     };
     const target = imageIn(page, within);
-    await target.waitFor({ state: "attached", timeout: 30000 });
+    await target.waitFor({ state: "attached", timeout: slowed(30000) });
     // The image element itself is the handle: changeImageByElement takes the <img> the chooser was
     // opened on, so passing the one we found scopes the change to that slot.
     await target.evaluate(
@@ -110,7 +111,7 @@ export async function chooseImageFile(
     const fileName = Path.basename(decodeURIComponent(info.src));
     await expect
         .poll(async () => (await getImagePlacement(page, within)).fileName, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The page never showed ${fileName} in the image slot.`,
         })
         .toBe(fileName);
@@ -124,7 +125,7 @@ export async function chooseImageFile(
                     return image.naturalWidth > 0 && image.clientWidth > 0;
                 }),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `${fileName} never finished loading on the page.`,
             },
         )
@@ -137,7 +138,7 @@ export async function getImagePlacement(
     within?: Locator,
 ): Promise<IImagePlacement> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const image = element as HTMLImageElement;
         const slot = image.closest(".bloom-canvas-element") as HTMLElement;
@@ -172,7 +173,7 @@ export async function cropImage(
 ): Promise<void> {
     await selectImage(page, within);
     const handle = editablePageFrame(page).locator(SIDE_HANDLE[side]);
-    await handle.waitFor({ state: "visible", timeout: 30000 });
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
     const box = (await handle.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -191,7 +192,7 @@ export async function cropImage(
     await page.keyboard.up("Control");
     await expect
         .poll(async () => (await getImagePlacement(page, within)).cropped, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Dragging the ${side} handle by ${pixels}px did not crop the image.`,
         })
         .toBe(true);
@@ -204,14 +205,14 @@ export async function cropImage(
  */
 export async function selectImage(page: Page, within?: Locator): Promise<void> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "visible", timeout: 30000 });
+    await img.waitFor({ state: "visible", timeout: slowed(30000) });
     // A real press at the picture's centre. The drawing canvas Bloom lays over the page takes the
     // click and selects the picture under it, so Playwright's own click, which refuses to press
     // on an element something else covers, would wait forever here.
     await realClick(img);
     await editablePageFrame(page)
         .locator(SIDE_HANDLE.e)
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /**
@@ -269,7 +270,7 @@ export async function getPictureRotation(
     within?: Locator,
 ): Promise<IPictureRotation> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const view = element.ownerDocument.defaultView!;
         const matrixOf = (el: Element) => {
@@ -309,7 +310,7 @@ export async function getPictureInlineLayout(
     within?: Locator,
 ): Promise<{ picture: IInlineLayout; box: IInlineLayout }> {
     const img = imageIn(page, within);
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const layoutOf = (el: HTMLElement) => ({
             left: el.style.left,
@@ -348,7 +349,7 @@ export async function pasteImageIntoEmptySlot(page: Page): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: "The page never showed the pasted picture.",
             },
         )
@@ -386,7 +387,7 @@ export async function chooseImageFileInChooser(
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The page never showed the picture chosen from ${filePath}.`,
             },
         )
@@ -521,7 +522,7 @@ export interface IPictureLoad {
  * gave up on is drawn as the browser's broken-image icon with the alternative text beside it.
  */
 export async function getPictureLoad(image: Locator): Promise<IPictureLoad> {
-    await image.waitFor({ state: "attached", timeout: 30000 });
+    await image.waitFor({ state: "attached", timeout: slowed(30000) });
     return image.evaluate(
         (img) =>
             new Promise<IPictureLoad>((resolve) => {

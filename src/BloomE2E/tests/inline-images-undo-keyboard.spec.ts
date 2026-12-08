@@ -47,6 +47,7 @@ import {
 import { pressKey } from "../helpers/keys";
 import { openToolboxWithTalkingBook } from "../helpers/talkingBook";
 import { canRedo } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-undo-keyboard", languages: ["en"] },
@@ -91,7 +92,7 @@ async function expectEveryCopyWidth(
                     (copy) => `${copy.languageTag}: ${copy.widthPercent}%`,
                 ),
             {
-                timeout: 10000,
+                timeout: slowed(10000),
                 message:
                     `After ${gesture}, not every copy of the picture was ${width}% wide. ` +
                     `A copy in the "${LANG}" block alone at ${width}% means CKEditor's undo ran ` +
@@ -131,7 +132,7 @@ async function widenAndPressCtrlZ(
 test("Ctrl+Z takes back a picture change in a block nobody has typed in [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Undo Keyboard");
     await addPage(page, "Just Text");
@@ -163,7 +164,7 @@ test("Ctrl+Z takes back a picture change in a block nobody has typed in [Test Ca
 test("Ctrl+Z reaches the page, and takes back typing [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // Fewer than 25 keystrokes: CKEditor's undo saves a snapshot every 25, so one Ctrl+Z after
     // a longer run of typing takes back only the keystrokes since the last of them.
     const typed = " A word nobody wanted.";
@@ -177,7 +178,7 @@ test("Ctrl+Z reaches the page, and takes back typing [Test Case ID 815]", async 
             message:
                 `Ctrl+Z did not put the text back as it was before the typing, so the key is ` +
                 `not reaching the page's CKEditor.`,
-            timeout: 10000,
+            timeout: slowed(10000),
         })
         .toBe(textBefore);
 });
@@ -185,14 +186,14 @@ test("Ctrl+Z reaches the page, and takes back typing [Test Case ID 815]", async 
 test("after typing, Ctrl+Z still takes back the last change to a picture, in every language [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await widenAndPressCtrlZ(page);
 });
 
 test("Ctrl+Y puts back a picture change that Ctrl+Z took back [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     expect(
         await canRedo(page),
         "After undoing the picture's resize, the undo stack has nothing to redo.",
@@ -205,7 +206,7 @@ test("Ctrl+Y puts back a picture change that Ctrl+Z took back [Test Case ID 815]
 test("typing after Ctrl+Z means Ctrl+Y no longer brings the picture change back [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await selectInlineImage(page, BLOCK, LANG, imageId);
     await pressKey(page, "Control+z");
     await expectEveryCopyWidth(page, originalWidth, "Ctrl+Z");
@@ -219,7 +220,7 @@ test("typing after Ctrl+Z means Ctrl+Y no longer brings the picture change back 
     await typeAtEndOfBlock(page, BLOCK, LANG, typed);
     await expect
         .poll(async () => canRedo(page), {
-            timeout: 10000,
+            timeout: slowed(10000),
             message:
                 "Typing after an undo left the picture change on the undo stack to be redone, " +
                 "so Ctrl+Y would put it back on top of the new typing.",
@@ -237,7 +238,7 @@ test("typing after Ctrl+Z means Ctrl+Y no longer brings the picture change back 
 test("after typing and then a picture change, Ctrl+Z takes back the picture change but not the typing [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const typed = " Two ducks swim past.";
     await typeAtEndOfBlock(page, BLOCK, LANG, typed);
     const widthBefore = (await getInlineImage(page, BLOCK, LANG, imageId))
@@ -282,7 +283,7 @@ test("after typing and then a picture change, Ctrl+Z takes back the picture chan
 test("Ctrl+Z takes back a picture change when the caret is not in the picture's block [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // A person who clicks the page's margin and then works only on the picture never puts the
     // caret in its block, and clicking a picture does not move the focus there either.
     await clickPageMargin(page);
@@ -321,7 +322,7 @@ test("Ctrl+Z takes back a picture change when the caret is not in the picture's 
 test("with the toolbox open, Ctrl+Z in the picture's text takes back a picture change [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await openToolboxWithTalkingBook(page);
     widenedWidth = await resizeInlineImage(
         page,
