@@ -401,18 +401,11 @@ export class CanvasElementPointerInteractions {
         // the Comical canvas covers the table anyway, so the press never reaches it.
         // So we hand it over, and the table's own document-level handlers take the drag
         // from here.
-        // Resizing a row or column is restructuring the table, so it is one of the
-        // things withheld from a book whose tables are frozen (see installHostHooks
-        // in tableEditing.ts). Not handing the press over leaves it to the ordinary
-        // canvas element handling below, which is what a press anywhere else in a
-        // frozen table does.
+        // Resizing stays allowed even when tables are frozen (see tableFeature.ts): a
+        // user who has a table may still fit it to its content.
         // Only the main button starts a resize: a right-click near a boundary is
         // asking for a menu, and taking the press away from it would show none.
-        if (
-            event.button === 0 &&
-            tablesMayBeRestructured() &&
-            dragToResize.beginResizeAtPoint(event)
-        ) {
+        if (event.button === 0 && dragToResize.beginResizeAtPoint(event)) {
             event.preventDefault();
             event.stopPropagation();
             // A line of the table belongs to the canvas element that holds the table, so
@@ -633,10 +626,9 @@ export class CanvasElementPointerInteractions {
         // No resize cursor where the press would not start a resize; see onMouseDown.
         // That includes a control frame handle lying over a table's outer edge: a press
         // there drags the handle, so the handle keeps its own cursor.
-        const edge =
-            tablesMayBeRestructured() && !this.isMouseEventAlreadyHandled(event)
-                ? dragToResize.resizeEdgeAtPoint(event)
-                : undefined;
+        const edge = !this.isMouseEventAlreadyHandled(event)
+            ? dragToResize.resizeEdgeAtPoint(event)
+            : undefined;
         if (this.tableResizeCursorElement) {
             this.tableResizeCursorElement.style.cursor = "";
             this.tableResizeCursorElement = undefined;

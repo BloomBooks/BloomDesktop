@@ -2,6 +2,13 @@
 // library, decides. Edit-only: loaded by tableEditing.ts, so none of it reaches a
 // published book.
 
+// The colour of the six-dot grips that drag a table's menu (drawn by the bloom-table
+// library, which reads this variable) and a table in the text of a text box. Mid grey,
+// so the dots stay visible on the white menu.
+:root {
+    --bloom-table-grip-color: rgba(55, 53, 47, 0.45);
+}
+
 // Change Layout mode puts origami-layout-mode on the marginBox. A table there is
 // background, like the faded text of a text box: out of the way of the mouse, and
 // showing nothing that suggests it can be edited. The table stays attached; the
