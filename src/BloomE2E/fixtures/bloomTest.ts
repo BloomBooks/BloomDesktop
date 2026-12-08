@@ -73,7 +73,8 @@ export interface IBloomApp extends IBloomAppBase {
     /**
      * The folder this Bloom keeps its user settings in (its user.config and its Registration.json),
      * beside the collection in the temp folder, so nothing it saves reaches the developer's own
-     * Bloom or the next run. It starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
+     * Bloom or the next run. It starts empty, and a restart keeps it. See helpers/userSettings.ts
+     * to read what is in it.
      */
     userSettingsDir: string;
     /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */

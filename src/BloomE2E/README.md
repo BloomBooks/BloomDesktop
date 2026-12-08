@@ -89,7 +89,10 @@ organization that Help > Registration asks for). A Bloom that is given no folder
 `%LOCALAPPDATA%\SIL\Bloom`, shared by every Bloom of every version, so a test that registered would
 replace the developer's own registration. In `userSettingsDir` it starts unregistered and nothing is
 brought in from the developer's registration. `helpers/registration.ts` sets one for a test and puts
-back what was there.
+back what was there; `registerTestUser` (`helpers/teamCollection.ts`) registers a Team Collection
+user, and the fixture puts that Bloom's file back after the test (`fixtures/registrationFile.ts`). A
+Bloom that `startJoiningBloom` starts on a join file gets a folder of its own, registered to User B
+unless the test names another user, or nobody.
 
 No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
 sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without

@@ -22,6 +22,7 @@ import {
 import { slowed } from "../fixtures/slowMode";
 import { applyRequestedViewport } from "../fixtures/viewport";
 import { newCollectionParentFolder } from "./newCollectionWizard";
+import type { ITestUser } from "./teamCollection";
 import { kTeammateUser } from "./teammate";
 
 /** The file in a Team Collection's shared folder that a teammate opens to join it. */
@@ -150,19 +151,24 @@ export interface IJoiningBloom {
 }
 
 /**
- * Start a Bloom on the join file of the Team Collection in `sharedFolder`, registered to User B
- * (kTeammateUser), or to nobody with `unregistered`. That Bloom keeps its settings in a new folder
- * of its own, so nobody else's registration reaches it. With `asIfAnotherBloomRuns`, it finds its
- * single-instance token taken, as when a person has Bloom open (see ILaunchJoinOptions).
+ * Start a Bloom on the join file of the Team Collection in `sharedFolder`, registered to
+ * `registeredAs`: User B (kTeammateUser) when it is not given, and nobody when it is null. That
+ * Bloom keeps its settings in a new folder of its own, so nobody else's registration reaches it.
+ * With `asIfAnotherBloomRuns`, it finds its single-instance token taken, as when a person has Bloom
+ * open (see ILaunchJoinOptions).
  */
 export async function startJoiningBloom(
     sharedFolder: string,
-    options: { asIfAnotherBloomRuns?: boolean; unregistered?: boolean } = {},
+    options: {
+        asIfAnotherBloomRuns?: boolean;
+        registeredAs?: ITestUser | null;
+    } = {},
 ): Promise<IJoiningBloom> {
+    const { registeredAs = kTeammateUser } = options;
     const launched = await launchBloomOnJoinFile(joinFileIn(sharedFolder), {
         experimentalFeatures: ["team-collections"],
         asIfAnotherBloomRuns: options.asIfAnotherBloomRuns,
-        registeredAs: options.unregistered ? undefined : kTeammateUser,
+        registeredAs: registeredAs ?? undefined,
     });
     let browser: Browser;
     try {

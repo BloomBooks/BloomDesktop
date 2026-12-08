@@ -35,6 +35,8 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { slowed } from "./slowMode";
+import { registrationFileOf } from "../helpers/registration";
+import type { ITestUser } from "../helpers/teamCollection";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -1768,7 +1770,7 @@ export interface ILaunchJoinOptions {
      * user-settings folder before it starts. Without it, nobody is registered, and joining shows
      * the registration dialog first.
      */
-    registeredAs?: { firstName: string; surname: string; email: string };
+    registeredAs?: ITestUser;
 }
 
 /**
@@ -1807,7 +1809,7 @@ export async function launchBloomOnJoinFile(
         // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
         // filled in keep Bloom from asking again, or from looking for an older registration.
         fs.writeFileSync(
-            Path.join(userSettingsDir, "Registration.json"),
+            registrationFileOf(userSettingsDir),
             JSON.stringify({
                 Email: options.registeredAs.email,
                 FirstName: options.registeredAs.firstName,
