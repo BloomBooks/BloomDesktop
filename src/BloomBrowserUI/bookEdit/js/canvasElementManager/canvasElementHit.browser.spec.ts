@@ -8,7 +8,10 @@ vi.mock("./CanvasElementContextControls", () => ({
 
 // This import deliberately comes after the vi.mock call above.
 import { Bubble, Comical } from "comicaljs";
-import { getCanvasElementHit } from "./CanvasElementPointerInteractions";
+import {
+    getCanvasElementHit,
+    isClickOnBackground,
+} from "./CanvasElementPointerInteractions";
 import {
     kRotatedClass,
     setCanvasElementRotation,
@@ -43,11 +46,16 @@ function bloomCanvas(): HTMLElement {
 
 // A data-bubble attribute as Bubble.persistBubbleSpec writes it: JSON with backticks for quotes.
 // `order` makes the bubble a member of the family at its level.
-function bubbleSpec(style: string, level: number, order?: number): string {
+function bubbleSpec(
+    style: string,
+    level: number,
+    order?: number,
+    tails: object[] = [],
+): string {
     return JSON.stringify({
         version: "1.0",
         style,
-        tails: [],
+        tails,
         level,
         order,
     }).replace(/"/g, "`");
@@ -122,18 +130,26 @@ function element(id: string): HTMLElement {
     return document.getElementById(id) as HTMLElement;
 }
 
+// The point (x, y), given in the bloom-canvas's own coordinates, in the viewport's.
+function clientPoint(
+    x: number,
+    y: number,
+): { clientX: number; clientY: number } {
+    const rect = bloomCanvas().getBoundingClientRect();
+    return { clientX: rect.left + x, clientY: rect.top + y };
+}
+
 // The canvas element that a press at (x, y), in the bloom-canvas's own coordinates, lands on.
 function canvasElementHitAt(x: number, y: number): HTMLElement | undefined {
-    const rect = bloomCanvas().getBoundingClientRect();
-    return getCanvasElementHit(bloomCanvas(), x, y, rect.left + x, rect.top + y)
-        ?.content;
+    const { clientX, clientY } = clientPoint(x, y);
+    return getCanvasElementHit(bloomCanvas(), x, y, clientX, clientY)?.content;
 }
 
 // What the browser shows on top at (x, y), in the bloom-canvas's own coordinates: the canvas
 // element there, or "drawing" where comicaljs's canvas is on top.
 function shownAt(x: number, y: number): Element | "drawing" | undefined {
-    const rect = bloomCanvas().getBoundingClientRect();
-    const top = document.elementFromPoint(rect.left + x, rect.top + y);
+    const { clientX, clientY } = clientPoint(x, y);
+    const top = document.elementFromPoint(clientX, clientY);
     if (top?.classList.contains(kComicalGeneratedClass)) {
         return "drawing";
     }
@@ -319,5 +335,70 @@ describe("the canvas element that a press lands on", () => {
         setUpCanvas(picture("picture", kBesideBubble, 1));
 
         expect(canvasElementHitAt(10, 280)).toBeUndefined();
+    });
+});
+
+// Whether a click on a bloom-canvas lands on nothing, which takes the focus away from any text.
+describe("a click on the background of a bloom-canvas", () => {
+    function isBackgroundAt(x: number, y: number): boolean {
+        const { clientX, clientY } = clientPoint(x, y);
+        return isClickOnBackground(bloomCanvas(), x, y, clientX, clientY);
+    }
+
+    it("is a click where there is nothing", () => {
+        setUpCanvas(picture("picture", kBesideBubble, 1));
+
+        expect(isBackgroundAt(10, 280)).toBe(true);
+    });
+
+    // A rotated canvas element paints below comicaljs's canvas, so the click lands on that
+    // canvas. comicaljs knows only the element's unrotated box, and the end of a box rotated
+    // 30 degrees reaches outside that.
+    it("is not a click on the part of a rotated text box outside its unrotated box", () => {
+        setUpCanvas(textBox("rotated", kBesideBubble, "none", 1));
+        setCanvasElementRotation(element("rotated"), 30);
+        // 60px along the rotated box's long axis from its middle, which is 69.5px from its end.
+        const angle = (30 * Math.PI) / 180;
+        const x =
+            kBesideBubble.left + kBesideBubble.width / 2 + 60 * Math.cos(angle);
+        const y =
+            kBesideBubble.top + kBesideBubble.height / 2 + 60 * Math.sin(angle);
+        expect(y).toBeGreaterThan(kBesideBubble.top + kBesideBubble.height);
+        const { clientX, clientY } = clientPoint(x, y);
+        expect(
+            document
+                .elementsFromPoint(clientX, clientY)
+                .some((e) => element("rotated").contains(e)),
+        ).toBe(true);
+        expect(shownAt(x, y)).toBe("drawing");
+        expect(Comical.somethingHit(bloomCanvas(), x, y)).toBe(false);
+
+        expect(isBackgroundAt(x, y)).toBe(false);
+    });
+
+    it("is not a click on a bubble's tail", () => {
+        // A speech bubble whose tail runs left from it, level with y = 112, to x = 30.
+        const tail = {
+            tipX: 30,
+            tipY: 112,
+            midpointX: 120,
+            midpointY: 112,
+            autoCurve: false,
+        };
+        setUpCanvas(
+            canvasElement(
+                "bubble",
+                kBubble,
+                bubbleSpec("speech", 1, undefined, [tail]),
+                "<p>bubble</p>",
+            ),
+        );
+        const onTail = { x: 100, y: 112 };
+        expect(isInDrawnBubble("bubble", onTail.x, onTail.y)).toBe(false);
+        expect(Comical.somethingHit(bloomCanvas(), onTail.x, onTail.y)).toBe(
+            true,
+        );
+
+        expect(isBackgroundAt(onTail.x, onTail.y)).toBe(false);
     });
 });

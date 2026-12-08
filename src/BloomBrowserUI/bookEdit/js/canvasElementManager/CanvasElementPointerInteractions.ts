@@ -53,60 +53,6 @@ export interface ICanvasElementPointerInteractionsHost {
     resetCropBasis: () => void;
 }
 
-// Whether the bubble of canvas element `element` is drawn in front of that of canvas element
-// `other`, where they overlap. comicaljs draws a higher level in front. A parent bubble and its
-// children share a level, and then the one later in the DOM is in front.
-function isInFrontOf(element: HTMLElement, other: HTMLElement): boolean {
-    const level = Bubble.getBubbleSpec(element).level ?? 0;
-    const otherLevel = Bubble.getBubbleSpec(other).level ?? 0;
-    if (level !== otherLevel) {
-        return level > otherLevel;
-    }
-    return (
-        (other.compareDocumentPosition(element) &
-            Node.DOCUMENT_POSITION_FOLLOWING) !==
-        0
-    );
-}
-
-// Whether a press can land on the canvas element at all: one that takes no pointer events
-// cannot be clicked.
-function canBePressed(element: HTMLElement): boolean {
-    return window.getComputedStyle(element).pointerEvents !== "none";
-}
-
-// The bubble whose drawing comicaljs shows at (x, y) in the bloom-canvas, if any: of the
-// bubbles whose outline holds the point, the one drawn in front. A bubble that comicaljs draws
-// nothing for, such as a picture's or a Just Text box's, is left out.
-//
-// This needs comicaljs's own Bubbles, which hold the shapes it draws (a Bubble made here would
-// have none).
-function getBubbleDrawnAt(
-    bloomCanvas: HTMLElement,
-    x: number,
-    y: number,
-): Bubble | undefined {
-    const bubbles: Bubble[] =
-        Comical.activeContainers.get(bloomCanvas)?.bubbleList ?? [];
-    // isHitByPoint is typed to take a paper.js Point, but paper.js reads any object that has
-    // x and y as a point, and Bloom has no paper.js of its own to make one with.
-    const point = { x, y } as Parameters<Bubble["isHitByPoint"]>[0];
-    let front: Bubble | undefined;
-    for (const bubble of bubbles) {
-        if (
-            bubble.isTransparent() ||
-            !bubble.isHitByPoint(point) ||
-            !canBePressed(bubble.content)
-        ) {
-            continue;
-        }
-        if (!front || isInFrontOf(bubble.content, front.content)) {
-            front = bubble;
-        }
-    }
-    return front;
-}
-
 // Which canvas element the user pressed: the one that the user sees on top at the point,
 // given both in the coordinates of the bloom-canvas, (x, y), and in the viewport's,
 // (clientX, clientY).
@@ -119,8 +65,10 @@ function getBubbleDrawnAt(
 // outline reaches past its text box, its parent's words show there.
 //
 // So we ask the browser what is under the point, front to back. Where that reaches
-// comicaljs's canvas, the press is on the bubble drawn there, if any; otherwise it goes on
-// to what lies under the canvas. Nothing behind the bloom-canvas itself belongs to it.
+// comicaljs's canvas, the press is on the bubble that comicaljs draws in front there, if any
+// (a picture's or a Just Text box's bubble draws nothing); otherwise it goes on to what lies
+// under the canvas. Nothing behind the bloom-canvas itself belongs to it. The browser leaves
+// out of the list, as comicaljs does, anything that takes no pointer events.
 export function getCanvasElementHit(
     bloomCanvas: HTMLElement,
     x: number,
@@ -139,7 +87,7 @@ export function getCanvasElementHit(
             element.parentElement === bloomCanvas &&
             element.classList.contains(kComicalGeneratedClass)
         ) {
-            const drawnBubble = getBubbleDrawnAt(bloomCanvas, x, y);
+            const drawnBubble = Comical.getDrawnBubbleHit(bloomCanvas, x, y);
             if (drawnBubble) {
                 return drawnBubble;
             }
@@ -148,11 +96,28 @@ export function getCanvasElementHit(
         const canvasElement = canvasElements.find((candidate) =>
             candidate.contains(element),
         );
-        if (canvasElement && canBePressed(canvasElement)) {
+        if (canvasElement) {
             return new Bubble(canvasElement);
         }
     }
     return undefined;
+}
+
+// Whether a click on the bloom-canvas, at the same point in the same two coordinate systems as
+// getCanvasElementHit takes, lands on nothing: no canvas element, and none of the other things
+// that comicaljs draws, such as a tail or a tail's handle, which belong to no canvas element
+// of their own.
+export function isClickOnBackground(
+    bloomCanvas: HTMLElement,
+    x: number,
+    y: number,
+    clientX: number,
+    clientY: number,
+): boolean {
+    return (
+        !Comical.somethingHit(bloomCanvas, x, y) &&
+        !getCanvasElementHit(bloomCanvas, x, y, clientX, clientY)
+    );
 }
 
 export class CanvasElementPointerInteractions {

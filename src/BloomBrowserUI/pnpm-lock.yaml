@@ -93,7 +93,7 @@ importers:
         version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c(@types/react@18.3.31)(supports-color@5.5.0)
       bloom-player:
         specifier: alpha
-        version: 2.23.0-alpha.4
+        version: 2.23.0-alpha.7
       bloom-table:
         specifier: github:BloomBooks/bloom-table#dist-v0.1.8
         version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/691130f47e46efa59a7736e9a8c8deef03a7561a(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -107,8 +107,8 @@ importers:
         specifier: 0.1.1
         version: 0.1.1
       comicaljs:
-        specifier: 0.4.2
-        version: 0.4.2
+        specifier: 0.4.4
+        version: 0.4.4
       contentful:
         specifier: 8.3.7
         version: 8.3.7
@@ -2869,8 +2869,8 @@ packages:
     resolution: {gitHosted: true, integrity: sha512-mJ4f62BuYVlDozTd1O9lhBvW2SRm8BxY6AHP6b/r31vc8MPjADZvqhgeDbcjA/margsCo1ONQE9P2WeBuSEUdw==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c}
     version: 0.0.6
 
-  bloom-player@2.23.0-alpha.4:
-    resolution: {integrity: sha512-rH2WjofmujIVVV9sf2CH9YmO5/FsUuJNlQmO3kk58lsEy/3m2h0KBRYaiqseBGiIUTChhczpD+Acn0c8bh09/A==}
+  bloom-player@2.23.0-alpha.7:
+    resolution: {integrity: sha512-mPmrCZTDWNs1Rk+o0H6GOKefRW0MCM2mxiDznaQ3JwYYaUErJHJD5IWiHUuSvSBry4qCrOS0ekdFRYQ3zKMeEA==}
 
   bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/691130f47e46efa59a7736e9a8c8deef03a7561a:
     resolution: {gitHosted: true, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/691130f47e46efa59a7736e9a8c8deef03a7561a}
@@ -3096,8 +3096,8 @@ packages:
     resolution: {integrity: sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==}
     engines: {node: '>= 0.8'}
 
-  comicaljs@0.4.2:
-    resolution: {integrity: sha512-VCFBe/gL/EwnY1K88cPhSJr2/b1j6WOnWxYqn2RLl+KkQ7LJKWius3gD9bbNYlPRwxpOomyxR9Ih0DhNMzNDMw==}
+  comicaljs@0.4.4:
+    resolution: {integrity: sha512-3Pc2Rjg7416/CIWogVRHibM4gi2/YMITLrJpaOM+chMnH06tmaflO0CeRaDeMaIOG379KNigX6qkCMwR2zdx0A==}
 
   commander@13.1.0:
     resolution: {integrity: sha512-/rFeCpNJQbhSZjGVwO9RFV3xPqbnERS8MmIQzCtD/zl6gpJuV/bMLuN92oG3F7d8oDEHHRrujSXNUr8fpjntKw==}
@@ -9556,7 +9556,7 @@ snapshots:
       - debug
       - supports-color
 
-  bloom-player@2.23.0-alpha.4: {}
+  bloom-player@2.23.0-alpha.7: {}
 
   bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/691130f47e46efa59a7736e9a8c8deef03a7561a(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
@@ -9832,7 +9832,7 @@ snapshots:
     dependencies:
       delayed-stream: 1.0.0
 
-  comicaljs@0.4.2:
+  comicaljs@0.4.4:
     dependencies:
       paper: 0.12.8
 
