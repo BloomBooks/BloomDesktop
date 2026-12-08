@@ -6,11 +6,8 @@
 // Currently that is done using a regular script tag in the HTML, not via an import here.
 
 import $ from "jquery";
-import {
-    bootstrap,
-    IImageInfo,
-    offerTemplatePageLabelAbovePage,
-} from "./js/bloomEditing";
+import { bootstrap, IImageInfo } from "./js/bloomEditing";
+import { keepBarLinedUpWithPage } from "./js/pageEdgesForBar";
 import { isLongPressAttachedTo } from "./js/longPressSetup";
 import { EditableDivUtils } from "./js/editableDivUtils";
 import "../lib/long-press/jquery.longpress.js";
@@ -524,8 +521,7 @@ window["RelockOriginalCredits"] = () => {
 };
 
 $(document).ready(() => {
-    // Localization may finish after bootstrap has shown the template page label above the page.
-    $("body").find("*[data-i18n]").localize(offerTemplatePageLabelAbovePage);
+    $("body").find("*[data-i18n]").localize();
     bootstrap();
     // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
     // same code also loads pages off-screen to process them.
@@ -533,6 +529,8 @@ $(document).ready(() => {
         // The page being left stays on screen until this one looks the way it will (see
         // switchContentPage), so the Edit tab holds steady while it changes pages.
         void Promise.all([whenPageIsDrawn(), setupBookGridView()]).then(() => {
+            // Before the frame shows, so the bar's controls appear with the page, lined up with it.
+            keepBarLinedUpWithPage();
             tryGetWorkspaceBundleExports()?.pageFrameIsReadyToShow(
                 kPageLoadNumber,
             );

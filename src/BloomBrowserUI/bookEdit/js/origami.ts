@@ -49,20 +49,22 @@ export function setupOrigami() {
             const bloomPage = document.getElementsByClassName(
                 "bloom-page",
             )[0] as HTMLElement | undefined;
+            // A page saved in Change Layout mode loads in it: a new Custom page starts that way.
+            const isInChangeLayoutMode =
+                $(".customPage .marginBox.origami-layout-mode").length > 0;
             // Off-screen (pages loaded to process them) there are no controls and no toolbox.
-            // A page always loads out of Change Layout mode (a save takes the mode off), and the
-            // workspace sets the bar and the toolbox up for that before each page loads, so only
-            // whether this page offers the controls needs saying.
+            // The bar keeps the mode, and the toolbox follows the bar.
             if (bloomPage && isLiveEditTabPage()) {
                 getWorkspaceBundleExports().updateAbovePageControls({
                     isDragGamePage: isDragGamePage(bloomPage),
                     showChangeLayoutModeToggle: customPages.length > 0,
+                    isChangeLayoutMode: isInChangeLayoutMode,
                 });
             }
             // I'm not clear why the rest of this needs to wait until we have
             // the feature results, but none of the controls shows up if we leave it all
             // outside the bloomApi functions.
-            if ($(".customPage .marginBox.origami-layout-mode").length) {
+            if (isInChangeLayoutMode) {
                 setupLayoutMode();
             }
 

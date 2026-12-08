@@ -1269,18 +1269,23 @@ function getTemplatePageLabel(): HTMLElement | null {
 /**
  * A page of a template book has a label that the template's author can rename. The label is edited
  * in the bar of controls above the page (see AbovePageControls.tsx); this shows the page's label
- * there. Called as the page is set up, and again once localization has filled in the label's text.
- * After that, the label changes only when the bar sets it.
+ * there, as the page is set up. The bar translates it. After that, the label changes only when the
+ * bar sets it.
  */
-export function offerTemplatePageLabelAbovePage(): void {
+function offerTemplatePageLabelAbovePage(): void {
     // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
     // live page, and must not put its label in the bar.
     if (!isLiveEditTabPage()) return;
     const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    getWorkspaceBundleExports().updateAbovePageControls({
-        templatePageLabel: pageLabel.textContent ?? "",
-    });
+    // The key of a label that has a translation is the prefix followed by the label in English
+    // (setTemplatePageLabel keeps it so). The page's localization may already have put the
+    // translation in the label itself, so the English comes from the key.
+    const l10nKey = pageLabel.getAttribute("data-i18n") ?? undefined;
+    const english = l10nKey?.startsWith(pageLabelL18nPrefix)
+        ? l10nKey.slice(pageLabelL18nPrefix.length)
+        : (pageLabel.textContent ?? "");
+    getWorkspaceBundleExports().showTemplatePageLabel(l10nKey, english);
 }
 
 /**

@@ -11,6 +11,12 @@ const mocks = vi.hoisted(() => ({
     setTemplatePageLabel: vi.fn(),
     stopToolPlayback: vi.fn(),
     editingDisabled: false,
+    // The translation lookups the bar has asked for and not yet had answered.
+    pendingTranslations: [] as {
+        key: string;
+        english: string;
+        answer: (text: string) => void;
+    }[],
 }));
 
 vi.mock("./workspaceFrames", () => ({
@@ -38,8 +44,10 @@ vi.mock("../workspaceRoot", () => ({
 import {
     AbovePageControls,
     resetAbovePageControls,
+    showTemplatePageLabel,
     updateAbovePageControls,
 } from "./AbovePageControls";
+import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 let container: HTMLDivElement;
 
@@ -50,6 +58,19 @@ beforeEach(() => {
     mocks.stopToolPlayback.mockClear();
     mocks.setTemplatePageLabel.mockClear();
     mocks.editingDisabled = false;
+    mocks.pendingTranslations = [];
+    vi.spyOn(theOneLocalizationManager, "asyncGetText").mockImplementation(
+        (key: string, english: string) =>
+            ({
+                done: (callback: (text: string) => void) => {
+                    mocks.pendingTranslations.push({
+                        key,
+                        english,
+                        answer: callback,
+                    });
+                },
+            }) as unknown as JQueryPromise<string>,
+    );
     container = document.createElement("div");
     document.body.appendChild(container);
     act(() => {
@@ -248,11 +269,101 @@ describe("the template label box in the bar above the page", () => {
         expect(container.querySelector(".template-page-label")).not.toBeNull();
     });
 
+    it("shows the label in the user's language once its translation has been looked up", () => {
+        act(() => resetAbovePageControls("page-a"));
+
+        act(() =>
+            showTemplatePageLabel(
+                "TemplateBooks.PageLabel.Just Text",
+                "Just Text",
+            ),
+        );
+
+        expect(
+            container.querySelector(".template-page-label"),
+            "the box waits for the translation, so English never shows first",
+        ).toBeNull();
+        expect(mocks.pendingTranslations.map((t) => t.key)).toEqual([
+            "TemplateBooks.PageLabel.Just Text",
+        ]);
+        expect(mocks.pendingTranslations[0].english).toBe("Just Text");
+
+        act(() => mocks.pendingTranslations[0].answer("Texte seul"));
+
+        expect(
+            container.querySelector<HTMLInputElement>(".template-page-label")
+                ?.value,
+        ).toBe("Texte seul");
+    });
+
+    it("does not show a translation that arrives after the bar has moved on to another page", () => {
+        act(() => resetAbovePageControls("page-a"));
+        act(() =>
+            showTemplatePageLabel(
+                "TemplateBooks.PageLabel.Just Text",
+                "Just Text",
+            ),
+        );
+        act(() => resetAbovePageControls("page-b"));
+
+        act(() => mocks.pendingTranslations[0].answer("Texte seul"));
+
+        expect(container.querySelector(".template-page-label")).toBeNull();
+    });
+
+    it("shows a label that has no translation key as it is", () => {
+        act(() => resetAbovePageControls("page-a"));
+
+        act(() => showTemplatePageLabel(undefined, "My page"));
+
+        expect(mocks.pendingTranslations).toEqual([]);
+        expect(
+            container.querySelector<HTMLInputElement>(".template-page-label")
+                ?.value,
+        ).toBe("My page");
+    });
+
     it("cannot be used while editing is disabled (a game page in Play)", () => {
         mocks.editingDisabled = true;
 
         const input = showLabelBox("Just Text");
 
         expect(input.disabled).toBe(true);
+    });
+});
+
+describe("the bar above the page, lining up with the page", () => {
+    // The switch's own input is always transparent (MUI draws the switch), so look at what holds it.
+    function switchHolder(): Element | null {
+        return container.querySelector(".change-layout-mode-toggle");
+    }
+
+    it("hides its controls until the page has said where its edges are", () => {
+        showSwitchForPage("page-a");
+        expect(
+            switchHolder(),
+            "Sanity check: a bar just set up for a page does not know its edges",
+        ).not.toBeVisible();
+
+        act(() =>
+            updateAbovePageControls({ pageLeftGap: 120, pageRightGap: 140 }),
+        );
+
+        expect(switchHolder()).toBeVisible();
+    });
+
+    it("hides them again when it is set up for the next page", () => {
+        showSwitchForPage("page-a");
+        act(() =>
+            updateAbovePageControls({ pageLeftGap: 120, pageRightGap: 140 }),
+        );
+        expect(switchHolder(), "Sanity check").toBeVisible();
+
+        act(() => {
+            resetAbovePageControls("page-b");
+            updateAbovePageControls({ showChangeLayoutModeToggle: true });
+        });
+
+        expect(switchHolder()).not.toBeVisible();
     });
 });

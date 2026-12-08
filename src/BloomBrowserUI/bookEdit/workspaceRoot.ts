@@ -38,6 +38,7 @@ export interface IWorkspaceExports {
     updateAbovePageControls(
         stateUpdate: Partial<IAbovePageControlsState>,
     ): void;
+    showTemplatePageLabel(l10nKey: string | undefined, english: string): void;
     toolboxIsShowing(): boolean;
     doWhenToolboxLoaded(
         task: (toolboxFrameExports: IToolboxFrameExports) => unknown,
@@ -156,10 +157,11 @@ export {
 // The page sets what the bar of controls above it shows through these.
 import {
     resetAbovePageControls,
+    showTemplatePageLabel,
     updateAbovePageControls,
     type IAbovePageControlsState,
 } from "./js/AbovePageControls";
-export { updateAbovePageControls };
+export { showTemplatePageLabel, updateAbovePageControls };
 
 import "../lib/errorHandler";
 import { showBookSettingsDialog } from "./bookAndPageSettings/BookAndPageSettingsDialog";
@@ -625,6 +627,7 @@ window.workspaceBundle = {
     closeDialog,
     setEditingDisabled,
     updateAbovePageControls,
+    showTemplatePageLabel,
     toolboxIsShowing,
     doWhenToolboxLoaded,
     canUndo,

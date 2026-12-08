@@ -20,6 +20,7 @@ import {
 } from "./workspaceFrames";
 import type { IPageFrameExports } from "../editablePage";
 import { getCanvasElementManager } from "../toolbox/canvas/canvasElementPageBridge";
+import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 // The bar of controls the Edit tab shows above the page being edited: the Change Layout switch, a
 // cover's Standard/Custom layout menu, a game page's tabs (Start, Correct, Wrong, Play), and, in a
@@ -51,6 +52,11 @@ export interface IAbovePageControlsState {
     // A page of a template book has a label that its author can rename, which the page keeps
     // (div.pageLabel).
     templatePageLabel?: string;
+    // How far the page being edited is from the left and from the right edge of the page frame,
+    // in pixels, so that the controls can line up with the page's edges. Undefined until the page
+    // has been laid out, and the controls are hidden until then.
+    pageLeftGap?: number;
+    pageRightGap?: number;
 }
 
 const defaultState: IAbovePageControlsState = {
@@ -119,6 +125,33 @@ export function resetAbovePageControls(pageId: string | undefined): void {
     setState({ ...defaultState, pageId });
 }
 
+/**
+ * Show the label of a page of a template book in the bar, in the user's language when the label
+ * has a translation. The box appears once the translation has been looked up, so the label never
+ * changes from English into it.
+ * @param l10nKey the label's data-i18n key, when it has one
+ * @param english the label in English
+ */
+export function showTemplatePageLabel(
+    l10nKey: string | undefined,
+    english: string,
+): void {
+    throwUnlessInWorkspace();
+    if (!l10nKey) {
+        updateAbovePageControls({ templatePageLabel: english });
+        return;
+    }
+    const pageId = currentState.pageId;
+    theOneLocalizationManager
+        .asyncGetText(l10nKey, english, undefined)
+        .done((label: string) => {
+            // The bar may have moved on to another page while the translation was looked up.
+            if (currentState.pageId === pageId) {
+                updateAbovePageControls({ templatePageLabel: label });
+            }
+        });
+}
+
 // Do what a control asks of the page. A control's click first stops anything the toolbox's tool is
 // playing on the page (a Motion preview, which hides the page, or Talking Book playback): what
 // the control does should be seen, not played over. The command reaches the page only if the page
@@ -152,6 +185,24 @@ function useAbovePageControlsState(): IAbovePageControlsState {
     );
 }
 
+// The space between the controls and the edge of the bar, in pixels, at the least.
+const kMinGap = 8;
+
+// The space between an edge of the bar and the controls, as wide as the space between that edge of
+// the page frame and the page, so that the controls line up with the page. Where the controls need
+// more room than the page's width, the spaces give it up, all of it before the controls shrink, so
+// the controls reach past the page's edges.
+const PageEdgeSpace: React.FunctionComponent<{ gap: number | undefined }> = (
+    props,
+) => (
+    <div
+        css={css`
+            flex: 0 1000 ${Math.max(props.gap ?? 0, kMinGap)}px;
+            min-width: ${kMinGap}px;
+        `}
+    />
+);
+
 /** The bar of controls above the page frame, as wide as the frame. */
 export const AbovePageControls: React.FunctionComponent = () => {
     const state = useAbovePageControlsState();
@@ -161,7 +212,6 @@ export const AbovePageControls: React.FunctionComponent = () => {
             css={css`
                 flex: none;
                 height: ${kBarHeight}px;
-                padding: 0 16px;
                 box-sizing: border-box;
                 display: flex;
                 align-items: center;
@@ -173,6 +223,35 @@ export const AbovePageControls: React.FunctionComponent = () => {
                 line-height: normal;
             `}
         >
+            <PageEdgeSpace gap={state.pageLeftGap} />
+            <div
+                css={css`
+                    flex: 1 1 auto;
+                    min-width: 0;
+                    display: flex;
+                    align-items: center;
+                    // Until the page has been laid out there is nothing to line the controls up
+                    // with, and they would jump when it is.
+                    visibility: ${state.pageLeftGap === undefined ||
+                    state.pageRightGap === undefined
+                        ? "hidden"
+                        : "visible"};
+                `}
+            >
+                <AbovePageControlsContent state={state} />
+            </div>
+            <PageEdgeSpace gap={state.pageRightGap} />
+        </div>
+    );
+};
+
+// The controls the bar shows for the page.
+const AbovePageControlsContent: React.FunctionComponent<{
+    state: IAbovePageControlsState;
+}> = (props) => {
+    const state = props.state;
+    return (
+        <>
             {state.templatePageLabel !== undefined && (
                 <TemplatePageLabel text={state.templatePageLabel} />
             )}
@@ -245,7 +324,7 @@ export const AbovePageControls: React.FunctionComponent = () => {
                     )}
                 </div>
             )}
-        </div>
+        </>
     );
 };
 
