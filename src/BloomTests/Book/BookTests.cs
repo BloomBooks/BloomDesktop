@@ -448,7 +448,7 @@ namespace BloomTests.Book
             );
             var entry = (SafeXmlElement)dom.SelectSingleNodeHonoringDefaultNS(entryXpath);
             Assert.That(
-                entry.GetAttribute("class").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                entry.GetClasses(),
                 Is.EquivalentTo(new[] { "bloom-opaque" }),
                 "the entry loses its canvas classes and keeps its others"
             );

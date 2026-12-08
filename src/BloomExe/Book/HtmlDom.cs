@@ -4357,18 +4357,6 @@ namespace Bloom.Book
             };
 
         /// <summary>
-        /// Classes that say what an element is within a bloom-canvas: the canvas itself, its
-        /// background canvas element, and the image container inside that. No data-div entry
-        /// should carry them.
-        /// </summary>
-        public static readonly string[] kCanvasStructureClasses =
-        {
-            kBloomCanvasClass,
-            kBackgroundImageClass,
-            kImageContainerClass,
-        };
-
-        /// <summary>
         /// Whether the values gathered under <see cref="BackgroundImgTupleNames"/> describe a
         /// background image whose wrapper we can rebuild. Only the first two are required: the
         /// third is extra information about the rebuilt container rather than part of the

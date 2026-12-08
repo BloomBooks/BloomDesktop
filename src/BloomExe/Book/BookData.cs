@@ -1752,10 +1752,12 @@ namespace Bloom.Book
                 "bloom-content3",
                 "bloom-contentNational1",
                 "bloom-contentNational2",
+                // These say what an element is on its page. Copied through data-book, they would make
+                // some other element, such as the cover image's data-div entry, claim to be a canvas.
+                HtmlDom.kBloomCanvasClass,
+                HtmlDom.kBackgroundImageClass,
+                HtmlDom.kImageContainerClass,
             }
-            // They say what an element is on its page. Copied through data-book, they would make some
-            // other element, such as the cover image's data-div entry, claim to be a canvas.
-            .Concat(HtmlDom.kCanvasStructureClasses)
         );
 
         // These bloom-managed classes must actually be removed from the destination if the element we're copying from
@@ -1784,12 +1786,13 @@ namespace Bloom.Book
         /// </summary>
         private static void RemoveClassesNotToCopy(SafeXmlElement dataDivEntry)
         {
-            foreach (var className in _classesNotToCopy)
-            {
-                // RemoveClass rewrites the class attribute even when the class is absent.
-                if (dataDivEntry.HasClass(className))
-                    dataDivEntry.RemoveClass(className);
-            }
+            var classes = dataDivEntry.GetClasses();
+            // An entry without any of them is left exactly as it was.
+            if (classes.Any(_classesNotToCopy.Contains))
+                dataDivEntry.SetAttribute(
+                    "class",
+                    string.Join(" ", classes.Where(c => !_classesNotToCopy.Contains(c)))
+                );
         }
 
         private List<Tuple<string, XmlString>> GetAttributesToSave(SafeXmlElement node)

@@ -3783,7 +3783,7 @@ namespace BloomTests.Book
                 "sanity: the save reached the entry"
             );
             Assert.That(
-                entry.GetAttribute("class").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                entry.GetClasses(),
                 Is.EquivalentTo(new[] { "someOtherClass" }),
                 "the entry gets the saved element's other classes, but not its canvas classes"
             );
@@ -3823,7 +3823,7 @@ namespace BloomTests.Book
                 );
             Assert.That(titleEntry.InnerText, Is.EqualTo("A title"), "sanity: the entry survives");
             Assert.That(
-                titleEntry.GetAttribute("class").Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                titleEntry.GetClasses(),
                 Is.EquivalentTo(new[] { "bloom-editable", "Title-On-Cover-style" }),
                 "the text entry loses its language and visibility classes and keeps its others"
             );
@@ -3832,9 +3832,7 @@ namespace BloomTests.Book
                     "//div[@id='bloomDataDiv']/div[@data-book='coverImage']"
                 );
             Assert.That(
-                coverImageEntry
-                    .GetAttribute("class")
-                    .Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                coverImageEntry.GetClasses(),
                 Is.EquivalentTo(new[] { "bloom-opaque" }),
                 "the cover image entry loses its canvas classes and keeps its others"
             );
@@ -3858,14 +3856,9 @@ namespace BloomTests.Book
                     "//div[contains(@class,'bloom-page')]//img[@data-book='coverImage']"
                 );
             Assert.That(
-                pageImage.ParentElement.ParentElement.HasClass("bloom-backgroundImage"),
-                Is.True,
-                "the page's background canvas element keeps its class"
-            );
-            Assert.That(
-                pageImage.ParentElement.ParentElement.ParentElement.HasClass("bloom-canvas"),
-                Is.True,
-                "the page's canvas keeps its class"
+                pageImage.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-opaque" }),
+                "the page's cover image does not pick up the entry's canvas classes"
             );
         }
 
