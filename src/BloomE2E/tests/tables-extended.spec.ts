@@ -1430,5 +1430,10 @@ test.describe("more ways to use a table", () => {
                 ).toEqual([]);
             },
         );
+
+        await step("Go back to the Collection tab", async () => {
+            // Leave Bloom where the next file expects to find it.
+            await switchTab(page, "collection");
+        });
     });
 });
