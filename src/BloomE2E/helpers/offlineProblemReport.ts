@@ -22,6 +22,11 @@ import type { IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "./api";
 import { registrationFileOf } from "./registration";
 import { type IRefusingProxy, startRefusingProxy } from "./refusingProxy";
+import { slowed } from "../fixtures/slowMode";
+import {
+    readRegistrationFile,
+    restoreRegistrationFile,
+} from "../fixtures/registrationFile";
 
 // Where Bloom files a report (issueTrackingSystemBackend in BloomExe/Resources/
 // current-service-urls.json, the list Bloom falls back on when it cannot fetch the current one).
@@ -29,21 +34,6 @@ export const kYouTrackHost = "issues.bloomlibrary.org:443";
 // What Bloom asks for at startup through RestSharp (BloomLibraryBookApiClient.kHost).
 const kBloomLibraryApiHost = "api.bloomlibrary.org:443";
 export const kIssuesEmail = "issues@bloomlibrary.org";
-
-/** The registration file's bytes, or undefined when there is none. */
-function readRegistration(file: string): Buffer | undefined {
-    return fs.existsSync(file) ? fs.readFileSync(file) : undefined;
-}
-
-/** Put the registration file back as readRegistration() found it. */
-function restoreRegistration(file: string, saved: Buffer | undefined): void {
-    const now = readRegistration(file);
-    if (saved === undefined) {
-        if (now !== undefined) fs.rmSync(file);
-    } else if (now === undefined || !now.equals(saved)) {
-        fs.writeFileSync(file, saved);
-    }
-}
 
 /** What withBloomOfflineForReports hands its body. */
 export interface IOfflineBloom {
@@ -64,7 +54,7 @@ export async function withBloomOfflineForReports(
     body: (offline: IOfflineBloom) => Promise<void>,
 ): Promise<void> {
     const registrationFile = registrationFileOf(bloomApp.userSettingsDir);
-    const registration = readRegistration(registrationFile);
+    const registration = readRegistrationFile(registrationFile);
     const proxy = await startRefusingProxy();
     const toDelete: string[] = [];
     let finished = false;
@@ -72,7 +62,7 @@ export async function withBloomOfflineForReports(
         const page = await bloomApp.restart(undefined, { proxy: proxy.url });
         await expect
             .poll(() => proxy.hostsAsked(), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     `Bloom never asked the proxy for ${kBloomLibraryApiHost}, so it is not proven ` +
                     "offline, and Submit could file a real report: not going on",
@@ -88,7 +78,7 @@ export async function withBloomOfflineForReports(
         const cleanUps: Array<[string, () => unknown]> = [
             [
                 "put back the registration",
-                () => restoreRegistration(registrationFile, registration),
+                () => restoreRegistrationFile(registrationFile, registration),
             ],
             [
                 "delete the report's zip",
@@ -105,7 +95,7 @@ export async function withBloomOfflineForReports(
             // In case the Bloom that was offline wrote the registration again as it went.
             [
                 "put back the registration again",
-                () => restoreRegistration(registrationFile, registration),
+                () => restoreRegistrationFile(registrationFile, registration),
             ],
             ["close the proxy", () => proxy.close()],
         ];
@@ -189,7 +179,7 @@ export async function submitReportOffline(
                 return zipPath !== undefined;
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message:
                     "the dialog should say that Bloom could not submit the report and name " +
                     `a zip to email to ${kIssuesEmail}`,

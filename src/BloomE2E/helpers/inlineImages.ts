@@ -32,6 +32,7 @@ import { getClipboard, pasteFromClipboard } from "./clipboard";
 import type { IRect } from "./geometry";
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick, realClickAt } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * Where an inline image sits in its block. "left" and "right" dock it against that edge with the
@@ -78,6 +79,7 @@ const kWrapperClass = "bloom-inlineImage";
 const kIdAttribute = "data-bloom-inline-image-id";
 const kSelectedClass = "bloom-inlineImage-selected";
 const kHandleClass = "bloom-ui-inlineImage-handle";
+const kSideHandleClass = "bloom-ui-inlineImage-side-handle";
 // The toolbar under the selected picture, and the prefix Bloom puts on each of its buttons.
 const kToolbarSelector = "#inline-image-context-controls";
 const kToolbarButtonPrefix = "toolbar-";
@@ -173,7 +175,7 @@ export async function getInlineImages(
     groupSelector: string,
 ): Promise<IBlockInlineImages[]> {
     const group = editablePageFrame(page).locator(groupSelector).first();
-    await group.waitFor({ state: "attached", timeout: 30000 });
+    await group.waitFor({ state: "attached", timeout: slowed(30000) });
     return group.evaluate(
         (
             element,
@@ -337,7 +339,7 @@ export async function addInlineImage(
                     block.images.some((image) => !known.has(image.id)),
                 ).length,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Insert Image did not put a new inline image in all ${wanted} language blocks ` +
                     `of "${groupSelector}".`,
@@ -387,7 +389,7 @@ export async function pastePictureIntoText(
                     (await getInlineImages(page, groupSelector)).filter(
                         (block) => block.images.some(isNewPicture),
                     ).length,
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(wanted);
     } catch {
@@ -422,7 +424,7 @@ export async function deleteInlineImage(
                 (await getInlineImageInEveryLanguage(page, groupSelector, id))
                     .length,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Delete left copies of inline image ${id} behind.`,
             },
         )
@@ -460,7 +462,7 @@ export async function flipInlineImage(
                 );
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Flip ${axis} did not leave every copy of inline image ${id} with one new ` +
                     `transform.`,
@@ -488,7 +490,7 @@ export async function resetInlineImage(
                     await getInlineImageInEveryLanguage(page, groupSelector, id)
                 ).every((copy) => copy.pictureTransform === ""),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Reset Image left a transform on a copy of inline image ${id}.`,
             },
         )
@@ -514,7 +516,7 @@ export async function getInlineImageMenuCommands(
     await expect(
         frame.locator(`${kMenuSelector} >> li[data-feature-status-pending]`),
         "Some inline image menu commands never learned whether their feature is on offer.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     return frame
         .locator(`${kMenuSelector} >> li[role="menuitem"]`)
         .evaluateAll((items) =>
@@ -617,7 +619,7 @@ export async function closeInlineImageMenu(page: Page): Promise<void> {
     const backdrop = frame.locator(kMenuBackdropSelector).first();
     if ((await backdrop.count()) > 0) await backdrop.click({ force: true });
     else await menu.press("Escape");
-    await menu.waitFor({ state: "hidden", timeout: 30000 });
+    await menu.waitFor({ state: "hidden", timeout: slowed(30000) });
 }
 
 /**
@@ -643,7 +645,7 @@ export async function selectInlineImage(
                 (await getInlineImage(page, groupSelector, languageTag, id))
                     .handleCount,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Clicking inline image ${id} did not select it.`,
             },
         )
@@ -658,7 +660,7 @@ export async function selectInlineImage(
                     (button) => button.id,
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Inline image ${id} was selected, but its toolbar never showed.`,
             },
         )
@@ -735,7 +737,7 @@ export async function dragInlineImageUp(
                 (await getInlineImage(page, groupSelector, languageTag, id))
                     .offsetPx,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Dragging inline image ${id} up ${pixels}px did not move it: it still ` +
                     `starts ${before.offsetPx}px below the top of the block. An image that ` +
@@ -861,7 +863,7 @@ export async function dragInlineImageToDock(
                     await getInlineImageInEveryLanguage(page, groupSelector, id)
                 ).filter((image) => image.dock === dock).length,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Dragging inline image ${id} into the ${dock} region of the block did not ` +
                     `dock it there in all ${copyCount} of the group's languages. Bloom puts a ` +
@@ -1165,7 +1167,7 @@ export async function dragInlineImageDown(
                 (await getInlineImage(page, groupSelector, languageTag, id))
                     .offsetPx,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Dragging inline image ${id} down ${pixels}px did not move it: it still ` +
                     `starts ${before.offsetPx}px below the top of the block. Bloom puts a move ` +
@@ -1360,8 +1362,8 @@ export async function resizeInlineImage(
     const handle = inlineImageWrapper(page, groupSelector, languageTag, id)
         .locator(`.${kHandleClass}-${corner}`)
         .first();
-    await handle.waitFor({ state: "visible", timeout: 30000 });
-    const box = await handle.boundingBox({ timeout: 30000 });
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await handle.boundingBox({ timeout: slowed(30000) });
     if (!box)
         throw new Error(
             `The ${corner} handle of inline image ${id} has no box, so there is nowhere to ` +
@@ -1382,7 +1384,7 @@ export async function resizeInlineImage(
                 (await getInlineImage(page, groupSelector, languageTag, id))
                     .widthPercent,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Dragging the ${corner} handle of inline image ${id} by ${pixels}px did not ` +
                     `change its width: it is still ${before.widthPercent}% of the block.`,
@@ -1433,6 +1435,40 @@ export async function resizeInlineImagePastBlockEdge(
 }
 
 /**
+ * Drag the middle of one side handle of an inline image toward the middle of the picture, the way
+ * a person crops it, by `pixels`.
+ */
+export async function dragInlineImageCropHandleInward(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+    side: "n" | "e" | "s" | "w",
+    pixels: number,
+): Promise<void> {
+    await selectInlineImage(page, groupSelector, languageTag, id);
+    const handle = inlineImageWrapper(page, groupSelector, languageTag, id)
+        .locator(`.${kSideHandleClass}-${side}`)
+        .first();
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await handle.boundingBox({ timeout: slowed(30000) });
+    if (!box)
+        throw new Error(
+            `The ${side} crop handle of inline image ${id} has no box, so there is nowhere to ` +
+                `drag from.`,
+        );
+    const inward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side];
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + inward[0] * pixels, y + inward[1] * pixels, {
+        steps: 12,
+    });
+    await page.mouse.up();
+}
+
+/**
  * Put the picture at `filePath` into an inline image, and wait until every language's copy shows
  * it.
  *
@@ -1462,7 +1498,7 @@ export async function changeInlineImagePicture(
     );
     const info = JSON.parse(result.body) as { src: string };
     const picture = inlineImagePicture(page, groupSelector, languageTag, id);
-    await picture.waitFor({ state: "attached", timeout: 30000 });
+    await picture.waitFor({ state: "attached", timeout: slowed(30000) });
     // As in dragInlineImageToDock, count the copies before the change, so that losing a copy
     // cannot pass as success.
     const copyCount = (
@@ -1505,7 +1541,7 @@ export async function changeInlineImagePicture(
                 ).length;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `${fileName} never reached all ${copyCount} of the languages' copies of ` +
                     `inline image ${id}, with the picture's shape written on each.`,
@@ -1562,7 +1598,7 @@ export async function chooseInlineImagePictureFromMenu(
                     .map((copy) => copy.languageTag)
                     .sort(),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `After ${fileName} was chosen in the Image Chooser, it did not reach every ` +
                     `language's copy of inline image ${id} (these are the languages that show ` +
@@ -1773,7 +1809,7 @@ export async function clickInBlockText(
                     .flatMap((block) => block.images)
                     .filter((image) => image.selected).length,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Clicking the text of the "${languageTag}" block left an inline image ` +
                     `selected.`,
@@ -1802,7 +1838,7 @@ export async function clickPageMargin(page: Page): Promise<void> {
     await realClickAt(page, pageBox.x + 6, pageBox.y + 6);
     await expect
         .poll(async () => anyTextBlockHasFocus(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "Clicking the page's margin left the caret in a text block.",
         })
@@ -1836,7 +1872,7 @@ export async function typeAtEndOfBlock(
     await page.keyboard.type(text);
     await expect
         .poll(async () => getBlockText(page, groupSelector, languageTag), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Typing "${text}" at the end of the "${languageTag}" block did not land.`,
         })
         .toMatch(new RegExp(`${escapeForRegExp(text.trim())}$`));
@@ -1884,7 +1920,7 @@ export async function typeAtCaretInBlock(
     await page.keyboard.type(text);
     await expect
         .poll(async () => getBlockText(page, groupSelector, languageTag), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Typing "${text}" in the "${languageTag}" block did not land.`,
         })
         .toContain(text);
@@ -1906,7 +1942,7 @@ export async function selectAllAndDeleteInBlock(
         block,
         `Clicking the text of the "${languageTag}" block did not give it the focus, so Ctrl+A ` +
             `and Delete would go elsewhere.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.press("Control+a");
     await expect
         .poll(
@@ -1948,7 +1984,7 @@ export async function selectAllAndDeleteInBlock(
                     return `the selection runs from ${describe(selection.anchorNode)} to ${describe(selection.focusNode)}`;
                 }, kWrapperClass),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Ctrl+A did not select all the text of the "${languageTag}" block.`,
             },
         )
@@ -2016,8 +2052,8 @@ async function blockRect(
     languageTag: string,
 ): Promise<IRect> {
     const block = inlineImageBlock(page, groupSelector, languageTag);
-    await block.waitFor({ state: "visible", timeout: 30000 });
-    const box = await block.boundingBox({ timeout: 30000 });
+    await block.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await block.boundingBox({ timeout: slowed(30000) });
     if (!box)
         throw new Error(
             `The "${languageTag}" block of "${groupSelector}" has no box on screen, so there is ` +
@@ -2044,7 +2080,7 @@ async function pictureRectInView(
     id: string,
 ): Promise<IRect> {
     const picture = inlineImagePicture(page, groupSelector, languageTag, id);
-    await picture.waitFor({ state: "visible", timeout: 30000 });
+    await picture.waitFor({ state: "visible", timeout: slowed(30000) });
     await picture.evaluate((element) => {
         const view = element.ownerDocument.defaultView!;
         const rect = element.getBoundingClientRect();
@@ -2070,8 +2106,8 @@ async function pictureRect(
     id: string,
 ): Promise<IRect> {
     const picture = inlineImagePicture(page, groupSelector, languageTag, id);
-    await picture.waitFor({ state: "visible", timeout: 30000 });
-    const box = await picture.boundingBox({ timeout: 30000 });
+    await picture.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await picture.boundingBox({ timeout: slowed(30000) });
     if (!box) {
         // Ask the page what it knows about the element, so the failure message can give the
         // reason as well as the symptom.
@@ -2167,7 +2203,7 @@ async function placeholderRectInView(
     id: string,
 ): Promise<IRect> {
     const wrapper = inlineImageWrapper(page, groupSelector, languageTag, id);
-    await wrapper.waitFor({ state: "visible", timeout: 30000 });
+    await wrapper.waitFor({ state: "visible", timeout: slowed(30000) });
     await wrapper.evaluate((element) =>
         element.scrollIntoView({ block: "nearest" }),
     );
@@ -2315,7 +2351,7 @@ async function putCaretAtEdgeOfBlockText(
     edge: "start" | "end",
 ): Promise<void> {
     const block = inlineImageBlock(page, groupSelector, languageTag);
-    await block.waitFor({ state: "visible", timeout: 30000 });
+    await block.waitFor({ state: "visible", timeout: slowed(30000) });
     const found = await block.evaluate(
         (element, args) => {
             const texts: Text[] = [];
@@ -2395,7 +2431,7 @@ async function putCaretAtEdgeOfBlockText(
     await expect(
         block,
         `Clicking the text of the "${languageTag}" block did not give it the focus.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await expect
         .poll(
             async () =>
@@ -2436,7 +2472,7 @@ async function putCaretAtEdgeOfBlockText(
                     { wrapperClass: kWrapperClass, edge },
                 ),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Clicking at the ${edge} of the "${languageTag}" block's text did not put the caret there.`,
             },
         )
@@ -2456,7 +2492,7 @@ async function waitForInlineImageMenu(page: Page, what: string): Promise<void> {
     await editablePageFrame(page)
         .locator(kMenuSelector)
         .first()
-        .waitFor({ state: "visible", timeout: 30000 })
+        .waitFor({ state: "visible", timeout: slowed(30000) })
         .catch(() => {
             throw new Error(
                 `Right-clicking ${what} did not open Bloom's own context menu. When a click has ` +
@@ -2490,7 +2526,7 @@ async function clickInlineImageMenuCommand(
     await frame
         .locator(kMenuSelector)
         .first()
-        .waitFor({ state: "hidden", timeout: 30000 });
+        .waitFor({ state: "hidden", timeout: slowed(30000) });
 }
 
 /**
@@ -2514,16 +2550,18 @@ async function clickInlineImageSubmenuCommand(
     const item = frame
         .locator(`${kMenuSelector} >> li[data-testid="${l10nId}"]`)
         .first();
-    await item.waitFor({ state: "visible", timeout: 15000 }).catch(() => {
-        throw new Error(
-            `Resting the pointer on "${parentL10nId}" did not show a "${l10nId}" command.`,
-        );
-    });
+    await item
+        .waitFor({ state: "visible", timeout: slowed(15000) })
+        .catch(() => {
+            throw new Error(
+                `Resting the pointer on "${parentL10nId}" did not show a "${l10nId}" command.`,
+            );
+        });
     await item.click();
     await frame
         .locator(kMenuSelector)
         .first()
-        .waitFor({ state: "hidden", timeout: 30000 });
+        .waitFor({ state: "hidden", timeout: slowed(30000) });
 }
 
 /**
@@ -2561,7 +2599,7 @@ export async function copyInlineImage(
                 return picture !== undefined;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Copy image on inline image ${id} put no picture on Bloom's clipboard.`,
             },
         )
@@ -2601,7 +2639,7 @@ export async function pasteIntoInlineImage(
                 );
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Paste image did not change the picture of every copy of inline image ${id}.`,
             },
         )

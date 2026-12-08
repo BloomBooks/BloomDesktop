@@ -35,6 +35,7 @@ import {
 } from "../helpers/collection";
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import { selectPage } from "../helpers/pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "unc-path-start", languages: ["en"] },
@@ -79,7 +80,7 @@ test("a collection reached by a UNC path opens, and a book made in it saves to t
 }) => {
     // A change of collection, making a book, and a save that renames its folder, each with its
     // own wait.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const localCollectionDir = makeAnotherCollection(bloomApp, {
         name: "unc-path-collection",
         languages: ["en"],
@@ -192,7 +193,7 @@ test("a collection reached by a UNC path opens, and a book made in it saves to t
                             : "(not loaded)";
                     },
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: "The cover picture never showed.",
                     },
                 )

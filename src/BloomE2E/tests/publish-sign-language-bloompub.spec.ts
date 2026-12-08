@@ -46,6 +46,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 const kSignLanguage = "ase";
 
@@ -67,7 +68,7 @@ test("a sign language book's video plays in the BloomPUB preview and goes into t
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const book = await step(
         "Make a book with a page that has a sign language video",

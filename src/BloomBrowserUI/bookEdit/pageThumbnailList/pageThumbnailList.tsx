@@ -145,6 +145,7 @@ const PageThumbnailContextMenuItem: React.FunctionComponent<{
             onBlur={props.onDeactivate}
             ref={props.buttonRef}
             role="menuitem"
+            data-testid={`page-menu-${props.item.id}`}
             aria-disabled={isDisabled}
             tabIndex={props.isActive && !isDisabled ? 0 : -1}
             style={{

@@ -5,7 +5,8 @@
 // user-settings folder (bloomApp.userSettingsDir, passed as --user-settings-folder), beside its
 // user.config, so registering never touches the registration of whoever runs the suite. That folder
 // lasts for the worker's Bloom, restarts included, so a test that needs a registration still uses
-// withRegistration, which puts back what was there for the next test in the worker.
+// withRegistration, which puts back what was there, in the running Bloom too, for the next test in
+// the worker.
 
 import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";

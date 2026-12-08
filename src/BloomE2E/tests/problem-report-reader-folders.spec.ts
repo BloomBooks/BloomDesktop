@@ -36,6 +36,7 @@ import {
 } from "../helpers/problemDialogs";
 import { changeSavedReaderSettings } from "../helpers/readerSetup";
 import { chooseReportAProblemFromHelpMenu } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -83,7 +84,7 @@ async function readDiagnosticReport(dialogPage: Page): Promise<string> {
                 return /\.bloomCollection\s*$/m.test(text);
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "Learn More never showed the diagnostic report with the files bundled with the book",
             },
@@ -96,7 +97,7 @@ test("a problem report keeps the collection's Allowed Words and Sample Texts in 
     bloomApp,
     problemDialogWatcher,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await withBloomOfflineForReports(bloomApp, async (offline) => {
         const page = offline.page;
         const collectionDir = bloomApp.collectionDir;

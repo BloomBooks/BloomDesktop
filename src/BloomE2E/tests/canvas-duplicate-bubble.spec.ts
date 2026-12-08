@@ -32,6 +32,7 @@ import {
 import { chooseCanvasElementType } from "../helpers/canvasToolOptions";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -88,7 +89,7 @@ async function moveBubble(
     const before = await getElementSize(bubble);
     const otherBefore = await getElementSize(other);
     const scale = await getPageScale(bubble);
-    const box = await bubble.boundingBox({ timeout: 30000 });
+    const box = await bubble.boundingBox({ timeout: slowed(30000) });
     if (!box) throw new Error(`The ${what} has no on-screen box.`);
     const x = Math.round(box.x + box.width / 4);
     const y = Math.round(box.y + box.height / 4);
@@ -109,7 +110,7 @@ async function moveBubble(
                 );
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     `Dragging the ${what} by ${dx},${dy} did not move it there: it was at ` +
                     `${before.left},${before.top} and should be near ${wantedLeft},${wantedTop}.`,
@@ -167,7 +168,7 @@ test("A duplicated speech bubble, and the one it was copied from, can each still
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -203,7 +204,9 @@ test("A duplicated speech bubble, and the one it was copied from, can each still
         await expect(
             copy,
             "Bloom should select the copy it has just made.",
-        ).toHaveAttribute("data-bloom-active", "true", { timeout: 15000 });
+        ).toHaveAttribute("data-bloom-active", "true", {
+            timeout: slowed(15000),
+        });
         expect(
             await getCanvasElementText(page, copyIndex),
             "The copy should have the original's words.",

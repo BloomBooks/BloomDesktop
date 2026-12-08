@@ -52,6 +52,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "change-layout-then-pdf", languages: ["en"] },
@@ -143,7 +144,7 @@ test("a shell book changed from A5 portrait to A5 landscape makes a landscape Si
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The PDF & Print screen's modes are found by their English labels.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);

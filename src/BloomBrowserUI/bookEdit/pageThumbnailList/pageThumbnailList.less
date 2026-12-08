@@ -4,6 +4,7 @@
 @import (less) "../../node_modules/toastr/toastr.less";
 @import "../../bloomUI.less";
 @import (reference) "../../placeHolderImages.less";
+@import (reference) "../../../content/bookLayout/paperDimensions.less";
 
 @highlightColor: @bloom-yellow;
 @gridWidth: 80px;
@@ -80,182 +81,76 @@ body {
     }
 }
 
+// A thumbnail draws its page by putting the page, at the book's size, in a small frame
+// (.pageContainer) and scaling it down from its top left corner, which sits inside the frame's
+// padding (or, when selected, its border and padding). The frame clips at its padding box, so
+// the scaled page must fit in the frame's content box, or its right and bottom edges are cut off.
+// So each size's frame and scale are worked out here from the page's own size
+// (paperDimensions.less): the scaled page is as large as fits in the box below, and the frame
+// is that size plus the padding and border around it.
+@thumbnailPageMaxWidth: 63; // px, the widest a (landscape) page is drawn
+@thumbnailPageMaxHeight: 59; // px, the tallest a (portrait) page is drawn
+@thumbnailFrameEdge: 3px; // padding + border on each side, selected or not
+
+// The sizes that a book's page can have, other than A5Portrait (the default frame below) and
+// Legal (BL-9420). A size missing here gets the A5Portrait frame.
+@thumbnailLayouts: A5Landscape, A4Portrait, A4Landscape, A3Portrait,
+    A3Landscape, A6Portrait, A6Landscape, B5Portrait, LetterPortrait,
+    LetterLandscape, HalfLetterPortrait, HalfLetterLandscape,
+    QuarterLetterPortrait, QuarterLetterLandscape, HalfFolioPortrait,
+    HalfLegalPortrait, HalfLegalLandscape, Device16x9Portrait,
+    Device16x9Landscape, PictureStoryLandscape, Ebook2x3Portrait,
+    Ebook7x5Landscape, Cm13Landscape, USComicPortrait, Size6x9Portrait,
+    Size6x9Landscape;
+
+.thumbnailFrameFor(@layout) {
+    @widthName: "@{layout}-Width";
+    @heightName: "@{layout}-Height";
+    // pageBoxesSizing.less rounds each page to whole pixels, sometimes up, so this allows for
+    // a page a pixel larger than its exact size.
+    @pageWidth: ceil(unit(convert(@@widthName, px)));
+    @pageHeight: ceil(unit(convert(@@heightName, px)));
+    @scale: min(
+        (@thumbnailPageMaxWidth / @pageWidth),
+        (@thumbnailPageMaxHeight / @pageHeight)
+    );
+    // round() first, so that a product that comes out a hair over a whole pixel is not taken
+    // up to the next one.
+    width: ceil(round(@pageWidth * @scale, 3)) * 1px + 2 * @thumbnailFrameEdge;
+    height: ceil(round(@pageHeight * @scale, 3)) * 1px + 2 * @thumbnailFrameEdge;
+    .bloom-page {
+        transform: scale(@scale);
+    }
+}
+
 .pageContainer {
-    padding: 3px;
+    padding: @thumbnailFrameEdge;
     box-sizing: border-box;
     overflow: hidden;
     display: inline-block;
-    height: 65px;
-    width: 47px; /* default = A5Portrait */
+    .thumbnailFrameFor(A5Portrait); // A5Portrait, and any size not in @thumbnailLayouts
     * {
         cursor: pointer !important;
     }
-    &.A5Landscape {
-        height: 51px;
-        width: 69px;
-        .bloom-page {
-            transform: scale(0.08);
+    each(@thumbnailLayouts, {
+        &.@{value} {
+            .thumbnailFrameFor(@value);
         }
-    }
-    &.A4Landscape {
-        height: 54px;
-        width: 74px;
-        .bloom-page {
-            transform: scale(0.061);
-        }
-    }
-    &.A4Portrait {
-        height: 62px;
-        width: 46px;
-        .bloom-page {
-            transform: scale(0.05);
-        }
-    }
-    &.A3Portrait {
-        height: 62px;
-        width: 46px;
-        .bloom-page {
-            transform: scale(0.035);
-        }
-    }
-    &.A3Landscape {
-        height: 57px;
-        width: 79px;
-        .bloom-page {
-            transform: scale(0.042);
-        }
-    }
-    &.B5Portrait {
-        height: 63px;
-        width: 46px;
-        .bloom-page {
-            transform: scale(0.06);
-        }
-    }
-    &.LetterLandscape {
-        height: 47px;
-        width: 61px;
-        .bloom-page {
-            transform: scale(0.058);
-        }
-    }
-    &.LetterPortrait {
-        height: 61px;
-        width: 47px;
-        .bloom-page {
-            transform: scale(0.058);
-        }
-    }
-    &.HalfLetterPortrait {
-        height: 61px;
-        width: 47px;
-        .bloom-page {
-            transform: scale(0.075);
-        }
-    }
-    &.HalfLetterLandscape {
-        height: 47px;
-        width: 61px;
-        .bloom-page {
-            transform: scale(0.075);
-        }
-    }
-    &.QuarterLetterLandscape {
-        height: 47px;
-        width: 61px;
-        .bloom-page {
-            transform: scale(0.115);
-        }
-    }
-    &.QuarterLetterPortrait {
-        height: 61px;
-        width: 47px;
-        .bloom-page {
-            transform: scale(0.115);
-        }
-    }
-    &.Device16x9Portrait {
-        height: 67px;
-        width: 40px;
-        .bloom-page {
-            transform: scale(0.092);
-        }
-    }
-    &.Device16x9Landscape {
-        height: 43px;
-        width: 70px;
-        .bloom-page {
-            transform: scale(0.095);
-        }
-    }
-    &.Ebook2x3Portrait {
-        height: 67px;
-        width: 46px;
-        .bloom-page {
-            transform: scale(0.096);
-        }
-    }
-    &.Ebook7x5Landscape {
-        height: 48px;
-        width: 67px;
-        .bloom-page {
-            transform: scale(0.07);
-        }
-    }
-    &.A6Portrait {
-        .bloom-page {
-            transform: scale(0.11);
-        }
-    }
-    &.A6Landscape {
-        height: 51px;
-        width: 69px;
-        .bloom-page {
-            transform: scale(0.12);
-        }
-    }
-    &.Cm13Landscape {
-        height: 65px;
-        width: 65px;
-        .bloom-page {
-            transform: scale(0.12);
-        }
-    }
-    &.USComicPortrait {
-        height: 63px;
-        width: 41 px;
-        .bloom-page {
-            transform: scale(0.07);
-        }
-    }
-    &.Size6x9Portrait {
-        // selected the largest dimension to be similar to A5.
-        height: 66px;
-        width: 44px;
-        .bloom-page {
-            transform: scale(0.0764);
-        }
-    }
-    &.Size6x9Landscape {
-        height: 46px;
-        width: 69px;
-        .bloom-page {
-            transform: scale(0.08);
-        }
-    }
+    });
 
     //http://stackoverflow.com/questions/17824060/ios-safari-runs-out-of-memory-with-webkit-transform
     transform-style: preserve-3d;
     .bloom-page {
         backface-visibility: hidden;
-        transform: scale(0.074); // default = A5Portrait
         transform-origin: left top;
     }
 }
 
 .gridSelected .pageContainer {
-    padding: 1px;
-    border: 2px solid @highlightColor;
+    @selectedBorder: 2px;
+    // The border takes the place of part of the padding, so the page fits as it does unselected.
+    padding: @thumbnailFrameEdge - @selectedBorder;
+    border: @selectedBorder solid @highlightColor;
 }
 
 .page-thumbnail-list {

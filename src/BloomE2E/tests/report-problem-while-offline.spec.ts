@@ -18,6 +18,7 @@ import {
     waitForReportDialogPage,
 } from "../helpers/problemDialogs";
 import { chooseReportAProblemFromHelpMenu } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "report-problem-offline", languages: ["en"] },
@@ -27,7 +28,7 @@ test("TC-49: a report submitted offline is offered as a zip to email", async ({
     bloomApp,
     problemDialogWatcher,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await withBloomOfflineForReports(bloomApp, async (offline) => {
         const page = offline.page;
         const resumeWatcher = await problemDialogWatcher.pause();

@@ -41,6 +41,7 @@ import {
     expandToolByHeader,
 } from "../helpers/toolbox";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -73,7 +74,7 @@ const kPageTwoText = ["The cat likes to sleep.", "It sleeps all night."];
 test("records image descriptions by sentence, by whole text box and on the cover, with the page text [Test Case ID 569]", async ({
     page,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     // Whole-text-box recording, and so Import Recording, is a Pro-tier feature; see
     // import-recording.spec.ts for why this is the way a test gets it.
@@ -145,11 +146,11 @@ test("records image descriptions by sentence, by whole text box and on the cover
     await expect(
         wholeBox,
         "After Import Recording in whole-text-box mode, the description is not one recording.",
-    ).toHaveClass(/\baudio-sentence\b/, { timeout: 15000 });
+    ).toHaveClass(/\baudio-sentence\b/, { timeout: slowed(15000) });
     await expect(
         wholeBox.locator(".audio-sentence"),
         "The description recorded as a whole text box still holds sentence recordings.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
     const wholeBoxId = (await wholeBox.getAttribute("id")) ?? "";
     expect(
         fs.existsSync(narrationFilePath(bookFolder, wholeBoxId)),
@@ -227,12 +228,14 @@ async function expectDescriptionsShown(page: Page): Promise<void> {
     await expect(
         editablePageFrame(page).locator("body"),
         "The Talking Book tool did not show the page's image description, so it cannot be recorded.",
-    ).toHaveClass(/\bbloom-showImageDescriptions\b/, { timeout: 30000 });
+    ).toHaveClass(/\bbloom-showImageDescriptions\b/, {
+        timeout: slowed(30000),
+    });
     await expect(
         editablePageFrame(page)
             .locator(`${kDescription} .bloom-editable[lang="en"]`)
             .first(),
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** Put the recording of each of these sentences where Bloom's own recording would go. */
