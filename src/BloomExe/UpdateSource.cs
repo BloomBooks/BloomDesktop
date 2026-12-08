@@ -142,12 +142,9 @@ namespace Bloom
     /// answer without installing Bloom or reaching the internet. It is its own update manager, and
     /// it never installs anything: WaitExitThenApplyUpdates does nothing.
     ///
-    /// It lives in BloomExe, not BloomTests, because an e2e run drives the real Bloom.exe, which
-    /// never loads BloomTests. A unit test that needs to see what Bloom asked of it uses the
-    /// recording subclass in BloomTests.
-    ///
     /// An e2e run chooses one with BLOOM_E2E_FAKE_UPDATES (see
-    /// ApplicationUpdateSupport.UpdateSource); a unit test sets it directly.
+    /// ApplicationUpdateSupport.UpdateSource); a unit test sets it directly. It lives in BloomExe,
+    /// not BloomTests, because an e2e run drives the real Bloom.exe, which never loads BloomTests.
     /// </summary>
     internal class FakeUpdateSource : IUpdateSource, IUpdateManager
     {

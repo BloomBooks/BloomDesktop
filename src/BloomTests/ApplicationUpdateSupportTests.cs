@@ -4,6 +4,7 @@ using System.Threading;
 using Bloom;
 using Bloom.Properties;
 using NUnit.Framework;
+using Velopack;
 
 namespace BloomTests
 {
@@ -372,7 +373,7 @@ namespace BloomTests
             public bool AskedToRestartAfterApplying { get; private set; }
 
             public override void WaitExitThenApplyUpdates(
-                Velopack.VelopackAsset toApply,
+                VelopackAsset toApply,
                 bool silent,
                 bool restart
             )
