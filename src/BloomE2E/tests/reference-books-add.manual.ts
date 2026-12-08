@@ -23,6 +23,7 @@ import {
     kReferenceCollectionPrefix,
     type INewReferenceBook,
 } from "../helpers/referenceBooks";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reference-books-add", languages: ["en"] },
@@ -93,7 +94,7 @@ const kReferenceBooks: INewReferenceBook[] = [
 test("add books from Bloom Library to the reference books", async ({
     bloomApp,
 }) => {
-    test.setTimeout(1800000);
+    test.setTimeout(slowed(1800000));
     const testingInputsDir = process.env.BLOOM_TESTING_INPUTS_DIR;
     expect(
         testingInputsDir,

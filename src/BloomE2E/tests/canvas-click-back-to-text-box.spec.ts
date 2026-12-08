@@ -36,6 +36,7 @@ import { holdPageDelayedSetup } from "../helpers/heldPageTimers";
 import { typeWithKeys } from "../helpers/keys";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { enableToolForBook } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -65,7 +66,7 @@ for (const way of kWays) {
         page,
         step,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         const bookFolder = await makeBookFromTemplate(page, "Basic Book");
         const errors = watchForScriptErrors(page);
         try {
@@ -118,7 +119,7 @@ for (const way of kWays) {
                     // caret itself before typing.
                     await expect
                         .poll(() => getCaretOffset(box), {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message:
                                 "Clicking in the text box after the speech bubble should put the caret in the text box.",
                         })
@@ -127,7 +128,10 @@ for (const way of kWays) {
                     await expect(
                         box,
                         "The keys typed after clicking in the text box should appear in the text box.",
-                    ).toHaveText(TYPED, { timeout: 15000, useInnerText: true });
+                    ).toHaveText(TYPED, {
+                        timeout: slowed(15000),
+                        useInnerText: true,
+                    });
                     await expect(
                         bubble,
                         "The keys typed after clicking in the text box should not go into the speech bubble.",

@@ -13,6 +13,7 @@ import {
     type Page,
 } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** bloomQtipUtils.horizontalOverlappingBubblesDelay: the delay of SetupElements' later setup. */
 const kDelayedSetupMs = 250;
@@ -65,7 +66,7 @@ function heldSetupIn(getFrame: () => Frame): IHeldDelayedSetup {
                             )
                             .catch(() => 0),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The page never started its delayed setup (SetupElements' 250 ms timer).",
                     },
