@@ -258,6 +258,10 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                                         box-sizing: border-box;
                                     `}
                                 >
+                                    {/* The bar lines its controls up with the page by distances
+                                    the page measures from its frame's sides (pageEdgesForBar.ts),
+                                    so the bar and the frame must stay exactly as wide as each
+                                    other, one above the other. */}
                                     <AbovePageControls />
                                     <div
                                         ref={pageFrameHost}

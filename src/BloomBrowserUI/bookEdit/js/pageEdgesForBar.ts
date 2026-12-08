@@ -1,3 +1,4 @@
+import { getEditedPage, getScalingContainer } from "./bookGridView";
 import {
     getWorkspaceBundleExports,
     isLiveEditTabPage,
@@ -11,12 +12,21 @@ import {
  * then, the bar keeps its controls hidden.
  */
 export function keepBarLinedUpWithPage(): void {
-    // In All Pages, the book's other pages are in frames of their own, so this finds the page
-    // being edited.
-    const page = document.querySelector<HTMLElement>(".bloom-page");
-    const scalingContainer = document.getElementById("page-scaling-container");
+    const page = getEditedPage();
+    const scalingContainer = getScalingContainer();
     if (!page || !scalingContainer) return;
-    const report = () => reportPageEdgesToBar(page);
+    const report = () => {
+        // A page being replaced (kept on screen in All Pages until the next is drawn) is no
+        // longer the live page, and the bar is no longer for it.
+        if (!isLiveEditTabPage()) return;
+        const rect = page.getBoundingClientRect();
+        // The bar is exactly as wide as the page frame and directly above it (EditTabPane), so
+        // distances from the frame's sides are distances from the bar's.
+        getWorkspaceBundleExports().updateAbovePageControls({
+            pageLeftGap: Math.round(rect.left),
+            pageRightGap: Math.round(window.innerWidth - rect.right),
+        });
+    };
     report();
     // A zoom changes the scaling container's width as well as its scale, and so does a change in
     // the window's width.
@@ -24,16 +34,4 @@ export function keepBarLinedUpWithPage(): void {
     observer.observe(scalingContainer);
     observer.observe(page);
     window.addEventListener("scroll", report, { passive: true });
-}
-
-/** Tell the bar how far the page is from the left and from the right edge of the page frame. */
-export function reportPageEdgesToBar(page: HTMLElement): void {
-    // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
-    // live page, and the bar is no longer for it.
-    if (!isLiveEditTabPage()) return;
-    const rect = page.getBoundingClientRect();
-    getWorkspaceBundleExports().updateAbovePageControls({
-        pageLeftGap: Math.round(rect.left),
-        pageRightGap: Math.round(window.innerWidth - rect.right),
-    });
 }

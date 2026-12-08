@@ -20,6 +20,7 @@ import {
 } from "./workspaceFrames";
 import { isDragGamePage } from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
+import { isInChangeLayoutMode } from "../undo/undoKeys";
 
 $(() => {
     splitPane($("div.split-pane"));
@@ -50,21 +51,20 @@ export function setupOrigami() {
                 "bloom-page",
             )[0] as HTMLElement | undefined;
             // A page saved in Change Layout mode loads in it: a new Custom page starts that way.
-            const isInChangeLayoutMode =
-                $(".customPage .marginBox.origami-layout-mode").length > 0;
+            const loadsInChangeLayoutMode = isInChangeLayoutMode(document);
             // Off-screen (pages loaded to process them) there are no controls and no toolbox.
             // The bar keeps the mode, and the toolbox follows the bar.
             if (bloomPage && isLiveEditTabPage()) {
                 getWorkspaceBundleExports().updateAbovePageControls({
                     isDragGamePage: isDragGamePage(bloomPage),
                     showChangeLayoutModeToggle: customPages.length > 0,
-                    isChangeLayoutMode: isInChangeLayoutMode,
+                    isChangeLayoutMode: loadsInChangeLayoutMode,
                 });
             }
             // I'm not clear why the rest of this needs to wait until we have
             // the feature results, but none of the controls shows up if we leave it all
             // outside the bloomApi functions.
-            if (isInChangeLayoutMode) {
+            if (loadsInChangeLayoutMode) {
                 setupLayoutMode();
             }
 

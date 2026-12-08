@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     isLive: true,
@@ -12,25 +12,43 @@ vi.mock("./workspaceFrames", () => ({
     }),
 }));
 
-import { reportPageEdgesToBar } from "./pageEdgesForBar";
+import { keepBarLinedUpWithPage } from "./pageEdgesForBar";
 
-// A page that the page frame shows from x = left to x = right.
-function makePageAt(left: number, right: number): HTMLElement {
-    const page = document.createElement("div");
-    page.getBoundingClientRect = () =>
-        ({ left, right, width: right - left }) as DOMRect;
-    return page;
-}
+let page: HTMLElement;
+// Where the page frame shows the page, from x = left to x = right.
+let pagePlace = { left: 0, right: 0 };
 
 beforeEach(() => {
     mocks.isLive = true;
     mocks.updateAbovePageControls.mockClear();
     window.innerWidth = 1000;
+    pagePlace = { left: 150.4, right: 819.6 };
+    document.body.innerHTML =
+        '<div id="page-scaling-container"><div class="bloom-page"></div></div>';
+    page = document.querySelector<HTMLElement>(".bloom-page")!;
+    page.getBoundingClientRect = () =>
+        ({
+            left: pagePlace.left,
+            right: pagePlace.right,
+            width: pagePlace.right - pagePlace.left,
+        }) as DOMRect;
+    // jsdom has no ResizeObserver; the page is not resized in these tests.
+    vi.stubGlobal(
+        "ResizeObserver",
+        class {
+            observe() {}
+        },
+    );
 });
 
-describe("reportPageEdgesToBar", () => {
+afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = "";
+});
+
+describe("keepBarLinedUpWithPage", () => {
     it("tells the bar how far the page is from each side of the page frame", () => {
-        reportPageEdgesToBar(makePageAt(150.4, 819.6));
+        keepBarLinedUpWithPage();
 
         expect(mocks.updateAbovePageControls).toHaveBeenCalledWith({
             pageLeftGap: 150,
@@ -38,10 +56,25 @@ describe("reportPageEdgesToBar", () => {
         });
     });
 
+    it("tells the bar again when the window scrolls the page sideways", () => {
+        keepBarLinedUpWithPage();
+        mocks.updateAbovePageControls.mockClear();
+
+        pagePlace = { left: 50, right: 720 };
+        window.dispatchEvent(new Event("scroll"));
+
+        expect(mocks.updateAbovePageControls).toHaveBeenCalledWith({
+            pageLeftGap: 50,
+            pageRightGap: 280,
+        });
+    });
+
     it("tells the bar nothing from a page that is being replaced", () => {
+        keepBarLinedUpWithPage();
+        mocks.updateAbovePageControls.mockClear();
         mocks.isLive = false;
 
-        reportPageEdgesToBar(makePageAt(150, 820));
+        window.dispatchEvent(new Event("scroll"));
 
         expect(mocks.updateAbovePageControls).not.toHaveBeenCalled();
     });

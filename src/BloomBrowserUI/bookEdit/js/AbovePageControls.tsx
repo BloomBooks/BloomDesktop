@@ -28,9 +28,11 @@ import theOneLocalizationManager from "../../lib/localizationManager/localizatio
 // part of the workspace (EditTabPane), directly above the page frame, so nothing in the page can
 // scroll under it, and the page frame's window is exactly the part of the page a person can see.
 //
-// The page decides what the bar shows. Its code reaches this module through the workspace exports
-// (getWorkspaceBundleExports().updateAbovePageControls), never by importing it, because the state
-// must be the one copy in the workspace's window. The state is data only. What the controls do,
+// The page decides what the bar shows, and tells it where the page's edges are, so that the
+// controls line up with them (pageEdgesForBar.ts). Its code reaches this module through the
+// workspace exports (getWorkspaceBundleExports().updateAbovePageControls and
+// showTemplatePageLabel), never by importing it, because the state must be the one copy in the
+// workspace's window. The state is data only. What the controls do,
 // they ask of the page through the page frame's exports (see runPageCommand), so nothing the bar
 // holds belongs to a page that has gone. The workspace starts the bar afresh, for the page it is
 // about to load, each time it loads one (prepareForPageLoad in workspaceRoot.ts).
@@ -54,7 +56,7 @@ export interface IAbovePageControlsState {
     templatePageLabel?: string;
     // How far the page being edited is from the left and from the right edge of the page frame,
     // in pixels, so that the controls can line up with the page's edges. Undefined until the page
-    // has been laid out, and the controls are hidden until then.
+    // has been laid out, and the controls are hidden until then. The page sets both together.
     pageLeftGap?: number;
     pageRightGap?: number;
 }
@@ -197,9 +199,13 @@ const PageEdgeSpace: React.FunctionComponent<{ gap: number | undefined }> = (
 ) => (
     <div
         css={css`
-            flex: 0 1000 ${Math.max(props.gap ?? 0, kMinGap)}px;
+            flex-grow: 0;
+            flex-shrink: 1000;
             min-width: ${kMinGap}px;
         `}
+        // A style, not css: the gap changes as the window is resized or zoomed, and each css value
+        // would add a rule to the document's stylesheet that stays for good.
+        style={{ flexBasis: Math.max(props.gap ?? 0, kMinGap) }}
     />
 );
 
@@ -231,9 +237,8 @@ export const AbovePageControls: React.FunctionComponent = () => {
                     display: flex;
                     align-items: center;
                     // Until the page has been laid out there is nothing to line the controls up
-                    // with, and they would jump when it is.
-                    visibility: ${state.pageLeftGap === undefined ||
-                    state.pageRightGap === undefined
+                    // with, and they would jump when it is. (The page reports both gaps at once.)
+                    visibility: ${state.pageLeftGap === undefined
                         ? "hidden"
                         : "visible"};
                 `}

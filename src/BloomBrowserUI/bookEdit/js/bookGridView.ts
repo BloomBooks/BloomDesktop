@@ -292,12 +292,12 @@ function repositionBubbles(): void {
 }
 
 // The element that zooms the page being edited, and with it the grid.
-function getScalingContainer(): HTMLElement | null {
+export function getScalingContainer(): HTMLElement | null {
     return document.getElementById("page-scaling-container");
 }
 
 // The page being edited: the one .bloom-page in this document.
-function getEditedPage(): HTMLElement {
+export function getEditedPage(): HTMLElement {
     return document.querySelector(".bloom-page") as HTMLElement;
 }
 

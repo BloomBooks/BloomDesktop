@@ -11,12 +11,6 @@ const mocks = vi.hoisted(() => ({
     setTemplatePageLabel: vi.fn(),
     stopToolPlayback: vi.fn(),
     editingDisabled: false,
-    // The translation lookups the bar has asked for and not yet had answered.
-    pendingTranslations: [] as {
-        key: string;
-        english: string;
-        answer: (text: string) => void;
-    }[],
 }));
 
 vi.mock("./workspaceFrames", () => ({
@@ -50,6 +44,12 @@ import {
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 let container: HTMLDivElement;
+// The translation lookups the bar has asked for and not yet had answered.
+let pendingTranslations: {
+    key: string;
+    english: string;
+    answer: (text: string) => void;
+}[] = [];
 
 beforeEach(() => {
     mocks.pageIdInFrame = "page-a";
@@ -58,12 +58,12 @@ beforeEach(() => {
     mocks.stopToolPlayback.mockClear();
     mocks.setTemplatePageLabel.mockClear();
     mocks.editingDisabled = false;
-    mocks.pendingTranslations = [];
+    pendingTranslations = [];
     vi.spyOn(theOneLocalizationManager, "asyncGetText").mockImplementation(
         (key: string, english: string) =>
             ({
                 done: (callback: (text: string) => void) => {
-                    mocks.pendingTranslations.push({
+                    pendingTranslations.push({
                         key,
                         english,
                         answer: callback,
@@ -283,12 +283,12 @@ describe("the template label box in the bar above the page", () => {
             container.querySelector(".template-page-label"),
             "the box waits for the translation, so English never shows first",
         ).toBeNull();
-        expect(mocks.pendingTranslations.map((t) => t.key)).toEqual([
+        expect(pendingTranslations.map((t) => t.key)).toEqual([
             "TemplateBooks.PageLabel.Just Text",
         ]);
-        expect(mocks.pendingTranslations[0].english).toBe("Just Text");
+        expect(pendingTranslations[0].english).toBe("Just Text");
 
-        act(() => mocks.pendingTranslations[0].answer("Texte seul"));
+        act(() => pendingTranslations[0].answer("Texte seul"));
 
         expect(
             container.querySelector<HTMLInputElement>(".template-page-label")
@@ -306,7 +306,7 @@ describe("the template label box in the bar above the page", () => {
         );
         act(() => resetAbovePageControls("page-b"));
 
-        act(() => mocks.pendingTranslations[0].answer("Texte seul"));
+        act(() => pendingTranslations[0].answer("Texte seul"));
 
         expect(container.querySelector(".template-page-label")).toBeNull();
     });
@@ -316,7 +316,7 @@ describe("the template label box in the bar above the page", () => {
 
         act(() => showTemplatePageLabel(undefined, "My page"));
 
-        expect(mocks.pendingTranslations).toEqual([]);
+        expect(pendingTranslations).toEqual([]);
         expect(
             container.querySelector<HTMLInputElement>(".template-page-label")
                 ?.value,
