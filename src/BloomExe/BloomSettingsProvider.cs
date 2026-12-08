@@ -102,7 +102,7 @@ namespace Bloom
         public static string CommandLineArgumentsForChildBloom =>
             _folderFromCommandLine == null
                 ? ""
-                : $"--user-settings-folder \"{_folderFromCommandLine}\"";
+                : "--user-settings-folder " + Program.QuoteArgument(_folderFromCommandLine);
 
         // ApplicationSettingsBase drives its providers through IApplicationSettingsProvider, so
         // re-implementing the interface here (libpalaso's methods are not virtual) lets this class
