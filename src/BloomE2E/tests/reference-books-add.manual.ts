@@ -88,6 +88,11 @@ const kReferenceBooks: INewReferenceBook[] = [
         purpose: "a book in Urdu, written right to left, made in Bloom 4.3",
         rightToLeftLanguages: ["ur"],
     },
+    {
+        bloomLibraryId: "V2dKHGONyN",
+        name: "comic",
+        purpose: "a comic with speech bubbles over pictures, made in Bloom 6.0",
+    },
 ];
 
 test("add books from Bloom Library to the reference books", async ({
