@@ -262,17 +262,6 @@ the fixture does not start a dev server of its own, so a developer still chooses
 and `BLOOM_E2E_VITE_PORT`.
 (Found 2026-09-01 while fixing the top-bar test ids.)
 
-## One test's tab is the next test's starting state
-
-`fixtures/bloomTest.ts` launches one Bloom per worker, and Playwright gives every test with the
-same fixture options that same worker. So a test that ends on the Edit tab makes the next one
-start there, and `tests/workspace-tabs.spec.ts` fails its opening sanity check with
-`collection: "enabled"` rather than for any reason to do with tabs. `tests/capture-book-page.spec.ts`
-switches back to the collection tab at its end to avoid exactly this, which is a convention no
-helper enforces and nothing reminds a new test about. Fix direction: reset the workspace in the
-fixture's per-test setup, so the tab a test starts on is not a matter of file order.
-(Found 2026-09-01, when adding capture-book-page.spec.ts broke workspace-tabs.spec.ts.)
-
 ## AI-image-editor selectors are an untested cross-repo contract
 
 `driveAiImageEditor.mjs` drives the `bloom-ai-image-tools` overlay by role/text
