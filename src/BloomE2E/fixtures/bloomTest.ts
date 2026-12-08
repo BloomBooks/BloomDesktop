@@ -43,10 +43,8 @@ import {
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
 import {
-    readRegistrationFile,
-    restoreRegistrationFile,
+    restoreNotedRegistrations,
     startWatchingRegistration,
-    testChangedRegistration,
 } from "./registrationFile";
 import { slowed } from "./slowMode";
 import { getTabs, switchTab } from "../helpers/workspace";
@@ -73,9 +71,10 @@ export interface IBloomApp extends IBloomAppBase {
     /** The collection folder Bloom has open: a temp folder, never the inputs repository itself. */
     collectionDir: string;
     /**
-     * The folder this Bloom keeps its user settings in (its user.config), beside the collection in
-     * the temp folder, so nothing it saves reaches the developer's own Bloom or the next run. It
-     * starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
+     * The folder this Bloom keeps its user settings in (its user.config and its Registration.json),
+     * beside the collection in the temp folder, so nothing it saves reaches the developer's own
+     * Bloom or the next run. It starts empty, and a restart keeps it. See helpers/userSettings.ts
+     * to read what is in it.
      */
     userSettingsDir: string;
     /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */
@@ -226,8 +225,8 @@ interface IBloomTestFixtures {
      */
     keepEvidenceOnFailure: void;
     /**
-     * Puts Bloom's registration file back after a test that registered a user as it was before
-     * the test, so that the test leaves the registration of whoever runs the suite as it found it
+     * Puts each registration file that a test registered a user in back as it was before, so that
+     * the next test in the worker starts with the registration this one found
      * (see fixtures/registrationFile.ts). Runs automatically.
      */
     keepUserRegistration: void;
@@ -794,12 +793,11 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     // eslint-disable-next-line no-empty-pattern
     keepUserRegistration: [
         async ({}, use) => {
-            const saved = readRegistrationFile();
             startWatchingRegistration();
             try {
                 await use();
             } finally {
-                if (testChangedRegistration()) restoreRegistrationFile(saved);
+                restoreNotedRegistrations();
             }
         },
         { auto: true },

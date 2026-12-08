@@ -1,59 +1,55 @@
-// Bloom keeps the user's registration in Registration.json in the account's own application data
-// folder (Registration.cs: ProjectContext.AppDataPath), which the launch fixture does not give each
-// Bloom a copy of, as it does for user.config. A test that registers a user (a Team Collection
-// needs one) therefore changes the registration of whoever runs the suite, and of every Bloom on
-// the computer. The bloomTest fixture keeps the file's bytes before each test, and puts them back
-// afterwards when the test changed the registration (noteTestChangesRegistration). A test that
-// left it alone leaves the file alone too, so a registration that the developer saves in their own
-// Bloom meanwhile is kept.
+// A Bloom that the launch fixture starts keeps the user's registration in Registration.json in its
+// own user-settings folder (helpers/registration.ts, registrationFileOf), never in the registration
+// of whoever runs the suite. The worker's Bloom keeps that folder from test to test, so a test that
+// registers a user (a Team Collection needs one) would leave that user registered for the next
+// test in the worker. So whatever registers a user first calls noteTestChangesRegistration with the
+// file it changes, and the bloomTest fixture puts each file noted during a test back as it was when
+// it was first noted. A test that noted nothing leaves every registration file alone.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 
-/** Bloom's registration file. */
-export const kRegistrationFile = Path.join(
-    process.env.LOCALAPPDATA ?? "",
-    "SIL",
-    "Bloom",
-    "Registration.json",
-);
-
-let changedByTest = false;
+/** Each registration file noted since startWatchingRegistration(), with its bytes then. */
+const noted = new Map<string, Buffer | undefined>();
 
 /**
- * Say that the running test changes Bloom's registration, so that the bloomTest fixture puts the
- * registration file back after it. Whatever registers a user calls this before it does.
+ * Say that the running test is about to change the registration in `file`, so that the bloomTest
+ * fixture puts the file back after the test. Whatever registers a user calls this before it does.
  */
-export function noteTestChangesRegistration(): void {
-    changedByTest = true;
-}
-
-/**
- * Whether the running test said that it changes the registration, since
- * startWatchingRegistration(); called by the bloomTest fixture.
- */
-export function testChangedRegistration(): boolean {
-    return changedByTest;
+export function noteTestChangesRegistration(file: string): void {
+    if (!noted.has(file)) noted.set(file, readRegistrationFile(file));
 }
 
 /** Called by the bloomTest fixture as each test starts. */
 export function startWatchingRegistration(): void {
-    changedByTest = false;
+    noted.clear();
 }
 
-/** The registration file's bytes, or undefined when there is none. */
-export function readRegistrationFile(): Buffer | undefined {
-    return fs.existsSync(kRegistrationFile)
-        ? fs.readFileSync(kRegistrationFile)
-        : undefined;
+/**
+ * Put back each registration file that the running test noted; called by the bloomTest fixture as
+ * each test ends. A file whose folder is gone (a teammate's Bloom that the test has cleaned up)
+ * has nothing to put back.
+ */
+export function restoreNotedRegistrations(): void {
+    for (const [file, saved] of noted)
+        if (fs.existsSync(Path.dirname(file)))
+            restoreRegistrationFile(file, saved);
 }
 
-/** Put the registration file back as readRegistrationFile() found it. */
-export function restoreRegistrationFile(saved: Buffer | undefined): void {
-    const now = readRegistrationFile();
+/** The bytes of the registration file `file`, or undefined when there is none. */
+export function readRegistrationFile(file: string): Buffer | undefined {
+    return fs.existsSync(file) ? fs.readFileSync(file) : undefined;
+}
+
+/** Put the registration file `file` back as readRegistrationFile() found it. */
+export function restoreRegistrationFile(
+    file: string,
+    saved: Buffer | undefined,
+): void {
+    const now = readRegistrationFile(file);
     if (saved === undefined) {
-        if (now !== undefined) fs.rmSync(kRegistrationFile);
+        if (now !== undefined) fs.rmSync(file);
     } else if (now === undefined || !now.equals(saved)) {
-        fs.writeFileSync(kRegistrationFile, saved);
+        fs.writeFileSync(file, saved);
     }
 }
