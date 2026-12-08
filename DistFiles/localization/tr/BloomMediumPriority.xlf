@@ -955,6 +955,11 @@
         <target xml:lang="tr" state="needs-translation">Split</target>
         <note>ID: EditTab.Table.CellMenu.Split</note>
       </trans-unit>
+      <trans-unit id="EditTab.Table.Menu.DragHandle.Tooltip" translate="no">
+        <source xml:lang="en">Click and drag to move the menu out of the way</source>
+        <target xml:lang="tr" state="needs-translation">Click and drag to move the menu out of the way</target>
+        <note>ID: EditTab.Table.Menu.DragHandle.Tooltip</note>
+      </trans-unit>
       <trans-unit id="EditTab.Table.PaintFormat.Command">
         <source xml:lang="en">Paint format</source>
         <target xml:lang="tr" state="needs-translation">Paint format</target>
@@ -975,25 +980,35 @@
         <target xml:lang="tr" state="needs-translation">Size</target>
         <note>ID: EditTab.Table.Size.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Grow">
-        <source xml:lang="en">Grow</source>
-        <target xml:lang="tr" state="needs-translation">Grow</target>
-        <note>ID: EditTab.Table.Size.Grow</note>
+      <trans-unit id="EditTab.Table.Size.Expand" translate="no">
+        <source xml:lang="en">Expand</source>
+        <target xml:lang="tr" state="needs-translation">Expand</target>
+        <note>ID: EditTab.Table.Size.Expand</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Hug">
-        <source xml:lang="en">Hug</source>
-        <target xml:lang="tr" state="needs-translation">Hug</target>
-        <note>ID: EditTab.Table.Size.Hug</note>
+      <trans-unit id="EditTab.Table.Size.Expand.Tooltip" translate="no">
+        <source xml:lang="en">Grow if possible</source>
+        <target xml:lang="tr" state="needs-translation">Grow if possible</target>
+        <note>ID: EditTab.Table.Size.Expand.Tooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Fixed">
-        <source xml:lang="en">Fixed size</source>
-        <target xml:lang="tr" state="needs-translation">Fixed size</target>
-        <note>ID: EditTab.Table.Size.Fixed</note>
+      <trans-unit id="EditTab.Table.Size.Shrink" translate="no">
+        <source xml:lang="en">Shrink</source>
+        <target xml:lang="tr" state="needs-translation">Shrink</target>
+        <note>ID: EditTab.Table.Size.Shrink</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.FixedButton">
-        <source xml:lang="en">mm</source>
-        <target xml:lang="tr" state="needs-translation">mm</target>
-        <note>ID: EditTab.Table.Size.FixedButton</note>
+      <trans-unit id="EditTab.Table.Size.Shrink.Tooltip" translate="no">
+        <source xml:lang="en">Fit to contents</source>
+        <target xml:lang="tr" state="needs-translation">Fit to contents</target>
+        <note>ID: EditTab.Table.Size.Shrink.Tooltip</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize" translate="no">
+        <source xml:lang="en">Drag to size</source>
+        <target xml:lang="tr" state="needs-translation">Drag to size</target>
+        <note>ID: EditTab.Table.Size.DragToSize</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize.Tooltip" translate="no">
+        <source xml:lang="en">Drag the divider to change the size</source>
+        <target xml:lang="tr" state="needs-translation">Drag the divider to change the size</target>
+        <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Units.Pixels">
         <source xml:lang="en">{0}px</source>
