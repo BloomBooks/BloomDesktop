@@ -23,6 +23,7 @@ import {
     setLanguageChooserName,
 } from "../helpers/languageChooser";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -42,7 +43,7 @@ test("a custom name for the first language shows on the front cover and on the B
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     await step(
         "Give the first language a name of the user's own in Collection Settings",
@@ -115,7 +116,7 @@ test("a custom name for the first language shows on the front cover and on the B
                     {
                         message:
                             "The banner never got the language's count of books from Bloom Library; is it reachable?",
-                        timeout: 60000,
+                        timeout: slowed(60000),
                     },
                 )
                 .toBeGreaterThanOrEqual(0);

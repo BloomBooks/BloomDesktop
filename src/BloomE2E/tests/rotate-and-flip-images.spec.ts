@@ -62,6 +62,7 @@ import { typeWithKeys } from "../helpers/keys";
 import { realClick } from "../helpers/realClick";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
 import { canUndo, undo } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 // The Canvas tool is a Pro feature, so the collection is on the Test enterprise subscription.
 test.use({
@@ -132,7 +133,7 @@ test.describe("rotating and flipping pictures", () => {
     test("builds a book with a background picture page and a page of overlay items", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Canvas", 2);
         [backgroundPage, itemsPage] = await getContentPages(page);

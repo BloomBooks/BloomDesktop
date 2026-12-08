@@ -89,6 +89,7 @@ import {
 } from "../helpers/tables";
 import { chooseVideoFile, SHORT_VIDEO } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The collection starts on the Pro tier with the experiment on, because the book under test has to
 // be built before it can be received: a table can only be made where tables are allowed.
@@ -130,7 +131,7 @@ test.describe("a book with a table where tables cannot be made", () => {
         bloomApp,
     }) => {
         // This test pays for launching Bloom, building the book, and one restart.
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         await step(
             "Check this collection may use tables to begin with",
@@ -605,7 +606,7 @@ test.describe("a book with a table where tables cannot be made", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         const withoutExperiment = await step(
             "Restart on Pro with the experiment off",

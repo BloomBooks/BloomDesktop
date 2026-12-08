@@ -36,6 +36,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -60,7 +61,7 @@ function filesUnder(folder: string): string[] {
 test("Bloom records a narrated book as a video when its temp folder's path has a space [Test Case ID 239]", async ({
     bloomApp,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const tempDir = bloomApp.tempDir!;
     expect(tempDir, "The temp folder Bloom was given has no space.").toContain(
         " ",
@@ -118,7 +119,7 @@ test("Bloom records a narrated book as a video when its temp folder's path has a
         exact: true,
     });
     await expect(close, "Bloom never finished making the video").toBeVisible({
-        timeout: 240000,
+        timeout: slowed(240000),
     });
     const messages = (await progressLog.locator("p").allInnerTexts()).map((m) =>
         m.trim(),

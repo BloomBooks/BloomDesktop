@@ -73,6 +73,7 @@ import {
     videoBoxes,
 } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** The video that replaces the subscriber's below Pro: a different file, so the swap is real. */
 const SECOND_VIDEO = Path.join(Path.dirname(SHORT_VIDEO), "short-2s.mp4");
@@ -141,7 +142,7 @@ test("a Sign Language book's video shows and plays in the ePUB preview [Test Cas
     page,
     bloomApp,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const { videoFile } = await makeSignLanguageBook(
         page,
         bloomApp.collectionDir,
@@ -194,7 +195,7 @@ test("a Sign Language book saved as an ePUB carries its video, on a page that pl
         launchWithDontDisturb(),
         "The Save As dialog would take the developer's keyboard; set BLOOM_E2E_DONT_DISTURB=0 to run it.",
     );
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const { bookFolder, videoFile } = await makeSignLanguageBook(
         page,
         bloomApp.collectionDir,
@@ -273,7 +274,7 @@ test("below Pro, a Sign Language book made by a subscriber can be translated and
     step,
 }) => {
     // Two books made, two restarts, a BloomPUB preview and a PDF.
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const englishText = "The sign for water";
     const frenchText = "Le signe pour l'eau";
 
@@ -370,7 +371,7 @@ test("below Pro, a Sign Language book made by a subscriber can be translated and
             // re-encoded new one comes in under a new name.
             await expect
                 .poll(() => getVideoFileName(videoBoxes(belowPro).first()), {
-                    timeout: 120000,
+                    timeout: slowed(120000),
                     message:
                         "The box should show the new video, not the subscriber's.",
                 })

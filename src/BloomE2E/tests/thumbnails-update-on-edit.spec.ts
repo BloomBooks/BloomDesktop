@@ -41,6 +41,7 @@ import {
 } from "../helpers/pageThumbnails";
 import type { StepFunction } from "../helpers/caption";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "thumbnails-update-on-edit", languages: ["en"] },
@@ -111,7 +112,7 @@ async function expectThumbnailShowsPicture(
                 return loaded ?? false;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The page list's thumbnail of the ${where} never showed ${fileName}.`,
             },
         )
@@ -179,7 +180,7 @@ async function editAndCheckPageThumbnails(
             await expect(
                 thumbnailText.filter({ hasText: edits.text }),
                 "the content page's thumbnail does not show the text typed on the page",
-            ).toHaveCount(1, { timeout: 30000 });
+            ).toHaveCount(1, { timeout: slowed(30000) });
         },
     );
 
@@ -310,7 +311,7 @@ async function expectTileThumbnailOfNewCover(
                 return differ(before, after);
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `The book's tile kept the thumbnail it had before ${coverName} went on the cover (${before.width}x${before.height}).`,
             },
         )
@@ -351,7 +352,7 @@ test("page thumbnails follow edits and the collection thumbnail follows the cove
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const tallCover = testInfo.outputPath("tall-cover.jpg");
     await makeJpegFile(page, tallCover, TALL_COVER.width, TALL_COVER.height);

@@ -28,6 +28,7 @@ import {
     type ITileThumbnail,
 } from "../helpers/collection";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "custom-template-thumbnail", languages: ["en"] },
@@ -54,7 +55,7 @@ test("a custom template's thumbnail has a dashed border and a book made from it 
     page,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     const templateFolder = await step(
         "Make a template with Template Starter and give it a title",

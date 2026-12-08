@@ -40,6 +40,7 @@ import {
     waitForTextBoxScrollBar,
     type VerticalAlignment,
 } from "../helpers/textBoxScrollBars";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "device-overflow-scroll-bars", languages: ["en"] },
@@ -96,7 +97,7 @@ async function expectMarkedOverflowing(
         .poll(
             async () => (await getThumbnailOverflow(page, textPage.id)).zigzag,
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${what}: the page's thumbnail should have the overflow zigzag.`,
             },
         )
@@ -123,7 +124,7 @@ async function expectNotMarked(page: Page, what: string): Promise<void> {
         .poll(
             async () => (await getThumbnailOverflow(page, textPage.id)).zigzag,
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${what}: the page's thumbnail should not have the overflow zigzag.`,
             },
         )
@@ -148,7 +149,7 @@ async function setVerticalAlignment(
                     .first()
                     .evaluate((group) => [...group.classList].join(" ")),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `The text box did not get the ${alignment} alignment.`,
             },
         )
@@ -161,7 +162,7 @@ test.describe("Device Overflow Scroll Bars", () => {
     test("builds an A5 book with a Basic Text & Image page", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [textPage] = await getContentPages(page);
@@ -201,7 +202,7 @@ test.describe("Device Overflow Scroll Bars", () => {
         });
         await pasteFromClipboard(page);
         await expect(box).toContainText("A pasted paragraph", {
-            timeout: 15000,
+            timeout: slowed(15000),
         });
         await expectMarkedOverflowing(page, "after more text was pasted");
     });

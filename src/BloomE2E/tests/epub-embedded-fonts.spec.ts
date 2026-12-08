@@ -65,6 +65,7 @@ import {
     showFormatDialogTab,
 } from "../helpers/formatDialog";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "en";
 const L2 = "fr";
@@ -149,7 +150,7 @@ test("an ePUB embeds the fonts and faces its text uses, and no others [Test Case
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const l3Font = await step(
         "Give each of the collection's three languages a font of its own",
@@ -338,7 +339,7 @@ async function pickEmbeddableFont(
                     }
                     return readPast();
                 },
-                { timeout: 60000 },
+                { timeout: slowed(60000) },
             )
             .toBe(true)
             // Only the poll's own timeout gets here, since a request error ends the poll.

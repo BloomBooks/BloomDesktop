@@ -55,6 +55,7 @@ import {
     type IRgba,
 } from "../helpers/paintedPixels";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -70,7 +71,7 @@ const BOOK_TITLE = `${TITLE_PREFIX} ${Date.now().toString(36)}`;
 // A run deletes this test's books that are at least this old, which only a crashed run leaves.
 const STALE_BOOK_MINUTES = 60;
 // How long the sandbox's harvester may take to finish with an upload.
-const HARVEST_TIMEOUT_MS = 900000;
+const HARVEST_TIMEOUT_MS = slowed(900000);
 
 // The two cover pictures: one colour each, which no cover has otherwise, so that each is easy to
 // find in a thumbnail and cannot be mistaken for the other.
@@ -199,7 +200,7 @@ test.describe("changing the cover of a book on dev.bloomlibrary.org", () => {
     }) => {
         skipIfNoLibraryPassword();
         // Two real uploads, each with a harvest to wait for.
-        test.setTimeout(2 * HARVEST_TIMEOUT_MS + 600000);
+        test.setTimeout(2 * HARVEST_TIMEOUT_MS + slowed(600000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.

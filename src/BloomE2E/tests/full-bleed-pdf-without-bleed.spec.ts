@@ -54,6 +54,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -88,7 +89,7 @@ test("the PDF of a full bleed book made without its bleed shows each full-page p
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const pictureSize = readImageFileSize(kPicture);
 

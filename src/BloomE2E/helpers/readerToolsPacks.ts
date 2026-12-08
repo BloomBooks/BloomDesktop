@@ -21,6 +21,7 @@ import { editablePageFrame, editBook } from "./bookMaking";
 import { toolboxFrame } from "./toolbox";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { expect } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** The packs, by the folder that each one's collection unpacks to. */
 export type ReaderToolsPack =
@@ -123,7 +124,7 @@ export async function expectReaderHighlight(
                     throw error;
                 }
             },
-            { timeout: 15000, message },
+            { timeout: slowed(15000), message },
         )
         .toEqual([...expected].sort());
 }
@@ -136,7 +137,7 @@ export async function expectMarkedNotDecodable(
 ): Promise<void> {
     await expect
         .poll(async () => getWordsMarkedNotDecodable(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message,
         })
         .toEqual([...words].sort());
@@ -227,7 +228,7 @@ export async function expectLeveledReaderStats(
     const which = Object.keys(expected) as (keyof ILeveledReaderStats)[];
     await expect
         .poll(async () => readLeveledReaderStats(page, which), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message,
         })
         .toEqual(expected);

@@ -37,6 +37,7 @@ import {
     kAllCorners,
 } from "../helpers/pageMargins";
 import { getPageSize, setPageSize } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "rounded-border-theme", languages: ["en"] },
@@ -70,7 +71,7 @@ async function useRoundedBorderTheme(
 
 test.describe("Rounded Border Ebook theme", () => {
     test("builds a book with a content page", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [contentPage] = await getContentPages(page);
@@ -82,7 +83,7 @@ test.describe("Rounded Border Ebook theme", () => {
     test("choosing the theme in Book and Page Settings gives an Ebook page a rounded frame [Test Case ID 97]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await setPageSize(page, kEbookSizes[0].id);
         await goToPage(page, contentPage.id);
         // In the Default theme no corner is rounded, so what is measured after the change is the
@@ -105,7 +106,7 @@ test.describe("Rounded Border Ebook theme", () => {
         test(`at ${size.name}, content pages have a rounded frame and front and back matter pages do not [Test Case ID 97]`, async ({
             page,
         }) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             await useRoundedBorderTheme(page);
             if ((await getPageSize(page)) !== size.id)
                 await setPageSize(page, size.id);
@@ -137,7 +138,7 @@ test.describe("Rounded Border Ebook theme", () => {
     test("at a paper size, the theme leaves content pages without a rounded frame [Test Case ID 97]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await useRoundedBorderTheme(page);
         await setPageSize(page, "A5Portrait");
         await goToPage(page, contentPage.id);

@@ -6,6 +6,7 @@
 
 import { execFile } from "node:child_process";
 import * as Path from "node:path";
+import { slowed } from "../fixtures/slowMode";
 
 /** What an Explorer window showed: its folder, and the full paths of the items selected in it. */
 export interface IExplorerWindow {
@@ -72,7 +73,7 @@ if ($seen) {
             BLOOM_E2E_FILE: Path.resolve(filePath),
             BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
         },
-        timeoutMs + 60000,
+        timeoutMs + slowed(60000),
     );
     if (output === "none")
         throw new Error(
@@ -97,7 +98,7 @@ export async function listExplorerWindowHandles(): Promise<string[]> {
 $shell = New-Object -ComObject Shell.Application
 foreach ($w in @($shell.Windows())) { try { [string]$w.HWND } catch {} }`,
         {},
-        60000,
+        slowed(60000),
     );
     return output.split(/\s+/).filter((handle) => handle !== "");
 }
@@ -145,7 +146,7 @@ do {
             BLOOM_E2E_WINDOWS_BEFORE: windowsBefore.join(" "),
             BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
         },
-        timeoutMs + 60000,
+        timeoutMs + slowed(60000),
     );
     return Number(output) || 0;
 }
@@ -191,7 +192,7 @@ if ($found) { 'yes' } else { 'no' }`;
             BLOOM_E2E_FILE: Path.resolve(filePath),
             BLOOM_E2E_SINCE: since.toISOString(),
         },
-        60000,
+        slowed(60000),
     );
     return output === "yes";
 }

@@ -43,6 +43,7 @@ import {
     getPageSizeChoices,
     setPageSize,
 } from "../helpers/pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-page-size", languages: ["en"] },
@@ -103,7 +104,7 @@ const wherePictureSits = async (page: Page) => {
 test("a picture stays inside its block when the book is drawn at another size [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Page Size");
     await addPage(page, "Just Text");

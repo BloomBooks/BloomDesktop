@@ -19,6 +19,7 @@ import {
 import { copyToClipboard, pasteFromClipboard } from "../helpers/clipboard";
 import { moveCaretToEnd, pressKey } from "../helpers/keys";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "paste-valid-html", languages: ["en"] },
@@ -41,7 +42,7 @@ test("text that looks like HTML pastes as the characters themselves [Test Case I
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let bookFolder = "";
     await step("Make a book with a page of text", async () => {
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
@@ -57,7 +58,10 @@ test("text that looks like HTML pastes as the characters themselves [Test Case I
         await expect(
             box,
             "the box should show the markup that was pasted, not just its text",
-        ).toContainText(ONE_LINE, { timeout: 15000, useInnerText: true });
+        ).toContainText(ONE_LINE, {
+            timeout: slowed(15000),
+            useInnerText: true,
+        });
         expect(await countPastedElements(box)).toBe(0);
         expect(await paragraphTexts(box)).toEqual([ONE_LINE]);
     });
@@ -72,7 +76,7 @@ test("text that looks like HTML pastes as the characters themselves [Test Case I
             .poll(() => paragraphTexts(box), {
                 message:
                     "each pasted line should show as it is, in its own paragraph, in order",
-                timeout: 15000,
+                timeout: slowed(15000),
             })
             .toEqual([ONE_LINE, ...SEVERAL_LINES]);
         expect(await countPastedElements(box)).toBe(0);

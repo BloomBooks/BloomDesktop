@@ -27,6 +27,7 @@ import { chooseImageFile } from "../helpers/images";
 import { clickBookTileThroughOneProblemDialog } from "../helpers/problemDialogs";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "recover-missing-book-html", languages: ["en"] },
@@ -78,7 +79,7 @@ test("a book whose .htm was deleted is recovered from its backup [Test Case ID 3
     problemDialogWatcher,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     let folder = "";
     let bookId = "";
     let otherFolder = "";
@@ -112,7 +113,7 @@ test("a book whose .htm was deleted is recovered from its backup [Test Case ID 3
                             .map((b) => b.title)
                             .sort(),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "Sanity check: the collection should hold the two books just made",
                     },
@@ -142,7 +143,7 @@ test("a book whose .htm was deleted is recovered from its backup [Test Case ID 3
             await switchTab(page, "collection");
             await expect
                 .poll(() => fs.readFileSync(bookHtmPath(folder), "utf8"), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Bloom never saved the small change to the book's .htm",
                 })

@@ -17,6 +17,7 @@
 // Change Layout mode (see undo.ts).
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * A key, or a combination, in Playwright's own notation: "Enter", "Backspace", "ArrowDown",
@@ -47,12 +48,12 @@ export async function pressKeyIn(
     key: Key,
     what: string,
 ): Promise<Locator> {
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     await box.click();
     await expect(
         box,
         `Clicking ${what} did not give it the focus, so pressing "${key}" would go elsewhere.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await box.press(key);
     return box;
 }

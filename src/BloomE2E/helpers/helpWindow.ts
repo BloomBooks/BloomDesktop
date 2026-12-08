@@ -11,6 +11,7 @@
 import { execFile } from "node:child_process";
 import { expect } from "@playwright/test";
 import { listTopLevelWindows } from "./windowStacking";
+import { slowed } from "../fixtures/slowMode";
 
 /** A help window of Bloom's, with the topic it shows. */
 export interface IHelpWindow {
@@ -149,7 +150,7 @@ function runPowerShell(env: Record<string, string>): Promise<string> {
                 encoding: "utf8",
                 // Passed in the environment so that nothing needs quoting for PowerShell.
                 env: { ...process.env, ...env },
-                timeout: 60000,
+                timeout: slowed(60000),
             },
             (error, stdout, stderr) =>
                 error
@@ -188,7 +189,7 @@ export async function closeHelpWindows(pid: number): Promise<void> {
     await expect
         .poll(async () => (await listHelpWindows(pid)).length, {
             message: "Bloom's help window did not close when asked to",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(0);
 }
@@ -222,7 +223,7 @@ export async function openHelpAndReadTopic(
                 },
                 {
                     message: `${whatWasClicked} did not open Bloom's help window on a loaded page`,
-                    timeout: 30000,
+                    timeout: slowed(30000),
                 },
             )
             .toBe(true);

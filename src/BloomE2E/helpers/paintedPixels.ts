@@ -7,6 +7,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** A pixel's colour, each channel 0 to 255. */
 export interface IRgba {
@@ -307,7 +308,7 @@ export async function readPaintedPictureColors(
     picture: Locator,
     points: IPicturePoint[],
 ): Promise<IRgba[]> {
-    await picture.waitFor({ state: "visible", timeout: 30000 });
+    await picture.waitFor({ state: "visible", timeout: slowed(30000) });
     await picture.evaluate(
         (img) =>
             (img as HTMLImageElement).decode().catch(() => {
@@ -316,7 +317,7 @@ export async function readPaintedPictureColors(
                 );
             }),
         undefined,
-        { timeout: 30000 },
+        { timeout: slowed(30000) },
     );
     const content = await picture.evaluate((element) => {
         const img = element as HTMLImageElement;
