@@ -1021,6 +1021,7 @@ namespace Bloom.Book
                 {
                     SetNodeXml(key, form, node);
                     MergeAttrsIntoElement(attrs, node as SafeXmlElement);
+                    RemoveClassesNotToCopy(node as SafeXmlElement);
                 }
                 //Debug.WriteLine("updating in datadiv: {0}[{1}]={2}", key, languageForm.WritingSystemId,
                 //				languageForm.Form);
@@ -1751,6 +1752,11 @@ namespace Bloom.Book
                 "bloom-content3",
                 "bloom-contentNational1",
                 "bloom-contentNational2",
+                // These say what an element is on its page. Copied through data-book, they would make
+                // some other element, such as the cover image's data-div entry, claim to be a canvas.
+                HtmlDom.kBloomCanvasClass,
+                HtmlDom.kBackgroundImageClass,
+                HtmlDom.kImageContainerClass,
             }
         );
 
@@ -1770,6 +1776,32 @@ namespace Bloom.Book
                 "bloom-transparent",
             }
         );
+
+        /// <summary>
+        /// Whether a class never goes into a data-div entry: one of <see cref="_classesNotToCopy"/>,
+        /// or any class ending in -style.
+        /// </summary>
+        private static bool IsClassNotToCopy(string className) =>
+            _classesNotToCopy.Contains(className)
+            || className.EndsWith("-style", StringComparison.Ordinal);
+
+        /// <summary>
+        /// Remove every class that <see cref="IsClassNotToCopy"/> rejects from a data-div entry.
+        /// Bloom never copies them into the data div (see <see cref="GetAttributesToSave"/>), but the
+        /// merge only adds classes, so an entry that got them some other way (from an older Bloom,
+        /// or a migration that renamed a class) would keep them. Removing them on every update makes
+        /// the entries of such a book match those of a book made by this Bloom.
+        /// </summary>
+        private static void RemoveClassesNotToCopy(SafeXmlElement dataDivEntry)
+        {
+            var classes = dataDivEntry.GetClasses();
+            // An entry without any of them is left exactly as it was.
+            if (classes.Any(IsClassNotToCopy))
+                dataDivEntry.SetAttribute(
+                    "class",
+                    string.Join(" ", classes.Where(c => !IsClassNotToCopy(c)))
+                );
+        }
 
         private List<Tuple<string, XmlString>> GetAttributesToSave(SafeXmlElement node)
         {
@@ -1815,10 +1847,7 @@ namespace Bloom.Book
                     var classes = attr
                         .Value.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
                         .ToList();
-                    classes.RemoveAll(x =>
-                        _classesNotToCopy.Contains(x)
-                        || x.EndsWith("-style", StringComparison.Ordinal)
-                    );
+                    classes.RemoveAll(IsClassNotToCopy);
                     result.Add(
                         Tuple.Create("class", XmlString.FromUnencoded(string.Join(" ", classes)))
                     );
