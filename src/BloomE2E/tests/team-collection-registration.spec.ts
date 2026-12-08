@@ -10,8 +10,8 @@
 //
 // The test's Bloom keeps the registration in Registration.json in its own user-settings folder, so
 // the test deletes that file to play User A, who has not registered, and the bloomTest fixture puts
-// it back afterwards (fixtures/registrationFile.ts). User B's Bloom starts with a user-settings
-// folder of its own that holds no registration.
+// it back afterwards (fixtures/registrationFile.ts). User B's joining Bloom starts with a
+// user-settings folder of its own, which startJoiningBloom leaves unregistered when asked.
 //
 // Automates part of the "Settings, creating and joining" steps (Dokimion TC97) of the manual test
 // "Team Collections" (Test Case ID 809).
@@ -244,11 +244,11 @@ test("Creating or joining a Team Collection asks someone who has not registered 
         await step(
             'With nobody registered, opening the join file asks User B to register, and "I\'m stuck" goes no further',
             async () => {
-                // User B's Bloom keeps its settings in a new folder of its own, so it starts with
-                // no registration.
                 let joining: IJoiningBloom | undefined;
                 try {
-                    joining = await startJoiningBloom(sharedFolder);
+                    joining = await startJoiningBloom(sharedFolder, {
+                        unregistered: true,
+                    });
                     const page = await findPageShowing(
                         joining.browser,
                         '[data-testid="registerButton"]',
