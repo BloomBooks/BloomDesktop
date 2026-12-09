@@ -99,23 +99,27 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     // person scrolling the menu is looking for another item anyway. (The page scrolling moves
     // neither, since the library's menu is fixed too.)
     //
-    // The submenu closes when the mouse moves on to another item of the menu, or out of the menu,
-    // but not when it is over the menu itself. A menu taller than the window has a scrollbar
-    // between the Languages item and the submenu, and the browser paints that scrollbar over the
-    // submenu's edge, so the mouse on its way to the submenu is over the menu itself for a moment.
+    // A menu taller than the window has a scrollbar on its right, between the Languages item and a
+    // submenu that opens to the right. The submenu opens beyond the menu's right edge, clear of the
+    // scrollbar: WebView2 gives the scrollbar the presses on anything drawn over it, so a check box
+    // over the scrollbar could not be ticked there. The mouse therefore crosses the scrollbar on its
+    // way to the submenu, and the scrollbar belongs to the menu itself, so the submenu closes when
+    // the mouse moves on to another item of the menu, or out of the menu, but not when it is over
+    // the menu itself.
     useLayoutEffect(() => {
         if (!open || !item.current || !submenu.current) return;
-        const itemRect = item.current.getBoundingClientRect();
-        const width = submenu.current.offsetWidth;
-        const view = item.current.ownerDocument.defaultView!;
-        const roomOnRight = itemRect.right + width <= view.innerWidth;
-        setSubmenuPlace({
-            left: roomOnRight ? itemRect.right - 2 : itemRect.left - width + 2,
-            top: itemRect.top - 4,
-        });
         // The section holds both the Languages item and the submenu.
         const section = item.current.parentElement!;
         const menu = section.closest<HTMLElement>("[data-btable-menu]")!;
+        const itemRect = item.current.getBoundingClientRect();
+        const menuRight = menu.getBoundingClientRect().right;
+        const width = submenu.current.offsetWidth;
+        const view = item.current.ownerDocument.defaultView!;
+        const roomOnRight = menuRight + width <= view.innerWidth;
+        setSubmenuPlace({
+            left: roomOnRight ? menuRight : itemRect.left - width + 2,
+            top: itemRect.top - 4,
+        });
         const close = () => setOpen(false);
         const listening = new AbortController();
         const options = { signal: listening.signal };

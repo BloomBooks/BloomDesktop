@@ -139,6 +139,14 @@ describe("TableCellLanguagesSection submenu", () => {
             target.x,
             "the submenu should open on the right",
         ).toBeGreaterThan(start.x);
+        const strip = {
+            x: menu.getBoundingClientRect().right - kScrollbarWidthPx / 2,
+            y: start.y,
+        };
+        expect(
+            document.elementFromPoint(strip.x, strip.y),
+            "the way to the submenu should cross the strip that stands in for the scrollbar",
+        ).toBe(menu);
         await moveMouseSlowly(start, target);
         expect(submenu()).not.toBeNull();
         expect(document.elementFromPoint(target.x, target.y)).toBe(
@@ -165,6 +173,18 @@ describe("TableCellLanguagesSection submenu", () => {
         // And from there the person can still reach the submenu.
         await moveMouseSlowly(strip, centerOf(firstCheckBox()));
         expect(submenu()).not.toBeNull();
+    });
+
+    it("opens on the right clear of the menu's scrollbar", async () => {
+        // WebView2 gives the scrollbar a press on anything drawn over it, so a check box over the
+        // scrollbar could not be ticked there. (Headless Edge has no scrollbar to take the press,
+        // so this checks where the submenu is.)
+        showMenu("left");
+        await hoverLanguagesItem();
+        expect(
+            submenu()!.getBoundingClientRect().left,
+            "the submenu should start at or beyond the menu's right edge",
+        ).toBeGreaterThanOrEqual(menu.getBoundingClientRect().right);
     });
 
     it("closes when the mouse moves on to another item of the menu", async () => {
