@@ -68,7 +68,8 @@ interface IBloomAppBase {
      * The messages of the problems that Bloom reported with NonFatalProblem since the last call,
      * and that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom
      * shows such a problem to nobody and writes it to stderr instead, and failOnBloomProblem fails
-     * a test that leaves any, so a test that expects one takes it here. Covers every Bloom this
+     * a test that leaves any (one reported while Bloom starts fails the worker's setup), so a test
+     * that expects one takes it here. Covers every Bloom this
      * worker started, across restarts.
      */
     takeWouldBeDialogProblems: () => string[];
@@ -274,6 +275,21 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 }
 
 /**
+ * The failure message for `problems` that Bloom reported and that a person would have seen as
+ * dialogs. `when` says when Bloom reported them ("While Bloom started"); `advice` says what to do.
+ */
+function describeWouldBeDialogProblems(
+    when: string,
+    problems: string[],
+    advice: string,
+): string {
+    return (
+        `${when}, Bloom reported ${problems.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). ${advice} Bloom's log has the details. The problems:\n` +
+        problems.join("\n")
+    );
+}
+
+/**
  * Throws if Bloom reported a problem that a person would have seen as a dialog while it started.
  * Called once the worker's Bloom shows its first page, so the failure goes to the worker's setup
  * and fails each of its tests, rather than being charged to whichever test happens to run first.
@@ -282,8 +298,11 @@ function failOnStartupWouldBeDialogProblems(): void {
     const problems = takeWouldBeDialogProblems();
     if (problems.length > 0)
         throw new Error(
-            `While Bloom started, it reported ${problems.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). Fix the cause in Bloom. Bloom's log has the details. The problems:\n` +
-                problems.join("\n"),
+            describeWouldBeDialogProblems(
+                "While Bloom started",
+                problems,
+                "Fix the cause in Bloom.",
+            ),
         );
 }
 
@@ -863,9 +882,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         async ({ problemDialogWatcher, keepEvidenceOnFailure }, use) => {
             void keepEvidenceOnFailure;
             // Discard anything raised before this test started, so one test's problem is not
-            // reported against the next. Would-be dialogs are kept: the worker's setup and each
-            // earlier test's end have taken all that came before, so any still waiting arrived
-            // after those checks and would otherwise go unreported.
+            // reported against the next. Would-be dialogs are not discarded: the worker's setup
+            // and each test's end take them, so any still waiting arrived after those checks.
             problemDialogWatcher.takeProblems();
             takeUnwrittenBookChangeReports();
             await use();
@@ -873,23 +891,28 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // this test rather than lost or blamed on the next one.
             await problemDialogWatcher.scanNow();
             const problems = problemDialogWatcher.takeProblems();
-            if (problems.length > 0)
-                throw new Error(describeProblems(problems));
             // Under --e2e Bloom shows this report to nobody (NonFatalProblem), so no dialog
             // carries it; a person would have seen it as a dialog.
             const unwritten = takeUnwrittenBookChangeReports();
+            // Taken before either throw below, so that this test's would-be dialogs are never
+            // left for the next test (a test marked test.fail() keeps its worker).
+            const wouldBeDialogs = takeWouldBeDialogProblems();
+            if (problems.length > 0)
+                throw new Error(describeProblems(problems));
             if (unwritten.length > 0)
                 throw new Error(
                     `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
                         unwritten.join("\n"),
                 );
-            // Checked after the unwritten changes, whose report is also a would-be dialog but
+            // Reported after the unwritten changes, whose report is also a would-be dialog but
             // says more about what went wrong.
-            const wouldBeDialogs = takeWouldBeDialogProblems();
             if (wouldBeDialogs.length > 0)
                 throw new Error(
-                    `During this test Bloom reported ${wouldBeDialogs.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). Fix the cause in Bloom, or, if the test means to cause the problem, take it with bloomApp.takeWouldBeDialogProblems(). Bloom's log has the details. The problems:\n` +
-                        wouldBeDialogs.join("\n"),
+                    describeWouldBeDialogProblems(
+                        "During this test",
+                        wouldBeDialogs,
+                        "Fix the cause in Bloom, or, if the test means to cause the problem, take it with bloomApp.takeWouldBeDialogProblems().",
+                    ),
                 );
         },
         { auto: true },
