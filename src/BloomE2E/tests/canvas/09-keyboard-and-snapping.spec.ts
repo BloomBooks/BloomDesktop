@@ -3,26 +3,28 @@
 // Covers: CanvasElementKeyboardProvider.ts, CanvasSnapProvider.ts,
 //         CanvasGuideProvider.ts.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     dragActiveCanvasElementByOffset,
     getCanvasElementCount,
     getActiveCanvasElement,
     keyboardNudge,
-} from "../helpers/canvasActions";
+    type ICanvasPageContext,
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectAnyCanvasElementActive,
     expectElementVisible,
     expectElementHasPositiveSize,
     expectPositionGridSnapped,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
 
 // ── Helper ──────────────────────────────────────────────────────────────
 
-const createSpeechElement = async (canvasTestContext) => {
+const createSpeechElement = async (canvasTestContext: ICanvasPageContext) => {
     const beforeCount = await getCanvasElementCount(canvasTestContext);
     await dragPaletteItemToCanvas({
         canvasContext: canvasTestContext,
@@ -33,13 +35,13 @@ const createSpeechElement = async (canvasTestContext) => {
     const createdElement = canvasTestContext.pageFrame
         .locator(canvasSelectors.page.canvasElements)
         .nth(beforeCount);
-    await createdElement.waitFor({ state: "visible", timeout: 10000 });
+    await createdElement.waitFor({ state: "visible", timeout: slowed(10000) });
 
     await expectAnyCanvasElementActive(canvasTestContext);
     return createdElement;
 };
 
-const createImageElement = async (canvasTestContext) => {
+const createImageElement = async (canvasTestContext: ICanvasPageContext) => {
     const beforeCount = await getCanvasElementCount(canvasTestContext);
     await dragPaletteItemToCanvas({
         canvasContext: canvasTestContext,
@@ -50,7 +52,7 @@ const createImageElement = async (canvasTestContext) => {
     const createdElement = canvasTestContext.pageFrame
         .locator(canvasSelectors.page.canvasElements)
         .nth(beforeCount);
-    await createdElement.waitFor({ state: "visible", timeout: 10000 });
+    await createdElement.waitFor({ state: "visible", timeout: slowed(10000) });
 
     await expectAnyCanvasElementActive(canvasTestContext);
     return createdElement;

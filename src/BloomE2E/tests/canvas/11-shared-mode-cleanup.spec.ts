@@ -1,9 +1,9 @@
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
-} from "../helpers/canvasActions";
-import { expectCanvasElementCountToIncrease } from "../helpers/canvasAssertions";
+} from "../../helpers/canvasSuite/canvasActions";
+import { expectCanvasElementCountToIncrease } from "../../helpers/canvasSuite/canvasAssertions";
 
 const isSharedMode = process.env.BLOOM_CANVAS_E2E_MODE !== "isolated";
 

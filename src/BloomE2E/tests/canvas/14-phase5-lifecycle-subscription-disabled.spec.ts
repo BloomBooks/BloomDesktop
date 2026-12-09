@@ -1,21 +1,21 @@
-import { test, expect } from "../fixtures/canvasTest";
-import type { Frame } from "playwright/test";
+import { test, expect } from "../../fixtures/canvasTest";
+import type { Frame } from "@playwright/test";
 import {
     clearCanExpandToFillSpaceOverrideViaPageBundle,
     createCanvasElementWithRetry,
     dismissCanvasDialogsIfPresent,
     expandNavigationSection,
-    getActiveCanvasElement,
     openContextMenuFromToolbar,
     overrideCanExpandToFillSpaceViaPageBundle,
     selectCanvasElementAtIndex,
     type ICanvasPageContext,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectContextMenuItemNotPresent,
     expectContextMenuItemVisible,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
 
 const getMenuItem = (pageFrame: Frame, label: string) => {
     return pageFrame
@@ -218,7 +218,7 @@ test("L1: opening and closing menu from toolbar preserves active selection", asy
         .locator(canvasSelectors.page.contextMenuListVisible)
         .first();
     const menuClosed = await menu
-        .waitFor({ state: "hidden", timeout: 3000 })
+        .waitFor({ state: "hidden", timeout: slowed(3000) })
         .then(() => true)
         .catch(() => false);
     if (!menuClosed) {

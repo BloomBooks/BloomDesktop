@@ -10,12 +10,19 @@ import type {
     CanvasPaletteItemKey,
     CanvasToolboxControlKey,
 } from "./canvasSelectors";
-import { canvasElementControlRegistry } from "../../toolbox/canvas/canvasElementControlRegistry";
+import { createRequire } from "node:module";
 import type {
     SectionId,
     TopLevelControlId,
-} from "../../toolbox/canvas/canvasControlTypes";
-import type { CanvasElementType } from "../../toolbox/canvas/canvasElementTypes";
+} from "../../../BloomBrowserUI/bookEdit/toolbox/canvas/canvasControlTypes";
+import type { CanvasElementType } from "../../../BloomBrowserUI/bookEdit/toolbox/canvas/canvasElementTypes";
+
+// The registry is product code in src/BloomBrowserUI, a CommonJS package, and this suite runs as
+// ES modules (BloomE2E's package.json), so a static import cannot see its named export. Requiring
+// it lets Playwright transpile it as CommonJS.
+const { canvasElementControlRegistry } = createRequire(import.meta.url)(
+    "../../../BloomBrowserUI/bookEdit/toolbox/canvas/canvasElementControlRegistry",
+) as typeof import("../../../BloomBrowserUI/bookEdit/toolbox/canvas/canvasElementControlRegistry");
 
 // ── Types ───────────────────────────────────────────────────────────────
 

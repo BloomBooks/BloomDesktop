@@ -1,5 +1,5 @@
-import { test, expect } from "../fixtures/canvasTest";
-import type { Frame, Page } from "playwright/test";
+import { test, expect } from "../../fixtures/canvasTest";
+import type { Frame, Page } from "@playwright/test";
 import {
     createCanvasElementWithRetry,
     expandNavigationSection,
@@ -8,12 +8,14 @@ import {
     selectCanvasElementAtIndex,
     setStyleDropdown,
     type ICanvasPageContext,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectContextMenuItemNotPresent,
     expectContextMenuItemVisible,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
+import { copyToClipboard, getClipboard } from "../../helpers/clipboard";
 
 const getMenuItem = (pageFrame: Frame, label: string) => {
     return pageFrame
@@ -77,7 +79,7 @@ const expectContextMenuItemEnabledStateEventually = async (
                     );
                 });
             },
-            { timeout: 10000 },
+            { timeout: slowed(10000) },
         )
         .toBe(enabled);
 };
@@ -86,62 +88,28 @@ const writeClipboardText = async (
     page: Page,
     value: string,
 ): Promise<{ ok: boolean; error?: string }> => {
-    await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"], {
-            origin: "http://localhost:8089",
-        });
-
-    return page.evaluate(async (textToWrite) => {
-        try {
-            if (!navigator.clipboard) {
-                return { ok: false, error: "Clipboard API unavailable." };
-            }
-            await navigator.clipboard.writeText(textToWrite);
-            return { ok: true };
-        } catch (error) {
-            return { ok: false, error: String(error) };
-        }
-    }, value);
+    try {
+        await copyToClipboard(page, { text: value });
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error: String(error) };
+    }
 };
 
 const setClipboardTextViaApi = async (
     page: Page,
     value: string,
 ): Promise<{ ok: boolean; error?: string }> => {
-    return page.evaluate(async (textToWrite) => {
-        try {
-            const response = await fetch("/bloom/api/common/clipboardText", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ text: textToWrite }),
-            });
-
-            if (!response.ok) {
-                return {
-                    ok: false,
-                    error: `Clipboard API POST failed with ${response.status}`,
-                };
-            }
-
-            return { ok: true };
-        } catch (error) {
-            return { ok: false, error: String(error) };
-        }
-    }, value);
+    try {
+        await copyToClipboard(page, { text: value });
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error: String(error) };
+    }
 };
 
 const readClipboardTextViaApi = async (page: Page): Promise<string> => {
-    return page.evaluate(async () => {
-        const response = await fetch("/bloom/api/common/clipboardText");
-        if (!response.ok) {
-            throw new Error(`Clipboard API GET failed with ${response.status}`);
-        }
-
-        return await response.text();
-    });
+    return (await getClipboard(page)).text ?? "";
 };
 
 const openFreshContextMenu = async (
@@ -371,7 +339,7 @@ test("K3: drag-game activity gates bubble/audio/draggable availability and right
                 canvasTestContext.pageFrame,
                 "Draggable",
             );
-            await draggable.click({ force: true });
+            await draggable.dispatchEvent("click");
 
             await openFreshContextMenu(canvasTestContext);
             await expectContextMenuItemVisible(
@@ -896,7 +864,7 @@ test("K11: Become Background remains available on standard pages with a real ima
 
         image.setAttribute(
             "src",
-            "http://localhost:8089/bloom/images/SIL_Logo_80pxTall.png",
+            location.origin + "/bloom/images/SIL_Logo_80pxTall.png",
         );
         image.classList.remove("bloom-imageLoadError");
         image.parentElement?.classList.remove("bloom-imageLoadError");

@@ -1,17 +1,12 @@
-import type { Frame, Page } from "playwright/test";
-
-const defaultCurrentPageUrl = "http://localhost:8089/bloom/CURRENTPAGE";
-
-const getCanvasTestPageUrl = (): string => {
-    return process.env.BLOOM_CANVAS_E2E_URL ?? defaultCurrentPageUrl;
-};
+import type { Frame, Page } from "@playwright/test";
+import { slowed } from "../../fixtures/slowMode";
 
 const waitForFrame = async (
     page: Page,
     predicate: (frame: Frame) => boolean,
     label: string,
 ): Promise<Frame> => {
-    const timeoutMs = 15000;
+    const timeoutMs = slowed(15000);
     const pollMs = 100;
     const endTime = Date.now() + timeoutMs;
 
@@ -24,10 +19,6 @@ const waitForFrame = async (
     }
 
     throw new Error(`Timed out waiting for ${label} frame.`);
-};
-
-export const gotoCurrentPage = async (page: Page): Promise<void> => {
-    await page.goto(getCanvasTestPageUrl(), { waitUntil: "domcontentloaded" });
 };
 
 export const getToolboxFrame = async (page: Page): Promise<Frame> => {
@@ -82,7 +73,7 @@ export const openCanvasToolTab = async (toolboxFrame: Frame): Promise<void> => {
     const headerVisible = await canvasToolHeader
         .waitFor({
             state: "visible",
-            timeout: 10000,
+            timeout: slowed(10000),
         })
         .then(() => true)
         .catch(() => false);
@@ -97,22 +88,27 @@ export const openCanvasToolTab = async (toolboxFrame: Frame): Promise<void> => {
         );
     }
 
-    await canvasToolHeader.click({ timeout: 5000 }).catch(async (error) => {
-        if (await controls.isVisible().catch(() => false)) {
-            return;
-        }
+    await canvasToolHeader
+        .click({ timeout: slowed(5000) })
+        .catch(async (error) => {
+            if (await controls.isVisible().catch(() => false)) {
+                return;
+            }
 
-        throw error;
-    });
+            throw error;
+        });
     await controls.waitFor({
         state: "visible",
-        timeout: 10000,
+        timeout: slowed(10000),
     });
 };
 
 export const waitForCanvasReady = async (pageFrame: Frame): Promise<void> => {
-    await pageFrame.locator(".bloom-canvas").first().waitFor({
-        state: "visible",
-        timeout: 10000,
-    });
+    await pageFrame
+        .locator(".bloom-canvas")
+        .first()
+        .waitFor({
+            state: "visible",
+            timeout: slowed(10000),
+        });
 };

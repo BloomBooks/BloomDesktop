@@ -1,12 +1,17 @@
-import { expect, type Frame, type Locator, type Page } from "playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import {
     getPageFrame,
     getToolboxFrame,
-    gotoCurrentPage,
     openCanvasToolTab,
     waitForCanvasReady,
 } from "./canvasFrames";
 import { canvasSelectors, type CanvasPaletteItemKey } from "./canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
+import {
+    dispatchPaletteDrag,
+    selectCanvasElementAt,
+    type PaletteItem,
+} from "../canvasElements";
 
 type BoundingBox = {
     x: number;
@@ -86,6 +91,21 @@ type ResizeSide = "top" | "right" | "bottom" | "left";
 
 // ── Internal helpers ────────────────────────────────────────────────────
 
+// The canvas element type each palette item makes, which its data-testid (palette-<type>) names.
+// A Text Block makes the plain type, "none".
+const kPaletteItemTypes: Record<CanvasPaletteItemKey, PaletteItem> = {
+    speech: "speech",
+    image: "image",
+    video: "video",
+    text: "none",
+    caption: "caption",
+    table: "table",
+    "navigation-image-with-label-button": "navigation-image-with-label-button",
+    "navigation-image-button": "navigation-image-button",
+    "navigation-label-button": "navigation-label-button",
+    "book-link-grid": "book-link-grid",
+};
+
 const defaultDropOffset: IDropOffset = {
     x: 160,
     y: 120,
@@ -120,11 +140,7 @@ const sideOffsets: Record<ResizeSide, { xFrac: number; yFrac: number }> = {
 
 export const openCanvasToolOnCurrentPage = async (
     page: Page,
-    options?: { navigate?: boolean },
 ): Promise<ICanvasPageContext> => {
-    if (options?.navigate ?? true) {
-        await gotoCurrentPage(page);
-    }
     const toolboxFrame = await getToolboxFrame(page);
     const pageFrame = await getPageFrame(page);
     await openCanvasToolTab(toolboxFrame);
@@ -172,7 +188,7 @@ export const createCanvasElementWithRetry = async (params: {
                     },
                     {
                         message: `Expected canvas element count to exceed ${beforeCount}`,
-                        timeout: 10000,
+                        timeout: slowed(10000),
                     },
                 )
                 .toBeGreaterThan(beforeCount);
@@ -196,7 +212,7 @@ export const createCanvasElementWithRetry = async (params: {
 const waitForCanvasElementCountBelow = async (
     canvasContext: ICanvasTestContext,
     upperExclusive: number,
-    timeoutMs = 2500,
+    timeoutMs = slowed(2500),
 ): Promise<boolean> => {
     const endTime = Date.now() + timeoutMs;
     while (Date.now() < endTime) {
@@ -442,7 +458,7 @@ export const expandNavigationSection = async (
         .locator(canvasSelectors.toolbox.navigationCollapseToggle)
         .first();
     await toggle.click();
-    await navItem.waitFor({ state: "visible", timeout: 5000 });
+    await navItem.waitFor({ state: "visible", timeout: slowed(5000) });
 };
 
 export const dragPaletteItemToCanvas = async (params: {
@@ -457,7 +473,7 @@ export const dragPaletteItemToCanvas = async (params: {
         .first();
     await source.waitFor({
         state: "visible",
-        timeout: 10000,
+        timeout: slowed(10000),
     });
 
     const canvas = params.canvasContext.pageFrame
@@ -465,30 +481,28 @@ export const dragPaletteItemToCanvas = async (params: {
         .first();
     await canvas.waitFor({
         state: "visible",
-        timeout: 10000,
+        timeout: slowed(10000),
     });
 
-    const sourceBox = await getRequiredBoundingBox(
-        source,
-        `palette item ${params.paletteItem}`,
-    );
     const canvasBox = await getRequiredBoundingBox(canvas, "canvas surface");
     const offset = params.dropOffset ?? defaultDropOffset;
 
     const targetOffsetX = Math.max(5, Math.min(offset.x, canvasBox.width - 5));
     const targetOffsetY = Math.max(5, Math.min(offset.y, canvasBox.height - 5));
 
-    const sourceX = sourceBox.x + sourceBox.width / 2;
-    const sourceY = sourceBox.y + sourceBox.height / 2;
-    const targetX = canvasBox.x + targetOffsetX;
-    const targetY = canvasBox.y + targetOffsetY;
-
-    await params.canvasContext.page.mouse.move(sourceX, sourceY);
-    await params.canvasContext.page.mouse.down();
-    await params.canvasContext.page.mouse.move(targetX, targetY, {
-        steps: 16,
-    });
-    await params.canvasContext.page.mouse.up();
+    // Not a real mouse drag: pressing the real mouse on a palette item, an HTML5 draggable, hands
+    // the drag to Windows, which can wedge Bloom's WebView2 (see dispatchPaletteDrag). The
+    // dispatched events run every line of Bloom's that a real drop runs.
+    await dispatchPaletteDrag(
+        params.canvasContext.page,
+        kPaletteItemTypes[params.paletteItem],
+        {
+            xFraction: targetOffsetX / canvasBox.width,
+            yFraction: targetOffsetY / canvasBox.height,
+        },
+        canvasSelectors.toolbox.root,
+        canvasSelectors.page.canvas,
+    );
 };
 
 // ── Selection ───────────────────────────────────────────────────────────
@@ -497,34 +511,26 @@ export const selectCanvasElementAtIndex = async (
     canvasContext: ICanvasTestContext,
     index: number,
 ): Promise<Locator> => {
-    const maxAttempts = 4;
-
-    for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const element = canvasContext.pageFrame
-            .locator(canvasSelectors.page.canvasElements)
-            .nth(index);
-        await element.waitFor({
-            state: "visible",
-            timeout: 10000,
-        });
-
-        await canvasContext.pageFrame
-            .page()
-            .keyboard.press("Escape")
-            .catch(() => undefined);
-
-        try {
-            await element.click({ force: true });
-            return element;
-        } catch (error) {
-            if (attempt === maxAttempts - 1) {
-                throw error;
-            }
-            await canvasContext.pageFrame.page().waitForTimeout(100);
-        }
-    }
-
-    throw new Error(`Could not select canvas element at index ${index}.`);
+    const element = canvasContext.pageFrame
+        .locator(canvasSelectors.page.canvasElements)
+        .nth(index);
+    await canvasContext.pageFrame
+        .page()
+        .keyboard.press("Escape")
+        .catch(() => undefined);
+    // While a menu fades out, its backdrop still takes a click and only closes the menu.
+    await canvasContext.pageFrame
+        .locator(canvasSelectors.page.contextMenuListVisible)
+        .first()
+        .waitFor({ state: "hidden", timeout: slowed(5000) })
+        .catch(() => undefined);
+    await canvasContext.pageFrame
+        .locator(".MuiBackdrop-root")
+        .first()
+        .waitFor({ state: "hidden", timeout: slowed(5000) })
+        .catch(() => undefined);
+    // A real press and release at the element's centre, then a wait until Bloom marks it active.
+    return selectCanvasElementAt(element, `canvas element ${index}`);
 };
 
 export const getActiveCanvasElement = (
@@ -547,7 +553,7 @@ export const dragActiveCanvasElementByOffset = async (
         modifiers?.element ?? getActiveCanvasElement(canvasContext);
     await activeElement.waitFor({
         state: "visible",
-        timeout: 10000,
+        timeout: slowed(10000),
     });
 
     const beforeBounds = await getRequiredBoundingBox(
@@ -637,7 +643,7 @@ export const resizeActiveElementFromCorner = async (
     modifiers?: { shift?: boolean },
 ): Promise<{ activeElement: Locator; beforeBounds: BoundingBox }> => {
     const activeElement = getActiveCanvasElement(canvasContext);
-    await activeElement.waitFor({ state: "visible", timeout: 10000 });
+    await activeElement.waitFor({ state: "visible", timeout: slowed(10000) });
 
     const beforeBounds = await getRequiredBoundingBox(
         activeElement,
@@ -676,7 +682,7 @@ export const resizeActiveElementFromSide = async (
     const dy = side === "top" || side === "bottom" ? delta : 0;
 
     const activeElement = getActiveCanvasElement(canvasContext);
-    await activeElement.waitFor({ state: "visible", timeout: 10000 });
+    await activeElement.waitFor({ state: "visible", timeout: slowed(10000) });
 
     const beforeBounds = await getRequiredBoundingBox(
         activeElement,
@@ -720,13 +726,28 @@ export const keyboardNudge = async (
 
 // ── Context menu / toolbar ──────────────────────────────────────────────
 
-export const openContextMenuFromToolbar = async (
+/**
+ * Whether the context menu is open and staying open. A menu that Escape or a command has just
+ * closed is still on screen for a moment while it fades, so a menu that goes away within that
+ * moment counts as closed.
+ */
+export const isContextMenuOpen = async (
     canvasContext: ICanvasTestContext,
-): Promise<void> => {
+): Promise<boolean> => {
     const visibleMenu = canvasContext.pageFrame
         .locator(canvasSelectors.page.contextMenuListVisible)
         .first();
-    if (await visibleMenu.isVisible().catch(() => false)) {
+    if (!(await visibleMenu.isVisible().catch(() => false))) return false;
+    return visibleMenu.waitFor({ state: "hidden", timeout: slowed(1000) }).then(
+        () => false,
+        () => true,
+    );
+};
+
+export const openContextMenuFromToolbar = async (
+    canvasContext: ICanvasTestContext,
+): Promise<void> => {
+    if (await isContextMenuOpen(canvasContext)) {
         return;
     }
 
@@ -734,6 +755,12 @@ export const openContextMenuFromToolbar = async (
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
 
+    // An element dropped from the palette is selected, but its controls come a moment later.
+    // Clicking an element before they come could select the wrong one (the first element on a
+    // Canvas page is its background picture), so give them that moment.
+    await controls
+        .waitFor({ state: "visible", timeout: slowed(3000) })
+        .catch(() => undefined);
     if (!(await controls.isVisible().catch(() => false))) {
         const active = canvasContext.pageFrame
             .locator(canvasSelectors.page.activeCanvasElement)
@@ -754,7 +781,7 @@ export const openContextMenuFromToolbar = async (
 
     await controls.waitFor({
         state: "visible",
-        timeout: 10000,
+        timeout: slowed(10000),
     });
 
     const menuButton = controls.locator("button").last();
@@ -773,7 +800,7 @@ export const openContextMenuFromToolbar = async (
         .first()
         .waitFor({
             state: "visible",
-            timeout: 10000,
+            timeout: slowed(10000),
         });
 };
 
@@ -793,11 +820,16 @@ export const clickContextMenuItem = async (
             .first();
         await menuItem.waitFor({
             state: "visible",
-            timeout: 10000,
+            timeout: slowed(10000),
         });
 
         try {
-            await menuItem.click({ force: true });
+            // Dispatch the click rather than press the mouse on the row: a row with a submenu
+            // (Layer, Flip) can open it on keyboard focus as the menu opens, and that submenu then
+            // covers the rows below its parent, so a real click lands on the submenu (see
+            // clickCanvasElementMenuItem in helpers/canvasElements.ts).
+            await menuItem.scrollIntoViewIfNeeded();
+            await menuItem.dispatchEvent("click");
             return;
         } catch (error) {
             if (attempt === maxAttempts - 1) {
@@ -832,7 +864,7 @@ export const dismissCanvasDialogsIfPresent = async (
         }
 
         await dialog
-            .waitFor({ state: "hidden", timeout: 2000 })
+            .waitFor({ state: "hidden", timeout: slowed(2000) })
             .catch(() => undefined);
         return true;
     };
@@ -853,7 +885,7 @@ export const getContextToolbarButtonCount = async (
     const controls = canvasContext.pageFrame
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
-    await controls.waitFor({ state: "visible", timeout: 10000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(10000) });
     return controls.locator("button").count();
 };
 
@@ -873,7 +905,7 @@ export const setStyleDropdown = async (
         const dropdown = canvasContext.toolboxFrame
             .locator("#mui-component-select-style")
             .first();
-        await dropdown.waitFor({ state: "visible", timeout: 5000 });
+        await dropdown.waitFor({ state: "visible", timeout: slowed(5000) });
         await dropdown.click({ force: true });
 
         const option = canvasContext.toolboxFrame
@@ -881,7 +913,7 @@ export const setStyleDropdown = async (
                 `.canvasElement-options-dropdown-menu li[data-value="${value}"]`,
             )
             .last();
-        await option.waitFor({ state: "visible", timeout: 5000 });
+        await option.waitFor({ state: "visible", timeout: slowed(5000) });
 
         try {
             await option.click({ force: true });
@@ -892,7 +924,7 @@ export const setStyleDropdown = async (
             continue;
         }
 
-        const timeoutMs = 3000;
+        const timeoutMs = slowed(3000);
         const endTime = Date.now() + timeoutMs;
         while (Date.now() < endTime) {
             const selectedValue = (await styleInput.inputValue()).toLowerCase();
@@ -919,7 +951,7 @@ export const setShowTail = async (
     const checkbox = canvasContext.toolboxFrame
         .locator(canvasSelectors.toolbox.showTailCheckbox)
         .first();
-    await checkbox.waitFor({ state: "visible", timeout: 5000 });
+    await checkbox.waitFor({ state: "visible", timeout: slowed(5000) });
     const isChecked = await checkbox.isChecked();
     if (isChecked !== enabled) {
         await checkbox.click();
@@ -933,7 +965,7 @@ export const setRoundedCorners = async (
     const checkbox = canvasContext.toolboxFrame
         .locator(canvasSelectors.toolbox.roundedCornersCheckbox)
         .first();
-    await checkbox.waitFor({ state: "visible", timeout: 5000 });
+    await checkbox.waitFor({ state: "visible", timeout: slowed(5000) });
     const isChecked = await checkbox.isChecked();
     if (isChecked !== enabled) {
         await checkbox.click();
@@ -946,7 +978,7 @@ export const clickTextColorBar = async (
     const bar = canvasContext.toolboxFrame
         .locator(canvasSelectors.toolbox.textColorBar)
         .first();
-    await bar.waitFor({ state: "visible", timeout: 5000 });
+    await bar.waitFor({ state: "visible", timeout: slowed(5000) });
     await bar.click();
 };
 
@@ -956,7 +988,7 @@ export const clickBackgroundColorBar = async (
     const bar = canvasContext.toolboxFrame
         .locator(canvasSelectors.toolbox.backgroundColorBar)
         .first();
-    await bar.waitFor({ state: "visible", timeout: 5000 });
+    await bar.waitFor({ state: "visible", timeout: slowed(5000) });
     await bar.click();
 };
 
@@ -967,7 +999,7 @@ export const setOutlineColorDropdown = async (
     const input = canvasContext.toolboxFrame
         .locator("#canvasElement-outlineColor-dropdown")
         .first();
-    await input.waitFor({ state: "visible", timeout: 5000 });
+    await input.waitFor({ state: "visible", timeout: slowed(5000) });
 
     const normalizedTarget = value.toLowerCase();
     if ((await input.inputValue()).toLowerCase() === normalizedTarget) {
@@ -979,7 +1011,7 @@ export const setOutlineColorDropdown = async (
         const dropdown = canvasContext.toolboxFrame
             .locator("#mui-component-select-outlineColor")
             .first();
-        await dropdown.waitFor({ state: "visible", timeout: 5000 });
+        await dropdown.waitFor({ state: "visible", timeout: slowed(5000) });
         await dropdown.click({ force: true });
 
         const option = canvasContext.toolboxFrame
@@ -989,7 +1021,7 @@ export const setOutlineColorDropdown = async (
             .last();
 
         try {
-            await option.waitFor({ state: "visible", timeout: 3000 });
+            await option.waitFor({ state: "visible", timeout: slowed(3000) });
             await option.click({ force: true });
         } catch (error) {
             if (attempt === maxAttempts - 1) {
@@ -998,7 +1030,7 @@ export const setOutlineColorDropdown = async (
             continue;
         }
 
-        const timeoutMs = 2000;
+        const timeoutMs = slowed(2000);
         const endTime = Date.now() + timeoutMs;
         while (Date.now() < endTime) {
             const updatedValue = (await input.inputValue()).toLowerCase();
@@ -1027,7 +1059,7 @@ export const clickToolbarButtonByIndex = async (
     const controls = canvasContext.pageFrame
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
-    await controls.waitFor({ state: "visible", timeout: 10000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(10000) });
 
     const button = controls.locator("button").nth(buttonIndex);
     await button.click();

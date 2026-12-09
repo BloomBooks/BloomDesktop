@@ -3,7 +3,7 @@
 // Covers: CanvasElementPointerInteractions.ts, CanvasElementHandleDragInteractions.ts,
 //         CanvasElementSelectionUi.ts, CanvasElementPositioning.ts, CanvasElementGeometry.ts.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
@@ -11,18 +11,19 @@ import {
     dragActiveCanvasElementByOffset,
     resizeActiveElementFromCorner,
     resizeActiveElementFromSide,
-} from "../helpers/canvasActions";
+    type ICanvasPageContext,
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectAnyCanvasElementActive,
     expectElementVisible,
     expectElementHasPositiveSize,
     expectContextControlsVisible,
-} from "../helpers/canvasAssertions";
+} from "../../helpers/canvasSuite/canvasAssertions";
 
 // ── Helper: create a speech element and ensure it's active ──────────────
 
-const createSpeechElement = async (canvasTestContext) => {
+const createSpeechElement = async (canvasTestContext: ICanvasPageContext) => {
     const beforeCount = await getCanvasElementCount(canvasTestContext);
     await dragPaletteItemToCanvas({
         canvasContext: canvasTestContext,

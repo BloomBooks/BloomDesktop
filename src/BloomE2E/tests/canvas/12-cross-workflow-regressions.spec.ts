@@ -1,6 +1,7 @@
-import { test, expect } from "../fixtures/canvasTest";
-import type { Frame, Locator, Page } from "playwright/test";
+import { test, expect } from "../../fixtures/canvasTest";
+import type { Frame, Locator, Page } from "@playwright/test";
 import {
+    isContextMenuOpen,
     clickBackgroundColorBar,
     clickTextColorBar,
     createCanvasElementWithRetry,
@@ -12,7 +13,6 @@ import {
     keyboardNudge,
     openContextMenuFromToolbar,
     resetActiveCanvasElementCroppingViaPageBundle,
-    resizeActiveElementFromSide,
     setActiveCanvasElementBackgroundColorViaPageBundle,
     setActiveCanvasElementByIndexViaPageBundle,
     setActivePatriarchBubbleViaPageBundle,
@@ -21,18 +21,25 @@ import {
     setOutlineColorDropdown,
     setStyleDropdown,
     type ICanvasPageContext,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectAnyCanvasElementActive,
     expectCanvasElementCountToIncrease,
     expectContextControlsVisible,
     expectToolboxControlsVisible,
-} from "../helpers/canvasAssertions";
-import { canvasMatrix } from "../helpers/canvasMatrix";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasMatrix } from "../../helpers/canvasSuite/canvasMatrix";
 import {
     canvasSelectors,
     type CanvasPaletteItemKey,
-} from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
+import {
+    copyToClipboard,
+    getClipboard,
+    pasteFromClipboard,
+} from "../../helpers/clipboard";
+import { kBird } from "../../helpers/imagePasting";
 
 const setActiveCanvasElementByIndexViaPageBundleOrUi = async (
     canvasContext: ICanvasPageContext,
@@ -178,7 +185,7 @@ const setTextForActiveElement = async (
     const editable = canvasContext.pageFrame
         .locator(`${canvasSelectors.page.activeCanvasElement} .bloom-editable`)
         .first();
-    await editable.waitFor({ state: "visible", timeout: 10000 });
+    await editable.waitFor({ state: "visible", timeout: slowed(10000) });
     await canvasContext.page.keyboard.press("Escape").catch(() => undefined);
     await editable.click({ force: true });
     await canvasContext.page.keyboard.press("Control+A");
@@ -270,12 +277,7 @@ const clickContextMenuItemIfEnabled = async (
     const maxAttempts = 3;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        const visibleMenu = canvasContext.pageFrame
-            .locator(canvasSelectors.page.contextMenuListVisible)
-            .first();
-        const menuAlreadyVisible = await visibleMenu
-            .isVisible()
-            .catch(() => false);
+        const menuAlreadyVisible = await isContextMenuOpen(canvasContext);
 
         if (!menuAlreadyVisible) {
             try {
@@ -309,7 +311,8 @@ const clickContextMenuItemIfEnabled = async (
         }
 
         try {
-            await item.click({ force: true });
+            // A mouse click can land on a submenu that opened over this row; dispatch it instead.
+            await item.dispatchEvent("click");
             await dismissCanvasDialogsIfPresent(canvasContext);
             await canvasContext.page.keyboard
                 .press("Escape")
@@ -330,90 +333,38 @@ const clickContextMenuItemIfEnabled = async (
     return false;
 };
 
+// Bloom under --e2e reads its own in-memory clipboard, never the Windows one (helpers/clipboard.ts).
 const ensureClipboardContainsPng = async (
     page: Page,
 ): Promise<{ ok: boolean; error?: string }> => {
-    await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"], {
-            origin: "http://localhost:8089",
-        });
-
-    return page.evaluate(async () => {
-        try {
-            if (!navigator.clipboard || !window.ClipboardItem) {
-                return {
-                    ok: false,
-                    error: "Clipboard API or ClipboardItem unavailable.",
-                };
-            }
-
-            const imageResponse = await fetch(
-                "http://localhost:8089/bloom/images/SIL_Logo_80pxTall.png",
-                { cache: "no-store" },
-            );
-            if (!imageResponse.ok) {
-                return {
-                    ok: false,
-                    error: `Failed to fetch clipboard image: ${imageResponse.status}`,
-                };
-            }
-
-            const imageBuffer = await imageResponse.arrayBuffer();
-            const pngBlob = new Blob([imageBuffer], { type: "image/png" });
-            await navigator.clipboard.write([
-                new ClipboardItem({ "image/png": pngBlob }),
-            ]);
-            return { ok: true };
-        } catch (error) {
-            return { ok: false, error: String(error) };
-        }
-    });
+    try {
+        await copyToClipboard(page, { picture: kBird.path });
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error: String(error) };
+    }
 };
 
 const readClipboardText = async (
     page: Page,
 ): Promise<{ ok: boolean; text?: string; error?: string }> => {
-    await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"], {
-            origin: "http://localhost:8089",
-        });
-
-    return page.evaluate(async () => {
-        try {
-            if (!navigator.clipboard) {
-                return { ok: false, error: "Clipboard API unavailable." };
-            }
-            const text = await navigator.clipboard.readText();
-            return { ok: true, text };
-        } catch (error) {
-            return { ok: false, error: String(error) };
-        }
-    });
+    try {
+        return { ok: true, text: (await getClipboard(page)).text ?? "" };
+    } catch (error) {
+        return { ok: false, error: String(error) };
+    }
 };
 
 const writeClipboardText = async (
     page: Page,
     value: string,
 ): Promise<{ ok: boolean; error?: string }> => {
-    await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"], {
-            origin: "http://localhost:8089",
-        });
-
-    return page.evaluate(async (textToWrite) => {
-        try {
-            if (!navigator.clipboard) {
-                return { ok: false, error: "Clipboard API unavailable." };
-            }
-            await navigator.clipboard.writeText(textToWrite);
-            return { ok: true };
-        } catch (error) {
-            return { ok: false, error: String(error) };
-        }
-    }, value);
+    try {
+        await copyToClipboard(page, { text: value });
+        return { ok: true };
+    } catch (error) {
+        return { ok: false, error: String(error) };
+    }
 };
 
 const cropActiveImageForReset = async (
@@ -464,7 +415,10 @@ const clickDialogOkIfVisible = async (page: Page): Promise<void> => {
         .locator('.bloomModalDialog:visible button:has-text("OK")')
         .first();
     if (await okButton.isVisible().catch(() => false)) {
-        await okButton.click({ force: true });
+        // The dialog can close on its own between the check and the click; then there is no OK.
+        await okButton
+            .dispatchEvent("click", undefined, { timeout: slowed(3000) })
+            .catch(() => undefined);
     }
 };
 
@@ -475,16 +429,24 @@ const chooseColorSwatchInDialog = async (
     const swatches = page.locator(
         ".bloomModalDialog:visible .swatch-row .color-swatch",
     );
-    const count = await swatches.count();
-    if (count === 0) {
-        throw new Error("No swatches found in color picker dialog.");
+    // The row starts with the colors used most recently, which earlier tests change, and one of
+    // them can be transparent or partly so. Count only the opaque ones, so swatchIndex always picks a color.
+    const opaqueIndexes = (
+        await swatches.evaluateAll((elements) =>
+            elements.map((element) => {
+                const inner = element.lastElementChild ?? element;
+                return getComputedStyle(inner).backgroundColor;
+            }),
+        )
+    ).flatMap((color, index) =>
+        /^rgb\(/.test(color) || /^rgba\(.*,\s*1\)$/.test(color) ? [index] : [],
+    );
+    if (opaqueIndexes.length === 0) {
+        throw new Error("No opaque swatches found in color picker dialog.");
     }
-    const boundedIndex = Math.min(swatchIndex, count - 1);
-    await swatches
-        .nth(boundedIndex)
-        .locator("div")
-        .last()
-        .click({ force: true });
+    const chosen =
+        opaqueIndexes[Math.min(swatchIndex, opaqueIndexes.length - 1)];
+    await swatches.nth(chosen).locator("div").last().click({ force: true });
     await clickDialogOkIfVisible(page);
 };
 
@@ -513,7 +475,7 @@ const getActiveElementStyleSummary = async (
 test("Workflow 01: navigation image+label command sweep keeps canvas stable and count transitions correct", async ({
     canvasTestContext,
 }) => {
-    test.setTimeout(90000);
+    test.setTimeout(slowed(90000));
 
     await expandNavigationSection(canvasTestContext);
 
@@ -592,7 +554,7 @@ test("Workflow 01: navigation image+label command sweep keeps canvas stable and 
 test("Workflow 02: add-child bubble lifecycle survives middle-child delete and parent cleanup", async ({
     canvasTestContext,
 }) => {
-    test.setTimeout(90000);
+    test.setTimeout(slowed(90000));
 
     const baselineCount = await getCanvasElementCount(canvasTestContext);
     await createElementAndReturnIndex(canvasTestContext, "speech");
@@ -849,7 +811,7 @@ test("Workflow 04: copy/paste text transfers payload only without changing targe
                     )
                 ).text,
             {
-                timeout: 1500,
+                timeout: slowed(1500),
             },
         )
         .toContain("Source Payload Text")
@@ -870,7 +832,7 @@ test("Workflow 04: copy/paste text transfers payload only without changing targe
             .first();
         await targetEditable.click();
         await canvasTestContext.page.keyboard.press("Control+A");
-        await canvasTestContext.page.keyboard.press("Control+V");
+        await pasteFromClipboard(canvasTestContext.page);
     }
 
     await expect
@@ -1135,7 +1097,7 @@ test("Workflow 09: non-navigation text-capable types keep active selection throu
 test("Workflow 10: duplicate creates independent copies for each type that supports duplicate", async ({
     canvasTestContext,
 }) => {
-    test.setTimeout(120000);
+    test.setTimeout(slowed(120000));
 
     const rowsWithDuplicate = canvasMatrix.filter((row) =>
         row.menuCommandLabels.includes("Duplicate"),
@@ -1165,7 +1127,7 @@ test("Workflow 10: duplicate creates independent copies for each type that suppo
 
         const countIncreased = await expect
             .poll(async () => getCanvasElementCount(canvasTestContext), {
-                timeout: 5000,
+                timeout: slowed(5000),
             })
             .toBeGreaterThan(beforeDuplicateCount)
             .then(
@@ -1218,7 +1180,7 @@ test("Workflow 10: duplicate creates independent copies for each type that suppo
 test("Workflow 11: delete command leaves a valid active-selection handoff for each type that supports delete", async ({
     canvasTestContext,
 }) => {
-    test.setTimeout(120000);
+    test.setTimeout(slowed(120000));
 
     const rowsWithDelete = canvasMatrix.filter((row) =>
         row.menuCommandLabels.includes("Delete"),
@@ -1591,7 +1553,7 @@ test("Workflow 17: book-link-grid choose-books command remains available and rep
 test("Workflow 18: mixed workflow across speech/image/video/navigation remains stable through nudge + duplicate/delete", async ({
     canvasTestContext,
 }) => {
-    test.setTimeout(90000);
+    test.setTimeout(slowed(90000));
 
     const speechIndex = await createElementAndReturnIndex(
         canvasTestContext,
