@@ -81,6 +81,51 @@ const parseHeaders = {
 };
 
 /**
+ * How long to wait before each new try of a read that the sandbox's server failed with a 5xx
+ * answer: about a minute in all. The sandbox has outages shorter than that, in which its
+ * parse-server answers 500 with no text to any query (BL-17406). A server that is still failing
+ * after these tries fails the read.
+ */
+const SANDBOX_READ_RETRY_DELAYS_MS = [2000, 5000, 15000, 40000];
+
+/** How long one try of a sandbox read may take before it counts as getting no answer. */
+const SANDBOX_READ_TIMEOUT_MS = slowed(30000);
+
+/**
+ * GET `url` from the sandbox, trying again after each of `retryDelaysMs` while the server answers
+ * with a 5xx status or the request gets no answer. Any other answer, 4xx included, is returned at
+ * once: it says something about the request, which a new try would not change. Only for reads,
+ * because a write that the server failed may still have been made. Throws, saying `describe` and
+ * every try's status, when the last try fails too.
+ */
+export async function getFromSandboxRetryingServerErrors(
+    url: string,
+    headers: Record<string, string>,
+    describe: string,
+    retryDelaysMs: readonly number[] = SANDBOX_READ_RETRY_DELAYS_MS,
+): Promise<Response> {
+    const failures: string[] = [];
+    for (const delayMs of [...retryDelaysMs, undefined]) {
+        try {
+            const response = await fetch(url, {
+                headers,
+                signal: AbortSignal.timeout(SANDBOX_READ_TIMEOUT_MS),
+            });
+            if (response.status < 500) return response;
+            failures.push(`${response.status}: ${await response.text()}`);
+        } catch (error) {
+            failures.push(`no answer (${(error as Error).message})`);
+        }
+        if (delayMs !== undefined)
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    throw new Error(
+        `The sandbox's server failed every one of ${failures.length} tries of ${describe}: ` +
+            `${failures.join("; ")}.`,
+    );
+}
+
+/**
  * Query the sandbox's book records with this parse "where" clause, as the signed-in user when a
  * login is given (the website sends the session token for a user's own records, so a test does
  * too). Returns the records in no particular order.
@@ -96,7 +141,11 @@ async function queryBooksOnDevServer(
     const headers = login
         ? { ...parseHeaders, "X-Parse-Session-Token": login.sessionToken }
         : parseHeaders;
-    const response = await fetch(url, { headers });
+    const response = await getFromSandboxRetryingServerErrors(
+        url,
+        headers,
+        `a query for ${describe} on the parse-server`,
+    );
     if (!response.ok)
         throw new Error(
             `The sandbox parse-server answered ${response.status} to a query for ${describe}: ${await response.text()}`,
@@ -198,8 +247,10 @@ export async function waitForHarvestToFinish(
 export async function countBooksInLanguageOnDevServer(
     languageTag: string,
 ): Promise<number> {
-    const response = await fetch(
+    const response = await getFromSandboxRetryingServerErrors(
         `${BLOOM_LIBRARY_API_URL}/books/?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
+        {},
+        `counting the books in "${languageTag}" through the Bloom Library API`,
     );
     if (!response.ok)
         throw new Error(
