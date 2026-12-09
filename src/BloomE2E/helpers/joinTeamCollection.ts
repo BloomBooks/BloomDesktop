@@ -24,6 +24,7 @@ import { applyRequestedViewport } from "../fixtures/viewport";
 import { newCollectionParentFolder } from "./newCollectionWizard";
 import type { ITestUser } from "./teamCollection";
 import { kTeammateUser } from "./teammate";
+import { copyFolder } from "./folders";
 
 /** The file in a Team Collection's shared folder that a teammate opens to join it. */
 export const kJoinFileName = "Join this Team Collection.JoinBloomTC";
@@ -256,7 +257,7 @@ export function copyBookFolder(
     options: { newId?: boolean; marker?: string } = {},
 ): string {
     const copy = Path.join(destinationParent, newName);
-    fs.cpSync(bookFolder, copy, { recursive: true });
+    copyFolder(bookFolder, copy);
     // A Team Collection's files in a book folder belong to that collection, not to the copy.
     fs.rmSync(Path.join(copy, "TeamCollection.status"), { force: true });
     const oldName = Path.basename(bookFolder);
