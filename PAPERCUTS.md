@@ -19,12 +19,6 @@ House rules:
 
 ---
 
-## 2026-12-04 — vitest's browser project can't start where Windows reserves its port
-
-- **Cut:** `vitest related` (and any run that starts the `browser` project) ends with `listen EACCES ::1:63315` and exit code 1 even when every test passes, because 63315 is in a TCP range Windows has reserved (63300–63399 here; `netsh int ipv4 show excludedportrange protocol=tcp`). `--browser.api.port` did not move it.
-- **Idea:** Set the browser project's port in `vite.config.mts` to one outside the usual Hyper-V/WinNAT reservations, or let it pick a free port; until then, run `--project unit` and say the browser project did not start.
-- **Context:** BL-17282 preflight, related tests. Claude Opus 5.5.
-
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
