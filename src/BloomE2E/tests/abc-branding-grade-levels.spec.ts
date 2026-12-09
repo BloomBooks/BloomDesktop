@@ -38,6 +38,7 @@ import {
 } from "../helpers/readerTools";
 import { enableToolForBook } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "abc-branding-grade-levels", languages: ["en"] },
@@ -70,7 +71,7 @@ test("ABC-BARMM branding shows the grade of a book's level [TC-125]", async ({
 }) => {
     // Nine level steps, each waiting up to 15 s for Bloom's save, and 18 visits to front and back
     // matter pages, on top of making the book; a run here takes about 3 minutes.
-    test.setTimeout(6 * 60 * 1000);
+    test.setTimeout(slowed(6 * 60 * 1000));
 
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     // After makeBookFromTemplate: the settings endpoint needs a current book.

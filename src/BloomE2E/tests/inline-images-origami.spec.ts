@@ -9,7 +9,7 @@
 //
 // Bloom saves nothing about the page while the person is arranging boxes. When they leave Change
 // Layout mode, origami saves the page and asks Bloom to rebuild it
-// (changeLayoutModeToggleClickHandler posts common/saveChangesAndRethinkPageEvent). So the code
+// (setChangeLayoutMode posts common/saveChangesAndRethinkPageEvent). So the code
 // that measures the picture again when the page is set up is what has to fix the offset, and
 // origami does not need to call it itself. This test checks that.
 
@@ -37,6 +37,7 @@ import {
     scrollBlockToTop,
 } from "../helpers/inlineImages";
 import { setChangeLayoutMode, splitSection } from "../helpers/origami";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-origami", languages: ["en"] },
@@ -136,7 +137,7 @@ const makePageWithAPictureLowInItsText = async (
 test("a picture survives having its block cut in half in Change Layout mode [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makePageWithAPictureLowInItsText(page, "Inline Images Origami");
 
     const before = await wherePictureSits(page);

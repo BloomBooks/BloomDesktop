@@ -9,6 +9,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** One invisible character, as Show Invisibles shows it in a text box. */
 export interface IShownInvisible {
@@ -40,7 +41,7 @@ export async function holdShowInvisibles(
     await expect(
         invisiblesIn(box).first(),
         "Holding Ctrl+Shift+Space in the box showed no symbol for any invisible character.",
-    ).toBeAttached({ timeout: 15000 });
+    ).toBeAttached({ timeout: slowed(15000) });
 }
 
 /**
@@ -58,7 +59,7 @@ export async function releaseShowInvisibles(
         await expect(
             invisiblesIn(box),
             "Letting go of Space, with Ctrl and Shift still held, left the symbols for invisible characters in the box.",
-        ).toHaveCount(0, { timeout: 15000 });
+        ).toHaveCount(0, { timeout: slowed(15000) });
     } finally {
         await page.keyboard.up("Shift");
         await page.keyboard.up("Control");

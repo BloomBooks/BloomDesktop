@@ -29,6 +29,7 @@ import {
 } from "../helpers/publish";
 import { getWidgetText, putWidgetOnPage } from "../helpers/widgets";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -46,7 +47,7 @@ test("a Captive Widget Page hides Bloom Player's navigation arrows in the BloomP
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const pages = await step(
         "Make a book with a Widget Page, a Captive Widget Page and a text page",
@@ -92,7 +93,7 @@ test("a Captive Widget Page hides Bloom Player's navigation arrows in the BloomP
     ) =>
         expect
             .poll(() => getPreviewArrowsShown(player), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message,
             })
             .toEqual(expected);

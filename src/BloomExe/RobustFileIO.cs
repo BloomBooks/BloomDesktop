@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using Bloom.ImageProcessing;
 using SIL.Code;
 using SIL.Core.ClearShare;
@@ -55,6 +57,62 @@ namespace Bloom
                 if (RobustIO.IsFileLocked(path))
                     throw;
                 write();
+            }
+        }
+
+        /// <summary>
+        /// True if e, or an exception that e wraps (its InnerException, and so on), says that a
+        /// file could not be opened because something else has it open. Libraries often wrap the
+        /// error that a file open threw in one of their own.
+        /// </summary>
+        public static bool IsOrWrapsFileInUseError(Exception e)
+        {
+            for (var inner = e; inner != null; inner = inner.InnerException)
+            {
+                if (IsFileInUseError(inner))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Run action, which reads or writes files that another process may have open for a
+        /// moment, and return its result. While it fails because something else has a file open,
+        /// wait a little longer each time (up to a second) and run it again, until timeout has
+        /// passed; then rethrow the in-use error. Any other error is thrown at once. action must
+        /// be safe to run again after it failed. (BL-17383)
+        /// </summary>
+        /// <param name="what">What action works on, for the log, such as "the Bloom localization files".</param>
+        /// <param name="isInUseError">Says whether an error that action threw means that a file was
+        /// in use, such as IsOrWrapsFileInUseError, or a test of its own for a library that
+        /// reports such an error in its own way.</param>
+        public static T RetryWhileFileInUse<T>(
+            Func<T> action,
+            TimeSpan timeout,
+            string what,
+            Func<Exception, bool> isInUseError
+        )
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var wait = TimeSpan.FromMilliseconds(100);
+            for (var tries = 1; ; tries++)
+            {
+                try
+                {
+                    var result = action();
+                    if (tries > 1)
+                        SIL.Reporting.Logger.WriteEvent($"{what}: succeeded on try {tries}");
+                    return result;
+                }
+                catch (Exception e) when (isInUseError(e) && stopwatch.Elapsed < timeout)
+                {
+                    if (tries == 1)
+                        SIL.Reporting.Logger.WriteEvent(
+                            $"{what}: a file is in use ({e.Message}); waiting for it"
+                        );
+                    Thread.Sleep(wait);
+                    wait = TimeSpan.FromMilliseconds(Math.Min(wait.TotalMilliseconds * 2, 1000));
+                }
             }
         }
 

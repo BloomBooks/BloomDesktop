@@ -48,6 +48,7 @@ import {
     selectPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -93,7 +94,7 @@ const expectPageShowsPicture = async (
                     ({ width, height }) => ({ width, height }),
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `${where} should show the picture "${picture.fileName}" (${picture.why}) ` +
                     `at its own size, and no other picture.`,
@@ -107,7 +108,7 @@ test("pictures whose file names have special characters show in Edit, the PDF, a
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const book = await step(
         "Make a book with a page for each picture",
@@ -205,7 +206,7 @@ test("pictures whose file names have special characters show in Edit, the PDF, a
                             return { fileName, loaded };
                         },
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message: `After a restart, the Edit tab should show the picture "${picture.fileName}" (${picture.why}).`,
                         },
                     )

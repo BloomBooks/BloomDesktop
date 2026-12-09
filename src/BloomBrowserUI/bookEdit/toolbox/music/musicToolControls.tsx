@@ -46,7 +46,7 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
         MusicToolControls.musicAttrName + "volume";
     private static noMusicAttrValue = "none";
 
-    private narrationPlayer: AudioRecording | undefined;
+    private static narrationPlayer: AudioRecording | undefined;
     private addedListenerToPlayer: boolean;
     public componentDidMount() {
         this.setState(this.getStateFromHtmlOfPage());
@@ -254,16 +254,15 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
             return;
         }
         if (this.state.playing) {
-            this.narrationPlayer?.stopListen();
-            this.narrationPlayer = undefined;
+            MusicToolControls.stopPreviewNarration();
             this.pausePlaying();
             return;
         }
         MusicToolControls.playPageMusic(player);
         // The Music tool's Play reads the page's recordings along with the music.
-        this.narrationPlayer = new AudioRecording();
-        this.narrationPlayer.setupForListen();
-        this.narrationPlayer.listenAsync();
+        MusicToolControls.narrationPlayer = new AudioRecording();
+        MusicToolControls.narrationPlayer.setupForListen();
+        MusicToolControls.narrationPlayer.listenAsync();
         this.setState({ playing: true });
     }
 
@@ -303,6 +302,26 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
     public pausePlaying() {
         this.pausePlayer();
         this.setState({ playing: false });
+    }
+
+    /**
+     * Stop the preview of the background music, and the narration it plays with the music. Does
+     * nothing if no preview is playing.
+     */
+    public stopPreview() {
+        if (!this.state.playing && !MusicToolControls.narrationPlayer) {
+            return;
+        }
+        this.pausePlaying();
+        MusicToolControls.stopPreviewNarration();
+    }
+
+    // Stop the narration a preview plays along with the music, if any.
+    private static stopPreviewNarration() {
+        if (MusicToolControls.narrationPlayer) {
+            MusicToolControls.narrationPlayer.stopListen();
+            MusicToolControls.narrationPlayer = undefined;
+        }
     }
 
     private setRadio(val: string) {
@@ -467,9 +486,11 @@ export class MusicToolAdaptor extends ToolboxToolReactAdaptor {
         }
     }
     public hideTool() {
-        if (this.controlsElement) {
-            this.controlsElement.pausePlaying();
-        }
+        this.stopPlayback();
+    }
+    // See ITool.stopPlayback.
+    public stopPlayback() {
+        this.controlsElement?.stopPreview();
     }
     public newPageReady() {
         if (this.controlsElement) {

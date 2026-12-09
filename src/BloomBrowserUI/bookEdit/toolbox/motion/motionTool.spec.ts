@@ -61,7 +61,10 @@ vi.mock("../../js/workspaceFrames", async (importOriginal) => ({
 }));
 
 vi.mock("../../js/editableDivUtils", () => ({
-    EditableDivUtils: { getPageScale: () => mocks.pageScale },
+    EditableDivUtils: {
+        getPageScale: () => mocks.pageScale,
+        isInHiddenLanguageBlock: () => false,
+    },
 }));
 
 vi.mock("../canvas/canvasElementPageBridge", () => ({

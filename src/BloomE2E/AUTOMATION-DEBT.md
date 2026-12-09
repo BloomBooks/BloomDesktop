@@ -165,6 +165,13 @@ ask is whether it reproduces: a crash that follows a particular file across runs
 right after that file gained an import, is a real problem in that file. One that lands on a
 different file each time, on files the branch never touched, is this entry.
 
+One cause that gives this same exit code is known, and it is not intermittent: under Node 24 on
+Windows, `fs.cpSync` of a folder whose path has any character outside ASCII kills the worker every
+time, with no message (BL-17401). The suite copies with `copyFolder` (`helpers/folders.ts`)
+instead, and `pnpm typecheck` refuses a new `fs.cpSync`. To find where a worker dies, set `PW_RUNNER_DEBUG=1`, which sends the worker's stderr
+straight to the console, and trace each step with `fs.appendFileSync` to a file, which keeps what
+was written before the crash.
+
 seen again 2026-10-06 (`collection-settings-advanced.spec.ts`, BL-16737): once in about twenty runs
 of that file, and this time *after* its first test had passed, so a worker can also die between
 tests, not only at startup. The next five runs of the same file were green.
@@ -193,6 +200,16 @@ at font-chooser's first test. The last three runs that day were clean, and two r
 code in between were too, so it follows neither one test nor that branch. Windows logged no crash
 event for it. The next step is still a crash dump of the worker.
 
+seen again 2026-12-07 (`reupload-sign-language-collision.spec.ts`, BL-17309): the file's first
+two runs both crashed, about two minutes in, near where a passing run ends, though still reported
+at 0ms. A run with `DEBUG=pw:api` and two plain runs after it passed, and so did a run of
+`upload-sign-language-feature.spec.ts` in between. Later the same day it struck
+`reupload-permission-levels.spec.ts` once in three runs, about two and a half minutes in, around
+its first "same book?" dialog. So across the two new files it was three crashes in about ten runs,
+each two to three minutes in, while the older upload tests run alongside never crashed. Both new
+files open that dialog and read it, which no older test does as much; that is the first thing to
+suspect. No dump was taken: procdump is not installed and WER LocalDumps needs an administrator.
+
 ## The Sign in button's trip through the system browser cannot be driven
 
 A test can now sign a Bloom in to dev.bloomlibrary.org for real (`signBloomIntoLibraryForReal`,
@@ -206,6 +223,19 @@ sign-in and sign-out buttons stay manual; every case that merely needs to be sig
 cases) can run. Fix direction: none cheap. A Bloom-hosted login page under `--e2e` would test a
 different flow from the one users have.
 (Found 2026-09-04 automating Test Case ID 211, `bulk-upload-quick-test.spec.ts`.)
+
+## Download for Editing cannot be driven
+
+Bloom Library's "Download for Editing" button hands the book to Bloom through a `bloom://` link
+that the system browser passes to a newly started Bloom, which makes a collection from the book's
+uploaded settings and opens it. No test drives the website or that hand-off. A test that needs a
+book as Bloom Library has it copies the book's files from the sandbox into its own collection
+instead (`downloadBookFromBloomLibrary`, `helpers/bloomLibraryDownload.ts`), which gives Bloom the
+same book with the same id, but not the collection Bloom would make for it, nor the note Bloom
+writes that the book was downloaded for editing. Cost: whatever Bloom does differently with such a
+collection or book goes untested. Fix direction: an `E2eTestingApi` hook that runs the same
+download-and-open code on a book id, without the browser.
+(Found 2026-12-07 automating Test Case ID 204, `reupload-permission-levels.spec.ts`.)
 
 ## Which front end the e2e suite tests depends on what else is running
 
@@ -238,25 +268,6 @@ of master's own tests against a day-old bundle, looking exactly like a regressio
 the fixture does not start a dev server of its own, so a developer still chooses between a rebuild
 and `BLOOM_E2E_VITE_PORT`.
 (Found 2026-09-01 while fixing the top-bar test ids.)
-
-## The Edit tab's page thumbnail menu has no stable test ids, so tests match on localized text
-
-The items `pageThumbnailList.tsx` renders carry no id, class or `data-testid` (all their
-styling is inline), so `src/BloomE2E/helpers/pageThumbnails.ts` has to find "Copy Page" and "Paste Page"
-by their English labels, exactly as the top bar does. Same fix: a `data-testid` per command,
-taken from the `commandId` the menu already has.
-(Found 2026-09-01 while scaffolding src/BloomE2E.)
-
-## One test's tab is the next test's starting state
-
-`fixtures/bloomTest.ts` launches one Bloom per worker, and Playwright gives every test with the
-same fixture options that same worker. So a test that ends on the Edit tab makes the next one
-start there, and `tests/workspace-tabs.spec.ts` fails its opening sanity check with
-`collection: "enabled"` rather than for any reason to do with tabs. `tests/capture-book-page.spec.ts`
-switches back to the collection tab at its end to avoid exactly this, which is a convention no
-helper enforces and nothing reminds a new test about. Fix direction: reset the workspace in the
-fixture's per-test setup, so the tab a test starts on is not a matter of file order.
-(Found 2026-09-01, when adding capture-book-page.spec.ts broke workspace-tabs.spec.ts.)
 
 ## AI-image-editor selectors are an untested cross-repo contract
 
@@ -491,35 +502,6 @@ Fix direction: a click-to-add route on the palette (click the item, then click t
 a test can drive with real presses, which would also help anyone who cannot drag. (Found
 2026-09-04.)
 
-## Saving the reader settings costs the next test in the file its shell document
-
-A spec file may contain at most **one** test that presses OK in the Decodable Reader setup
-dialog. With two, the test after the first save fails at its very first step with "There is no
-toolbox toggle in this document, so Bloom is not showing the Edit tab", and a
-`waitForEditablePage` added in front of it just times out instead.
-
-It is not a product bug, and it is not the save being slow. Measured in a running Bloom
-immediately after `acceptReaderSetup` and again 2, 5, 10 and 20 seconds later, the edit view is
-perfectly healthy every time: `frames=[(main),toolbox,pageList,page]`, one `.bloom-page`, and
-`e2e/isEditingPage` true. The same save-then-reopen sequence inside a *single* test passes. Only
-crossing a test boundary after a save breaks it, and the failing test's page snapshot shows the
-Edit tab selected with the book and the toolbox both present -- in the document the test cannot
-see.
-
-That is the entry above wearing different clothes: saving evidently leaves a second document
-carrying the workspace root's markup, and from the next test on, the worker's page handle is the
-wrong one. The entry above says nobody knows why a second workspace-root document exists at all;
-this is a reproducible way to make one.
-
-Worked around by splitting the reader-setup specs so that no file saves twice
-(`decodable-reader-saves-sample-words`, `decodable-reader-drops-empty-stage` and
-`decodable-reader-cancel` are one behaviour each for this reason, and say so at the top). The
-cost is one Bloom launch per behaviour.
-
-What would fix it: re-resolving the shell page after a save the way `bloomApp.restart` already
-re-resolves it, or finding the duplicate document the entry above is hunting.
-(Found 2026-09-17 while adding e2e tests for the converted Decodable Reader setup dialog.)
-
 ## A test can attach to a shell document Bloom does not drive
 
 More than one document in a run carries the workspace root's markup, and therefore the
@@ -634,14 +616,21 @@ it found), and not the worker crash either (the worker was alive and reported th
 spec passed on its own immediately afterwards, and the other eight files in the same run were
 green.
 
-`Targets seen: none` says the debugging listener answered but had nothing on it, which points at
+`Targets seen: none` says that Playwright's connection had no page on it, which points at
 Bloom still starting rather than at anything the test did. Whether the 90 seconds is simply too
-short on a loaded machine is not known; nobody has caught it with Bloom's own log alongside.
+short on a loaded machine is not known, because it has not happened again since.
+
+When it does happen again, the error goes on to say what Bloom's process was doing when the wait
+gave up (`describeBloomProcess` in `fixtures/launchBloom.ts`): whether it was alive, busy,
+responding and showing a window, how many WebView2 processes it had, whether its HTTP server
+answered, and every target that the CDP endpoint itself listed. A Bloom that is alive, busy and
+has WebView2 targets that are not yet the shell was starting slowly; one that has exited, sits
+idle, is not responding, shows a dialog or has no WebView2 never got there. A target that the
+endpoint lists and that is missing from `Targets seen` is one that Playwright's connection never
+learned about. Add what that says to this entry, and judge the fix from it.
 
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
-file across runs as a real problem in that file rather than this entry. Fix direction: have
-`findShellPage` say what Bloom's process was doing when it gave up (it has the pid), so the next
-occurrence distinguishes a slow start from a Bloom that never got there.
+file across runs as a real problem in that file rather than this entry.
 
 ## The canvas e2e suite is attach-only, so nothing runs it unattended
 
@@ -655,22 +644,6 @@ fixtures (`bloomTest` plus a prepared collection holding a known canvas page); t
 already has everything that shape of suite needs, so after the port, adding it is a config
 edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
 is worth keeping — page loads are the slow part either way.
-
-## Helpers' own deadlines do not stretch under load
-
-`BLOOM_E2E_SLOW` (`fixtures/slowMode.ts`) stretches the four deadlines in `playwright.config.ts`,
-but over 1,100 waits in the fixtures, helpers and tests name their own `timeout`, and those keep
-it. Under `scripts/run-under-load.mjs` a step that is only slow, not stuck, can therefore still
-die at a helper's deadline: an Import button that was not clickable within 5s ended one
-investigation of BL-16873 before the step under test, and a run that ends that way says nothing
-about the race being chased. Most of the 589 `timeout: 30000` are locator actions and `expect`
-assertions that write out the config's own default and could simply drop it. Not all: a
-`toPass()` without one would wait until the test's own deadline, since `expect.timeout` does not
-govern it, and a subprocess call such as `visibleWindowTitles` would have no deadline at all, so
-those need theirs through `slowed()`. The shorter ones need their deadline taken through
-`slowed()`, or a few named deadlines built with it, and a lint rule against a bare number in
-`timeout:` would keep new ones from slipping past.
-(Found 2026-11-29.)
 
 ## A component test lost its connection to the dev server, and we cannot say why
 
@@ -736,25 +709,30 @@ Idea: a periodic run of the suites against an installed Bloom.
 
 Under `--e2e`, Bloom keeps an in-memory clipboard instead of the Windows one: its C# goes through
 `BloomClipboard`, its pages through `utils/bloomClipboard.ts`, and a test fills and reads it with
-`copyToClipboard`, `getClipboard` and `pasteFromClipboard` (`helpers/clipboard.ts`, over the
-`e2e/clipboard` hook). That keeps a test off the developer's clipboard and off any other e2e run's.
+`copyToClipboard`, `getClipboard`, `copyFromSelection` and `pasteFromClipboard`
+(`helpers/clipboard.ts`, over the `e2e/clipboard` hook). `copyFromSelection` and
+`pasteFromClipboard` send the page the copy or paste event that Ctrl+C or Ctrl+V would produce, and
+`pressCopyKeys` and `pressPasteKeys` press the keys as well, with the browser's own copy or paste
+cancelled. That keeps a test off the developer's clipboard and off any other e2e run's. Bloom's
+in-memory clipboard holds only text, HTML, a picture and files, so `helpers/clipboard.ts` keeps
+the custom types of a page's own copy (CKEditor's `cke/id`) beside it and adds them to the next
+paste; a copy that Bloom's own code makes through `bloomClipboard.ts` carries none.
 
-Two things still reach the Windows clipboard, because no Bloom code stands between them and it:
+Some things still reach the Windows clipboard, because no Bloom code stands between them and it:
 
-- **A real Ctrl+C, Ctrl+X or Ctrl+V in a page.** WebView2 copies the selection to the Windows
-  clipboard, or reads the Windows clipboard into the paste event, before any of Bloom's code runs.
-  `talking-book-paste.spec.ts` and the Ctrl+C/Ctrl+V step of `tables-extended.spec.ts` press them.
-  Such a test replaces whatever the developer had copied, and a second e2e run that copies at the
-  same moment can paste the first one's text.
+- **What the browser itself puts on the clipboard for a selection.** `copyFromSelection` builds
+  the HTML of a copy from the selection's DOM when no handler of the page supplies it, which is not
+  the markup Chromium writes (Chromium adds inline styles, for one). `copy-formatted-word.spec.ts`
+  and the copy-and-paste step of `word-breaks-without-spaces.spec.ts` measure what of a copy's
+  formatting survives Chromium's own copy, so they still press the real Ctrl+C and Ctrl+V.
+- **A paste into a plain input box**, where nothing but the browser handles the paste event, so a
+  sent event pastes nothing. `collection-rename-book-paste.spec.ts` puts text on the Windows
+  clipboard with `copyTextInAnotherProgram` and presses the real Ctrl+V.
+- **A real Ctrl+X.** Nothing stands in for a cut yet.
 - **Copying or pasting in a WinForms text box**, such as the Settings dialog's.
 
-A paste a test needs goes through `pasteFromClipboard`, which sends the page the paste event
-Ctrl+V would have produced, filled from Bloom's clipboard. It cannot paste into a plain input box,
-where nothing but the browser handles the event. A copy has no such stand-in yet: the test that
-needs "copy this text" either presses Ctrl+C and accepts the Windows clipboard, or sets Bloom's
-clipboard with `copyToClipboard` when the copy is not what it measures. Fix direction: a
-`copyFromSelection` helper that sends the page a copy event and stores what the page put in its
-clipboardData on Bloom's clipboard; and converting the two specs above.
+Each such test replaces whatever the developer had copied, and a second e2e run that copies at the
+same moment can paste the first one's text.
 (Found 2026-11-02 while automating BL-17014.)
 
 ## The browser's print dialog is reachable only over UI Automation
@@ -783,16 +761,6 @@ Fix direction: none from Bloom's side short of printing through `CoreWebView2.Pr
 settings chosen in code, which would replace the dialog. (Found 2026-11-09 while automating
 BL-16179.)
 
-## A template page's label is hidden under the controls bar, so no test can rename it
-
-The label of a page in a template book (`div.pageLabel[contenteditable=true]`) sits in the space
-above the page that the bar of controls (`.above-page-control-container.bloom-controls-bar`, fixed
-at the top of the page frame) now covers, so a click on it lands on the bar. A person cannot rename
-a template page either: this is a Bloom bug, BL-17185, not only a gap in automation.
-`make-book-from-template-starter.spec.ts` (Test Case ID 79) therefore leaves its template pages with
-the labels they came with, and does not check a label typed by the template's author. Fix
-direction: fix BL-17185, then have that test type a label of its own on each page. (Found
-2026-11-25 while automating Test Case ID 79.)
 
 ## Collection menu commands open Notepad and File Explorer
 

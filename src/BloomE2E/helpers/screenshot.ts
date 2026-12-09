@@ -25,6 +25,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { restoreRequestedViewport } from "../fixtures/viewport";
 import { editablePageFrame, waitForEditablePage } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** An element's image, and the size of that image in pixels. */
 export interface IElementImage {
@@ -48,7 +49,7 @@ export interface IElementImage {
 type CdpMethod = Parameters<CDPSession["send"]>[0];
 
 /** How long any one CDP request may take before we call the driver stuck. */
-const CDP_TIMEOUT_MS = 30000;
+const CDP_TIMEOUT_MS = slowed(30000);
 
 // The largest window we will pretend to have. A book page cannot legitimately need more than this,
 // and an absurd number here would make WebView2 try to allocate an absurd surface.
@@ -62,7 +63,7 @@ const MAX_OVERRIDE_PIXELS = 8000;
  */
 export async function captureCurrentBookPage(
     page: Page,
-    timeoutMs = 90000,
+    timeoutMs = slowed(90000),
 ): Promise<IElementImage> {
     await waitForEditablePage(page, timeoutMs);
     const bloomPage = editablePageFrame(page).locator(".bloom-page").first();
@@ -79,7 +80,7 @@ export async function captureCurrentBookPage(
  */
 export async function captureElement(
     locator: Locator,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<IElementImage> {
     const page = locator.page();
     await locator.waitFor({ state: "visible", timeout: timeoutMs });
@@ -207,7 +208,7 @@ export async function captureElement(
 export async function saveScreenshotIfAsked(
     locators: Locator[],
     name: string,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     const folder = process.env.BLOOM_E2E_SCREENSHOT_DIR;
     if (!folder || locators.length === 0) return;

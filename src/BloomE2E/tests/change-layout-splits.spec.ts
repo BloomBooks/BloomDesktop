@@ -38,6 +38,7 @@ import {
     splitSection,
 } from "../helpers/origami";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -130,7 +131,7 @@ function splitsThatDiffer(before: string[], after: string[]): number[] {
 test("splitting sections of a Basic Text & Image page, typing them and dragging the splitters [Test Case ID 366]", async ({
     page,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Basic Text & Image");
     const [contentPage] = await getContentPages(page);
@@ -410,7 +411,7 @@ test("splitting sections of a Basic Text & Image page, typing them and dragging 
 test("a new Custom page starts in Change Layout mode and keeps the sections it is split into [Test Case ID 366]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Custom");
     const [custom] = await getContentPages(page);

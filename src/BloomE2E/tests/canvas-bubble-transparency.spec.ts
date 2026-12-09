@@ -50,6 +50,7 @@ import {
 } from "../helpers/colorPicker";
 import { cssColorToHex } from "../helpers/cssValues";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -151,7 +152,7 @@ async function expectSaved(
                 // What was saved shows in the failure message when it is not what was expected.
                 return matches(last) ? "as expected" : JSON.stringify(last);
             },
-            { timeout: 15000, message: why },
+            { timeout: slowed(15000), message: why },
         )
         .toBe("as expected");
     await goToPage(page, pageId);
@@ -190,7 +191,7 @@ async function expectBarText(
 ): Promise<void> {
     await expect
         .poll(() => getCanvasElementBackgroundColorBarText(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: why,
         })
         .toBe(text);
@@ -206,7 +207,7 @@ test("A half-transparent bubble keeps its transparency through type changes unti
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -258,7 +259,7 @@ test("A half-transparent bubble keeps its transparency through type changes unti
                             return percent > 20 && percent < 80;
                         },
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message:
                                 "A click in the middle of the alpha slider should make the color about half transparent.",
                         },
@@ -393,7 +394,7 @@ test("A fully transparent Just Text becomes a Caption with the white-to-calico b
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

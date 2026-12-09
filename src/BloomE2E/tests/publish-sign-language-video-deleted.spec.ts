@@ -26,6 +26,7 @@ import {
     videoBoxes,
 } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     // A collection with no sign language yet: the tester sets it from the Web screen.
@@ -76,7 +77,7 @@ test("deleting the book's only video unchecks and disables Sign Language on the 
                 (response) =>
                     response.url().includes(`/bloom/api/${endpoint}`) &&
                     response.request().method() === "GET",
-                { timeout: 60000 },
+                { timeout: slowed(60000) },
             ),
         ),
     );

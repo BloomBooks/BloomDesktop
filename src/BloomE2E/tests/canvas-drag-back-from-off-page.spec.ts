@@ -24,6 +24,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { type IRect } from "../helpers/geometry";
 import { waitForClickToSettle } from "../helpers/realClick";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -177,7 +178,7 @@ test("A speech bubble dragged off the page follows the pointer back onto it whil
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

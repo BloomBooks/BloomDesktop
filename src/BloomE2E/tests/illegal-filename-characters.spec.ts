@@ -41,6 +41,7 @@ import {
 import { selectPage } from "../helpers/pageThumbnails";
 import { realClick } from "../helpers/realClick";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The characters the case names.
 const kCaseCharacters = [..."?:&<>'\"{}"];
@@ -81,7 +82,7 @@ async function makeUntitledBook(
             .locator('.bookTitle .bloom-editable[lang="en"]')
             .first(),
         "test setup: the new book has no title yet",
-    ).toHaveText("", { timeout: 30000, useInnerText: true });
+    ).toHaveText("", { timeout: slowed(30000), useInnerText: true });
     return { oldFolder, coverId: pages[0].id, otherPageId: pages[1].id };
 }
 
@@ -104,7 +105,7 @@ async function giveTitleAndSave(
     await selectPage(page, otherPageId);
     await expect
         .poll(() => fs.existsSync(oldFolder), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The book's folder was never renamed from its placeholder name.",
         })
@@ -148,7 +149,7 @@ test("a title with characters a file name cannot hold gives the book safe file n
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     for (const character of kCaseCharacters) {
         expect(
             kTitle.includes(character),
@@ -204,7 +205,10 @@ test("a title with characters a file name cannot hold gives the book safe file n
             await expect(
                 await clickInGroup(restartedPage, ".bookTitle", "en"),
                 "the cover's title after a restart",
-            ).toHaveText(kTitle, { timeout: 15000, useInnerText: true });
+            ).toHaveText(kTitle, {
+                timeout: slowed(15000),
+                useInnerText: true,
+            });
         },
     );
 
@@ -219,7 +223,7 @@ test("a collection name with characters a file name cannot hold gives the collec
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     expect(
         kWindowsRefuses.test(kCollectionName),
         "test setup: the name has characters Windows refuses in a folder name",
@@ -255,7 +259,7 @@ test("a collection name with characters a file name cannot hold gives the collec
         "Press Restart, and wait for Bloom to rename the folder and reopen the collection",
         async () => {
             const pageClosed = page.waitForEvent("close", {
-                timeout: 60000,
+                timeout: slowed(60000),
             });
             pageClosed.catch(() => undefined);
             // Bloom can tear the page down before Playwright finishes its click; a "closed"
@@ -281,7 +285,7 @@ test("a collection name with characters a file name cannot hold gives the collec
                                   .readdirSync(parent)
                                   .filter((name) => !before.has(name)),
                     {
-                        timeout: 90000,
+                        timeout: slowed(90000),
                         message:
                             "Bloom never moved the collection to one new folder.",
                     },

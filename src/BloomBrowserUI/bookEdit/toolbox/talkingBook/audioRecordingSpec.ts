@@ -459,6 +459,35 @@ describe("audio recording tests", () => {
             expect(recording.playingAudio()).toBe(true);
         });
 
+        it("Listen to the whole page plays nothing if stopped while it was getting ready", async () => {
+            SetupIFrameFromHtml(
+                "<div id='page1'><div class='bloom-translationGroup'><div id='box1' class='bloom-editable bloom-visibility-code-on audio-sentence' data-audiorecordingmode='TextBox'>p>Sentence 1.</p></div></div></div>",
+            );
+            const recording = new AudioRecording();
+            // What starts the player playing.
+            const play = vi
+                .spyOn(
+                    recording as unknown as {
+                        playCurrentInternalAsync: () => Promise<void>;
+                    },
+                    "playCurrentInternalAsync",
+                )
+                .mockResolvedValue(undefined);
+            await recording.listenAsync();
+            expect(
+                play,
+                "Sanity check: Listen that is not stopped plays the audio",
+            ).toHaveBeenCalled();
+
+            play.mockClear();
+            const listening = recording.listenAsync();
+            // Stopped before Listen has got the first audio ready.
+            recording.stopListen();
+            await listening;
+
+            expect(play).not.toHaveBeenCalled();
+        });
+
         it("returns false while preloading", () => {
             SetupIFrameFromHtml(
                 "<div id='page1'><div id='box1' class='bloom-editable audio-sentence' data-audiorecordingmode='TextBox'>p>Sentence 1.</p></div><div id='box2' class='bloom-editable audio-sentence' data-test-preselect='true' data-audiorecordingmode='TextBox'>p>Sentence 2.</p></div></div>",
@@ -1982,6 +2011,76 @@ describe("audio recording tests", () => {
             expect(getHighlightTexts(currentHighlightName)).toEqual([
                 "Page 2 text.",
             ]);
+        });
+
+        // BL-17349: the toolbox calls newPageReady() a second time 600 ms after the first
+        // (useToolLifecycle.ts). A person who pressed Next in between must stay on the sentence
+        // that Next moved to, not be sent back to the first sentence.
+        const twoSentencePage = (n: number) =>
+            `<div class="bloom-translationGroup"><div id="box${n}" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="Sentence"><p><span id="p${n}s1" class="audio-sentence">Page ${n} one.</span> <span id="p${n}s2" class="audio-sentence">Page ${n} two.</span></p></div></div>`;
+
+        // Shows page 1, lets the tool set it up, and presses Next, as a person would.
+        const pressNextOnPage1 = async (showingImageDescriptions: boolean) => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoSentencePage(1));
+            const recording = new AudioRecording();
+            const internals = recording as unknown as {
+                isTalkingBookToolRunning: boolean;
+                showingImageDescriptions: boolean;
+            };
+            internals.isTalkingBookToolRunning = true;
+            internals.showingImageDescriptions = showingImageDescriptions;
+            recording.recordingMode = RecordingMode.Sentence;
+            await recording.handleNewPageReady();
+            await recording.moveToNextAudioElement();
+            expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                "Page 1 two.",
+            );
+            return recording;
+        };
+
+        it.each([false, true])(
+            "keeps the sentence Next moved to when newPageReady comes again for the same page (image descriptions shown: %s)",
+            async (showingImageDescriptions) => {
+                const recording = await pressNextOnPage1(
+                    showingImageDescriptions,
+                );
+
+                // System under test: the toolbox's repeated call.
+                await recording.handleNewPageReady();
+
+                expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                    "Page 1 two.",
+                );
+                expect(getHighlightTexts(currentHighlightName)).toEqual([
+                    "Page 1 two.",
+                ]);
+            },
+        );
+
+        // Going back to page 1 loads it again: a new body whose sentences have the same ids, so
+        // only the check for a new body can tell it from the toolbox's repeated call.
+        it("still starts at the first sentence when newPageReady comes for a newly loaded page, even the same one", async () => {
+            const recording = await pressNextOnPage1(false);
+            const oldBody = recording.getPageDocBody();
+
+            // SetupIFrameFromHtml keeps the body element and replaces only what is in it, so
+            // load the page into a new body instead, as navigating to it does.
+            const pageDocument = getPageWindow()!.document;
+            const newBody = pageDocument.createElement("body");
+            newBody.innerHTML = twoSentencePage(1);
+            pageDocument.documentElement.replaceChild(
+                newBody,
+                pageDocument.body,
+            );
+            expect(recording.getPageDocBody()).toBe(newBody);
+            expect(newBody).not.toBe(oldBody);
+
+            await recording.handleNewPageReady();
+
+            expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                "Page 1 one.",
+            );
         });
     });
 

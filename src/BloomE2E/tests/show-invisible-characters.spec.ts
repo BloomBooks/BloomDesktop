@@ -19,6 +19,7 @@ import {
     isShowInvisiblesFontLoaded,
     releaseShowInvisibles,
 } from "../helpers/showInvisibles";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "show-invisibles", languages: ["en"] },
@@ -42,7 +43,7 @@ test("holding Ctrl+Shift+Space shows the invisible characters in a text box [Tes
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a book with a page of text", async () => {
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Just Text", 1);
@@ -69,7 +70,7 @@ test("holding Ctrl+Shift+Space shows the invisible characters in a text box [Tes
             .poll(() => getShownInvisibleNames(page), {
                 message:
                     "a bubble should name each kind of invisible character",
-                timeout: 1500,
+                timeout: slowed(1500),
             })
             .toEqual(
                 expect.arrayContaining(EXPECTED_INVISIBLES.map((i) => i.name)),

@@ -35,6 +35,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { cssColorToHex } from "../helpers/cssValues";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -114,12 +115,14 @@ async function expectSavedRedElement(
             savedShapes: kind === redShapes ? undefined : shapes,
         };
     };
-    await expect.poll(describeSaved, { timeout: 15000, message: why }).toEqual({
-        style,
-        backgroundColors: [kRed],
-        redShapes,
-        savedShapes: undefined,
-    });
+    await expect
+        .poll(describeSaved, { timeout: slowed(15000), message: why })
+        .toEqual({
+            style,
+            backgroundColors: [kRed],
+            redShapes,
+            savedShapes: undefined,
+        });
     await goToPage(page, pageId);
     await selectCanvasElement(page, index);
 }
@@ -128,7 +131,7 @@ test("A text block keeps its background color when its Element Type changes to E
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

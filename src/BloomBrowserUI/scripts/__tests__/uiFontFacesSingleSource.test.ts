@@ -16,7 +16,6 @@ const excludedDirNames = new Set(["node_modules", "dist", ".vite", ".git"]);
 // Specific third-party directories we don't own.
 const excludedPaths = [
     path.join("bookEdit", "html", "font-awesome"), // third-party; linked only in the toolbox doc
-    "Readium", // third-party epub reader assets
 ];
 
 // The single permitted source of UI @font-face declarations.

@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
+
+- **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
+- **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
+- **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
+
 ## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
 
 - **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
@@ -159,40 +165,6 @@ House rules:
 - **Idea:** Find what differs when `watchBloomExe.mjs` spawns dotnet watch (`--vite-port`/`--label` args, control-port env, stdout piping) and make the launcher print dotnet watch's later output or the Bloom PID's window titles when it gives up, so the failure is diagnosable. Consider making the timeout configurable.
 - **Context:** worktree Format-Gear-Positioning-356 at the Version6.5 tip, while fixing BL-16809; hit by Claude.
 - seen again 2026-09-22: main worktree `C:\github\BloomDesktop` on Version6.5, three launches in a row, this time with `--nowatch`, so the `dotnet watch` layer is not the culprit. The log stops after `dotnet PID: <n>`. Running `node ./src/BloomBrowserUI/scripts/dev.mjs --port 51990` and then `dotnet run --project src/BloomExe/BloomExe.csproj -- --automation --vite-port 51990` by hand reached the marker in about 20s and drove fine for an hour. Worth ruling out stdout piping from a plain `dotnet run` child before anything else. Hit by Claude while doing BL-16893.
-
-## 2026-09-04 — An e2e test cannot use a data-testid you just added to the front end
-- **Cut:** `src/BloomE2E` launches a real `Bloom.exe`, and that Bloom loads its UI from the
-  shared `output\browser`, not from a Vite dev server. So a `data-testid` added to a `.tsx`
-  file is invisible to the test until someone repopulates `output\browser` with a full
-  `pnpm build`, which AGENTS.md tells agents not to run, because it wrecks the dev server and
-  the Bloom the developer has running against it. The add-e2e-test skill says to prefer a
-  testid over matching an English label, and the environment says the testid cannot take
-  effect. The failure does not look like a build problem: the locator finds nothing, in a
-  Bloom whose markup is correct in the source you are reading, so it reads as a wrong selector
-  and you go looking for a different one. Cost, roughly an hour, twice.
-- **Workaround:** start a Vite dev server on port 5173 and set `BLOOM_E2E_VITE_PORT=5173` for
-  the run (README, "Testing a front-end change"). That needs 5173 free, which it was not here:
-  another project's dev server held it. Failing that, match an English `aria-label` the front
-  end already writes, or ask the developer to run the full build once no Bloom is running from
-  that worktree.
-- **Idea:** have the e2e fixture build the front end into its own tree (the way
-  `build/agent-vite.sh` already does) and point the Bloom it launches at that, so a test runs
-  against the source in the worktree rather than against whatever was last built, on whatever
-  port is free.
-- **Context:** the Add-Tables branch's e2e tests, 2026-09-04; ported to the e2e-infrastructure
-  branch with the tests' helpers.
-- **Update 2026-09-05:** the fixture now refuses to launch a Bloom whose bundle, or whose
-  `Bloom.dll`, is older than its source, and names the newer file (`assertBuildIsNotStale` in
-  `src/BloomE2E/fixtures/launchBloom.ts`). The stale build still has to be rebuilt by hand, or
-  bypassed with `BLOOM_E2E_VITE_PORT`, but it can no longer fail a test in silence.
-- **Seen again 2026-09-07:** the `BLOOM_E2E_VITE_PORT` escape covers only the front end. A C#
-  edit makes `Bloom.dll` stale, and `build/agent-dotnet.sh` cannot clear it: it builds into a
-  private per-terminal tree by design, while `assertBuildIsNotStale` reads
-  `output\Debug\AnyCPU\Bloom.dll`. So the only way through is a plain
-  `dotnet build src/BloomExe/BloomExe.csproj`, which needs the developer's Bloom stopped first
-  (MSB3027) -- the one thing AGENTS.md otherwise arranges for agents never to have to do. Cost
-  here: 16 failed tests and a full suite run. Worth saying in the fixture's error text, which
-  names the file but not how to rebuild it.
 
 ## 2026-09-02 — Two BloomE2E sessions on one machine compete for the same port block
 
@@ -369,3 +341,14 @@ content-copy steps the tests need.
   holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
   `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
   its own test host, or say that an orphan is still holding the tree.
+
+## 2026-12-08 — run-bloom: driveCollectionSettings.mjs misses a Bloom that restarted
+
+- **Cut:** After a collection restart, WebView2 listened for CDP only on `[::1]:8094`, but
+  `driveCollectionSettings.mjs` connects to `127.0.0.1`, so it reported "No Bloom main window".
+  And while the collection reopens, its `saveCollectionSettings` wait (and any script) asking
+  `api/collection/settings` raises a native "Cannot Find API Endpoint" message box that keeps
+  Bloom from reopening until someone closes it.
+- **Idea:** Connect to `localhost` (as the other run-bloom scripts can), and wait on the
+  launcher's status or `common/instanceInfo` rather than a collection endpoint during a restart.
+- **Context:** BL-17193, checking what a user sees when tables are unavailable.

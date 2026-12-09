@@ -35,6 +35,7 @@ import {
     waitForWholeBoxRecording,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -49,7 +50,7 @@ const sentences = ["The cat sat down.", "The dog ran away."];
 test("deletes sentence recordings replaced by a whole-text-box recording once the book is opened again [Test Case ID 511]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     // "By Whole Text Box" is a Pro-tier feature (FeatureRegistry's WholeTextBoxAudio), and so is
     // Import Recording, which this test uses to record the paragraph again as one text box.
@@ -87,7 +88,7 @@ test("deletes sentence recordings replaced by a whole-text-box recording once th
         await clickInGroup(page, group, "en");
         await expect
             .poll(() => isCheckEnabled(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The tool never enabled Check for the recorded sentences, so it does not know about the recordings.",
             })
@@ -129,7 +130,7 @@ test("deletes sentence recordings replaced by a whole-text-box recording once th
         for (const id of sentenceIds)
             await expect
                 .poll(() => fs.existsSync(narrationFilePath(bookFolder, id)), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: `The recording of sentence ${id} is still in the book's audio folder, although the book no longer uses it.`,
                 })
                 .toBe(false);

@@ -11,6 +11,7 @@
 // test reads the uploaded HTML from there to see what Bloom actually sent.
 
 import { xmatterPackInBookHtml } from "./bookHtml";
+import { slowed } from "../fixtures/slowMode";
 
 /** The sandbox parse-server, where the book records live. */
 export const DEV_PARSE_SERVER_URL = "https://dev-server.bloomlibrary.org/parse";
@@ -43,6 +44,14 @@ export interface IBookOnServer {
     /** The email of the account that uploaded it. */
     uploaderEmail: string | undefined;
     /**
+     * The parse-server id of the account Bloom Library names as the book's uploader, which an
+     * upload with "Change the official uploader" ticked changes. Compare it with
+     * IBloomLibraryLogin.userId: unlike the email, the id is there whoever reads the record.
+     */
+    uploaderId: string | undefined;
+    /** Whether Bloom Library shows the book as a draft. */
+    draft: boolean;
+    /**
      * Where the book's files are on S3, as Bloom wrote it (BloomS3Client.GetBaseUrl): URL-encoded
      * with the slashes as %2f and spaces as +. Ends with the book folder's name.
      */
@@ -72,6 +81,51 @@ const parseHeaders = {
 };
 
 /**
+ * How long to wait before each new try of a read that the sandbox's server failed with a 5xx
+ * answer: about a minute in all. The sandbox has outages shorter than that, in which its
+ * parse-server answers 500 with no text to any query (BL-17406). A server that is still failing
+ * after these tries fails the read.
+ */
+const SANDBOX_READ_RETRY_DELAYS_MS = [2000, 5000, 15000, 40000];
+
+/** How long one try of a sandbox read may take before it counts as getting no answer. */
+const SANDBOX_READ_TIMEOUT_MS = slowed(30000);
+
+/**
+ * GET `url` from the sandbox, trying again after each of `retryDelaysMs` while the server answers
+ * with a 5xx status or the request gets no answer. Any other answer, 4xx included, is returned at
+ * once: it says something about the request, which a new try would not change. Only for reads,
+ * because a write that the server failed may still have been made. Throws, saying `describe` and
+ * every try's status, when the last try fails too.
+ */
+export async function getFromSandboxRetryingServerErrors(
+    url: string,
+    headers: Record<string, string>,
+    describe: string,
+    retryDelaysMs: readonly number[] = SANDBOX_READ_RETRY_DELAYS_MS,
+): Promise<Response> {
+    const failures: string[] = [];
+    for (const delayMs of [...retryDelaysMs, undefined]) {
+        try {
+            const response = await fetch(url, {
+                headers,
+                signal: AbortSignal.timeout(SANDBOX_READ_TIMEOUT_MS),
+            });
+            if (response.status < 500) return response;
+            failures.push(`${response.status}: ${await response.text()}`);
+        } catch (error) {
+            failures.push(`no answer (${(error as Error).message})`);
+        }
+        if (delayMs !== undefined)
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    throw new Error(
+        `The sandbox's server failed every one of ${failures.length} tries of ${describe}: ` +
+            `${failures.join("; ")}.`,
+    );
+}
+
+/**
  * Query the sandbox's book records with this parse "where" clause, as the signed-in user when a
  * login is given (the website sends the session token for a user's own records, so a test does
  * too). Returns the records in no particular order.
@@ -83,11 +137,15 @@ async function queryBooksOnDevServer(
 ): Promise<IBookOnServer[]> {
     const url =
         `${DEV_PARSE_SERVER_URL}/classes/books?where=${encodeURIComponent(JSON.stringify(where))}` +
-        `&include=uploader&keys=title,bookInstanceId,tags,uploader,baseUrl,createdAt,brandingProjectName,harvestState,harvestStartedAt,updatedAt&limit=1000`;
+        `&include=uploader&keys=title,bookInstanceId,tags,uploader,draft,baseUrl,createdAt,brandingProjectName,harvestState,harvestStartedAt,updatedAt&limit=1000`;
     const headers = login
         ? { ...parseHeaders, "X-Parse-Session-Token": login.sessionToken }
         : parseHeaders;
-    const response = await fetch(url, { headers });
+    const response = await getFromSandboxRetryingServerErrors(
+        url,
+        headers,
+        `a query for ${describe} on the parse-server`,
+    );
     if (!response.ok)
         throw new Error(
             `The sandbox parse-server answered ${response.status} to a query for ${describe}: ${await response.text()}`,
@@ -98,7 +156,8 @@ async function queryBooksOnDevServer(
             bookInstanceId: string;
             title: string;
             tags?: string[];
-            uploader?: { email?: string };
+            uploader?: { objectId?: string; email?: string };
+            draft?: boolean;
             baseUrl: string;
             createdAt: string;
             brandingProjectName?: string;
@@ -117,6 +176,8 @@ async function queryBooksOnDevServer(
             .filter((tag) => tag.startsWith(bookshelfPrefix))
             .map((tag) => tag.substring(bookshelfPrefix.length)),
         uploaderEmail: r.uploader?.email,
+        uploaderId: r.uploader?.objectId,
+        draft: r.draft ?? false,
         baseUrl: r.baseUrl,
         createdAt: r.createdAt,
         subscription: r.brandingProjectName || undefined,
@@ -140,6 +201,42 @@ export async function findBooksOnDevServer(
 }
 
 /**
+ * Wait until the sandbox's harvester has finished with the latest upload of the book with this
+ * book instance id: its record's harvestState is "Done" (or "Failed"). An upload sets it to "New"
+ * or "Updated", and the harvester starts on the book about a minute later.
+ *
+ * A test calls this before an upload whose record must not be overwritten by the harvester's work
+ * on the upload before it. When the harvester finishes, it writes back the record as it read it
+ * when it started, with the bookshelf tags reset to the ones the uploaded collection names
+ * (BL-16921), so an upload that lands while it is still busy can lose what it changed.
+ */
+export async function waitForHarvestToFinish(
+    bookInstanceId: string,
+): Promise<IBookOnServer> {
+    const deadline = Date.now() + slowed(600000);
+    let books: IBookOnServer[] = [];
+    while (Date.now() < deadline) {
+        books = await findBooksOnDevServer([bookInstanceId]);
+        if (books.length > 1)
+            throw new Error(
+                `The sandbox has ${books.length} books with the id ${bookInstanceId}, not one.`,
+            );
+        if (
+            books.length === 1 &&
+            (books[0].harvestState === "Done" ||
+                books[0].harvestState === "Failed")
+        )
+            return books[0];
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+    }
+    throw new Error(
+        `The sandbox's harvester did not finish with book ${bookInstanceId} within 10 minutes ` +
+            `(its harvestState is ${books[0]?.harvestState ?? "missing: no such book"}). Has the ` +
+            `sandbox's harvester stopped?`,
+    );
+}
+
+/**
  * How many books the sandbox counts in this language, by the same Bloom Library API query that
  * Bloom's Collection tab progress bar makes (BloomLibraryBookApiClient.GetBookCountByLanguage):
  * the books whose language is this tag, leaving out drafts, rebrands and books out of circulation.
@@ -150,8 +247,10 @@ export async function findBooksOnDevServer(
 export async function countBooksInLanguageOnDevServer(
     languageTag: string,
 ): Promise<number> {
-    const response = await fetch(
+    const response = await getFromSandboxRetryingServerErrors(
         `${BLOOM_LIBRARY_API_URL}/books/?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
+        {},
+        `counting the books in "${languageTag}" through the Bloom Library API`,
     );
     if (!response.ok)
         throw new Error(
@@ -536,7 +635,7 @@ export async function deleteBookFromDevServer(
             `The Bloom Library API answered ${response.status} to deleting book ${book.objectId} ` +
                 `("${book.title}") from the sandbox: ${await response.text()}`,
         );
-    const deadline = Date.now() + 30000;
+    const deadline = Date.now() + slowed(30000);
     while (Date.now() < deadline) {
         const left = await findBooksOnDevServer([book.bookInstanceId]);
         if (!left.some((b) => b.objectId === book.objectId)) return;

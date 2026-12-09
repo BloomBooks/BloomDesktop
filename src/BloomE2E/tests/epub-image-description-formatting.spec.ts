@@ -42,6 +42,7 @@ import {
     type ITextRunFormatting,
 } from "../helpers/selectionToolbar";
 import { enableToolForBook } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -89,7 +90,7 @@ test("words of an image description keep their bold, italic and color in a flowa
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const picturePage = await step(
         "Make a book with a page that has a picture and some text",

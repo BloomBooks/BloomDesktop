@@ -33,6 +33,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -84,7 +85,7 @@ test("a description written into a Template Starter template's page shows in Add
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // The Add Page helpers find the dialog and its buttons by their English wording, and a freshly
     // launched Bloom takes its UI language from the operating system.
@@ -197,7 +198,7 @@ test("a description written into a Template Starter template's page shows in Add
                     .locator("#previewDescriptionTextContainer")
                     .getByText(PAGE_DESCRIPTION, { exact: true }),
                 `the Add Page dialog does not show the description of the template's "${PAGE_LABEL}" page`,
-            ).toBeVisible({ timeout: 15000 });
+            ).toBeVisible({ timeout: slowed(15000) });
             await closeAddPageDialog(page);
         },
     );
