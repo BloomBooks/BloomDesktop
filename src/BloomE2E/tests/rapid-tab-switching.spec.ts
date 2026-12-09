@@ -5,8 +5,8 @@
 // a switch before the next click. After each burst it waits for Bloom to settle and checks that:
 //
 // - Bloom ends up on the last tab it was asked for, and the top bar shows that same tab (only
-//   when the burst's switches overlapped; a burst that Bloom answered one switch at a time is
-//   noted in the test's report instead);
+//   when a click came while Bloom still had a switch to answer; a burst that Bloom answered one
+//   switch at a time is noted in the test's report instead);
 // - no tab stays greyed out, in Bloom or in the top bar (the case allows them to be greyed for a
 //   moment during the switches);
 // - that tab shows what it should: the page being edited, the publish destinations, or the
@@ -58,20 +58,19 @@ const kBursts: WorkspaceTabId[][] = [
 ];
 
 /**
- * Keeps the workspace/selectTab requests the top bar sends, which of them are still open, and the
- * most that were open at once since the last resetPeak().
+ * Keeps the workspace/selectTab requests the top bar sends, and which of them are still open as
+ * far as Playwright has heard. Playwright can hear that a request finished after the page has
+ * already sent the next one, so openCount() can be one too many for a moment.
  */
 function watchTabRequests(page: Page) {
     const asked: WorkspaceTabId[] = [];
     const open = new Set<Request>();
-    let peakOpen = 0;
     const isSelectTab = (request: Request) =>
         new URL(request.url()).pathname.endsWith("/workspace/selectTab");
     const onRequest = (request: Request) => {
         if (!isSelectTab(request)) return;
         asked.push(JSON.parse(request.postData() ?? "{}").tab);
         open.add(request);
-        peakOpen = Math.max(peakOpen, open.size);
     };
     const onDone = (request: Request) => {
         open.delete(request);
@@ -82,10 +81,6 @@ function watchTabRequests(page: Page) {
     return {
         asked: () => [...asked],
         openCount: () => open.size,
-        peakOpen: () => peakOpen,
-        resetPeak: () => {
-            peakOpen = open.size;
-        },
         stop: () => {
             page.off("request", onRequest);
             page.off("requestfinished", onDone);
@@ -116,8 +111,15 @@ async function tabShownSelected(page: Page): Promise<string> {
     );
 }
 
-/** Click the real top-bar tabs in order, each click straight after the one before. */
-async function clickTabsInABurst(page: Page, tabs: WorkspaceTabId[]) {
+/**
+ * Click the real top-bar tabs in order, each click straight after the one before. Returns whether
+ * any click came while Bloom still had a request to change tabs to answer.
+ */
+async function clickTabsInABurst(
+    page: Page,
+    tabs: WorkspaceTabId[],
+    requests: ReturnType<typeof watchTabRequests>,
+): Promise<boolean> {
     // Measure first, so nothing between two clicks waits on the page. The tabs do not move while
     // a book is selected: all three are shown, at the left of the top bar.
     const centres = new Map<WorkspaceTabId, { x: number; y: number }>();
@@ -132,10 +134,13 @@ async function clickTabsInABurst(page: Page, tabs: WorkspaceTabId[]) {
             y: box.y + box.height / 2,
         });
     }
+    let aClickCameWhileARequestWasOpen = false;
     for (const tab of tabs) {
         const { x, y } = centres.get(tab)!;
+        if (requests.openCount() > 0) aClickCameWhileARequestWasOpen = true;
         await page.mouse.click(x, y);
     }
+    return aClickCameWhileARequestWasOpen;
 }
 
 /** Wait until Bloom has answered every request to change tabs that it was sent. */
@@ -151,33 +156,52 @@ async function expectEveryRequestAnswered(
 }
 
 /**
- * Check that Bloom settled on the given tab, the last one it was asked for, with the top bar
- * showing that same tab as selected.
+ * Check that Bloom settled on the last tab it was asked for, with the top bar showing that same
+ * tab as selected.
+ *
+ * The top bar holds a click that comes while a request is open and sends it once Bloom answers,
+ * so a request can follow a moment when none is open. Which request was the last is therefore
+ * read again each time the check is tried, and the check passes only once none is open.
  */
-async function expectSettledOn(page: Page, tab: WorkspaceTabId) {
+async function expectSettledOnTheLastTabAskedFor(
+    page: Page,
+    requests: ReturnType<typeof watchTabRequests>,
+) {
     await expect
         .poll(
             async () => {
-                const { tabStates } = await getTabs(page);
-                return {
-                    // Only the three tabs: Bloom's reply carries other fields beside them.
-                    tabStates: Object.fromEntries(
-                        kAllTabs.map((t) => [t, tabStates[t]]),
-                    ),
-                    shownSelected: await tabShownSelected(page),
-                };
+                const open = requests.openCount();
+                if (open > 0)
+                    return [
+                        `${open} request(s) to change tabs not answered yet`,
+                    ];
+                const lastAsked = requests.asked().at(-1);
+                const [{ tabStates }, shownSelected] = await Promise.all([
+                    getTabs(page),
+                    tabShownSelected(page),
+                ]);
+                const problems: string[] = [];
+                // Only the three tabs: Bloom's reply carries other fields beside them.
+                for (const t of kAllTabs) {
+                    const expected = t === lastAsked ? "active" : "enabled";
+                    if (tabStates[t] !== expected)
+                        problems.push(
+                            `Bloom has the ${t} tab ${tabStates[t]}, where the last request asked for ${lastAsked}`,
+                        );
+                }
+                if (shownSelected !== lastAsked)
+                    problems.push(
+                        `the top bar shows ${shownSelected || "no tab"} as selected, where the last request asked for ${lastAsked}`,
+                    );
+                return problems;
             },
             {
                 timeout: slowed(30000),
-                message: `Bloom did not settle on the ${tab} tab, the last one it was asked for.`,
+                message:
+                    "Bloom did not settle on the last tab it was asked for.",
             },
         )
-        .toEqual({
-            tabStates: Object.fromEntries(
-                kAllTabs.map((t) => [t, t === tab ? "active" : "enabled"]),
-            ),
-            shownSelected: tab,
-        });
+        .toEqual([]);
 }
 
 /** Check that Bloom unlocked navigation and left no tab greyed out, in Bloom or in the top bar. */
@@ -290,11 +314,15 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                 `Flip the tabs fast: ${burst.join(", ")} (burst ${index + 1} of ${kBursts.length})`,
                 async () => {
                     const askedBefore = requests.asked().length;
-                    requests.resetPeak();
-                    await clickTabsInABurst(page, burst);
+                    const overlapped = await clickTabsInABurst(
+                        page,
+                        burst,
+                        requests,
+                    );
                     // The top bar ignores a click on the tab already showing or on a greyed one,
-                    // so which clicks became requests depends on timing. Bloom should end on the
-                    // last tab it was asked for, whichever that was.
+                    // and while a request is open it sends only the latest click once Bloom
+                    // answers, so which clicks became requests depends on timing. Bloom should
+                    // end on the last tab it was asked for, whichever that was.
                     await expect
                         .poll(() => requests.asked().length, {
                             timeout: slowed(10000),
@@ -302,24 +330,23 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                                 "The burst of clicks sent Bloom no request to change tabs.",
                         })
                         .toBeGreaterThan(askedBefore);
-                    const settledOn = requests.asked().at(-1)!;
                     await expectEveryRequestAnswered(requests);
-                    // The check of where Bloom settled is for switches that overlap: Bloom had a
-                    // switch still to answer when the next one came. page.mouse.click() returns
-                    // only once the page has handled the click, and after a tab change the page
-                    // is busy, so on a slow machine Bloom can answer each switch before the next
+                    await expectEveryTabAvailable(page);
+                    // The check of where Bloom settled is for switches that overlap: a click came
+                    // while Bloom still had a switch to answer. page.mouse.click() returns only
+                    // once the page has handled the click, and after a tab change the page is
+                    // busy, so on a slow machine Bloom can answer each switch before the next
                     // click comes. Such a burst never reaches the race this test is for, so it
                     // is noted in the report, and which tab it settled on is not checked.
-                    const peakOpen = requests.peakOpen();
-                    await expectEveryTabAvailable(page);
-                    if (peakOpen >= 2) {
-                        await expectSettledOn(page, settledOn);
+                    if (overlapped) {
+                        await expectSettledOnTheLastTabAskedFor(page, requests);
                     } else {
                         test.info().annotations.push({
                             type: "burst did not overlap",
-                            description: `burst ${index + 1}: Bloom answered each request to change tabs before the next click came (at most ${peakOpen} open at once), so where it settled was not checked`,
+                            description: `burst ${index + 1}: Bloom answered each request to change tabs before the next click came, so where it settled was not checked`,
                         });
                     }
+                    const settledOn = requests.asked().at(-1)!;
                     await expectTabShowsItsContent(
                         page,
                         settledOn,
