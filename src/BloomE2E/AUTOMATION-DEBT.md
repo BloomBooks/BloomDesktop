@@ -168,8 +168,7 @@ different file each time, on files the branch never touched, is this entry.
 One cause that gives this same exit code is known, and it is not intermittent: under Node 24 on
 Windows, `fs.cpSync` of a folder whose path has any character outside ASCII kills the worker every
 time, with no message (BL-17401). The suite copies with `copyFolder` (`helpers/folders.ts`)
-instead, so a crash that follows one test every time is worth checking for a new `fs.cpSync`
-first. To find where a worker dies, set `PW_RUNNER_DEBUG=1`, which sends the worker's stderr
+instead, and `pnpm typecheck` refuses a new `fs.cpSync`. To find where a worker dies, set `PW_RUNNER_DEBUG=1`, which sends the worker's stderr
 straight to the console, and trace each step with `fs.appendFileSync` to a file, which keeps what
 was written before the crash.
 

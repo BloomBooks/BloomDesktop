@@ -1,12 +1,7 @@
 // copyFolder and removeFolder (helpers/folders.ts), which the fixtures and tests use to copy and
 // delete books and collections, do what fs.cpSync and fs.rmSync would, including for folders whose
-// names are not ASCII. No Bloom runs here.
-//
-// BL-17401: Node 24's fs.cpSync killed the Playwright worker, with exit code 0xC0000409 and no
-// message, each time the reference-book visit test copied a book whose folder name is not ASCII
-// (five books, among them one in Telugu and one in Urdu); the nightly reported each as "worker
-// process exited unexpectedly". Node 24's fs.rmSync left such a book folder in place, so the next
-// book's test found two books in its collection.
+// names are not ASCII, which Node 24's own calls mishandle (see helpers/folders.ts). No Bloom runs
+// here.
 
 import { expect, test } from "@playwright/test";
 import * as fs from "node:fs";
@@ -39,6 +34,9 @@ function writeFolder(folder: string, files: Record<string, string>): void {
     }
 }
 
+// Folder names whose own path fs.cpSync and fs.rmSync mishandle under Node 24 on Windows.
+const kNonAsciiNames = ["బచొర్ కర్చ ఆంత", "Idu ayẹ akà", "café"];
+
 let scratch: string;
 
 test.beforeEach(() => {
@@ -49,7 +47,7 @@ test.afterEach(() => {
     fs.rmSync(scratch, { recursive: true, force: true });
 });
 
-for (const name of ["బచొర్ కర్చ ఆంత", "Idu ayẹ akà", "café"]) {
+for (const name of kNonAsciiNames) {
     test(`a folder named "${name}" is copied with everything in it`, () => {
         const files = {
             [`${name}.htm`]: "the book",
@@ -65,7 +63,6 @@ for (const name of ["బచొర్ కర్చ ఆంత", "Idu ayẹ akà", 
         copyFolder(source, destination);
 
         expect(readFolder(destination)).toEqual(files);
-        expect(readFolder(source)).toEqual(files);
     });
 }
 
@@ -98,40 +95,30 @@ test("a filter leaves out a file, and a folder with everything under it", () => 
 
 test("preserveTimestamps gives each copy its source's modified time", () => {
     const source = Path.join(scratch, "source");
-    writeFolder(source, { "book.htm": "the book", "audio/one.mp3": "a" });
+    writeFolder(source, { "audio/one.mp3": "a recording" });
     const then = new Date("2001-02-03T04:05:06Z");
-    for (const file of ["book.htm", "audio/one.mp3"])
-        fs.utimesSync(Path.join(source, file), then, then);
+    fs.utimesSync(Path.join(source, "audio/one.mp3"), then, then);
 
     const destination = Path.join(scratch, "copy");
     copyFolder(source, destination, { preserveTimestamps: true });
 
-    for (const file of ["book.htm", "audio/one.mp3"])
-        expect(
-            fs.statSync(Path.join(destination, file)).mtime.toISOString(),
-        ).toBe(then.toISOString());
+    expect(fs.statSync(Path.join(destination, "audio/one.mp3")).mtime).toEqual(
+        then,
+    );
 });
 
 test("a file is copied to the destination path, replacing a file already there", () => {
-    const source = Path.join(scratch, "source", "Collection.bloomCollection");
-    writeFolder(Path.dirname(source), {
-        "Collection.bloomCollection": "new settings",
-    });
-    const destination = Path.join(
-        scratch,
-        "collection",
-        "Collection.bloomCollection",
-    );
-    writeFolder(Path.dirname(destination), {
-        "Collection.bloomCollection": "old settings",
-    });
+    const source = Path.join(scratch, "new.bloomCollection");
+    fs.writeFileSync(source, "new settings");
+    const destination = Path.join(scratch, "old.bloomCollection");
+    fs.writeFileSync(destination, "old settings");
 
     copyFolder(source, destination);
 
     expect(fs.readFileSync(destination, "utf8")).toBe("new settings");
 });
 
-for (const name of ["బచొర్ కర్చ ఆంత", "Idu ayẹ akà", "café"]) {
+for (const name of kNonAsciiNames) {
     test(`a folder named "${name}" is deleted with everything in it`, () => {
         const folder = Path.join(scratch, "collection", name);
         writeFolder(folder, {

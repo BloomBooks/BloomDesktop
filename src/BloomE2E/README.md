@@ -206,9 +206,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   page through it. Tests that only need a page in their book call `addPage` instead.
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
 - `helpers/folders.ts` — `copyFolder` and `removeFolder`, to copy and delete a book, a collection
-  or any folder. Use them rather than `fs.cpSync` and `fs.rmSync`: under Node 24 on Windows,
-  `fs.cpSync` of a folder whose path is not ASCII kills the Playwright worker with no message, and
-  `fs.rmSync` of one leaves it in place.
+  or any folder whose path may not be ASCII, which `fs.cpSync` and `fs.rmSync` mishandle under
+  Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
