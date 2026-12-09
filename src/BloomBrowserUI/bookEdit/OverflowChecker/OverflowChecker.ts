@@ -222,6 +222,15 @@ export default class OverflowChecker {
             // since we're not going to check it, remove any indications from
             // previous checking.
             clearOverflowMarks(container);
+        } else if ($editablePageElements.length === 0) {
+            // No box check will run, and only a box check updates the page's own mark, so a page
+            // saved while a box (since deleted) overflowed would keep its mark forever (BL-17375).
+            $(container)
+                .find(".bloom-page")
+                .addBack(".bloom-page")
+                .each((_, page) =>
+                    OverflowChecker.UpdatePageOverflowMark(page),
+                );
         } else {
             for (const editable of $editablePageElements.get()) {
                 OverflowChecker.AdjustSizeOrMarkOverflowSoon(editable);
@@ -954,6 +963,16 @@ export default class OverflowChecker {
             }
         });
         OverflowChecker.UpdatePageOverflow(container.closest(".bloom-page"));
+        refreshOverflowIndicatorsSoon();
+    }
+
+    // Brings the page's own overflow mark ('pageOverflows', which the page's thumbnail shows) into
+    // line with the marks on its boxes, when no box check will do it: after a box is taken off the
+    // page (a canvas element deleted), or when the page has no box left at all (BL-17375). Taking a
+    // box away cannot make another box overflow, so the marks on the boxes left still hold, and
+    // nothing needs measuring.
+    public static UpdatePageOverflowMark(page: HTMLElement) {
+        OverflowChecker.UpdatePageOverflow($(page));
         refreshOverflowIndicatorsSoon();
     }
 

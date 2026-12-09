@@ -901,3 +901,34 @@ describe("OverflowChecker.AdjustSizeOrMarkOverflowOfAll", () => {
         ).toHaveBeenCalled();
     });
 });
+
+describe("OverflowChecker.AddOverflowHandlers", () => {
+    // BL-17375: a page saved while one of its boxes overflowed keeps the "pageOverflows" class,
+    // which puts the overflow mark on its thumbnail. If every text box has since been deleted
+    // (the page is left with just a picture), setting the page up again must still take that
+    // class off: no box check will ever run to do it.
+    it("takes the page's overflow mark off a page that has no text boxes", () => {
+        loadFixture(
+            `<div class="bloom-page pageOverflows"><div class="marginBox">` +
+                `<div class="bloom-canvas"><div class="bloom-canvas-element bloom-backgroundImage">` +
+                `<div class="bloom-imageContainer"><img src="placeHolder.png" alt="" /></div>` +
+                `</div></div></div></div>`,
+        );
+        const page = document.querySelector<HTMLElement>(
+            "#fixtureRoot .bloom-page",
+        )!;
+        // sanity check: the page starts out marked, and has no box to check
+        expect(page.classList.contains("pageOverflows")).toBe(true);
+        expect(page.querySelectorAll(".bloom-editable").length).toBe(0);
+
+        // What page setup passes is the body that holds the page, not the page itself.
+        new OverflowChecker().AddOverflowHandlers(
+            document.getElementById("fixtureRoot")!,
+        );
+
+        expect(
+            page.classList.contains("pageOverflows"),
+            "A page with no text boxes cannot overflow, so it should lose its overflow mark.",
+        ).toBe(false);
+    });
+});
