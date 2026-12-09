@@ -154,54 +154,65 @@ namespace Bloom.Api
                 // Enhance: We might get the Javascript to do locale specific numbers someday
                 // The C# side doesn't currently have the smarts to do DigitSubstitution
                 // See Remark at https://msdn.microsoft.com/en-us/library/system.globalization.numberformatinfo.digitsubstitution(v=vs.110).aspx
-                if (IsInteger(id))
+                // Now that end users can create templates, it's annoying to report that their names,
+                // page labels, and page descriptions don't have localizations.
+                if (!IsInteger(id) && !IsTemplateBookKey(id))
                 {
-                    englishText = id;
-                }
-                else
-                {
-                    // Now that end users can create templates, it's annoying to report that their names,
-                    // page labels, and page descriptions don't have localizations.
-                    if (IsTemplateBookKey(id))
+                    // it's ok if we don't have a translation, but if the string isn't even in the list of things that need translating,
+                    // then we want to remind the developer to add it to the english xlf file.
+                    if (!LocalizationManager.GetIsStringAvailableForLangId(id, "en"))
                     {
-                        englishText = englishText.Trim();
+                        if (!isDontWarnIfMissing)
+                            ReportL10NMissingString(
+                                id,
+                                englishText,
+                                UrlPathString
+                                    .CreateFromUrlEncodedString(parameters["comment"] ?? "")
+                                    .NotEncoded
+                            );
+                        idFound = false;
                     }
                     else
                     {
-                        // it's ok if we don't have a translation, but if the string isn't even in the list of things that need translating,
-                        // then we want to remind the developer to add it to the english xlf file.
-                        if (!LocalizationManager.GetIsStringAvailableForLangId(id, "en"))
-                        {
-                            if (!isDontWarnIfMissing)
-                                ReportL10NMissingString(
-                                    id,
-                                    englishText,
-                                    UrlPathString
-                                        .CreateFromUrlEncodedString(parameters["comment"] ?? "")
-                                        .NotEncoded
-                                );
-                            idFound = false;
-                        }
-                        else
-                        {
-                            //ok, so we don't have it translated yet. Make sure it's at least listed in the things that can be translated.
-                            // And return the English string, which is what we would do the next time anyway.  (BL-3374)
+                        //ok, so we don't have it translated yet. Make sure it's at least listed in the things that can be translated.
+                        // And return the English string, which is what we would do the next time anyway.  (BL-3374)
 
-                            //This is what we had before 5.5: LocalizationManager.GetDynamicString("Bloom", id, englishText);
-                            // That apparently just gives us back whatever we already have in `englishText`, which is "" if
-                            // the code did not have a duplicate of the string. We want to support the ideal (in Hatton's mind)
-                            // that duplication is just asking for trouble by allowing the code to not know what the English is.
-                            // So now, we just do this which just means "ah well, what's the English?".
-                            GetSomeTranslation(id, "en", out englishText);
-                        }
+                        //This is what we had before 5.5: LocalizationManager.GetDynamicString("Bloom", id, englishText);
+                        // That apparently just gives us back whatever we already have in `englishText`, which is "" if
+                        // the code did not have a duplicate of the string. We want to support the ideal (in Hatton's mind)
+                        // that duplication is just asking for trouble by allowing the code to not know what the English is.
+                        // So now, we just do this which just means "ah well, what's the English?".
+                        GetSomeTranslation(id, "en", out englishText);
                     }
                 }
-                // Numbers are excluded: they are not text we would ever localize, and IsInteger
-                // above has already turned this into the number itself.
-                if (!IsInteger(id))
-                    englishText = PseudoLocalizeIfPseudoLocale(langId, englishText);
+                englishText = TextToShowWithoutTranslation(id, englishText, langId);
                 request.ReplyWithJson(new { text = englishText, success = idFound });
             }
+        }
+
+        /// <summary>
+        /// What i18n/translate shows for a string that has no translation in <paramref name="langId"/>,
+        /// given its English.
+        /// </summary>
+        internal static string TextToShowWithoutTranslation(
+            string id,
+            string englishText,
+            string langId
+        )
+        {
+            // Numbers are not text we would ever localize.
+            if (IsInteger(id))
+                return id;
+            if (IsTemplateBookKey(id))
+            {
+                englishText = englishText?.Trim();
+                // A template's name, page label or page description that the English XLIFF lacks
+                // is one that the template's author wrote, not one of Bloom's own templates. It is
+                // the book's content, not Bloom's UI, so the pseudo-locale leaves it alone.
+                if (!LocalizationManager.GetIsStringAvailableForLangId(id, "en"))
+                    return englishText;
+            }
+            return PseudoLocalizeIfPseudoLocale(langId, englishText);
         }
 
         public void HandleI18nUiLang(ApiRequest request)
@@ -478,11 +489,13 @@ namespace Bloom.Api
                     // to begin with.
                     if (string.IsNullOrWhiteSpace(translation))
                     {
-                        translation = defaultCurrent;
                         // Now that end users can create templates, it's annoying to report that their names,
-                        // page labels, and page descriptions don't have localizations.
-                        if (!IsTemplateBookKey(key))
-                            ReportL10NMissingString(key, translation, comment);
+                        // page labels, and page descriptions don't have localizations. Their text
+                        // is the author's, which no language transforms.
+                        if (IsTemplateBookKey(key))
+                            return defaultCurrent;
+                        translation = defaultCurrent;
+                        ReportL10NMissingString(key, translation, comment);
                     }
                     translation = PseudoLocalizeIfPseudoLocale(
                         LocalizationManager.UILanguageId,
