@@ -223,8 +223,9 @@ export default class OverflowChecker {
             // previous checking.
             clearOverflowMarks(container);
         } else if ($editablePageElements.length === 0) {
-            // No box check will run, and only a box check updates the page's own mark, so a page
-            // saved while a box (since deleted) overflowed would keep its mark forever (BL-17375).
+            // No box check will run, and on page setup only a box check would update the page's own
+            // mark, so a page saved while a box (since deleted) overflowed would keep its mark
+            // forever (BL-17375).
             $(container)
                 .find(".bloom-page")
                 .addBack(".bloom-page")
