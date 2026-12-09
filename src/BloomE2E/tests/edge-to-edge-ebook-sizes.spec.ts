@@ -158,6 +158,16 @@ test.describe("Edge to Edge theme on the Ebook sizes", () => {
             ).toBe(true);
             expect(shown.pageNumber).not.toBe("");
             expect(shown.text).toBe(shown.pageNumber);
+            // drawn does not look at the number's colour or size, so a number that could not be
+            // seen would still count as drawn.
+            expect(
+                shown.colorAlpha,
+                `at ${size.name}, the opacity of the page number's colour`,
+            ).toBeGreaterThan(0);
+            expect(
+                shown.fontSizePx,
+                `at ${size.name}, the page number's font size in px`,
+            ).toBeGreaterThan(0);
             const outside = [
                 shown.box.left < 0 && `its left is ${shown.box.left}px`,
                 shown.box.top < 0 && `its top is ${shown.box.top}px`,
