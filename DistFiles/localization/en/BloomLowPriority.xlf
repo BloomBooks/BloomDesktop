@@ -448,6 +448,11 @@
         <note>ID: ImageLibrary.More</note>
         <note>Heading of a collapsed section at the bottom of an online source's information panel in the image chooser; clicking it shows less common settings, such as the user's own Pixabay API key.</note>
       </trans-unit>
+      <trans-unit id="ImageLibrary.AccountCannotUseBloomKey">
+        <source xml:lang="en">This Bloom Library account cannot search {0} with Bloom's API key. You can use your own API key, under "More" on the right.</source>
+        <note>ID: ImageLibrary.AccountCannotUseBloomKey</note>
+        <note>Shown below the search box of the image chooser when Bloom's server refuses to search an online image source for the Bloom Library account the user is logged in with. {0} is replaced with the name of the source, such as "Pixabay", which must not be translated. "Bloom Library" is a product name. "More" is the heading of a collapsed section in the panel on the right (ImageLibrary.More) and should match its translation.</note>
+      </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle">
         <source xml:lang="en">Book Title</source>
         <note>ID: EditTab.CustomCover.FieldType.BookTitle</note>

@@ -42,6 +42,12 @@ namespace Bloom.web
         string HttpMethod { get; }
         System.IO.Stream InputStream { get; }
         string RawUrl { get; }
+
+        /// <summary>
+        /// The request's Origin header (e.g. "https://example.org"), or null when the browser did
+        /// not send one, as for a GET from a page of the same origin.
+        /// </summary>
+        string Origin { get; }
         System.Uri Url { get; }
     }
 
@@ -62,6 +68,11 @@ namespace Bloom.web
         public string ContentType
         {
             get { return _actualRequest.ContentType; }
+        }
+
+        public string Origin
+        {
+            get { return _actualRequest.Headers["Origin"]; }
         }
 
         public bool HasEntityBody
