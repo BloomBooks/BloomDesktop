@@ -5,7 +5,10 @@
 //
 // This also pins, for the toolbox infrastructure rewrite (BL-16608), the page-editing code that
 // runs when a person pastes, which the rewrite moved: the keys pressed here are the real Ctrl+C and
-// Ctrl+V, so Bloom's own paste handling on the text box runs as it does for a person.
+// Ctrl+V, so Bloom's own key and paste handling on the text box runs as it does for a person. The
+// browser's own copy and paste are cancelled, and the copy and the pastes go through Bloom's
+// clipboard (pressCopyKeys and pressPasteKeys in helpers/clipboard.ts), so the test leaves the
+// Windows clipboard alone.
 
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -16,7 +19,8 @@ import {
     makeBookFromTemplate,
     typeInGroup,
 } from "../helpers/bookMaking";
-import { copyAllTextIn, moveCaretToEnd, pressKeys } from "../helpers/keys";
+import { pressPasteKeys } from "../helpers/clipboard";
+import { copyAllTextIn, moveCaretToEnd } from "../helpers/keys";
 import {
     countNestedNarrationSentences,
     getNarrationSentences,
@@ -47,9 +51,11 @@ test("pasting a marked sentence with Talking Book open does not nest its markers
     expect(await countNestedNarrationSentences(page)).toBe(0);
 
     const box = await clickInGroup(page, ".bloom-translationGroup", "en");
-    await copyAllTextIn(box, "the text box");
+    const copied = await copyAllTextIn(box, "the text box");
+    // sanity check: the copy carries the sentence's marker, which is what the paste must not nest
+    expect(copied.html ?? "").toContain("audio-sentence");
     await moveCaretToEnd(box);
-    await pressKeys(page, ["Control+v", "Control+v"]);
+    for (let i = 0; i < 2; i++) await pressPasteKeys(page);
 
     // sanity check: both pastes really arrived
     await expect(box).toHaveText(SENTENCE.repeat(3), {
@@ -64,7 +70,7 @@ test("pasting a marked sentence with Talking Book open does not nest its markers
 
     // The card goes on to paste a few more times: the original bug compounded with each paste.
     await moveCaretToEnd(box);
-    await pressKeys(page, ["Control+v", "Control+v", "Control+v"]);
+    for (let i = 0; i < 3; i++) await pressPasteKeys(page);
     await expect(box).toHaveText(SENTENCE.repeat(6), {
         timeout: slowed(15000),
         useInnerText: true,

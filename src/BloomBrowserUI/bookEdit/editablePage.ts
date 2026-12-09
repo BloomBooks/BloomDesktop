@@ -10,6 +10,7 @@ import { bootstrap, IImageInfo } from "./js/bloomEditing";
 import { keepBarLinedUpWithPage } from "./js/pageEdgesForBar";
 import { isLongPressAttachedTo } from "./js/longPressSetup";
 import { EditableDivUtils } from "./js/editableDivUtils";
+import { localizePageUi } from "./js/localizePageUi";
 import "../lib/long-press/jquery.longpress.js";
 import "../lib/jquery.i18n.custom"; // side-effect: adds .localize() to $.fn (kept via sideEffects allow-list)
 import "errorHandler";
@@ -19,6 +20,7 @@ import {
 } from "./js/canvasElementManager/CanvasElementManager";
 import { kCanvasElementSelector } from "./toolbox/canvas/canvasElementConstants";
 import { installPlayModeEditBlocker } from "./js/playModeEditBlocker";
+import { keepSelectionToolbarsPlacedWhileScrolling } from "./js/selectionToolbars";
 import {
     isShowingOtherPagesHere,
     replayTheClickThatOpenedThisPage,
@@ -521,11 +523,12 @@ window["RelockOriginalCredits"] = () => {
 };
 
 $(document).ready(() => {
-    $("body").find("*[data-i18n]").localize();
+    localizePageUi(document.body);
     bootstrap();
     // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
     // same code also loads pages off-screen to process them.
     if (isLiveEditTabPage()) {
+        keepSelectionToolbarsPlacedWhileScrolling();
         // The page being left stays on screen until this one looks the way it will (see
         // switchContentPage), so the Edit tab holds steady while it changes pages.
         void Promise.all([whenPageIsDrawn(), setupBookGridView()]).then(() => {

@@ -3698,17 +3698,28 @@ namespace Bloom.Book
             Body.SetAttribute("data-media", media);
         }
 
+        /// <summary>
+        /// Set the alt of every picture in the book from its description (see
+        /// SetImageAltAttrFromDescription).
+        /// </summary>
         public void SetImageAltAttrsFromDescriptions(string descriptionLang)
         {
             SetImageAltAttrsFromDescriptions(RawDom.DocumentElement, descriptionLang);
         }
 
+        /// <summary>
+        /// Set the alt of every picture inside `root`, and of no other, from its description (see
+        /// SetImageAltAttrFromDescription). A page's save passes just that page, and writes just
+        /// that page when nothing book-wide changed, so a change to a picture elsewhere would stay
+        /// in memory and never reach disk.
+        /// </summary>
         public static void SetImageAltAttrsFromDescriptions(
             SafeXmlElement root,
             string descriptionLang
         )
         {
-            foreach (SafeXmlElement img in root.SafeSelectNodes("//img"))
+            // ".//", not "//": "//img" would search the whole document that root belongs to.
+            foreach (SafeXmlElement img in root.SafeSelectNodes(".//img"))
             {
                 SetImageAltAttrFromDescription(img, descriptionLang);
             }

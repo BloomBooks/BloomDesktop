@@ -52,6 +52,7 @@ import {
     kBloomCanvasSelector,
     kCanvasElementClass,
     kCanvasElementSelector,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber as pxToNumberFromCssUtils } from "../../toolbox/canvas/canvasElementCssUtils";
 import {
@@ -96,10 +97,14 @@ import {
     adjustContextControlPosition as adjustCanvasElementContextControlPosition,
     checkActiveElementIsVisible as ensureActiveCanvasElementIsVisible,
     removeControlFrame as removeCanvasElementControlFrame,
+    repositionContextControl,
     restoreFocus as restoreCanvasElementFocus,
     setupControlFrame as setupCanvasElementControlFrame,
 } from "./CanvasElementSelectionUi";
-import { CanvasElementPointerInteractions } from "./CanvasElementPointerInteractions";
+import {
+    CanvasElementPointerInteractions,
+    isClickOnBackground,
+} from "./CanvasElementPointerInteractions";
 import { CanvasElementHandleDragInteractions } from "./CanvasElementHandleDragInteractions";
 import {
     canRotateCanvasElement,
@@ -145,7 +150,6 @@ import {
     pushUndoForImageTransform,
 } from "../ImageUndoManager";
 
-const kComicalGeneratedClass: string = "comical-generated";
 const kAdjustContainerAspectRatioDelayId =
     "adjustContainerAspectRatioImageLoad";
 
@@ -888,12 +892,17 @@ export class CanvasElementManager {
                 )
             ) {
                 // OK, we clicked on the canvas, but we may still have clicked on
-                // some part of a canvas element rather than away from it.
-                // We now use a Comical function to determine whether we clicked
-                // on a Comical object.
-                const x = event.offsetX;
-                const y = event.offsetY;
-                if (!Comical.somethingHit(bloomCanvas, x, y)) {
+                // some part of a canvas element rather than away from it, such as
+                // one that paints below the canvas, or on a tail.
+                if (
+                    isClickOnBackground(
+                        bloomCanvas,
+                        event.offsetX,
+                        event.offsetY,
+                        event.clientX,
+                        event.clientY,
+                    )
+                ) {
                     // If we click on the background of the bloom-canvas, we
                     // don't want anything to have focus. This prevents any source
                     // bubbles interfering with seeing the full content of the
@@ -1978,6 +1987,14 @@ export class CanvasElementManager {
         );
     }
 
+    /**
+     * Places the active element's toolbar again, if there is an active element, after the page
+     * has moved within the document or the window has scrolled. See selectionToolbars.ts.
+     */
+    public repositionToolbar() {
+        repositionContextControl(this.activeElement);
+    }
+
     adjustContextControlPosition(
         controlFrame: HTMLElement | null,
         controlsAbove: boolean,
@@ -2609,8 +2626,15 @@ export class CanvasElementManager {
     //    reads and writes attributes, so it works on a clone, which has no layout.
     //  * The bloom-focusedCanvasElement class comes off; it is not bloom-ui, so C# would keep it.
     // The rest (control frame, image editing buttons, listeners) is bloom-ui or live-only.
-    public prepareCloneOfPageForSave(clonedPage: HTMLElement): void {
-        const liveBloomCanvases = this.getAllBloomCanvasesOnPage();
+    // The live bloom-canvases are those inside 'livePage', the element that was cloned: the
+    // document can hold others outside it, such as the copy that the Motion tool's Preview shows.
+    public prepareCloneOfPageForSave(
+        livePage: HTMLElement,
+        clonedPage: HTMLElement,
+    ): void {
+        const liveBloomCanvases = Array.from(
+            livePage.getElementsByClassName(kBloomCanvasClass),
+        ) as HTMLElement[];
         const clonedBloomCanvases = Array.from(
             clonedPage.getElementsByClassName(kBloomCanvasClass),
         ) as HTMLElement[];
@@ -2642,7 +2666,7 @@ export class CanvasElementManager {
         // Comical takes one canvas out of each bloom-canvas's copy, but a drawing surface it has
         // forgotten can be another (see removeOrphanedDrawingSurfaces), and must not be saved.
         Array.from(
-            clonedPage.querySelectorAll("canvas.comical-generated"),
+            clonedPage.querySelectorAll(`canvas.${kComicalGeneratedClass}`),
         ).forEach((surface) => surface.remove());
     }
 
@@ -2659,7 +2683,7 @@ export class CanvasElementManager {
      */
     private removeOrphanedDrawingSurfaces(): void {
         Array.from(
-            document.getElementsByClassName("comical-generated"),
+            document.getElementsByClassName(kComicalGeneratedClass),
         ).forEach((surface) => {
             if (surface.tagName === "CANVAS") surface.remove();
         });

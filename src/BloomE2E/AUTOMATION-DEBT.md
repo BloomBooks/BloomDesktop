@@ -110,7 +110,8 @@ folder" dialog, so a UI path that opens one is drivable instead of hanging. POST
 showing the dialog, and Bloom goes back to showing the real one afterwards.
 `helpers/talkingBook.ts` (`armFileChooser`) is the wrapper. `FileIOApi.SelectFileUsingDialog`
 deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
-machine-wide settings shared with the developer's own Bloom.
+machine-wide settings shared with the developer's own Bloom. (See "The file chooser does not
+remember its folder under `--e2e`" for whether that reason holds.)
 
 ## Recording audio needs a real microphone
 
@@ -616,14 +617,21 @@ it found), and not the worker crash either (the worker was alive and reported th
 spec passed on its own immediately afterwards, and the other eight files in the same run were
 green.
 
-`Targets seen: none` says the debugging listener answered but had nothing on it, which points at
+`Targets seen: none` says that Playwright's connection had no page on it, which points at
 Bloom still starting rather than at anything the test did. Whether the 90 seconds is simply too
-short on a loaded machine is not known; nobody has caught it with Bloom's own log alongside.
+short on a loaded machine is not known, because it has not happened again since.
+
+When it does happen again, the error goes on to say what Bloom's process was doing when the wait
+gave up (`describeBloomProcess` in `fixtures/launchBloom.ts`): whether it was alive, busy,
+responding and showing a window, how many WebView2 processes it had, whether its HTTP server
+answered, and every target that the CDP endpoint itself listed. A Bloom that is alive, busy and
+has WebView2 targets that are not yet the shell was starting slowly; one that has exited, sits
+idle, is not responding, shows a dialog or has no WebView2 never got there. A target that the
+endpoint lists and that is missing from `Targets seen` is one that Playwright's connection never
+learned about. Add what that says to this entry, and judge the fix from it.
 
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
-file across runs as a real problem in that file rather than this entry. Fix direction: have
-`findShellPage` say what Bloom's process was doing when it gave up (it has the pid), so the next
-occurrence distinguishes a slow start from a Bloom that never got there.
+file across runs as a real problem in that file rather than this entry.
 
 ## The canvas e2e suite is attach-only, so nothing runs it unattended
 
@@ -702,25 +710,30 @@ Idea: a periodic run of the suites against an installed Bloom.
 
 Under `--e2e`, Bloom keeps an in-memory clipboard instead of the Windows one: its C# goes through
 `BloomClipboard`, its pages through `utils/bloomClipboard.ts`, and a test fills and reads it with
-`copyToClipboard`, `getClipboard` and `pasteFromClipboard` (`helpers/clipboard.ts`, over the
-`e2e/clipboard` hook). That keeps a test off the developer's clipboard and off any other e2e run's.
+`copyToClipboard`, `getClipboard`, `copyFromSelection` and `pasteFromClipboard`
+(`helpers/clipboard.ts`, over the `e2e/clipboard` hook). `copyFromSelection` and
+`pasteFromClipboard` send the page the copy or paste event that Ctrl+C or Ctrl+V would produce, and
+`pressCopyKeys` and `pressPasteKeys` press the keys as well, with the browser's own copy or paste
+cancelled. That keeps a test off the developer's clipboard and off any other e2e run's. Bloom's
+in-memory clipboard holds only text, HTML, a picture and files, so `helpers/clipboard.ts` keeps
+the custom types of a page's own copy (CKEditor's `cke/id`) beside it and adds them to the next
+paste; a copy that Bloom's own code makes through `bloomClipboard.ts` carries none.
 
-Two things still reach the Windows clipboard, because no Bloom code stands between them and it:
+Some things still reach the Windows clipboard, because no Bloom code stands between them and it:
 
-- **A real Ctrl+C, Ctrl+X or Ctrl+V in a page.** WebView2 copies the selection to the Windows
-  clipboard, or reads the Windows clipboard into the paste event, before any of Bloom's code runs.
-  `talking-book-paste.spec.ts` and the Ctrl+C/Ctrl+V step of `tables-extended.spec.ts` press them.
-  Such a test replaces whatever the developer had copied, and a second e2e run that copies at the
-  same moment can paste the first one's text.
+- **What the browser itself puts on the clipboard for a selection.** `copyFromSelection` builds
+  the HTML of a copy from the selection's DOM when no handler of the page supplies it, which is not
+  the markup Chromium writes (Chromium adds inline styles, for one). `copy-formatted-word.spec.ts`
+  and the copy-and-paste step of `word-breaks-without-spaces.spec.ts` measure what of a copy's
+  formatting survives Chromium's own copy, so they still press the real Ctrl+C and Ctrl+V.
+- **A paste into a plain input box**, where nothing but the browser handles the paste event, so a
+  sent event pastes nothing. `collection-rename-book-paste.spec.ts` puts text on the Windows
+  clipboard with `copyTextInAnotherProgram` and presses the real Ctrl+V.
+- **A real Ctrl+X.** Nothing stands in for a cut yet.
 - **Copying or pasting in a WinForms text box**, such as the Settings dialog's.
 
-A paste a test needs goes through `pasteFromClipboard`, which sends the page the paste event
-Ctrl+V would have produced, filled from Bloom's clipboard. It cannot paste into a plain input box,
-where nothing but the browser handles the event. A copy has no such stand-in yet: the test that
-needs "copy this text" either presses Ctrl+C and accepts the Windows clipboard, or sets Bloom's
-clipboard with `copyToClipboard` when the copy is not what it measures. Fix direction: a
-`copyFromSelection` helper that sends the page a copy event and stores what the page put in its
-clipboardData on Bloom's clipboard; and converting the two specs above.
+Each such test replaces whatever the developer had copied, and a second e2e run that copies at the
+same moment can paste the first one's text.
 (Found 2026-11-02 while automating BL-17014.)
 
 ## The browser's print dialog is reachable only over UI Automation
@@ -764,8 +777,9 @@ test of those commands in `collection-menu.spec.ts` (Test Case ID 660) skips its
 `--dont-disturb` and runs only where Bloom may take the foreground: on CI, or with
 `BLOOM_E2E_DONT_DISTURB=0`. It reads the Bloom Packs and the book folder from disk, so nothing it
 checks depends on those windows. Cost: no unattended local run, and windows left open on the
-machine it ran on. Fix direction: skip opening the log and the folder when
-`Program.RunningE2eTests` is true, and let `e2e/nextFileToChoose` (or a twin) answer
+machine it ran on. Fix direction: for the logs and the folder, the `--e2e` recorder in
+`ProcessExtra` that "Help menu commands and links open the system browser, and nothing records it"
+proposes; and let `e2e/nextFileToChoose` (or a twin) answer
 `MiscUtils.GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no
 native window. (Found 2026-11-26 while automating Test Case ID 660.)
 
@@ -799,3 +813,132 @@ after them can run anywhere; or make the license check before the install, which
 user with an unlicensed book would want, since they would not have to wait for an install to learn
 that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 619,
 `publish-unlicensed-language.spec.ts`.)
+
+## A collection that fails to load quits an `--e2e` Bloom before its notice
+
+When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` normally shows a
+WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that
+sends a problem report. Under `--e2e` it writes the cause to stderr and calls
+`Environment.Exit(1)` instead, because no one is there to dismiss the notice. So a test can check
+that a corrupt collection fails to load, but not what the user is told, and not what the Report
+button sends. Cost: Test Case IDs 48 ("Handle Corrupt Collection File") and 757 ("Failed
+Collection Load Report") stay manual. Fix direction: under `--e2e`, show the notice and let a test
+close it the way `fake-error-reports.spec.ts` closes the fake problems' notices (see "The fake
+notices' Report and extra buttons are not pressed"), and keep the stderr line for runs that do
+not ask for the notice. A report that Report sends would also need somewhere other than the real
+issue tracker to go (see the host override in "Bloom Library's book status always comes from the
+real api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a
+dialog that `--e2e` hides shown again; one startup option that names the hidden dialogs to show
+would serve both, and every later gap of that kind.
+(Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
+
+## Bloom Library's book status always comes from the real api.bloomlibrary.org
+
+The badges on the Collections tab's book thumbnails come from
+`BloomLibraryBookApiClient.GetLibraryStatusForBooks`, which asks the host in the constant `kHost`,
+`https://api.bloomlibrary.org`. `BookCollection.FetchBloomLibraryStatus` asks it for production's
+statuses and, when Bloom uses the sandbox, the sandbox's (`env=dev`); both requests go to the real
+server, and nothing under `--e2e` points them elsewhere. So a test sees only the statuses that
+the real records happen to give its books, and cannot put a book in a chosen state
+(harvested, harvest failed, draft, in circulation or not) to check the badge and icons Bloom
+shows for it. Cost: Test Case IDs 106 ("Book Thumbnail Status Badges") and 812 ("Publish Icons
+on Book Thumbnails") stay manual. Fix direction: move `kHost` into `UrlLookup`, and give an
+`--e2e` Bloom a command-line option that overrides hosts there, so a test can serve the status
+replies itself. Bloom fetches the statuses as it loads the collection, so a host set over
+`E2eTestingApi` would come too late. The same override would give the problem reports of "A
+collection that fails to load quits an `--e2e` Bloom before its notice" somewhere other than the
+real issue tracker to go, since `YouTrackIssueSubmission` already takes its host from `UrlLookup`.
+(Found 2026-12-09 while evaluating Test Case IDs 106 and 812.)
+
+## Installed collections go in the machine's shared folder, not one of the run's own
+
+Installing a BloomPack writes its collection under `ProjectContext.InstalledCollectionsPath`,
+which is always `%LOCALAPPDATA%\SIL\Bloom\Collections`, and Bloom lists the source collections
+it finds there. An `--e2e` Bloom has no folder of its own for them, so a test that installs a
+pack changes the collections that the developer's own Bloom, and every other e2e run on the
+machine, sees, and its result depends on what is already there. `helpers/readerToolsPacks.ts`
+explains why it copies what a pack would give a collection instead of installing the pack. Cost:
+Test Case IDs 166 ("ePUB Generation Performance"), 435 ("RTB Reader Settings Transfer"), 602
+("Install Shell Book BloomPack"), 603 ("BloomPack Template Book"), 604 ("BloomPack Shells
+Translate"), 674 ("SBC BloomPack Responsiveness") and 829 ("New Book Inherits Stage", its manual
+portion) wait on it. Fix direction: under `--e2e`, give `ProjectContext.AppDataPath` itself a
+folder of the run's own, beside the settings folder the run already gets. `InstalledCollectionsPath`
+is built from it, and so are the xMatter packs' folder, the reader tools' word files and other
+machine-wide state, so one change covers them all. `ServiceKeyStore`, which reads the developer's
+service keys from that folder, has to keep reading the real one.
+(Found 2026-12-09 while evaluating the BloomPack cases.)
+
+## A test cannot switch the keyboard or input method
+
+Bloom behaves differently when a Keyman keyboard or another input processor is active: it turns
+long press off (`keyboarding/useLongpress`, which asks `InputProcessorDetector`), and the editing
+code listens for the composition events that Keyman sends in place of key presses
+(`pageEditingMarkup.ts`). A test can already send an input method's composition events
+(`composeWithInputMethod` and `commitInputMethodText` in `helpers/keys.ts`), but nothing under
+`--e2e` switches the Windows input method or Keyman: `E2eTestingApi` has no keyboard endpoint,
+and a CI runner has no Keyman. So no test sees Bloom with an input processor active, and the
+long-press switch goes unchecked. Cost: Test Case ID 292 ("Keyman Tests") stays manual. Fix
+direction: an `E2eTestingApi` setting that makes `InputProcessorDetector` report an input
+processor; typing through Keyman itself stays manual.
+(Found 2026-12-09 while evaluating Test Case ID 292.)
+
+## A first-install start cannot be tested
+
+The first time Bloom starts on a machine it shows the license and then the prompt about automatic
+updates. Under `--e2e` neither appears: `Program` marks the license accepted instead of showing
+`LicenseDialog`, and `WorkspaceView.ShowAutoUpdateDialogIfNeeded` returns before the prompt, so
+that a run is never stuck on a dialog that no one dismisses. (The New Collection wizard, the other
+half of a first start, has entries of its own.) Cost:
+Test Case ID 647 ("First-Install Wizard Language") stays manual. Fix direction: an `--e2e` option
+that asks for the first-install dialogs, with their buttons reachable over UI Automation or
+CDP. `LicenseDialog` hosts a browser and is opened in the legacy DPI scope, so it first needs the
+fix in "An `--e2e` Bloom crashes when it opens a legacy-DPI dialog that hosts a browser".
+(Found 2026-12-09 while evaluating Test Case ID 647.)
+
+## Help menu commands and links open the system browser, and nothing records it
+
+Most of the Help menu's commands (the ones that `HelpMenu.tsx` sends as `safeStartInFront`, and
+the training videos), and links such as the one to a YouTrack issue, go through
+`ProcessExtra.SafeStartInFront`, which starts the system browser (or another program) even under
+`--e2e`. The menu's Help item is different: `HelpLauncher.Show` opens
+Bloom.chm through WinForms `Help.ShowHelp`. A test cannot see where any of these went, and each
+run opens windows on the machine. Cost: Test Case IDs 657 ("Help Menu Commands") and 741 ("YouTrack Link Opens
+Browser") stay manual. Fix direction: under `--e2e`, have every method of `ProcessExtra` that
+starts another program (`SafeStartInFront`, `ShowFileInExplorerInFront`, `StartInFront`) record
+what it was asked to open, readable over an `E2eTestingApi` endpoint, instead of opening it, and
+have `HelpLauncher.Show` record the help topic the same way. That one recorder also covers the
+log files and File Explorer of "Collection menu commands open Notepad and File Explorer" (not its
+Save As dialog), the many Show in Explorer commands, and the page that the Sign in button opens.
+(Found 2026-12-09 while evaluating Test Case IDs 657 and 741.)
+
+## The file chooser does not remember its folder under `--e2e`
+
+`FileIOApi.SelectFileUsingDialog` remembers the folder that a file was chosen from
+(`FilePathMemory.RememberFolderPath`), so that the next chooser of that kind opens there. Under
+`--e2e` it skips that, because (says the comment there, and "Native OS dialogs hang automation")
+`FilePathMemory` is machine-wide settings shared with the developer's own Bloom. However,
+`FilePathMemory` keeps its folders only in static fields, in the running Bloom's memory, so that
+reason does not seem to hold. Besides, a test that arms `e2e/nextFileToChoose` never sees the
+folder that the chooser would have opened in. So no test can check that a chooser opens where the
+last one left off. Cost: Test Case ID 745 ("Import Recording Remembers Location") stays manual.
+Fix direction: check that nothing else stores the folders, then remember the folder under `--e2e`
+too, and have the armed answer record the chooser's `InitialDirectory`, readable over
+`E2eTestingApi`.
+(Found 2026-12-09 while evaluating Test Case ID 745.)
+
+## A test cannot give the Image Chooser an image collection of its own
+
+The Image Chooser lists and searches the image collections installed on the machine, such as Art of
+Reading, under "This Computer". It reads them only from `ImageGalleryApi.LocalCollectionsBaseFolder`,
+which is always `%ProgramData%\SIL\ImageCollections`, and nothing under `--e2e` points it
+elsewhere. A CI runner has no collection there, and on a developer's machine the results depend on
+what is installed. Writing a fixture into that folder would change what every Bloom on the machine
+sees. So no test can search a small known collection, pick a picture from it and check what lands
+on the page. Cost: Test Case ID 801 ("Image Chooser") stays manual. Fix direction: under `--e2e`,
+give the machine-wide `%ProgramData%\SIL` folder a stand-in of the run's own, so a test can put a
+small collection (an `index.txt` and an `images` folder) in its `ImageCollections` before Bloom
+starts. Bloom builds two paths from that folder, `LocalCollectionsBaseFolder` and
+`ProjectContext.GetBloomCommonDataFolder()` (the machine's xMatter packs), so one override covers
+both. The fix in "Installed collections go in the machine's shared folder, not one of the run's
+own" redirects only the per-user `ProjectContext.AppDataPath`, which does not reach this folder.
+(Found 2026-12-09 while evaluating Test Case ID 801.)
