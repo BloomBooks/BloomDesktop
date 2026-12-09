@@ -10,6 +10,10 @@ namespace BloomTests
     [TestFixture]
     public class NonFatalProblemTests
     {
+        /// <summary>
+        /// A problem shows a dialog when the channel is at or below its threshold, matched
+        /// whatever the channel name's case.
+        /// </summary>
         [TestCase(ModalIf.All, "Developer/Debug", true)]
         [TestCase(ModalIf.Alpha, "Developer/Debug", true)]
         [TestCase(ModalIf.Beta, "Developer/Debug", true)]
