@@ -453,6 +453,93 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// BL-17341: in some books the cover image's data-div entry carries canvas classes, either as a
+        /// book from before 6.0 left them (bloom-imageContainer bloom-backgroundImage) or as the
+        /// bloom-canvas migration renamed them (bloom-backgroundImage bloom-canvas). Bringing the book
+        /// up to date ends with a Save, which updates every data-div entry and so removes them from
+        /// the entry, and only from the entry: the cover page's own canvas and background canvas
+        /// element keep theirs, the entry keeps its other classes, and the cover image is still
+        /// restored from it.
+        /// </summary>
+        [TestCase(
+            "bloom-backgroundImage bloom-canvas bloom-opaque",
+            14,
+            TestName = "migrated entry"
+        )]
+        [TestCase(
+            " bloom-imageContainer bloom-backgroundImage bloom-opaque",
+            6,
+            TestName = "entry from before the bloom-canvas migration"
+        )]
+        public void BringBookUpToDate_CoverImageDataDivEntryHasCanvasClasses_RemovesThemFromEntryOnly(
+            string entryClasses,
+            int maintenanceLevel
+        )
+        {
+            // Must use CreateBookWithPhysicalFile, not CreateBook, lest we get a mock BookStorage,
+            // which does no migrations.
+            var book = CreateBookWithPhysicalFile(
+                @"<div id='bloomDataDiv'>
+						<div data-book='coverImage' lang='*' src='aor.png' data-canvas-element-style='width: 468px; height: 479px; top: 31px; left: 0px;' data-canvas-imgsizebasedon='469,545' class='"
+                    + entryClasses
+                    + @"' data-copyright='Copyright SIL International 2009' data-creator='' data-license='cc-by-sa'>aor.png</div>
+					</div>
+					<div class='bloom-page cover coverColor bloom-frontMatter frontCover outsideFrontCover side-right A5Portrait' data-page='required singleton' data-xmatter-page='frontCover' id='cover' lang='en'>
+						<div class='marginBox'>
+							<div class='bloom-canvas bloom-has-canvas-element' data-imgsizebasedon='469,545'>
+								<div class='bloom-canvas-element bloom-backgroundImage' style='width: 468px; height: 479px; top: 31px; left: 0px;'>
+									<div class='bloom-imageContainer'>
+										<img data-book='coverImage' src='aor.png' data-copyright='Copyright SIL International 2009' data-creator='' data-license='cc-by-sa' class='bloom-opaque' alt='' />
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>",
+                $"<meta name='maintenanceLevel' content='{maintenanceLevel}' />"
+            );
+            var dom = book.RawDom;
+            const string entryXpath = "//div[@id='bloomDataDiv']/div[@data-book='coverImage']";
+            Assert.That(
+                ((SafeXmlElement)dom.SelectSingleNodeHonoringDefaultNS(entryXpath)).HasClass(
+                    "bloom-backgroundImage"
+                ),
+                Is.True,
+                "sanity check: the entry starts out with a canvas class"
+            );
+
+            book.BringBookUpToDate(new NullProgress());
+
+            Assert.That(
+                int.Parse(book.OurHtmlDom.GetMetaValue("maintenanceLevel", "0")),
+                Is.GreaterThanOrEqualTo(7),
+                "sanity check: the book went through the bloom-canvas migration"
+            );
+            var entry = (SafeXmlElement)dom.SelectSingleNodeHonoringDefaultNS(entryXpath);
+            Assert.That(
+                entry.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-opaque" }),
+                "the entry loses its canvas classes and keeps its others"
+            );
+
+            var pageImage = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[contains(@class,'bloom-page')]//img[@data-book='coverImage']"
+                );
+            Assert.That(pageImage.GetAttribute("src"), Is.EqualTo("aor.png"));
+            var backgroundCanvasElement = pageImage.ParentElement.ParentElement;
+            Assert.That(
+                backgroundCanvasElement.HasClass("bloom-backgroundImage"),
+                Is.True,
+                "the cover page's background canvas element keeps its class"
+            );
+            Assert.That(
+                backgroundCanvasElement.ParentElement.HasClass("bloom-canvas"),
+                Is.True,
+                "the cover page's canvas keeps its class"
+            );
+        }
+
         // Unless it's part of a bloom-canvas that has an image description, an image
         // should have an alt attr that is exactly an empty string.
         [Test]

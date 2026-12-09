@@ -10,6 +10,7 @@ import { bootstrap, IImageInfo } from "./js/bloomEditing";
 import { keepBarLinedUpWithPage } from "./js/pageEdgesForBar";
 import { isLongPressAttachedTo } from "./js/longPressSetup";
 import { EditableDivUtils } from "./js/editableDivUtils";
+import { localizePageUi } from "./js/localizePageUi";
 import "../lib/long-press/jquery.longpress.js";
 import "../lib/jquery.i18n.custom"; // side-effect: adds .localize() to $.fn (kept via sideEffects allow-list)
 import "errorHandler";
@@ -522,7 +523,7 @@ window["RelockOriginalCredits"] = () => {
 };
 
 $(document).ready(() => {
-    $("body").find("*[data-i18n]").localize();
+    localizePageUi(document.body);
     bootstrap();
     // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
     // same code also loads pages off-screen to process them.

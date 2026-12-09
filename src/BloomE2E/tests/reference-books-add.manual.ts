@@ -18,12 +18,12 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import {
     addReferenceCollection,
     kReferenceCollectionPrefix,
     type INewReferenceBook,
 } from "../helpers/referenceBooks";
-import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reference-books-add", languages: ["en"] },
@@ -88,6 +88,11 @@ const kReferenceBooks: INewReferenceBook[] = [
         name: "right-to-left",
         purpose: "a book in Urdu, written right to left, made in Bloom 4.3",
         rightToLeftLanguages: ["ur"],
+    },
+    {
+        bloomLibraryId: "V2dKHGONyN",
+        name: "comic",
+        purpose: "a comic with speech bubbles over pictures, made in Bloom 6.0",
     },
 ];
 

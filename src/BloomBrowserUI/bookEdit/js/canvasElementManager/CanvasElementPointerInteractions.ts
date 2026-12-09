@@ -5,9 +5,10 @@ import { handlePlayClick } from "../bloomVideo";
 import {
     kBackgroundImageClass,
     kBloomCanvasSelector,
-    kCanvasElementClass,
     kCanvasElementSelector,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
+import { getCanvasElementsInZOrder } from "./CanvasElementZOrder";
 import { CanvasGuideProvider } from "./CanvasGuideProvider";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import {
@@ -18,8 +19,6 @@ import {
 import {
     findEditableUnderPointerInRotatedElement,
     getCanvasElementRotation,
-    isPointInsideRotatedCanvasElement,
-    kRotatedClass,
 } from "./canvasElementRotation";
 import { inPlayMode } from "./CanvasElementPositioning";
 import { dragToResize } from "bloom-table";
@@ -53,6 +52,73 @@ export interface ICanvasElementPointerInteractionsHost {
     setLastMoveContainer: (container: HTMLElement) => void;
 
     resetCropBasis: () => void;
+}
+
+// Which canvas element the user pressed: the one that the user sees on top at the point,
+// given both in the coordinates of the bloom-canvas, (x, y), and in the viewport's,
+// (clientX, clientY).
+//
+// That is not simply the one with the highest comicaljs level. comicaljs draws every
+// bubble's outline on one canvas, and the stylesheets put that canvas between two layers of
+// canvas elements: text and video paint above it, and pictures and every rotated canvas
+// element paint below it. So a bubble's outline covers a picture at any level, a text box's
+// words show through the outline of a bubble at any level, and where a child bubble's
+// outline reaches past its text box, its parent's words show there.
+//
+// So we ask the browser what is under the point, front to back. Where that reaches
+// comicaljs's canvas, the press is on the bubble that comicaljs draws in front there, if any
+// (a picture's or a Just Text box's bubble draws nothing); otherwise it goes on to what lies
+// under the canvas. Nothing behind the bloom-canvas itself belongs to it. The browser leaves
+// out of the list, as comicaljs does, anything that takes no pointer events.
+export function getCanvasElementHit(
+    bloomCanvas: HTMLElement,
+    x: number,
+    y: number,
+    clientX: number,
+    clientY: number,
+): Bubble | undefined {
+    // A table cell can hold a bloom-canvas of its own, so an element under the point belongs to
+    // the canvas element of this bloom-canvas that contains it, not to the nearest one.
+    const canvasElements = getCanvasElementsInZOrder(bloomCanvas);
+    for (const element of document.elementsFromPoint(clientX, clientY)) {
+        if (element === bloomCanvas) {
+            break;
+        }
+        if (
+            element.parentElement === bloomCanvas &&
+            element.classList.contains(kComicalGeneratedClass)
+        ) {
+            const drawnBubble = Comical.getDrawnBubbleHit(bloomCanvas, x, y);
+            if (drawnBubble) {
+                return drawnBubble;
+            }
+            continue;
+        }
+        const canvasElement = canvasElements.find((candidate) =>
+            candidate.contains(element),
+        );
+        if (canvasElement) {
+            return new Bubble(canvasElement);
+        }
+    }
+    return undefined;
+}
+
+// Whether a click on the bloom-canvas, at the same point in the same two coordinate systems as
+// getCanvasElementHit takes, lands on nothing: no canvas element, and none of the other things
+// that comicaljs draws, such as a tail or a tail's handle, which belong to no canvas element
+// of their own.
+export function isClickOnBackground(
+    bloomCanvas: HTMLElement,
+    x: number,
+    y: number,
+    clientX: number,
+    clientY: number,
+): boolean {
+    return (
+        !Comical.somethingHit(bloomCanvas, x, y) &&
+        !getCanvasElementHit(bloomCanvas, x, y, clientX, clientY)
+    );
 }
 
 export class CanvasElementPointerInteractions {
@@ -132,75 +198,6 @@ export class CanvasElementPointerInteractions {
             if (!topBox) return;
             topBox.classList.remove("bloom-allowAutoShrink");
         };
-    }
-
-    // Which canvas element the user clicked on, given a point in the coordinates of the
-    // bloom-canvas.
-    //
-    // comicaljs tests each element against its un-rotated offset box, so it reports a miss
-    // for a point that is really inside an element the user has rotated, and a hit for a point
-    // in the part of the box the element has rotated away from. We therefore test the rotated
-    // elements here and leave the rest to comicaljs, then take whichever hit is on top.
-    private getCanvasElementHit(
-        bloomCanvas: HTMLElement,
-        x: number,
-        y: number,
-    ): Bubble | undefined {
-        const unrotatedHit = Comical.getBubbleHit(
-            bloomCanvas,
-            x,
-            y,
-            true, // only consider canvas elements with pointer events allowed.
-            `.${kRotatedClass}`,
-        );
-        const rotatedHit = this.getRotatedCanvasElementHit(bloomCanvas, x, y);
-        if (!rotatedHit) {
-            return unrotatedHit;
-        }
-        if (!unrotatedHit) {
-            return rotatedHit;
-        }
-        // Level is comicaljs's stacking order; the higher one is in front.
-        const rotatedLevel =
-            Bubble.getBubbleSpec(rotatedHit.content).level ?? 0;
-        const unrotatedLevel =
-            Bubble.getBubbleSpec(unrotatedHit.content).level ?? 0;
-        return rotatedLevel >= unrotatedLevel ? rotatedHit : unrotatedHit;
-    }
-
-    private getRotatedCanvasElementHit(
-        bloomCanvas: HTMLElement,
-        x: number,
-        y: number,
-    ): Bubble | undefined {
-        let hit: HTMLElement | undefined;
-        let hitLevel = Number.NEGATIVE_INFINITY;
-        Array.from(bloomCanvas.getElementsByClassName(kRotatedClass)).forEach(
-            (element) => {
-                if (
-                    !(element instanceof HTMLElement) ||
-                    !element.classList.contains(kCanvasElementClass)
-                ) {
-                    return;
-                }
-                const styles = window.getComputedStyle(element);
-                // Match the two things comicaljs filters on: an invisible element is not there,
-                // and one that takes no pointer events cannot be clicked.
-                if (
-                    styles.display === "none" ||
-                    styles.pointerEvents === "none" ||
-                    !isPointInsideRotatedCanvasElement(element, x, y)
-                ) {
-                    return;
-                }
-                const level = Bubble.getBubbleSpec(element).level ?? 0;
-                if (level >= hitLevel) {
-                    hitLevel = level;
-                    hit = element;
-                }
-            },
-        );
-        return hit ? new Bubble(hit) : undefined;
     }
 
     // Where inside the canvas element the user took hold of it. The move code subtracts this
@@ -441,10 +438,12 @@ export class CanvasElementPointerInteractions {
             return;
         }
 
-        const bubble = this.getCanvasElementHit(
+        const bubble = getCanvasElementHit(
             bloomCanvas,
             coordinates.getUnscaledX(),
             coordinates.getUnscaledY(),
+            event.clientX,
+            event.clientY,
         );
         if (
             event.button === 2 &&
@@ -539,11 +538,6 @@ export class CanvasElementPointerInteractions {
         };
 
         if (bubble) {
-            if (
-                window.getComputedStyle(bubble.content).pointerEvents === "none"
-            ) {
-                return;
-            }
             if (event.altKey) {
                 event.preventDefault();
                 event.stopPropagation();
