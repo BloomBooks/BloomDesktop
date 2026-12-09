@@ -102,10 +102,11 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     // A menu taller than the window has a scrollbar on its right, between the Languages item and a
     // submenu that opens to the right. The submenu opens beyond the menu's right edge, clear of the
     // scrollbar: WebView2 gives the scrollbar the presses on anything drawn over it, so a check box
-    // over the scrollbar could not be ticked there. The mouse therefore crosses the scrollbar on its
-    // way to the submenu, and the scrollbar belongs to the menu itself, so the submenu closes when
-    // the mouse moves on to another item of the menu, or out of the menu, but not when it is over
-    // the menu itself.
+    // over the scrollbar could not be ticked there. (A submenu that opens to the left can overlap
+    // the item, since the menu has no scrollbar on that side.) The mouse therefore crosses the
+    // scrollbar on its way to a submenu on the right, and the scrollbar belongs to the menu
+    // itself, so the submenu closes when the mouse moves on to another item of the menu, or out
+    // of the menu, but not when it is over the menu itself.
     useLayoutEffect(() => {
         if (!open || !item.current || !submenu.current) return;
         // The section holds both the Languages item and the submenu.

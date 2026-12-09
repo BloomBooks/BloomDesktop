@@ -17,11 +17,11 @@ import {
 // submenu's check boxes. These move the real mouse (through CDP) in headless Edge, the engine of
 // WebView2, because what matters is which element the browser finds under the mouse on the way.
 //
-// When the table menu is taller than the window it has a scrollbar, and WebView2 paints that
-// scrollbar over the left edge of a submenu that opens to the right, so on its way to the submenu
-// the mouse is over the menu itself for a moment. Headless Edge hides scrollbars, so these stand
-// the menu's own right padding in for the scrollbar: a strip, beside the item, where the browser
-// finds the menu itself under the mouse.
+// When the table menu is taller than the window it has a scrollbar on its right, between the
+// Languages item and a submenu that opens to the right, so on its way to the submenu the mouse is
+// over the menu itself for a moment. Headless Edge hides scrollbars, so these stand the menu's own
+// right padding in for the scrollbar: a strip, beside the item, where the browser finds the menu
+// itself under the mouse.
 
 const kScrollbarWidthPx = 17;
 // How far the mouse moves in one step of a slow movement: well under the strip's width, so a
@@ -120,6 +120,20 @@ async function hoverLanguagesItem(): Promise<IPoint> {
     return point;
 }
 
+// The middle of the strip that stands in for the scrollbar, level with the Languages item at
+// `itemPoint`, after checking that the browser finds the menu itself there.
+function stripBesideItem(itemPoint: IPoint): IPoint {
+    const strip = {
+        x: menu.getBoundingClientRect().right - kScrollbarWidthPx / 2,
+        y: itemPoint.y,
+    };
+    expect(
+        document.elementFromPoint(strip.x, strip.y),
+        "the strip beside the item should be the menu itself, uncovered",
+    ).toBe(menu);
+    return strip;
+}
+
 beforeEach(async () => {
     // Leave the mouse away from where the menu will be.
     await moveMouseTo({ x: window.innerWidth / 2, y: window.innerHeight - 5 });
@@ -139,14 +153,8 @@ describe("TableCellLanguagesSection submenu", () => {
             target.x,
             "the submenu should open on the right",
         ).toBeGreaterThan(start.x);
-        const strip = {
-            x: menu.getBoundingClientRect().right - kScrollbarWidthPx / 2,
-            y: start.y,
-        };
-        expect(
-            document.elementFromPoint(strip.x, strip.y),
-            "the way to the submenu should cross the strip that stands in for the scrollbar",
-        ).toBe(menu);
+        // The way to the submenu crosses the strip.
+        stripBesideItem(start);
         await moveMouseSlowly(start, target);
         expect(submenu()).not.toBeNull();
         expect(document.elementFromPoint(target.x, target.y)).toBe(
@@ -159,14 +167,7 @@ describe("TableCellLanguagesSection submenu", () => {
         // item uncovered.
         showMenu("right");
         const start = await hoverLanguagesItem();
-        const strip = {
-            x: menu.getBoundingClientRect().right - kScrollbarWidthPx / 2,
-            y: start.y,
-        };
-        expect(
-            document.elementFromPoint(strip.x, strip.y),
-            "the strip beside the item should be the menu itself",
-        ).toBe(menu);
+        const strip = stripBesideItem(start);
         await moveMouseSlowly(start, strip);
         expect(submenu()).not.toBeNull();
 
