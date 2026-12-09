@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/canvasTest";
-import type { Frame, Page } from "@playwright/test";
+import type { Frame } from "@playwright/test";
 import {
     createCanvasElementWithRetry,
     expandNavigationSection,
@@ -82,34 +82,6 @@ const expectContextMenuItemEnabledStateEventually = async (
             { timeout: slowed(10000) },
         )
         .toBe(enabled);
-};
-
-const writeClipboardText = async (
-    page: Page,
-    value: string,
-): Promise<{ ok: boolean; error?: string }> => {
-    try {
-        await copyToClipboard(page, { text: value });
-        return { ok: true };
-    } catch (error) {
-        return { ok: false, error: String(error) };
-    }
-};
-
-const setClipboardTextViaApi = async (
-    page: Page,
-    value: string,
-): Promise<{ ok: boolean; error?: string }> => {
-    try {
-        await copyToClipboard(page, { text: value });
-        return { ok: true };
-    } catch (error) {
-        return { ok: false, error: String(error) };
-    }
-};
-
-const readClipboardTextViaApi = async (page: Page): Promise<string> => {
-    return (await getClipboard(page)).text ?? "";
 };
 
 const openFreshContextMenu = async (
@@ -935,17 +907,10 @@ test("K12: Copy Text stays enabled without a range selection and Paste Text foll
     );
     await canvasTestContext.page.keyboard.press("Escape");
 
-    const emptyClipboardResult = await writeClipboardText(
-        canvasTestContext.page,
-        "",
-    );
-    expect(emptyClipboardResult.ok, emptyClipboardResult.error ?? "").toBe(
-        true,
-    );
+    await copyToClipboard(canvasTestContext.page, { text: "" });
 
-    const clipboardAfterClear = await readClipboardTextViaApi(
-        canvasTestContext.page,
-    );
+    const clipboardAfterClear =
+        (await getClipboard(canvasTestContext.page)).text ?? "";
     if (clipboardAfterClear !== "") {
         test.info().annotations.push({
             type: "note",
@@ -963,15 +928,12 @@ test("K12: Copy Text stays enabled without a range selection and Paste Text foll
     );
     await canvasTestContext.page.keyboard.press("Escape");
 
-    const textClipboardResult = await setClipboardTextViaApi(
-        canvasTestContext.page,
-        "Clipboard payload",
-    );
-    expect(textClipboardResult.ok, textClipboardResult.error ?? "").toBe(true);
+    await copyToClipboard(canvasTestContext.page, {
+        text: "Clipboard payload",
+    });
 
-    const clipboardAfterSet = await readClipboardTextViaApi(
-        canvasTestContext.page,
-    );
+    const clipboardAfterSet =
+        (await getClipboard(canvasTestContext.page)).text ?? "";
     if (clipboardAfterSet !== "Clipboard payload") {
         test.info().annotations.push({
             type: "note",

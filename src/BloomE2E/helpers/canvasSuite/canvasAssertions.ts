@@ -1,7 +1,5 @@
 import { expect, type Locator } from "@playwright/test";
-
-type BoundingBox = NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>;
-import type { ICanvasTestContext } from "./canvasActions";
+import type { BoundingBox, ICanvasTestContext } from "./canvasActions";
 import { canvasSelectors, toolboxControlSelectorMap } from "./canvasSelectors";
 import { slowed } from "../../fixtures/slowMode";
 

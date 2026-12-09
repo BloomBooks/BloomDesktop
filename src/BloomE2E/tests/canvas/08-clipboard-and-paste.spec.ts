@@ -57,32 +57,14 @@ const createElementWithRetry = async ({
 };
 
 // Bloom under --e2e reads its own in-memory clipboard, never the Windows one (helpers/clipboard.ts).
-const writeRepoImageToClipboard = async (
-    page: Page,
-): Promise<{ ok: boolean; error?: string }> => {
-    try {
-        await copyToClipboard(page, { picture: kBird.path });
-        return { ok: true };
-    } catch (error) {
-        return { ok: false, error: String(error) };
-    }
+const writeRepoImageToClipboard = async (page: Page): Promise<void> => {
+    await copyToClipboard(page, { picture: kBird.path });
 };
 
 const pasteImageIntoActiveElement = async (
     canvasTestContext: ICanvasPageContext,
 ): Promise<boolean> => {
-    const clipboardResult = await writeRepoImageToClipboard(
-        canvasTestContext.page,
-    );
-    if (!clipboardResult.ok) {
-        test.info().annotations.push({
-            type: "note",
-            description:
-                clipboardResult.error ??
-                "Clipboard setup failed; cannot use UI paste-image path in this run.",
-        });
-        return false;
-    }
+    await writeRepoImageToClipboard(canvasTestContext.page);
 
     await openContextMenuFromToolbar(canvasTestContext);
     await clickContextMenuItem(canvasTestContext, "Paste image");
@@ -427,13 +409,7 @@ test("test pasting a PNG  with ellipsis menu, then copying image into another el
         paletteItem: "image",
     });
 
-    const clipboardResult = await writeRepoImageToClipboard(
-        canvasTestContext.page,
-    );
-    expect(
-        clipboardResult.ok,
-        clipboardResult.error ?? "Clipboard write failed",
-    ).toBe(true);
+    await writeRepoImageToClipboard(canvasTestContext.page);
 
     await openContextMenuFromToolbar(canvasTestContext);
     await expectContextMenuItemEnabledState(
@@ -575,18 +551,7 @@ test("I-regression: pasting an image while the background image is selected repl
     // 3. Paste an image from the clipboard with Ctrl+V while the background image is selected.
     await selectCanvasElementAtIndex(canvasTestContext, backgroundIndex);
 
-    const clipboardResult = await writeRepoImageToClipboard(
-        canvasTestContext.page,
-    );
-    if (!clipboardResult.ok) {
-        test.info().annotations.push({
-            type: "note",
-            description:
-                clipboardResult.error ??
-                "Clipboard setup failed; cannot exercise the paste path in this run.",
-        });
-        return;
-    }
+    await writeRepoImageToClipboard(canvasTestContext.page);
 
     const countBeforePaste = await getCanvasElementCount(canvasTestContext);
 

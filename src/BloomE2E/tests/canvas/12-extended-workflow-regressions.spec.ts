@@ -420,6 +420,29 @@ const clickDialogOkIfVisible = async (page: Page): Promise<void> => {
     }
 };
 
+// The Format dialog closes on a click that reaches the page's html element (StyleEditor's
+// closeDialog), but not while a menu or dialog of MUI's is still showing, such as the context menu
+// that ran Format as it fades out. A real click outside the dialog here lands on the canvas, which
+// deselects the element and keeps the click from reaching html, so the click goes to html itself.
+const closeFormatDialogKeepingSelection = async (
+    canvasContext: ICanvasPageContext,
+): Promise<void> => {
+    const dialog = canvasContext.pageFrame.locator("#format-toolbar");
+    await expect(dialog, "Format did not open the Format dialog.").toBeVisible({
+        timeout: slowed(15000),
+    });
+    await expect(
+        canvasContext.pageFrame.locator(
+            ".MuiPopover-root:not(.MuiModal-hidden), .MuiDialog-root:not(.MuiModal-hidden)",
+        ),
+        "A menu or dialog stayed up over the Format dialog.",
+    ).toHaveCount(0, { timeout: slowed(15000) });
+    await canvasContext.pageFrame.locator("html").dispatchEvent("click");
+    await expect(dialog, "The Format dialog did not close.").toBeHidden({
+        timeout: slowed(15000),
+    });
+};
+
 const chooseColorSwatchInDialog = async (
     page: Page,
     swatchIndex: number,
@@ -1095,7 +1118,9 @@ test("Workflow 09: non-navigation text-capable types keep active selection throu
         expect(menuRan).toBe(true);
         await expectAnyCanvasElementActive(canvasTestContext);
 
-        await clickDialogOkIfVisible(canvasTestContext.page);
+        // Format opens the Format dialog, which has no OK button. Left open, it can cover the
+        // element's toolbar in a small window, so the next command could not reach the menu.
+        await closeFormatDialogKeepingSelection(canvasTestContext);
 
         const menuRanAgain = await clickContextMenuItemIfEnabled(
             canvasTestContext,
@@ -1108,7 +1133,9 @@ test("Workflow 09: non-navigation text-capable types keep active selection throu
                     "Second Format command was unavailable in this run; skipping repeated format invocation.",
             });
         }
-        await clickDialogOkIfVisible(canvasTestContext.page);
+        if (menuRanAgain) {
+            await closeFormatDialogKeepingSelection(canvasTestContext);
+        }
         await dismissCanvasDialogsIfPresent(canvasTestContext);
         await canvasTestContext.page.keyboard
             .press("Escape")

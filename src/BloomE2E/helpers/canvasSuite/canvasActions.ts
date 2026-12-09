@@ -13,7 +13,7 @@ import {
     type PaletteItem,
 } from "../canvasElements";
 
-type BoundingBox = {
+export type BoundingBox = {
     x: number;
     y: number;
     width: number;
@@ -1063,25 +1063,4 @@ export const clickToolbarButtonByIndex = async (
 
     const button = controls.locator("button").nth(buttonIndex);
     await button.click();
-};
-
-// ── Coordinate conversion ───────────────────────────────────────────────
-
-/**
- * Convert page-frame-relative coordinates to top-level page coordinates.
- * Useful for cross-iframe assertions where bounding boxes are reported in
- * the page-frame coordinate space but mouse events operate in the top-level
- * coordinate space.
- */
-export const pageFrameToTopLevel = async (
-    canvasContext: ICanvasPageContext,
-    x: number,
-    y: number,
-): Promise<{ x: number; y: number }> => {
-    const frameElement = await canvasContext.pageFrame.frameElement();
-    const frameBox = await frameElement.boundingBox();
-    if (!frameBox) {
-        throw new Error("Could not get page iframe bounding box.");
-    }
-    return { x: x + frameBox.x, y: y + frameBox.y };
 };

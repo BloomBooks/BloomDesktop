@@ -70,16 +70,6 @@ const duplicateActiveCanvasElementViaUi = async (
     await clickContextMenuItem(canvasTestContext, "Duplicate");
 };
 
-// A real click, as a user would make, so that keyboard focus moves with the
-// selection. Selecting through the page bundle leaves focus in the text box of
-// the element that was active before, and that box takes the selection back.
-const setActiveCanvasElementByIndex = async (
-    canvasTestContext: ICanvasPageContext,
-    index: number,
-): Promise<void> => {
-    await selectCanvasElementAtIndex(canvasTestContext, index);
-};
-
 const duplicateWithCountIncrease = async (
     canvasTestContext: ICanvasPageContext,
     beforeDuplicateCount: number,
@@ -334,7 +324,10 @@ test("D5: outline dropdown matrix stays stable after duplicate + re-selection", 
             duplicateIndex,
             "Duplicate should have made exactly one new element.",
         ).toBeGreaterThanOrEqual(0);
-        await setActiveCanvasElementByIndex(canvasTestContext, duplicateIndex);
+        // A real click, as a user would make, so that keyboard focus moves with the
+        // selection. Selecting through the page bundle leaves focus in the text box of the
+        // element that was active before, and that box takes the selection back.
+        await selectCanvasElementAtIndex(canvasTestContext, duplicateIndex);
         await expect(outlineDropdown).toHaveValue(value);
 
         const refreshedOriginalIndex = await getCanvasElementIndexByToken(
@@ -342,7 +335,7 @@ test("D5: outline dropdown matrix stays stable after duplicate + re-selection", 
             originalToken,
         );
         expect(refreshedOriginalIndex).toBeGreaterThanOrEqual(0);
-        await setActiveCanvasElementByIndex(
+        await selectCanvasElementAtIndex(
             canvasTestContext,
             refreshedOriginalIndex,
         );

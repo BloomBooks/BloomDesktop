@@ -5,7 +5,7 @@
 //
 // Note: Draggable features are only available on Bloom Games pages. These
 // tests verify the core draggable attribute and target pairing behavior
-// when it is possible to observe them on CURRENTPAGE.
+// when it is possible to observe them on the suite's Canvas page.
 
 import { test, expect } from "../../fixtures/canvasTest";
 import {
