@@ -688,6 +688,16 @@ namespace Bloom.Api
             get { return _actualContext.Request.RawUrl; }
         }
 
+        public string Origin
+        {
+            get { return _actualContext.Request.Origin; }
+        }
+
+        public string FetchSite
+        {
+            get { return _actualContext.Request.FetchSite; }
+        }
+
         HttpMethods IRequestInfo.HttpMethod
         {
             get
