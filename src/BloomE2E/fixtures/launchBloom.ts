@@ -1080,8 +1080,9 @@ const WOULD_BE_DIALOG_MARKER = "Nonfatal problem (e2e, would show a dialog): ";
 
 // Every would-be dialog from any Bloom this worker started, kept apart from takeNonFatalProblems
 // so that a test that takes its own problems and ignores them cannot swallow one, and kept across
-// restarts, since a Bloom reports problems as it goes down too. The fixture fails a test that
-// leaves any; a test that expects one takes it with takeWouldBeDialogProblems.
+// restarts, since a Bloom reports problems as it goes down too. A copy that Bloom relaunched itself
+// is not our child, so its reports never reach this list. The fixture fails a test that leaves
+// any; a test that expects one takes it with takeWouldBeDialogProblems.
 const wouldBeDialogProblems: string[] = [];
 
 /**
