@@ -19,7 +19,7 @@ import {
     postDataWithConfigAsync,
     trackEvent,
 } from "../../utils/bloomApi";
-import { useBloomLibraryLogin } from "./useBloomLibraryLogin";
+import { useLoginState } from "../useLoginState";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
 import BloomMessageBoxSupport from "../../utils/bloomMessageBoxSupport";
@@ -56,7 +56,7 @@ const ImageGalleryDialog: React.FunctionComponent<{
     const [initialProviderId, setInitialProviderId] = useState<string>();
     // True once the keys and the remembered source have both been loaded.
     const [startupDataLoaded, setStartupDataLoaded] = useState(false);
-    const bloomLibraryLogin = useBloomLibraryLogin();
+    const bloomLibraryLogin = useLoginState();
 
     // ----- Analytics for this visit to the chooser (BL-16716) -----
     // The unit of analysis is the visit, not the query: people usually run several searches
@@ -323,8 +323,9 @@ const ImageGalleryDialog: React.FunctionComponent<{
                                 string
                             >;
                         }}
-                        bloomSessionToken={bloomLibraryLogin.bloomSessionToken}
-                        onBloomLibraryLogin={bloomLibraryLogin.logIn}
+                        gatewayBaseUrl={getBloomApiPrefix() + "gateway"}
+                        bloomLogin={bloomLibraryLogin.loginId}
+                        onBloomLibraryLogin={bloomLibraryLogin.signIn}
                     />
                 )}
             </div>

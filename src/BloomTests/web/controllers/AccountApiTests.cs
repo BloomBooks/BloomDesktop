@@ -1,9 +1,9 @@
-using Bloom;
 using Bloom.Api;
 using Bloom.TeamCollection;
 using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
 using Moq;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace BloomTests.web.controllers
@@ -24,9 +24,9 @@ namespace BloomTests.web.controllers
         /// </summary>
         private class SignedInClient : BloomLibraryBookApiClient
         {
-            public SignedInClient()
+            public SignedInClient(string sessionToken)
             {
-                _authenticationToken = "someSessionToken";
+                _authenticationToken = sessionToken;
             }
         }
 
@@ -34,9 +34,15 @@ namespace BloomTests.web.controllers
         /// Makes an AccountApi whose collection is (or is not) a Team Collection and whose user is
         /// (or is not) signed in.
         /// </summary>
-        private AccountApi MakeApi(bool isTeamCollection, bool loggedIn)
+        private AccountApi MakeApi(
+            bool isTeamCollection,
+            bool loggedIn,
+            string sessionToken = "someSessionToken"
+        )
         {
-            var client = loggedIn ? new SignedInClient() : new BloomLibraryBookApiClient();
+            var client = loggedIn
+                ? new SignedInClient(sessionToken)
+                : new BloomLibraryBookApiClient();
             Assert.That(
                 client.LoggedIn,
                 Is.EqualTo(loggedIn),
@@ -99,68 +105,42 @@ namespace BloomTests.web.controllers
             Assert.That(api.SignInInvitationNeeded, Is.False);
         }
 
-        // Asks account/sessionToken as a request with the given Origin and Sec-Fetch-Site
-        // headers would.
-        private static PretendRequestInfo AskForSessionToken(
-            AccountApi api,
-            string origin,
-            string fetchSite = null
-        )
+        // The loginId that account/status reports for a user logged in with this session token,
+        // or not logged in at all when the token is null.
+        private string LoginIdFor(string sessionToken)
         {
-            var info = new PretendRequestInfo(
-                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/sessionToken",
-                origin: origin,
-                fetchSite: fetchSite
+            var api = MakeApi(
+                isTeamCollection: false,
+                loggedIn: sessionToken != null,
+                sessionToken: sessionToken
             );
-            api.HandleSessionToken(new ApiRequest(info, null, null));
-            return info;
-        }
-
-        // A GET from one of Bloom's own pages carries no Origin; one from the Vite dev server,
-        // which serves Bloom's pages during development, carries a localhost origin.
-        [TestCase(null, null)]
-        [TestCase(null, "same-origin")]
-        [TestCase("http://localhost:5173", null)]
-        [TestCase("http://localhost:5173", "same-site")]
-        [TestCase("http://127.0.0.1:8089", null)]
-        public void SessionToken_FromBloomsOwnPage_IsTheLoginToken(string origin, string fetchSite)
-        {
-            var api = MakeApi(isTeamCollection: false, loggedIn: true);
-
-            var info = AskForSessionToken(api, origin, fetchSite);
-
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/status"
+            );
+            api.HandleStatus(new ApiRequest(info, null, null));
             Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
-            Assert.That(info.ReplyContents, Is.EqualTo("someSessionToken"));
+            return (string)JObject.Parse(info.ReplyContents)["loginId"];
         }
 
         [Test]
-        public void SessionToken_NotLoggedIn_IsEmpty()
+        public void Status_LoginId_NamesEachLoginWithoutGivingAwayItsToken()
         {
-            var api = MakeApi(isTeamCollection: false, loggedIn: false);
+            var first = LoginIdFor("r:firstLogin");
 
-            var info = AskForSessionToken(api, null);
-
-            Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
-            Assert.That(info.ReplyContents, Is.EqualTo(""));
+            Assert.That(first, Is.Not.Empty);
+            Assert.That(first, Does.Not.Contain("firstLogin"));
+            Assert.That(LoginIdFor("r:firstLogin"), Is.EqualTo(first), "same login, same id");
+            Assert.That(
+                LoginIdFor("r:secondLogin"),
+                Is.Not.EqualTo(first),
+                "logging in again, even as the same person, gives a new session token and so a new id"
+            );
         }
 
-        // Any other web page open in the user's browser can call Bloom's server, and the server
-        // lets every origin read its replies, so these must be refused.
-        // A plain script tag on another site's page sends no Origin, only Sec-Fetch-Site.
-        [TestCase("https://example.org", null)]
-        [TestCase("https://bloomlibrary.org", null)]
-        [TestCase("http://localhost.example.org", null)]
-        [TestCase("https://localhost:5173", null)]
-        [TestCase("null", null)]
-        [TestCase(null, "cross-site")]
-        public void SessionToken_FromAnotherSite_IsRefused(string origin, string fetchSite)
+        [Test]
+        public void Status_NotLoggedIn_HasNoLoginId()
         {
-            var api = MakeApi(isTeamCollection: false, loggedIn: true);
-
-            var info = AskForSessionToken(api, origin, fetchSite);
-
-            Assert.That(info.StatusCode, Is.EqualTo(403));
-            Assert.That(info.ReplyContents, Does.Not.Contain("someSessionToken"));
+            Assert.That(LoginIdFor(null), Is.Empty);
         }
     }
 }

@@ -104,16 +104,6 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// The request's Origin header, or null if the client did not send one.
-        /// </summary>
-        public string Origin => _requestInfo.Origin;
-
-        /// <summary>
-        /// The request's Sec-Fetch-Site header, or null if the client did not send one.
-        /// </summary>
-        public string FetchSite => _requestInfo.FetchSite;
-
-        /// <summary>
         /// This is safe to use with axios.Post. See BL-4901. There, not returning any text at all
         /// caused some kind of problem in axios.post(), after the screen had been shut down.
         /// </summary>
@@ -202,6 +192,20 @@ namespace Bloom.Api
 
         public void Failed(HttpStatusCode statusCode, string text = null)
         {
+            Failed(statusCode, text, "text/plain");
+        }
+
+        /// <summary>
+        /// Fail with a JSON body, for client code that reads the details of a failure from it,
+        /// such as an error answer passed on from another server.
+        /// </summary>
+        public void FailedWithJson(HttpStatusCode statusCode, string json)
+        {
+            Failed(statusCode, json, "application/json");
+        }
+
+        private void Failed(HttpStatusCode statusCode, string text, string contentType)
+        {
             // We can't WriteError twice in the same request; WriteError
             // closes the response, and subsequent attempts will generate
             // an object disposed error, which for some reason I can't figure
@@ -213,7 +217,7 @@ namespace Bloom.Api
             if (HasFailed)
                 return;
             _failedText = text;
-            _requestInfo.ResponseContentType = "text/plain";
+            _requestInfo.ResponseContentType = contentType;
             _statusCodeInt = (int)statusCode;
             try
             {

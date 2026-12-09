@@ -42,16 +42,6 @@ namespace Bloom.web
         string HttpMethod { get; }
         System.IO.Stream InputStream { get; }
         string RawUrl { get; }
-
-        /// <summary>
-        /// The request's Origin header, or null if the client didn't send one.
-        /// </summary>
-        string Origin { get; }
-
-        /// <summary>
-        /// The request's Sec-Fetch-Site header, or null if the client didn't send one.
-        /// </summary>
-        string FetchSite { get; }
         System.Uri Url { get; }
     }
 
@@ -72,16 +62,6 @@ namespace Bloom.web
         public string ContentType
         {
             get { return _actualRequest.ContentType; }
-        }
-
-        public string Origin
-        {
-            get { return _actualRequest.Headers["Origin"]; }
-        }
-
-        public string FetchSite
-        {
-            get { return _actualRequest.Headers["Sec-Fetch-Site"]; }
         }
 
         public bool HasEntityBody

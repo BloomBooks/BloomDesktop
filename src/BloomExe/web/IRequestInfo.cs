@@ -20,16 +20,6 @@ namespace Bloom.Api
         string RequestContentType { get; }
         string ResponseContentType { set; }
         string RawUrl { get; }
-
-        /// <summary>
-        /// The request's Origin header, or null if the client didn't send one.
-        /// </summary>
-        string Origin { get; }
-
-        /// <summary>
-        /// The request's Sec-Fetch-Site header, or null if the client didn't send one.
-        /// </summary>
-        string FetchSite { get; }
         bool HaveFullyProcessedRequest { get; }
         void WriteCompleteOutput(string s);
         void ReplyWithFileContent(string path, string originalPath = null);
