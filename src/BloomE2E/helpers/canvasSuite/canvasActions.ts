@@ -541,6 +541,26 @@ export const getActiveCanvasElement = (
         .first();
 };
 
+// Clicks into the active canvas element's text box. The click is forced (the canvas element's own
+// layers sit over its text box), so it lands on whatever is on top: wait first until no context
+// menu shows, since one that a test just used fades out over the element, and a forced click on
+// it runs one of its commands (such as Format) instead.
+export const clickActiveTextBox = async (
+    canvasContext: ICanvasTestContext,
+): Promise<void> => {
+    const editable = canvasContext.pageFrame
+        .locator(`${canvasSelectors.page.activeCanvasElement} .bloom-editable`)
+        .first();
+    await editable.waitFor({ state: "visible", timeout: slowed(10000) });
+    await expect(
+        canvasContext.pageFrame.locator(
+            canvasSelectors.page.contextMenuListVisible,
+        ),
+        "A context menu stayed up over the canvas element.",
+    ).toHaveCount(0, { timeout: slowed(15000) });
+    await editable.click({ force: true });
+};
+
 // ── Move by mouse drag ──────────────────────────────────────────────────
 
 export const dragActiveCanvasElementByOffset = async (

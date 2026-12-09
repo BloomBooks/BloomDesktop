@@ -22,6 +22,7 @@ import {
     setRoundedCorners,
     setOutlineColorDropdown,
     setStyleDropdown,
+    clickActiveTextBox,
     type ICanvasPageContext,
 } from "../../helpers/canvasSuite/canvasActions";
 import {
@@ -178,12 +179,8 @@ const setTextForActiveElement = async (
     canvasContext: ICanvasPageContext,
     value: string,
 ): Promise<void> => {
-    const editable = canvasContext.pageFrame
-        .locator(`${canvasSelectors.page.activeCanvasElement} .bloom-editable`)
-        .first();
-    await editable.waitFor({ state: "visible", timeout: slowed(10000) });
     await canvasContext.page.keyboard.press("Escape").catch(() => undefined);
-    await editable.click({ force: true });
+    await clickActiveTextBox(canvasContext);
     await canvasContext.page.keyboard.press("Control+A");
     await canvasContext.page.keyboard.type(value);
 };
