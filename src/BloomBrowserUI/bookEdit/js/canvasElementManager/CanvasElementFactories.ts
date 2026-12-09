@@ -12,6 +12,7 @@ import {
     kBackgroundImageClass,
     kCanvasElementClass,
     kBloomButtonClass,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { CanvasElementType } from "../../toolbox/canvas/canvasElementTypes";
 import { kDraggableIdAttribute } from "../../toolbox/canvas/canvasElementDraggables";
@@ -409,8 +410,9 @@ export class CanvasElementFactories {
         if (!bloomCanvas) {
             return; // shouldn't happen...
         }
-        const comicalGenerated =
-            bloomCanvas.getElementsByClassName("comical-generated");
+        const comicalGenerated = bloomCanvas.getElementsByClassName(
+            kComicalGeneratedClass,
+        );
         if (comicalGenerated.length > 0) {
             Comical.update(bloomCanvas);
         }
