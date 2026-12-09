@@ -364,6 +364,68 @@ export function getMp4TrackKinds(mp4: Buffer): string[] {
     return kinds;
 }
 
+/** The `moov` box of an MP4 file; throws when there is none, since that is not an MP4 file. */
+function getMp4Movie(mp4: Buffer): { start: number; end: number } {
+    const moov = findMp4Boxes(mp4, 0, mp4.length, "moov");
+    if (moov.length === 0)
+        throw new Error("The file has no moov box, so it is not an MP4 file.");
+    return moov[0];
+}
+
+/**
+ * How long an MP4 file plays, in seconds: the duration in its movie header (`moov/mvhd`), divided
+ * by the header's timescale (ISO/IEC 14496-12). This is the length that a player shows.
+ */
+export function getMp4DurationSeconds(mp4: Buffer): number {
+    const moov = getMp4Movie(mp4);
+    const mvhd = findMp4Boxes(mp4, moov.start, moov.end, "mvhd")[0];
+    if (!mvhd) throw new Error("The MP4 file has no movie header (mvhd).");
+    // After the version (1 byte) and flags (3): the creation and modification times, then the
+    // timescale and the duration. Version 1 gives the times and the duration 8 bytes each.
+    if (mp4.readUInt8(mvhd.start) === 1)
+        return (
+            Number(mp4.readBigUInt64BE(mvhd.start + 24)) /
+            mp4.readUInt32BE(mvhd.start + 20)
+        );
+    return (
+        mp4.readUInt32BE(mvhd.start + 16) / mp4.readUInt32BE(mvhd.start + 12)
+    );
+}
+
+/**
+ * The width and height in pixels at which an MP4 file's video track is shown: the last two fields
+ * of the track's header (`moov/trak/tkhd`), each a 16.16 fixed-point number. Throws when the file
+ * has no video track.
+ */
+export function getMp4VideoSize(mp4: Buffer): {
+    width: number;
+    height: number;
+} {
+    const moov = getMp4Movie(mp4);
+    for (const trak of findMp4Boxes(mp4, moov.start, moov.end, "trak")) {
+        const isVideo = findMp4Boxes(mp4, trak.start, trak.end, "mdia").some(
+            (mdia) =>
+                findMp4Boxes(mp4, mdia.start, mdia.end, "hdlr").some(
+                    (hdlr) =>
+                        mp4.toString(
+                            "latin1",
+                            hdlr.start + 8,
+                            hdlr.start + 12,
+                        ) === "vide",
+                ),
+        );
+        if (!isVideo) continue;
+        const tkhd = findMp4Boxes(mp4, trak.start, trak.end, "tkhd")[0];
+        if (!tkhd)
+            throw new Error("The MP4 file's video track has no header (tkhd).");
+        return {
+            width: mp4.readUInt32BE(tkhd.end - 8) / 65536,
+            height: mp4.readUInt32BE(tkhd.end - 4) / 65536,
+        };
+    }
+    throw new Error("The MP4 file has no video track.");
+}
+
 /**
  * The boxes of type `type` among the boxes that lie one after another from `from` to `to` in an
  * MP4 file, each as the range of its contents (after its header).
