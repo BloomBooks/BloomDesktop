@@ -1092,8 +1092,8 @@ namespace BloomTests.Book
         {
             // Saving a page writes that one page to disk when nothing book-wide changed, so the
             // save may change nothing in memory outside the page. A picture's alt is set from its
-            // description as the page is saved (BL-17400); a picture on another page, or in the
-            // data div, must keep the alt that it has, here none.
+            // description as the page is saved (BL-17400); a picture on another page must keep
+            // the alt that it has, here none.
             SetDom(
                 @"<div class='bloom-page numberedPage' id='pageSaved'>
 					<div class='bloom-canvas'><img id='imgSaved' src='saved.png'/></div>
@@ -1112,19 +1112,16 @@ namespace BloomTests.Book
             );
 
             book.UpdateDomFromEditedPage(
-                book.GetEditableHtmlDomForPage(book.GetPages().First(p => p.Id == "pageSaved")),
+                book.GetEditableHtmlDomForPage(book.GetPage("pageSaved")),
                 out var pageToSaveToDisk,
                 needToDoFullSave: false,
                 out _
             );
 
             Assert.That(
-                pageToSaveToDisk.GetAttribute("id"),
-                Is.EqualTo("pageSaved"),
-                "test setup: expected the first page to be the one saved"
-            );
-            Assert.That(
-                ((SafeXmlElement)pageToSaveToDisk.SelectSingleNode(".//img")).GetAttribute("alt"),
+                (
+                    (SafeXmlElement)pageToSaveToDisk.SelectSingleNode(".//img[@id='imgSaved']")
+                ).GetAttribute("alt"),
                 Is.EqualTo(""),
                 "The saved page's own picture, which has no description, should get an empty alt."
             );
