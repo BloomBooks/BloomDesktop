@@ -18,34 +18,25 @@ namespace BloomTests.web.controllers
     public class AccountApiTests
     {
         /// <summary>
-        /// A client that reports being signed in without touching the real login settings (which
-        /// live in the developer's persisted configuration). The session token is all
-        /// BloomLibraryBookApiClient.LoggedIn looks at.
-        /// </summary>
-        private class SignedInClient : BloomLibraryBookApiClient
-        {
-            public SignedInClient(string sessionToken)
-            {
-                _authenticationToken = sessionToken;
-            }
-        }
-
-        /// <summary>
         /// Makes an AccountApi whose collection is (or is not) a Team Collection and whose user is
         /// (or is not) signed in.
         /// </summary>
-        private AccountApi MakeApi(
-            bool isTeamCollection,
-            bool loggedIn,
-            string sessionToken = "someSessionToken"
-        )
+        private AccountApi MakeApi(bool isTeamCollection, bool loggedIn) =>
+            MakeApi(isTeamCollection, loggedIn ? "someSessionToken" : null);
+
+        /// <summary>
+        /// Makes an AccountApi whose collection is (or is not) a Team Collection and whose user is
+        /// signed in with this session token, or not signed in when it is null.
+        /// </summary>
+        private AccountApi MakeApi(bool isTeamCollection, string sessionToken)
         {
-            var client = loggedIn
-                ? new SignedInClient(sessionToken)
-                : new BloomLibraryBookApiClient();
+            var client =
+                sessionToken == null
+                    ? new BloomLibraryBookApiClient()
+                    : new SignedInClient(sessionToken);
             Assert.That(
                 client.LoggedIn,
-                Is.EqualTo(loggedIn),
+                Is.EqualTo(sessionToken != null),
                 "test setup failed to set the login state"
             );
 
@@ -109,11 +100,7 @@ namespace BloomTests.web.controllers
         // or not logged in at all when the token is null.
         private string LoginIdFor(string sessionToken)
         {
-            var api = MakeApi(
-                isTeamCollection: false,
-                loggedIn: sessionToken != null,
-                sessionToken: sessionToken
-            );
+            var api = MakeApi(isTeamCollection: false, sessionToken);
             var info = new PretendRequestInfo(
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/status"
             );
