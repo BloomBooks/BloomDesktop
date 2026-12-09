@@ -182,9 +182,16 @@ export async function getPageNumberShown(
                 box,
                 pageWidth: el.clientWidth,
                 pageHeight: el.clientHeight,
-                pageWidthMm: parseFloat(
-                    pageStyle.getPropertyValue("--page-width"),
-                ),
+                // Most sizes give --page-width in mm; Ebook 2x3 and 7x5 give it in CSS px, which
+                // are 96 to the inch.
+                pageWidthMm: pageStyle
+                    .getPropertyValue("--page-width")
+                    .trim()
+                    .endsWith("px")
+                    ? (parseFloat(pageStyle.getPropertyValue("--page-width")) *
+                          25.4) /
+                      96
+                    : parseFloat(pageStyle.getPropertyValue("--page-width")),
                 onTop,
                 coveredBy,
             };

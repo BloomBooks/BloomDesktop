@@ -151,9 +151,14 @@ async function measureFromEdge(
                 (fullBleed && bloomPage.closest(".bloom-mediaBox")) ||
                 bloomPage
             ).getBoundingClientRect();
-            const pageWidthMm = parseFloat(
-                getComputedStyle(bloomPage).getPropertyValue("--page-width"),
-            );
+            // Most sizes give --page-width in mm; Ebook 2x3 and 7x5 give it in CSS px, which are
+            // 96 to the inch.
+            const pageWidth = getComputedStyle(bloomPage)
+                .getPropertyValue("--page-width")
+                .trim();
+            const pageWidthMm = pageWidth.endsWith("px")
+                ? (parseFloat(pageWidth) * 25.4) / 96
+                : parseFloat(pageWidth);
             if (!(pageWidthMm > 0))
                 throw new Error(
                     `The page does not say how wide it is (--page-width is "${getComputedStyle(
