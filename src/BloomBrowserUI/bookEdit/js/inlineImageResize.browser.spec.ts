@@ -256,9 +256,7 @@ async function dragPictureTo(wrapper: HTMLElement, to: IPoint): Promise<void> {
 }
 
 // Drags with the real mouse from one point to another in `steps` equal movements, calling
-// `afterEachMove` once the page has been laid out after each one. userEvent.dragAndDrop makes a
-// whole drag in one movement, so a drag that has to be watched part way through, or made slowly,
-// is built from this.
+// `afterEachMove` once the page has been laid out after each one.
 async function dragSlowly(
     from: IPoint,
     to: IPoint,

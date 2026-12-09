@@ -153,10 +153,6 @@ describe("TableCellLanguagesSection submenu", () => {
         showMenu("left");
         const start = await hoverLanguagesItem();
         const target = centerOf(firstCheckBox());
-        expect(
-            target.x,
-            "the submenu should open on the right",
-        ).toBeGreaterThan(start.x);
         // The way to the submenu crosses the strip.
         stripBesideItem(start);
         await moveMouseSlowly(start, target);

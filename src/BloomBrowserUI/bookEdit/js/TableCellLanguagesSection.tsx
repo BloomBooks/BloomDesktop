@@ -91,6 +91,7 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     }>();
     const item = useRef<HTMLDivElement>(null);
     const submenu = useRef<HTMLDivElement>(null);
+    const section = useRef<HTMLDivElement>(null);
 
     // A layout effect because the submenu's place depends on its own measured size (it opens to
     // the left when there is no room on the right, and moves up when there is no room below), and
@@ -99,28 +100,23 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     // than the window, which would carry the Languages item away from the fixed submenu, and a
     // person scrolling the menu is looking for another item anyway. (The page scrolling moves
     // neither, since the library's menu is fixed too.)
-    //
-    // A menu taller than the window has a scrollbar on its right, between the Languages item and a
-    // submenu that opens to the right. The submenu opens beyond the menu's right edge, clear of the
-    // scrollbar: WebView2 gives the scrollbar the presses on anything drawn over it, so a check box
-    // over the scrollbar could not be ticked there. (A submenu that opens to the left can overlap
-    // the item, since the menu has no scrollbar on that side.) The mouse therefore crosses the
-    // scrollbar on its way to a submenu on the right, and the scrollbar belongs to the menu
-    // itself, so the submenu closes when the mouse moves on to another item of the menu, or out
-    // of the menu, but not when it is over the menu itself.
     useLayoutEffect(() => {
         if (!open || !item.current || !submenu.current) return;
         // The section holds both the Languages item and the submenu.
-        const section = item.current.parentElement!;
-        const menu = section.closest<HTMLElement>("[data-btable-menu]")!;
+        const sectionElement = section.current!;
+        const menu = sectionElement.closest<HTMLElement>("[data-btable-menu]")!;
         const itemRect = item.current.getBoundingClientRect();
         const menuRight = menu.getBoundingClientRect().right;
         const width = submenu.current.offsetWidth;
         const height = submenu.current.offsetHeight;
         const view = item.current.ownerDocument.defaultView!;
         const roomOnRight = menuRight + width <= view.innerWidth;
-        // Where there is not room on either side, or below the item, the submenu covers part of
-        // the item rather than putting its check boxes outside the window.
+        // A menu taller than the window has a scrollbar on its right, and WebView2 gives the
+        // scrollbar the presses on anything drawn over it, so a check box there could not be
+        // ticked. So a submenu on the right opens beyond the menu's right edge, clear of the
+        // scrollbar. (A submenu on the left can overlap the item: the menu has no scrollbar on
+        // that side.) Where there is not room on either side, or below the item, the submenu
+        // covers part of the item rather than putting its check boxes outside the window.
         setSubmenuPlace({
             left: roomOnRight
                 ? menuRight
@@ -134,11 +130,14 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
         const listening = new AbortController();
         const options = { signal: listening.signal };
         menu.addEventListener("scroll", close, options);
+        // The mouse crosses the scrollbar on its way to a submenu on the right, and the scrollbar
+        // belongs to the menu itself, not to the section. So the submenu closes when the mouse
+        // moves on to another item of the menu, or out of the menu, but not over the menu itself.
         menu.addEventListener(
             "mouseover",
             (event) => {
                 const over = event.target as Node;
-                if (over !== menu && !section.contains(over)) close();
+                if (over !== menu && !sectionElement.contains(over)) close();
             },
             options,
         );
@@ -152,7 +151,11 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     );
 
     return (
-        <div data-table-cell-languages="" onMouseEnter={() => setOpen(true)}>
+        <div
+            ref={section}
+            data-table-cell-languages=""
+            onMouseEnter={() => setOpen(true)}
+        >
             <div
                 ref={item}
                 role="menuitem"
