@@ -75,7 +75,7 @@ test("a stage left empty is dropped on save and the rest renumbered", async ({
     await openDecodableStagesSetup(page);
 
     const before = await getStageCount(page);
-    // sanity check: the collection arrives with stages to renumber around
+    // sanity check: the known stages are there to renumber around
     expect(before).toBeGreaterThan(0);
 
     expect(await addStage(page)).toBe(before + 1);
