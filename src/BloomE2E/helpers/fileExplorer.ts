@@ -91,6 +91,47 @@ if ($seen) {
     return { folder: window.folder, selected };
 }
 
+/**
+ * Open `folder` in File Explorer as a person would, through Shell.Application (so explorer.exe opens
+ * it, with nothing selected), and wait up to `timeoutMs` for a window showing it. Fails when none
+ * shows it in time. Close the window afterwards with closeNewExplorerWindowsOnFolder, passing no
+ * windows from before.
+ */
+export async function openFolderInExplorer(
+    folder: string,
+    timeoutMs: number,
+): Promise<void> {
+    const script = `
+$ErrorActionPreference = 'Stop'
+$folder = [IO.Path]::GetFullPath($env:BLOOM_E2E_FOLDER).TrimEnd('\\')
+$shell = New-Object -ComObject Shell.Application
+$shell.Open($folder)
+$deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
+do {
+  foreach ($w in @($shell.Windows())) {
+    try { $path = $w.Document.Folder.Self.Path } catch { continue }
+    if ($path -and [string]::Equals($path.TrimEnd('\\'), $folder, [StringComparison]::OrdinalIgnoreCase)) { 'open'; exit 0 }
+  }
+  # The pause between scans of a wait that ends as soon as the window shows or the deadline
+  # passes. The window belongs to another process, so there is no event to wait on.
+  $left = ($deadline - (Get-Date)).TotalMilliseconds
+  if ($left -gt 0) { Start-Sleep -Milliseconds ([Math]::Min(250, [int]$left)) }
+} while ((Get-Date) -lt $deadline)
+'none'`;
+    const output = await runPowerShell(
+        script,
+        {
+            BLOOM_E2E_FOLDER: Path.resolve(folder),
+            BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
+        },
+        timeoutMs + slowed(60000),
+    );
+    if (output !== "open")
+        throw new Error(
+            `File Explorer did not show ${folder} within ${timeoutMs} ms of opening it.`,
+        );
+}
+
 /** The window handles of the File Explorer windows open now, to tell later windows from them. */
 export async function listExplorerWindowHandles(): Promise<string[]> {
     const output = await runPowerShell(
