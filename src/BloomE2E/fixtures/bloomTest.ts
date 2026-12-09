@@ -25,6 +25,7 @@ import {
     type ILaunchedChooserBloom,
     type ICollectionSpec,
     type IRelaunchChanges,
+    takeUnwrittenBookChangeReports,
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
@@ -43,12 +44,11 @@ import {
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
 import {
-    readRegistrationFile,
-    restoreRegistrationFile,
+    restoreNotedRegistrations,
     startWatchingRegistration,
-    testChangedRegistration,
 } from "./registrationFile";
 import { slowed } from "./slowMode";
+import { getTabs, switchTab } from "../helpers/workspace";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -72,9 +72,10 @@ export interface IBloomApp extends IBloomAppBase {
     /** The collection folder Bloom has open: a temp folder, never the inputs repository itself. */
     collectionDir: string;
     /**
-     * The folder this Bloom keeps its user settings in (its user.config), beside the collection in
-     * the temp folder, so nothing it saves reaches the developer's own Bloom or the next run. It
-     * starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
+     * The folder this Bloom keeps its user settings in (its user.config and its Registration.json),
+     * beside the collection in the temp folder, so nothing it saves reaches the developer's own
+     * Bloom or the next run. It starts empty, and a restart keeps it. See helpers/userSettings.ts
+     * to read what is in it.
      */
     userSettingsDir: string;
     /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */
@@ -225,11 +226,17 @@ interface IBloomTestFixtures {
      */
     keepEvidenceOnFailure: void;
     /**
-     * Puts Bloom's registration file back after a test that registered a user as it was before
-     * the test, so that the test leaves the registration of whoever runs the suite as it found it
+     * Puts each registration file that a test registered a user in back as it was before, so that
+     * the next test in the worker starts with the registration this one found
      * (see fixtures/registrationFile.ts). Runs automatically.
      */
     keepUserRegistration: void;
+    /**
+     * Puts Bloom on the Collection tab before the first test of each spec file that this worker's
+     * Bloom runs, so that a file starts where a freshly launched Bloom starts, whichever file ran
+     * before it. Runs automatically. Tests within one file still share state, tab included.
+     */
+    startOnCollectionTab: void;
     /**
      * Puts this test's name and clock on the caption strip in the Bloom window, and stops the
      * clock when it ends. Runs automatically, so a test that never calls `step` still shows.
@@ -259,6 +266,10 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 const SHELL_READY_TIMEOUT_MS = slowed(90000);
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The spec file whose test this worker ran last, which startOnCollectionTab reads to tell the first
+// test of a file from the ones after it. A worker process holds one launched Bloom for its life.
+let lastSpecFile: string | undefined;
 
 // How we recognize a candidate for Bloom's shell document: it is a page holding the top bar, which
 // carries this test id (react_components/TopBar/TopBar.tsx).
@@ -783,13 +794,32 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     // eslint-disable-next-line no-empty-pattern
     keepUserRegistration: [
         async ({}, use) => {
-            const saved = readRegistrationFile();
             startWatchingRegistration();
             try {
                 await use();
             } finally {
-                if (testChangedRegistration()) restoreRegistrationFile(saved);
+                restoreNotedRegistrations();
             }
+        },
+        { auto: true },
+    ],
+
+    // Depends on failOnBloomProblem so that the watcher is already charging problems to this test
+    // when the switch runs: a problem dialog that the switch raises fails this test rather than
+    // being discarded.
+    startOnCollectionTab: [
+        async ({ _launchedApp, failOnBloomProblem }, use, testInfo) => {
+            void failOnBloomProblem;
+            if (
+                _launchedApp.mode === "collection" &&
+                lastSpecFile !== testInfo.file
+            ) {
+                lastSpecFile = testInfo.file;
+                const tabs = await getTabs(_launchedApp.page);
+                if (tabs.tabStates.collection !== "active")
+                    await switchTab(_launchedApp.page, "collection");
+            }
+            await use();
         },
         { auto: true },
     ],
@@ -800,6 +830,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // Discard anything raised before this test started, so one test's problem is not
             // reported against the next.
             problemDialogWatcher.takeProblems();
+            takeUnwrittenBookChangeReports();
             await use();
             // One immediate scan, so a dialog raised in the test's last moments is charged to
             // this test rather than lost or blamed on the next one.
@@ -807,6 +838,14 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             const problems = problemDialogWatcher.takeProblems();
             if (problems.length > 0)
                 throw new Error(describeProblems(problems));
+            // Under --e2e Bloom shows this report to nobody (NonFatalProblem), so no dialog
+            // carries it; a person would have seen it as a dialog.
+            const unwritten = takeUnwrittenBookChangeReports();
+            if (unwritten.length > 0)
+                throw new Error(
+                    `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
+                        unwritten.join("\n"),
+                );
         },
         { auto: true },
     ],

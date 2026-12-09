@@ -20,9 +20,16 @@ House rules:
 ---
 
 ## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
+
 - **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
 - **Idea:** a `launcherControl.mjs --show` (or a `showBloomWindow.ps1`) that moves this worktree's Bloom shell window onto a named monitor and activates it; mention it in the run-bloom SKILL.md.
 - seen again 2026-12-07: turning on an experimental feature (Tables, `[RequiresRestart]`) reopened the Shell window in the same process, off-screen again, so the developer lost Bloom a second time mid-test.
+
+## 2026-12-04 — vitest's browser project can't start where Windows reserves its port
+
+- **Cut:** `vitest related` (and any run that starts the `browser` project) ends with `listen EACCES ::1:63315` and exit code 1 even when every test passes, because 63315 is in a TCP range Windows has reserved (63300–63399 here; `netsh int ipv4 show excludedportrange protocol=tcp`). `--browser.api.port` did not move it.
+- **Idea:** Set the browser project's port in `vite.config.mts` to one outside the usual Hyper-V/WinNAT reservations, or let it pick a free port; until then, run `--project unit` and say the browser project did not start.
+- **Context:** BL-17282 preflight, related tests. Claude Opus 5.5.
 
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
@@ -204,6 +211,13 @@ House rules:
   (MSB3027) -- the one thing AGENTS.md otherwise arranges for agents never to have to do. Cost
   here: 16 failed tests and a full suite run. Worth saying in the fixture's error text, which
   names the file but not how to rebuild it.
+- **Seen again 2026-12-07:** the escape does not cover the editable page's own code either. Bloom
+  adds `editablePageBundle.js` to the page from its own server (`Book.cs`), which serves the built
+  `output/browser`, so a change to page code such as `CanvasElementPointerInteractions.ts` is not
+  in a `BLOOM_E2E_VITE_PORT` run. Because that variable also turns off the stale-bundle check, the
+  run silently tests the old page code. Two runs (with and without a fix) both failed the same way
+  before this showed. The README's "loads every React control from the dev server" should say
+  that page code still needs `pnpm build`. Hit by Claude on BL-17269.
 
 ## 2026-09-02 — Two BloomE2E sessions on one machine compete for the same port block
 
@@ -380,3 +394,14 @@ content-copy steps the tests need.
   holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
   `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
   its own test host, or say that an orphan is still holding the tree.
+
+## 2026-12-08 — run-bloom: driveCollectionSettings.mjs misses a Bloom that restarted
+
+- **Cut:** After a collection restart, WebView2 listened for CDP only on `[::1]:8094`, but
+  `driveCollectionSettings.mjs` connects to `127.0.0.1`, so it reported "No Bloom main window".
+  And while the collection reopens, its `saveCollectionSettings` wait (and any script) asking
+  `api/collection/settings` raises a native "Cannot Find API Endpoint" message box that keeps
+  Bloom from reopening until someone closes it.
+- **Idea:** Connect to `localhost` (as the other run-bloom scripts can), and wait on the
+  launcher's status or `common/instanceInfo` rather than a collection endpoint during a restart.
+- **Context:** BL-17193, checking what a user sees when tables are unavailable.
