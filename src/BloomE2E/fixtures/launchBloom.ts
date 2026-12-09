@@ -419,7 +419,8 @@ let freshnessChecked = false;
  * the run, naming the newer source file, before a single test can misreport.
  *
  * The bundle check is skipped when BLOOM_E2E_VITE_PORT is set, because then the dev server serves
- * the working tree and the bundle is not what the run tests. Checked once per worker process.
+ * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
+ * README.md, "Testing a front-end change"). Checked once per worker process.
  */
 function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
@@ -485,7 +486,10 @@ function assertBuildIsNotStale(exe: string): void {
         complaints.push(
             `${dll} is older than the C# source: ${csSource.path} was modified ` +
                 `${new Date(csSource.mtimeMs).toISOString()}, Bloom.dll was built ` +
-                `${new Date(dllBuilt).toISOString()}. Rebuild Bloom, then re-run.`,
+                `${new Date(dllBuilt).toISOString()}. Rebuild it with ` +
+                `"dotnet build src/BloomExe/BloomExe.csproj" from ${repoRoot}, not ` +
+                "build/agent-dotnet.sh, after stopping any Bloom that runs from this tree, then " +
+                're-run (see README.md, "Testing a front-end change").',
         );
     }
 
