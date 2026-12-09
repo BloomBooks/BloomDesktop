@@ -73,6 +73,18 @@ export async function getTextAreaDistancesFromEdge(
     );
 }
 
+/**
+ * How far `target`, an element on the page being edited, sits from each edge of the finished
+ * page. With `insidePadding`, measure the area inside its padding: for a text box, where its text
+ * goes.
+ */
+export async function getDistancesFromEdge(
+    target: Locator,
+    insidePadding = false,
+): Promise<IDistancesFromEdge> {
+    return measureFromEdge(target, insidePadding);
+}
+
 /** How far the page's first picture box sits from each edge of the finished page. */
 export async function getPictureDistancesFromEdge(
     page: Page,
@@ -151,14 +163,19 @@ async function measureFromEdge(
                 (fullBleed && bloomPage.closest(".bloom-mediaBox")) ||
                 bloomPage
             ).getBoundingClientRect();
-            // Most sizes give --page-width in mm; Ebook 2x3 and 7x5 give it in CSS px, which are
-            // 96 to the inch.
-            const pageWidth = getComputedStyle(bloomPage)
-                .getPropertyValue("--page-width")
-                .trim();
-            const pageWidthMm = pageWidth.endsWith("px")
-                ? (parseFloat(pageWidth) * 25.4) / 96
-                : parseFloat(pageWidth);
+            // Sizes give --page-width in mm, in (Letter) or CSS px (Ebook 2x3 and 7x5), so the
+            // unit counts.
+            const pageWidthMm = ((value: string) => {
+                const match = /^\s*([\d.]+)(mm|cm|in|px|pt)\s*$/.exec(value);
+                const mmPerUnit: Record<string, number> = {
+                    mm: 1,
+                    cm: 10,
+                    in: 25.4,
+                    px: 25.4 / 96,
+                    pt: 25.4 / 72,
+                };
+                return match ? parseFloat(match[1]) * mmPerUnit[match[2]] : NaN;
+            })(getComputedStyle(bloomPage).getPropertyValue("--page-width"));
             if (!(pageWidthMm > 0))
                 throw new Error(
                     `The page does not say how wide it is (--page-width is "${getComputedStyle(

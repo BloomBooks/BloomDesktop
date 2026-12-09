@@ -182,16 +182,23 @@ export async function getPageNumberShown(
                 box,
                 pageWidth: el.clientWidth,
                 pageHeight: el.clientHeight,
-                // Most sizes give --page-width in mm; Ebook 2x3 and 7x5 give it in CSS px, which
-                // are 96 to the inch.
-                pageWidthMm: pageStyle
-                    .getPropertyValue("--page-width")
-                    .trim()
-                    .endsWith("px")
-                    ? (parseFloat(pageStyle.getPropertyValue("--page-width")) *
-                          25.4) /
-                      96
-                    : parseFloat(pageStyle.getPropertyValue("--page-width")),
+                // Sizes give --page-width in mm, in (Letter) or CSS px (Ebook 2x3 and 7x5), so the
+                // unit counts.
+                pageWidthMm: ((value: string) => {
+                    const match = /^\s*([\d.]+)(mm|cm|in|px|pt)\s*$/.exec(
+                        value,
+                    );
+                    const mmPerUnit: Record<string, number> = {
+                        mm: 1,
+                        cm: 10,
+                        in: 25.4,
+                        px: 25.4 / 96,
+                        pt: 25.4 / 72,
+                    };
+                    return match
+                        ? parseFloat(match[1]) * mmPerUnit[match[2]]
+                        : NaN;
+                })(pageStyle.getPropertyValue("--page-width")),
                 onTop,
                 coveredBy,
             };
