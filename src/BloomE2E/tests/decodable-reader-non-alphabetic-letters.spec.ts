@@ -16,8 +16,6 @@ import {
     setAlphabetLetters,
 } from "../helpers/readerSetup";
 
-// One save per file; see the note in decodable-reader-drops-empty-stage.spec.ts.
-
 test.use({
     collectionSpec: { name: "reader-non-alphabetic", languages: ["en"] },
 });

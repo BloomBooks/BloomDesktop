@@ -18,6 +18,8 @@ import {
     type Page,
 } from "@playwright/test";
 import {
+    describeBloomProcess,
+    type IBloomProcessRef,
     launchBloom,
     launchBloomIntoChooser,
     LAUNCH_DEADLINE_MS,
@@ -49,6 +51,7 @@ import {
 } from "./registrationFile";
 import { slowed } from "./slowMode";
 import { getTabs, switchTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -337,10 +340,13 @@ export async function connectOverCdpWithRetry(
  *
  * Polling matters: the WebView2 target exists, as about:blank, for a second or two before Bloom
  * navigates it to the shell, and the React top bar mounts later still.
+ *
+ * `bloom` is the Bloom being waited on: its HTTP port tells its documents from another Bloom's,
+ * and the error of a wait that gives up says what it was doing (describeBloomProcess).
  */
 export async function findShellPage(
     browser: Browser,
-    httpPort: number,
+    bloom: IBloomProcessRef,
 ): Promise<Page> {
     const deadline = Date.now() + SHELL_READY_TIMEOUT_MS;
     let lastUrls: string[] = [];
@@ -357,7 +363,7 @@ export async function findShellPage(
             .filter(
                 (page) =>
                     !page.url().startsWith("http") ||
-                    page.url().includes(`:${httpPort}/`),
+                    page.url().includes(`:${bloom.httpPort}/`),
             );
         lastUrls = pages.map((page) => page.url());
         for (const page of pages) {
@@ -410,7 +416,9 @@ export async function findShellPage(
             `${SHELL_READY_TIMEOUT_MS / 1000}s. Pages carrying ${SHELL_MARKER} were ` +
             `${markerOnlyMatch ? "found" : "not found"}; ${SHELL_URL_ENDPOINT} ` +
             `${hookEverAnswered ? "answered, but named a different document" : "never answered"}. ` +
-            `Targets seen: ${lastUrls.join(", ") || "none"}.`,
+            `Targets seen: ${lastUrls.join(", ") || "none"}.` +
+            "\n" +
+            (await describeBloomProcess(bloom)),
     );
 }
 
@@ -423,7 +431,7 @@ export async function findShellPage(
  */
 async function findChooserPage(
     browser: Browser,
-    httpPort: number,
+    bloom: IBloomProcessRef,
 ): Promise<Page> {
     const deadline = Date.now() + SHELL_READY_TIMEOUT_MS;
     let lastUrls: string[] = [];
@@ -437,7 +445,7 @@ async function findChooserPage(
             .filter(
                 (page) =>
                     !page.url().startsWith("http") ||
-                    page.url().includes(`:${httpPort}/`),
+                    page.url().includes(`:${bloom.httpPort}/`),
             );
         lastUrls = pages.map((page) => page.url());
         for (const page of pages) {
@@ -455,7 +463,9 @@ async function findChooserPage(
     }
     throw new Error(
         `Bloom's WebView2 never exposed the Choose Collection dialog within ` +
-            `${SHELL_READY_TIMEOUT_MS / 1000}s. Targets seen: ${lastUrls.join(", ") || "none"}.`,
+            `${SHELL_READY_TIMEOUT_MS / 1000}s. Targets seen: ${lastUrls.join(", ") || "none"}.` +
+            "\n" +
+            (await describeBloomProcess(bloom)),
     );
 }
 
@@ -513,7 +523,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     const app: IChooserBloomApp = {
                         mode: "chooser",
                         page: await reconnectAndFind(launched.cdpPort, (b) =>
-                            findChooserPage(b, launched!.httpPort),
+                            findChooserPage(b, launched!),
                         ),
                         httpPort: launched.httpPort,
                         cdpPort: launched.cdpPort,
@@ -523,14 +533,14 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         reattachToChooser: async () => {
                             app.page = await reconnectAndFind(
                                 launched!.cdpPort,
-                                (b) => findChooserPage(b, launched!.httpPort),
+                                (b) => findChooserPage(b, launched!),
                             );
                             return app.page;
                         },
                         reattachToShell: async () => {
                             app.page = await reconnectAndFind(
                                 launched!.cdpPort,
-                                (b) => findShellPage(b, launched!.httpPort),
+                                (b) => findShellPage(b, launched!),
                             );
                             return app.page;
                         },
@@ -558,7 +568,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 const app: IBloomApp = {
                     mode: "collection",
                     page: await reconnectAndFind(launched.cdpPort, (b) =>
-                        findShellPage(b, launched!.httpPort),
+                        findShellPage(b, launched!),
                     ),
                     httpPort: launched.httpPort,
                     cdpPort: launched.cdpPort,
@@ -578,7 +588,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         // and the old page object points at a dead target.
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -593,7 +603,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.quitAndRestart(timeoutMs);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -603,7 +613,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     reattachToShell: async () => {
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         return app.page;
                     },
@@ -614,7 +624,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.followRelaunch(newCollectionDir);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -767,9 +777,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     _launchedApp.mode === "collection"
                         ? _launchedApp.collectionDir
                         : Path.dirname(_launchedApp.collectionToOpen);
-                fs.cpSync(collectionDir, testInfo.outputPath("collection"), {
-                    recursive: true,
-                    errorOnExist: false,
+                copyFolder(collectionDir, testInfo.outputPath("collection"), {
                     filter: (source) => {
                         if (fs.statSync(source).isDirectory()) return true;
                         try {

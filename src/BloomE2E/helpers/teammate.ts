@@ -51,6 +51,7 @@ import {
     type ITestUser,
 } from "./teamCollection";
 import { switchTab } from "./workspace";
+import { copyFolder } from "./folders";
 
 /** User B of a two-user test: the teammate's Bloom is registered to them. */
 export const kTeammateUser: ITestUser = {
@@ -140,7 +141,7 @@ export async function startTeammate(
     const attach = async (): Promise<Page> => {
         await browser?.close();
         browser = await connectOverCdpWithRetry(launched!.cdpPort);
-        const page = await findShellPage(browser, launched!.httpPort);
+        const page = await findShellPage(browser, launched!);
         await applyRequestedViewport(page);
         return page;
     };
@@ -213,9 +214,7 @@ export async function startTeammate(
 export function copyWhatCanBeRead(source: string, destination: string): void {
     try {
         if (!fs.existsSync(source)) return;
-        fs.cpSync(source, destination, {
-            recursive: true,
-            errorOnExist: false,
+        copyFolder(source, destination, {
             filter: (path) => {
                 if (fs.statSync(path).isDirectory()) return true;
                 try {
