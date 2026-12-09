@@ -452,6 +452,11 @@ const chooseColorSwatchInDialog = async (
     const swatches = page.locator(
         ".bloomModalDialog:visible .swatch-row .color-swatch",
     );
+    // The color bar's click opens the dialog a moment later, so wait for its swatches to show.
+    await expect(
+        swatches.first(),
+        "The color dialog did not open.",
+    ).toBeVisible({ timeout: slowed(15000) });
     // The row starts with the colors used most recently, which earlier tests change, and one of
     // them can be transparent or partly so. Count only the opaque ones, so swatchIndex always picks a color.
     const opaqueIndexes = (
@@ -471,6 +476,12 @@ const chooseColorSwatchInDialog = async (
         opaqueIndexes[Math.min(swatchIndex, opaqueIndexes.length - 1)];
     await swatches.nth(chosen).locator("div").last().click({ force: true });
     await clickDialogOkIfVisible(page);
+    // Wait for the dialog to close, so that a color bar clicked next opens a dialog of its own and
+    // its swatches are not read from this one as it fades out.
+    await expect(
+        page.locator(".bloomModalDialog:visible"),
+        "The color dialog did not close after OK.",
+    ).toHaveCount(0, { timeout: slowed(15000) });
 };
 
 const setActiveElementBackgroundColorViaPageBundle = async (
