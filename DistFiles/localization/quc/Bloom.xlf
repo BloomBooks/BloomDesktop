@@ -3713,6 +3713,11 @@ K'amab’al no’j, chya uq'ij ri q'axanel tzijob'al rech we jun rilik ub'ixik.<
         <target xml:lang="quc" state="needs-translation">To use Pixabay, you need an API key:</target>
         <note>ID: ImageLibrary.PixabayApiKeyInstructions</note>
       </trans-unit>
+      <trans-unit id="ImageLibrary.PixabayOwnApiKeyInstructions">
+        <source xml:lang="en">This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:</source>
+        <target xml:lang="quc" state="needs-translation">This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:</target>
+        <note>ID: ImageLibrary.PixabayOwnApiKeyInstructions</note>
+      </trans-unit>
       <trans-unit id="ImageLibrary.PixabayApiKeyLabel">
         <source xml:lang="en">Pixabay API Key</source>
         <target xml:lang="quc" state="needs-translation">Pixabay API Key</target>
