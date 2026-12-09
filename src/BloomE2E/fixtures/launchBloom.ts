@@ -1074,8 +1074,8 @@ interface IRunningBloom {
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
 
 // What Bloom writes to stderr, under --e2e, in place of a NonFatalProblem that a person on this
-// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The message
-// follows it on the same line.
+// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The message and
+// its details follow it on the same line, each of their lines joined to the next by " | ".
 const WOULD_BE_DIALOG_MARKER = "Nonfatal problem (e2e, would show a dialog): ";
 
 // Every would-be dialog from any Bloom this worker started, kept apart from takeNonFatalProblems

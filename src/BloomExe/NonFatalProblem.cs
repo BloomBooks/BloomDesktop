@@ -121,10 +121,22 @@ namespace Bloom
                     // (launchBloom.ts) reads it, then return without showing any UI. The marker
                     // says whether a person on this channel would have seen a dialog, and the
                     // fixture fails a test that leaves such a problem untaken.
-                    var marker = WouldShowDialog(modalThreshold, channel)
-                        ? kE2eDialogMarker
-                        : kE2eMarker;
-                    Console.Error.WriteLine(marker + fullDetailedMessage);
+                    // A would-be dialog fails the test, so its line carries the details too, joined
+                    // onto the one line that the fixture reads: the failure then says what went
+                    // wrong without anyone digging out Bloom's log.
+                    if (WouldShowDialog(modalThreshold, channel))
+                        Console.Error.WriteLine(
+                            kE2eDialogMarker
+                                + string.Join(
+                                    " | ",
+                                    fullDetailedMessage.Split(
+                                        new[] { '\r', '\n' },
+                                        StringSplitOptions.RemoveEmptyEntries
+                                    )
+                                )
+                        );
+                    else
+                        Console.Error.WriteLine(kE2eMarker + fullDetailedMessage);
                     return;
                 }
 
