@@ -273,6 +273,20 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
     return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
 }
 
+/**
+ * Throws if Bloom reported a problem that a person would have seen as a dialog while it started.
+ * Called once the worker's Bloom shows its first page, so the failure goes to the worker's setup
+ * and fails each of its tests, rather than being charged to whichever test happens to run first.
+ */
+function failOnStartupWouldBeDialogProblems(): void {
+    const problems = takeWouldBeDialogProblems();
+    if (problems.length > 0)
+        throw new Error(
+            `While Bloom started, it reported ${problems.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). Fix the cause in Bloom. Bloom's log has the details. The problems:\n` +
+                problems.join("\n"),
+        );
+}
+
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
 // The first navigation after launch is slow: WebView2 starts, the bundle loads, and React mounts.
 const SHELL_READY_TIMEOUT_MS = slowed(90000);
@@ -555,6 +569,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                             return app.page;
                         },
                     };
+                    failOnStartupWouldBeDialogProblems();
                     await use(app);
                 } finally {
                     // Close the CDP connection first: it keeps a socket into the process we are
@@ -644,6 +659,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         return app.page;
                     },
                 };
+                failOnStartupWouldBeDialogProblems();
                 await use(app);
             } finally {
                 // Close the CDP connection first: it keeps a socket into the process we are about
@@ -847,10 +863,11 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         async ({ problemDialogWatcher, keepEvidenceOnFailure }, use) => {
             void keepEvidenceOnFailure;
             // Discard anything raised before this test started, so one test's problem is not
-            // reported against the next.
+            // reported against the next. Would-be dialogs are kept: the worker's setup and each
+            // earlier test's end have taken all that came before, so any still waiting arrived
+            // after those checks and would otherwise go unreported.
             problemDialogWatcher.takeProblems();
             takeUnwrittenBookChangeReports();
-            takeWouldBeDialogProblems();
             await use();
             // One immediate scan, so a dialog raised in the test's last moments is charged to
             // this test rather than lost or blamed on the next one.
