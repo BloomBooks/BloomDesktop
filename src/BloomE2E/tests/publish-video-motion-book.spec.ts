@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
 import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import {
+    getAudioVideoSettings,
     motionBookCheckbox,
     recordAudioVideo,
     setAudioVideoSettings,
@@ -154,18 +155,28 @@ for (const orientation of [
         );
 
         await step("Tick Motion Book and record the book", async () => {
-            await showAudioVideoPreview(page);
             // The page-turn delay is set up through the API; its slider is not what the case
-            // tests.
+            // tests. Before the screen opens: the screen posts back the settings that it loaded
+            // whenever one of its controls changes, such as Motion Book.
             await setAudioVideoSettings(page, {
                 pageTurnDelay: PAGE_TURN_DELAY,
+                motion: false,
                 pageRange: [],
             });
+            await showAudioVideoPreview(page);
+            expect(
+                (await getAudioVideoSettings(page)).pageTurnDelay,
+                "test setup: the screen should keep the page-turn delay that the test gave it",
+            ).toBe(PAGE_TURN_DELAY);
             await expect(
                 await motionBookCheckbox(page),
                 "Motion Book should be offered for a book with motion, and start unticked",
             ).not.toBeChecked();
             await tickMotionBook(page);
+            expect(
+                (await getAudioVideoSettings(page)).pageTurnDelay,
+                "Ticking Motion Book should keep the page-turn delay",
+            ).toBe(PAGE_TURN_DELAY);
             const videosBefore = new Set(videosIn(tempDir));
             await recordAudioVideo(page);
 
