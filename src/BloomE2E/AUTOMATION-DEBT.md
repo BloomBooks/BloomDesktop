@@ -868,31 +868,18 @@ machine-wide state, so one change covers them all. `ServiceKeyStore`, which read
 service keys from that folder, has to keep reading the real one.
 (Found 2026-12-09 while evaluating the BloomPack cases.)
 
-## The test fonts include none that Bloom embeds
-
-`PublishHelper` embeds a font in a BloomPUB or ePUB only when Bloom's verdict on it is `ok`, and
-`BloomPubMaker.EmbedFonts` leaves out Andika, the default font, which the reader has already. The
-fonts that bloom-testing-inputs ships under `fonts/` are Alef, whose verdict is `unsuitable`, and
-Luciole, whose verdict is `unknown`, and a clean Windows runner has only Microsoft's fonts, which
-are `unsuitable`. So on the nightly runner no font of a book can be embedded, and a test can check
-only the warnings for fonts that are not. Cost: Test Case ID 193 ("Font Embedding In BloomPUB")
-waits on it. Fix direction: add to bloom-testing-inputs a font that we may redistribute and whose
-metadata Bloom reads as free (`ok`), as its `fonts/README.md` says to add one, so that
-`scripts/install-test-fonts.ps1` installs it with the others.
-(Found 2026-12-09 while evaluating Test Case ID 193.)
-
 ## A test cannot switch the keyboard or input method
 
 Bloom behaves differently when a Keyman keyboard or another input processor is active: it turns
 long press off (`keyboarding/useLongpress`, which asks `InputProcessorDetector`), and the editing
 code listens for the composition events that Keyman sends in place of key presses
-(`pageEditingMarkup.ts`). A test types with Playwright's keyboard, which is neither, and nothing
-under `--e2e` switches the Windows input method or Keyman: `E2eTestingApi` has no keyboard
-endpoint, and a CI runner has no Keyman. So no test sees Bloom with an input processor active.
-Cost: Test Case ID 292 ("Keyman Tests") stays manual. Fix direction: an `E2eTestingApi` setting
-that makes `InputProcessorDetector` report an input processor, so the long-press switch can be
-tested, and a helper that types by sending composition events as Keyman does; typing through
-Keyman itself stays manual.
+(`pageEditingMarkup.ts`). A test can already send an input method's composition events
+(`composeWithInputMethod` and `commitInputMethodText` in `helpers/keys.ts`), but nothing under
+`--e2e` switches the Windows input method or Keyman: `E2eTestingApi` has no keyboard endpoint,
+and a CI runner has no Keyman. So no test sees Bloom with an input processor active, and the
+long-press switch goes unchecked. Cost: Test Case ID 292 ("Keyman Tests") stays manual. Fix
+direction: an `E2eTestingApi` setting that makes `InputProcessorDetector` report an input
+processor; typing through Keyman itself stays manual.
 (Found 2026-12-09 while evaluating Test Case ID 292.)
 
 ## A first-install start cannot be tested
