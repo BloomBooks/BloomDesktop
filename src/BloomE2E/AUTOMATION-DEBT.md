@@ -616,14 +616,21 @@ it found), and not the worker crash either (the worker was alive and reported th
 spec passed on its own immediately afterwards, and the other eight files in the same run were
 green.
 
-`Targets seen: none` says the debugging listener answered but had nothing on it, which points at
+`Targets seen: none` says that Playwright's connection had no page on it, which points at
 Bloom still starting rather than at anything the test did. Whether the 90 seconds is simply too
-short on a loaded machine is not known; nobody has caught it with Bloom's own log alongside.
+short on a loaded machine is not known, because it has not happened again since.
+
+When it does happen again, the error goes on to say what Bloom's process was doing when the wait
+gave up (`describeBloomProcess` in `fixtures/launchBloom.ts`): whether it was alive, busy,
+responding and showing a window, how many WebView2 processes it had, whether its HTTP server
+answered, and every target that the CDP endpoint itself listed. A Bloom that is alive, busy and
+has WebView2 targets that are not yet the shell was starting slowly; one that has exited, sits
+idle, is not responding, shows a dialog or has no WebView2 never got there. A target that the
+endpoint lists and that is missing from `Targets seen` is one that Playwright's connection never
+learned about. Add what that says to this entry, and judge the fix from it.
 
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
-file across runs as a real problem in that file rather than this entry. Fix direction: have
-`findShellPage` say what Bloom's process was doing when it gave up (it has the pid), so the next
-occurrence distinguishes a slow start from a Bloom that never got there.
+file across runs as a real problem in that file rather than this entry.
 
 ## The canvas e2e suite is attach-only, so nothing runs it unattended
 
