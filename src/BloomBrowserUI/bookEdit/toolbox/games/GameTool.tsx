@@ -63,7 +63,15 @@ import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
-import { getGameType, isPageBloomGame } from "./GameInfo";
+import {
+    correctTabIndex,
+    getGameType,
+    isDragGamePage,
+    isPageBloomGame,
+    playTabIndex,
+    startTabIndex,
+    wrongTabIndex,
+} from "./GameInfo";
 import {
     getImageFromCanvasElement,
     kImageContainerSelector,
@@ -72,7 +80,6 @@ import {
 import { doesContainingPageHaveSameSizeMode } from "./gameUtilities";
 import { CanvasSnapProvider } from "../../js/canvasElementManager/CanvasSnapProvider";
 import { CanvasGuideProvider } from "../../js/canvasElementManager/CanvasGuideProvider";
-import { kIdForDragActivityTabControl } from "./DragActivityTabControl";
 import { RequiresSubscriptionOverlayWrapper } from "../../../react_components/requiresSubscription";
 
 // This is the main code that manages the Bloom Games, including Drag Activities.
@@ -660,11 +667,6 @@ const stopDraggingTarget = (_: MouseEvent) => {
     page.removeEventListener("mouseup", stopDraggingTarget);
     page.removeEventListener("mousemove", dragTarget);
 };
-
-export const startTabIndex = 0;
-export const correctTabIndex = 1;
-export const wrongTabIndex = 2;
-export const playTabIndex = 3;
 
 // Set a class that CSS rules can use to modify the appearance of elements based on which
 // tab we are in.
@@ -1735,12 +1737,10 @@ export class GameTool extends ToolboxToolReactAdaptor {
         this.tab = tab;
         this.notifyPanel();
     }
+    // True when the page being edited is a game page that shows the game tabs above it.
     public static areGameTabsActive(): boolean {
         const page = getBloomPageElement();
-        return (
-            !!page &&
-            !!page.ownerDocument.getElementById(kIdForDragActivityTabControl)
-        );
+        return !!page && isDragGamePage(page);
     }
 
     // If we're on a game page, return which tab of the game tool is active (even if the game tool is not running).
@@ -2002,7 +2002,9 @@ export function setActiveDragActivityTab(tab: number) {
     );
 
     updateTabClass(effectiveTab);
-    pageFrameExports.renderDragActivityTabControl(effectiveTab);
+    tryGetWorkspaceBundleExports()?.updateAbovePageControls({
+        activeGameTab: effectiveTab,
+    });
     // Update the toolbox.
     /// Review: might it not exist yet? Do we need a timeout if so?
     // I think we're OK, if for no other reason, because both the dragActivityTool code and the
@@ -2066,14 +2068,6 @@ export function isGamePageInPlay(): boolean {
         !!page &&
         isPageBloomGame(page) &&
         getActiveDragActivityTab() === playTabIndex
-    );
-}
-
-// Call just after image descriptions are shown or hidden: redraws a game page's tabs, so that its
-// Play tab is enabled only while they are hidden.
-export function redrawGameTabs(): void {
-    getEditablePageBundleExports()?.renderDragActivityTabControl(
-        getActiveDragActivityTab(),
     );
 }
 

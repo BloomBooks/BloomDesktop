@@ -37,7 +37,12 @@ import {
 } from "./bookMaking";
 import { readPagesOnDisk } from "./bookHtml";
 import { readZip } from "./bulkBloomPub";
-import { clickBookTile, listEditableBooks, type IBookInfo } from "./collection";
+import {
+    clickBookTile,
+    listEditableBooks,
+    waitForCollectionReady,
+    type IBookInfo,
+} from "./collection";
 import { confirmRemovePageDialog, openRemovePageDialog } from "./pageList";
 import {
     createTeamCollection,
@@ -46,6 +51,7 @@ import {
     type ITestUser,
 } from "./teamCollection";
 import { switchTab } from "./workspace";
+import { copyFolder } from "./folders";
 
 /** User B of a two-user test: the teammate's Bloom is registered to them. */
 export const kTeammateUser: ITestUser = {
@@ -114,9 +120,10 @@ export function linkToTeamCollection(
  * Start the teammate: a second Bloom on a collection of its own joined to the Team Collection in
  * `sharedFolder`, registered to `user`. `collectionSpec` names the teammate's folder, which should
  * have the Team Collection's name, as joining gives it; its languages are replaced by the Team
- * Collection's settings. The teammate opens the collection twice: Bloom leaves a Team Collection
- * disconnected while nobody is registered, so the first start registers the user, and the second
- * connects and fetches the books. Returns once the teammate's shell page is ready.
+ * Collection's settings. The teammate opens the collection twice: the first start registers the
+ * user, and the second opens the collection as that user. The first start also syncs the
+ * collection with the Team Collection as it opens it, copying the books in. Returns once the
+ * teammate's shell page is ready.
  */
 export async function startTeammate(
     sharedFolder: string,
@@ -134,7 +141,7 @@ export async function startTeammate(
     const attach = async (): Promise<Page> => {
         await browser?.close();
         browser = await connectOverCdpWithRetry(launched!.cdpPort);
-        const page = await findShellPage(browser, launched!.httpPort);
+        const page = await findShellPage(browser, launched!);
         await applyRequestedViewport(page);
         return page;
     };
@@ -147,7 +154,17 @@ export async function startTeammate(
             tempFolderName: "teammate-temp",
             prepareCollection: (dir) => linkToTeamCollection(dir, sharedFolder),
         });
-        await registerTestUser(await attach(), options.user ?? kTeammateUser);
+        const firstStart = await attach();
+        await registerTestUser(
+            firstStart,
+            launched.userSettingsDir,
+            options.user ?? kTeammateUser,
+        );
+        // restart() kills Bloom. Killed in the middle of copying a book in, the first start would
+        // leave a book folder with some of its files and no TeamCollection.status, which the second
+        // start takes for a new local book with the same name as one in the Team Collection. Bloom
+        // says the collection is ready only once its startup sync has ended.
+        await waitForCollectionReady(firstStart);
         await launched.restart();
         const teammate: ITeammate = {
             page: await attach(),
@@ -197,9 +214,7 @@ export async function startTeammate(
 export function copyWhatCanBeRead(source: string, destination: string): void {
     try {
         if (!fs.existsSync(source)) return;
-        fs.cpSync(source, destination, {
-            recursive: true,
-            errorOnExist: false,
+        copyFolder(source, destination, {
             filter: (path) => {
                 if (fs.statSync(path).isDirectory()) return true;
                 try {

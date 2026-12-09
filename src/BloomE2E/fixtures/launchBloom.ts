@@ -35,6 +35,10 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { slowed } from "./slowMode";
+import { registrationFileOf } from "../helpers/registration";
+import type { ITestUser } from "../helpers/teamCollection";
+import { copyFolder } from "../helpers/folders";
+import { runPowerShell } from "../helpers/fileExplorer";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -209,11 +213,12 @@ export interface ILaunchBloomOptions {
     fakeCamera?: boolean;
     /**
      * The display scaling this Bloom's browser draws at, as Windows' Scale setting gives it (1.25
-     * for 125%), whatever the monitor's own scaling. Passed as Chromium's
-     * --force-device-scale-factor in WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, which WebView2 adds to
-     * the browser arguments Bloom gives it. Unlike CDP's device-metrics emulation, this lays the
-     * page out as a scaled monitor does, font metrics rounded to whole device pixels included.
-     * Left out, the browser draws at the monitor's scaling.
+     * for 125%), whatever the monitor's own scaling. Passed as BLOOM_E2E_DEVICE_SCALE_FACTOR, which
+     * Bloom reads only under --e2e and turns into Chromium's --force-device-scale-factor among its
+     * own browser arguments (WebView2Browser.DeviceScaleFactorSwitchForE2eTests says why it does
+     * not go through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS). Unlike CDP's device-metrics
+     * emulation, this lays the page out as a scaled monitor does, font metrics rounded to whole
+     * device pixels included. Left out, the browser draws at the monitor's scaling.
      */
     displayScaling?: number;
     /**
@@ -414,7 +419,8 @@ let freshnessChecked = false;
  * the run, naming the newer source file, before a single test can misreport.
  *
  * The bundle check is skipped when BLOOM_E2E_VITE_PORT is set, because then the dev server serves
- * the working tree and the bundle is not what the run tests. Checked once per worker process.
+ * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
+ * README.md, "Testing a front-end change"). Checked once per worker process.
  */
 function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
@@ -480,7 +486,10 @@ function assertBuildIsNotStale(exe: string): void {
         complaints.push(
             `${dll} is older than the C# source: ${csSource.path} was modified ` +
                 `${new Date(csSource.mtimeMs).toISOString()}, Bloom.dll was built ` +
-                `${new Date(dllBuilt).toISOString()}. Rebuild Bloom, then re-run.`,
+                `${new Date(dllBuilt).toISOString()}. Rebuild it with ` +
+                `"dotnet build src/BloomExe/BloomExe.csproj" from ${repoRoot}, not ` +
+                "build/agent-dotnet.sh, after stopping any Bloom that runs from this tree, then " +
+                're-run (see README.md, "Testing a front-end change").',
         );
     }
 
@@ -772,8 +781,7 @@ async function findBloomJoiningWithSettings(
  * slow the run down.
  */
 function copyCollection(source: string, destination: string): void {
-    fs.cpSync(source, destination, {
-        recursive: true,
+    copyFolder(source, destination, {
         filter: (from) => Path.basename(from) !== "screenshots",
     });
 }
@@ -1063,6 +1071,25 @@ interface IRunningBloom {
 // NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
 
+// What Bloom writes to stderr, under --e2e, when it finds a change to the book that it held in
+// memory but never wrote (EditingModel.ReportUnwrittenBookChanges), which is lost work whatever
+// the test is about. The differences follow it on the same line.
+const UNWRITTEN_BOOK_CHANGES_MARKER = "Unwritten book changes (e2e): ";
+
+// Every unwritten-changes report from any Bloom this worker started (a teammate's included), kept
+// apart from takeNonFatalProblems so that a test that takes its own problems cannot swallow one,
+// and kept across restarts, since a Bloom that quits writes its last report as it exits. A copy
+// that Bloom relaunched itself is not our child, so its reports never reach this list.
+const unwrittenBookChangeReports: string[] = [];
+
+/**
+ * The reports of book changes that Bloom never wrote (EditingModel.ReportUnwrittenBookChanges)
+ * since the last call, which it then forgets. The fixture fails a test that leaves any.
+ */
+export function takeUnwrittenBookChangeReports(): string[] {
+    return unwrittenBookChangeReports.splice(0);
+}
+
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
  * which arrives in chunks that need not end at a line's end. Each problem is kept as the line
@@ -1082,6 +1109,16 @@ function makeNonFatalProblemCollector(): {
             const lastNewline = unread.lastIndexOf("\n");
             if (lastNewline < 0) return;
             for (const line of unread.substring(0, lastNewline).split("\n")) {
+                const unwrittenAt = line.indexOf(UNWRITTEN_BOOK_CHANGES_MARKER);
+                if (unwrittenAt >= 0)
+                    unwrittenBookChangeReports.push(
+                        line
+                            .substring(
+                                unwrittenAt +
+                                    UNWRITTEN_BOOK_CHANGES_MARKER.length,
+                            )
+                            .trim(),
+                    );
                 const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
                 if (at >= 0)
                     problems.push(
@@ -1205,15 +1242,11 @@ async function startBloomOn(
         env.TEMP = tempDir;
         env.TMP = tempDir;
     }
-    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling).
-    if (displayScaling) {
-        env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
-            env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
-            `--force-device-scale-factor=${displayScaling}`,
-        ]
-            .filter(Boolean)
-            .join(" ");
-    }
+    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling). Always set,
+    // so a value left in the shell never reaches a Bloom that did not ask for it.
+    env.BLOOM_E2E_DEVICE_SCALE_FACTOR = displayScaling
+        ? String(displayScaling)
+        : "";
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
     bloomProcess.stdout?.on("data", (d) => recordOutput(String(d)));
@@ -1404,6 +1437,139 @@ function isProcessAlive(pid: number): boolean {
     } catch (error) {
         // EPERM means it exists but is not ours to signal.
         return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+}
+
+/** The Bloom that describeBloomProcess describes: every launched Bloom has these. */
+export type IBloomProcessRef = Pick<
+    ILaunchedBloom,
+    "bloomPid" | "httpPort" | "cdpPort"
+>;
+
+/**
+ * What a launched Bloom was doing when a wait on it gave up, for that wait's error message: whether
+ * its process is alive, busy, responding and showing a window or dialog, whether its WebView2
+ * processes exist, whether its HTTP server answers, and which targets its CDP endpoint lists. A
+ * Bloom that is still starting is alive and using processor time, and its WebView2 has targets
+ * that are not yet the shell; a Bloom that never got there has exited, sits idle, or has no
+ * WebView2 at all. Each part is best effort and says so when it cannot tell.
+ */
+export async function describeBloomProcess(
+    bloom: IBloomProcessRef,
+): Promise<string> {
+    const [processState, http, cdp] = await Promise.all([
+        describeProcessState(bloom.bloomPid),
+        describeHttpServer(bloom.httpPort),
+        describeCdpTargets(bloom.cdpPort),
+    ]);
+    const windows = processState.alive
+        ? `\n  Its visible windows: ${visibleWindowTitles(bloom.bloomPid)}.`
+        : "";
+    return (
+        `Bloom's process (pid ${bloom.bloomPid}): ${processState.text}${windows}\n` +
+        `  Its HTTP server on port ${bloom.httpPort}: ${http}\n` +
+        `  Its CDP endpoint on 127.0.0.1:${bloom.cdpPort} lists: ${cdp}`
+    );
+}
+
+// How long describeBloomProcess watches the process's processor time, to tell busy from idle.
+const PROCESS_SAMPLE_MS = 2000;
+
+/**
+ * Part of describeBloomProcess: the process's own state, from Windows. `alive` is false only when
+ * Windows says that the process has exited, not when its state could not be read.
+ */
+async function describeProcessState(
+    pid: number,
+): Promise<{ alive: boolean; text: string }> {
+    // Get-Process's Responding is false when the window's thread has not pumped messages for five
+    // seconds, which is what Windows shows as "Not Responding". The WebView2 browser process is a
+    // child of the process that hosts it, so the children say whether WebView2 started at all.
+    // The comma keeps the list an array when it comes out of the try: without it, PowerShell
+    // unrolls an empty list to $null, which would read as a list that could not be read.
+    const script = `
+$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
+if (-not $p) { '{"alive":false}'; exit }
+$children = try { ,@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { $null }
+$before = $p.TotalProcessorTime.TotalSeconds
+Start-Sleep -Milliseconds ${PROCESS_SAMPLE_MS}
+$p.Refresh()
+if ($p.HasExited) { '{"alive":false}'; exit }
+[pscustomobject]@{
+  alive = $true
+  responding = $p.Responding
+  cpuUsedSeconds = $p.TotalProcessorTime.TotalSeconds - $before
+  workingSetMb = [math]::Round($p.WorkingSet64 / 1MB)
+  startedSecondsAgo = [math]::Round(((Get-Date) - $p.StartTime).TotalSeconds)
+  children = $children
+} | ConvertTo-Json -Compress`;
+    try {
+        const state = JSON.parse(
+            await runPowerShell(script, {}, slowed(30000)),
+        ) as
+            | { alive: false }
+            | {
+                  alive: true;
+                  responding: boolean;
+                  cpuUsedSeconds: number;
+                  workingSetMb: number;
+                  startedSecondsAgo: number;
+                  // null when Windows could not list them, which is not the same as none
+                  children: string[] | null;
+              };
+        if (!state.alive) return { alive: false, text: "it has exited." };
+        const webView2 = state.children
+            ? `${state.children.filter((name) => /^msedgewebview2\.exe$/i.test(name)).length} ` +
+              `WebView2 child process(es) (children: ${state.children.join(", ") || "none"})`
+            : "its child processes could not be listed";
+        return {
+            alive: true,
+            text:
+                `alive, started ${state.startedSecondsAgo}s ago, ` +
+                `${state.responding ? "responding" : "NOT responding"}, ` +
+                `used ${state.cpuUsedSeconds.toFixed(2)}s of processor time in the last ` +
+                `${PROCESS_SAMPLE_MS / 1000}s, working set ${state.workingSetMb} MB, ` +
+                `${webView2}.`,
+        };
+    } catch (error) {
+        // Not known to have exited, so the caller still lists its windows.
+        return {
+            alive: true,
+            text: `(could not read its state: ${(error as Error).message.replace(/\s+/g, " ").trim()})`,
+        };
+    }
+}
+
+/** Part of describeBloomProcess: whether Bloom's HTTP server answers, and as which process. */
+async function describeHttpServer(httpPort: number): Promise<string> {
+    const info = await readInstanceInfo(httpPort, slowed(5000));
+    if (!info) return "did not answer common/instanceInfo within 5s.";
+    return (
+        `answered common/instanceInfo as pid ${info.processId ?? "(not reported)"}, ` +
+        `collection ${info.editableCollectionFolder ?? "none"}.`
+    );
+}
+
+/**
+ * Part of describeBloomProcess: every target that the CDP endpoint itself lists, of every type.
+ * Playwright's connection shows only the pages it attached to, so a target listed here and missing
+ * from the "Targets seen" of a wait is one that the connection never learned about.
+ */
+async function describeCdpTargets(cdpPort: number): Promise<string> {
+    try {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+            signal: AbortSignal.timeout(slowed(5000)),
+        });
+        if (!response.ok) return `(it answered ${response.status}).`;
+        const targets = (await response.json()) as {
+            type: string;
+            url: string;
+        }[];
+        return targets.length
+            ? targets.map((target) => `${target.type} ${target.url}`).join(", ")
+            : "no targets.";
+    } catch (error) {
+        return `(it did not answer: ${(error as Error).message}).`;
     }
 }
 
@@ -1763,6 +1929,12 @@ export interface ILaunchJoinOptions {
      * Collection" and goes no further.
      */
     asIfAnotherBloomRuns?: boolean;
+    /**
+     * The person this Bloom is registered to, written into the Registration.json of its new
+     * user-settings folder before it starts. Without it, nobody is registered, and joining shows
+     * the registration dialog first.
+     */
+    registeredAs?: ITestUser;
 }
 
 /**
@@ -1795,6 +1967,20 @@ export async function launchBloomOnJoinFile(
                 PID: process.pid,
                 ProcessName: Path.parse(process.execPath).name,
                 Timestamp: 0,
+            }),
+        );
+    if (options.registeredAs)
+        // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
+        // filled in keep Bloom from asking again, or from looking for an older registration.
+        fs.writeFileSync(
+            registrationFileOf(userSettingsDir),
+            JSON.stringify({
+                Email: options.registeredAs.email,
+                FirstName: options.registeredAs.firstName,
+                Surname: options.registeredAs.surname,
+                Organization: "SIL",
+                HowUsing: "Testing",
+                LaunchCount: 1,
             }),
         );
 

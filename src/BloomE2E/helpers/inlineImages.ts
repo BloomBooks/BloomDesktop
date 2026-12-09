@@ -79,6 +79,7 @@ const kWrapperClass = "bloom-inlineImage";
 const kIdAttribute = "data-bloom-inline-image-id";
 const kSelectedClass = "bloom-inlineImage-selected";
 const kHandleClass = "bloom-ui-inlineImage-handle";
+const kSideHandleClass = "bloom-ui-inlineImage-side-handle";
 // The toolbar under the selected picture, and the prefix Bloom puts on each of its buttons.
 const kToolbarSelector = "#inline-image-context-controls";
 const kToolbarButtonPrefix = "toolbar-";
@@ -1078,9 +1079,14 @@ async function dragInlineImageDownTo(
     const blockLocator = inlineImageBlock(page, groupSelector, languageTag);
     // A few pixels inside the edge of the window, so the mouse stays over the page.
     const edgeMarginPx = 10;
-    // Each round moves the picture down by most of a window, so a block several windows tall
-    // needs several. More rounds than this means the picture is not moving.
-    const maxRounds = 6;
+    // Each round brings the drop point up by the room the window has below the picture, so a tall
+    // picture in a short window, as at 200% zoom on the nightly runner, takes many rounds. A round
+    // can lose ground when the picture changes dock or the text reflows, so only several rounds
+    // in a row that bring the drop point no more than a few pixels nearer mean that the picture
+    // is not moving.
+    const maxRoundsWithoutProgress = 3;
+    let nearestPx = Number.POSITIVE_INFINITY;
+    let roundsWithoutProgress = 0;
     for (let round = 0; ; round++) {
         const picture = await pictureRectInView(
             page,
@@ -1100,11 +1106,16 @@ async function dragInlineImageDownTo(
             });
             return;
         }
-        if (round >= maxRounds)
+        const distancePx = dropY - viewBottomY;
+        if (distancePx < nearestPx - edgeMarginPx) {
+            nearestPx = distancePx;
+            roundsWithoutProgress = 0;
+        } else if (++roundsWithoutProgress >= maxRoundsWithoutProgress)
             throw new Error(
-                `After ${maxRounds} rounds of dragging inline image ${id} down and scrolling ` +
+                `After ${round} rounds of dragging inline image ${id} down and scrolling ` +
                     `the page, the point just below its block is still ` +
-                    `${Math.round(dropY - viewBottomY)}px below the window, so the picture ` +
+                    `${Math.round(distancePx)}px below the window, and the last ` +
+                    `${maxRoundsWithoutProgress} rounds brought it no nearer, so the picture ` +
                     `cannot be dragged there.`,
             );
         // Carry the picture as far down as the window shows. Bloom stops it at the bottom of the
@@ -1125,7 +1136,7 @@ async function dragInlineImageDownTo(
                 view.scrollBy(0, Math.min(wantedPx, pictureTopInView - 20));
             },
             {
-                wantedPx: dropY - viewBottomY + 2 * edgeMarginPx,
+                wantedPx: distancePx + 2 * edgeMarginPx,
                 pictureTopOnScreen: moved.y,
                 blockTopOnScreen: block.y,
             },
@@ -1431,6 +1442,40 @@ export async function resizeInlineImagePastBlockEdge(
         corner,
         toFarSide + 30,
     );
+}
+
+/**
+ * Drag the middle of one side handle of an inline image toward the middle of the picture, the way
+ * a person crops it, by `pixels`.
+ */
+export async function dragInlineImageCropHandleInward(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+    id: string,
+    side: "n" | "e" | "s" | "w",
+    pixels: number,
+): Promise<void> {
+    await selectInlineImage(page, groupSelector, languageTag, id);
+    const handle = inlineImageWrapper(page, groupSelector, languageTag, id)
+        .locator(`.${kSideHandleClass}-${side}`)
+        .first();
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await handle.boundingBox({ timeout: slowed(30000) });
+    if (!box)
+        throw new Error(
+            `The ${side} crop handle of inline image ${id} has no box, so there is nowhere to ` +
+                `drag from.`,
+        );
+    const inward = { n: [0, 1], s: [0, -1], w: [1, 0], e: [-1, 0] }[side];
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + inward[0] * pixels, y + inward[1] * pixels, {
+        steps: 12,
+    });
+    await page.mouse.up();
 }
 
 /**

@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Web;
 using Bloom.Book;
@@ -199,20 +200,38 @@ namespace Bloom.Api
 
             try
             {
-                _actualContext.Response.ContentLength64 = fs.Length;
-                _actualContext.Response.AppendHeader("PathOnDisk", HttpUtility.UrlEncode(path));
-                AppendCorsHeaders(_actualContext.Response);
+                // WebView2 can seek in an audio or video file only when the server serves byte ranges of it: given a
+                // whole file without "Accept-Ranges", setting the element's currentTime sends it back to 0.
+                // https://stackoverflow.com/questions/36783521/why-does-setting-currenttime-of-html5-video-element-reset-time-in-chrome
+                // Only media files say that they serve ranges: WebView2's PDF viewer, told so, would fetch a big PDF in
+                // many small pieces. A Range header that asks for something other than one part of the file gets the
+                // whole file, as HTTP allows.
+                var isHead = _actualContext.Request.HttpMethod == "HEAD";
+                var fileLength = fs.Length;
+                var replyLength = fileLength;
+                if (IsMediaFile(path))
+                    _actualContext.Response.AppendHeader("Accept-Ranges", "bytes");
                 if (
-                    path.EndsWith(".mp4", StringComparison.InvariantCultureIgnoreCase)
-                    || path.EndsWith(".webm", StringComparison.InvariantCultureIgnoreCase)
+                    !isHead
+                    && TryParseByteRange(
+                        _actualContext.Request.Range,
+                        fileLength,
+                        out var start,
+                        out var end
+                    )
                 )
                 {
-                    // Apparently Chrome/WebView2 is more picky than Firefox about the need for an Accept-Ranges header if you're going to
-                    // request a range in a file like a video (or perhaps audio). Without this extra header, setting the currentTime in
-                    // SignLanguageTool.tsx setCurrentVideoPoint() doesn't work at all!
-                    // https://stackoverflow.com/questions/36783521/why-does-setting-currenttime-of-html5-video-element-reset-time-in-chrome
-                    _actualContext.Response.AppendHeader("Accept-Ranges", "bytes");
+                    _actualContext.Response.StatusCode = 206; // Partial Content
+                    _actualContext.Response.AppendHeader(
+                        "Content-Range",
+                        $"bytes {start}-{end}/{fileLength}"
+                    );
+                    replyLength = end - start + 1;
+                    fs.Seek(start, SeekOrigin.Begin);
                 }
+                _actualContext.Response.ContentLength64 = replyLength;
+                _actualContext.Response.AppendHeader("PathOnDisk", HttpUtility.UrlEncode(path));
+                AppendCorsHeaders(_actualContext.Response);
 
                 // 60000s is about a week...if someone spends longer editing one book, well, files will get loaded one more time...
                 // When we want the browser NOT to cache, we still need to specify the "no-store" value. Otherwise, the browser may
@@ -242,7 +261,7 @@ namespace Bloom.Api
                 // are the Content-Length and Last-Modified headers. The requestor can use this information to determine if the
                 // contents of the file have changed, and if they have changed the requestor can then decide if the file needs to
                 // be reloaded. It is useful when debugging with tools which automatically reload the page when something changes.
-                if (_actualContext.Request.HttpMethod == "HEAD")
+                if (isHead)
                 {
                     var lastModified = RobustFile.GetLastWriteTimeUtc(path).ToString("R");
 
@@ -251,15 +270,15 @@ namespace Bloom.Api
                     // changed, Geckofx would use the cached file rather than requesting the updated file from the localhost.
                     _actualContext.Response.AppendHeader("Last-Modified", lastModified);
                 }
-                else if (fs.Length < 2 * 1024 * 1024)
+                else if (replyLength < 2 * 1024 * 1024)
                 {
                     // This buffer size was picked to be big enough for any of the standard files we load in every page.
                     // Profiling indicates it is MUCH faster to use Response.Close() rather than writing to the output stream,
                     // though the gain may be illusory since the final 'false' argument allows our code to proceed without waiting
                     // for the complete data transfer. At a minimum, it makes this thread available to work on another
                     // request sooner.
-                    var buffer = new byte[fs.Length];
-                    fs.Read(buffer, 0, (int)fs.Length);
+                    var buffer = new byte[replyLength];
+                    fs.Read(buffer, 0, (int)replyLength);
                     // The client may not read the whole stream (e.g. paused video). I don't know whether that could lead
                     // to a delay in Close() returning; probably not. But just to be safe, make sure we aren't holding
                     // on to the file.
@@ -277,7 +296,7 @@ namespace Bloom.Api
                     {
                         var buffer = new byte[1024 * 512]; //512KB
                         int read;
-                        long promised = _actualContext.Response.ContentLength64;
+                        long promised = replyLength;
                         long written = 0;
                         // Never read past the length we promised: if the file grew while we were sending it,
                         // writing more than ContentLength64 bytes would throw.
@@ -337,6 +356,60 @@ namespace Bloom.Api
             }
 
             HaveFullyProcessedRequest = true;
+        }
+
+        private static readonly HashSet<string> s_mediaExtensions = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            ".mp3",
+            ".wav",
+            ".m4a",
+            ".ogg",
+            ".mp4",
+            ".webm",
+        };
+
+        private static bool IsMediaFile(string path) =>
+            s_mediaExtensions.Contains(Path.GetExtension(path));
+
+        /// <summary>
+        /// Read an HTTP Range header that asks for one part of a file of the given length ("bytes=100-199",
+        /// "bytes=100-" or the last 100 bytes as "bytes=-100") and give the first and last byte that it asks for,
+        /// cut off at the end of the file. False for no header, for more than one range, for a range that no
+        /// byte of the file is in, and for anything that is not a byte range.
+        /// </summary>
+        public static bool TryParseByteRange(
+            string header,
+            long fileLength,
+            out long start,
+            out long end
+        )
+        {
+            start = 0;
+            end = fileLength - 1;
+            if (
+                fileLength <= 0
+                || !RangeHeaderValue.TryParse(header?.Trim(), out var range)
+                || !string.Equals(range.Unit, "bytes", StringComparison.OrdinalIgnoreCase)
+                || range.Ranges.Count != 1
+            )
+                return false;
+            var only = range.Ranges.First();
+            if (only.From == null)
+            {
+                // The last N bytes.
+                if (only.To <= 0)
+                    return false;
+                start = Math.Max(0, fileLength - only.To.Value);
+                return true;
+            }
+            start = only.From.Value;
+            if (start >= fileLength)
+                return false;
+            if (only.To != null)
+                end = Math.Min(only.To.Value, end);
+            return true;
         }
 
         public void ReplyWithStreamContent(Stream input, string responseType)

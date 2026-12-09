@@ -761,6 +761,13 @@ export class MotionTool extends ToolboxToolReactAdaptor {
     //if this is ever changed, be sure to also change it in bloomUI.less
     readonly hiddenStyleName: string = "bloom-hidden-for-animation";
 
+    /** Stop the preview of the motion, if one is playing, and show the page again. */
+    public stopPlayback(): void {
+        if (this.rootControl?.state.playing) {
+            this.toggleMotionPreviewPlaying();
+        }
+    }
+
     //hide everything on the page, make a copy of the canvas, and move it using the TransformBasedAnimator class from bloom-player
     //Enhance: refactor this method and bloom-player's Animation.setupAnimation() to share more of the code that sets up the HTML structure around the canvas
     private toggleMotionPreviewPlaying() {
@@ -982,17 +989,6 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         }
         this.hadSavedPreviewScrollPosition = false;
 
-        //show the "change layout" toggle again
-        const layoutToggle = page.querySelector(
-            ".above-page-control-container",
-        ) as HTMLElement;
-        if (
-            layoutToggle &&
-            layoutToggle.classList.contains(this.hiddenStyleName)
-        ) {
-            layoutToggle.classList.remove(this.hiddenStyleName);
-        }
-
         // stop narration if any.
         if (this.narrationPlayer) {
             this.narrationPlayer.stopListen();
@@ -1001,15 +997,21 @@ export class MotionTool extends ToolboxToolReactAdaptor {
         this.getPlayer().pause();
     }
 
+    // How long, in seconds, the Preview moves the picture: the length of the page's recorded
+    // narration, or 4 seconds when it has none. Recordings in a language that the page hides
+    // (such as a book recorded in one language and later shown in another) don't count, since
+    // the narration doesn't play them and Bloom Player doesn't time the motion to them.
     private calculateDuration(page: HTMLDocument): number {
-        let duration = 0;
-
-        // Array.from required in Geckofx45
-        Array.from(page.querySelectorAll(".audio-sentence")).forEach(
-            (audioPortion) => {
-                duration += this.getDurationOrZero(audioPortion);
-            },
-        );
+        let duration = Array.from(page.querySelectorAll(".audio-sentence"))
+            .filter(
+                (audioPortion) =>
+                    !EditableDivUtils.isInHiddenLanguageBlock(audioPortion),
+            )
+            .reduce(
+                (sum, audioPortion) =>
+                    sum + this.getDurationOrZero(audioPortion),
+                0,
+            );
 
         if (duration < 0.5) {
             duration = 4;

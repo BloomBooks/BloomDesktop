@@ -1,6 +1,9 @@
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { kBloomCanvasClass } from "../canvas/canvasElementConstants";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
+import {
+    getToolboxBundleExports,
+    tryGetWorkspaceBundleExports,
+} from "../../js/workspaceFrames";
 
 // This file is intended to expose some image description functions that other parts of the
 // code (in both iframes) need to use, while pulling in a minimum of dependencies.
@@ -42,7 +45,7 @@ export function showImageDescriptions(bodyOfPageIframe: HTMLElement) {
             bloomCanvas.appendChild(describedImage);
         }
     }
-    getToolboxBundleExports()?.redrawGameTabs(); // Play is no longer available
+    reportImageDescriptionsAbovePage(bodyOfPageIframe);
 }
 export function hideImageDescriptions(bodyOfPageIframe: HTMLElement) {
     const canvasElementManager = getCanvasElementManager();
@@ -51,7 +54,18 @@ export function hideImageDescriptions(bodyOfPageIframe: HTMLElement) {
     bodyOfPageIframe.classList.remove(kShowImageDescriptionsClass);
     unwrapDescribedImages(bodyOfPageIframe);
     canvasElementManager?.resumeCanvasElementEditing();
-    getToolboxBundleExports()?.redrawGameTabs(); // Play is available again
+    reportImageDescriptionsAbovePage(bodyOfPageIframe);
+}
+
+// Call just after image descriptions are shown or hidden. While they show, the bar of controls
+// above the page offers no Play tab on a game page and hides the Change Layout switch.
+export function reportImageDescriptionsAbovePage(
+    bodyOfPageIframe: HTMLElement,
+) {
+    // Off-screen (e.g. process-book) there is no workspace.
+    tryGetWorkspaceBundleExports()?.updateAbovePageControls({
+        imageDescriptionsShowing: areImageDescriptionsShowing(bodyOfPageIframe),
+    });
 }
 
 // Undo the bloom-describedImage wrapper that showImageDescriptions() adds around the non-description

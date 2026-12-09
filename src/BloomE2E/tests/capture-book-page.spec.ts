@@ -45,9 +45,4 @@ test("capturing the cover page gives a PNG the size of the page", async ({
 
     // A5 Portrait is taller than it is wide, which is the case that needs the window override.
     expect(image.height).toBeGreaterThan(image.width);
-
-    // Put the workspace back on the collection tab. The launched Bloom is worker-scoped, so every
-    // test with these same options shares it: a test that ends on the Edit tab makes the next one
-    // start there. See AUTOMATION-DEBT.md, "One test's tab is the next test's starting state".
-    await switchTab(page, "collection");
 });

@@ -150,6 +150,28 @@ export async function chooseReportAProblemFromHelpMenu(
     ).toBeHidden();
 }
 
+/**
+ * Open the top bar's help menu and choose "Check For New Version", which asks Bloom to look for an
+ * update now (WorkspaceView.CheckForUpdates). Bloom answers with toasts. The entry is found by its
+ * label in the UI's language (HelpMenu.CheckForNewVersionMenuItem).
+ */
+export async function chooseCheckForNewVersionFromHelpMenu(
+    page: Page,
+): Promise<void> {
+    const label = await getUiString(
+        page,
+        "HelpMenu.CheckForNewVersionMenuItem",
+        "Check For New Version",
+    );
+    await page.locator("#helpMenuButton").click();
+    const entry = page.getByRole("menuitem", { name: label, exact: true });
+    await entry.click();
+    await expect(
+        entry,
+        "the help menu stayed open after Check For New Version",
+    ).toBeHidden();
+}
+
 /** What GET workspace/zoom replies with: the Edit tab's zoom, as a percentage. */
 export interface IZoomInfo {
     zoom: number;
