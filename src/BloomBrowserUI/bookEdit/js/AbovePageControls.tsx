@@ -280,6 +280,10 @@ const AbovePageControlsContent: React.FunctionComponent<{
                 <div
                     css={css`
                         margin-left: auto;
+                        // These controls keep their width, each on one line; the template page's
+                        // label is what gives way when the bar is short of room.
+                        flex-shrink: 0;
+                        white-space: nowrap;
                         display: flex;
                         align-items: center;
                         gap: 12px;
@@ -367,8 +371,11 @@ const TemplatePageLabel: React.FunctionComponent<{
                 });
             }}
             css={css`
-                flex: 0 1 300px;
+                // As wide as its text, up to a point, so that it takes no room it doesn't need;
+                // when the bar is short of room it narrows, and the text scrolls inside it.
+                field-sizing: content;
                 min-width: 60px;
+                max-width: 300px;
                 margin-right: 12px;
                 padding: 1px 4px;
                 // an input does not take the font of the bar by itself
