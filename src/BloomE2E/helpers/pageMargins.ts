@@ -73,6 +73,18 @@ export async function getTextAreaDistancesFromEdge(
     );
 }
 
+/**
+ * How far `target`, an element on the page being edited, sits from each edge of the finished
+ * page. With `insidePadding`, measure the area inside its padding: for a text box, where its text
+ * goes.
+ */
+export async function getDistancesFromEdge(
+    target: Locator,
+    insidePadding = false,
+): Promise<IDistancesFromEdge> {
+    return measureFromEdge(target, insidePadding);
+}
+
 /** How far the page's first picture box sits from each edge of the finished page. */
 export async function getPictureDistancesFromEdge(
     page: Page,
@@ -151,9 +163,18 @@ async function measureFromEdge(
                 (fullBleed && bloomPage.closest(".bloom-mediaBox")) ||
                 bloomPage
             ).getBoundingClientRect();
-            const pageWidthMm = parseFloat(
-                getComputedStyle(bloomPage).getPropertyValue("--page-width"),
-            );
+            // Sizes give their width in mm, in or px (Letter is 8.5in), so the unit counts.
+            const pageWidthMm = ((value: string) => {
+                const match = /^\s*([\d.]+)(mm|cm|in|px|pt)\s*$/.exec(value);
+                const mmPerUnit: Record<string, number> = {
+                    mm: 1,
+                    cm: 10,
+                    in: 25.4,
+                    px: 25.4 / 96,
+                    pt: 25.4 / 72,
+                };
+                return match ? parseFloat(match[1]) * mmPerUnit[match[2]] : NaN;
+            })(getComputedStyle(bloomPage).getPropertyValue("--page-width"));
             if (!(pageWidthMm > 0))
                 throw new Error(
                     `The page does not say how wide it is (--page-width is "${getComputedStyle(
