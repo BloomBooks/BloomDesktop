@@ -12,9 +12,10 @@
 // - "a separate window opens and starts the recording": the recording window is WinForms, which
 //   the test cannot see, so it checks the result instead: Bloom finishes the video, says nothing
 //   failed, and turns Play Recording on.
-// - "the selected pages are recorded": with no narration, Bloom turns each page after the slider's
-//   page-turn delay, so a video of two of the book's pages is shorter than the video of the whole
-//   book by about that delay for each page left out.
+// - "the selected pages are recorded": the two pages that the slider chooses are narrated, one
+//   for 6.4 s and the other for 9.6 s, and Bloom turns every other page after the 3 s page-turn
+//   delay. So the video of the chosen pages lasts 16 s or a little more, where any other two
+//   neighboring pages would last about 10 s or 13.5 s.
 // - "the file name matches the book title": the name that the Save As dialog suggests is the
 //   book's title, and the file saved is a whole MP4 file.
 // - "the book records in landscape orientation with motion" / "in Portrait orientation with no
@@ -39,6 +40,7 @@ import {
 } from "../helpers/audioVideoPublish";
 import {
     addPage,
+    findBookFolder,
     getContentPages,
     getPages,
     goToPage,
@@ -55,6 +57,11 @@ import {
 import { setPageSize } from "../helpers/pageSize";
 import { showBloomPubPreview } from "../helpers/publish";
 import { realClick } from "../helpers/realClick";
+import {
+    addNarration,
+    openToolboxWithTalkingBook,
+    sampleNarrationFile,
+} from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import {
     getCurrentUiLanguageTag,
@@ -85,11 +92,21 @@ const PICTURE = Path.resolve(
 /** The text box of a "Basic Text & Image" page. */
 const TEXT_GROUP = ".bloom-translationGroup:not(.bloom-imageDescription)";
 /**
- * The seconds after which the video turns a page that has no narration. The book has none, so this
- * sets how long each page lasts in the video; it is long enough that the pages the slider leaves out
- * make a difference that no unevenness of the recording can hide.
+ * The seconds after which the video turns a page that has no narration, which sets how long each
+ * such page lasts in the video.
  */
 const PAGE_TURN_DELAY = 3;
+/** The suite's sample narration, and how long it plays. */
+const SAMPLE_NARRATION = sampleNarrationFile;
+const SAMPLE_SECONDS = 1.6;
+/**
+ * How many copies of the sample make the narration of the first and of the second content page.
+ * They give the two pages that the slider chooses lengths of their own (6.4 s and 9.6 s, beside
+ * PAGE_TURN_DELAY for every other page), so that the length of the video of two neighboring pages
+ * says which two they were.
+ */
+const FIRST_PAGE_COPIES = 4;
+const SECOND_PAGE_COPIES = 6;
 
 /** The Audio or Video screen's settings, as publish/av/settings gives and takes them. */
 interface IAudioVideoSettings {
@@ -221,6 +238,29 @@ test("a book records as a video, of only the pages chosen, in landscape with Mot
     const outputFolder = testInfo.outputPath("saved-videos");
     fs.mkdirSync(outputFolder, { recursive: true });
 
+    /**
+     * Give the text of the page being shown a narration of `copies` copies of the sample, as a
+     * person who recorded it would have, through the Talking Book tool's own sentence ids.
+     */
+    const narratePage = async (copies: number) => {
+        const mp3 = testInfo.outputPath(`narration-${copies}.mp3`);
+        fs.writeFileSync(
+            mp3,
+            Buffer.concat(
+                Array(copies).fill(fs.readFileSync(SAMPLE_NARRATION)),
+            ),
+        );
+        // The toolbox may be showing the Motion tool, which marks no sentences.
+        await expandToolByHeader(page, "talkingBook");
+        await openToolboxWithTalkingBook(page);
+        await addNarration(
+            page,
+            await findBookFolder(page, BOOK_TITLE),
+            L1,
+            mp3,
+        );
+    };
+
     await step(
         `Make a Device 16x9 Portrait book titled "${BOOK_TITLE}" whose first page has a picture that the Motion tool moves, then two pages of text`,
         async () => {
@@ -244,13 +284,22 @@ test("a book records as a video, of only the pages chosen, in landscape with Mot
             // page, which is what makes Bloom offer Motion Book.
             await expandToolByHeader(page, "motion");
             await waitForMotionOnPage(page);
-            for (const [i, text] of [
+            await narratePage(FIRST_PAGE_COPIES);
+            await goToPage(page, contentPages[1].id);
+            await typeInGroup(
+                page,
+                ".bloom-translationGroup",
+                L1,
                 "The bird flies.",
+            );
+            await narratePage(SECOND_PAGE_COPIES);
+            await goToPage(page, contentPages[2].id);
+            await typeInGroup(
+                page,
+                ".bloom-translationGroup",
+                L1,
                 "The bird rests.",
-            ].entries()) {
-                await goToPage(page, contentPages[i + 1].id);
-                await typeInGroup(page, ".bloom-translationGroup", L1, text);
-            }
+            );
             // Leave the last page, which makes Bloom write it to the file.
             const cover = (await getPages(page)).find((p) => !p.isContentPage);
             await goToPage(page, cover!.id);
@@ -354,11 +403,21 @@ test("a book records as a video, of only the pages chosen, in landscape with Mot
         `The video of 2 of the book's ${pageCount} pages lasts ${rangeSeconds} s and the whole book's ${wholeSeconds} s; ` +
             `leaving out ${pagesLeftOut} pages of ${PAGE_TURN_DELAY} s each should have shortened it by about ${pagesLeftOut * PAGE_TURN_DELAY} s`,
     ).toBeGreaterThan(pagesLeftOut * PAGE_TURN_DELAY * 0.5);
-    // Two pages and no others: within half a page of two pages' time.
+    // The two narrated pages and no others. Their narrations last 16 s together, and a narrated
+    // page runs a little past its narration (about 0.7 s a page in this test's runs), so the
+    // video lasts from 16 s to about 17.5 s. The cover and the first content page would last
+    // about 10 s, the second and third content pages about 13.5 s: under the lower bound, which
+    // allows 1 s for the recording's unevenness.
+    const chosenSeconds =
+        (FIRST_PAGE_COPIES + SECOND_PAGE_COPIES) * SAMPLE_SECONDS;
     expect(
-        Math.abs(rangeSeconds - 2 * PAGE_TURN_DELAY),
-        `The video of the 2 pages chosen should last about ${2 * PAGE_TURN_DELAY} s, but lasts ${rangeSeconds} s`,
-    ).toBeLessThan(PAGE_TURN_DELAY * 0.5);
+        rangeSeconds,
+        `The video of the first two content pages should last at least their narrations' ${chosenSeconds} s, but lasts ${rangeSeconds} s`,
+    ).toBeGreaterThan(chosenSeconds - 1);
+    expect(
+        rangeSeconds,
+        `The video of the first two content pages should last about their narrations' ${chosenSeconds} s, but lasts ${rangeSeconds} s`,
+    ).toBeLessThan(chosenSeconds + 3);
 
     const motion = await step(
         "Tick Motion Book, record, and save",
