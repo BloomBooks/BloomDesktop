@@ -438,7 +438,9 @@ collections instead of the pinned ones.
 The launched Bloom serves its React UI from the built `output/browser`, so **an edit to a `.tsx`
 file does not reach a run until that bundle is rebuilt.** To test the working tree instead, start
 a dev server and name its port in `BLOOM_E2E_VITE_PORT`; the fixture passes `--vite-port` and
-Bloom loads every React control from it. Set `PORT` as well as `--port`, or the dev server's
+Bloom loads every React control and the Edit tab's page code from it. It does not reach the C#,
+or a script that the C# adds from Bloom's own server, such as `bookPreviewBundle.js`: see
+`src/BloomE2E/README.md`, "Testing a front-end change". Set `PORT` as well as `--port`, or the dev server's
 HMR and React-Refresh URLs still point at 5173 and the page fails to load its entry module.
 
 ```bash
