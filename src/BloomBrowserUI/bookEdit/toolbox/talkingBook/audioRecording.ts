@@ -1584,8 +1584,10 @@ export default class AudioRecording implements IAudioRecorder {
     // The durationchange event comes only when the player loads a recording. A recording that
     // finished loading after its page was left had no element to note its length on, and the
     // player does not load it again while it stays the current one (setCurrentAudioId), so
-    // playing it has to note the length that the player already knows. That also replaces the
-    // length of an earlier recording of the same element, which the late one did not overwrite.
+    // playing it has to note the length that the player already knows. That replaces the length
+    // of an earlier recording of the same element, which the late one did not overwrite. (A
+    // length that is missing altogether Bloom also fills in when it saves the page:
+    // Book.AddMissingAudioDurations.)
     private noteDurationOfLoadedRecording(player: HTMLMediaElement): void {
         const current = this.getCurrentAudioSentence();
         // The Motion tool's preview plays through the same player with a recorder of its own, so

@@ -1910,7 +1910,7 @@ namespace Bloom.Book
                     }
                 }
             }
-            RemoveObsoleteSoundAttributes(OurHtmlDom);
+            SyncSoundAttributes(OurHtmlDom);
             Storage.RepairEmptyPages();
             BringBookInfoUpToDate(oldMetaData);
             FixErrorsEncounteredByUsers(OurHtmlDom);
@@ -4361,6 +4361,8 @@ namespace Bloom.Book
             // always locked: compared unlocked, every save while it is unlocked would look like a
             // change.
             BookCopyrightAndLicense.LockOriginalCopyrightNotice(pageToSaveToDisk);
+            // Before the comparison, so that a length filled in here counts as a change and is saved.
+            AddMissingAudioDurations(pageToSaveToDisk);
 
             var pageChanged = pageToSaveToDisk.GetXmlIgnoringAttributeOrder() != pageAsTheBookHadIt;
 
@@ -5162,7 +5164,7 @@ namespace Bloom.Book
                 return false;
             }
 
-            RemoveObsoleteSoundAttributes(OurHtmlDom);
+            SyncSoundAttributes(OurHtmlDom);
             RemoveVideoWarnings();
             if (!forPublication)
             {
@@ -5246,13 +5248,12 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// Remove any obsolete data-duration attributes that the typescript code failed to remove.
+        /// Make the data-duration attributes agree with the recordings: remove those whose
+        /// recording no longer exists (BL-3671), and add those that a recording lacks (BL-17361).
         /// </summary>
-        /// <remarks>
-        /// See https://silbloom.myjetbrains.com/youtrack/issue/BL-3671.
-        /// </remarks>
-        private void RemoveObsoleteSoundAttributes(HtmlDom htmlDom)
+        private void SyncSoundAttributes(HtmlDom htmlDom)
         {
+            AddMissingAudioDurations(htmlDom.RawDom.DocumentElement);
             foreach (
                 var span in htmlDom
                     .RawDom.SafeSelectNodes("//span[@data-duration and @id]")
@@ -5865,6 +5866,46 @@ namespace Bloom.Book
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Notes data-duration on each audio-sentence element in (or being) root that has a
+        /// recording in the book's audio folder but no noted length, reading the length from the
+        /// recording. The Talking Book tool notes these lengths as its player loads recordings,
+        /// and misses one whose recording finishes loading after its page was left (BL-17361);
+        /// the Motion tool and a published motion book time a page by them.
+        /// </summary>
+        public void AddMissingAudioDurations(SafeXmlElement root)
+        {
+            // This runs on every save, and many audio-sentence elements have no recording, so the
+            // folder is listed once rather than probed for each element.
+            var audioFolder = AudioProcessor.GetAudioFolderPath(FolderPath);
+            if (!Directory.Exists(audioFolder))
+                return;
+            var recordedIds = new HashSet<string>(
+                Directory.EnumerateFiles(audioFolder).Select(Path.GetFileNameWithoutExtension),
+                StringComparer.OrdinalIgnoreCase
+            );
+            foreach (
+                var element in HtmlDom
+                    .SelectAudioSentenceElements(root)
+                    .Cast<SafeXmlElement>()
+                    .Where(e =>
+                        !e.HasAttribute("data-duration")
+                        && recordedIds.Contains(e.GetAttribute("id"))
+                    )
+            )
+            {
+                var seconds = AudioProcessor.GetRecordingSeconds(
+                    FolderPath,
+                    element.GetAttribute("id")
+                );
+                if (seconds > 0)
+                    element.SetAttribute(
+                        "data-duration",
+                        seconds.ToString(CultureInfo.InvariantCulture)
+                    );
+            }
         }
 
         public void SetAnimationDurationsFromAudioDurations()

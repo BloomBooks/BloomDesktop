@@ -9,8 +9,8 @@
 //
 // Recording needs a microphone, which a test has not got: the test imports a recording for the
 // whole text box through the Talking Book tool's Import Recording button, which Bloom offers in
-// its By Whole Text Box mode. Bloom learns a recording's length (data-duration) when it plays it,
-// so the test listens to the page once, as a person checking the recording does.
+// its By Whole Text Box mode. Bloom learns a recording's length (data-duration) when it loads or
+// plays it; the test listens to the page once, as a person checking the recording does.
 //
 // What a test can see of the motion: the animated copy of the picture, whose transform changes on
 // each frame while it moves. The test notes when it first moves and when it last changes.
