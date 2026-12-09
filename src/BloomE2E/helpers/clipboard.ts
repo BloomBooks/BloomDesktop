@@ -6,11 +6,14 @@
 // pastes leaves the developer's clipboard alone, and two e2e runs on one machine cannot see each
 // other's copies. This is the clipboard's counterpart of armFileChooser in helpers/talkingBook.ts.
 //
-// The one part Bloom cannot redirect is the browser's own paste: a real Ctrl+V makes WebView2
-// read the Windows clipboard before any of Bloom's code runs. So pasteFromClipboard does not
-// press the keys. It sends the page the paste event that Ctrl+V would have produced, carrying
-// what Bloom's clipboard holds, and everything Bloom does with a paste from there on runs as it
-// does for a person (AUTOMATION-DEBT.md, "The browser's own copy and paste use the Windows
+// The one part Bloom cannot redirect is the browser's own copy and paste: a real Ctrl+C makes
+// WebView2 write the selection to the Windows clipboard, and a real Ctrl+V makes it read the
+// Windows clipboard, before any of Bloom's code runs. So copyFromSelection and pasteFromClipboard
+// do not press the keys. They send the page the copy or paste event that the keys would have
+// produced, and move its data to or from Bloom's clipboard, and everything Bloom does with a copy
+// or a paste from there on runs as it does for a person. pressCopyKeys and pressPasteKeys add the
+// key press itself, with the browser's own copy or paste cancelled, for a test whose subject is
+// who gets the keys (AUTOMATION-DEBT.md, "The browser's own copy and paste use the Windows
 // clipboard").
 
 import type { Frame, Page } from "@playwright/test";
@@ -42,12 +45,12 @@ interface IE2eClipboardJson {
 /**
  * Put these contents on Bloom's clipboard, replacing whatever it held, as copying them in
  * another program would put them on the Windows clipboard. Returns when Bloom reports holding
- * them.
+ * them, with what Bloom reports.
  */
 export async function copyToClipboard(
     page: Page,
     contents: IClipboardContents,
-): Promise<void> {
+): Promise<IClipboardContents> {
     if (contents.picture && !fs.existsSync(contents.picture))
         throw new Error(
             `copyToClipboard: there is no picture at ${contents.picture}.`,
@@ -71,6 +74,7 @@ export async function copyToClipboard(
             `Bloom's clipboard does not hold what was copied. Copied ${JSON.stringify(contents)}; ` +
                 `it holds ${JSON.stringify(held)}.`,
         );
+    return held;
 }
 
 /**
@@ -168,6 +172,185 @@ export async function pasteFromClipboard(page: Page): Promise<void> {
             "pasteFromClipboard: nothing on the page has the focus, so a paste would go nowhere. " +
                 "Click in the box to paste into first.",
         );
+}
+
+/**
+ * Copy what is selected in the document that has the focus onto Bloom's clipboard, as Ctrl+C does,
+ * and return what Bloom's clipboard then holds. Select something first, e.g. with Ctrl+A.
+ *
+ * This sends the element that has the focus the copy event that a real Ctrl+C would produce, with
+ * an empty clipboardData. When a handler of the page cancels the event, as CKEditor or Bloom may,
+ * what the handler put in clipboardData is the copy. Otherwise the copy is what the browser itself
+ * would copy: the selection's text, and its HTML wrapped in the elements around it up to the text
+ * box that holds it, so that a word inside a bold run still copies as bold. Either way it replaces
+ * what Bloom's clipboard held, and the Windows clipboard is not touched.
+ *
+ * With nothing selected and no handler that supplies a copy, Bloom's clipboard keeps what it held,
+ * as the Windows clipboard does when Ctrl+C is pressed with nothing selected.
+ */
+export async function copyFromSelection(
+    page: Page,
+): Promise<IClipboardContents> {
+    const frame = await focusedFrame(page);
+    const copied = await frame.evaluate(() => {
+        const selection = document.getSelection();
+        const range =
+            selection && selection.rangeCount > 0
+                ? selection.getRangeAt(0)
+                : null;
+        const startNode = range?.startContainer ?? null;
+        const startElement =
+            startNode instanceof Element
+                ? startNode
+                : (startNode?.parentElement ?? null);
+        const target =
+            document.activeElement && document.activeElement !== document.body
+                ? document.activeElement
+                : (startElement ?? document.body);
+        const transfer = new DataTransfer();
+        const event = new ClipboardEvent("copy", {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            clipboardData: transfer,
+        });
+        target.dispatchEvent(event);
+        if (event.defaultPrevented) {
+            const text = transfer.getData("text/plain");
+            const html = transfer.getData("text/html");
+            if (!text && !html) return null;
+            return { text: text || undefined, html: html || undefined };
+        }
+        if (!selection || !range || range.collapsed) return null;
+        // The selection's HTML, wrapped in shallow copies of the elements around it up to the
+        // editable root, as a browser's own copy keeps the formatting that those elements give.
+        let copy: Node = range.cloneContents();
+        const common = range.commonAncestorContainer;
+        for (
+            let around: Element | null =
+                common instanceof Element ? common : common.parentElement;
+            around instanceof HTMLElement &&
+            around.parentElement?.isContentEditable;
+            around = around.parentElement
+        ) {
+            const shell = around.cloneNode(false);
+            shell.appendChild(copy);
+            copy = shell;
+        }
+        const holder = document.createElement("div");
+        holder.appendChild(copy);
+        return { text: selection.toString(), html: holder.innerHTML };
+    });
+    return copied ? copyToClipboard(page, copied) : getClipboard(page);
+}
+
+/**
+ * Press Ctrl+C into whatever has the focus, and copy as copyFromSelection does. The keydown and
+ * keyup reach every handler of the page, as a person's press does, but the browser's own copy is
+ * cancelled, so the copy goes to Bloom's clipboard and not to the Windows one. Use this where the
+ * test asks who gets the keys; for a copy that is only a step on the way, use copyFromSelection.
+ * Returns what Bloom's clipboard then holds.
+ */
+export async function pressCopyKeys(page: Page): Promise<IClipboardContents> {
+    const pageTookKey = await pressWithoutBrowserClipboard(page, "c");
+    // A keydown that the page cancelled is one it handled itself, and the browser then sends no
+    // copy event.
+    if (pageTookKey) return getClipboard(page);
+    return copyFromSelection(page);
+}
+
+/**
+ * Press Ctrl+V into whatever has the focus, and paste as pasteFromClipboard does. The keydown and
+ * keyup reach every handler of the page, as a person's press does (Bloom's own Ctrl+V handler
+ * among them), but the browser's own paste from the Windows clipboard is cancelled. When one of the
+ * page's handlers cancels the keydown itself, as Bloom does to paste a picture onto a canvas, no
+ * paste event follows, as in a browser. Use this where the test asks who gets the keys; for a paste
+ * that is only a step on the way, use pasteFromClipboard.
+ */
+export async function pressPasteKeys(page: Page): Promise<void> {
+    const pageTookKey = await pressWithoutBrowserClipboard(page, "v");
+    if (!pageTookKey) await pasteFromClipboard(page);
+}
+
+/** What pressWithoutBrowserClipboard keeps on the window of the frame while a key is pressed. */
+interface IKeyWatch {
+    capture: (e: KeyboardEvent) => void;
+    bubble: (e: KeyboardEvent) => void;
+    /** Whether a handler of the page cancelled the keydown. */
+    pageCancelled: boolean;
+}
+
+/**
+ * Press Ctrl and `letter` for real, with the browser's own copy or paste for it cancelled, and return whether a
+ * handler of the page cancelled its keydown, which in a browser means that no copy or paste event
+ * follows.
+ *
+ * Chromium copies or pastes for a key only when its keydown was not cancelled. So a window listener
+ * in the bubble phase, which runs after the page's listeners, cancels the keydown of that key with
+ * Ctrl held, and notes whether it was already cancelled. A listener in the capture phase, which
+ * runs before the page's, makes the event's preventDefault note that the page called it, and
+ * makes its stopPropagation and stopImmediatePropagation cancel the keydown, since the bubble
+ * listener will not run after them.
+ */
+async function pressWithoutBrowserClipboard(
+    page: Page,
+    letter: "c" | "v",
+): Promise<boolean> {
+    const frame = await focusedFrame(page);
+    const code = `Key${letter.toUpperCase()}`;
+    await frame.evaluate((code) => {
+        const cancel = Event.prototype.preventDefault;
+        const watch: IKeyWatch = {
+            pageCancelled: false,
+            capture: (e: KeyboardEvent) => {
+                if (!(e.ctrlKey && e.code === code)) return;
+                e.preventDefault = () => {
+                    watch.pageCancelled = true;
+                    cancel.call(e);
+                };
+                for (const name of [
+                    "stopPropagation",
+                    "stopImmediatePropagation",
+                ] as const) {
+                    const stop = Event.prototype[name];
+                    e[name] = () => {
+                        cancel.call(e);
+                        stop.call(e);
+                    };
+                }
+            },
+            bubble: (e: KeyboardEvent) => {
+                if (!(e.ctrlKey && e.code === code)) return;
+                // Cancelled already without our preventDefault: by returnValue = false.
+                if (e.defaultPrevented) watch.pageCancelled = true;
+                cancel.call(e);
+            },
+        };
+        (
+            window as unknown as { e2eClipboardKeyWatch: IKeyWatch }
+        ).e2eClipboardKeyWatch = watch;
+        window.addEventListener("keydown", watch.capture, { capture: true });
+        window.addEventListener("keydown", watch.bubble);
+    }, code);
+    let pageCancelled = false;
+    try {
+        await page.keyboard.press(`Control+${letter}`);
+    } finally {
+        pageCancelled = await frame.evaluate(() => {
+            const w = window as unknown as {
+                e2eClipboardKeyWatch?: IKeyWatch;
+            };
+            const watch = w.e2eClipboardKeyWatch;
+            if (!watch) return false;
+            window.removeEventListener("keydown", watch.capture, {
+                capture: true,
+            });
+            window.removeEventListener("keydown", watch.bubble);
+            delete w.e2eClipboardKeyWatch;
+            return watch.pageCancelled;
+        });
+    }
+    return pageCancelled;
 }
 
 /**
