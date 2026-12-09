@@ -832,9 +832,11 @@ issue tracker to go.
 
 The badges on the Collections tab's book thumbnails come from
 `BloomLibraryBookApiClient.GetLibraryStatusForBooks`, which asks the host in the constant `kHost`,
-`https://api.bloomlibrary.org`; `env=dev` picks the sandbox's data, but the server is always the
-real one. Nothing under `--e2e` points it at a server a test runs, so a test sees only the
-statuses that the sandbox happens to give its books, and cannot put a book in a chosen state
+`https://api.bloomlibrary.org`. `BookCollection.FetchBloomLibraryStatus` asks it for production's
+data first and, when Bloom uses the sandbox, for the sandbox's as well (`env=dev`), with
+production's status winning for a book that is in both. Either way the server is the real one,
+and nothing under `--e2e` points it at a server a test runs. So a test sees only the statuses that
+the real records happen to give its books, and cannot put a book in a chosen state
 (harvested, harvest failed, draft, in circulation or not) to check the badge and icons Bloom
 shows for it. Cost: Test Case IDs 106 ("Book Thumbnail Status Badges") and 812 ("Publish Icons
 on Book Thumbnails") stay manual. Fix direction: let `--e2e` name the API host (a command-line
@@ -900,12 +902,15 @@ fix in "An `--e2e` Bloom crashes when it opens a legacy-DPI dialog that hosts a 
 
 ## Help menu commands and links open the system browser, and nothing records it
 
-The Help menu's commands, and links such as the one to a YouTrack issue, go through
+Most of the Help menu's commands (the ones that `HelpMenu.tsx` sends as `safeStartInFront`, and
+the training videos), and links such as the one to a YouTrack issue, go through
 `ProcessExtra.SafeStartInFront`, which starts the system browser or other program under `--e2e`
-too and has no `--e2e` branch. A test cannot see where a command went, and each run opens windows
-on the machine. Cost: Test Case IDs 657 ("Help Menu Commands") and 741 ("YouTrack Link Opens
+too and has no `--e2e` branch. The menu's Help item is different: `HelpLauncher.Show` opens
+Bloom.chm through WinForms `Help.ShowHelp`. A test cannot see where any of these went, and each
+run opens windows on the machine. Cost: Test Case IDs 657 ("Help Menu Commands") and 741 ("YouTrack Link Opens
 Browser") stay manual. Fix direction: under `--e2e`, have `SafeStartInFront` record what it was
-asked to open, readable over an `E2eTestingApi` endpoint, instead of opening it. The log files
+asked to open, readable over an `E2eTestingApi` endpoint, instead of opening it, and have
+`HelpLauncher.Show` record the help topic the same way. The log files
 that "Collection menu commands open Notepad and File Explorer" describes go through the same
 method, so that change also closes the log half of that entry; its File Explorer and Save As
 halves go through other code.
