@@ -204,10 +204,7 @@ export async function startJoiningBloom(
         },
         followToCollection: async (collectionDir) => {
             await connectTo(collectionDir);
-            const page = await findShellPage(
-                joining.browser,
-                launched.httpPort,
-            );
+            const page = await findShellPage(joining.browser, launched);
             await applyRequestedViewport(page);
             return page;
         },

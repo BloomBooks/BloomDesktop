@@ -141,7 +141,7 @@ export async function startTeammate(
     const attach = async (): Promise<Page> => {
         await browser?.close();
         browser = await connectOverCdpWithRetry(launched!.cdpPort);
-        const page = await findShellPage(browser, launched!.httpPort);
+        const page = await findShellPage(browser, launched!);
         await applyRequestedViewport(page);
         return page;
     };
