@@ -26,8 +26,11 @@ import { useL10n } from "../l10nHooks";
 import { getLocalizations } from "../../lib/localizationManager/getLocalizations";
 import { ShowEditViewDialog } from "../../bookEdit/workspaceRoot";
 
-// The shape of what C# returns from imageGallery/imageGalleryResult
+// The shape of what C# returns from imageGallery/imageGalleryResult. When the picture is a JPEG
+// that looks like line art and the person answered C#'s JPEG Warning with "Cancel this import",
+// it returns only `cancelled: true`.
 interface IImageGalleryApiResult {
+    cancelled?: boolean;
     src: string;
     copyright: string;
     creator: string;
@@ -158,6 +161,9 @@ const ImageGalleryDialog: React.FunctionComponent<{
                 payload,
             );
             const result = response!.data as IImageGalleryApiResult;
+            // The person cancelled the import at the JPEG Warning: leave the picture as it was,
+            // and keep the chooser open so that they can choose another picture or close it.
+            if (result.cancelled) return;
             exports?.changeImageByElement(props.img, {
                 src: result.src,
                 copyright: result.copyright,

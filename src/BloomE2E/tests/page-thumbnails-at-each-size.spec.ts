@@ -4,14 +4,12 @@
 // The page list draws each page by putting the page's own HTML, at the book's size, into a small
 // frame and scaling it down. The frame's shape and the scale are chosen for each page size
 // (pageThumbnailList.less), so a size the list does not know, or knows wrongly, gets a page that
-// is cut off, or drawn in a frame of the wrong shape (BL-9420: Legal pages get the A5 Portrait
-// frame). The test draws the book at every size it offers and checks, for every page, that the
-// thumbnail shows that page at that size: all of it, filling its frame, the right way round, with
-// the page's own text.
+// is cut off, or drawn in a frame of the wrong shape. The test draws the book at every size it
+// offers and checks, for every page, that the thumbnail shows that page at that size: all of it,
+// filling its frame, the right way round, with the page's own text.
 //
-// The case says the team lives with BL-9420 and BL-11841 for now. BL-9420 is Legal sizes, which
-// this test skips while that card is open. BL-11841 (a style change not showing in thumbnails) is
-// not about page size.
+// The case says the team lives with BL-11841 for now (a style change not showing in thumbnails),
+// which is not about page size.
 //
 // The checks are soft, so that one run reports every size whose thumbnails are wrong
 // (BL-17226 lists the sizes whose frames cut off the page's right and bottom edges).
@@ -41,12 +39,6 @@ test.use({
     collectionSpec: { name: "page-thumbnails-at-each-size", languages: ["en"] },
 });
 
-/** Sizes whose thumbnails are known to be wrong, with the card that says so. */
-const KNOWN_BAD_SIZES: Record<string, string> = {
-    LegalPortrait: "BL-9420",
-    LegalLandscape: "BL-9420",
-};
-
 const PAGE_TEXT = "TC85 the heron stands in the shallows";
 
 // A scaled page may come out a fraction of a pixel larger than its frame's shown area, from
@@ -55,7 +47,7 @@ const CUT_OFF_TOLERANCE_PX = 1;
 
 // How much of its frame, inside the padding, a page must fill, in each direction. Each size's frame is made to fit
 // its page, leaving at most a few pixels spare. A frame of the wrong shape (a portrait frame for
-// a landscape page, as in BL-9420) leaves a large part of it empty.
+// a landscape page) leaves a large part of it empty.
 const MIN_FILL = 0.85;
 
 /** The unscaled size of the page the Edit tab is showing, in CSS pixels. */
@@ -128,12 +120,11 @@ test("page thumbnails show each page whole at every book size [Test Case ID 85]"
     await goToPage(page, pageIds[0]);
 
     const sizeChoices = await getPageSizeChoices(page);
-    const choices = sizeChoices.choices.map((c) => c.id);
-    const sizes = choices.filter((size) => !(size in KNOWN_BAD_SIZES));
+    const sizes = sizeChoices.choices.map((c) => c.id);
     // The case asks for various sizes; a book offering only a few would make this test much
     // weaker than it looks.
     expect
-        .soft(sizes.length, `Basic Book offers only ${choices.join(", ")}.`)
+        .soft(sizes.length, `Basic Book offers only ${sizes.join(", ")}.`)
         .toBeGreaterThan(5);
     // Start the round from a size other than the book's own, so that every size in the list,
     // including the one the book was made at, is reached by a change.

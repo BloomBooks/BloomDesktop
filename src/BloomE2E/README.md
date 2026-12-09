@@ -52,7 +52,8 @@ Two more things are decided at launch, because Bloom reads them once and keeps t
   them as `--experimental-features`, which Bloom accepts only beside `--e2e`.
 
 Either way the fixture launches Bloom on a temp copy and attaches to the WebView2. One Bloom
-serves every test in a worker, because launching takes several seconds.
+serves every test in a worker, because launching takes several seconds. Each spec file starts on
+the Collection tab, whichever file ran before it (`startOnCollectionTab` in `fixtures/bloomTest.ts`).
 
 ## The fixture API
 
@@ -82,6 +83,16 @@ with the rest of the run. A restart keeps it, so what one launch saved the next 
 real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fixture checks that
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
+
+The same folder holds the Bloom's registration, `Registration.json` (the name, email address and
+organization that Help > Registration asks for). A Bloom that is given no folder keeps it in
+`%LOCALAPPDATA%\SIL\Bloom`, shared by every Bloom of every version, so a test that registered would
+replace the developer's own registration. In `userSettingsDir` it starts unregistered and nothing is
+brought in from the developer's registration. `helpers/registration.ts` sets one for a test and puts
+back what was there; `registerTestUser` (`helpers/teamCollection.ts`) registers a Team Collection
+user, and the fixture puts that Bloom's file back after the test (`fixtures/registrationFile.ts`). A
+Bloom that `startJoiningBloom` starts on a join file gets a folder of its own, registered to User B
+unless the test names another user, or nobody.
 
 No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
 sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
@@ -194,6 +205,9 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/addPageDialog.ts` — open, read, scroll and close the real Add Page dialog, and add a
   page through it. Tests that only need a page in their book call `addPage` instead.
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
+- `helpers/folders.ts` — `copyFolder` and `removeFolder`, to copy and delete a book, a collection
+  or any folder whose path may not be ASCII, which `fs.cpSync` and `fs.rmSync` mishandle under
+  Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test

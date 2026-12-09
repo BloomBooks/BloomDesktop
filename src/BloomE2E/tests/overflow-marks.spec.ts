@@ -498,8 +498,6 @@ test.describe("marks on text that does not fit", () => {
             await emptyTextBox(boxAgain);
             await expectNoOverflowMarks(page, "The box is empty.");
             await leavePage(page, pages[2].id);
-            // Leave Bloom where the next file expects to find it.
-            await switchTab(page, "collection");
         });
     });
 });

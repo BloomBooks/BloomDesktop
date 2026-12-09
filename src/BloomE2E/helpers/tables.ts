@@ -538,8 +538,51 @@ async function clickChrome(target: Locator, what: string): Promise<void> {
 // ── Clicking and typing in cells ────────────────────────────────────────
 
 /**
+ * The canvas element that holds the table at `tableIndex`. Bloom marks it `data-bloom-active` while
+ * it is selected. For a table inside a cell, this is the element that holds the outer table.
+ */
+export function tableElement(page: Page, tableIndex = 0): Locator {
+    return table(page, tableIndex).locator(
+        "xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), " +
+            "' bloom-canvas-element ')][1]",
+    );
+}
+
+/**
+ * Make sure the canvas element that holds the table at `tableIndex` is selected, so that a press on
+ * a cell's text reaches the text. As with every text canvas element, a press on a cell's text while
+ * its table is not selected only selects the table (BL-17269). A table that a page section holds
+ * (made through Change Layout) is in no canvas element, and a press on its text goes straight to
+ * the text.
+ */
+async function selectTableElementIfNeeded(
+    page: Page,
+    tableIndex: number,
+): Promise<void> {
+    // The index of the outermost table in the same canvas element, which is the one whose corner
+    // selects that element; undefined when there is nothing to select.
+    const outerTableIndex = await table(page, tableIndex).evaluate(
+        (element) => {
+            const canvasElement = element.closest(".bloom-canvas-element");
+            if (
+                !canvasElement ||
+                canvasElement.getAttribute("data-bloom-active") === "true"
+            )
+                return undefined;
+            const outer = canvasElement.querySelector(".bloom-table");
+            return Array.from(
+                element.ownerDocument.querySelectorAll(".bloom-table"),
+            ).indexOf(outer as Element);
+        },
+    );
+    if (outerTableIndex !== undefined)
+        await selectTableElement(page, outerTableIndex);
+}
+
+/**
  * Click in the middle of a cell, the way a person does to put the caret in it or to select the
- * table, and wait until the table marks the cell selected.
+ * table, and wait until the table marks the cell selected. If the table's canvas element is not
+ * already selected, it is selected first, as a person's first click would do.
  */
 export async function clickCell(
     page: Page,
@@ -549,6 +592,7 @@ export async function clickCell(
 ): Promise<Locator> {
     const target = await cell(page, row, column, tableIndex);
     await target.waitFor({ state: "visible", timeout: kTableWaitMs });
+    await selectTableElementIfNeeded(page, tableIndex);
     const box = await requireBox(
         target,
         `the cell at row ${row}, column ${column}`,
@@ -556,10 +600,11 @@ export async function clickCell(
     // A real press: Bloom lays a drawing surface over the page, which Playwright's own click
     // treats as something covering the cell and so refuses to click through.
     //
-    // One press only: a cell that takes a second click to select is a bug a person would hit
-    // (BL-16815). A press in the middle of a cell lands on the cell's own text box, and for that
-    // one case the table library leaves the browser to move the focus and takes the selection
-    // from the focusin that follows (see clickIsInOwnEditor in selection-highlight.ts).
+    // One press only, once the table is selected: a cell of a selected table that takes a second
+    // click to select is a bug a person would hit (BL-16815). A press in the middle of a cell
+    // lands on the cell's own text box, and for that one case the table library leaves the
+    // browser to move the focus and takes the selection from the focusin that follows (see
+    // clickIsInOwnEditor in selection-highlight.ts).
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     // A cell of a table inside a cell takes a double-click. The table library gives a single
     // press to the cell at the level of the table already selected, which is the outer cell, and
@@ -700,8 +745,9 @@ export async function clickCellPicture(
 
 /**
  * Press once in the middle of one language's text box in a cell, the way a person does to start
- * typing there, and wait until the box has the focus. One press only, as in clickCell and
- * typeInCell: a text cell that ignores the first click is the failure this is for.
+ * typing there, and wait until the box has the focus. One press only once the table is selected,
+ * as in clickCell and typeInCell: a text cell of a selected table that ignores the first click is
+ * the failure this is for.
  */
 export async function clickCellText(
     page: Page,
@@ -715,6 +761,7 @@ export async function clickCellText(
         .locator(`.bloom-editable[lang="${languageTag}"]`)
         .first();
     const what = `the "${languageTag}" text box in the cell at row ${row}, column ${column}`;
+    await selectTableElementIfNeeded(page, tableIndex);
     const box = await requireBox(textBox, what);
     await pressToPutCaretIn(
         page,
@@ -778,6 +825,7 @@ export async function clickShownPartOfCellText(
         .locator(`.bloom-editable[lang="${languageTag}"]`)
         .first();
     const what = `the "${languageTag}" text box in the cell at row ${row}, column ${column}`;
+    await selectTableElementIfNeeded(page, tableIndex);
     // Scrolls the box into view, so that the measurements below are of where it is pressed.
     await requireBox(textBox, what);
     const [fit] = await measureCellsTextFit(target);
@@ -825,9 +873,10 @@ export async function cellTextBox(
 }
 
 /**
- * Put the caret in one language's box in a cell with one click (after the double-click into the
- * inner table, for a cell of a table inside a cell), and hand the box back. A box that takes a
- * second click to get the caret is a bug a person would hit (BL-16815).
+ * Put the caret in one language's box in a cell with one click (after selecting the table when it
+ * is not selected, or the double-click into the inner table, for a cell of a table inside a cell),
+ * and hand the box back. A box in a selected table that takes a second click to get the caret is a
+ * bug a person would hit (BL-16815).
  */
 async function focusCellTextBox(
     page: Page,
@@ -846,6 +895,7 @@ async function focusCellTextBox(
                 .closest(".bloom-table")
                 ?.parentElement?.closest(".bloom-table"),
     );
+    await selectTableElementIfNeeded(page, tableIndex);
     if (isInNestedTable) await clickCell(page, row, column, tableIndex);
     await realClick(box);
     try {
@@ -1409,19 +1459,22 @@ async function findUncoveredPointAlongTopEdge(
     );
 }
 
+/**
+ * Drag the table at `tableIndex` by (dx, dy), pressing on its top edge, or at `from` (in
+ * Playwright's mouse coordinates) when given, and wait until it has moved.
+ */
 export async function dragTableBy(
     page: Page,
     tableIndex: number,
     dx: number,
     dy: number,
+    from?: { x: number; y: number },
 ): Promise<{ before: IRect; after: IRect }> {
     const before = (await measureTable(page, tableIndex)).rect;
-    const startX = await findUncoveredPointAlongTopEdge(
-        page,
-        tableIndex,
-        before,
-    );
-    const startY = before.y + 2;
+    const startX =
+        from?.x ??
+        (await findUncoveredPointAlongTopEdge(page, tableIndex, before));
+    const startY = from?.y ?? before.y + 2;
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     // In steps: Bloom follows pointermove events, and a single jump gives it one, which its own
@@ -1450,10 +1503,9 @@ export async function dragTableBy(
  * marks it active. That is what the element's own toolbar and "..." menu act on.
  *
  * The press is aimed two pixels inside the table's top left corner, which is the table's own
- * border and grid gap rather than a cell: a press in a cell selects the cell, and leaves whatever
- * was active before as the active canvas element -- which for a table holding a video cell is the
- * video's element, whose menu is a different menu entirely. That is the same point dragTableBy
- * and rightClickCanvasElementEdge use.
+ * border and grid gap rather than a cell: a press on a video or picture in a cell selects that
+ * content's own canvas element, whose menu is a different menu entirely. That is the same point
+ * dragTableBy and rightClickCanvasElementEdge use.
  */
 export async function selectTableElement(
     page: Page,
@@ -2297,11 +2349,11 @@ export async function getCellTextBottom(
 }
 
 /** The Size choices in a row's menu, by the aria-label the library gives each. */
-export type RowSize = "Grow" | "Hug";
+export type RowSize = "Expand" | "Shrink";
 
 /**
- * Choose Grow or Hug in a row's menu, as a person does, wait until the table records it, and close
- * the menu. Grow is "fill" in the table's own record, Hug is "hug".
+ * Choose Expand or Shrink in a row's menu, as a person does, wait until the table records it, and
+ * close the menu. Expand is "fill" in the table's own record, Shrink is "hug".
  */
 export async function setRowSize(
     page: Page,
@@ -2314,7 +2366,7 @@ export async function setRowSize(
         `[data-btable-menu="row"] button[aria-label="${size}"]`,
     );
     await clickChrome(choice, `the row menu's ${size} choice`);
-    const recorded = size === "Grow" ? "fill" : "hug";
+    const recorded = size === "Expand" ? "fill" : "hug";
     await expect
         .poll(
             async () => (await getTableShape(page, tableIndex)).rowHeights[row],
@@ -2978,7 +3030,7 @@ export async function chooseBorderScope(
 
 /**
  * Click the control in the open table menu whose accessible name is `label`, such as the Size
- * control's "Fixed size" button, and leave the menu as the click leaves it.
+ * control's "Drag to size" button, and leave the menu as the click leaves it.
  *
  * `label` is the wording in the UI language Bloom is running in; get it from getUiStrings
  * (helpers/uiLanguage.ts) by the string's id, so the test names no English.

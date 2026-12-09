@@ -27,6 +27,8 @@ export interface IPageNumberShown {
     /** The page's size, in CSS px. */
     pageWidth: number;
     pageHeight: number;
+    /** The page's width in millimetres, from its --page-width; NaN when it gives none. */
+    pageWidthMm: number;
     /**
      * True when nothing of the page's own that paints (a background, a picture, a canvas, a video)
      * is above the number at the middle of its box, whether or not it takes the mouse. (A hit on
@@ -180,6 +182,9 @@ export async function getPageNumberShown(
                 box,
                 pageWidth: el.clientWidth,
                 pageHeight: el.clientHeight,
+                pageWidthMm: parseFloat(
+                    pageStyle.getPropertyValue("--page-width"),
+                ),
                 onTop,
                 coveredBy,
             };

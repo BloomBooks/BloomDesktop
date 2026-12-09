@@ -31,6 +31,7 @@ import {
 } from "../helpers/teamCollection";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
+import { copyFolder } from "../helpers/folders";
 
 const kCollectionName = "tc-renamed-folder";
 const kRenamedFolderName = "A folder renamed in Explorer";
@@ -59,14 +60,14 @@ test("A collection in a renamed folder makes its Team Collection under its own n
         Path.join(os.tmpdir(), "bloom-e2e-tc-renamed-"),
     );
     const renamedFolder = Path.join(renamedParent, kRenamedFolderName);
+    let bookPath = "";
     try {
         await step(
             "The collection's folder has another name than the collection (BL-9907)",
             async () => {
                 // Leave out the folder that Bloom's background write-access check makes in the
                 // open collection: it is no part of it, and it can vanish mid-copy.
-                fs.cpSync(bloomApp.collectionDir, renamedFolder, {
-                    recursive: true,
+                copyFolder(bloomApp.collectionDir, renamedFolder, {
                     filter: (source) =>
                         !Path.basename(source).startsWith(
                             kAccessCheckFolderPrefix,
@@ -82,7 +83,10 @@ test("A collection in a renamed folder makes its Team Collection under its own n
         await step(
             "Making it a Team Collection names the shared folder after the collection",
             async () => {
-                await makeBookFromTemplate(bloomApp.page, "Basic Book");
+                bookPath = await makeBookFromTemplate(
+                    bloomApp.page,
+                    "Basic Book",
+                );
                 await switchTab(bloomApp.page, "collection");
                 await createTeamCollection(bloomApp, chosenFolder);
                 expect(
@@ -104,10 +108,7 @@ test("A collection in a renamed folder makes its Team Collection under its own n
             async () => {
                 const page = bloomApp.page;
                 const collectionDir = bloomApp.collectionDir;
-                const bookFolders = fs
-                    .readdirSync(collectionDir, { withFileTypes: true })
-                    .filter((entry) => entry.isDirectory())
-                    .map((entry) => entry.name);
+                const bookFolder = Path.basename(bookPath);
                 const teamCollectionFiles = [
                     "TeamCollectionLink.txt",
                     "log.txt",
@@ -119,15 +120,7 @@ test("A collection in a renamed folder makes its Team Collection under its own n
                         `Sanity check: the collection should have ${file}`,
                     ).toBe(true);
                 expect(
-                    bookFolders.some((folder) =>
-                        fs.existsSync(
-                            Path.join(
-                                collectionDir,
-                                folder,
-                                "TeamCollection.status",
-                            ),
-                        ),
-                    ),
+                    fs.existsSync(Path.join(bookPath, "TeamCollection.status")),
                     "Sanity check: the book should have a TeamCollection.status file",
                 ).toBe(true);
 
@@ -158,7 +151,6 @@ test("A collection in a renamed folder makes its Team Collection under its own n
                 const names = readZip(fs.readFileSync(packPath)).map(
                     (entry) => entry.name,
                 );
-                const bookFolder = bookFolders[0];
                 expect(names, "the Bloom Pack should hold the book").toContain(
                     `${kRenamedFolderName}/${bookFolder}/${bookFolder}.htm`,
                 );

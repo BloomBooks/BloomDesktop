@@ -264,6 +264,17 @@ async function runInitialBuilds() {
         copiedCount++;
     }
 
+    // The ePUB preview loads the previewer (Bloom's fork of R2D2BC) from /bloom/Readium/,
+    // which the build stages out of @d-i-t-a/reader/dist via viteStaticCopy. Copy it whole
+    // every time: a package installed from a GitHub tag can carry files older than a copy
+    // staged from the previous tag, so a newer-than check could keep the old previewer.
+    fs.cpSync(
+        path.resolve(browserUIRoot, "node_modules/@d-i-t-a/reader/dist"),
+        path.resolve(outputBrowserRoot, "Readium"),
+        { recursive: true },
+    );
+    copiedCount++;
+
     const contentCopyJobs = [
         {
             label: "template files",

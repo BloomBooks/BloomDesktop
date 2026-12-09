@@ -14,6 +14,7 @@ import {
 } from "./collectionSettings";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { noteTestChangesRegistration } from "../fixtures/registrationFile";
+import { registrationFileOf } from "./registration";
 import { realClick } from "./realClick";
 import { armFileChooser } from "./talkingBook";
 import { slowed } from "../fixtures/slowMode";
@@ -33,15 +34,16 @@ export const kTestUser: ITestUser = {
 };
 
 /**
- * Give Bloom a registered user with an email. Creating a Team Collection and checking a book out
- * both need one, and the registration dialog that otherwise asks for it is not what a test of
- * either is about.
+ * Give the Bloom showing `page`, which keeps its user settings in `userSettingsDir`, a registered
+ * user with an email. Creating a Team Collection and checking a book out both need one, and the
+ * registration dialog that otherwise asks for it is not what a test of either is about.
  */
 export async function registerTestUser(
     page: Page,
+    userSettingsDir: string,
     user: ITestUser = kTestUser,
 ): Promise<void> {
-    noteTestChangesRegistration();
+    noteTestChangesRegistration(registrationFileOf(userSettingsDir));
     await apiPost(
         page,
         "registration/userInfo",
@@ -86,7 +88,7 @@ export async function createTeamCollection(
     bloomApp: IBloomApp,
     sharedFolder: string,
 ): Promise<Page> {
-    await registerTestUser(bloomApp.page);
+    await registerTestUser(bloomApp.page, bloomApp.userSettingsDir);
     const createAndRestart = await fillCreateTeamCollectionDialog(
         bloomApp.page,
         sharedFolder,

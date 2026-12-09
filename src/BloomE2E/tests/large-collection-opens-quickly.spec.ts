@@ -36,6 +36,7 @@ import {
 import { duplicateCurrentPage } from "../helpers/pageList";
 import { realClick } from "../helpers/realClick";
 import { switchTab, waitForActiveTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 test.use({
     collectionSpec: { name: "large-collection", languages: ["en"] },
@@ -69,7 +70,7 @@ function copyTitle(n: number): string {
  */
 function copyBook(bookFolder: string, title: string): string {
     const copy = Path.join(Path.dirname(bookFolder), title);
-    fs.cpSync(bookFolder, copy, { recursive: true });
+    copyFolder(bookFolder, copy);
     const oldName = Path.basename(bookFolder);
     for (const file of fs.readdirSync(copy)) {
         const path = Path.join(copy, file);

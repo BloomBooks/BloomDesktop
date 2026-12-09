@@ -3590,14 +3590,22 @@ namespace Bloom.Book
             bool overrideAllOtherRules // for forcing white on PDFs
         )
         {
-            //remove any pre-Bloom 6.1 background color rules (which didn't have the nice "title" attribute that we add now)
-            SafeXmlNode rule;
-            do
+            //remove any pre-Bloom 6.1 background color rules (which didn't have the nice "name" attribute that we add now)
+            // Our own named rule is the one AddOrReplaceStyleElement updates, so it stays where it is,
+            // so that setting the color does not reorder the head; unless it has to move to the end.
+            // Any other copy of it goes, as an old rule does.
+            var ruleToKeep = overrideAllOtherRules
+                ? null
+                : dom.SelectSingleNode("/html/head/style[@name='legacyCoverBackgroundColor']");
+            foreach (
+                var rule in dom.SafeSelectNodes(
+                    "//style[contains(text(), 'bloom-page.coverColor')]"
+                )
+            )
             {
-                rule = dom.SelectSingleNode("//style[contains(text(), 'bloom-page.coverColor')]");
-                if (rule != null)
+                if (rule != ruleToKeep)
                     rule.ParentNode.RemoveChild(rule);
-            } while (rule != null);
+            }
 
             HtmlDom.AddOrReplaceStyleElement(
                 dom,

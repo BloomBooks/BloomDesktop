@@ -21,7 +21,7 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
 // What these tests watch: every box Bloom sets up is handed to activateLongPressFor, which would
 // otherwise ask the server whether long-press is on.
 const activateLongPressFor = vi.hoisted(() => vi.fn());
-vi.mock("./bloomEditing", async (importOriginal) => ({
+vi.mock("./longPressSetup", async (importOriginal) => ({
     ...((await importOriginal()) as object),
     activateLongPressFor,
 }));
