@@ -207,6 +207,7 @@ export async function startJoiningBloom(
             const page = await findShellPage(
                 joining.browser,
                 launched.httpPort,
+                launched,
             );
             await applyRequestedViewport(page);
             return page;
