@@ -2599,9 +2599,9 @@
         <target xml:lang="fr" state="final">Bien pour modifier une image. Il laisse intactes les parties que vous n'avez pas demandé de changer. Il suit vos instructions un peu moins bien que Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description" approved="yes">
         <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
-        <target xml:lang="fr" state="needs-translation">Faster than GPT Image 2.5 Sunburst, but costs more.</target>
+        <target xml:lang="fr" state="final">Plus rapide que GPT Image 2.5 Sunburst, mais coûte plus cher.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description" approved="yes">
