@@ -1,3 +1,4 @@
+using Bloom;
 using Bloom.Api;
 using Bloom.TeamCollection;
 using Bloom.web.controllers;
@@ -96,6 +97,60 @@ namespace BloomTests.web.controllers
             var api = MakeApi(isTeamCollection: true, loggedIn: true);
 
             Assert.That(api.SignInInvitationNeeded, Is.False);
+        }
+
+        // Asks account/sessionToken as a request with the given Origin header would.
+        private static PretendRequestInfo AskForSessionToken(AccountApi api, string origin)
+        {
+            var info = new PretendRequestInfo(
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/sessionToken",
+                origin: origin
+            );
+            api.HandleSessionToken(new ApiRequest(info, null, null));
+            return info;
+        }
+
+        // A GET from one of Bloom's own pages carries no Origin; one from the Vite dev server,
+        // which serves Bloom's pages during development, carries a localhost origin.
+        [TestCase(null)]
+        [TestCase("http://localhost:5173")]
+        [TestCase("http://127.0.0.1:8089")]
+        public void SessionToken_FromBloomsOwnPage_IsTheLoginToken(string origin)
+        {
+            var api = MakeApi(isTeamCollection: false, loggedIn: true);
+
+            var info = AskForSessionToken(api, origin);
+
+            Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
+            Assert.That(info.ReplyContents, Is.EqualTo("someSessionToken"));
+        }
+
+        [Test]
+        public void SessionToken_NotLoggedIn_IsEmpty()
+        {
+            var api = MakeApi(isTeamCollection: false, loggedIn: false);
+
+            var info = AskForSessionToken(api, null);
+
+            Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
+            Assert.That(info.ReplyContents, Is.EqualTo(""));
+        }
+
+        // Any other web page open in the user's browser can call Bloom's server, and the server
+        // lets every origin read its replies, so these must be refused.
+        [TestCase("https://example.org")]
+        [TestCase("https://bloomlibrary.org")]
+        [TestCase("http://localhost.example.org")]
+        [TestCase("https://localhost:5173")]
+        [TestCase("null")]
+        public void SessionToken_FromAnotherOrigin_IsRefused(string origin)
+        {
+            var api = MakeApi(isTeamCollection: false, loggedIn: true);
+
+            var info = AskForSessionToken(api, origin);
+
+            Assert.That(info.StatusCode, Is.EqualTo(403));
+            Assert.That(info.ReplyContents, Does.Not.Contain("someSessionToken"));
         }
     }
 }

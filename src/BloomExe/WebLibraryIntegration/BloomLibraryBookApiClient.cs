@@ -549,6 +549,11 @@ namespace Bloom.WebLibraryIntegration
         public bool LoggedIn => !string.IsNullOrEmpty(_authenticationToken);
 
         /// <summary>
+        /// The Parse session token of the current Bloom Library login, or empty when not logged in.
+        /// </summary>
+        public string SessionToken => _authenticationToken;
+
+        /// <summary>
         /// Get the number of books on bloomlibrary.org that are in the given language.
         /// </summary>
         /// <remarks>Query should get all books where the 'isoCode' matches the given languageTag

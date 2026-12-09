@@ -27,10 +27,12 @@ namespace BloomTests
             string url,
             HttpMethods httpMethod = HttpMethods.Get,
             bool forPrinting = false,
-            bool forSrcAttr = false
+            bool forSrcAttr = false,
+            string origin = null
         )
         {
             HttpMethod = httpMethod;
+            Origin = origin;
             if (forPrinting)
                 url = url.Replace("/bloom/", "/bloom/OriginalImages/");
 
@@ -67,6 +69,11 @@ namespace BloomTests
         private readonly NameValueCollection _queryParameters;
 
         public string LocalPathWithoutQuery { get; set; }
+
+        /// <summary>
+        /// The Origin header of the request, as the constructor was told it.
+        /// </summary>
+        public string Origin { get; }
 
         public string RequestContentType { get; }
         public string ResponseContentType { private get; set; }
