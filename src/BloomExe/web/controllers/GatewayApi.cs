@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -22,8 +21,6 @@ namespace Bloom.web.controllers
     /// </summary>
     public class GatewayApi
     {
-        internal const string kGatewayBaseUrl = "https://api.bloomlibrary.org/v1/gateway";
-
         // The header in which the gateway looks for the Bloom Library login.
         internal const string kSessionTokenHeader = "X-Bloom-Session-Token";
 
@@ -111,20 +108,9 @@ namespace Bloom.web.controllers
         }
 
         // The gateway URL for the service, with the same query parameters as the request.
-        private static string GatewayUrl(ApiRequest request, string service)
-        {
-            var parameters = request.Parameters;
-            var query = string.Join(
-                "&",
-                parameters.AllKeys.SelectMany(key =>
-                    parameters
-                        .GetValues(key)
-                        .Select(value =>
-                            Uri.EscapeDataString(key) + "=" + Uri.EscapeDataString(value)
-                        )
-                )
-            );
-            return $"{kGatewayBaseUrl}/{service}?{query}";
-        }
+        // Parameters comes from HttpUtility.ParseQueryString, whose ToString() encodes the query
+        // again.
+        private static string GatewayUrl(ApiRequest request, string service) =>
+            $"{BloomLibraryBookApiClient.kGatewayBaseUrl}/{service}?{request.Parameters}";
     }
 }

@@ -47,6 +47,12 @@ namespace Bloom.WebLibraryIntegration
         const string kVersion = "v1";
         const string kBookApiUrlPrefix = $"{kHost}/{kVersion}/books/";
 
+        /// <summary>
+        /// Bloom's API gateway, which holds Bloom-owned keys for outside services such as Pixabay
+        /// (see GatewayApi).
+        /// </summary>
+        internal const string kGatewayBaseUrl = $"{kHost}/{kVersion}/gateway";
+
         protected RestClient _azureRestClient;
         protected string _authenticationToken = String.Empty;
         protected string _userId;

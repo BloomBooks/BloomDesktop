@@ -21,15 +21,6 @@ namespace BloomTests.web.controllers
     {
         private const string kToken = "r:someSessionToken";
 
-        // A client that reports being logged in, without touching the real login settings.
-        private class LoggedInClient : BloomLibraryBookApiClient
-        {
-            public LoggedInClient()
-            {
-                _authenticationToken = kToken;
-            }
-        }
-
         // Stands in for the gateway: records each request and answers with whatever the test set.
         private class FakeGateway : HttpMessageHandler
         {
@@ -64,7 +55,7 @@ namespace BloomTests.web.controllers
         // Asks gateway/pixabay with the given query, as a page would, and returns what it replied.
         private PretendRequestInfo Search(string query, bool loggedIn = true)
         {
-            var client = loggedIn ? new LoggedInClient() : new BloomLibraryBookApiClient();
+            var client = loggedIn ? new SignedInClient(kToken) : new BloomLibraryBookApiClient();
             Assert.That(
                 client.LoggedIn,
                 Is.EqualTo(loggedIn),
