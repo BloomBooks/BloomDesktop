@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
     updateAbovePageControls: vi.fn(),
 }));
 
-vi.mock("./workspaceFrames", () => ({
+// Partial, because modules this test loads indirectly (through bookGridView) read other exports.
+vi.mock("./workspaceFrames", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./workspaceFrames")>()),
     isLiveEditTabPage: () => mocks.isLive,
     getWorkspaceBundleExports: () => ({
         updateAbovePageControls: mocks.updateAbovePageControls,

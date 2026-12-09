@@ -285,6 +285,18 @@ namespace Bloom.web.controllers
         };
 
         /// <summary>
+        /// The ffmpeg options with which Bloom re-encodes a video to H.264, both on import and when it
+        /// trims a video for publishing:
+        /// -crf 23 = the quality for constant quality mode (from -1 to 63) (default -1)
+        /// -preset medium = the encoding preset (cf. x264 --fullhelp) (default "medium")
+        /// -bufsize 100000k = the ratecontrol buffer size, twice -maxrate
+        /// -maxrate 50000k = the maximum bitrate, used for VBV together with bufsize
+        /// -force_key_frames "expr:gte(t,n_forced*0.5)" = a keyframe every half second
+        /// </summary>
+        private const string H264EncodeOptions =
+            "-c:v libx264 -crf 23 -preset medium -pix_fmt yuv420p -bufsize 100000k -maxrate 50000k -force_key_frames \"expr:gte(t,n_forced*0.5)\"";
+
+        /// <summary>
         /// Works out from ffmpeg's description of a video (<paramref name="ffmpegOutput"/>, the output of
         /// GetVideoCharacteristicsOutput) whether the imported video at <paramref name="videoFilePath"/>
         /// needs re-encoding: dimensions too large or odd, bad fps, a codec that Bloom Player can't play
@@ -348,11 +360,7 @@ namespace Bloom.web.controllers
                 fixFps = true;
             }
 
-            var crf = 23; // Select the quality for constant quality mode (from -1 to 63) (default -1)
-            var preset = "medium"; // Set the encoding preset (cf. x264 --fullhelp) (default "medium")
             var maxSmallDimension = 576; // default value for ffmpeg, which is a good balance of quality and size [matches PAL variant of SD]
-            var maxBitrate = 50000; // maximum bitrate (in bits/s). Used for VBV together with bufsize. (from 0 to INT_MAX) (default 0)
-            var bufferSize = 2 * maxBitrate; // set ratecontrol buffer size (in bits) (from INT_MIN to INT_MAX) (default 0)
 
             // ih = input height, iw = input width.  A negative number indicates the dimension should
             // be calculated to preserve the aspect ratio.  -2 keeps the dimension size divisible by 2.
@@ -403,10 +411,10 @@ namespace Bloom.web.controllers
             var parameters = string.Empty;
             if (fixFps)
                 parameters = // handles fixing size and sound as well as fps
-                    $"-hide_banner -y -i \"{videoFilePath}\" -progress pipe:1 -c:v libx264 -crf {crf} -preset {preset} -pix_fmt yuv420p -bufsize {bufferSize}k -maxrate {maxBitrate}k {soundFlag} -vf \"{videoScale},fps=fps=25\" -force_key_frames \"expr:gte(t,n_forced*0.5)\" \"{tempPath}\"";
+                    $"-hide_banner -y -i \"{videoFilePath}\" -progress pipe:1 {H264EncodeOptions} {soundFlag} -vf \"{videoScale},fps=fps=25\" \"{tempPath}\"";
             else if (fixSize || mustChangeCodec)
                 parameters = // handles fixing sound as well as size or codec
-                    $"-hide_banner -y -i \"{videoFilePath}\" -progress pipe:1 -c:v libx264 -crf {crf} -preset {preset} -pix_fmt yuv420p -bufsize {bufferSize}k -maxrate {maxBitrate}k {soundFlag} -vf \"{videoScale}\" -force_key_frames \"expr:gte(t,n_forced*0.5)\" \"{tempPath}\"";
+                    $"-hide_banner -y -i \"{videoFilePath}\" -progress pipe:1 {H264EncodeOptions} {soundFlag} -vf \"{videoScale}\" \"{tempPath}\"";
             else if (hasSignLanguage && hasAudio)
                 parameters =
                     $"-hide_banner -y -i \"{videoFilePath}\" -progress pipe:1 -c copy -an \"{tempPath}\"";
@@ -581,7 +589,11 @@ namespace Bloom.web.controllers
             }
         }
 
-        private static TimeSpan GetVideoDuration(string ffmpegOutput)
+        /// <summary>
+        /// The length of a video, read from ffmpeg's description of it (the output of
+        /// GetVideoCharacteristicsOutput), or zero when the description gives none.
+        /// </summary>
+        internal static TimeSpan GetVideoDuration(string ffmpegOutput)
         {
             var matchDuration = Regex.Matches(
                 ffmpegOutput,
@@ -1442,6 +1454,12 @@ namespace Bloom.web.controllers
             return duration - endTrimPoint > 0.1m;
         }
 
+        /// <summary>
+        /// Writes the stretch of the video at <paramref name="sourceVideoFilePath"/> that
+        /// <paramref name="timings"/> ("start,end" in seconds) names to <paramref name="destinationPath"/>.
+        /// Returns false, leaving the caller to publish the whole video, when ffmpeg fails or writes a
+        /// video that has no picture or cannot be read.
+        /// </summary>
         private static bool TrimVideoUsingFfmpeg(
             string sourceVideoFilePath,
             string destinationPath,
@@ -1453,36 +1471,56 @@ namespace Bloom.web.controllers
                 "Caller should have verified 'ffmpeg' existence."
             );
             var timingArray = timings.Split(',');
+            var endSeconds = double.Parse(timingArray[1], CultureInfo.InvariantCulture);
             var startTiming = ConvertSecondsToHhMmSsString(timingArray[0]);
             var endTiming = ConvertSecondsToHhMmSsString(timingArray[1]);
             // Run ffmpeg on the file to trim it down using the timings.
             // -hide_banner = don't write all the version and build information to the console
+            // -y = always overwrite output file
             // -i <path> = specify input file
-            // -ss HH:MM:SS.T = trim to this start time
+            // -ss HH:MM:SS.T = trim to this start time. After -i, so that ffmpeg decodes from the start of the
+            //   video and cuts the copied audio at the same time as the video. (Before -i, the copied audio
+            //   would start at the keyframe before the trim, out of step with the re-encoded video.)
             // -to HH:MM:SS.T = trim to this end time
-            // -c:v copy -c:a copy = copy video (and audio) streams with no codec modification
+            // H264EncodeOptions = re-encode the video, as importing a video does. Copying the video stream
+            //   instead can only cut on a keyframe: a trim with no keyframe inside it would come out with no
+            //   picture at all, and one with sparse keyframes would lose its start.
+            // -vf "scale=..." = keep both dimensions even, which the H.264 encoder requires
+            // -c:a copy = copy the audio stream (if any) with no codec modification
             var parameters =
-                $"-hide_banner -i \"{sourceVideoFilePath}\" -ss {startTiming} -to {endTiming} -c:v copy -c:a copy \"{destinationPath}\"";
+                $"-hide_banner -y -i \"{sourceVideoFilePath}\" -ss {startTiming} -to {endTiming} {H264EncodeOptions} -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" -c:a copy \"{destinationPath}\"";
             var result = CommandLineRunner.Run(
                 FfmpegProgram,
                 parameters,
                 "",
-                60,
+                (int)endSeconds + 60, // ffmpeg decodes from the beginning of the video
                 new NullProgress()
             );
             if (result.DidTimeOut)
             {
-                Logger.WriteEvent("ffmpeg timed out trimming video for publication");
+                Logger.WriteEvent(
+                    $"ffmpeg timed out trimming {sourceVideoFilePath} for publication"
+                );
                 return false;
             }
 
-            var output = result.StandardError;
+            if (result.ExitCode != 0 || !RobustFile.Exists(destinationPath))
+            {
+                Logger.WriteEvent(
+                    $"ffmpeg could not trim {sourceVideoFilePath} for publication: exit code={result.ExitCode}; stderr= {result.StandardError}"
+                );
+                return false;
+            }
+
+            var trimmedDescription = GetVideoCharacteristicsOutput(destinationPath);
             if (
-                string.IsNullOrWhiteSpace(output)
-                || output.Contains("Invalid data found when processing input")
+                !Regex.IsMatch(trimmedDescription, "Stream #.*: Video: ")
+                || GetVideoDuration(trimmedDescription) == TimeSpan.Zero
             )
             {
-                Logger.WriteEvent("ffmpeg did not return normal output");
+                Logger.WriteEvent(
+                    $"ffmpeg trimmed {sourceVideoFilePath} (timings {timings}) to a video with no picture: {trimmedDescription}"
+                );
                 return false;
             }
 

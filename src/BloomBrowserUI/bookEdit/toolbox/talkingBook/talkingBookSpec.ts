@@ -73,13 +73,7 @@ describe("talking book tests", () => {
 
     describe("- updateMarkup()", () => {
         it("moves highlight after focus changes", async () => {
-            vi.spyOn(axios, "get").mockImplementation((url: string) => {
-                if (url.includes(kAnyRecordingApiUrl)) {
-                    return Promise.resolve({ data: false });
-                } else {
-                    return Promise.reject("Fake 404 error 7.");
-                }
-            });
+            setNoAudioFilesPresent();
             // Setup Initial HTML
             const textBox1 =
                 '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1"><p><span id="1.1" class="audio-sentence ui-audioCurrent">1.1</span></p></div></div>';
@@ -106,6 +100,102 @@ describe("talking book tests", () => {
             const currentTextBox = theOneAudioRecorder.getCurrentTextBox();
             const currentId = currentTextBox?.getAttribute("id");
             expect(currentId).toBe("div2");
+        });
+    });
+
+    describe("- newPageReady()", () => {
+        // BL-17349: the toolbox calls newPageReady() a second time 600 ms after the first
+        // (useToolLifecycle.ts). On a page with an image description, which the tool shows so
+        // that it can be recorded, the sentence that Next moved to must stay current.
+        it("keeps the sentence Next moved to when newPageReady comes again on a page with an image description", async () => {
+            setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            const imageDescription =
+                '<div class="bloom-canvas"><div class="bloom-translationGroup bloom-imageDescription"><div class="bloom-editable bloom-visibility-code-on" id="desc1" lang="en"><p>A bird on a branch.</p></div></div></div>';
+            const textBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="box1" lang="en" data-audiorecordingmode="Sentence"><p><span id="s1" class="audio-sentence">One.</span> <span id="s2" class="audio-sentence">Two.</span></p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id="page1">${imageDescription}${textBox}</div>`,
+            );
+            vi.spyOn(
+                TalkingBookTool.prototype as unknown as {
+                    isImageDescriptionToolOffered: () => boolean;
+                },
+                "isImageDescriptionToolOffered",
+            ).mockReturnValue(true);
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            await tbTool.newPageReady();
+            // Start from the text box's first sentence, as a person clicking it would.
+            const first = theOneAudioRecorder
+                .getPageDocBody()
+                ?.querySelector("#s1") as HTMLElement;
+            await theOneAudioRecorder.setSoundAndHighlightAsync({
+                newElement: first,
+                shouldScrollToElement: false,
+            });
+            await theOneAudioRecorder.moveToNextAudioElement();
+            expect(
+                theOneAudioRecorder.getAudioCurrentElement()?.textContent,
+            ).toBe("Two.");
+
+            // System under test: the toolbox's repeated call.
+            await tbTool.newPageReady();
+
+            expect(
+                theOneAudioRecorder.getAudioCurrentElement()?.textContent,
+            ).toBe("Two.");
+        });
+
+        // With Show Playback Order on, arriving at a page renumbers the boxes that show. A page's
+        // image description is hidden until the tool shows it, so it must show before then, or
+        // the text box takes the description's place in the narration order.
+        it("keeps the page's narration order when it arrives with Show Playback Order on and an image description to show", async () => {
+            setNoAudioFilesPresent();
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            // As in the page's stylesheet, image descriptions show only when the body asks.
+            const style =
+                "<style>.bloom-imageDescription { display: none; } .bloom-showImageDescriptions .bloom-imageDescription { display: block; }</style>";
+            // The text box comes first in the page, but the description is narrated first.
+            const textBox =
+                '<div class="bloom-translationGroup" id="boxGroup" tabindex="2"><div class="bloom-editable bloom-visibility-code-on" id="box1" lang="en"><p>The text.</p></div></div>';
+            const imageDescription =
+                '<div class="bloom-canvas"><div class="bloom-translationGroup bloom-imageDescription" id="descGroup" tabindex="1"><div class="bloom-editable bloom-visibility-code-on" id="desc1" lang="en"><p>A bird on a branch.</p></div></div></div>';
+            SetupIFrameFromHtml(
+                `${style}<div id="page1">${textBox}${imageDescription}</div>`,
+            );
+            vi.spyOn(
+                TalkingBookTool.prototype as unknown as {
+                    isImageDescriptionToolOffered: () => boolean;
+                },
+                "isImageDescriptionToolOffered",
+            ).mockReturnValue(true);
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            // theOneAudioRecorder is shared by every test, so the mode goes back off at the end.
+            const recorder = theOneAudioRecorder as unknown as {
+                inShowPlaybackOrderMode: boolean;
+            };
+            recorder.inShowPlaybackOrderMode = true;
+            try {
+                await tbTool.newPageReady();
+
+                const pageBody = theOneAudioRecorder.getPageDocBody()!;
+                expect(
+                    pageBody
+                        .querySelector("#descGroup")
+                        ?.getAttribute("tabindex"),
+                ).toBe("1");
+                expect(
+                    pageBody
+                        .querySelector("#boxGroup")
+                        ?.getAttribute("tabindex"),
+                ).toBe("2");
+            } finally {
+                await theOneAudioRecorder.setShowPlaybackOrder(false);
+                recorder.inShowPlaybackOrderMode = false;
+            }
         });
     });
 
@@ -842,6 +932,16 @@ function verifyRecordButtonEnabled() {
     expect(theOneAudioRecorder.uiState.buttons.record).not.toBe(
         Status.Disabled,
     );
+}
+
+function setNoAudioFilesPresent() {
+    vi.spyOn(axios, "get").mockImplementation((url: string) => {
+        if (url.includes(kAnyRecordingApiUrl)) {
+            return Promise.resolve({ data: false });
+        } else {
+            return Promise.reject("Fake 404 error 7.");
+        }
+    });
 }
 
 function setAllAudioFilesPresent() {

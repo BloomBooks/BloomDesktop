@@ -37,6 +37,8 @@ import { fileURLToPath } from "node:url";
 import { slowed } from "./slowMode";
 import { registrationFileOf } from "../helpers/registration";
 import type { ITestUser } from "../helpers/teamCollection";
+import { copyFolder } from "../helpers/folders";
+import { runPowerShell } from "../helpers/fileExplorer";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -417,7 +419,8 @@ let freshnessChecked = false;
  * the run, naming the newer source file, before a single test can misreport.
  *
  * The bundle check is skipped when BLOOM_E2E_VITE_PORT is set, because then the dev server serves
- * the working tree and the bundle is not what the run tests. Checked once per worker process.
+ * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
+ * README.md, "Testing a front-end change"). Checked once per worker process.
  */
 function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
@@ -483,7 +486,10 @@ function assertBuildIsNotStale(exe: string): void {
         complaints.push(
             `${dll} is older than the C# source: ${csSource.path} was modified ` +
                 `${new Date(csSource.mtimeMs).toISOString()}, Bloom.dll was built ` +
-                `${new Date(dllBuilt).toISOString()}. Rebuild Bloom, then re-run.`,
+                `${new Date(dllBuilt).toISOString()}. Rebuild it with ` +
+                `"dotnet build src/BloomExe/BloomExe.csproj" from ${repoRoot}, not ` +
+                "build/agent-dotnet.sh, after stopping any Bloom that runs from this tree, then " +
+                're-run (see README.md, "Testing a front-end change").',
         );
     }
 
@@ -775,8 +781,7 @@ async function findBloomJoiningWithSettings(
  * slow the run down.
  */
 function copyCollection(source: string, destination: string): void {
-    fs.cpSync(source, destination, {
-        recursive: true,
+    copyFolder(source, destination, {
         filter: (from) => Path.basename(from) !== "screenshots",
     });
 }
@@ -1432,6 +1437,139 @@ function isProcessAlive(pid: number): boolean {
     } catch (error) {
         // EPERM means it exists but is not ours to signal.
         return (error as NodeJS.ErrnoException).code === "EPERM";
+    }
+}
+
+/** The Bloom that describeBloomProcess describes: every launched Bloom has these. */
+export type IBloomProcessRef = Pick<
+    ILaunchedBloom,
+    "bloomPid" | "httpPort" | "cdpPort"
+>;
+
+/**
+ * What a launched Bloom was doing when a wait on it gave up, for that wait's error message: whether
+ * its process is alive, busy, responding and showing a window or dialog, whether its WebView2
+ * processes exist, whether its HTTP server answers, and which targets its CDP endpoint lists. A
+ * Bloom that is still starting is alive and using processor time, and its WebView2 has targets
+ * that are not yet the shell; a Bloom that never got there has exited, sits idle, or has no
+ * WebView2 at all. Each part is best effort and says so when it cannot tell.
+ */
+export async function describeBloomProcess(
+    bloom: IBloomProcessRef,
+): Promise<string> {
+    const [processState, http, cdp] = await Promise.all([
+        describeProcessState(bloom.bloomPid),
+        describeHttpServer(bloom.httpPort),
+        describeCdpTargets(bloom.cdpPort),
+    ]);
+    const windows = processState.alive
+        ? `\n  Its visible windows: ${visibleWindowTitles(bloom.bloomPid)}.`
+        : "";
+    return (
+        `Bloom's process (pid ${bloom.bloomPid}): ${processState.text}${windows}\n` +
+        `  Its HTTP server on port ${bloom.httpPort}: ${http}\n` +
+        `  Its CDP endpoint on 127.0.0.1:${bloom.cdpPort} lists: ${cdp}`
+    );
+}
+
+// How long describeBloomProcess watches the process's processor time, to tell busy from idle.
+const PROCESS_SAMPLE_MS = 2000;
+
+/**
+ * Part of describeBloomProcess: the process's own state, from Windows. `alive` is false only when
+ * Windows says that the process has exited, not when its state could not be read.
+ */
+async function describeProcessState(
+    pid: number,
+): Promise<{ alive: boolean; text: string }> {
+    // Get-Process's Responding is false when the window's thread has not pumped messages for five
+    // seconds, which is what Windows shows as "Not Responding". The WebView2 browser process is a
+    // child of the process that hosts it, so the children say whether WebView2 started at all.
+    // The comma keeps the list an array when it comes out of the try: without it, PowerShell
+    // unrolls an empty list to $null, which would read as a list that could not be read.
+    const script = `
+$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
+if (-not $p) { '{"alive":false}'; exit }
+$children = try { ,@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { $null }
+$before = $p.TotalProcessorTime.TotalSeconds
+Start-Sleep -Milliseconds ${PROCESS_SAMPLE_MS}
+$p.Refresh()
+if ($p.HasExited) { '{"alive":false}'; exit }
+[pscustomobject]@{
+  alive = $true
+  responding = $p.Responding
+  cpuUsedSeconds = $p.TotalProcessorTime.TotalSeconds - $before
+  workingSetMb = [math]::Round($p.WorkingSet64 / 1MB)
+  startedSecondsAgo = [math]::Round(((Get-Date) - $p.StartTime).TotalSeconds)
+  children = $children
+} | ConvertTo-Json -Compress`;
+    try {
+        const state = JSON.parse(
+            await runPowerShell(script, {}, slowed(30000)),
+        ) as
+            | { alive: false }
+            | {
+                  alive: true;
+                  responding: boolean;
+                  cpuUsedSeconds: number;
+                  workingSetMb: number;
+                  startedSecondsAgo: number;
+                  // null when Windows could not list them, which is not the same as none
+                  children: string[] | null;
+              };
+        if (!state.alive) return { alive: false, text: "it has exited." };
+        const webView2 = state.children
+            ? `${state.children.filter((name) => /^msedgewebview2\.exe$/i.test(name)).length} ` +
+              `WebView2 child process(es) (children: ${state.children.join(", ") || "none"})`
+            : "its child processes could not be listed";
+        return {
+            alive: true,
+            text:
+                `alive, started ${state.startedSecondsAgo}s ago, ` +
+                `${state.responding ? "responding" : "NOT responding"}, ` +
+                `used ${state.cpuUsedSeconds.toFixed(2)}s of processor time in the last ` +
+                `${PROCESS_SAMPLE_MS / 1000}s, working set ${state.workingSetMb} MB, ` +
+                `${webView2}.`,
+        };
+    } catch (error) {
+        // Not known to have exited, so the caller still lists its windows.
+        return {
+            alive: true,
+            text: `(could not read its state: ${(error as Error).message.replace(/\s+/g, " ").trim()})`,
+        };
+    }
+}
+
+/** Part of describeBloomProcess: whether Bloom's HTTP server answers, and as which process. */
+async function describeHttpServer(httpPort: number): Promise<string> {
+    const info = await readInstanceInfo(httpPort, slowed(5000));
+    if (!info) return "did not answer common/instanceInfo within 5s.";
+    return (
+        `answered common/instanceInfo as pid ${info.processId ?? "(not reported)"}, ` +
+        `collection ${info.editableCollectionFolder ?? "none"}.`
+    );
+}
+
+/**
+ * Part of describeBloomProcess: every target that the CDP endpoint itself lists, of every type.
+ * Playwright's connection shows only the pages it attached to, so a target listed here and missing
+ * from the "Targets seen" of a wait is one that the connection never learned about.
+ */
+async function describeCdpTargets(cdpPort: number): Promise<string> {
+    try {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+            signal: AbortSignal.timeout(slowed(5000)),
+        });
+        if (!response.ok) return `(it answered ${response.status}).`;
+        const targets = (await response.json()) as {
+            type: string;
+            url: string;
+        }[];
+        return targets.length
+            ? targets.map((target) => `${target.type} ${target.url}`).join(", ")
+            : "no targets.";
+    } catch (error) {
+        return `(it did not answer: ${(error as Error).message}).`;
     }
 }
 

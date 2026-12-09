@@ -19,6 +19,7 @@ import {
 } from "./js/canvasElementManager/CanvasElementManager";
 import { kCanvasElementSelector } from "./toolbox/canvas/canvasElementConstants";
 import { installPlayModeEditBlocker } from "./js/playModeEditBlocker";
+import { keepSelectionToolbarsPlacedWhileScrolling } from "./js/selectionToolbars";
 import {
     isShowingOtherPagesHere,
     replayTheClickThatOpenedThisPage,
@@ -526,6 +527,7 @@ $(document).ready(() => {
     // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
     // same code also loads pages off-screen to process them.
     if (isLiveEditTabPage()) {
+        keepSelectionToolbarsPlacedWhileScrolling();
         // The page being left stays on screen until this one looks the way it will (see
         // switchContentPage), so the Edit tab holds steady while it changes pages.
         void Promise.all([whenPageIsDrawn(), setupBookGridView()]).then(() => {

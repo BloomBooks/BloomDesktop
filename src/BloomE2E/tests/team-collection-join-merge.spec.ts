@@ -42,6 +42,7 @@ import {
     teamCollectionFolderIn,
 } from "../helpers/teamCollection";
 import { switchTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 // Joining makes the collection in Documents\Bloom under the Team Collection's name, so the name
 // is one of this run's own.
@@ -88,9 +89,7 @@ test("Joining with a collection of the same name merges them, and puts clashing 
         fs.mkdirSync(bFolder, { recursive: true });
         for (const file of fs.readdirSync(staging))
             if (file.endsWith(".bloomCollection") || bookNames.includes(file))
-                fs.cpSync(Path.join(staging, file), Path.join(bFolder, file), {
-                    recursive: true,
-                });
+                copyFolder(Path.join(staging, file), Path.join(bFolder, file));
     };
     // Open the join file, check that Bloom offers Join and Merge with User B's collection, and
     // press it.
