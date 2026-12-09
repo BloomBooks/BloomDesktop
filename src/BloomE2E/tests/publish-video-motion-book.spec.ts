@@ -14,12 +14,13 @@
 // Left to a person: that the video moves smoothly from page to page.
 //
 // The video is read from Bloom's temp folder, where Bloom leaves it until Save... copies it, so
-// the test needs no Save As dialog and runs without taking the developer's keyboard.
+// the test needs no Save As dialog.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "../fixtures/bloomTest";
+import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import {
     motionBookCheckbox,
     recordAudioVideo,
@@ -91,6 +92,13 @@ for (const orientation of [
         bloomApp,
         step,
     }) => {
+        // Record opens the window that ffmpeg captures, which RecordVideoWindow shows topmost and
+        // activated whatever --dont-disturb says, so this would take the developer's keyboard. It
+        // runs where Bloom behaves as it does for a user: on CI, or with BLOOM_E2E_DONT_DISTURB=0.
+        test.skip(
+            launchWithDontDisturb(),
+            "The recording window would take the developer's keyboard; set BLOOM_E2E_DONT_DISTURB=0 to run it.",
+        );
         test.setTimeout(slowed(600000));
         // The Publish tab's destinations are found by their English names, and a fresh Bloom
         // takes the operating system's UI language.
