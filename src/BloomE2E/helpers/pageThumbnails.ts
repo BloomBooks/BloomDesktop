@@ -51,6 +51,15 @@ export function pageListFrame(page: Page): FrameLocator {
     return page.frameLocator("#pageList");
 }
 
+/** The page list's thumbnail of the page with `pageId`. */
+export function pageThumbnail(page: Page, pageId: string): Locator {
+    // An attribute selector, not `#id`: Bloom's page ids are GUIDs that may start with a
+    // digit, which a bare id selector cannot express.
+    return pageListFrame(page).locator(
+        `#pageGridWrapper .gridItem[id="${pageId}"]`,
+    );
+}
+
 /** Every real page thumbnail, in the order the pane shows them. */
 function thumbnails(page: Page): Locator {
     return pageListFrame(page).locator(
@@ -143,11 +152,7 @@ export async function selectPage(
 ): Promise<void> {
     await waitForBloomToHavePageAsItIs(page);
     await waitForEditTabSettled(page);
-    // An attribute selector, not `#id`: Bloom's page ids are GUIDs that may start with a
-    // digit, which a bare id selector cannot express.
-    const thumbnail = pageListFrame(page).locator(
-        `#pageGridWrapper .gridItem[id="${pageId}"]`,
-    );
+    const thumbnail = pageThumbnail(page, pageId);
     await thumbnail.waitFor({ timeout: timeoutMs });
     await thumbnail
         .locator(".invisibleThumbnailCover")

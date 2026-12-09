@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -62,17 +63,20 @@ namespace Bloom.Book
         // See NeedsPageLayoutUpdate.
         internal const string kPageLayoutUpdateLevelMeta = "pageLayoutUpdateLevel";
 
-        // How many times, in this Bloom session, anything has recorded that a book's page layout
-        // changed (RecordPageLayoutChanged). See PageLayoutChangeCount.
-        private static int s_pageLayoutChangeCount;
+        // For each book (by id): how many times, in this Bloom session, anything has recorded that
+        // its page layout changed (RecordPageLayoutChanged). See PageLayoutChangeCount.
+        private static readonly ConcurrentDictionary<string, int> s_pageLayoutChangeCounts =
+            new ConcurrentDictionary<string, int>();
 
         /// <summary>
-        /// How many times, in this Bloom session, anything has recorded that a book's page layout
-        /// changed. A caller that remembers this when it runs the page layout update can tell, later,
-        /// whether a book still needing the update has changed since (and is worth another try) or
-        /// is one whose update failed (see EditingModel.UpdatePageLayoutForAllPagesIfNeeded).
+        /// How many times, in this Bloom session, anything has recorded that the page layout of the
+        /// book with <paramref name="bookId"/> changed. A caller that remembers this when it runs the
+        /// page layout update can tell, later, whether a book still needing the update has changed
+        /// since (and is worth another try) or is one whose update failed (see
+        /// PageLayoutUpdateTrigger). Changes to other books do not count.
         /// </summary>
-        public static int PageLayoutChangeCount => Volatile.Read(ref s_pageLayoutChangeCount);
+        public static int PageLayoutChangeCount(string bookId) =>
+            s_pageLayoutChangeCounts.TryGetValue(bookId, out var count) ? count : 0;
 
         /// <summary>
         /// True while an automatic page layout update (UpdatePageLayoutIfNeededThen) is rewriting
@@ -315,12 +319,17 @@ namespace Bloom.Book
         /// <summary>
         /// Record in <paramref name="dom"/> that the pages' layout has changed (a new page size or
         /// orientation, or a new appearance), so the measurements the page layout update records no
-        /// longer fit and the book needs the update again. Sets the recorded level to 0.
+        /// longer fit and the book needs the update again. Sets the recorded level to 0, and counts
+        /// the change against the book with <paramref name="bookId"/> (see PageLayoutChangeCount).
         /// </summary>
-        internal static void RecordPageLayoutChanged(HtmlDom dom)
+        /// <param name="bookId">The id of the book whose own DOM <paramref name="dom"/> is; null when
+        /// it is a temporary copy (one made for publishing, say) or belongs to no book open in this
+        /// Bloom, so the change is not counted against any book.</param>
+        internal static void RecordPageLayoutChanged(HtmlDom dom, string bookId)
         {
             dom.UpdateMetaElement(kPageLayoutUpdateLevelMeta, "0");
-            Interlocked.Increment(ref s_pageLayoutChangeCount);
+            if (bookId != null)
+                s_pageLayoutChangeCounts.AddOrUpdate(bookId, 1, (id, count) => count + 1);
         }
 
         /// <summary>

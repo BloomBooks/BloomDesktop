@@ -323,5 +323,30 @@ namespace BloomTests.Book
             );
             Assert.That(BookProcessor.NeedsPageLayoutUpdate(book), Is.False);
         }
+
+        [Test]
+        public void RecordPageLayoutChanged_CountsOnlyAgainstTheBookNamed()
+        {
+            // The counts last for the whole session, so use ids no other test uses.
+            var bookA = "book-A-" + System.Guid.NewGuid();
+            var bookB = "book-B-" + System.Guid.NewGuid();
+            Assert.That(
+                BookProcessor.PageLayoutChangeCount(bookA),
+                Is.EqualTo(0),
+                "SANITY: nothing has recorded a change to a new book"
+            );
+
+            var domB = DomWithLevel("5");
+            BookProcessor.RecordPageLayoutChanged(domB, bookB);
+            BookProcessor.RecordPageLayoutChanged(domB, bookB);
+            // A temporary copy's change marks the copy, but counts against no book.
+            var tempDom = DomWithLevel("5");
+            BookProcessor.RecordPageLayoutChanged(tempDom, null);
+
+            Assert.That(LevelIn(domB), Is.EqualTo("0"));
+            Assert.That(LevelIn(tempDom), Is.EqualTo("0"));
+            Assert.That(BookProcessor.PageLayoutChangeCount(bookB), Is.EqualTo(2));
+            Assert.That(BookProcessor.PageLayoutChangeCount(bookA), Is.EqualTo(0));
+        }
     }
 }

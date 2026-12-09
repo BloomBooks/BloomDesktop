@@ -12,7 +12,7 @@
 // the rest are empty boxes of the right size.
 
 import $ from "jquery";
-import { get, post } from "../../utils/bloomApi";
+import { get, postBoolean } from "../../utils/bloomApi";
 import {
     getWorkspaceBundleExports,
     tryGetWorkspaceBundleExports,
@@ -192,20 +192,22 @@ let observers: { disconnect(): void }[] = [];
  */
 export function setShowingOtherPages(show: boolean): void {
     if (show) {
-        void setupBookGridView().then(updatePageLayoutForAllPages);
+        void setupBookGridView().then(updatePageLayoutIfNeeded);
     } else {
         removeBookGridView();
     }
 }
 
 /**
- * Ask Bloom to run the book's page layout update now if the book needs it. The other pages show
- * each page as last saved, so one still waiting for the update would look wrong here. When Bloom
- * runs it, it comes back to this page by loading it again, which draws the other pages afresh.
- * Call it once the page is ready, whenever the other pages are showing.
+ * Ask Bloom to run the book's page layout update now if it is due (EditingModel's
+ * UpdatePageLayoutAfterPageShownIfNeeded decides). The page list, and the other pages when they
+ * are showing, draw each page as last saved, so a page still waiting for the update would look
+ * wrong there. When Bloom runs it, it comes back to this page by loading it again, which draws the
+ * thumbnails and the other pages afresh. Call it once the page is ready, and again when the user
+ * turns the other pages on.
  */
-export function updatePageLayoutForAllPages(): void {
-    post("editView/updatePageLayoutForAllPages");
+export function updatePageLayoutIfNeeded(): void {
+    postBoolean("editView/updatePageLayoutIfNeeded", isShowingOtherPagesHere());
 }
 
 /**

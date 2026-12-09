@@ -1037,6 +1037,35 @@ public class AppearanceSettings
         get { return ShallowCopy(_properties); }
     }
 
+    /// <summary>
+    /// The settings that decide where things sit on the pages, as JSON: two that are equal mean that
+    /// a change between them moved nothing that the page layout update records. Colors are left out.
+    /// So is which of the shown positions the page number has, along with the margin overrides that
+    /// SetPageNumberProperties derives from it, since those place only the number; whether it is
+    /// shown stays in, because hiding it can change the page's margin (see ToCss).
+    /// </summary>
+    public string PropertiesThatPlaceThingsOnThePage
+    {
+        get
+        {
+            var properties = (IDictionary<string, object>)GetCopyOfProperties;
+            foreach (
+                var color in properties
+                    .Keys.Where(k => k.EndsWith("-color", StringComparison.Ordinal))
+                    .ToList()
+            )
+                properties.Remove(color);
+            properties.Remove(kPageNumberLeftMarginOverrideVar);
+            properties.Remove(kPageNumberRightMarginOverrideVar);
+            if (properties.TryGetValue(kPageNumberPositionVar, out var position))
+                properties[kPageNumberPositionVar] =
+                    (string)position == PageNumberPosition.Hidden
+                        ? PageNumberPosition.Hidden
+                        : "shown";
+            return JsonConvert.SerializeObject(properties);
+        }
+    }
+
     static ExpandoObject ShallowCopy(ExpandoObject original)
     {
         var clone = new ExpandoObject();

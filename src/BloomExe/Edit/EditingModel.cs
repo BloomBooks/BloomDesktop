@@ -777,9 +777,9 @@ namespace Bloom.Edit
         {
             // The measurements each page records (image sizing, canvas-element geometry) are
             // relative to the page, so after a new size the book needs its page layout update again
-            // (Book.SetLayout records that; BL-16852). We do not run the update here; it runs
-            // when something needs the whole book (the AI image editor, a Publish tool).
-            // Meanwhile each page gets the same changes in the editor when it is opened.
+            // (Book.SetLayout records that; BL-16852). We do not run the update here: it runs once
+            // the page has been shown again (UpdatePageLayoutAfterPageShownIfNeeded), after the
+            // save and any rebuild below.
             MergeCurrentPageThenSave(() =>
             {
                 var pageId = _pageSelection.CurrentSelection.Id;
@@ -987,52 +987,74 @@ namespace Bloom.Edit
             return true;
         }
 
-        // For each book (by id) whose page layout update the All Pages view has started, the value
-        // of BookProcessor.PageLayoutChangeCount when it did. See UpdatePageLayoutForAllPagesIfNeeded.
-        private readonly Dictionary<string, int> _pageLayoutChangeCountAtAllPagesUpdate =
-            new Dictionary<string, int>();
+        // Decides, as each page is shown, whether the page layout update should run now.
+        private readonly PageLayoutUpdateTrigger _pageLayoutUpdateTrigger =
+            new PageLayoutUpdateTrigger();
+
+        // Whether the All Pages view was showing the other pages when a page last finished showing.
+        private bool _otherPagesShowing;
 
         /// <summary>
-        /// Run the page layout update now, if the current book needs it, and then come back to the
-        /// page being edited. The All Pages view calls this each time a page is shown with the other
-        /// pages around it, and when the user chooses that view: it shows every other page as last
-        /// saved, so a page still waiting for the update (BL-16893 runs it only when the AI image
-        /// editor or a Publish tool needs it) would look wrong in front of the user. Coming back to
-        /// the page loads it afresh, which draws the other pages again from their updated content.
+        /// True while the page layout update is running on the current book, or is due to start
+        /// once the page being shown reports that it is ready (UpdatePageLayoutAfterPageShownIfNeeded).
+        /// For e2e tests, which must not act on the Edit tab until such an update is over. Must be
+        /// read on the UI thread, which is the one that changes the book.
         /// </summary>
-        /// <remarks>
-        /// A book whose update fails still needs it, and coming back to the page would ask again,
-        /// over and over. So once the All Pages view has started an update, it does not start
-        /// another on that book until something records a new page layout change. The AI image
-        /// editor and Publish still try every time.
-        /// </remarks>
-        public void UpdatePageLayoutForAllPagesIfNeeded()
+        public bool IsPageLayoutUpdateUnderwayOrDue
         {
+            get
+            {
+                var book = CurrentBook;
+                if (book == null)
+                    return false;
+                return BookProcessor.IsPageLayoutUpdateUnderway(book)
+                    || IsPageLayoutUpdateDue(book, BookProcessor.PageLayoutChangeCount(book.ID));
+            }
+        }
+
+        // Whether PageLayoutUpdateTrigger says the page layout update is due on book, which has had
+        // changeCount page layout changes recorded, and the book really needs it. This is asked with
+        // every page shown, and nearly always finds the book up to date. Reading the recorded level
+        // is cheap; NeedsPageLayoutUpdate first validates the whole book (CheckForErrors), so it is
+        // asked only when the trigger says the update is due.
+        private bool IsPageLayoutUpdateDue(Book.Book book, int changeCount)
+        {
+            return _pageLayoutUpdateTrigger.IsUpdateDue(
+                    book.ID,
+                    BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(book.OurHtmlDom),
+                    _otherPagesShowing,
+                    changeCount
+                ) && BookProcessor.NeedsPageLayoutUpdate(book);
+        }
+
+        /// <summary>
+        /// The Edit tab has finished showing a page of the current book: run the page layout update
+        /// now if PageLayoutUpdateTrigger says so, and then come back to the page being edited.
+        /// Coming back loads the page afresh and redraws the page list, so the thumbnails and (in
+        /// the All Pages view) the other pages show every page as the update left it.
+        /// </summary>
+        /// <param name="otherPagesShowing">Whether the All Pages view is showing the book's other
+        /// pages around the page.</param>
+        public void UpdatePageLayoutAfterPageShownIfNeeded(bool otherPagesShowing)
+        {
+            _otherPagesShowing = otherPagesShowing;
             var book = CurrentBook;
             var pageId = CurrentPage?.Id;
             // Already running (the user chose All Pages while the page was getting ready, so both
             // asked): that update is rewriting the book on another thread, so do not read the book.
-            if (string.IsNullOrEmpty(pageId) || BookProcessor.IsPageLayoutUpdateUnderway(book))
-                return;
-            // This runs with every page shown in the All Pages view, and nearly always finds the book
-            // up to date. Reading the recorded level is cheap; NeedsPageLayoutUpdate first validates
-            // the whole book (CheckForErrors), so ask it only when the level says the book is behind.
             if (
                 book == null
-                || !BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(book.OurHtmlDom)
-                || !BookProcessor.NeedsPageLayoutUpdate(book)
+                || string.IsNullOrEmpty(pageId)
+                || BookProcessor.IsPageLayoutUpdateUnderway(book)
             )
                 return;
-            var changeCount = BookProcessor.PageLayoutChangeCount;
-            if (
-                _pageLayoutChangeCountAtAllPagesUpdate.TryGetValue(book.ID, out var countWhenTried)
-                && countWhenTried == changeCount
-            )
+            var changeCount = BookProcessor.PageLayoutChangeCount(book.ID);
+            if (!IsPageLayoutUpdateDue(book, changeCount))
                 return;
             UpdatePageLayoutIfNeededThen(
                 pageId,
                 null,
-                () => _pageLayoutChangeCountAtAllPagesUpdate[book.ID] = changeCount
+                () => _pageLayoutUpdateTrigger.NoteUpdateStarting(book.ID, changeCount)
             );
         }
 
@@ -1044,9 +1066,10 @@ namespace Bloom.Edit
         /// </summary>
         /// <remarks>
         /// The page layout update is BookProcessor.ProcessBook going through every page of the book
-        /// and rewriting it. Both of the things that start one (the AI image editor and the All
-        /// Pages view) come through here, because both have to do all of this, not just the first
-        /// line.
+        /// and rewriting it. Both of the things in the Edit tab that start one (the AI image editor,
+        /// and a page being shown after a page layout change; see
+        /// UpdatePageLayoutAfterPageShownIfNeeded) come through here, because both have to do all
+        /// of this, not just the first line.
         ///
         /// The update does not start inside the API request that asked for it. That request's
         /// handler may be holding Bloom's global API sync lock, and the update loads pages
@@ -1061,10 +1084,10 @@ namespace Bloom.Edit
         /// UpdatePageLayoutIfNeededThen), and the editor now holds the page they clicked. And it
         /// ends by going back to the page it was asked from, which would undo their click.
         ///
-        /// The update is put off, not dropped: the book still records that it needs one. The All
-        /// Pages view asks again as soon as the page they clicked is showing (see
-        /// UpdatePageLayoutForAllPagesIfNeeded, which every page shown in that view calls), and it
-        /// runs then and comes back to that page. The AI image editor's request was for the page
+        /// The update is put off, not dropped: the book still records that it needs one. The Edit
+        /// tab asks again as soon as the page they clicked is showing (see
+        /// UpdatePageLayoutAfterPageShownIfNeeded, which every page shown calls), and it runs then
+        /// and comes back to that page. The AI image editor's request was for the page
         /// the user has left, so it does nothing more; its next launch asks again.
         ///
         /// Once the update has started, CannotSavePage refuses clicks on other pages until it is

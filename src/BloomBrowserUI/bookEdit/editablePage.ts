@@ -28,7 +28,7 @@ import {
     setupBookGridView,
     setShowingOtherPages,
     showPageBeingOpened,
-    updatePageLayoutForAllPages,
+    updatePageLayoutIfNeeded,
 } from "./js/bookGridView";
 import { markPageForRemoval } from "./js/pageRemovalMark";
 import {
@@ -522,8 +522,10 @@ $(document).ready(() => {
             void replayTheClickThatOpenedThisPage();
             if (isShowingOtherPagesHere()) {
                 tryGetWorkspaceBundleExports()?.noteAllPagesShown();
-                updatePageLayoutForAllPages();
             }
+            // C# can start the update only once it is editing this page, which it is not until it
+            // has answered the notice that the page loaded.
+            void tellCSharpPageDomLoaded().then(updatePageLayoutIfNeeded);
         });
     }
     // Step 1 of the off-screen page-capture handshake (see __bloomEditablePageReady in the

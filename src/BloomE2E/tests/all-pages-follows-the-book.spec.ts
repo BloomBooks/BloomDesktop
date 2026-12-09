@@ -34,7 +34,7 @@ import { isChangeLayoutMode, setChangeLayoutMode } from "../helpers/origami";
 import {
     getUpdateBookProgressCount,
     isUpdateBookProgressShowing,
-    holdAllPagesRequestForPageLayoutUpdate,
+    holdRequestForPageLayoutUpdate,
     holdPageLayoutUpdate,
     makeBookLookOlder,
     readPageLayoutUpdateLevel,
@@ -629,7 +629,7 @@ test.describe("All Pages follows the book", () => {
         expect(inGrid).not.toContain(last.id);
     });
 
-    test("after a page size change with One Page, choosing All Pages and clicking another page before the progress box goes to that page, and the update comes back to it", async ({
+    test("after a page size change, clicking another page before the progress box goes to that page, and the update comes back to it", async ({
         page,
     }) => {
         test.setTimeout(600000);
@@ -637,18 +637,18 @@ test.describe("All Pages follows the book", () => {
         const start = (await getContentPages(page))[2];
         const target = getFacingPage(pages, start.id);
         await goToPage(page, start.id);
-        await choosePageView(page, "one");
+        await choosePageView(page, "all");
+        await waitForEditTabSettled(page);
         const newSize =
             (await getPageSize(page)) === "A5Landscape"
                 ? "A5Portrait"
                 : "A5Landscape";
-        await setPageSize(page, newSize);
         await startCountingUpdateBookProgress(page);
-        const held = await holdAllPagesRequestForPageLayoutUpdate(page);
+        const held = await holdRequestForPageLayoutUpdate(page);
 
-        // THE ACTION UNDER TEST: choose All Pages, and click another page before the page that was
-        // showing has asked Bloom for the update.
-        await clickPageViewSegment(page, "all");
+        // THE ACTION UNDER TEST: change the page size, and click another page before the page shown
+        // at the new size has asked Bloom for the update.
+        await askForPageSize(page, newSize);
         await held.requested;
         await clickTextOfPageInGrid(page, target.id);
 

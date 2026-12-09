@@ -2684,8 +2684,9 @@ namespace Bloom.Book
             // A size the xmatter or branding does not support, or one we do not know, was replaced
             // above. VerifyLayout later spreads the new size to every page, but by then the first
             // page already has it, so SetLayout sees no change; record it here instead.
+            // A temporary DOM's new size (a device size for publishing, say) is no change to the book.
             if (layout.SizeAndOrientation.ClassName != sizeClassBefore)
-                BookProcessor.RecordPageLayoutChanged(bookDOM);
+                BookProcessor.RecordPageLayoutChanged(bookDOM, bookDOM == OurHtmlDom ? ID : null);
             helper.InjectXMatter(
                 _bookData.WritingSystemAliases,
                 layout,
@@ -5022,7 +5023,7 @@ namespace Bloom.Book
             // The page layout update records measurements relative to the page, so a new size or
             // orientation leaves them stale.
             if (GetLayout().SizeAndOrientation.ClassName != layout.SizeAndOrientation.ClassName)
-                BookProcessor.RecordPageLayoutChanged(OurHtmlDom);
+                BookProcessor.RecordPageLayoutChanged(OurHtmlDom, ID);
             SizeAndOrientation.AddClassesForLayout(OurHtmlDom, layout);
         }
 

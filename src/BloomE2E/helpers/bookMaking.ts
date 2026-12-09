@@ -13,6 +13,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiGet, apiGetJson, apiPost } from "./api";
 import { copyToClipboard, pasteFromClipboard } from "./clipboard";
+import { kPageLayoutUpdateTimeout } from "./pageLayoutUpdate";
 import {
     chooseFromSelectedBookMenuByTestId,
     listEditableBooks,
@@ -606,10 +607,15 @@ const kEditTabQuietPeriodMs = 1500;
  *
  * The DOM is no help here. Bloom leaves the previous page in the frame while it loads the next
  * one, so a test looking at the frame sees a settled Edit tab throughout.
+ *
+ * After a change that moves things on every page (a new page size or theme), Bloom shows the page
+ * and then brings every page up to date behind a progress box, which empties the editor and then
+ * shows the page again. That counts as not settled, from the moment the change is recorded until
+ * the page is back.
  */
 export async function waitForEditTabSettled(
     page: Page,
-    timeoutMs = 90000,
+    timeoutMs = 90000 + kPageLayoutUpdateTimeout,
 ): Promise<void> {
     let lastReading = "";
     let unchangedSince = 0;
@@ -632,6 +638,14 @@ export async function waitForEditTabSettled(
                 const quietFor = Date.now() - unchangedSince;
                 if (quietFor < kEditTabQuietPeriodMs)
                     return `Editing, but page ${now.pageId} last announced itself ${quietFor}ms ago`;
+                if (
+                    (await apiGet(page, "e2e/isPageLayoutUpdateUnderwayOrDue"))
+                        .body === "true"
+                ) {
+                    // The update will empty the editor and load the page again when it is done.
+                    lastReading = "";
+                    return "Editing, but Bloom is about to bring the book's pages up to date";
+                }
                 return "Editing";
             },
             {
@@ -643,6 +657,19 @@ export async function waitForEditTabSettled(
             },
         )
         .toBe("Editing");
+}
+
+/**
+ * If a change that moves things on the pages has made Bloom's page layout update due, or it is
+ * running, wait until it is over and the Edit tab has settled on the page again (see
+ * waitForEditTabSettled). Otherwise return at once.
+ */
+export async function waitForAnyPageLayoutUpdate(page: Page): Promise<void> {
+    if (
+        (await apiGet(page, "e2e/isPageLayoutUpdateUnderwayOrDue")).body ===
+        "true"
+    )
+        await waitForEditTabSettled(page);
 }
 
 /** One page of the selected book, as e2e/pages reports it. */
