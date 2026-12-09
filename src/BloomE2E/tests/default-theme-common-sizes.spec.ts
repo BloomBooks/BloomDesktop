@@ -18,7 +18,8 @@
 //  - Each content page's margin box is the theme's margin from each edge, with the gutter on the
 //    inner edge at the sizes that have one, and the extra room for the page number at the bottom
 //    at the sizes that need it. Every text area and the picture are wholly inside it.
-//  - Each content page draws its number, and the number's top is below every text area.
+//  - Each content page draws its number, visible and wholly on the page, and the number's top is
+//    below every text area.
 //  - No page shows an overflow mark.
 //
 // What stays manual: whether each size looks reasonable to a person beyond those checks (how the
@@ -207,6 +208,22 @@ test.describe("the Default theme at each size the case lists [Test Case ID 95]",
                 expect(shown.drawn, `${what}: should show its number`).toBe(
                     true,
                 );
+                expect(
+                    shown.colorAlpha,
+                    `${what}: the page number should not be transparent`,
+                ).toBeGreaterThan(0);
+                const numberOffPage = [
+                    shown.box.left < 0 && `its left is ${shown.box.left}px`,
+                    shown.box.top < 0 && `its top is ${shown.box.top}px`,
+                    shown.box.right > shown.pageWidth &&
+                        `its right is ${shown.box.right}px of ${shown.pageWidth}px`,
+                    shown.box.bottom > shown.pageHeight &&
+                        `its bottom is ${shown.box.bottom}px of ${shown.pageHeight}px`,
+                ].filter(Boolean);
+                expect(
+                    numberOffPage,
+                    `${what}: the page number should lie wholly on the page`,
+                ).toEqual([]);
                 // The gutter goes on the edge at the fold: the right edge of a left-hand page.
                 const onLeft = shown.side === "side-left";
                 const margins = await getMarginBoxDistancesFromEdge(page);
