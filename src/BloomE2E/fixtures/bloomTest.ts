@@ -49,6 +49,7 @@ import {
 } from "./registrationFile";
 import { slowed } from "./slowMode";
 import { getTabs, switchTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -767,9 +768,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     _launchedApp.mode === "collection"
                         ? _launchedApp.collectionDir
                         : Path.dirname(_launchedApp.collectionToOpen);
-                fs.cpSync(collectionDir, testInfo.outputPath("collection"), {
-                    recursive: true,
-                    errorOnExist: false,
+                copyFolder(collectionDir, testInfo.outputPath("collection"), {
                     filter: (source) => {
                         if (fs.statSync(source).isDirectory()) return true;
                         try {

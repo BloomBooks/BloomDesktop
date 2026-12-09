@@ -165,6 +165,14 @@ ask is whether it reproduces: a crash that follows a particular file across runs
 right after that file gained an import, is a real problem in that file. One that lands on a
 different file each time, on files the branch never touched, is this entry.
 
+One cause that gives this same exit code is known, and it is not intermittent: under Node 24 on
+Windows, `fs.cpSync` of a folder whose path has any character outside ASCII kills the worker every
+time, with no message (BL-17401). The suite copies with `copyFolder` (`helpers/folders.ts`)
+instead, so a crash that follows one test every time is worth checking for a new `fs.cpSync`
+first. To find where a worker dies, set `PW_RUNNER_DEBUG=1`, which sends the worker's stderr
+straight to the console, and trace each step with `fs.appendFileSync` to a file, which keeps what
+was written before the crash.
+
 seen again 2026-10-06 (`collection-settings-advanced.spec.ts`, BL-16737): once in about twenty runs
 of that file, and this time *after* its first test had passed, so a worker can also die between
 tests, not only at startup. The next five runs of the same file were green.

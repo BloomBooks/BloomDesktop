@@ -37,6 +37,7 @@ import { fileURLToPath } from "node:url";
 import { slowed } from "./slowMode";
 import { registrationFileOf } from "../helpers/registration";
 import type { ITestUser } from "../helpers/teamCollection";
+import { copyFolder } from "../helpers/folders";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -775,8 +776,7 @@ async function findBloomJoiningWithSettings(
  * slow the run down.
  */
 function copyCollection(source: string, destination: string): void {
-    fs.cpSync(source, destination, {
-        recursive: true,
+    copyFolder(source, destination, {
         filter: (from) => Path.basename(from) !== "screenshots",
     });
 }

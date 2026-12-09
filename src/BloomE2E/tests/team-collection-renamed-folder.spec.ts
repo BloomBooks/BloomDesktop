@@ -31,6 +31,7 @@ import {
 } from "../helpers/teamCollection";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
+import { copyFolder } from "../helpers/folders";
 
 const kCollectionName = "tc-renamed-folder";
 const kRenamedFolderName = "A folder renamed in Explorer";
@@ -66,8 +67,7 @@ test("A collection in a renamed folder makes its Team Collection under its own n
             async () => {
                 // Leave out the folder that Bloom's background write-access check makes in the
                 // open collection: it is no part of it, and it can vanish mid-copy.
-                fs.cpSync(bloomApp.collectionDir, renamedFolder, {
-                    recursive: true,
+                copyFolder(bloomApp.collectionDir, renamedFolder, {
                     filter: (source) =>
                         !Path.basename(source).startsWith(
                             kAccessCheckFolderPrefix,

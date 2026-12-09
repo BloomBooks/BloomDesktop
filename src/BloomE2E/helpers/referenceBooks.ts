@@ -32,6 +32,7 @@ import { compareScreenshotsAllowingSmallShifts } from "./paintedPixels";
 import { captureElement } from "./screenshot";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
+import { copyFolder, removeFolder } from "./folders";
 
 /** What the name of each reference collection starts with. */
 export const kReferenceCollectionPrefix = "visit-";
@@ -92,17 +93,11 @@ export async function openReferenceCollection(
     await bloomApp.restart(() => {
         const dir = bloomApp.collectionDir;
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-            if (entry.isDirectory())
-                fs.rmSync(Path.join(dir, entry.name), {
-                    recursive: true,
-                    force: true,
-                });
+            if (entry.isDirectory()) removeFolder(Path.join(dir, entry.name));
             else if (entry.name.endsWith(".bloomCollection"))
                 fs.copyFileSync(sourceSettings, Path.join(dir, entry.name));
         }
-        fs.cpSync(sourceBook, Path.join(dir, Path.basename(sourceBook)), {
-            recursive: true,
-        });
+        copyFolder(sourceBook, Path.join(dir, Path.basename(sourceBook)));
     });
     return findOnlyBookFolder(bloomApp.collectionDir);
 }
@@ -149,9 +144,9 @@ export async function renderStoredBook(
     let shownFolder = selectedBookFolder;
     const copyRoot = Path.join(selectedBookFolder, kStoredCopyFolder);
     if (storedBookFolder) {
-        fs.rmSync(copyRoot, { recursive: true, force: true });
+        removeFolder(copyRoot);
         shownFolder = Path.join(copyRoot, Path.basename(storedBookFolder));
-        fs.cpSync(storedBookFolder, shownFolder, { recursive: true });
+        copyFolder(storedBookFolder, shownFolder);
         // A book links its collection's stylesheet as ../customCollectionStyles.css, which for
         // the copy is a file in copyRoot. Give it the selected book's, so both sides share it.
         const collectionStyles = Path.join(
@@ -201,8 +196,7 @@ export async function renderStoredBook(
             (id) => document.getElementById(id)?.remove(),
             kStoredBookFrameId,
         );
-        if (storedBookFolder)
-            fs.rmSync(copyRoot, { recursive: true, force: true });
+        if (storedBookFolder) removeFolder(copyRoot);
     }
 }
 
@@ -529,7 +523,7 @@ export async function addReferenceCollection(
             book,
         );
     } catch (error) {
-        fs.rmSync(collectionDir, { recursive: true, force: true });
+        removeFolder(collectionDir);
         throw error;
     }
     return collectionDir;
@@ -596,13 +590,9 @@ export function replaceReferenceBook(
     bookFolder: string,
     referenceCollectionDir: string,
 ): void {
-    fs.rmSync(findOnlyBookFolder(referenceCollectionDir), {
-        recursive: true,
-        force: true,
-    });
-    fs.cpSync(
+    removeFolder(findOnlyBookFolder(referenceCollectionDir));
+    copyFolder(
         bookFolder,
         Path.join(referenceCollectionDir, Path.basename(bookFolder)),
-        { recursive: true },
     );
 }
