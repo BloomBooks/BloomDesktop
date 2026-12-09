@@ -579,19 +579,19 @@
         <target xml:lang="fr" state="final">Cet ordinateur semble être hors ligne. La recherche sur {0} nécessite une connexion Internet.</target>
         <note>ID: ImageLibrary.ComputerSeemsOffline</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.SourceBusy">
+      <trans-unit id="ImageLibrary.SourceBusy" approved="yes">
         <source xml:lang="en">{0} is busy. Trying again in {1} seconds…</source>
-        <target xml:lang="fr" state="needs-translation">{0} is busy. Trying again in {1} seconds…</target>
+        <target xml:lang="fr" state="final">{0} est occupé. Nouvelle tentative dans {1} secondes…</target>
         <note>ID: ImageLibrary.SourceBusy</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.SourceStillBusy">
+      <trans-unit id="ImageLibrary.SourceStillBusy" approved="yes">
         <source xml:lang="en">{0} is still busy. Please try again in a few minutes.</source>
-        <target xml:lang="fr" state="needs-translation">{0} is still busy. Please try again in a few minutes.</target>
+        <target xml:lang="fr" state="final">{0} est toujours occupé. Veuillez réessayer dans quelques minutes.</target>
         <note>ID: ImageLibrary.SourceStillBusy</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.More">
+      <trans-unit id="ImageLibrary.More" approved="yes">
         <source xml:lang="en">More</source>
-        <target xml:lang="fr" state="needs-translation">More</target>
+        <target xml:lang="fr" state="final">Autres</target>
         <note>ID: ImageLibrary.More</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle" approved="yes">
