@@ -2498,6 +2498,28 @@ export async function addRowFromMenu(
 }
 
 /**
+ * Add a column right of column `afterColumn` with the table's column menu (clicking the first
+ * cell first, so the table's chrome is showing), and wait until the table has gained it. `why`
+ * finishes the failure message, as in addRowFromMenu.
+ */
+export async function addColumnFromMenu(
+    page: Page,
+    why: string,
+    afterColumn = 0,
+    tableIndex = 0,
+): Promise<void> {
+    const columnsBefore = (await getTableShape(page, tableIndex)).columns;
+    await clickCell(page, 0, 0, tableIndex);
+    await openTableMenu(page, "column", afterColumn, tableIndex);
+    await clickTableMenuCommand(page, "Add Column Right");
+    await expect
+        .poll(async () => (await getTableShape(page, tableIndex)).columns, {
+            message: `The column menu's Add Column Right should have added a column ${why}.`,
+        })
+        .toBe(columnsBefore + 1);
+}
+
+/**
  * Add a row below the first one from the table's row menu, check the table gained it, then undo
  * and check the table is back to the rows it had. This is how a test shows that a table is still
  * wired to the table library after something rebuilt the page around it (leaving the page and
