@@ -27,6 +27,13 @@ namespace Bloom.Api
         /// page that is not Bloom's own is calling us.
         /// </summary>
         string Origin { get; }
+
+        /// <summary>
+        /// The request's Sec-Fetch-Site header, or null if the client didn't send one. Chromium
+        /// sends "cross-site" even on requests that carry no Origin, such as a script tag on
+        /// another site's page.
+        /// </summary>
+        string FetchSite { get; }
         bool HaveFullyProcessedRequest { get; }
         void WriteCompleteOutput(string s);
         void ReplyWithFileContent(string path, string originalPath = null);
