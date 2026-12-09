@@ -895,7 +895,7 @@ export default defineConfig(async ({ command }) => {
                             // still counts the unit tests as passed. Windows takes those
                             // reservations from its dynamic range (49152-65535), so use a port
                             // below it. `--browser.api.port` on the command line does not reach
-                            // this project, because it does not extend the root config.
+                            // this inline project, so the port has to be set here.
                             api: { port: 41315 },
                             provider: playwright({
                                 launchOptions: { channel: "msedge" },
