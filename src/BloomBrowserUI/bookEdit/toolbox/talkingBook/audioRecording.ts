@@ -43,7 +43,7 @@ import WebSocketManager, {
 } from "../../../utils/WebSocketManager";
 import { getEffectiveToolId } from "../toolbox";
 import * as React from "react";
-import { renderRoot } from "../../../utils/reactRender";
+import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import {
     IConfirmDialogProps,
     DialogResult,
@@ -2441,8 +2441,12 @@ export default class AudioRecording implements IAudioRecorder {
         await this.updateButtonStateAsync("record");
         this.updateDisplay();
     }
+    // Puts the playback order controls on each visible translation group. It runs again while
+    // they show (handleNewPageReady re-runs on the same page), so it clears the old ones first:
+    // each group must have exactly one set, wired to the playbackOrderCache built here.
     private showPlaybackOrderUi(docBody: HTMLElement) {
         this.removeAudioCurrentFromPageDocBody();
+        this.removePlaybackOrderContainers(docBody);
         this.playbackOrderCache = [];
         const translationGroups = this.getVisibleTranslationGroups(docBody);
         if (translationGroups.length < 1) {
@@ -2570,12 +2574,7 @@ export default class AudioRecording implements IAudioRecorder {
         docBody: HTMLElement,
         leaveChecked: boolean = false,
     ) {
-        const elementsToRemove = docBody.getElementsByClassName(
-            kPlaybackOrderContainerClass,
-        );
-        Array.from(elementsToRemove).forEach((element) => {
-            element.parentElement!.removeChild(element);
-        });
+        this.removePlaybackOrderContainers(docBody);
         this.uiState.inShowPlaybackOrderMode = false;
         this.notifyStateChanged();
         if (!leaveChecked) {
@@ -2584,6 +2583,17 @@ export default class AudioRecording implements IAudioRecorder {
             // This leads to an unterminated recursion that freezes Bloom.  See BL-14898.
             this.setCurrentAudioElementToDefaultAsync();
         }
+    }
+
+    // Takes the playback order controls off every translation group in the page, unmounting
+    // the React root that each set of controls was rendered into.
+    private removePlaybackOrderContainers(docBody: HTMLElement) {
+        Array.from(
+            docBody.getElementsByClassName(kPlaybackOrderContainerClass),
+        ).forEach((container) => {
+            unmountRoot(container);
+            container.remove();
+        });
     }
 
     private getVisibleTranslationGroups(

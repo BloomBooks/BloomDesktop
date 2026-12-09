@@ -3036,6 +3036,52 @@ describe("audio recording tests", () => {
             expect(getSplitHighlightTexts()).toEqual([[], [], []]);
         });
 
+        // BL-17404: handleNewPageReady runs again on a page whose playback order controls are
+        // showing (a MutationObserver calls it, and so does the tool's newPageReady). The + and
+        // - buttons must still change the order after that.
+        it("keeps one working set of playback order controls when the page is made ready again while they show", async () => {
+            setupDefaultApiResponses();
+            // Each group in a canvas element of its own, as a page's speech bubbles are.
+            const group = (n: number) =>
+                `<div class="bloom-canvas-element"><div id="group${n}" class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" data-audiorecordingmode="Sentence"><p><span id="s${n}" class="audio-sentence">Text ${n}.</span></p></div></div></div>`;
+            SetupIFrameFromHtml(
+                `<div id="page1">${group(1)}${group(2)}${group(3)}</div>`,
+            );
+            const recording = new AudioRecording();
+            (
+                recording as unknown as { isTalkingBookToolRunning: boolean }
+            ).isTalkingBookToolRunning = true;
+            recording.recordingMode = RecordingMode.Sentence;
+            const containersIn = (n: number) =>
+                getFrameElementById("page", `group${n}`)!.querySelectorAll(
+                    ":scope > .bloom-playbackOrderControlsContainer",
+                ).length;
+            const tabindexOf = (n: number) =>
+                getFrameElementById("page", `group${n}`)!.getAttribute(
+                    "tabindex",
+                );
+
+            await recording.setShowPlaybackOrderMode(true);
+            expect(
+                [1, 2, 3].map(containersIn),
+                "test setup: turning the mode on should give each group one set of controls",
+            ).toEqual([1, 1, 1]);
+            expect([1, 2, 3].map(tabindexOf)).toEqual(["1", "2", "3"]);
+
+            await recording.handleNewPageReady();
+
+            expect(
+                [1, 2, 3].map(containersIn),
+                "each group should still have exactly one set of controls",
+            ).toEqual([1, 1, 1]);
+            // What the + button of the group numbered 1 does.
+            recording.bumpUp(1);
+            expect(
+                [1, 2, 3].map(tabindexOf),
+                "the + of the first group should move it after the second",
+            ).toEqual(["2", "1", "3"]);
+        });
+
         it("uses only ui-enableHighlight descendants for current highlight when its own background is disabled", async () => {
             SetupIFrameFromHtml(
                 '<div id="page1"><div class="bloom-editable" data-audiorecordingmode="Sentence"><p><span id="span1" class="audio-sentence ui-disableHighlight"><span class="ui-enableHighlight">One</span>&nbsp;&nbsp; <span class="ui-enableHighlight">Two</span></span></p></div></div>',
