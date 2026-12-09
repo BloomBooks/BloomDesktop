@@ -91,27 +91,58 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
     }>();
     const item = useRef<HTMLDivElement>(null);
     const submenu = useRef<HTMLDivElement>(null);
+    const section = useRef<HTMLDivElement>(null);
 
-    // A layout effect because the submenu's place depends on its own measured width (it opens to
-    // the left when there is no room on the right), and it must be in place before it is painted.
+    // A layout effect because the submenu's place depends on its own measured size (it opens to
+    // the left when there is no room on the right, and moves up when there is no room below), and
+    // it must be in place before it is painted.
     // It also closes the submenu if the library's menu scrolls: the menu scrolls when it is taller
     // than the window, which would carry the Languages item away from the fixed submenu, and a
     // person scrolling the menu is looking for another item anyway. (The page scrolling moves
     // neither, since the library's menu is fixed too.)
     useLayoutEffect(() => {
         if (!open || !item.current || !submenu.current) return;
+        // The section holds both the Languages item and the submenu.
+        const sectionElement = section.current!;
+        const menu = sectionElement.closest<HTMLElement>("[data-btable-menu]")!;
         const itemRect = item.current.getBoundingClientRect();
+        const menuRight = menu.getBoundingClientRect().right;
         const width = submenu.current.offsetWidth;
+        const height = submenu.current.offsetHeight;
         const view = item.current.ownerDocument.defaultView!;
-        const roomOnRight = itemRect.right + width <= view.innerWidth;
+        const roomOnRight = menuRight + width <= view.innerWidth;
+        // A menu taller than the window has a scrollbar on its right, and WebView2 gives the
+        // scrollbar the presses on anything drawn over it, so a check box there could not be
+        // ticked. So a submenu on the right opens beyond the menu's right edge, clear of the
+        // scrollbar. (A submenu on the left can overlap the item: the menu has no scrollbar on
+        // that side.) Where there is not room on either side, or below the item, the submenu
+        // covers part of the item rather than putting its check boxes outside the window.
         setSubmenuPlace({
-            left: roomOnRight ? itemRect.right - 2 : itemRect.left - width + 2,
-            top: itemRect.top - 4,
+            left: roomOnRight
+                ? menuRight
+                : Math.max(0, itemRect.left - width + 2),
+            top: Math.max(
+                0,
+                Math.min(itemRect.top - 4, view.innerHeight - height),
+            ),
         });
-        const menu = item.current.closest<HTMLElement>("[data-btable-menu]")!;
         const close = () => setOpen(false);
-        menu.addEventListener("scroll", close);
-        return () => menu.removeEventListener("scroll", close);
+        const listening = new AbortController();
+        const options = { signal: listening.signal };
+        menu.addEventListener("scroll", close, options);
+        // The mouse crosses the scrollbar on its way to a submenu on the right, and the scrollbar
+        // belongs to the menu itself, not to the section. So the submenu closes when the mouse
+        // moves on to another item of the menu, or out of the menu, but not over the menu itself.
+        menu.addEventListener(
+            "mouseover",
+            (event) => {
+                const over = event.target as Node;
+                if (over !== menu && !sectionElement.contains(over)) close();
+            },
+            options,
+        );
+        menu.addEventListener("mouseleave", close, options);
+        return () => listening.abort();
     }, [open]);
 
     const someCellHasOneLanguage = someGroupHasOneLanguage(
@@ -121,9 +152,9 @@ export const TableCellLanguagesSection: React.FunctionComponent<{
 
     return (
         <div
+            ref={section}
             data-table-cell-languages=""
             onMouseEnter={() => setOpen(true)}
-            onMouseLeave={() => setOpen(false)}
         >
             <div
                 ref={item}
