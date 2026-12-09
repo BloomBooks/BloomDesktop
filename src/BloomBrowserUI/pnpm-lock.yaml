@@ -93,7 +93,7 @@ importers:
         version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca
       bloom-image-gallery:
         specifier: github:BloomBooks/bloom-image-gallery
-        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c(@types/react@18.3.31)(supports-color@5.5.0)
+        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/d158c4a915e25aeb3c8221abca778a994fbf0fbe(@types/react@18.3.31)(supports-color@5.5.0)
       bloom-player:
         specifier: alpha
         version: 2.23.0-alpha.4
@@ -2872,8 +2872,8 @@ packages:
     resolution: {gitHosted: true, integrity: sha512-rOaN9kirqTBhYvzux5CDoeY/rZGoykSmKKxncXTUb4WyVGJeHzfttThg9O8u1PH8BbuxUk70v3j1oNqrzQanaA==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca}
     version: 0.2.18
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c:
-    resolution: {gitHosted: true, integrity: sha512-mJ4f62BuYVlDozTd1O9lhBvW2SRm8BxY6AHP6b/r31vc8MPjADZvqhgeDbcjA/margsCo1ONQE9P2WeBuSEUdw==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c}
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/d158c4a915e25aeb3c8221abca778a994fbf0fbe:
+    resolution: {gitHosted: true, integrity: sha512-F0JVi1DeuzDN1MIOQLhHPHgFiB+086YcxcXTgijPzUFPI3D01j7AYktvxNp1pgglgugF09fV5cE7dM2aBcHW3w==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/d158c4a915e25aeb3c8221abca778a994fbf0fbe}
     version: 0.0.6
 
   bloom-player@2.23.0-alpha.4:
@@ -9546,7 +9546,7 @@ snapshots:
 
   bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca: {}
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c(@types/react@18.3.31)(supports-color@5.5.0):
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/d158c4a915e25aeb3c8221abca778a994fbf0fbe(@types/react@18.3.31)(supports-color@5.5.0):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)
