@@ -104,8 +104,7 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// The origin of the page that made this request, as the browser reports it, or null if
-        /// it did not say (as for a GET from a page of the same origin).
+        /// The request's Origin header, or null if the client did not send one.
         /// </summary>
         public string Origin => _requestInfo.Origin;
 
