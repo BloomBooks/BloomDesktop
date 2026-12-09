@@ -1088,6 +1088,55 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void UpdateDomFromEditedPage_LeavesThePicturesOfOtherPagesAlone()
+        {
+            // Saving a page writes that one page to disk when nothing book-wide changed, so the
+            // save may change nothing in memory outside the page. A picture's alt is set from its
+            // description as the page is saved (BL-17400); a picture on another page, or in the
+            // data div, must keep the alt that it has, here none.
+            SetDom(
+                @"<div class='bloom-page numberedPage' id='pageSaved'>
+					<div class='bloom-canvas'><img id='imgSaved' src='saved.png'/></div>
+				</div>
+				<div class='bloom-page numberedPage' id='pageNotSaved'>
+					<div class='bloom-canvas'><img id='imgNotSaved' src='other.png'/></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var otherImg = (SafeXmlElement)
+                book.OurHtmlDom.SelectSingleNode("//img[@id='imgNotSaved']");
+            Assert.That(
+                otherImg.HasAttribute("alt"),
+                Is.False,
+                "test setup: the other page's picture should start with no alt"
+            );
+
+            book.UpdateDomFromEditedPage(
+                book.GetEditableHtmlDomForPage(book.GetPages().First(p => p.Id == "pageSaved")),
+                out var pageToSaveToDisk,
+                needToDoFullSave: false,
+                out _
+            );
+
+            Assert.That(
+                pageToSaveToDisk.GetAttribute("id"),
+                Is.EqualTo("pageSaved"),
+                "test setup: expected the first page to be the one saved"
+            );
+            Assert.That(
+                ((SafeXmlElement)pageToSaveToDisk.SelectSingleNode(".//img")).GetAttribute("alt"),
+                Is.EqualTo(""),
+                "The saved page's own picture, which has no description, should get an empty alt."
+            );
+            Assert.That(
+                otherImg.HasAttribute("alt"),
+                Is.False,
+                "Saving one page gave a picture on another page an alt. Only the saved page is "
+                    + "written to disk, so that change stays in memory and is never written."
+            );
+        }
+
+        [Test]
         public void UpdateDomFromEditedPage_OnlyAttributeOrderDiffers_ReportsUnchanged()
         {
             // The editing page adds data-languagetipcontent to text boxes, and the browser can hand
