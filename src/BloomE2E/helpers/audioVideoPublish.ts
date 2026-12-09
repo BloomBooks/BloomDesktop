@@ -7,13 +7,14 @@
 // the book's publish settings and hands it to the window that records the video.
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
-import { apiGet } from "./api";
+import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { waitForPreviewToSettle } from "./bloomPlayer";
 import {
     refreshBloomPubPreview,
     selectPublishDestination,
     showBloomPubPreview,
 } from "./publish";
+import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
 
 /** The "Configure & Preview" step: the one that holds the Preview button. */
@@ -122,4 +123,140 @@ export async function getAudioVideoRecordingLanguage(
     const saved = (await apiGet(page, "publish/av/videoSettings")).body.trim();
     if (!saved) return undefined;
     return (JSON.parse(decodeURIComponent(saved)) as { lang?: string }).lang;
+}
+
+/** The Audio or Video screen's settings, as publish/av/settings gives and takes them. */
+export interface IAudioVideoSettings {
+    format: string;
+    pageTurnDelay: number;
+    pauseAfterNarration: number;
+    motion: boolean;
+    pageRange: number[];
+}
+
+/** The settings that Bloom keeps for recording the selected book's video. */
+export function getAudioVideoSettings(
+    page: Page,
+): Promise<IAudioVideoSettings> {
+    return apiGetJson<IAudioVideoSettings>(page, "publish/av/settings");
+}
+
+/**
+ * Change some of the settings that Bloom keeps for recording the selected book's video, through
+ * the endpoint that the screen's own controls post to, and keep the rest as they are.
+ */
+export async function setAudioVideoSettings(
+    page: Page,
+    changes: Partial<IAudioVideoSettings>,
+): Promise<void> {
+    const settings = await getAudioVideoSettings(page);
+    await apiPost(
+        page,
+        "publish/av/settings",
+        JSON.stringify({ ...settings, ...changes }),
+        "application/json",
+    );
+}
+
+/** The Audio or Video screen's button with this localization id and English label. */
+export async function audioVideoScreenButton(
+    page: Page,
+    l10nId: string,
+    english: string,
+): Promise<Locator> {
+    return page.getByRole("button", {
+        name: await getUiString(page, l10nId, english),
+        exact: true,
+    });
+}
+
+/** The Audio or Video screen's Motion Book checkbox. */
+export async function motionBookCheckbox(page: Page): Promise<Locator> {
+    return page.getByRole("checkbox", {
+        name: await getUiString(
+            page,
+            "PublishTab.Android.MotionBookMode",
+            "Motion Book",
+        ),
+    });
+}
+
+/**
+ * Tick Motion Book, as a person does, wait until Bloom keeps it ticked, and press Preview again:
+ * a change of Motion Book blanks the preview, which the book must be made again for in its new
+ * orientation, and Record waits for that preview.
+ */
+export async function tickMotionBook(page: Page): Promise<void> {
+    await (await motionBookCheckbox(page)).check();
+    await expect
+        .poll(async () => (await getAudioVideoSettings(page)).motion, {
+            timeout: slowed(30000),
+            message: "Bloom did not keep Motion Book ticked",
+        })
+        .toBe(true);
+    await expect
+        .poll(
+            () =>
+                page.frames().some((f) => f.url().includes("bloomplayer.htm")),
+            {
+                timeout: slowed(30000),
+                message:
+                    "The preview did not blank when Motion Book was ticked",
+            },
+        )
+        .toBe(false);
+    await showBloomPubPreview(page);
+    await expect(
+        audioVideoPlayButton(page),
+        "Bloom's Play button under the rebuilt preview never became enabled.",
+    ).toBeEnabled({ timeout: slowed(60000) });
+}
+
+/**
+ * Press Record, wait until Bloom has made the video, check that its progress box reported no
+ * problem, close the box, and check that Play Recording came on.
+ */
+export async function recordAudioVideo(page: Page): Promise<void> {
+    const record = await audioVideoScreenButton(
+        page,
+        "PublishTab.RecordVideo.Record",
+        "Record",
+    );
+    await expect(record, "Record is not enabled").toBeEnabled({
+        timeout: slowed(60000),
+    });
+    await record.click();
+
+    // Bloom plays the book in a window of its own while ffmpeg records it, saying what it is doing
+    // in a progress box, which offers Close once Bloom is done, whether or not it managed.
+    const progressLog = page.getByTestId("progress-box-log");
+    const progressDialog = page
+        .getByRole("dialog")
+        .filter({ has: progressLog });
+    const close = progressDialog.getByRole("button", {
+        name: await getUiString(page, "Common.Close", "Close"),
+        exact: true,
+    });
+    await expect(close, "Bloom never finished making the video").toBeVisible({
+        timeout: slowed(240000),
+    });
+    const messages = (await progressLog.locator("p").allInnerTexts()).map((m) =>
+        m.trim(),
+    );
+    expect(
+        messages.filter((m) => /fail|error|denied/i.test(m)),
+        `Making the video reported a problem. The progress box said:\n${messages.join("\n")}`,
+    ).toEqual([]);
+    await realClick(close);
+    await expect(progressDialog, "the progress box did not close").toBeHidden();
+
+    // Play Recording comes on only once Bloom has a whole video to play.
+    await expect(
+        await audioVideoScreenButton(
+            page,
+            "PublishTab.RecordVideo.Play",
+            "Play Recording",
+        ),
+        `Bloom has no video to play. The progress box said:\n${messages.join("\n")}`,
+    ).toBeEnabled();
 }
