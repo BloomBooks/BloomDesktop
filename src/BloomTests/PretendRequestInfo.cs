@@ -2,6 +2,7 @@
 // This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
 using System.Text;
@@ -28,13 +29,11 @@ namespace BloomTests
             HttpMethods httpMethod = HttpMethods.Get,
             bool forPrinting = false,
             bool forSrcAttr = false,
-            string origin = null,
-            string fetchSite = null
+            Dictionary<string, string> headers = null
         )
         {
             HttpMethod = httpMethod;
-            Origin = origin;
-            FetchSite = fetchSite;
+            _headers = headers ?? new Dictionary<string, string>();
             if (forPrinting)
                 url = url.Replace("/bloom/", "/bloom/OriginalImages/");
 
@@ -72,15 +71,10 @@ namespace BloomTests
 
         public string LocalPathWithoutQuery { get; set; }
 
-        /// <summary>
-        /// The Origin header of the request, as the constructor was told it.
-        /// </summary>
-        public string Origin { get; }
+        private readonly Dictionary<string, string> _headers;
 
-        /// <summary>
-        /// The Sec-Fetch-Site header of the request, as the constructor was told it.
-        /// </summary>
-        public string FetchSite { get; }
+        public string GetHeader(string name) =>
+            _headers.TryGetValue(name, out var value) ? value : null;
 
         public string RequestContentType { get; }
         public string ResponseContentType { private get; set; }

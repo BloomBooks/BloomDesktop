@@ -398,8 +398,9 @@ namespace BloomTests.web
             public string HttpMethod { get; private set; }
             public Stream InputStream { get; private set; }
             public string RawUrl { get; private set; }
-            public string Origin { get; set; }
-            public string FetchSite { get; set; }
+
+            public string GetHeader(string name) => null;
+
             public Uri Url { get; private set; }
 
             public void SetRawUrl(string rawUrl)

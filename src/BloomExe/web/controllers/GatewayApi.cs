@@ -43,26 +43,20 @@ namespace Bloom.web.controllers
 
         private readonly BloomLibraryBookApiClient _client;
         private readonly HttpClient _httpClient;
-        private readonly Func<bool> _useSandbox;
 
         /// <summary>
         /// Created by autofac, which creates the one instance for the project.
         /// </summary>
         public GatewayApi(BloomLibraryBookApiClient client)
-            : this(client, s_httpClient, () => BookUpload.UseSandbox) { }
+            : this(client, s_httpClient) { }
 
         /// <summary>
-        /// Lets tests answer for the gateway and choose the sandbox or production Bloom Library.
+        /// Lets tests answer for the gateway.
         /// </summary>
-        internal GatewayApi(
-            BloomLibraryBookApiClient client,
-            HttpClient httpClient,
-            Func<bool> useSandbox
-        )
+        internal GatewayApi(BloomLibraryBookApiClient client, HttpClient httpClient)
         {
             _client = client;
             _httpClient = httpClient;
-            _useSandbox = useSandbox;
         }
 
         private static HttpClient CreateHttpClient()
@@ -95,7 +89,12 @@ namespace Bloom.web.controllers
         /// </summary>
         internal async Task PassOnToGateway(ApiRequest request, string service)
         {
-            if (!IsFromBloomsOwnPage(request.Origin, request.FetchSite))
+            if (
+                !IsFromBloomsOwnPage(
+                    request.GetHeader("Origin"),
+                    request.GetHeader("Sec-Fetch-Site")
+                )
+            )
             {
                 request.Failed(
                     HttpStatusCode.Forbidden,
@@ -110,7 +109,7 @@ namespace Bloom.web.controllers
             if (_client.LoggedIn)
             {
                 message.Headers.Add(kSessionTokenHeader, _client.SessionToken);
-                message.Headers.Add(kParseEnvHeader, _useSandbox() ? "dev" : "prod");
+                message.Headers.Add(kParseEnvHeader, _client.UsesSandbox ? "dev" : "prod");
             }
             HttpResponseMessage response;
             try
@@ -142,7 +141,7 @@ namespace Bloom.web.controllers
         /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
         /// from localhost on another port is "same-site", like the Vite dev server.)
         /// </summary>
-        internal static bool IsFromBloomsOwnPage(string origin, string fetchSite)
+        private static bool IsFromBloomsOwnPage(string origin, string fetchSite)
         {
             if (fetchSite == "cross-site")
                 return false;
