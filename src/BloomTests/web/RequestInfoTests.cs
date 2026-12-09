@@ -399,6 +399,7 @@ namespace BloomTests.web
             public Stream InputStream { get; private set; }
             public string RawUrl { get; private set; }
             public string Origin { get; set; }
+            public string FetchSite { get; set; }
             public Uri Url { get; private set; }
 
             public void SetRawUrl(string rawUrl)

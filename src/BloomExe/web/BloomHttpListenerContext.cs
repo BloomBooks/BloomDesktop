@@ -48,6 +48,12 @@ namespace Bloom.web
         /// not send one, as for a GET from a page of the same origin.
         /// </summary>
         string Origin { get; }
+
+        /// <summary>
+        /// The request's Sec-Fetch-Site header ("same-origin", "same-site", "cross-site" or
+        /// "none"), or null when the client did not send one.
+        /// </summary>
+        string FetchSite { get; }
         System.Uri Url { get; }
     }
 
@@ -73,6 +79,11 @@ namespace Bloom.web
         public string Origin
         {
             get { return _actualRequest.Headers["Origin"]; }
+        }
+
+        public string FetchSite
+        {
+            get { return _actualRequest.Headers["Sec-Fetch-Site"]; }
         }
 
         public bool HasEntityBody

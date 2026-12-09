@@ -116,7 +116,7 @@ namespace Bloom.web.controllers
         /// </summary>
         internal void HandleSessionToken(ApiRequest request)
         {
-            if (!IsBloomsOwnOrigin(request.Origin))
+            if (!IsFromBloomsOwnPage(request.Origin, request.FetchSite))
             {
                 request.Failed(
                     System.Net.HttpStatusCode.Forbidden,
@@ -128,14 +128,19 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Whether a request with this Origin header came from one of Bloom's own pages. A browser
-        /// sends no Origin with a GET from a page of the same origin, which is how Bloom's pages
-        /// call this server. In development they may come from the Vite dev server instead, on
-        /// another port of localhost. Every other web page sends its own origin, which is refused,
-        /// as is the "null" origin of a sandboxed frame or a local file.
+        /// Whether a request with these Origin and Sec-Fetch-Site headers came from one of Bloom's
+        /// own pages. A browser sends no Origin with a GET from a page of the same origin, which is
+        /// how Bloom's pages call this server. In development they may come from the Vite dev
+        /// server instead, on another port of localhost. Every other web page sends its own origin,
+        /// which is refused, as is the "null" origin of a sandboxed frame or a local file.
+        /// However, a page can also load a URL with a plain script tag, which sends no Origin; for
+        /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
+        /// from localhost on another port is "same-site", like the Vite dev server.)
         /// </summary>
-        internal static bool IsBloomsOwnOrigin(string origin)
+        internal static bool IsFromBloomsOwnPage(string origin, string fetchSite)
         {
+            if (fetchSite == "cross-site")
+                return false;
             if (string.IsNullOrEmpty(origin))
                 return true;
             if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))

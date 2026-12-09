@@ -99,12 +99,18 @@ namespace BloomTests.web.controllers
             Assert.That(api.SignInInvitationNeeded, Is.False);
         }
 
-        // Asks account/sessionToken as a request with the given Origin header would.
-        private static PretendRequestInfo AskForSessionToken(AccountApi api, string origin)
+        // Asks account/sessionToken as a request with the given Origin and Sec-Fetch-Site
+        // headers would.
+        private static PretendRequestInfo AskForSessionToken(
+            AccountApi api,
+            string origin,
+            string fetchSite = null
+        )
         {
             var info = new PretendRequestInfo(
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/account/sessionToken",
-                origin: origin
+                origin: origin,
+                fetchSite: fetchSite
             );
             api.HandleSessionToken(new ApiRequest(info, null, null));
             return info;
@@ -112,14 +118,16 @@ namespace BloomTests.web.controllers
 
         // A GET from one of Bloom's own pages carries no Origin; one from the Vite dev server,
         // which serves Bloom's pages during development, carries a localhost origin.
-        [TestCase(null)]
-        [TestCase("http://localhost:5173")]
-        [TestCase("http://127.0.0.1:8089")]
-        public void SessionToken_FromBloomsOwnPage_IsTheLoginToken(string origin)
+        [TestCase(null, null)]
+        [TestCase(null, "same-origin")]
+        [TestCase("http://localhost:5173", null)]
+        [TestCase("http://localhost:5173", "same-site")]
+        [TestCase("http://127.0.0.1:8089", null)]
+        public void SessionToken_FromBloomsOwnPage_IsTheLoginToken(string origin, string fetchSite)
         {
             var api = MakeApi(isTeamCollection: false, loggedIn: true);
 
-            var info = AskForSessionToken(api, origin);
+            var info = AskForSessionToken(api, origin, fetchSite);
 
             Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
             Assert.That(info.ReplyContents, Is.EqualTo("someSessionToken"));
@@ -148,6 +156,18 @@ namespace BloomTests.web.controllers
             var api = MakeApi(isTeamCollection: false, loggedIn: true);
 
             var info = AskForSessionToken(api, origin);
+
+            Assert.That(info.StatusCode, Is.EqualTo(403));
+            Assert.That(info.ReplyContents, Does.Not.Contain("someSessionToken"));
+        }
+
+        // Another site's page can load the URL with a plain script tag, which sends no Origin.
+        [Test]
+        public void SessionToken_CrossSiteWithoutOrigin_IsRefused()
+        {
+            var api = MakeApi(isTeamCollection: false, loggedIn: true);
+
+            var info = AskForSessionToken(api, null, "cross-site");
 
             Assert.That(info.StatusCode, Is.EqualTo(403));
             Assert.That(info.ReplyContents, Does.Not.Contain("someSessionToken"));
