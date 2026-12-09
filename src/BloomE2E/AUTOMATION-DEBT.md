@@ -713,7 +713,10 @@ Under `--e2e`, Bloom keeps an in-memory clipboard instead of the Windows one: it
 (`helpers/clipboard.ts`, over the `e2e/clipboard` hook). `copyFromSelection` and
 `pasteFromClipboard` send the page the copy or paste event that Ctrl+C or Ctrl+V would produce, and
 `pressCopyKeys` and `pressPasteKeys` press the keys as well, with the browser's own copy or paste
-cancelled. That keeps a test off the developer's clipboard and off any other e2e run's.
+cancelled. That keeps a test off the developer's clipboard and off any other e2e run's. Bloom's
+in-memory clipboard holds only text, HTML, a picture and files, so `helpers/clipboard.ts` keeps
+the custom types of a page's own copy (CKEditor's `cke/id`) beside it and adds them to the next
+paste; a copy that Bloom's own code makes through `bloomClipboard.ts` carries none.
 
 Some things still reach the Windows clipboard, because no Bloom code stands between them and it:
 

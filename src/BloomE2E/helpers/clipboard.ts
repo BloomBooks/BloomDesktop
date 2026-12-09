@@ -43,6 +43,19 @@ interface IE2eClipboardJson {
 }
 
 /**
+ * The custom data types (not text/plain or text/html) that the page put in its last copy through
+ * copyFromSelection, with the text and HTML of that copy. Chromium keeps such types on the Windows
+ * clipboard beside the text and HTML, and CKEditor needs its own (cke/id) back on a paste to treat
+ * the paste as coming from the same editor, which skips its paste filter. Bloom's clipboard holds
+ * only text, HTML, a picture and files, so the types are kept here, for each page, and
+ * pasteFromClipboard adds them while Bloom's clipboard still holds that copy's text and HTML.
+ */
+const customCopyData = new WeakMap<
+    Page,
+    { text?: string; html?: string; data: Record<string, string> }
+>();
+
+/**
  * Put these contents on Bloom's clipboard, replacing whatever it held, as copying them in
  * another program would put them on the Windows clipboard. Returns when Bloom reports holding
  * them, with what Bloom reports.
@@ -55,6 +68,8 @@ export async function copyToClipboard(
         throw new Error(
             `copyToClipboard: there is no picture at ${contents.picture}.`,
         );
+    // A new copy replaces the last one, custom data types and all.
+    customCopyData.delete(page);
     const json: IE2eClipboardJson = {
         text: contents.text ?? null,
         html: contents.html ?? null,
@@ -123,7 +138,9 @@ function fromJson(json: IE2eClipboardJson): IClipboardContents {
  *
  * This sends the focused element the paste event a real Ctrl+V would produce: its clipboardData
  * holds the clipboard's text, its HTML, and its picture as an image file, which is how Chromium
- * offers a picture from the Windows clipboard. Bloom's paste handling and CKEditor's then run as
+ * offers a picture from the Windows clipboard. After a copyFromSelection on this page, it also
+ * holds the copy's custom data types while Bloom's clipboard still holds that copy (see
+ * customCopyData). Bloom's paste handling and CKEditor's then run as
  * they do for a person, and anything that asks Bloom's C# for the clipboard gets the same
  * contents. A paste event that nothing handles changes nothing, as with a script-sent event in
  * any browser, so this cannot paste into a plain input box.
@@ -139,14 +156,21 @@ export async function pasteFromClipboard(page: Page): Promise<void> {
               base64: fs.readFileSync(contents.picture).toString("base64"),
           }
         : null;
+    const copied = customCopyData.get(page);
+    const custom =
+        copied && copied.text === contents.text && copied.html === contents.html
+            ? copied.data
+            : {};
     const frame = await focusedFrame(page);
     const sent = await frame.evaluate(
-        ({ text, html, picture }) => {
+        ({ text, html, picture, custom }) => {
             const target = document.activeElement;
             if (!target || target === document.body) return false;
             const transfer = new DataTransfer();
             if (text !== undefined) transfer.setData("text/plain", text);
             if (html !== undefined) transfer.setData("text/html", html);
+            for (const [type, data] of Object.entries(custom))
+                transfer.setData(type, data);
             if (picture) {
                 const bytes = Uint8Array.from(atob(picture.base64), (c) =>
                     c.charCodeAt(0),
@@ -165,7 +189,7 @@ export async function pasteFromClipboard(page: Page): Promise<void> {
             );
             return true;
         },
-        { text: contents.text, html: contents.html, picture },
+        { text: contents.text, html: contents.html, picture, custom },
     );
     if (!sent)
         throw new Error(
@@ -219,7 +243,13 @@ export async function copyFromSelection(
             const text = transfer.getData("text/plain");
             const html = transfer.getData("text/html");
             if (!text && !html) return null;
-            return { text: text || undefined, html: html || undefined };
+            const standard = ["text/plain", "text/html", "Files"];
+            const custom: Record<string, string> = Object.fromEntries(
+                transfer.types
+                    .filter((type) => !standard.includes(type))
+                    .map((type) => [type, transfer.getData(type)]),
+            );
+            return { text: text || undefined, html: html || undefined, custom };
         }
         if (!selection || !range || range.collapsed) return null;
         // The selection's HTML, wrapped in shallow copies of the elements around it up to the
@@ -239,9 +269,22 @@ export async function copyFromSelection(
         }
         const holder = document.createElement("div");
         holder.appendChild(copy);
-        return { text: selection.toString(), html: holder.innerHTML };
+        return {
+            text: selection.toString(),
+            html: holder.innerHTML,
+            custom: {},
+        };
     });
-    return copied ? copyToClipboard(page, copied) : getClipboard(page);
+    if (!copied) return getClipboard(page);
+    const { custom, ...contents } = copied;
+    const held = await copyToClipboard(page, contents);
+    if (Object.keys(custom).length > 0)
+        customCopyData.set(page, {
+            text: held.text,
+            html: held.html,
+            data: custom,
+        });
+    return held;
 }
 
 /**
