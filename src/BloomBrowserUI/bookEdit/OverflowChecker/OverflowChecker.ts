@@ -34,6 +34,25 @@ interface qtipInterface extends JQuery {
     qtip(options: string): JQuery;
 }
 
+// The part of a CKEditor instance that ckEditorsStillLoading needs. (instanceReady is not on
+// CKEditor's TypeScript type; toolbox.ts declares it the same way.)
+interface ILoadingCkEditor {
+    instanceReady?: boolean;
+    on(event: "instanceReady", listener: () => void): void;
+}
+
+// The CKEditor instances on this page that have not finished loading their boxes. None when the
+// page has no CKEditor, as in the off-screen pages of the page layout update.
+function ckEditorsStillLoading(): ILoadingCkEditor[] {
+    const ckEditor = (
+        window as { CKEDITOR?: { instances: Record<string, ILoadingCkEditor> } }
+    ).CKEDITOR;
+    if (!ckEditor) return [];
+    return Object.values(ckEditor.instances).filter(
+        (editor) => !editor.instanceReady,
+    );
+}
+
 // logically a function of OverflowChecker, but it doesn't need any member variables, and with the
 // way the old JQuery code here is messing with 'this', it's easier to just call it as an independent function
 function getElementsThatCanOverflowOrNeedToBeResized(
@@ -995,6 +1014,21 @@ export default class OverflowChecker {
         // just happens after the user stops dragging.
         this.fixScrollBarsTimeout = window.setTimeout(() => {
             this.fixScrollBarsTimeout = 0;
+            // When CKEditor finishes loading a box, it writes its copy of the content back into
+            // the box, which replaces the box's paragraphs. addScrollbarsToPage watches a box's
+            // first and last paragraphs to see whether they fit, and gives up on the whole page if
+            // one of them has left the page before it reports. So a rebuild that starts while an
+            // editor is still loading can leave every box without its scroll bar. Rebuild once the
+            // editors are ready instead.
+            const loading = ckEditorsStillLoading();
+            if (loading.length > 0) {
+                loading.forEach((editor) =>
+                    editor.on("instanceReady", () =>
+                        OverflowChecker.fixScrollBarsSoon(page),
+                    ),
+                );
+                return;
+            }
             cleanupNiceScroll();
             addScrollbarsToPage(page);
         }, 200);

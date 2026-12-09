@@ -3,7 +3,8 @@ using System.Collections.Generic;
 namespace Bloom.Edit
 {
     /// <summary>
-    /// Decides, each time the Edit tab has shown a page, whether to run the book's page layout update
+    /// Decides, each time the Edit tab has shown a page or is about to show one again after a save
+    /// that changed the book, whether to run the book's page layout update
     /// (BookProcessor.UpdatePageLayoutIfNeededThen) now. It decides only whether; how the update runs
     /// is up to the caller, so a caller that one day runs it in the background can use the same
     /// decisions.
@@ -28,7 +29,7 @@ namespace Bloom.Edit
 
         /// <summary>
         /// Should the page layout update run now on the book with <paramref name="bookId"/>, if the
-        /// Edit tab has just finished showing a page of it?
+        /// Edit tab has just finished showing a page of it, or is about to show one again?
         /// </summary>
         /// <param name="isBehind">Whether the book records a page layout update level below ours
         /// (BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs).</param>

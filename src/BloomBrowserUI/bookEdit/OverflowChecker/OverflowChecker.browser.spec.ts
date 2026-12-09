@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import $ from "jquery";
+import { cleanupNiceScroll } from "bloom-player";
 import OverflowChecker from "./OverflowChecker";
 import { MeasureText } from "../../utils/measureText";
 import {
@@ -577,6 +578,67 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
             checker.fixScrollBarsTimeout,
             "The rebuild should wait again from the start.",
         ).not.toBe(waiting);
+    });
+
+    // When CKEditor finishes loading a box, it writes its copy of the content back into the box,
+    // replacing the paragraphs. A rebuild that started just before then watched the old
+    // paragraphs, and the box never got its scroll bar (BL-17164's scroll-bar e2e test).
+    it("gives an overflowing box its scroll bar when CKEditor replaces the box's paragraphs as it finishes loading", async () => {
+        const [editable] = loadFixture(`
+            <div class="bloom-page">
+                <div class="marginBox" style="height: 600px">
+                    <div class="bloom-translationGroup">
+                        <div class="myTest bloom-editable bloom-visibility-code-on"
+                            style="height: 40px; width: 100px; font: 16px Arial; overflow: hidden">${"<p>words</p>".repeat(10)}</div>
+                    </div>
+                </div>
+            </div>`);
+        vi.useFakeTimers();
+        initializeCanvasElementManager();
+        vi.spyOn(
+            theOneCanvasElementManager,
+            "adjustSizeOfContainingCanvasElementToMatchContent",
+        ).mockImplementation((_element, overflowY) => overflowY);
+        clearTimeout(checker.fixScrollBarsTimeout);
+        checker.fixScrollBarsTimeout = 0;
+        // A stand-in for the box's editor, which is still loading.
+        const readyListeners: (() => void)[] = [];
+        const editor = {
+            instanceReady: false,
+            on: (_event: string, listener: () => void) =>
+                readyListeners.push(listener),
+        };
+        const w = window as { CKEDITOR?: unknown };
+        w.CKEDITOR = { instances: { editor1: editor } };
+        try {
+            OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable);
+            expect(
+                checker.fixScrollBarsTimeout,
+                "The text does not fit, so the check should ask for a rebuild, or this tests nothing.",
+            ).not.toBe(0);
+            vi.advanceTimersByTime(200);
+
+            // The editor finishes loading: it puts its copy of the content in the box, then says
+            // it is ready.
+            const editorsCopy = editable.innerHTML;
+            editable.innerHTML = editorsCopy;
+            editor.instanceReady = true;
+            readyListeners.forEach((listener) => listener());
+            vi.advanceTimersByTime(200);
+
+            vi.useRealTimers();
+            await vi.waitFor(
+                () =>
+                    expect(
+                        document.querySelectorAll(".nicescroll-rails").length,
+                        "The box does not fit its text, so it should have a scroll bar.",
+                    ).toBeGreaterThan(0),
+                { timeout: 3000 },
+            );
+        } finally {
+            delete w.CKEDITOR;
+            cleanupNiceScroll();
+        }
     });
 });
 

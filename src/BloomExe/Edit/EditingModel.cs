@@ -778,35 +778,102 @@ namespace Bloom.Edit
         {
             // The measurements each page records (image sizing, canvas-element geometry) are
             // relative to the page, so after a new size the book needs its page layout update again
-            // (Book.SetLayout records that; BL-16852). We do not run the update here: it runs once
-            // the page has been shown again (UpdatePageLayoutAfterPageShownIfNeeded), after the
-            // save and any rebuild below.
-            MergeCurrentPageThenSave(() =>
-            {
-                var pageId = _pageSelection.CurrentSelection.Id;
-                var changedOrientation =
-                    CurrentBook.GetLayout().SizeAndOrientation.IsLandScape
-                    != layout.SizeAndOrientation.IsLandScape;
-                CurrentBook.SetLayout(layout);
-                if (changedOrientation)
+            // (Book.SetLayout records that; BL-16852). SaveThenShowPage runs that update after the
+            // save and before the page is shown again.
+            SaveThenShowPage(
+                () =>
                 {
-                    // We need to update the xmatter, since this process selects images to display based on orientation.
-                    // (Here we need to do it even if we already brought this book up to date when it was selected.)
-                    CurrentBook.BringBookUpToDate(new NullProgress());
-                    // That wrecks everything. In particular guids stored in Page objects are obsolete.
-                    // Simulate switching to collection mode, force discarding everything problematic, and reinitialize.
-                    _view.OnVisibleChanged(false);
-                    _currentlyDisplayedBook = null;
-                    _previouslySelectedPage = null;
-                    _view.OnVisibleChanged(true);
-                    // If the Add Page dialog is open, we can still change layout.  The OnVisibleChanged calls close the dialog,
-                    // but can leave the PageListView disabled.  See https://issues.bloomlibrary.org/youtrack/issue/BL-6554.
-                    _view.SetModalState(false);
-                }
-                CurrentBook.PrepareForEditing();
-                _view.UpdatePageList(true); //counting on this to redo the thumbnails
-                return pageId;
-            });
+                    var pageId = _pageSelection.CurrentSelection.Id;
+                    var changedOrientation =
+                        CurrentBook.GetLayout().SizeAndOrientation.IsLandScape
+                        != layout.SizeAndOrientation.IsLandScape;
+                    CurrentBook.SetLayout(layout);
+                    if (changedOrientation)
+                    {
+                        // We need to update the xmatter, since this process selects images to display based on orientation.
+                        // (Here we need to do it even if we already brought this book up to date when it was selected.)
+                        CurrentBook.BringBookUpToDate(new NullProgress());
+                        // That wrecks everything. In particular guids stored in Page objects are obsolete.
+                        // Simulate switching to collection mode, force discarding everything problematic, and reinitialize.
+                        _view.OnVisibleChanged(false);
+                        _currentlyDisplayedBook = null;
+                        _previouslySelectedPage = null;
+                        _view.OnVisibleChanged(true);
+                        // If the Add Page dialog is open, we can still change layout.  The OnVisibleChanged calls close the dialog,
+                        // but can leave the PageListView disabled.  See https://issues.bloomlibrary.org/youtrack/issue/BL-6554.
+                        _view.SetModalState(false);
+                    }
+                    CurrentBook.PrepareForEditing();
+                    return pageId;
+                },
+                // Counting on this to redo the thumbnails. When the page layout update runs
+                // instead, it redraws the page list itself once it is done.
+                () => _view.UpdatePageList(true)
+            );
+        }
+
+        /// <summary>
+        /// Save the current page, letting <paramref name="changeBookAndChoosePage"/> change the book
+        /// and name the page to show next, then show that page. If the change has made the page
+        /// layout update due (a new page size or theme; see IsPageLayoutUpdateDue), the update runs
+        /// after the save, behind its progress dialog, and the page is shown once it is done
+        /// (RunPageLayoutUpdateThenReturnToPage). So the page loads once, as the update left it,
+        /// and is not first shown as the change left it and then loaded again.
+        /// </summary>
+        /// <param name="changeBookAndChoosePage">The save's action (see MergeCurrentPageThenSave),
+        /// returning the id of the page to show next.</param>
+        /// <param name="ifShowingPageNow">If given, runs at the end of the save's action when no
+        /// page layout update is due, so the page will be shown straight after the save.</param>
+        /// <param name="actionChangesTheBook">As for MergeCurrentPageThenSave.</param>
+        private void SaveThenShowPage(
+            Func<string> changeBookAndChoosePage,
+            Action ifShowingPageNow = null,
+            bool actionChangesTheBook = true
+        )
+        {
+            var book = CurrentBook;
+            string pageId = null;
+            int? changeCountIfUpdateDue = null;
+            var outcome = MergeCurrentPageThenSave(
+                () =>
+                {
+                    pageId = changeBookAndChoosePage();
+                    var changeCount = BookProcessor.PageLayoutChangeCount(book.ID);
+                    if (
+                        BookProcessor.IsPageLayoutUpdateUnderway(book)
+                        || !IsPageLayoutUpdateDue(book, changeCount)
+                    )
+                    {
+                        ifShowingPageNow?.Invoke();
+                        return pageId;
+                    }
+                    changeCountIfUpdateDue = changeCount;
+                    return null; // empty the editor: ProcessBook must have the book to itself
+                },
+                actionChangesTheBook: actionChangesTheBook
+            );
+            if (changeCountIfUpdateDue == null)
+                return;
+            if (outcome != SaveOutcome.Saved)
+            {
+                // The save failed and has been reported; as UpdatePageLayoutIfNeededThen does, do
+                // not start the update on top of that. If the failed write emptied the editor, show
+                // the page again; once it is showing, it asks for the update again
+                // (UpdatePageLayoutAfterPageShownIfNeeded).
+                if (outcome == SaveOutcome.Failed && _stateMachine.CurrentState == State.NoPage)
+                    RunOffTheApiLock(() => ReturnToPageAfterPageLayoutUpdate(book, pageId, null));
+                return;
+            }
+            RunPageLayoutUpdateThenReturnToPage(
+                book,
+                pageId,
+                null,
+                () =>
+                    _pageLayoutUpdateTrigger.NoteUpdateStarting(
+                        book.ID,
+                        changeCountIfUpdateDue.Value
+                    )
+            );
         }
 
         /// <summary>
@@ -1862,7 +1929,9 @@ namespace Bloom.Edit
             if (CannotSavePage())
                 return;
             _nextSaveMustBeFull |= forceFullSave;
-            MergeCurrentPageThenSave(
+            // A new theme or margins (BookSettingsApi) makes the page layout update due, and then
+            // it runs before the page comes back.
+            SaveThenShowPage(
                 () => _pageSelection.CurrentSelection.Id,
                 // Whatever our caller changed has already said so, via forceFullSave or
                 // _pageHasUnsavedDataDerivedChange.
