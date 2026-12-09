@@ -163,7 +163,8 @@ async function measureFromEdge(
                 (fullBleed && bloomPage.closest(".bloom-mediaBox")) ||
                 bloomPage
             ).getBoundingClientRect();
-            // Sizes give their width in mm, in or px (Letter is 8.5in), so the unit counts.
+            // Sizes give --page-width in mm, in (Letter) or CSS px (Ebook 2x3 and 7x5), so the
+            // unit counts.
             const pageWidthMm = ((value: string) => {
                 const match = /^\s*([\d.]+)(mm|cm|in|px|pt)\s*$/.exec(value);
                 const mmPerUnit: Record<string, number> = {
