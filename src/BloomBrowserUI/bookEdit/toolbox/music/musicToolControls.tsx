@@ -254,8 +254,7 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
             return;
         }
         if (this.state.playing) {
-            MusicToolControls.stopPreviewNarration();
-            this.pausePlaying();
+            this.stopPreview();
             return;
         }
         MusicToolControls.playPageMusic(player);
