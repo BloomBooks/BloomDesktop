@@ -12,7 +12,9 @@ namespace Bloom.web.controllers
     /// which holds Bloom-owned keys for outside services such as Pixabay. A GET of
     /// gateway/&lt;service&gt;?&lt;query&gt; here goes to &lt;gateway&gt;/&lt;service&gt;?&lt;query&gt; there,
     /// with the user's Bloom Library login added, so that the gateway can tie each request to an
-    /// account. The login stays in C#: Bloom's pages never see it.
+    /// account. The login stays in C#: Bloom's pages never see it. Because Bloom's local server
+    /// lets any web page read its answers, only Bloom's own pages may use this; otherwise a page
+    /// on another site could search under the user's account.
     ///
     /// The gateway's answer comes back as it was sent: its status and its JSON body, which carries
     /// details such as { code: "busy", retryAfterSeconds } that the pages read. When the gateway
@@ -23,6 +25,11 @@ namespace Bloom.web.controllers
     {
         // The header in which the gateway looks for the Bloom Library login.
         internal const string kSessionTokenHeader = "X-Bloom-Session-Token";
+
+        // The header that tells the gateway which Bloom Library the login belongs to: "dev" for
+        // the sandbox (dev.bloomlibrary.org), "prod" otherwise. The gateway is always the
+        // production one, so it needs this to check a sandbox login against the right server.
+        internal const string kParseEnvHeader = "X-Bloom-Parse-Env";
 
         // The gateway's services that Bloom's pages may reach through here. Any other service
         // name is an unknown endpoint, so this cannot be used to reach anything else.
@@ -36,20 +43,26 @@ namespace Bloom.web.controllers
 
         private readonly BloomLibraryBookApiClient _client;
         private readonly HttpClient _httpClient;
+        private readonly Func<bool> _useSandbox;
 
         /// <summary>
         /// Created by autofac, which creates the one instance for the project.
         /// </summary>
         public GatewayApi(BloomLibraryBookApiClient client)
-            : this(client, s_httpClient) { }
+            : this(client, s_httpClient, () => BookUpload.UseSandbox) { }
 
         /// <summary>
-        /// Lets tests answer for the gateway.
+        /// Lets tests answer for the gateway and choose the sandbox or production Bloom Library.
         /// </summary>
-        internal GatewayApi(BloomLibraryBookApiClient client, HttpClient httpClient)
+        internal GatewayApi(
+            BloomLibraryBookApiClient client,
+            HttpClient httpClient,
+            Func<bool> useSandbox
+        )
         {
             _client = client;
             _httpClient = httpClient;
+            _useSandbox = useSandbox;
         }
 
         private static HttpClient CreateHttpClient()
@@ -77,16 +90,28 @@ namespace Bloom.web.controllers
 
         /// <summary>
         /// Send the request's query to the gateway's service, with the user's login when they are
-        /// logged in, and reply with what the gateway answered.
+        /// logged in, and reply with what the gateway answered. A request from a page that is not
+        /// Bloom's own is refused with 403 and goes nowhere.
         /// </summary>
         internal async Task PassOnToGateway(ApiRequest request, string service)
         {
+            if (!IsFromBloomsOwnPage(request.Origin, request.FetchSite))
+            {
+                request.Failed(
+                    HttpStatusCode.Forbidden,
+                    "Only Bloom's own pages may use Bloom's API gateway."
+                );
+                return;
+            }
             using var message = new HttpRequestMessage(
                 HttpMethod.Get,
                 GatewayUrl(request, service)
             );
             if (_client.LoggedIn)
+            {
                 message.Headers.Add(kSessionTokenHeader, _client.SessionToken);
+                message.Headers.Add(kParseEnvHeader, _useSandbox() ? "dev" : "prod");
+            }
             HttpResponseMessage response;
             try
             {
@@ -105,6 +130,28 @@ namespace Bloom.web.controllers
                 else
                     request.FailedWithJson(response.StatusCode, body);
             }
+        }
+
+        /// <summary>
+        /// Whether a request with these Origin and Sec-Fetch-Site headers came from one of Bloom's
+        /// own pages. A browser sends no Origin with a GET from a page of the same origin, which is
+        /// how Bloom's pages call this server. In development they may come from the Vite dev
+        /// server instead, on another port of localhost. Every other web page sends its own origin,
+        /// which is refused, as is the "null" origin of a sandboxed frame or a local file.
+        /// However, a page can also load a URL with a plain script tag, which sends no Origin; for
+        /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
+        /// from localhost on another port is "same-site", like the Vite dev server.)
+        /// </summary>
+        internal static bool IsFromBloomsOwnPage(string origin, string fetchSite)
+        {
+            if (fetchSite == "cross-site")
+                return false;
+            if (string.IsNullOrEmpty(origin))
+                return true;
+            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+                return false;
+            return uri.Scheme == Uri.UriSchemeHttp
+                && (uri.Host == "localhost" || uri.Host == "127.0.0.1");
         }
 
         // The gateway URL for the service, with the same query parameters as the request.

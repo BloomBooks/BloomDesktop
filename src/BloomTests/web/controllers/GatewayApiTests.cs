@@ -53,7 +53,15 @@ namespace BloomTests.web.controllers
         }
 
         // Asks gateway/pixabay with the given query, as a page would, and returns what it replied.
-        private PretendRequestInfo Search(string query, bool loggedIn = true)
+        // The origin and fetchSite are the request's Origin and Sec-Fetch-Site headers; a GET from
+        // one of Bloom's own pages has neither.
+        private PretendRequestInfo Search(
+            string query,
+            bool loggedIn = true,
+            bool useSandbox = false,
+            string origin = null,
+            string fetchSite = null
+        )
         {
             var client = loggedIn ? new SignedInClient(kToken) : new BloomLibraryBookApiClient();
             Assert.That(
@@ -61,9 +69,11 @@ namespace BloomTests.web.controllers
                 Is.EqualTo(loggedIn),
                 "test setup failed to set the login"
             );
-            var api = new GatewayApi(client, new HttpClient(_gateway));
+            var api = new GatewayApi(client, new HttpClient(_gateway), () => useSandbox);
             var info = new PretendRequestInfo(
-                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/gateway/pixabay?" + query
+                BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/gateway/pixabay?" + query,
+                origin: origin,
+                fetchSite: fetchSite
             );
             api.PassOnToGateway(new ApiRequest(info, null, null), "pixabay")
                 .GetAwaiter()
@@ -91,8 +101,29 @@ namespace BloomTests.web.controllers
                 sent.Headers.GetValues(GatewayApi.kSessionTokenHeader),
                 Is.EqualTo(new[] { kToken })
             );
+            Assert.That(
+                sent.Headers.GetValues(GatewayApi.kParseEnvHeader),
+                Is.EqualTo(new[] { "prod" })
+            );
             Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
             Assert.That(info.ReplyContents, Is.EqualTo("{\"hits\":[]}"));
+        }
+
+        // A login to the sandbox (dev.bloomlibrary.org) is only good on the dev Parse server.
+        [Test]
+        public void Search_LoggedInToTheSandbox_TellsTheGatewayTheLoginIsForDev()
+        {
+            Search("q=cat", useSandbox: true);
+
+            Assert.That(_gateway.Requests, Has.Count.EqualTo(1));
+            Assert.That(
+                _gateway.Requests[0].Headers.GetValues(GatewayApi.kSessionTokenHeader),
+                Is.EqualTo(new[] { kToken })
+            );
+            Assert.That(
+                _gateway.Requests[0].Headers.GetValues(GatewayApi.kParseEnvHeader),
+                Is.EqualTo(new[] { "dev" })
+            );
         }
 
         [Test]
@@ -105,6 +136,42 @@ namespace BloomTests.web.controllers
                 _gateway.Requests[0].Headers.Contains(GatewayApi.kSessionTokenHeader),
                 Is.False
             );
+            Assert.That(
+                _gateway.Requests[0].Headers.Contains(GatewayApi.kParseEnvHeader),
+                Is.False
+            );
+        }
+
+        // A GET from one of Bloom's own pages carries no Origin; one from the Vite dev server,
+        // which serves Bloom's pages during development, carries a localhost origin.
+        [TestCase(null, null)]
+        [TestCase(null, "same-origin")]
+        [TestCase("http://localhost:5173", null)]
+        [TestCase("http://localhost:5173", "same-site")]
+        [TestCase("http://127.0.0.1:8089", null)]
+        public void Search_FromBloomsOwnPage_GoesToTheGateway(string origin, string fetchSite)
+        {
+            var info = Search("q=cat", origin: origin, fetchSite: fetchSite);
+
+            Assert.That(_gateway.Requests, Has.Count.EqualTo(1));
+            Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
+        }
+
+        // Any other web page open in the user's browser can call Bloom's server, and the server
+        // lets every origin read its replies, so these must be refused before the login is added.
+        [TestCase("https://example.org", null)]
+        [TestCase("https://bloomlibrary.org", null)]
+        [TestCase("http://localhost.example.org", null)]
+        [TestCase("https://localhost:5173", null)]
+        [TestCase("null", null)]
+        // Another site's page can load the URL with a plain script tag, which sends no Origin.
+        [TestCase(null, "cross-site")]
+        public void Search_FromAnotherSite_IsRefused(string origin, string fetchSite)
+        {
+            var info = Search("q=cat", origin: origin, fetchSite: fetchSite);
+
+            Assert.That(info.StatusCode, Is.EqualTo(403));
+            Assert.That(_gateway.Requests, Is.Empty, "nothing should reach the gateway");
         }
 
         // The pages read the gateway's JSON to tell a login that is needed (401), an account that
