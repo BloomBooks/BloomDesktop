@@ -20,6 +20,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { fileURLToPath } from "node:url";
 import { apiPost } from "./api";
 import { editablePageFrame } from "./bookMaking";
 import {
@@ -29,6 +30,17 @@ import {
 import { chooseFileInImageChooser } from "./imageChooser";
 import { realClick } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
+
+/** The full path of one of the pictures in `fixtures/images`, such as "bird.png". */
+export function fixtureImagePath(name: string): string {
+    return Path.resolve(
+        Path.dirname(fileURLToPath(import.meta.url)),
+        "..",
+        "fixtures",
+        "images",
+        name,
+    );
+}
 
 /** The first image on the page: the background picture of the page's first image slot. */
 export const FIRST_IMAGE =
