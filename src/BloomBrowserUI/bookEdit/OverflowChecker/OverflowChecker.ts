@@ -43,6 +43,8 @@ interface ILoadingCkEditor {
 
 // The CKEditor instances on this page that have not finished loading their boxes. None when the
 // page has no CKEditor, as in the off-screen pages of the page layout update.
+// Enhance: waiting for CKEditor is roughly duplicated in toolbox.ts function
+// doWhenCkEditorReadyCore and StyleEditor.ts function AttachToBox.
 function ckEditorsStillLoading(): ILoadingCkEditor[] {
     const ckEditor = (
         window as { CKEDITOR?: { instances: Record<string, ILoadingCkEditor> } }
