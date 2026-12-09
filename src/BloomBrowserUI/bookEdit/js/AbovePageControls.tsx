@@ -74,9 +74,13 @@ const defaultState: IAbovePageControlsState = {
 let currentState: IAbovePageControlsState = defaultState;
 const stateListeners = makeListeners();
 
-// How tall the bar is, in pixels. It is there even when it has no controls, so that the page frame
-// keeps its height, and the page doesn't jump, from one page to the next.
-const kBarHeight = 36;
+// How tall the bar is, in pixels, when its controls fit on one line. It is that tall even when it
+// has no controls, so that the page frame keeps its height, and the page doesn't jump, from one
+// page to the next. Only when the bar is so short of room that its controls' text wraps does it
+// grow taller, so that the page frame below does not cover their second line. The Change Layout
+// switch, with its click area, is 37px tall, so a lower minimum would leave the bar taller on pages
+// that have the switch than on pages that don't.
+const kBarMinHeight = 37;
 
 // The state lives in the workspace's window. A copy of this module bundled into the page frame or
 // the toolbox has a state of its own, which no bar shows, so a call there would silently do
@@ -217,7 +221,7 @@ export const AbovePageControls: React.FunctionComponent = () => {
             className="above-page-controls"
             css={css`
                 flex: none;
-                height: ${kBarHeight}px;
+                min-height: ${kBarMinHeight}px;
                 box-sizing: border-box;
                 display: flex;
                 align-items: center;
@@ -384,7 +388,9 @@ const TemplatePageLabel: React.FunctionComponent<{
             }}
             css={css`
                 // As wide as its text, up to a point, so that it takes no room it doesn't need;
-                // when the bar is short of room it narrows, and the text scrolls inside it.
+                // when the bar is short of room it narrows, and the text scrolls inside it. (It
+                // keeps the default flex-shrink, and the controls beside it have none, so it is
+                // the label that narrows.)
                 field-sizing: content;
                 // so that the minimum width is the whole box, as the controls beside it assume
                 box-sizing: border-box;
