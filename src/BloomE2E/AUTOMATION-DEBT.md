@@ -811,3 +811,117 @@ after them can run anywhere; or make the license check before the install, which
 user with an unlicensed book would want, since they would not have to wait for an install to learn
 that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 619,
 `publish-unlicensed-language.spec.ts`.)
+
+## A collection that fails to load quits an `--e2e` Bloom before its notice
+
+When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` normally shows a
+WinForms notice, "Bloom had a problem loading the ... collection", whose Report button sends the
+problem report (with the `.bloomCollection` file attached when the user has an email address) or
+falls back to the WinForms error reporter. Under `--e2e` it writes the cause to stderr and calls
+`Environment.Exit(1)` instead, because no one is there to dismiss the notice. So a test can check
+that a corrupt collection fails to load, but not what the user is told, and not what the Report
+button sends. Cost: Test Case IDs 48 ("Handle Corrupt Collection File") and 757 ("Failed
+Collection Load Report") stay manual. Fix direction: under `--e2e`, show the notice and let a test
+close it the way `fake-error-reports.spec.ts` closes the fake problems' notices (see "The fake
+notices' Report and extra buttons are not pressed"), and keep the stderr line for runs that do
+not ask for the notice; a report that Report sends would also need somewhere other than the real
+issue tracker to go.
+(Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
+
+## Bloom Library's book status always comes from the real api.bloomlibrary.org
+
+The badges on the Collections tab's book thumbnails come from
+`BloomLibraryBookApiClient.GetLibraryStatusForBooks`, which asks the host in the constant `kHost`,
+`https://api.bloomlibrary.org`; `env=dev` picks the sandbox's data, but the server is always the
+real one. Nothing under `--e2e` points it at a server a test runs, so a test sees only the
+statuses that the sandbox happens to give its books, and cannot put a book in a chosen state
+(harvested, harvest failed, draft, in circulation or not) to check the badge and icons Bloom
+shows for it. Cost: Test Case IDs 106 ("Book Thumbnail Status Badges") and 812 ("Publish Icons
+on Book Thumbnails") stay manual. Fix direction: let `--e2e` name the API host (a command-line
+option, or an `E2eTestingApi` setting read before the first request), so a test can serve the
+status replies itself.
+(Found 2026-12-09 while evaluating Test Case IDs 106 and 812.)
+
+## Installed collections go in the machine's shared folder, not one of the run's own
+
+Installing a BloomPack writes its collection under `ProjectContext.InstalledCollectionsPath`,
+which is always `%LOCALAPPDATA%\SIL\Bloom\Collections`, and Bloom lists the source collections
+it finds there. An `--e2e` Bloom has no folder of its own for them, so a test that installs a
+pack changes the collections that the developer's own Bloom, and every other e2e run on the
+machine, sees, and its result depends on what is already there. `helpers/readerToolsPacks.ts`
+explains why it copies what a pack would give a collection instead of installing the pack. Cost:
+Test Case IDs 166 ("ePUB Generation Performance"), 435 ("RTB Reader Settings Transfer"), 602
+("Install Shell Book BloomPack"), 603 ("BloomPack Template Book"), 604 ("BloomPack Shells
+Translate"), 674 ("SBC BloomPack Responsiveness") and 829 ("New Book Inherits Stage", its manual
+portion) wait on it. Fix direction: let `--e2e` give `InstalledCollectionsPath` a folder of the
+run's own, as the run's settings folder already is.
+(Found 2026-12-09 while evaluating the BloomPack cases.)
+
+## The test fonts include none that Bloom embeds
+
+`PublishHelper` embeds a font in a BloomPUB or ePUB only when Bloom's verdict on it is `ok`, and
+`BloomPubMaker.EmbedFonts` leaves out Andika, the default font, which the reader has already. The
+fonts that bloom-testing-inputs ships under `fonts/` are Alef, whose verdict is `unsuitable`, and
+Luciole, whose verdict is `unknown`, and a clean Windows runner has only Microsoft's fonts, which
+are `unsuitable`. So on the nightly runner no font of a book can be embedded, and a test can check
+only the warnings for fonts that are not. Cost: Test Case ID 193 ("Font Embedding In BloomPUB")
+waits on it. Fix direction: add to bloom-testing-inputs a font that we may redistribute and whose
+metadata Bloom reads as free (`ok`), as its `fonts/README.md` says to add one, so that
+`scripts/install-test-fonts.ps1` installs it with the others.
+(Found 2026-12-09 while evaluating Test Case ID 193.)
+
+## A test cannot switch the keyboard or input method
+
+Bloom behaves differently when a Keyman keyboard or another input processor is active: it turns
+long press off (`keyboarding/useLongpress`, which asks `InputProcessorDetector`), and the editing
+code listens for the composition events that Keyman sends in place of key presses
+(`pageEditingMarkup.ts`). A test types with Playwright's keyboard, which is neither, and nothing
+under `--e2e` switches the Windows input method or Keyman: `E2eTestingApi` has no keyboard
+endpoint, and a CI runner has no Keyman. So no test sees Bloom with an input processor active.
+Cost: Test Case ID 292 ("Keyman Tests") stays manual. Fix direction: an `E2eTestingApi` setting
+that makes `InputProcessorDetector` report an input processor, so the long-press switch can be
+tested, and a helper that types by sending composition events as Keyman does; typing through
+Keyman itself stays manual.
+(Found 2026-12-09 while evaluating Test Case ID 292.)
+
+## A first-install start cannot be tested
+
+The first time Bloom starts on a machine it shows the license and then the prompt about automatic
+updates. Under `--e2e` neither appears: `Program` marks the license accepted instead of showing
+`LicenseDialog`, and `WorkspaceView.ShowAutoUpdateDialogIfNeeded` returns before the prompt, so
+that a run is never stuck on a dialog that no one dismisses. The New Collection wizard, the other
+half of a first start, has entries of its own ("The New Collection wizard's language page is out
+of CDP's reach" and "The New Collection wizard has no folder of its own under `--e2e`"). Cost:
+Test Case ID 647 ("First-Install Wizard Language") stays manual. Fix direction: an `--e2e` option
+that asks for the first-install dialogs, with their buttons reachable over UI Automation or
+CDP. `LicenseDialog` hosts a browser and is opened in the legacy DPI scope, so it first needs the
+fix in "An `--e2e` Bloom crashes when it opens a legacy-DPI dialog that hosts a browser".
+(Found 2026-12-09 while evaluating Test Case ID 647.)
+
+## Help menu commands and links open the system browser, and nothing records it
+
+The Help menu's commands, and links such as the one to a YouTrack issue, go through
+`ProcessExtra.SafeStartInFront`, which starts the system browser or other program under `--e2e`
+too and has no `--e2e` branch. A test cannot see where a command went, and each run opens windows
+on the machine. Cost: Test Case IDs 657 ("Help Menu Commands") and 741 ("YouTrack Link Opens
+Browser") stay manual. Fix direction: under `--e2e`, have `SafeStartInFront` record what it was
+asked to open, readable over an `E2eTestingApi` endpoint, instead of opening it. The log files
+that "Collection menu commands open Notepad and File Explorer" describes go through the same
+method, so that change also closes the log half of that entry; its File Explorer and Save As
+halves go through other code.
+(Found 2026-12-09 while evaluating Test Case IDs 657 and 741.)
+
+## The file chooser does not remember its folder under `--e2e`
+
+`FileIOApi.SelectFileUsingDialog` remembers the folder that a file was chosen from
+(`FilePathMemory.RememberFolderPath`), so that the next chooser of that kind opens there. Under
+`--e2e` it skips that; the comment there, and "Native OS dialogs hang automation", give the
+reason that `FilePathMemory` is machine-wide settings shared with the developer's own Bloom.
+Besides, a test that arms `e2e/nextFileToChoose` never sees the folder that the chooser would
+have opened in. So no test can check that a chooser opens where the last one left off. Cost:
+Test Case ID 745 ("Import Recording Remembers Location") stays manual. Fix direction:
+`FilePathMemory` keeps its folders in static fields, in the running Bloom's memory only, so the
+reason does not seem to hold; check that nothing else stores them, then remember the folder under
+`--e2e` too, and have the armed answer record the chooser's `InitialDirectory`, readable over
+`E2eTestingApi`.
+(Found 2026-12-09 while evaluating Test Case ID 745.)
