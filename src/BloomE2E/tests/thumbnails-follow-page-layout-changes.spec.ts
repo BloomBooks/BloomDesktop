@@ -6,8 +6,8 @@
 // worked out for the layout it was saved in, so a thumbnail of a page saved before the change shows
 // its picture where the old layout put it: after a switch to Edge to Edge, the front cover's picture
 // was pushed against the left edge of its wider picture area. Bloom records such a change in the
-// book, and once the page being edited has been shown again it brings every page up to date behind
-// a progress box (the page layout update), which saves each page and redraws the page list.
+// book, and before it shows the page being edited again it brings every page up to date behind a
+// progress box (the page layout update), which saves each page and redraws the page list.
 //
 // Each test makes a book from the "A Family Learns about Immunisations" shell, whose pictures are
 // fitted to their picture areas, makes one change while the cover is the page being edited, and

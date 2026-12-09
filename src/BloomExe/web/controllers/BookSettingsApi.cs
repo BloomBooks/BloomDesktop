@@ -204,24 +204,16 @@ namespace Bloom.Api
                     var tag2 = _bookSelection.CurrentSelection.CollectionSettings.Language2Tag;
                     _editingView.SetActiveLanguages(showL1, tag1 == tag2 ? showL3 : showL2, showL3);
                     // Todo: save the content languages
-                    var oldTheme = _bookSelection
-                        .CurrentSelection
-                        .BookInfo
-                        .AppearanceSettings
-                        .CssThemeName;
                     var book = _bookSelection.CurrentSelection;
                     var appearanceSettings = book.BookInfo.AppearanceSettings;
+                    var oldTheme = appearanceSettings.CssThemeName;
                     var placementBefore = appearanceSettings.PropertiesThatPlaceThingsOnThePage;
                     appearanceSettings.UpdateFromDynamic(newAppearance);
                     // A new theme, margins and so on change where things sit on the pages, which
                     // leaves the measurements the page layout update recorded stale.
                     if (appearanceSettings.PropertiesThatPlaceThingsOnThePage != placementBefore)
                         BookProcessor.RecordPageLayoutChanged(book.OurHtmlDom, book.ID);
-                    var newTheme = _bookSelection
-                        .CurrentSelection
-                        .BookInfo
-                        .AppearanceSettings
-                        .CssThemeName;
+                    var newTheme = appearanceSettings.CssThemeName;
                     if (newTheme != oldTheme)
                     {
                         // Flag that the theme changed in a way that we need to update the pagelist html. (BL-16005)
@@ -229,7 +221,7 @@ namespace Bloom.Api
                             _editingView.ThemeChanged = true;
                     }
 
-                    _bookSelection.CurrentSelection.SettingsUpdated();
+                    book.SettingsUpdated();
 
                     // we want a "full" save, which means that the <links> in the <head> can be regenerated, i.e. in response
                     // to a change in the CssTheme from/to legacy that requires changing between "basePage.css" and "basePage-legacy-5-6.css"

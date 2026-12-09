@@ -1,9 +1,9 @@
 // The page layout update (BookProcessor.UpdatePageLayoutIfNeededThen in Bloom): Bloom brings every
 // page of a book up to its current page layout, behind an "Update Book" progress box in the Edit
-// tab, and then shows the page it was on again. The Edit tab runs it once a page has been shown,
-// after anything (a new page size or theme) has recorded a page layout change while the book was
-// open; for a book that was already behind when first shown, only the All Pages view runs it
-// (Bloom's PageLayoutUpdateTrigger decides).
+// tab, and then shows the page it was on again. The Edit tab runs it straight after the save that
+// records a page layout change (a new page size or theme), before showing the page again; for a
+// book that was already behind when first shown, only the All Pages view runs it, once a page has
+// been shown (Bloom's PageLayoutUpdateTrigger decides).
 //
 // The saved book records how far it is up to date in a meta element, pageLayoutUpdateLevel, which
 // is missing in a book from an older Bloom. Removing it makes a book look like one of those, which
@@ -11,6 +11,7 @@
 
 import * as fs from "node:fs";
 import { expect, type Page } from "@playwright/test";
+import { apiGet } from "./api";
 import { bookHtmlPath } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
 import { slowed } from "../fixtures/slowMode";
@@ -72,6 +73,19 @@ export function makeBookLookOlder(bookFolder: string): void {
             `The book in ${bookFolder} records no pageLayoutUpdateLevel to remove.`,
         );
     fs.writeFileSync(path, changed, "utf8");
+}
+
+/**
+ * Whether the page layout update is running on the book in the Edit tab, or is due to start
+ * (EditingModel.IsPageLayoutUpdateUnderwayOrDue in Bloom).
+ */
+export async function isPageLayoutUpdateUnderwayOrDue(
+    page: Page,
+): Promise<boolean> {
+    return (
+        (await apiGet(page, "e2e/isPageLayoutUpdateUnderwayOrDue")).body ===
+        "true"
+    );
 }
 
 /**

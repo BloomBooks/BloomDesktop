@@ -13,7 +13,10 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiGet, apiGetJson, apiPost } from "./api";
 import { copyToClipboard, pasteFromClipboard } from "./clipboard";
-import { kPageLayoutUpdateTimeout } from "./pageLayoutUpdate";
+import {
+    isPageLayoutUpdateUnderwayOrDue,
+    kPageLayoutUpdateTimeout,
+} from "./pageLayoutUpdate";
 import {
     chooseFromSelectedBookMenuByTestId,
     listEditableBooks,
@@ -677,10 +680,7 @@ export async function waitForEditTabSettled(
                 const quietFor = Date.now() - unchangedSince;
                 if (quietFor < kEditTabQuietPeriodMs)
                     return `Editing, but page ${now.pageId} last announced itself ${quietFor}ms ago`;
-                if (
-                    (await apiGet(page, "e2e/isPageLayoutUpdateUnderwayOrDue"))
-                        .body === "true"
-                ) {
+                if (await isPageLayoutUpdateUnderwayOrDue(page)) {
                     // The update will empty the editor and load the page again when it is done.
                     lastReading = "";
                     return "Editing, but Bloom is about to bring the book's pages up to date";
@@ -704,10 +704,7 @@ export async function waitForEditTabSettled(
  * waitForEditTabSettled). Otherwise return at once.
  */
 export async function waitForAnyPageLayoutUpdate(page: Page): Promise<void> {
-    if (
-        (await apiGet(page, "e2e/isPageLayoutUpdateUnderwayOrDue")).body ===
-        "true"
-    )
+    if (await isPageLayoutUpdateUnderwayOrDue(page))
         await waitForEditTabSettled(page);
 }
 

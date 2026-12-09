@@ -53,6 +53,10 @@ function ckEditorsStillLoading(): ILoadingCkEditor[] {
     );
 }
 
+// The loading editors that already have a listener to rebuild the scroll bars once they are ready,
+// so that each rebuild put off while they load does not add another.
+const editorsBeingWaitedFor = new WeakSet<ILoadingCkEditor>();
+
 // logically a function of OverflowChecker, but it doesn't need any member variables, and with the
 // way the old JQuery code here is messing with 'this', it's easier to just call it as an independent function
 function getElementsThatCanOverflowOrNeedToBeResized(
@@ -1022,11 +1026,14 @@ export default class OverflowChecker {
             // editors are ready instead.
             const loading = ckEditorsStillLoading();
             if (loading.length > 0) {
-                loading.forEach((editor) =>
-                    editor.on("instanceReady", () =>
-                        OverflowChecker.fixScrollBarsSoon(page),
-                    ),
-                );
+                loading
+                    .filter((editor) => !editorsBeingWaitedFor.has(editor))
+                    .forEach((editor) => {
+                        editorsBeingWaitedFor.add(editor);
+                        editor.on("instanceReady", () =>
+                            OverflowChecker.fixScrollBarsSoon(page),
+                        );
+                    });
                 return;
             }
             cleanupNiceScroll();

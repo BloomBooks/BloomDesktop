@@ -117,12 +117,11 @@ namespace Bloom.web.controllers
             );
 
             // GET returns true while the page layout update is running on the book in the Edit
-            // tab, or will start once the page being shown reports that it is ready
-            // (EditingModel.IsPageLayoutUpdateUnderwayOrDue). After a change such as a new page
-            // size the Edit tab shows the page as usual, and only then runs the update, which
-            // empties the editor and refuses page clicks, so a test that acts on the page in
-            // between loses its action. Needs the UI thread, which is the one that changes the
-            // book this reads. Read-only.
+            // tab, or is due to start (EditingModel.IsPageLayoutUpdateUnderwayOrDue). In a book
+            // from an older Bloom, the Edit tab shows a page as usual, and only then runs the
+            // update, which empties the editor and refuses page clicks, so a test that acts on the
+            // page in between loses its action. Needs the UI thread, which is the one that changes
+            // the book this reads. Read-only.
             apiHandler.RegisterBooleanEndpointHandler(
                 kApiUrlPart + "isPageLayoutUpdateUnderwayOrDue",
                 request => _editingModel.IsPageLayoutUpdateUnderwayOrDue,

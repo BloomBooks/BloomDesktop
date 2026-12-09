@@ -838,16 +838,12 @@ namespace Bloom.Edit
                 () =>
                 {
                     pageId = changeBookAndChoosePage();
-                    var changeCount = BookProcessor.PageLayoutChangeCount(book.ID);
-                    if (
-                        BookProcessor.IsPageLayoutUpdateUnderway(book)
-                        || !IsPageLayoutUpdateDue(book, changeCount)
-                    )
+                    changeCountIfUpdateDue = ChangeCountIfPageLayoutUpdateShouldStart(book);
+                    if (changeCountIfUpdateDue == null)
                     {
                         ifShowingPageNow?.Invoke();
                         return pageId;
                     }
-                    changeCountIfUpdateDue = changeCount;
                     return null; // empty the editor: ProcessBook must have the book to itself
                 },
                 actionChangesTheBook: actionChangesTheBook
@@ -864,16 +860,7 @@ namespace Bloom.Edit
                     RunOffTheApiLock(() => ReturnToPageAfterPageLayoutUpdate(book, pageId, null));
                 return;
             }
-            RunPageLayoutUpdateThenReturnToPage(
-                book,
-                pageId,
-                null,
-                () =>
-                    _pageLayoutUpdateTrigger.NoteUpdateStarting(
-                        book.ID,
-                        changeCountIfUpdateDue.Value
-                    )
-            );
+            RunPageLayoutUpdateThenReturnToPage(book, pageId, null, changeCountIfUpdateDue);
         }
 
         /// <summary>
@@ -1034,13 +1021,12 @@ namespace Bloom.Edit
         /// calls and would otherwise block behind the handler that got us here. Finally we navigate
         /// back and hand control on.
         /// </remarks>
-        /// <param name="updateStarting">If given, runs just before the page layout update itself
-        /// starts. It does not run if the user went to another page first (see
-        /// RunPageLayoutUpdateThenReturnToPage).</param>
+        /// <param name="changeCount">If given, the update is the one that PageLayoutUpdateTrigger
+        /// found due at this count of page layout changes (see RunPageLayoutUpdateThenReturnToPage).</param>
         public bool UpdatePageLayoutIfNeededThen(
             string pageId,
             Action afterPageReloaded,
-            Action updateStarting = null
+            int? changeCount = null
         )
         {
             var book = CurrentBook;
@@ -1051,11 +1037,12 @@ namespace Bloom.Edit
             );
             if (outcome != SaveOutcome.Saved)
                 return false;
-            RunPageLayoutUpdateThenReturnToPage(book, pageId, afterPageReloaded, updateStarting);
+            RunPageLayoutUpdateThenReturnToPage(book, pageId, afterPageReloaded, changeCount);
             return true;
         }
 
-        // Decides, as each page is shown, whether the page layout update should run now.
+        // Decides, each time a page has been shown or is about to be shown again after a save that
+        // changed the book, whether the page layout update should run now.
         private readonly PageLayoutUpdateTrigger _pageLayoutUpdateTrigger =
             new PageLayoutUpdateTrigger();
 
@@ -1064,7 +1051,7 @@ namespace Bloom.Edit
 
         /// <summary>
         /// True while the page layout update is running on the current book, or is due to start
-        /// once the page being shown reports that it is ready (UpdatePageLayoutAfterPageShownIfNeeded).
+        /// (see IsPageLayoutUpdateDue).
         /// For e2e tests, which must not act on the Edit tab until such an update is over. Must be
         /// read on the UI thread, which is the one that changes the book.
         /// </summary>
@@ -1076,7 +1063,7 @@ namespace Bloom.Edit
                 if (book == null)
                     return false;
                 return BookProcessor.IsPageLayoutUpdateUnderway(book)
-                    || IsPageLayoutUpdateDue(book, BookProcessor.PageLayoutChangeCount(book.ID));
+                    || ChangeCountIfPageLayoutUpdateShouldStart(book) != null;
             }
         }
 
@@ -1108,22 +1095,25 @@ namespace Bloom.Edit
             _otherPagesShowing = otherPagesShowing;
             var book = CurrentBook;
             var pageId = CurrentPage?.Id;
-            // Already running (the user chose All Pages while the page was getting ready, so both
-            // asked): that update is rewriting the book on another thread, so do not read the book.
-            if (
-                book == null
-                || string.IsNullOrEmpty(pageId)
-                || BookProcessor.IsPageLayoutUpdateUnderway(book)
-            )
+            if (book == null || string.IsNullOrEmpty(pageId))
                 return;
+            var changeCount = ChangeCountIfPageLayoutUpdateShouldStart(book);
+            if (changeCount == null)
+                return;
+            UpdatePageLayoutIfNeededThen(pageId, null, changeCount);
+        }
+
+        // If the page layout update should start now on book, the number of page layout changes
+        // recorded for it, which NoteUpdateStarting needs once it does start; otherwise null. It
+        // should not start while one is already running (the user chose All Pages while the page
+        // was getting ready, so both asked): that update is rewriting the book on another thread,
+        // so do not read the book.
+        private int? ChangeCountIfPageLayoutUpdateShouldStart(Book.Book book)
+        {
+            if (BookProcessor.IsPageLayoutUpdateUnderway(book))
+                return null;
             var changeCount = BookProcessor.PageLayoutChangeCount(book.ID);
-            if (!IsPageLayoutUpdateDue(book, changeCount))
-                return;
-            UpdatePageLayoutIfNeededThen(
-                pageId,
-                null,
-                () => _pageLayoutUpdateTrigger.NoteUpdateStarting(book.ID, changeCount)
-            );
+            return IsPageLayoutUpdateDue(book, changeCount) ? changeCount : (int?)null;
         }
 
         /// <summary>
@@ -1134,10 +1124,10 @@ namespace Bloom.Edit
         /// </summary>
         /// <remarks>
         /// The page layout update is BookProcessor.ProcessBook going through every page of the book
-        /// and rewriting it. Both of the things in the Edit tab that start one (the AI image editor,
-        /// and a page being shown after a page layout change; see
-        /// UpdatePageLayoutAfterPageShownIfNeeded) come through here, because both have to do all
-        /// of this, not just the first line.
+        /// and rewriting it. Everything in the Edit tab that starts one comes through here, because each
+        /// has to do all of this, not just the first line: the AI image editor, a save that has made
+        /// the update due (a new page size or theme; see SaveThenShowPage), and a page shown while
+        /// the update is due (UpdatePageLayoutAfterPageShownIfNeeded).
         ///
         /// The update does not start inside the API request that asked for it. That request's
         /// handler may be holding Bloom's global API sync lock, and the update loads pages
@@ -1161,18 +1151,22 @@ namespace Bloom.Edit
         /// Once the update has started, CannotSavePage refuses clicks on other pages until it is
         /// done.
         /// </remarks>
+        /// <param name="changeCount">If given, the update is the one that PageLayoutUpdateTrigger
+        /// found due at this count of page layout changes, and the trigger is told when it starts
+        /// (not if the user went to another page first).</param>
         private void RunPageLayoutUpdateThenReturnToPage(
             Book.Book book,
             string pageId,
             Action afterPageReloaded,
-            Action updateStarting
+            int? changeCount
         )
         {
             RunOffTheApiLock(() =>
             {
                 if (CurrentBook != book || _stateMachine.CurrentState != State.NoPage)
                     return;
-                updateStarting?.Invoke();
+                if (changeCount != null)
+                    _pageLayoutUpdateTrigger.NoteUpdateStarting(book.ID, changeCount.Value);
                 BookProcessor.UpdatePageLayoutIfNeededThen(
                     book,
                     _webSocketServer,
