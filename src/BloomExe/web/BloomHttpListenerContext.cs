@@ -44,14 +44,12 @@ namespace Bloom.web
         string RawUrl { get; }
 
         /// <summary>
-        /// The request's Origin header (e.g. "https://example.org"), or null when the browser did
-        /// not send one, as for a GET from a page of the same origin.
+        /// The request's Origin header, or null if the client didn't send one.
         /// </summary>
         string Origin { get; }
 
         /// <summary>
-        /// The request's Sec-Fetch-Site header ("same-origin", "same-site", "cross-site" or
-        /// "none"), or null when the client did not send one.
+        /// The request's Sec-Fetch-Site header, or null if the client didn't send one.
         /// </summary>
         string FetchSite { get; }
         System.Uri Url { get; }

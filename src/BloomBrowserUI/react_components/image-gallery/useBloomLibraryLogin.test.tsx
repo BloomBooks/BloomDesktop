@@ -25,9 +25,6 @@ type PendingRequest = { url: string; answer: (data: string) => void };
 let requests: PendingRequest[];
 let container: HTMLDivElement;
 
-function tokenRequests() {
-    return requests.filter((r) => r.url.endsWith("account/sessionToken"));
-}
 async function answer(request: PendingRequest, data: string) {
     await act(async () => {
         request.answer(data);
@@ -65,32 +62,29 @@ afterEach(() => {
 
 describe("useBloomLibraryLogin", () => {
     it("gives the gallery the login token that Bloom reports", async () => {
-        expect(tokenRequests(), "should ask Bloom for the token").toHaveLength(
-            1,
-        );
+        expect(requests, "should ask Bloom for the token").toHaveLength(1);
+        expect(requests[0].url).toContain("account/sessionToken");
         expect(latest.bloomSessionToken).toBeUndefined();
 
-        await answer(tokenRequests()[0], "r:sessionToken1");
+        await answer(requests[0], "r:sessionToken1");
 
         expect(latest.bloomSessionToken).toBe("r:sessionToken1");
     });
 
     it("gives the gallery no token when nobody is logged in", async () => {
-        await answer(tokenRequests()[0], "");
+        await answer(requests[0], "");
 
         expect(latest.bloomSessionToken).toBeUndefined();
     });
 
     it("asks for the token again when the login changes, and gives the gallery the new one", async () => {
-        await answer(tokenRequests()[0], "");
+        await answer(requests[0], "");
         expect(latest.bloomSessionToken).toBeUndefined();
 
         await changeLogin();
 
-        expect(tokenRequests(), "a login change should ask again").toHaveLength(
-            2,
-        );
-        await answer(tokenRequests()[1], "r:afterLogin");
+        expect(requests, "a login change should ask again").toHaveLength(2);
+        await answer(requests[1], "r:afterLogin");
         expect(latest.bloomSessionToken).toBe("r:afterLogin");
     });
 

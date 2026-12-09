@@ -146,28 +146,18 @@ namespace BloomTests.web.controllers
 
         // Any other web page open in the user's browser can call Bloom's server, and the server
         // lets every origin read its replies, so these must be refused.
-        [TestCase("https://example.org")]
-        [TestCase("https://bloomlibrary.org")]
-        [TestCase("http://localhost.example.org")]
-        [TestCase("https://localhost:5173")]
-        [TestCase("null")]
-        public void SessionToken_FromAnotherOrigin_IsRefused(string origin)
+        // A plain script tag on another site's page sends no Origin, only Sec-Fetch-Site.
+        [TestCase("https://example.org", null)]
+        [TestCase("https://bloomlibrary.org", null)]
+        [TestCase("http://localhost.example.org", null)]
+        [TestCase("https://localhost:5173", null)]
+        [TestCase("null", null)]
+        [TestCase(null, "cross-site")]
+        public void SessionToken_FromAnotherSite_IsRefused(string origin, string fetchSite)
         {
             var api = MakeApi(isTeamCollection: false, loggedIn: true);
 
-            var info = AskForSessionToken(api, origin);
-
-            Assert.That(info.StatusCode, Is.EqualTo(403));
-            Assert.That(info.ReplyContents, Does.Not.Contain("someSessionToken"));
-        }
-
-        // Another site's page can load the URL with a plain script tag, which sends no Origin.
-        [Test]
-        public void SessionToken_CrossSiteWithoutOrigin_IsRefused()
-        {
-            var api = MakeApi(isTeamCollection: false, loggedIn: true);
-
-            var info = AskForSessionToken(api, null, "cross-site");
+            var info = AskForSessionToken(api, origin, fetchSite);
 
             Assert.That(info.StatusCode, Is.EqualTo(403));
             Assert.That(info.ReplyContents, Does.Not.Contain("someSessionToken"));
