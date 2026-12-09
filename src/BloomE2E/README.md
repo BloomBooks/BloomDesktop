@@ -205,6 +205,9 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/addPageDialog.ts` — open, read, scroll and close the real Add Page dialog, and add a
   page through it. Tests that only need a page in their book call `addPage` instead.
 - `helpers/files.ts` — `fingerprintFolder`, `isInsideFolder`, for checks against the disk.
+- `helpers/folders.ts` — `copyFolder` and `removeFolder`, to copy and delete a book, a collection
+  or any folder whose path may not be ASCII, which `fs.cpSync` and `fs.rmSync` mishandle under
+  Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
@@ -572,7 +575,24 @@ than any file under `src/BloomExe`, and its error names the newer file; a run ag
 build would otherwise fail in exactly the way a real regression does. Rebuild, or, to test the
 working tree instead, start a Vite dev server and name its port in `BLOOM_E2E_VITE_PORT`; the
 fixture then passes `--vite-port` to Bloom, which loads every React control from the dev server,
-and the bundle's age no longer matters.
+and the Edit tab's page loads `bookEdit/editablePage.ts` and everything it imports from there
+too, so the fixture skips its check of the bundle's age.
+
+The dev server does not reach two things, and a run that needs either one tests what was last
+built:
+
+- **A script that Bloom's C# adds with a plain `AddJavascriptFile("<name>.js".ToLocalhost())`**,
+  with no dev-server branch beside it. Bloom serves such a script from `output/browser` whatever
+  `--vite-port` says, and with `BLOOM_E2E_VITE_PORT` set nothing checks its age. Today that is
+  `bookPreviewBundle.js`, which `Book.AddPreviewJavascript` puts into the Collection tab's book
+  preview, page thumbnails and printing, so a change to
+  `collectionsTab/collectionsTabBookPane/bookPreview.ts` or what it imports needs a rebuilt bundle.
+- **The C#.** The fixture still refuses a `Bloom.dll` that is older than `src/BloomExe`. Rebuild
+  it with a plain `dotnet build src/BloomExe/BloomExe.csproj` from the repository root.
+  `build/agent-dotnet.sh` will not do, because it builds into its own tree under `output/agent`,
+  and the suite launches the `Bloom.exe` in `output/Debug` or `output/Release`. A plain build
+  fails with MSB3027 while a Bloom is running from that folder, so stop that Bloom first, or ask
+  the developer when it is theirs.
 
 ```bash
 # In one terminal, in src/BloomBrowserUI. Set PORT as well as --port: the port in

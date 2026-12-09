@@ -81,6 +81,75 @@ namespace BloomTests.Book
                 .HasSpecifiedNumberOfMatchesForXpath("//video[@preload='none']", 1);
         }
 
+        // A book's head with its user styles and both named cover-color rules, the legacy one
+        // first, which is not where a newly made rule would go, so a rule that moves shows.
+        private const string kHeadWithBothCoverColorRules =
+            @"<style type='text/css' title='userModifiedStyles'></style>
+            <style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #B2CC7D !important;}</style>
+            <style type='text/css' name='appearanceCoverBackgroundColor'>.bloom-page { --cover-background-color: #B2CC7D; }</style>";
+
+        private static string[] NamesOfCoverColorRulesInOrder(Bloom.Book.Book book)
+        {
+            return book
+                .RawDom.SafeSelectNodes("//head/style[@name]")
+                .Cast<SafeXmlElement>()
+                .Select(e => e.GetAttribute("name"))
+                .ToArray();
+        }
+
+        [Test]
+        public void SetCoverColor_NewColor_KeepsTheRulesWhereTheyWere()
+        {
+            SetDom("", kHeadWithBothCoverColorRules);
+            var book = CreateBook();
+            var orderBefore = NamesOfCoverColorRulesInOrder(book);
+            Assert.That(
+                orderBefore,
+                Is.EqualTo(new[] { "legacyCoverBackgroundColor", "appearanceCoverBackgroundColor" })
+            ); // sanity: creating the book left them as they were
+
+            book.SetCoverColor("#777777");
+
+            Assert.That(NamesOfCoverColorRulesInOrder(book), Is.EqualTo(orderBefore));
+            Assert.That(GetLegacyCoverColorStyleNode(book).InnerText, Does.Contain("#777777"));
+            Assert.That(
+                GetAppearanceCoverBackgroundFallbackStyleNode(book).InnerText,
+                Does.Contain("#777777")
+            );
+        }
+
+        [Test]
+        public void SetCoverColor_SameColorAgain_LeavesTheHeadAsItWas()
+        {
+            SetDom("", kHeadWithBothCoverColorRules);
+            var book = CreateBook();
+            book.SetCoverColor("#777777");
+            var headBefore = book.OurHtmlDom.Head.OuterXml;
+
+            book.SetCoverColor("#777777");
+
+            Assert.That(book.OurHtmlDom.Head.OuterXml, Is.EqualTo(headBefore));
+        }
+
+        [Test]
+        public void SetCoverColor_SecondCopyOfTheLegacyRule_IsRemoved()
+        {
+            SetDom(
+                "",
+                kHeadWithBothCoverColorRules
+                    + "<style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #000000 !important;}</style>"
+            );
+            var book = CreateBook();
+
+            book.SetCoverColor("#777777");
+
+            var legacyRules = book
+                .RawDom.SafeSelectNodes("//style[@name='legacyCoverBackgroundColor']")
+                .ToArray();
+            Assert.That(legacyRules.Length, Is.EqualTo(1));
+            Assert.That(legacyRules[0].InnerText, Does.Contain("#777777"));
+        }
+
         [Test]
         public void SetCoverColor_UpdatesEverything()
         {
@@ -1103,6 +1172,54 @@ namespace BloomTests.Book
             book.UpdateDomFromEditedPage(dom, out _, needToDoFullSave: false, out var changed);
 
             Assert.That(changed, Is.True);
+        }
+
+        [Test]
+        public void UpdateDomFromEditedPage_LeavesThePicturesOfOtherPagesAlone()
+        {
+            // Saving a page writes that one page to disk when nothing book-wide changed, so the
+            // save may change nothing in memory outside the page. A picture's alt is set from its
+            // description as the page is saved (BL-17400); a picture on another page must keep
+            // the alt that it has, here none.
+            SetDom(
+                @"<div class='bloom-page numberedPage' id='pageSaved'>
+					<div class='bloom-canvas'><img id='imgSaved' src='saved.png'/></div>
+				</div>
+				<div class='bloom-page numberedPage' id='pageNotSaved'>
+					<div class='bloom-canvas'><img id='imgNotSaved' src='other.png'/></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var otherImg = (SafeXmlElement)
+                book.OurHtmlDom.SelectSingleNode("//img[@id='imgNotSaved']");
+            Assert.That(
+                otherImg.HasAttribute("alt"),
+                Is.False,
+                "test setup: the other page's picture should start with no alt"
+            );
+
+            book.UpdateDomFromEditedPage(
+                book.GetEditableHtmlDomForPage(book.GetPage("pageSaved")),
+                out var pageToSaveToDisk,
+                needToDoFullSave: false,
+                out _
+            );
+
+            // GetAttribute answers "" for a missing attribute too, so the alt's presence is checked
+            // on its own.
+            var savedImg = (SafeXmlElement)
+                pageToSaveToDisk.SelectSingleNode(".//img[@id='imgSaved']");
+            Assert.That(
+                savedImg.HasAttribute("alt") ? savedImg.GetAttribute("alt") : null,
+                Is.EqualTo(""),
+                "The saved page's own picture, which has no description, should get an empty alt."
+            );
+            Assert.That(
+                otherImg.HasAttribute("alt"),
+                Is.False,
+                "Saving one page gave a picture on another page an alt. Only the saved page is "
+                    + "written to disk, so that change stays in memory and is never written."
+            );
         }
 
         [Test]
@@ -6905,6 +7022,164 @@ namespace BloomTests.Book
             AssertThatXmlIn
                 .Dom(bookDom.RawDom)
                 .HasSpecifiedNumberOfMatchesForXpath(hashTimingsXpath, 1);
+        }
+
+        /// <summary>
+        /// Makes a book whose one page shows the test video <paramref name="fileName"/> trimmed to
+        /// 0.5 s to 1.5 s, copying the video into the book's video folder (whose path it returns in
+        /// <paramref name="videoPath"/>). Returns the page's video container.
+        /// </summary>
+        private SafeXmlElement SetUpBookWithTrimmedTestVideo(
+            string fileName,
+            out Bloom.Book.Book book,
+            out string videoPath
+        )
+        {
+            SetDom(
+                $@"<div id='bloomDataDiv'></div>
+				<div class='bloom-page'>
+					<div class='marginBox'>
+						<div class='bloom-videoContainer'>
+							<video>
+								<source src='video/{Uri.EscapeDataString(fileName)}#t=0.5,1.5'></source>
+							</video>
+						</div>
+					</div>
+				</div>"
+            );
+            book = CreateBook();
+            var videoFolder = Path.Combine(book.FolderPath, "video");
+            Directory.CreateDirectory(videoFolder);
+            videoPath = Path.Combine(videoFolder, fileName);
+            RobustFile.Copy(
+                FileLocationUtilities.GetFileDistributedWithApplication(
+                    _pathToTestVideos,
+                    fileName
+                ),
+                videoPath
+            );
+            return book.OurHtmlDom.SafeSelectNodes(
+                    ".//div[contains(@class, 'bloom-videoContainer')]"
+                )[0] as SafeXmlElement;
+        }
+
+        /// <summary>
+        /// The brightness (0 to 255) of the frame of the video at <paramref name="videoPath"/> that shows at
+        /// <paramref name="seconds"/>, averaged over the whole frame by Bloom's ffmpeg.
+        /// </summary>
+        private static int BrightnessOfFrameAt(string videoPath, double seconds)
+        {
+            using var rawFrame = TempFile.WithExtension(".raw");
+            var result = SIL.CommandLineProcessing.CommandLineRunner.Run(
+                SignLanguageApi.FfmpegProgram,
+                $"-hide_banner -y -i \"{videoPath}\" -ss {seconds.ToString(CultureInfo.InvariantCulture)} -frames:v 1 -vf scale=1:1 -pix_fmt gray -f rawvideo \"{rawFrame.Path}\"",
+                "",
+                60,
+                new NullProgress()
+            );
+            Assert.That(result.ExitCode, Is.EqualTo(0), result.StandardError);
+            return RobustFile.ReadAllBytes(rawFrame.Path)[0];
+        }
+
+        /// <summary>
+        /// A trimmed video publishes as the stretch that the user kept (BL-17253). Each test video lasts
+        /// 2 s at 10 fps and gets brighter with each frame, so the brightness of a frame tells when it
+        /// shows:
+        /// - "One keyframe.mp4" (H.264) has a keyframe only at its start. A cut that only copies the
+        ///   video stream can start only on a keyframe, so it would publish an empty video.
+        /// - "Odd size.mp4" (H.264, 161x121, one keyframe) cannot be re-encoded to H.264 at its own size.
+        /// They were made with a full ffmpeg:
+        /// ffmpeg -f lavfi -i "color=c=black:s=160x120:r=10:d=2,format=yuv420p,geq=lum='N*12':cb=128:cr=128" -c:v libx264 -pix_fmt yuv420p -g 100 -crf 10 -an "One keyframe.mp4"
+        /// ffmpeg -f lavfi -i "color=c=black:s=161x121:r=10:d=2,format=yuv444p,geq=lum='N*12':cb=128:cr=128" -c:v libx264 -pix_fmt yuv444p -g 100 -crf 10 -an "Odd size.mp4"
+        /// </summary>
+        [TestCase("One keyframe.mp4")]
+        [TestCase("Odd size.mp4")]
+        public void PrepareBookVideoForPublishing_TrimmedVideo_PublishesTheTrimmedStretch(
+            string fileName
+        )
+        {
+            var videoContainer = SetUpBookWithTrimmedTestVideo(
+                fileName,
+                out var book,
+                out var originalPath
+            );
+            Assert.That(
+                SignLanguageApi
+                    .GetVideoDuration(SignLanguageApi.GetVideoCharacteristicsOutput(originalPath))
+                    .TotalSeconds,
+                Is.EqualTo(2.0).Within(0.1),
+                "test setup: the test video should last 2 seconds"
+            );
+            var brightnessAtTrimStart = BrightnessOfFrameAt(originalPath, 0.5);
+            Assert.That(
+                BrightnessOfFrameAt(originalPath, 0.4) + 12,
+                Is.LessThan(brightnessAtTrimStart),
+                "test setup: each frame of the test video should be clearly brighter than the one before"
+            );
+
+            var publishedPath = SignLanguageApi.PrepareVideoForPublishing(
+                videoContainer,
+                book.FolderPath,
+                videoControls: false
+            );
+
+            Assert.That(publishedPath, Is.Not.EqualTo(originalPath), "the video should be trimmed");
+            var publishedDescription = SignLanguageApi.GetVideoCharacteristicsOutput(publishedPath);
+            Assert.That(
+                publishedDescription,
+                Does.Contain("Video: h264"),
+                "the published video should be H.264"
+            );
+            Assert.That(
+                SignLanguageApi.GetVideoDuration(publishedDescription).TotalSeconds,
+                Is.EqualTo(1.0).Within(0.15),
+                "the published video should be the stretch from 0.5 s to 1.5 s"
+            );
+            Assert.That(
+                BrightnessOfFrameAt(publishedPath, 0),
+                Is.EqualTo(brightnessAtTrimStart).Within(6),
+                "the published video should start with the frame at 0.5 s"
+            );
+            var src = videoContainer.SelectSingleNode("video/source").GetAttribute("src");
+            Assert.That(src, Is.EqualTo($"video/{Path.GetFileName(publishedPath)}"));
+        }
+
+        /// <summary>
+        /// A trimmed video that ffmpeg cannot trim into a video that plays publishes whole, keeping its
+        /// timings, rather than as a broken file. Our ffmpeg cannot decode VP9, and copying a VP9 stream
+        /// into an MP4 writes a file that cannot be read. "VP9.webm" was made with a full ffmpeg:
+        /// ffmpeg -f lavfi -i "testsrc=size=160x120:rate=10:duration=2" -c:v libvpx-vp9 -b:v 50k -g 5 -keyint_min 5 -an VP9.webm
+        /// </summary>
+        [Test]
+        public void PrepareBookVideoForPublishing_TrimThatFfmpegCannotMake_PublishesTheWholeVideo()
+        {
+            var videoContainer = SetUpBookWithTrimmedTestVideo(
+                "VP9.webm",
+                out var book,
+                out var originalPath
+            );
+            Assert.That(
+                SignLanguageApi.GetVideoCharacteristicsOutput(originalPath),
+                Does.Contain("Video: vp9"),
+                "test setup: the test video should be VP9"
+            );
+
+            var publishedPath = SignLanguageApi.PrepareVideoForPublishing(
+                videoContainer,
+                book.FolderPath,
+                videoControls: false
+            );
+
+            Assert.That(publishedPath, Is.EqualTo(originalPath));
+            Assert.That(
+                Directory.GetFiles(Path.GetDirectoryName(originalPath)).Select(Path.GetFileName),
+                Is.EquivalentTo(new[] { "VP9.webm" }),
+                "the failed trim should leave no file behind"
+            );
+            Assert.That(
+                videoContainer.SelectSingleNode("video/source").GetAttribute("src"),
+                Is.EqualTo("video/VP9.webm#t=0.5,1.5")
+            );
         }
 
         /// <summary>

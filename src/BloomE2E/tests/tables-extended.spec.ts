@@ -47,6 +47,7 @@ import {
     expectSameRect,
     kEdgeTolerance,
 } from "../helpers/geometry";
+import { pressCopyKeys, pressPasteKeys } from "../helpers/clipboard";
 import { chooseImageFile } from "../helpers/images";
 import { pressKey, pressKeyIn } from "../helpers/keys";
 import { realClick } from "../helpers/realClick";
@@ -257,9 +258,10 @@ test.describe("more ways to use a table", () => {
     });
 
     // A table has to fit the space its section gives it, and the section here has just lost half
-    // its width. The table library answers that on its own: a column's minimum width gives way to
-    // an equal share of the table when 60px each will not fit, and columns with widths in pixels
-    // shrink in proportion. See buildColumnTemplate in bloom-table's src/table-renderer.ts.
+    // its width. The table library answers that on its own: each column keeps a minimum width (an
+    // equal share of the table when the minimums will not all fit), and columns with widths in
+    // pixels share what the minimums leave in proportion. See buildTrackTemplate in bloom-table's
+    // src/table-renderer.ts.
     test("re-fits the table to a section that has been made narrower", async ({
         page,
     }) => {
@@ -670,9 +672,11 @@ test.describe("more ways to use a table", () => {
 
         await step("Press Ctrl+C and Ctrl+V in the cell", async () => {
             // Ctrl+C then Ctrl+V with the caret in a cell copies and pastes text. What it must
-            // not do is copy and paste the canvas element the cell is in.
-            await pressKey(page, "Control+c");
-            await pressKey(page, "Control+v");
+            // not do is copy and paste the canvas element the cell is in. The keys reach the
+            // page's handlers, and the copy and the paste go through Bloom's clipboard, not the
+            // Windows one (helpers/clipboard.ts).
+            await pressCopyKeys(page);
+            await pressPasteKeys(page);
             expect(
                 await getCanvasElementCount(page),
                 "Ctrl+C and Ctrl+V with the caret in a cell should not copy the canvas element.",

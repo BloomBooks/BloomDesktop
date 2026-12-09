@@ -21,6 +21,7 @@ export interface IAudioRecorder {
         deshroudPhraseDelimiters?:
             | ((page: HTMLElement | null) => void)
             | undefined,
+        showImageDescriptions?: boolean,
     ) => Promise<void>;
     bumpUp: (number) => void;
     bumpDown: (number) => void;
