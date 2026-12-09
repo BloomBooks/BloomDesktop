@@ -81,6 +81,49 @@ const parseHeaders = {
 };
 
 /**
+ * How long to wait before each new try of a read that the sandbox's server failed with a 5xx
+ * answer: about a minute in all. The sandbox has outages shorter than that, in which its
+ * parse-server answers 500 with no text to any query (BL-17406). A server that is still failing
+ * after these tries fails the read.
+ */
+export const SANDBOX_READ_RETRY_DELAYS_MS = [2000, 5000, 15000, 40000];
+
+/**
+ * GET `url` from the sandbox, trying again after each of `retryDelaysMs` while the server answers
+ * with a 5xx status or the request does not reach it. Any other answer, 4xx included, is returned
+ * at once: it says something about the request, which a new try would not change. Only for reads,
+ * because a write that the server failed may still have been made. Throws, saying `describe` and
+ * every try's status, when the last try fails too.
+ */
+export async function getFromSandboxRetryingServerErrors(
+    url: string,
+    headers: Record<string, string>,
+    describe: string,
+    retryDelaysMs: readonly number[] = SANDBOX_READ_RETRY_DELAYS_MS,
+): Promise<Response> {
+    const failures: string[] = [];
+    for (let attempt = 0; ; attempt++) {
+        let failure: string;
+        try {
+            const response = await fetch(url, { headers });
+            if (response.status < 500) return response;
+            failure = `${response.status}: ${await response.text()}`;
+        } catch (error) {
+            failure = `no answer (${(error as Error).message})`;
+        }
+        failures.push(failure);
+        if (attempt >= retryDelaysMs.length)
+            throw new Error(
+                `The sandbox's server failed ${failures.length} tries of ${describe}, the last with ` +
+                    `${failure}. Each try got: ${failures.join("; ")}.`,
+            );
+        await new Promise((resolve) =>
+            setTimeout(resolve, retryDelaysMs[attempt]),
+        );
+    }
+}
+
+/**
  * Query the sandbox's book records with this parse "where" clause, as the signed-in user when a
  * login is given (the website sends the session token for a user's own records, so a test does
  * too). Returns the records in no particular order.
@@ -93,10 +136,14 @@ async function queryBooksOnDevServer(
     const url =
         `${DEV_PARSE_SERVER_URL}/classes/books?where=${encodeURIComponent(JSON.stringify(where))}` +
         `&include=uploader&keys=title,bookInstanceId,tags,uploader,draft,baseUrl,createdAt,brandingProjectName,harvestState,harvestStartedAt,updatedAt&limit=1000`;
-    const headers = login
+    const headers: Record<string, string> = login
         ? { ...parseHeaders, "X-Parse-Session-Token": login.sessionToken }
         : parseHeaders;
-    const response = await fetch(url, { headers });
+    const response = await getFromSandboxRetryingServerErrors(
+        url,
+        headers,
+        `a query for ${describe} on the parse-server`,
+    );
     if (!response.ok)
         throw new Error(
             `The sandbox parse-server answered ${response.status} to a query for ${describe}: ${await response.text()}`,
