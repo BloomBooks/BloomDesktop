@@ -2476,9 +2476,10 @@ export async function expectPictureInsideCell(
 }
 
 /**
- * Add a row below row `afterRow` with the table's row menu (clicking the first cell first, so the
- * table's chrome is showing), and wait until the table has gained it. `why` finishes the failure
- * message, e.g. "after leaving the page and coming back".
+ * Add a row below row `afterRow` with the table's row menu, and wait until the table has gained
+ * it. The menu acts on the selected cell, so this first clicks the row's first cell (which also
+ * shows the table's chrome). `why` finishes the failure message, e.g. "after leaving the page
+ * and coming back".
  */
 export async function addRowFromMenu(
     page: Page,
@@ -2487,7 +2488,7 @@ export async function addRowFromMenu(
     tableIndex = 0,
 ): Promise<void> {
     const rowsBefore = (await getTableShape(page, tableIndex)).rows;
-    await clickCell(page, 0, 0, tableIndex);
+    await clickCell(page, afterRow, 0, tableIndex);
     await openTableMenu(page, "row", afterRow, tableIndex);
     await clickTableMenuCommand(page, "Add Row Below");
     await expect
@@ -2495,6 +2496,28 @@ export async function addRowFromMenu(
             message: `The row menu's Add Row Below should have added a row ${why}.`,
         })
         .toBe(rowsBefore + 1);
+}
+
+/**
+ * Add a column right of column `afterColumn` with the table's column menu, and wait until the
+ * table has gained it. As in addRowFromMenu, this first clicks the column's top cell, since the
+ * menu acts on the selected cell. `why` finishes the failure message.
+ */
+export async function addColumnFromMenu(
+    page: Page,
+    why: string,
+    afterColumn = 0,
+    tableIndex = 0,
+): Promise<void> {
+    const columnsBefore = (await getTableShape(page, tableIndex)).columns;
+    await clickCell(page, 0, afterColumn, tableIndex);
+    await openTableMenu(page, "column", afterColumn, tableIndex);
+    await clickTableMenuCommand(page, "Add Column Right");
+    await expect
+        .poll(async () => (await getTableShape(page, tableIndex)).columns, {
+            message: `The column menu's Add Column Right should have added a column ${why}.`,
+        })
+        .toBe(columnsBefore + 1);
 }
 
 /**

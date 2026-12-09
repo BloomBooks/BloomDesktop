@@ -257,9 +257,10 @@ test.describe("more ways to use a table", () => {
     });
 
     // A table has to fit the space its section gives it, and the section here has just lost half
-    // its width. The table library answers that on its own: a column's minimum width gives way to
-    // an equal share of the table when 60px each will not fit, and columns with widths in pixels
-    // shrink in proportion. See buildColumnTemplate in bloom-table's src/table-renderer.ts.
+    // its width. The table library answers that on its own: each column keeps a minimum width (an
+    // equal share of the table when the minimums will not all fit), and columns with widths in
+    // pixels share what the minimums leave in proportion. See buildTrackTemplate in bloom-table's
+    // src/table-renderer.ts.
     test("re-fits the table to a section that has been made narrower", async ({
         page,
     }) => {
