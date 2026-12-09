@@ -2015,10 +2015,20 @@ export default class AudioRecording implements IAudioRecorder {
             shouldScrollToElement: true,
             suppressHighlightIfNoAudio: true,
         });
+        // Playback may have been stopped while we waited (a click on the bar above the page, for
+        // one); then there is nothing to start.
+        if (!this.listening) {
+            return;
+        }
         this.setStatus("listen", Status.Active);
         return this.playCurrentInternalAsync();
     }
     private listening = false;
+
+    /** True while Play, Check or Listen to the Whole Page is playing. */
+    public isPlaying(): boolean {
+        return this.listening || !this.getMediaPlayer().paused;
+    }
 
     // This is currently used in Motion, which removes all the current
     // audio markup afterwards. If we use it in this tool, we need to do more,

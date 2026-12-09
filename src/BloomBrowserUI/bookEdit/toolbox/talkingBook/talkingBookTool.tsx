@@ -1,5 +1,6 @@
 import {
     kShowImageDescriptionsClass,
+    reportImageDescriptionsAbovePage,
     unwrapDescribedImages,
 } from "../imageDescription/imageDescriptionUtils";
 import { kBloomCanvasClass } from "../canvas/canvasElementConstants";
@@ -7,7 +8,6 @@ import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { beginLoadSynphonySettings } from "../readers/readerTools";
 import { IToolboxSettings } from "../toolbox";
 import { getPageIframeBody } from "../../../utils/shared";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import { getAudioRecorder, getOrCreateAudioRecorder } from "./audioRecording";
 import * as AudioRecorder from "./audioRecording";
 import ToolboxToolReactAdaptor from "../toolboxToolReactAdaptor";
@@ -152,6 +152,16 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         }
     }
 
+    // Stops Play, Check or Listen to the Whole Page, if one is playing. See ITool.stopPlayback.
+    // Only then: stopPlaybackAsync also puts the tool's highlight and its next button back as
+    // they are after playback, which would disturb an idle tool.
+    public stopPlayback() {
+        const audioRecorder = getAudioRecorder();
+        if (audioRecorder?.isPlaying()) {
+            void audioRecorder.stopPlaybackAsync();
+        }
+    }
+
     // The bloom-describedImage wrappers and the visible "|" phrase-delimiter spans. Everything else
     // this tool adds is bloom-ui, not in the DOM (the ::highlight registry), or tool state, which
     // detachFromPage deals with.
@@ -174,7 +184,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         super.detachFromPage();
         getCanvasElementManager()?.resumeCanvasElementEditing();
         // With the image descriptions gone, a game page's Play tab is available again.
-        getToolboxBundleExports()?.redrawGameTabs();
+        const body = getPageIframeBody();
+        if (body) {
+            reportImageDescriptionsAbovePage(body);
+        }
     }
 
     // Called whenever the user edits text.
