@@ -1079,9 +1079,14 @@ async function dragInlineImageDownTo(
     const blockLocator = inlineImageBlock(page, groupSelector, languageTag);
     // A few pixels inside the edge of the window, so the mouse stays over the page.
     const edgeMarginPx = 10;
-    // Each round moves the picture down by most of a window, so a block several windows tall
-    // needs several. More rounds than this means the picture is not moving.
-    const maxRounds = 6;
+    // Each round brings the drop point up by the room the window has below the picture, so a tall
+    // picture in a short window, as at 200% zoom on the nightly runner, takes many rounds. A round
+    // can lose ground when the picture changes dock or the text reflows, so only several rounds
+    // in a row that bring the drop point no more than a few pixels nearer mean that the picture
+    // is not moving.
+    const maxRoundsWithoutProgress = 3;
+    let nearestPx = Number.POSITIVE_INFINITY;
+    let roundsWithoutProgress = 0;
     for (let round = 0; ; round++) {
         const picture = await pictureRectInView(
             page,
@@ -1101,11 +1106,16 @@ async function dragInlineImageDownTo(
             });
             return;
         }
-        if (round >= maxRounds)
+        const distancePx = dropY - viewBottomY;
+        if (distancePx < nearestPx - edgeMarginPx) {
+            nearestPx = distancePx;
+            roundsWithoutProgress = 0;
+        } else if (++roundsWithoutProgress >= maxRoundsWithoutProgress)
             throw new Error(
-                `After ${maxRounds} rounds of dragging inline image ${id} down and scrolling ` +
+                `After ${round} rounds of dragging inline image ${id} down and scrolling ` +
                     `the page, the point just below its block is still ` +
-                    `${Math.round(dropY - viewBottomY)}px below the window, so the picture ` +
+                    `${Math.round(distancePx)}px below the window, and the last ` +
+                    `${maxRoundsWithoutProgress} rounds brought it no nearer, so the picture ` +
                     `cannot be dragged there.`,
             );
         // Carry the picture as far down as the window shows. Bloom stops it at the bottom of the
@@ -1126,7 +1136,7 @@ async function dragInlineImageDownTo(
                 view.scrollBy(0, Math.min(wantedPx, pictureTopInView - 20));
             },
             {
-                wantedPx: dropY - viewBottomY + 2 * edgeMarginPx,
+                wantedPx: distancePx + 2 * edgeMarginPx,
                 pictureTopOnScreen: moved.y,
                 blockTopOnScreen: block.y,
             },
