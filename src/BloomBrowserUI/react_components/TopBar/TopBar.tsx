@@ -15,6 +15,7 @@ import {
 } from "../../bloomMaterialUITheme";
 import { ScopedCssBaseline } from "@mui/material";
 import { TopBarContextMenu } from "./TopBarContextMenu";
+import { TabRequestQueue } from "./tabRequestQueue";
 
 export type WorkspaceTabId = "collection" | "edit" | "publish";
 
@@ -87,6 +88,11 @@ export function useWorkspaceTabInfo(): IWorkspaceTabInfo {
     );
 }
 
+// Asks Bloom to switch to the given tab. Its promise settles when Bloom has finished switching.
+function postSelectTab(tab: WorkspaceTabId) {
+    return postJson("workspace/selectTab", { tab });
+}
+
 export const TopBar: React.FunctionComponent = () => {
     const state = useWorkspaceTabInfo();
     const topBarRef = React.useRef<HTMLDivElement>(null);
@@ -96,20 +102,23 @@ export const TopBar: React.FunctionComponent = () => {
         return getActiveWorkspaceTab(tabStates);
     }, [tabStates]);
 
+    // One queue for the life of the top bar, so that it knows which request is still open.
+    const [tabRequests] = React.useState(
+        () => new TabRequestQueue(postSelectTab),
+    );
+
     const handleSelectTab = React.useCallback(
         (tab: WorkspaceTabId) => {
             const tabState = tabStates[tab];
 
-            if (
-                tabState === "active" ||
-                tabState === "hidden" ||
-                tabState === "disabled"
-            ) {
+            if (tabState === "hidden" || tabState === "disabled") {
                 return;
             }
-            postJson("workspace/selectTab", { tab });
+            // The queue decides whether a click on the active tab needs a request: activeTab is
+            // out of date while a request is open, and for a moment after Bloom answers one.
+            void tabRequests.request(tab, activeTab);
         },
-        [tabStates],
+        [tabStates, activeTab, tabRequests],
     );
 
     const getColorForTab = React.useCallback(
