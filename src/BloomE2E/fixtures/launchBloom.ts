@@ -38,6 +38,7 @@ import { slowed } from "./slowMode";
 import { registrationFileOf } from "../helpers/registration";
 import type { ITestUser } from "../helpers/teamCollection";
 import { copyFolder } from "../helpers/folders";
+import { runPowerShell } from "../helpers/fileExplorer";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -1435,6 +1436,12 @@ function isProcessAlive(pid: number): boolean {
     }
 }
 
+/** The Bloom that describeBloomProcess describes: every launched Bloom has these. */
+export type IBloomProcessRef = Pick<
+    ILaunchedBloom,
+    "bloomPid" | "httpPort" | "cdpPort"
+>;
+
 /**
  * What a launched Bloom was doing when a wait on it gave up, for that wait's error message: whether
  * its process is alive, busy, responding and showing a window or dialog, whether its WebView2
@@ -1443,21 +1450,19 @@ function isProcessAlive(pid: number): boolean {
  * that are not yet the shell; a Bloom that never got there has exited, sits idle, or has no
  * WebView2 at all. Each part is best effort and says so when it cannot tell.
  */
-export async function describeBloomProcess(bloom: {
-    pid: number;
-    httpPort: number;
-    cdpPort: number;
-}): Promise<string> {
+export async function describeBloomProcess(
+    bloom: IBloomProcessRef,
+): Promise<string> {
     const [processState, http, cdp] = await Promise.all([
-        describeProcessState(bloom.pid),
+        describeProcessState(bloom.bloomPid),
         describeHttpServer(bloom.httpPort),
         describeCdpTargets(bloom.cdpPort),
     ]);
-    const windows = isProcessAlive(bloom.pid)
-        ? `\n  Its visible windows: ${visibleWindowTitles(bloom.pid)}.`
+    const windows = processState.alive
+        ? `\n  Its visible windows: ${visibleWindowTitles(bloom.bloomPid)}.`
         : "";
     return (
-        `Bloom's process (pid ${bloom.pid}): ${processState}${windows}\n` +
+        `Bloom's process (pid ${bloom.bloomPid}): ${processState.text}${windows}\n` +
         `  Its HTTP server on port ${bloom.httpPort}: ${http}\n` +
         `  Its CDP endpoint on 127.0.0.1:${bloom.cdpPort} lists: ${cdp}`
     );
@@ -1466,61 +1471,65 @@ export async function describeBloomProcess(bloom: {
 // How long describeBloomProcess watches the process's processor time, to tell busy from idle.
 const PROCESS_SAMPLE_MS = 2000;
 
-/** Part of describeBloomProcess: the process's own state, from Windows. */
-async function describeProcessState(pid: number): Promise<string> {
+/**
+ * Part of describeBloomProcess: the process's own state, from Windows. `alive` is false only when
+ * Windows says that the process has exited, not when its state could not be read.
+ */
+async function describeProcessState(
+    pid: number,
+): Promise<{ alive: boolean; text: string }> {
     // Get-Process's Responding is false when the window's thread has not pumped messages for five
     // seconds, which is what Windows shows as "Not Responding". The WebView2 browser process is a
     // child of the process that hosts it, so the children say whether WebView2 started at all.
     const script = `
 $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
 if (-not $p) { '{"alive":false}'; exit }
+$children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { $_.Name })
 $before = $p.TotalProcessorTime.TotalSeconds
 Start-Sleep -Milliseconds ${PROCESS_SAMPLE_MS}
 $p.Refresh()
 if ($p.HasExited) { '{"alive":false}'; exit }
-$children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { $_.Name })
 [pscustomobject]@{
   alive = $true
   responding = $p.Responding
-  cpuBefore = $before
-  cpuAfter = $p.TotalProcessorTime.TotalSeconds
+  cpuUsedSeconds = $p.TotalProcessorTime.TotalSeconds - $before
   workingSetMb = [math]::Round($p.WorkingSet64 / 1MB)
   startedSecondsAgo = [math]::Round(((Get-Date) - $p.StartTime).TotalSeconds)
   children = $children
 } | ConvertTo-Json -Compress`;
     try {
-        const output = await new Promise<string>((resolve, reject) =>
-            execFile(
-                "powershell",
-                ["-NoProfile", "-NonInteractive", "-Command", script],
-                { encoding: "utf8", timeout: slowed(30000) },
-                (error, stdout) => (error ? reject(error) : resolve(stdout)),
-            ),
-        );
-        const state = JSON.parse(output.trim()) as {
-            alive: boolean;
-            responding?: boolean;
-            cpuBefore?: number;
-            cpuAfter?: number;
-            workingSetMb?: number;
-            startedSecondsAgo?: number;
-            children?: string[];
-        };
-        if (!state.alive) return "it has exited.";
-        const cpuUsed = (state.cpuAfter ?? 0) - (state.cpuBefore ?? 0);
-        const webView2Count = (state.children ?? []).filter((name) =>
+        const state = JSON.parse(
+            await runPowerShell(script, {}, slowed(30000)),
+        ) as
+            | { alive: false }
+            | {
+                  alive: true;
+                  responding: boolean;
+                  cpuUsedSeconds: number;
+                  workingSetMb: number;
+                  startedSecondsAgo: number;
+                  children: string[];
+              };
+        if (!state.alive) return { alive: false, text: "it has exited." };
+        const webView2Count = state.children.filter((name) =>
             /^msedgewebview2\.exe$/i.test(name),
         ).length;
-        return (
-            `alive, started ${state.startedSecondsAgo}s ago, ` +
-            `${state.responding ? "responding" : "NOT responding"}, ` +
-            `used ${cpuUsed.toFixed(2)}s of processor time in the last ` +
-            `${PROCESS_SAMPLE_MS / 1000}s, working set ${state.workingSetMb} MB, ` +
-            `${webView2Count} WebView2 child process(es)` +
-            ` (children: ${(state.children ?? []).join(", ") || "none"}).`
-        );
+        return {
+            alive: true,
+            text:
+                `alive, started ${state.startedSecondsAgo}s ago, ` +
+                `${state.responding ? "responding" : "NOT responding"}, ` +
+                `used ${state.cpuUsedSeconds.toFixed(2)}s of processor time in the last ` +
+                `${PROCESS_SAMPLE_MS / 1000}s, working set ${state.workingSetMb} MB, ` +
+                `${webView2Count} WebView2 child process(es)` +
+                ` (children: ${state.children.join(", ") || "none"}).`,
+        };
     } catch (error) {
-        return `(could not read its state: ${(error as Error).message.split("\n")[0]})`;
+        // Not known to have exited, so the caller still lists its windows.
+        return {
+            alive: true,
+            text: `(could not read its state: ${(error as Error).message.replace(/\s+/g, " ").trim()})`,
+        };
     }
 }
 
