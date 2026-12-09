@@ -925,3 +925,20 @@ Fix direction: check that nothing else stores the folders, then remember the fol
 too, and have the armed answer record the chooser's `InitialDirectory`, readable over
 `E2eTestingApi`.
 (Found 2026-12-09 while evaluating Test Case ID 745.)
+
+## A test cannot give the Image Chooser an image collection of its own
+
+The Image Chooser lists and searches the image collections installed on the machine, such as Art of
+Reading, under "This Computer". It reads them only from `ImageGalleryApi.LocalCollectionsBaseFolder`,
+which is always `%ProgramData%\SIL\ImageCollections`, and nothing under `--e2e` points it
+elsewhere. A CI runner has no collection there, and on a developer's machine the results depend on
+what is installed. Writing a fixture into that folder would change what every Bloom on the machine
+sees. So no test can search a small known collection, pick a picture from it and check what lands
+on the page. Cost: Test Case ID 801 ("Image Chooser") stays manual. Fix direction: under `--e2e`,
+give the machine-wide `%ProgramData%\SIL` folder a stand-in of the run's own, so a test can put a
+small collection (an `index.txt` and an `images` folder) in its `ImageCollections` before Bloom
+starts. Bloom builds two paths from that folder, `LocalCollectionsBaseFolder` and
+`ProjectContext.GetBloomCommonDataFolder()` (the machine's xMatter packs), so one override covers
+both. The fix in "Installed collections go in the machine's shared folder, not one of the run's
+own" redirects only the per-user `ProjectContext.AppDataPath`, which does not reach this folder.
+(Found 2026-12-09 while evaluating Test Case ID 801.)
