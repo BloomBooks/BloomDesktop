@@ -104,15 +104,9 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// The origin of the page that made this request, as the browser reports it, or null if
-        /// it did not say (as for a GET from a page of the same origin).
+        /// The value of the named request header, or null if the request did not carry it.
         /// </summary>
-        public string Origin => _requestInfo.Origin;
-
-        /// <summary>
-        /// The request's Sec-Fetch-Site header, or null if the client did not send one.
-        /// </summary>
-        public string FetchSite => _requestInfo.FetchSite;
+        public string GetHeader(string name) => _requestInfo.GetHeader(name);
 
         /// <summary>
         /// This is safe to use with axios.Post. See BL-4901. There, not returning any text at all

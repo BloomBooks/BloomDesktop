@@ -53,8 +53,6 @@ namespace BloomTests.web.controllers
         }
 
         // Asks gateway/pixabay with the given query, as a page would, and returns what it replied.
-        // The origin and fetchSite are the request's Origin and Sec-Fetch-Site headers; a GET from
-        // one of Bloom's own pages has neither.
         private PretendRequestInfo Search(
             string query,
             bool loggedIn = true,
@@ -63,17 +61,23 @@ namespace BloomTests.web.controllers
             string fetchSite = null
         )
         {
-            var client = loggedIn ? new SignedInClient(kToken) : new BloomLibraryBookApiClient();
+            var client = loggedIn
+                ? new SignedInClient(kToken, useSandbox)
+                : new BloomLibraryBookApiClient();
             Assert.That(
                 client.LoggedIn,
                 Is.EqualTo(loggedIn),
                 "test setup failed to set the login"
             );
-            var api = new GatewayApi(client, new HttpClient(_gateway), () => useSandbox);
+            var api = new GatewayApi(client, new HttpClient(_gateway));
+            var headers = new Dictionary<string, string>();
+            if (origin != null)
+                headers["Origin"] = origin;
+            if (fetchSite != null)
+                headers["Sec-Fetch-Site"] = fetchSite;
             var info = new PretendRequestInfo(
                 BloomServer.ServerUrlWithBloomPrefixEndingInSlash + "api/gateway/pixabay?" + query,
-                origin: origin,
-                fetchSite: fetchSite
+                headers: headers
             );
             api.PassOnToGateway(new ApiRequest(info, null, null), "pixabay")
                 .GetAwaiter()
@@ -101,28 +105,24 @@ namespace BloomTests.web.controllers
                 sent.Headers.GetValues(GatewayApi.kSessionTokenHeader),
                 Is.EqualTo(new[] { kToken })
             );
-            Assert.That(
-                sent.Headers.GetValues(GatewayApi.kParseEnvHeader),
-                Is.EqualTo(new[] { "prod" })
-            );
             Assert.That(info.StatusCode, Is.EqualTo(0), "the request should not fail");
             Assert.That(info.ReplyContents, Is.EqualTo("{\"hits\":[]}"));
         }
 
         // A login to the sandbox (dev.bloomlibrary.org) is only good on the dev Parse server.
-        [Test]
-        public void Search_LoggedInToTheSandbox_TellsTheGatewayTheLoginIsForDev()
+        [TestCase(false, "prod")]
+        [TestCase(true, "dev")]
+        public void Search_LoggedIn_TellsTheGatewayWhichParseTheLoginIsFor(
+            bool useSandbox,
+            string expected
+        )
         {
-            Search("q=cat", useSandbox: true);
+            Search("q=cat", useSandbox: useSandbox);
 
             Assert.That(_gateway.Requests, Has.Count.EqualTo(1));
             Assert.That(
-                _gateway.Requests[0].Headers.GetValues(GatewayApi.kSessionTokenHeader),
-                Is.EqualTo(new[] { kToken })
-            );
-            Assert.That(
                 _gateway.Requests[0].Headers.GetValues(GatewayApi.kParseEnvHeader),
-                Is.EqualTo(new[] { "dev" })
+                Is.EqualTo(new[] { expected })
             );
         }
 

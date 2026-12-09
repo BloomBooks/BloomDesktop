@@ -412,6 +412,12 @@ namespace Bloom.WebLibraryIntegration
             return request;
         }
 
+        /// <summary>
+        /// Whether this client talks to the sandbox Bloom Library (dev.bloomlibrary.org), so that
+        /// its login is good only on the dev Parse server.
+        /// </summary>
+        internal virtual bool UsesSandbox => BookUpload.UseSandbox;
+
         private void SetCommonHeadersAndParameters(
             RestRequest request,
             bool forceUseProductionData = false
@@ -422,7 +428,7 @@ namespace Bloom.WebLibraryIntegration
 
             if (Program.RunningUnitTests)
                 request.AddQueryParameter("env", "unit-test");
-            else if (BookUpload.UseSandbox && !forceUseProductionData)
+            else if (UsesSandbox && !forceUseProductionData)
                 request.AddQueryParameter("env", "dev");
         }
 
