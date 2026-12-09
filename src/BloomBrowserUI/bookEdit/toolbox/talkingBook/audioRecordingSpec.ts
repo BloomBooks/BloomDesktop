@@ -3036,6 +3036,26 @@ describe("audio recording tests", () => {
             expect(getSplitHighlightTexts()).toEqual([[], [], []]);
         });
 
+        // BL-17413: on the title page, the title, the contributions and the funding are three
+        // text boxes in the same marginBox. Each should get its own playback order controls.
+        it("gives playback order controls to every text box when text boxes share a parent", async () => {
+            SetupIFrameFromHtml(
+                '<div id="page1" class="bloom-page titlePage"><div class="marginBox">' +
+                    '<div id="tg1" class="bloom-translationGroup"><div class="bloom-editable" lang="en"><p>Title</p></div></div>' +
+                    '<div id="tg2" class="bloom-translationGroup"><div class="bloom-editable" lang="en"><p>Contributions</p></div></div>' +
+                    '<div id="tg3" class="bloom-translationGroup"><div class="bloom-editable" lang="en"><p>Funding</p></div></div>' +
+                    "</div></div>",
+            );
+
+            const recording = new AudioRecording();
+            await recording.setShowPlaybackOrderMode(true);
+
+            const tabindexes = ["tg1", "tg2", "tg3"].map((id) =>
+                getFrameElementById("page", id)!.getAttribute("tabindex"),
+            );
+            expect(tabindexes).toEqual(["1", "2", "3"]);
+        });
+
         it("uses only ui-enableHighlight descendants for current highlight when its own background is disabled", async () => {
             SetupIFrameFromHtml(
                 '<div id="page1"><div class="bloom-editable" data-audiorecordingmode="Sentence"><p><span id="span1" class="audio-sentence ui-disableHighlight"><span class="ui-enableHighlight">One</span>&nbsp;&nbsp; <span class="ui-enableHighlight">Two</span></span></p></div></div>',
