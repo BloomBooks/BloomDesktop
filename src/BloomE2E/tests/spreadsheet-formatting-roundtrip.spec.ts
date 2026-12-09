@@ -14,16 +14,11 @@
 //
 // A person records with a microphone; the test gives each sentence the Talking Book tool marked a
 // recording file, as a recording would (addNarration in helpers/talkingBook.ts).
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -60,6 +55,7 @@ import {
     setRecordingMode,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -69,12 +65,6 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 const kGroup = ".bloom-translationGroup";
 
@@ -327,7 +317,7 @@ test("text formatted with the selection toolbar keeps its formatting through a s
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const original = await step(
@@ -480,7 +470,7 @@ test("text formatted with the selection toolbar keeps its formatting through a s
             await goToPage(page, contentPage.id);
             const box = await clickInGroup(page, kGroup, "en");
             await expect(box).toHaveText(kText, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 useInnerText: true,
             });
             const plainColor = (await getTextRunFormatting(box, "Start")).color;

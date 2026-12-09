@@ -64,9 +64,39 @@ namespace Bloom.Api
         // in normal operation.
         public static IBloomWebSocketServer Instance { get; internal set; }
 
+        /// <summary>
+        /// Set by a unit test to stand in for <see cref="ApplicationUpdateSupport.IsDev"/>, which is
+        /// always false in unit tests because their channel is
+        /// <see cref="ApplicationUpdateSupport.kChannelNameForUnitTests"/>. Null uses the real channel.
+        /// </summary>
+        internal static bool? IsDeveloperBuildForUnitTests;
+
+        /// <summary>
+        /// Whether a send to a socket that is not available is reported as a NonFatalProblem, and
+        /// not only logged. A user's Bloom only logs it. A developer's Bloom reports it, except while
+        /// e2e tests run: every Bloom that they start counts as a developer build, a page commonly
+        /// closes its socket while Bloom is sending to it, and the e2e tests fail on any problem
+        /// that Bloom reports (BL-17384).
+        /// </summary>
+        private static bool ReportsUnavailableSockets =>
+            (IsDeveloperBuildForUnitTests ?? ApplicationUpdateSupport.IsDev)
+            && !Program.RunningE2eTests;
+
         public BloomWebSocketServer()
         {
             Instance = this;
+        }
+
+        /// <summary>
+        /// Adds a connection as if a page had opened it, so that a unit test can see what
+        /// <see cref="SendBundle"/> does with it.
+        /// </summary>
+        internal void AddConnectionForUnitTests(IWebSocketConnection socket)
+        {
+            lock (_connectionLock)
+            {
+                _allSockets.Add(socket);
+            }
         }
 
         public void Init(string port)
@@ -241,28 +271,22 @@ namespace Bloom.Api
                             }
                             catch (ConnectionNotAvailableException)
                             {
-                                if (!ApplicationUpdateSupport.IsDev)
-                                {
-                                    // We don't want to bother users with this, but we do want to know about it.
-                                    Logger.WriteEvent(
-                                        "web socket was available, until actually trying to send"
-                                    );
-                                    continue;
-                                }
-                                ReportConnectionError(socket, eventObject, eventBundle);
+                                ReportOrLogConnectionError(
+                                    socket,
+                                    eventObject,
+                                    eventBundle,
+                                    "web socket was available, until actually trying to send"
+                                );
                             }
                         }
                         else
                         {
-                            if (!ApplicationUpdateSupport.IsDev)
-                            {
-                                // We don't want to bother users with this, but we do want to know about it.
-                                Logger.WriteEvent(
-                                    "web socket is not available when trying to send"
-                                );
-                                continue;
-                            }
-                            ReportConnectionError(socket, eventObject, eventBundle);
+                            ReportOrLogConnectionError(
+                                socket,
+                                eventObject,
+                                eventBundle,
+                                "web socket is not available when trying to send"
+                            );
                         }
                     }
                     catch (Exception error)
@@ -275,19 +299,28 @@ namespace Bloom.Api
             }
         }
 
-        private void ReportConnectionError(
+        private void ReportOrLogConnectionError(
             IWebSocketConnection socket,
             dynamic eventObject,
-            dynamic eventBundle
+            dynamic eventBundle,
+            string logMessage
         )
         {
+            if (!ReportsUnavailableSockets)
+            {
+                // We don't want to bother users or e2e tests with this, but we do want to know about it.
+                Logger.WriteEvent(logMessage);
+                return;
+            }
+
             // In mid-April 2022, we realized that we were not checking for IsAvailable and were getting
             // lots of Sentry errors on the original call: `socket?.Send(eventObject.ToString());`.
             // So we started only calling `Send` if `socket.IsAvailable` but also started sending
             // Sentry errors with more info, hoping to discern why we are getting into that state so much.
             // We did get over 200 reports for "web socket is not available when trying to send"
             // but the info did not give us any more understanding. So we decided to stop sending the Sentry
-            // reports. For now, we'll bother devs if they get into this situation. But it may soon
+            // reports. For now, we'll bother devs if they get into this situation, though not while e2e
+            // tests run (see ReportsUnavailableSockets). But it may soon
             // be evident that we don't want to even do that. See BL-11124.
             // Note that while we don't have an explanation of why/how this happens at all for nulls or
             // so often for !IsAvailable, we are hopeful that users aren't actually losing important events.

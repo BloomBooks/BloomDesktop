@@ -17,6 +17,7 @@
 // Change Layout mode (see undo.ts).
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * A key, or a combination, in Playwright's own notation: "Enter", "Backspace", "ArrowDown",
@@ -47,12 +48,12 @@ export async function pressKeyIn(
     key: Key,
     what: string,
 ): Promise<Locator> {
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     await box.click();
     await expect(
         box,
         `Clicking ${what} did not give it the focus, so pressing "${key}" would go elsewhere.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await box.press(key);
     return box;
 }
@@ -74,6 +75,67 @@ export async function moveCaretToEnd(box: Locator): Promise<void> {
  */
 export async function typeWithKeys(page: Page, text: string): Promise<void> {
     await page.keyboard.type(text);
+}
+
+/**
+ * Show `text` at the caret as an input method's composition that is not yet committed, as a
+ * Chinese, Japanese or Thai keyboard shows what the person is typing before they choose the word.
+ * The text is in the box, and replaces any composition already showing. No key is pressed. Finish
+ * with commitInputMethodText(). Waits for nothing.
+ */
+export async function composeWithInputMethod(
+    page: Page,
+    text: string,
+): Promise<void> {
+    await sendInputCommand(page, "Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+    });
+}
+
+/**
+ * Commit an input method's composition as `text`, as the person does by choosing the word, which
+ * replaces the composition showing (see composeWithInputMethod()). No key is pressed. Waits for
+ * nothing.
+ */
+export async function commitInputMethodText(
+    page: Page,
+    text: string,
+): Promise<void> {
+    // CDP Input.insertText, which raises no key events.
+    await page.keyboard.insertText(text);
+}
+
+/**
+ * Press the key that Windows sends a page ahead of each change an input method makes: the
+ * VK_PROCESSKEY key, which a browser reports as a keydown with keyCode 229 and key "Process". A
+ * Windows IME sends it; voice typing and Keyman send nothing. Waits for nothing.
+ */
+export async function pressProcessKey(page: Page): Promise<void> {
+    for (const type of ["rawKeyDown", "keyUp"])
+        await sendInputCommand(page, "Input.dispatchKeyEvent", {
+            type,
+            key: "Process",
+            windowsVirtualKeyCode: 229,
+            nativeVirtualKeyCode: 229,
+        });
+}
+
+// Send one command of CDP's Input domain to the shell page; the browser passes it to the frame
+// that has the focus, as it does with input from Windows.
+async function sendInputCommand(
+    page: Page,
+    method: "Input.imeSetComposition" | "Input.dispatchKeyEvent",
+    params: Record<string, unknown>,
+): Promise<void> {
+    const session = await page.context().newCDPSession(page);
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await session.send(method as any, params as any);
+    } finally {
+        await session.detach().catch(() => {});
+    }
 }
 
 /**

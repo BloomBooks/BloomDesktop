@@ -38,6 +38,7 @@ import {
     pageThumbnail,
     readUnlessDocumentReplaced,
 } from "../helpers/pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -162,7 +163,7 @@ for (const change of changes) {
     test(`after a change to ${change.name}, the page list's thumbnails show the pictures where the new layout puts them, without the pages being opened`, async ({
         page,
     }) => {
-        test.setTimeout(kPageLayoutUpdateTimeout + 180000);
+        test.setTimeout(kPageLayoutUpdateTimeout + slowed(180000));
         const bookFolder = await makeBookFromSourceBook(
             page,
             "Sample Shells",
@@ -193,7 +194,7 @@ for (const change of changes) {
                         kEditTabTolerance,
                     ),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "test setup: the Edit tab never showed the cover's picture fitted to its area",
                 },
@@ -223,7 +224,7 @@ for (const change of changes) {
         }
         await expect
             .poll(() => readPageLayoutUpdateLevel(bookFolder), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The saved book should record that its pages are up to date again.",
             })

@@ -16,14 +16,13 @@ import {
     kImageContainerClass,
     SetupMetadataButton,
 } from "../bloomImages";
+import { adjustTarget, getActiveGameTab } from "../../toolbox/games/GameTool";
 import {
-    adjustTarget,
     correctTabIndex,
-    getActiveGameTab,
     playTabIndex,
     startTabIndex,
     wrongTabIndex,
-} from "../../toolbox/games/GameTool";
+} from "../../toolbox/games/GameInfo";
 import { postJson, get } from "../../../utils/bloomApi";
 import { FeatureStatus } from "../../../react_components/featureStatus";
 import { showRequiresSubscriptionDialogInEditView } from "../../../react_components/requiresSubscription";

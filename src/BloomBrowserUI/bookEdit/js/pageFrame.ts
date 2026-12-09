@@ -214,9 +214,11 @@ export function loadPageIntoFrame(
     const isStillThisChange = () => thisLoad === pageLoadNumber;
     let handlerCalled = false;
     const handler = () => {
+        // Removed even for a change that a later one has replaced: in One Page the frame is
+        // reused, and a handler left on it would stay until the frame is replaced.
+        iframe.removeEventListener("load", handler);
         if (handlerCalled || !isStillThisChange()) return;
         handlerCalled = true;
-        iframe.removeEventListener("load", handler);
         onPageArrived();
     };
     iframe.addEventListener("load", handler);

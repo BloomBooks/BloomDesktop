@@ -25,6 +25,7 @@ import {
     type ILaunchedChooserBloom,
     type ICollectionSpec,
     type IRelaunchChanges,
+    takeUnwrittenBookChangeReports,
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
@@ -42,6 +43,12 @@ import {
     type StepFunction,
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
+import {
+    restoreNotedRegistrations,
+    startWatchingRegistration,
+} from "./registrationFile";
+import { slowed } from "./slowMode";
+import { getTabs, switchTab } from "../helpers/workspace";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -65,9 +72,10 @@ export interface IBloomApp extends IBloomAppBase {
     /** The collection folder Bloom has open: a temp folder, never the inputs repository itself. */
     collectionDir: string;
     /**
-     * The folder this Bloom keeps its user settings in (its user.config), beside the collection in
-     * the temp folder, so nothing it saves reaches the developer's own Bloom or the next run. It
-     * starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
+     * The folder this Bloom keeps its user settings in (its user.config and its Registration.json),
+     * beside the collection in the temp folder, so nothing it saves reaches the developer's own
+     * Bloom or the next run. It starts empty, and a restart keeps it. See helpers/userSettings.ts
+     * to read what is in it.
      */
     userSettingsDir: string;
     /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */
@@ -177,6 +185,12 @@ interface IBloomWorkerFixtures {
      */
     fakeCamera: boolean;
     /**
+     * Set with test.use() to have this Bloom's browser draw at a display scaling such as 1.25
+     * (Windows' 125%), whatever the monitor's own. See ILaunchBloomOptions.displayScaling.
+     * Honoured only for a Bloom launched on a collection.
+     */
+    displayScaling: number | undefined;
+    /**
      * Set with test.use() to give this Bloom a temp folder of its own by this name, such as one
      * with a space in it. See ILaunchBloomOptions.tempFolderName. Honoured only for a Bloom
      * launched on a collection.
@@ -206,9 +220,23 @@ interface IBloomTestFixtures {
     failOnBloomProblem: void;
     /**
      * When a test fails, keeps what explains it beside Playwright's own trace and screenshot: Bloom's
-     * log, and a copy of the collection as Bloom left it. Runs automatically.
+     * log, and a copy of the collection as Bloom left it. Runs automatically. The timeline of Bloom
+     * API calls beside them comes from the suite's global teardown (fixtures/apiTimelineTeardown.ts),
+     * since the trace it is read from does not exist until every fixture has been torn down.
      */
     keepEvidenceOnFailure: void;
+    /**
+     * Puts each registration file that a test registered a user in back as it was before, so that
+     * the next test in the worker starts with the registration this one found
+     * (see fixtures/registrationFile.ts). Runs automatically.
+     */
+    keepUserRegistration: void;
+    /**
+     * Puts Bloom on the Collection tab before the first test of each spec file that this worker's
+     * Bloom runs, so that a file starts where a freshly launched Bloom starts, whichever file ran
+     * before it. Runs automatically. Tests within one file still share state, tab included.
+     */
+    startOnCollectionTab: void;
     /**
      * Puts this test's name and clock on the caption strip in the Bloom window, and stops the
      * clock when it ends. Runs automatically, so a test that never calls `step` still shows.
@@ -235,9 +263,13 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
 // The first navigation after launch is slow: WebView2 starts, the bundle loads, and React mounts.
-const SHELL_READY_TIMEOUT_MS = 90000;
+const SHELL_READY_TIMEOUT_MS = slowed(90000);
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The spec file whose test this worker ran last, which startOnCollectionTab reads to tell the first
+// test of a file from the ones after it. A worker process holds one launched Bloom for its life.
+let lastSpecFile: string | undefined;
 
 // How we recognize a candidate for Bloom's shell document: it is a page holding the top bar, which
 // carries this test id (react_components/TopBar/TopBar.tsx).
@@ -306,7 +338,7 @@ export async function connectOverCdpWithRetry(
  * Polling matters: the WebView2 target exists, as about:blank, for a second or two before Bloom
  * navigates it to the shell, and the React top bar mounts later still.
  */
-async function findShellPage(
+export async function findShellPage(
     browser: Browser,
     httpPort: number,
 ): Promise<Page> {
@@ -337,6 +369,9 @@ async function findShellPage(
                 .catch(() => false);
             if (!hasTopBar) continue;
             if (!markerOnlyMatch) markerOnlyMatch = page;
+            // Asked from inside the candidate page, not with helpers/api.ts. Asked from Node at this
+            // point, the test's worker process crashed (exit code 0xC0000409) just after a launch in
+            // about one run in four of problem-report-reader-folders.spec.ts; why is not known.
             const drivenUrl = await page
                 .evaluate(async (endpoint) => {
                     const response = await fetch(`/bloom/api/${endpoint}`);
@@ -429,6 +464,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     collectionSpec: [undefined, { scope: "worker", option: true }],
     experimentalFeatures: [undefined, { scope: "worker", option: true }],
     fakeCamera: [false, { scope: "worker", option: true }],
+    displayScaling: [undefined, { scope: "worker", option: true }],
     tempFolderName: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
@@ -439,6 +475,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 collectionSpec,
                 experimentalFeatures,
                 fakeCamera,
+                displayScaling,
                 tempFolderName,
                 startAtChooser,
             },
@@ -460,7 +497,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 await browser?.close();
                 browser = await connectOverCdpWithRetry(cdpPort);
                 const page = await find(browser);
-                await applyRequestedViewport(page);
+                await applyRequestedViewport(page, displayScaling);
                 return page;
             };
 
@@ -515,6 +552,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     collectionSpec,
                     experimentalFeatures,
                     fakeCamera,
+                    displayScaling,
                     tempFolderName,
                 });
                 const app: IBloomApp = {
@@ -599,7 +637,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         // then says why, rather than being cut off by Playwright's timeout.
         {
             scope: "worker",
-            timeout: LAUNCH_DEADLINE_MS + 2 * SHELL_READY_TIMEOUT_MS + 60000,
+            timeout:
+                LAUNCH_DEADLINE_MS + 2 * SHELL_READY_TIMEOUT_MS + slowed(60000),
         },
     ],
 
@@ -751,12 +790,47 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         { auto: true },
     ],
 
+    // Not tied to Bloom: it holds no fixture, so it also covers a test whose Bloom failed to start.
+    // eslint-disable-next-line no-empty-pattern
+    keepUserRegistration: [
+        async ({}, use) => {
+            startWatchingRegistration();
+            try {
+                await use();
+            } finally {
+                restoreNotedRegistrations();
+            }
+        },
+        { auto: true },
+    ],
+
+    // Depends on failOnBloomProblem so that the watcher is already charging problems to this test
+    // when the switch runs: a problem dialog that the switch raises fails this test rather than
+    // being discarded.
+    startOnCollectionTab: [
+        async ({ _launchedApp, failOnBloomProblem }, use, testInfo) => {
+            void failOnBloomProblem;
+            if (
+                _launchedApp.mode === "collection" &&
+                lastSpecFile !== testInfo.file
+            ) {
+                lastSpecFile = testInfo.file;
+                const tabs = await getTabs(_launchedApp.page);
+                if (tabs.tabStates.collection !== "active")
+                    await switchTab(_launchedApp.page, "collection");
+            }
+            await use();
+        },
+        { auto: true },
+    ],
+
     failOnBloomProblem: [
         async ({ problemDialogWatcher, keepEvidenceOnFailure }, use) => {
             void keepEvidenceOnFailure;
             // Discard anything raised before this test started, so one test's problem is not
             // reported against the next.
             problemDialogWatcher.takeProblems();
+            takeUnwrittenBookChangeReports();
             await use();
             // One immediate scan, so a dialog raised in the test's last moments is charged to
             // this test rather than lost or blamed on the next one.
@@ -764,6 +838,14 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             const problems = problemDialogWatcher.takeProblems();
             if (problems.length > 0)
                 throw new Error(describeProblems(problems));
+            // Under --e2e Bloom shows this report to nobody (NonFatalProblem), so no dialog
+            // carries it; a person would have seen it as a dialog.
+            const unwritten = takeUnwrittenBookChangeReports();
+            if (unwritten.length > 0)
+                throw new Error(
+                    `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
+                        unwritten.join("\n"),
+                );
         },
         { auto: true },
     ],

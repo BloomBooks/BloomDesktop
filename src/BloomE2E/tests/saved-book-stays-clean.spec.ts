@@ -44,6 +44,7 @@ import { openToolboxWithTalkingBook } from "../helpers/talkingBook";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "saved-book-stays-clean", languages: ["en"] },
@@ -105,7 +106,7 @@ async function expectVisitingWritesNothing(
 
 test.describe("the saved book stays clean", () => {
     test("builds a book with two text and picture pages", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image", 2);
         for (const [index, p] of (await getContentPages(page)).entries()) {
@@ -120,7 +121,7 @@ test.describe("the saved book stays clean", () => {
     test("visiting the content pages and the cover without editing does not rewrite the book [Test Case ID 842]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await expectVisitingWritesNothing(page, (pages) =>
             pages.filter(
                 (p, index) => p.isContentPage || index === 0, // index 0 is the front cover
@@ -133,14 +134,14 @@ test.describe("the saved book stays clean", () => {
     test("visiting every page, front and back matter included, without editing does not rewrite the book [Test Case ID 842]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await expectVisitingWritesNothing(page, (pages) => pages);
     });
 
     test("editing with tools open leaves no editor leftovers in the saved book [Test Case ID 663]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await selectBook(page, bookFolder);
         await enableToolForBook(page, bookFolder, "imageDescription");
         await enableToolForBook(page, bookFolder, "leveledReader");

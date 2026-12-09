@@ -22,9 +22,16 @@ import {
     waitForBloomToHaveTyping,
 } from "./bookMaking";
 import { type IRect } from "./geometry";
+import { emptyTextBox, getTextBoxView } from "./overflowMarks";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
-import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
+import {
+    expandToolByHeader,
+    getExpandedTool,
+    showToolbox,
+    toolboxFrame,
+} from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The palette items the Canvas tool offers, named by the canvas element type each one makes, which
@@ -34,7 +41,11 @@ import { expandToolByHeader, showToolbox, toolboxFrame } from "./toolbox";
 export type PaletteItem =
     | "table"
     | "image"
+    // The Game tool's GIF item, which makes an image element marked bloom-gif.
+    | "gif"
     | "video"
+    // The Game tool's rectangle item, in the Correct and Wrong tabs' palettes.
+    | "rectangle"
     | "speech"
     | "caption"
     | "sound"
@@ -79,7 +90,12 @@ export async function openCanvasTool(page: Page): Promise<Frame> {
     await showToolbox(page);
     const toolbox = toolboxFrame(page);
     const controls = toolbox.locator(CANVAS_TOOL_CONTROLS).first();
-    if (await controls.isVisible().catch(() => false)) return toolbox;
+    // From the header, not from the controls: a panel still collapsing after another tool was
+    // expanded keeps its controls visible (see expandToolByHeader).
+    if ((await getExpandedTool(page)) === "canvas") {
+        await controls.waitFor({ state: "visible", timeout: slowed(30000) });
+        return toolbox;
+    }
 
     const canvasBlock = canvas(page);
     if ((await canvasBlock.count()) === 0)
@@ -88,17 +104,17 @@ export async function openCanvasTool(page: Page): Promise<Frame> {
                 "nothing to click to open the Canvas tool. Add a Canvas page, or give the cover " +
                 "a custom layout, first.",
         );
-    await canvasBlock.waitFor({ state: "visible", timeout: 30000 });
+    await canvasBlock.waitFor({ state: "visible", timeout: slowed(30000) });
     // A real click, aimed just inside the canvas's top-left corner so it lands on the canvas
     // itself and not on an element sitting on it, which would select that element instead.
     // Playwright's own click would refuse, because Bloom lays a drawing surface over the page.
-    const box = await canvasBlock.boundingBox({ timeout: 30000 });
+    const box = await canvasBlock.boundingBox({ timeout: slowed(30000) });
     if (!box)
         throw new Error(
             "The canvas is visible but has no on-screen box, so there is nowhere to click.",
         );
     await realClickAt(page, box.x + 4, box.y + 4);
-    await controls.waitFor({ state: "visible", timeout: 30000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(30000) });
     return toolbox;
 }
 
@@ -303,7 +319,7 @@ export async function dragPaletteItemOntoCanvas(
         await toolbox
             .locator(CANVAS_TOOL_CONTROLS)
             .first()
-            .waitFor({ state: "visible", timeout: 30000 });
+            .waitFor({ state: "visible", timeout: slowed(30000) });
     } else toolbox = await openCanvasTool(page);
     const source = toolbox.locator(`[data-testid="palette-${item}"]:visible`);
     // Wait rather than count once: an item that is behind a subscription tier or an experiment
@@ -311,7 +327,7 @@ export async function dragPaletteItemOntoCanvas(
     // moment every time the tool opens.
     const appeared = await source
         .first()
-        .waitFor({ state: "visible", timeout: 20000 })
+        .waitFor({ state: "visible", timeout: slowed(20000) })
         .then(() => true)
         .catch(() => false);
     if (!appeared) {
@@ -328,7 +344,7 @@ export async function dragPaletteItemOntoCanvas(
     }
     await (
         onto ? editablePageFrame(page).locator(onto).first() : canvas(page)
-    ).waitFor({ state: "visible", timeout: 30000 });
+    ).waitFor({ state: "visible", timeout: slowed(30000) });
     const countBefore = await getCanvasElementCount(page);
     await dispatchPaletteDrag(
         page,
@@ -340,7 +356,7 @@ export async function dragPaletteItemOntoCanvas(
 
     await expect
         .poll(async () => getCanvasElementCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 `Dragging the ${item} palette item onto the canvas did not add a canvas element ` +
                 `(there are still ${countBefore}).`,
@@ -397,7 +413,7 @@ export async function openCanvasToolNavigationSection(
         )
         .first()
         .click();
-    await item.waitFor({ state: "visible", timeout: 15000 });
+    await item.waitFor({ state: "visible", timeout: slowed(15000) });
 }
 
 /**
@@ -418,7 +434,7 @@ export async function getPaletteItemsOffered(
     // Wait for one item rather than reading at once: the palette is drawn before it has heard
     // back from features/status, and an item behind a feature appears only afterwards, so an
     // immediate read can miss items that are on their way.
-    await anyItem.waitFor({ state: "visible", timeout: 20000 });
+    await anyItem.waitFor({ state: "visible", timeout: slowed(20000) });
     const ids = await toolbox
         .locator("[data-testid^=palette-]:visible")
         .evaluateAll((elements) =>
@@ -453,7 +469,7 @@ export async function selectCanvasElementAt(
     element: Locator,
     what: string,
 ): Promise<Locator> {
-    await element.waitFor({ state: "visible", timeout: 30000 });
+    await element.waitFor({ state: "visible", timeout: slowed(30000) });
     await realClick(element);
     await expectCanvasElementSelected(
         element,
@@ -473,7 +489,7 @@ export async function expectCanvasElementSelected(
     await expect(element, message).toHaveAttribute(
         "data-bloom-active",
         "true",
-        { timeout: 15000 },
+        { timeout: slowed(15000) },
     );
 }
 
@@ -496,7 +512,7 @@ export async function getCanvasSize(
     page: Page,
 ): Promise<{ width: number; height: number }> {
     const target = canvas(page);
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     return target.evaluate((el) => ({
         width: (el as HTMLElement).offsetWidth,
         height: (el as HTMLElement).offsetHeight,
@@ -553,7 +569,7 @@ export async function waitForCanvasElementToolbar(page: Page): Promise<void> {
     await editablePageFrame(page)
         .locator(`${TOOLBAR}:visible`)
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /**
@@ -575,7 +591,7 @@ export async function openCanvasElementMenu(page: Page): Promise<void> {
     await frame
         .locator(MENU)
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /**
@@ -598,7 +614,7 @@ export async function getCanvasElementMenuItems(
             `${MENU} li[role="menuitem"][data-feature-status-pending]`,
         ),
         "Some menu items never learned whether their feature is on offer.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     return editablePageFrame(page)
         .locator(`${MENU} li[role="menuitem"]`)
         .evaluateAll((items) =>
@@ -652,7 +668,7 @@ export async function clickCanvasElementMenuItem(
     await frame
         .locator(MENU)
         .first()
-        .waitFor({ state: "hidden", timeout: 30000 });
+        .waitFor({ state: "hidden", timeout: slowed(30000) });
 }
 
 /**
@@ -686,7 +702,7 @@ export async function openCanvasElementSubmenu(
     // Transparency. That row's submenu stays in the document while it fades out.
     await expect
         .poll(async () => frame.locator(MENU).count(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `Resting the pointer on "${parentL10nId}" did not leave the menu showing with ` +
                 `that one submenu beside it.`,
@@ -724,7 +740,7 @@ export async function clickCanvasElementSubmenuItem(
     const frame = editablePageFrame(page);
     const item = frame.locator(`${MENU} li[data-testid="${l10nId}"]`).first();
     const opened = await item
-        .waitFor({ state: "visible", timeout: 15000 })
+        .waitFor({ state: "visible", timeout: slowed(15000) })
         .then(() => true)
         .catch(() => false);
     if (!opened) {
@@ -755,7 +771,7 @@ async function clickSubmenuRowAndWaitForMenusToClose(
     await moveMouseOffMenus(page);
     await expect
         .poll(async () => getOpenCanvasElementMenuCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Choosing ${what} left a menu on screen.`,
         })
         .toBe(0);
@@ -884,10 +900,10 @@ export async function expectRotateHandleShown(
 ): Promise<void> {
     await editablePageFrame(page)
         .locator("#canvas-element-control-frame")
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
     await expect
         .poll(async () => rotateHandle(page).isVisible(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: shown
                 ? `The rotation knob never appeared for ${what}.`
                 : `The rotation knob is showing for ${what}, which Bloom should not offer to rotate.`,
@@ -984,7 +1000,7 @@ export async function dragRotateHandle(
 
     await expect
         .poll(async () => getCanvasElementRotation(element), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Dragging the rotation knob by ${degrees} degrees did not rotate the element.`,
         })
         .not.toBe(before);
@@ -1017,7 +1033,7 @@ export async function closeCanvasElementMenu(page: Page): Promise<void> {
         await editablePageFrame(page).locator(MENU).last().press("Escape");
         await expect
             .poll(async () => getOpenCanvasElementMenuCount(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "Pressing Escape on the submenu did not close it.",
             })
             .toBeLessThanOrEqual(1);
@@ -1028,7 +1044,7 @@ export async function closeCanvasElementMenu(page: Page): Promise<void> {
     await menu.press("Escape");
     await expect
         .poll(async () => getOpenCanvasElementMenuCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "Pressing Escape did not close the canvas element menu.",
         })
         .toBe(0);
@@ -1060,7 +1076,7 @@ export async function duplicateCanvasElement(page: Page): Promise<number> {
     );
     await expect
         .poll(async () => getCanvasElementCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Duplicate did not add a canvas element (there are still ${countBefore}).`,
         })
         .toBeGreaterThan(countBefore);
@@ -1080,10 +1096,10 @@ export async function duplicateCanvasElementFromToolbar(
     await editablePageFrame(page)
         .locator(`${TOOLBAR}:visible [data-testid="toolbar-duplicate"]`)
         .first()
-        .click({ timeout: 30000 });
+        .click({ timeout: slowed(30000) });
     await expect
         .poll(async () => getCanvasElementCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The toolbar's Duplicate button did not add a canvas element (there are still ${countBefore}).`,
         })
         .toBeGreaterThan(countBefore);
@@ -1103,7 +1119,7 @@ export async function addChildBubble(page: Page): Promise<void> {
     );
     await expect
         .poll(async () => getCanvasElementCount(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Add Child Bubble did not add a canvas element (there are still ${countBefore}).`,
         })
         .toBe(countBefore + 1);
@@ -1122,7 +1138,7 @@ export async function deleteCanvasElement(page: Page): Promise<void> {
     await clickCanvasElementMenuItem(page, "Common.Delete");
     await expect
         .poll(async () => getCanvasElementCount(page), {
-            timeout: 5000,
+            timeout: slowed(5000),
             message:
                 `Delete did not remove the selected canvas element and the ${countInside} inside ` +
                 `it (there are still ${countBefore}).`,
@@ -1149,10 +1165,20 @@ export async function dragCanvasElementCorner(
     const handle = frame.locator(
         `#canvas-element-control-frame .bloom-ui-canvas-element-resize-handle-${corner}`,
     );
-    await handle.waitFor({ state: "visible", timeout: 30000 });
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
     // In a window shorter than the page, a handle low on the page can be below what is showing,
-    // where a press lands on nothing. A person would scroll to it first.
-    await handle.scrollIntoViewIfNeeded({ timeout: 30000 });
+    // where a press lands on nothing; and a handle just inside the edge of what is showing leaves
+    // no room to drag it outwards, since the pointer cannot leave the window. A person would
+    // scroll the handle well into view first, so put it in the middle of the page frame's view.
+    // (Scrolling the page frame's window only: scrollIntoView would also scroll the Edit tab's own
+    // containers.)
+    await handle.evaluate((element) => {
+        const r = element.getBoundingClientRect();
+        window.scrollBy(
+            r.left + r.width / 2 - document.documentElement.clientWidth / 2,
+            r.top + r.height / 2 - document.documentElement.clientHeight / 2,
+        );
+    });
     const before = await getActiveCanvasElementRect(page);
     const box = await requireBox(handle, `the ${corner} resize handle`);
     const x = box.x + box.width / 2;
@@ -1171,7 +1197,7 @@ export async function dragCanvasElementCorner(
                 );
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Dragging the ${corner} handle by ${dx},${dy} did not change the canvas ` +
                     `element's size.`,
@@ -1190,8 +1216,8 @@ export type Side = "n" | "e" | "s" | "w";
  * positive number on the east or south side, and for a negative one on the west or north.
  *
  * A canvas element holding text gets the east and west handles, plus the south one when its
- * height is not automatic, and no corners (`has-text` in `editMode.less`). A table gets these and
- * the corners as well, so either helper works on one.
+ * height is not automatic, and no corners (`has-text` in `editMode.less`). A table gets the corners
+ * and no side handles (`holds-table`), so only dragCanvasElementCorner works on one.
  *
  * Returns the element's rect before and after, so the caller can say what should have changed.
  */
@@ -1204,9 +1230,9 @@ export async function dragCanvasElementSide(
     const handle = frame.locator(
         `#canvas-element-control-frame .bloom-ui-canvas-element-side-handle-${side}`,
     );
-    await handle.waitFor({ state: "visible", timeout: 30000 });
+    await handle.waitFor({ state: "visible", timeout: slowed(30000) });
     // As in dragCanvasElementCorner: scroll a handle that is below what is showing into view.
-    await handle.scrollIntoViewIfNeeded({ timeout: 30000 });
+    await handle.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
     const before = await getActiveCanvasElementRect(page);
     const box = await requireBox(handle, `the ${side} side handle`);
     const x = box.x + box.width / 2;
@@ -1230,7 +1256,7 @@ export async function dragCanvasElementSide(
                 );
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `Dragging the ${side} handle by ${distance} did not change the canvas ` +
                     `element's size.`,
@@ -1336,12 +1362,42 @@ export async function dragCanvasElementBy(
                 return Math.abs(now.x - before.x) + Math.abs(now.y - before.y);
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Dragging the selected canvas element by ${dx},${dy} did not move it.`,
             },
         )
         .toBeGreaterThan(2);
     return { before, after: await getActiveCanvasElementRect(page) };
+}
+
+/**
+ * With the button already held, move the pointer to `to` in steps of about `step` screen pixels, as
+ * a person's drag does, and let Bloom act on where it ended before the caller does anything else.
+ *
+ * Bloom moves a dragged element once per animation frame, for the first pointer move of that frame,
+ * and ignores the moves that come while that frame is pending (handleMouseMoveDragCanvasElement in
+ * CanvasElementPointerInteractions.ts). Steps sent faster than frames can therefore leave the
+ * element where an earlier step put it. So once the steps are done, this waits for a frame to pass
+ * and moves the pointer a pixel further, which Bloom then handles on its own, and waits for that
+ * frame as well, as a person's hand coming to rest does.
+ */
+export async function dragPointerTo(
+    page: Page,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    step = 3,
+): Promise<void> {
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    await page.mouse.move(to.x, to.y, {
+        steps: Math.max(1, Math.ceil(distance / step)),
+    });
+    const pageFrame = editablePageFrame(page);
+    await waitForClickToSettle(pageFrame);
+    await page.mouse.move(
+        to.x + Math.sign(to.x - from.x),
+        to.y + Math.sign(to.y - from.y),
+    );
+    await waitForClickToSettle(pageFrame);
 }
 
 /**
@@ -1387,13 +1443,13 @@ export async function hoverOverCanvas(
     await target.hover({
         position: { x: box.width * at.xFraction, y: box.height * at.yFraction },
         force: true,
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     // Wait until the browser itself counts the pointer as over the canvas, so a check that
     // something stays hidden on hover cannot pass merely because the hover never took.
     await expect
         .poll(async () => target.evaluate((el) => el.matches(":hover")), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "The pointer was moved onto the canvas, but the canvas is not hovered.",
         })
@@ -1423,7 +1479,7 @@ export async function clearCanvasElementSelection(page: Page): Promise<void> {
             '.bloom-canvas-element[data-bloom-active="true"]',
         ),
         "Clicking the page outside the canvas left a canvas element selected.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** Take the pointer off the page being edited altogether, onto Bloom's top bar. */
@@ -1446,9 +1502,10 @@ export async function expectChangeImageButton(
     await expect(
         button,
         "The canvas has no Change Image button at all.",
-    ).toHaveCount(1, { timeout: 30000 });
-    if (showing) await expect(button, why).toBeVisible({ timeout: 15000 });
-    else await expect(button, why).toBeHidden({ timeout: 15000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
+    if (showing)
+        await expect(button, why).toBeVisible({ timeout: slowed(15000) });
+    else await expect(button, why).toBeHidden({ timeout: slowed(15000) });
 }
 
 /**
@@ -1537,14 +1594,14 @@ export async function expectImageInfoButton(
                 }
                 return shown;
             },
-            { timeout: 15000, message: why },
+            { timeout: slowed(15000), message: why },
         )
         .toEqual({ present: true, ...expected });
 }
 
 async function requireBox(locator: Locator, what: string): Promise<IRect> {
-    await locator.waitFor({ state: "visible", timeout: 30000 });
-    const box = await locator.boundingBox({ timeout: 30000 });
+    await locator.waitFor({ state: "visible", timeout: slowed(30000) });
+    const box = await locator.boundingBox({ timeout: slowed(30000) });
     if (!box)
         throw new Error(
             `${what} is visible but has no on-screen box, so there is nowhere to measure or ` +
@@ -1563,19 +1620,74 @@ export async function getPaletteItemTooltip(
 ): Promise<string> {
     const toolbox = await openCanvasTool(page);
     const source = toolbox.locator(`[data-testid="palette-${item}"]:visible`);
-    await source.first().waitFor({ state: "visible", timeout: 20000 });
+    await source.first().waitFor({ state: "visible", timeout: slowed(20000) });
+    // Mark the item hovered, and count the pointer events it gets, so that a failure can say
+    // whether the item was replaced under the pointer or never saw it arrive.
+    await source.first().evaluate((element) => {
+        const marked = element as HTMLElement & { e2ePointerEvents?: string[] };
+        marked.e2ePointerEvents = [];
+        for (const type of ["mouseover", "mouseenter", "mousemove"])
+            element.addEventListener(type, () =>
+                marked.e2ePointerEvents?.push(type),
+            );
+    });
+    const hoverBox = await requireBox(
+        source.first(),
+        `the ${item} palette item`,
+    );
     await source.first().hover();
     const tooltip = toolbox.locator('[role="tooltip"]:visible');
-    await expect(
-        tooltip,
-        `Resting the pointer on the ${item} palette item brought up no tooltip.`,
-    ).toHaveCount(1, { timeout: 10000 });
+    try {
+        await expect(tooltip).toHaveCount(1, { timeout: slowed(10000) });
+    } catch {
+        throw new Error(
+            `Resting the pointer on the ${item} palette item brought up no tooltip. ` +
+                (await describePointerOverPaletteItem(toolbox, item, hoverBox)),
+        );
+    }
     const text = (await tooltip.innerText()).replace(/\s+/g, " ").trim();
     // Take the pointer off the item again, so the tooltip is not over the palette for whatever
     // the test does next.
     await page.mouse.move(0, 0);
-    await expect(tooltip).toHaveCount(0, { timeout: 10000 });
+    await expect(tooltip).toHaveCount(0, { timeout: slowed(10000) });
     return text;
+}
+
+// For a palette item that showed no tooltip: whether the item the pointer rested on is still the
+// one in the palette (or was replaced), which pointer events it got, what is under the pointer
+// now, and what tooltips the toolbox holds.
+async function describePointerOverPaletteItem(
+    toolbox: Frame,
+    item: PaletteItem,
+    hoverBox: IRect,
+): Promise<string> {
+    return toolbox
+        .evaluate(
+            ({ selector, box }) => {
+                const items = Array.from(
+                    document.querySelectorAll(selector),
+                ) as Array<HTMLElement & { e2ePointerEvents?: string[] }>;
+                const hovered = items.find((e) => e.e2ePointerEvents);
+                const frame = window.frameElement!.getBoundingClientRect();
+                const under = document.elementFromPoint(
+                    box.x + box.width / 2 - frame.left,
+                    box.y + box.height / 2 - frame.top,
+                );
+                const tooltips = Array.from(
+                    document.querySelectorAll('[role="tooltip"]'),
+                ).map((t) => (t as HTMLElement).innerText.trim() || "(empty)");
+                return [
+                    hovered
+                        ? `The item hovered is still in the palette and got these pointer events: ${hovered.e2ePointerEvents!.join(", ") || "none"}.`
+                        : `The item hovered is no longer in the palette (it has ${items.length} such items now): it was replaced after the pointer arrived.`,
+                    `Under the pointer now: ${under ? `${under.tagName.toLowerCase()} in ${under.closest("[data-testid]")?.getAttribute("data-testid") ?? "nothing with a test id"}` : "nothing"}.`,
+                    `Tooltips in the toolbox: ${tooltips.join("; ") || "none"}.`,
+                    `The toolbox ${document.hasFocus() ? "has" : "does not have"} the focus.`,
+                ].join(" ");
+            },
+            { selector: `[data-testid="palette-${item}"]`, box: hoverBox },
+        )
+        .catch((error) => `(Could not describe the palette: ${error}.)`);
 }
 
 /**
@@ -1624,7 +1736,7 @@ export async function chooseCanvasElementLanguage(
     await expect(
         shownTextBoxOfActiveElement(page),
         `Choosing "${languageName}" did not leave the element showing its "${languageTag}" box.`,
-    ).toHaveAttribute("lang", languageTag, { timeout: 15000 });
+    ).toHaveAttribute("lang", languageTag, { timeout: slowed(15000) });
 }
 
 /** One language's box of a canvas element's text, as getCanvasElementTextBoxes reports it. */
@@ -1700,7 +1812,7 @@ export async function typeInCanvasElement(
     await expect(
         box,
         `The text typed into the canvas element did not reach its box.`,
-    ).toContainText(text, { timeout: 15000 });
+    ).toContainText(text, { timeout: slowed(15000) });
     await waitForBloomToHaveTyping(page, text);
 }
 
@@ -1727,7 +1839,7 @@ export async function typeKeyAndWaitForHeightCheck(
     await expect(
         box,
         `The canvas element's text box does not have the focus, so "${key}" would go elsewhere.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.down(key);
     await box.evaluate((box, mark) => box.classList.add(mark), kMark);
     await page.keyboard.up(key);
@@ -1739,7 +1851,7 @@ export async function typeKeyAndWaitForHeightCheck(
                     kMark,
                 ),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Bloom did not check the canvas element's text box after "${key}" was typed in it.`,
             },
         )
@@ -1772,7 +1884,7 @@ export async function waitForHeightCheckOfSelectedElement(
     await expect(
         box,
         "The canvas element's text box does not have the focus, so Shift would go elsewhere.",
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.down("Shift");
     await box.evaluate(
         (box, mark) => box.parentElement!.classList.add(mark),
@@ -1787,7 +1899,7 @@ export async function waitForHeightCheckOfSelectedElement(
                     kMark,
                 ),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Bloom did not check the canvas element's text box after Shift was pressed in it.",
             },
@@ -1805,7 +1917,7 @@ export async function expectCaretInSelectedCanvasElement(
     message: string,
 ): Promise<void> {
     await expect(shownTextBoxOfActiveElement(page), message).toBeFocused({
-        timeout: 15000,
+        timeout: slowed(15000),
     });
 }
 
@@ -1861,6 +1973,63 @@ export async function getCanvasElementAutoHeight(page: Page): Promise<boolean> {
 }
 
 /**
+ * Whether Bloom marks the canvas of the page being edited as having something in it that runs past
+ * it (the `childOverflowingThis` class OverflowChecker.ts puts on the box overflowed).
+ */
+export async function isCanvasMarkedAsOverflowed(page: Page): Promise<boolean> {
+    return canvas(page).evaluate((element) =>
+        element.classList.contains("childOverflowingThis"),
+    );
+}
+
+/**
+ * One language's box of the text in canvas element `index` (in document order, as canvasElement
+ * counts), shown or not.
+ */
+function canvasElementLanguageBox(
+    page: Page,
+    index: number,
+    languageTag: string,
+): Locator {
+    return canvasElement(page, index).locator(
+        `.bloom-translationGroup > .bloom-editable[lang="${languageTag}"]`,
+    );
+}
+
+/**
+ * Empty one language's box of the text in canvas element `index`, and type more lines into it than
+ * the whole canvas has room for, ending each with a real Enter, as a person does. Returns the box.
+ *
+ * A canvas element grows to fit its text, up to the bottom of the canvas, and only then is its text
+ * too much for it. It grows when Bloom checks the box, a moment after a key comes up, so how much
+ * of the text fits at any moment of the typing depends on how fast it is typed. So, rather than
+ * type until the text no longer fits, this types a number of lines worked out beforehand, enough
+ * that the element could not fit them even if it filled the canvas. Whether Bloom then grew the
+ * element, or marked the box, is the caller's question.
+ */
+export async function fillCanvasElementTextPastTheCanvas(
+    page: Page,
+    index: number,
+    languageTag: string,
+): Promise<Locator> {
+    const box = canvasElementLanguageBox(page, index, languageTag);
+    await emptyTextBox(box);
+    const { height: canvasHeight } = await getCanvasRect(page);
+    const { lineHeight } = await getTextBoxView(box);
+    // Two lines more than the canvas could show, if the element began at its very top.
+    const lines = Math.ceil(canvasHeight / lineHeight) + 2;
+    for (let line = 1; line <= lines; line++) {
+        await page.keyboard.insertText(`Line ${line}`);
+        await box.press("Enter");
+    }
+    await expect(
+        box,
+        `The lines typed into the "${languageTag}" box did not all reach it.`,
+    ).toContainText(`Line ${lines}`, { timeout: slowed(15000) });
+    return box;
+}
+
+/**
  * Turn the selected canvas element's Auto Height on or off with the Auto Height command of its
  * "..." menu, which is a toggle, and wait until the element has the setting. Does nothing when the
  * element has it already.
@@ -1876,7 +2045,7 @@ export async function setCanvasElementAutoHeight(
     );
     await expect
         .poll(async () => getCanvasElementAutoHeight(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `The Auto Height command did not turn Auto Height ${on ? "on" : "off"}.`,
         })
         .toBe(on);
@@ -1894,7 +2063,7 @@ export async function getAutoHeightShownInMenu(page: Page): Promise<boolean> {
             `${MENU} li[data-testid="EditTab.Toolbox.ComicTool.Options.AutoHeight"]`,
         )
         .first();
-    await row.waitFor({ state: "visible", timeout: 30000 });
+    await row.waitFor({ state: "visible", timeout: slowed(30000) });
     const icons = row.locator("svg");
     const iconCount = await icons.count();
     if (iconCount !== 1)

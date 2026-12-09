@@ -101,6 +101,157 @@ namespace BloomTests.web
             Assert.AreEqual(body, requestInfo.GetPostJson());
         }
 
+        /// <summary>
+        /// A Range header that asks for one part of the file gives the first and last byte of that part,
+        /// cut off at the file's end: a plain range, an open-ended one, and the last N bytes.
+        /// </summary>
+        [TestCase("bytes=100-199", 1000, 100, 199)]
+        [TestCase("bytes=100-", 1000, 100, 999)]
+        [TestCase("bytes=-100", 1000, 900, 999)]
+        [TestCase("bytes=-5000", 1000, 0, 999)]
+        [TestCase("bytes=900-5000", 1000, 900, 999)]
+        [TestCase(" Bytes=0-0 ", 1000, 0, 0)]
+        public void TryParseByteRange_OneRangeInTheFile_GivesItsBytes(
+            string header,
+            long fileLength,
+            long expectedStart,
+            long expectedEnd
+        )
+        {
+            Assert.That(
+                RequestInfo.TryParseByteRange(header, fileLength, out var start, out var end),
+                Is.True
+            );
+            Assert.That(start, Is.EqualTo(expectedStart));
+            Assert.That(end, Is.EqualTo(expectedEnd));
+        }
+
+        /// <summary>
+        /// The server sends the whole file for any Range header that does not ask for one part of it:
+        /// none, several ranges, a range past the end, a backwards one, or a unit other than bytes.
+        /// </summary>
+        [TestCase(null, 1000)]
+        [TestCase("", 1000)]
+        [TestCase("bytes=1000-", 1000)] // starts past the last byte
+        [TestCase("bytes=200-100", 1000)]
+        [TestCase("bytes=0-99,200-299", 1000)] // more than one range
+        [TestCase("bytes=-0", 1000)]
+        [TestCase("bytes=abc-", 1000)]
+        [TestCase("items=0-10", 1000)]
+        [TestCase("bytes=0-", 0)] // an empty file has no bytes to give
+        public void TryParseByteRange_NotOneRangeInTheFile_IsFalse(string header, long fileLength)
+        {
+            Assert.That(RequestInfo.TryParseByteRange(header, fileLength, out _, out _), Is.False);
+        }
+
+        /// <summary>
+        /// BL-17366: WebView2 seeks in an audio or video file by asking for the part of it that it seeks to,
+        /// and when the server answers with the whole file and no Accept-Ranges header, the element's
+        /// currentTime goes back to 0. So the server serves the part asked for, whether the file is small
+        /// enough to send in one piece or is sent in pieces, and says that it serves ranges of media files.
+        /// It does not say so for other files, such as the PDF preview's, which WebView2's PDF viewer would
+        /// then fetch in many small pieces. A null start means the request asks for the whole file.
+        /// </summary>
+        [TestCase("narration.mp3", 10000, "bytes=1234-2233", 1234L, 2233L)]
+        [TestCase("video.mp4", 5 * 1024 * 1024 + 77, "bytes=3000000-", 3000000L, null)]
+        [TestCase("narration.mp3", 10000, null, null, null)]
+        [TestCase("book.pdf", 10000, "bytes=1234-", 1234L, null)]
+        public void ReplyWithFileContent_ServesTheRangeAskedFor(
+            string fileName,
+            int fileLength,
+            string range,
+            long? expectedStart,
+            long? expectedEnd
+        )
+        {
+            var contents = MakeTestBytes(fileLength);
+            using (var folder = new TemporaryFolder("RequestInfoTests_Range"))
+            {
+                var path = Path.Combine(folder.Path, fileName);
+                File.WriteAllBytes(path, contents);
+
+                var (status, acceptRanges, contentRange, body) = ServeFileOnce(
+                    path,
+                    async url =>
+                    {
+                        using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
+                        using (
+                            var request = new HttpRequestMessage(
+                                System.Net.Http.HttpMethod.Get,
+                                url
+                            )
+                        )
+                        {
+                            if (range != null)
+                                request.Headers.TryAddWithoutValidation("Range", range);
+                            using (var response = await client.SendAsync(request))
+                            {
+                                return (
+                                    status: (int)response.StatusCode,
+                                    acceptRanges: string.Join(",", response.Headers.AcceptRanges),
+                                    contentRange: response.Content.Headers.ContentRange?.ToString(),
+                                    body: await response.Content.ReadAsByteArrayAsync()
+                                );
+                            }
+                        }
+                    }
+                );
+
+                var start = expectedStart ?? 0;
+                var end = expectedEnd ?? fileLength - 1;
+                Assert.That(
+                    acceptRanges,
+                    Is.EqualTo(fileName.EndsWith(".pdf", StringComparison.Ordinal) ? "" : "bytes"),
+                    "only media files say that they serve ranges"
+                );
+                Assert.That(status, Is.EqualTo(range == null ? 200 : 206));
+                Assert.That(
+                    contentRange,
+                    Is.EqualTo(range == null ? null : $"bytes {start}-{end}/{fileLength}")
+                );
+                var expected = new byte[end - start + 1];
+                Array.Copy(contents, start, expected, 0, expected.Length);
+                Assert.That(body, Is.EqualTo(expected));
+            }
+        }
+
+        private static byte[] MakeTestBytes(int length)
+        {
+            var bytes = new byte[length];
+            for (var i = 0; i < length; i++)
+                bytes[i] = (byte)(i % 251);
+            return bytes;
+        }
+
+        /// <summary>
+        /// Serve the file once through a real HttpListener (HttpListenerResponse can't be faked), let the
+        /// client ask for it at the url it is given, and return what the client returns. Fails if
+        /// ReplyWithFileContent throws or either side does not finish within a minute.
+        /// </summary>
+        private static T ServeFileOnce<T>(string path, Func<string, Task<T>> client)
+        {
+            var (listener, port) = StartListenerOnFreePort();
+            try
+            {
+                var serverTask = Task.Run(() =>
+                    new RequestInfo(
+                        new BloomHttpListenerContext(listener.GetContext())
+                    ).ReplyWithFileContent(path)
+                );
+                // Task.Run keeps the client's awaits off NUnit's test synchronization context.
+                var clientTask = Task.Run(() =>
+                    client($"http://localhost:{port}/{Path.GetFileName(path)}")
+                );
+                Assert.That(serverTask.Wait(TimeSpan.FromSeconds(60)), Is.True);
+                Assert.That(clientTask.Wait(TimeSpan.FromSeconds(60)), Is.True);
+                return clientTask.Result;
+            }
+            finally
+            {
+                listener.Close();
+            }
+        }
+
         public enum LargeFileChange
         {
             FileDeleted,
@@ -131,9 +282,7 @@ namespace BloomTests.web
             // of the 512KB piece size: once exactly Content-Length bytes are written, HttpResponseStream
             // ignores further writes, so a grown file only causes trouble when a piece crosses that limit.
             const int fileLength = 32 * 1024 * 1024 + 1000;
-            var contents = new byte[fileLength];
-            for (var i = 0; i < fileLength; i++)
-                contents[i] = (byte)(i % 251);
+            var contents = MakeTestBytes(fileLength);
 
             using (var folder = new TemporaryFolder("RequestInfoTests_LargeFile"))
             {
@@ -399,6 +548,7 @@ namespace BloomTests.web
             public Stream InputStream { get; private set; }
             public string RawUrl { get; private set; }
             public string Referer { get; set; }
+            public string Range { get; set; }
             public Uri Url { get; private set; }
 
             public void SetRawUrl(string rawUrl)

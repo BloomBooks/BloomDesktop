@@ -51,6 +51,7 @@ import {
 import { hoverForTooltip } from "../helpers/publish";
 import { enableToolForBook } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "fr";
 const L1_NAME = "French";
@@ -131,7 +132,7 @@ async function getAccessibleTooltipText(
 async function getAccessibleFeature(page: Page): Promise<IAccessibleFeature> {
     const label = await getAccessibleLabel(page);
     const checkbox = page.getByRole("checkbox", { name: label, exact: true });
-    await checkbox.waitFor({ state: "attached", timeout: 30000 });
+    await checkbox.waitFor({ state: "attached", timeout: slowed(30000) });
     const tooltip = await hoverForTooltip(
         page,
         page.getByText(label, { exact: true }).first(),
@@ -155,7 +156,10 @@ async function expectAccessibleFeature(
 ): Promise<void> {
     const label = await getAccessibleLabel(page);
     await expect
-        .poll(() => getAccessibleFeature(page), { timeout: 30000, message })
+        .poll(() => getAccessibleFeature(page), {
+            timeout: slowed(30000),
+            message,
+        })
         .toEqual({ label, ...expected });
 }
 
@@ -174,7 +178,7 @@ test.describe("the Accessible feature on Publish: Web", () => {
     test("is disabled until a picture has a description in language 1, then offered unchecked [Test Case ID 176]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const bookFolder = await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         // Before the title is typed: the title renames the book's folder.
@@ -224,7 +228,7 @@ test.describe("the Accessible feature on Publish: Web", () => {
     }) => {
         skipIfNoLibraryPassword();
         // Two real uploads.
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.
         await deleteBooksUploadedBy(login, TITLE_PREFIX, STALE_BOOK_MINUTES);

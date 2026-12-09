@@ -51,6 +51,7 @@ import {
     sampleNarrationFile,
     silentMp3Frames,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -135,7 +136,7 @@ test("an ePUB plays a page with two boxes' recordings aligned by Adjust Timings 
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(480000);
+    test.setTimeout(slowed(480000));
 
     const recordings = writeRecordings((name) => testInfo.outputPath(name));
 

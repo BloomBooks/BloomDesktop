@@ -46,6 +46,7 @@ import {
     readBubbleFamilySpec,
     readDrawingAlong,
 } from "../helpers/speechBubbleTail";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -125,7 +126,7 @@ async function screenBox(
     await element.evaluate((e) =>
         e.scrollIntoView({ block: "center", inline: "center" }),
     );
-    const box = await element.boundingBox({ timeout: 30000 });
+    const box = await element.boundingBox({ timeout: slowed(30000) });
     if (!box) throw new Error(`The ${what} has no on-screen box.`);
     return box;
 }
@@ -260,7 +261,7 @@ async function expectBubbleColors(
                 };
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     `${when}, the ${what} should be filled with ${colors.background} and have ` +
                     `a ${colors.outerOutline} (${outerHex}) outer outline.`,
@@ -272,7 +273,7 @@ async function expectBubbleColors(
         });
     await expect
         .poll(() => getCanvasElementTextColors(bubble), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `${when}, the ${what}'s text should be ${colors.text}, outlined 2px in ` +
                 `${colors.textOutline}.`,
@@ -389,7 +390,7 @@ async function expectSavedDrawing(
     };
     await expect
         .poll(readSaved, {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `The page's saved drawing should paint ${bubbles.map((b) => b.what).join(", ")} ` +
                 `filled with ${colors.background} over a ${colors.outerOutline} outer outline, ` +
@@ -489,7 +490,7 @@ async function dragBubbleBy(
                 return Math.abs(now.x - before.x) + Math.abs(now.y - before.y);
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Dragging the ${what} by ${dx},${dy} did not move it.`,
             },
         )
@@ -521,7 +522,7 @@ async function expectSelected(
     await expect(
         bubble,
         `${after} should leave the ${what} selected.`,
-    ).toHaveAttribute("data-bloom-active", "true", { timeout: 15000 });
+    ).toHaveAttribute("data-bloom-active", "true", { timeout: slowed(15000) });
 }
 
 /**
@@ -554,7 +555,7 @@ test("Child bubbles merge with their parent and share its colors [Test Case ID 3
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {
@@ -689,7 +690,7 @@ test("Child bubbles merge with their parent and share its colors [Test Case ID 3
                                     await readFillColor(page, childSide.inside),
                                 ),
                             {
-                                timeout: 15000,
+                                timeout: slowed(15000),
                                 message:
                                     "Once the parent's background color was set, the child " +
                                     `should be filled with it, ${kParentChoice.background}.`,
@@ -741,7 +742,7 @@ test("Child bubbles merge with their parent and share its colors [Test Case ID 3
                                     ),
                                 ),
                             {
-                                timeout: 15000,
+                                timeout: slowed(15000),
                                 message:
                                     "Once the child's background color was set, the parent " +
                                     `should be filled with it, ${kChildChoice.background}.`,
@@ -855,7 +856,7 @@ test("Child bubbles merge with their parent and share its colors [Test Case ID 3
                 .poll(
                     async () => describe(await readFillColor(page, clear, 0)),
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "A child added to the family should be filled with its background " +
                             `color, ${kChildChoice.background}.`,

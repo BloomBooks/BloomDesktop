@@ -7,6 +7,7 @@
 // AutomationId, so that nothing depends on the words of Bloom's UI language.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
 
 /** Which of the box's two choices to take before pressing OK. */
 export type JpegWarningChoice = "useJpeg" | "cancelImport";
@@ -48,6 +49,8 @@ public static class Fg {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+  public const int BM_CLICK = 0x00F5;
 }
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
@@ -88,9 +91,12 @@ do {
     $choices = @($useJpeg.Current.Name, $cancel.Current.Name)
     $title = $box.Current.Name
     $target = if ($env:BLOOM_E2E_CHOICE -eq 'useJpeg') { $useJpeg } else { $cancel }
-    $target.GetCurrentPattern($Sel).Select()
     $before = [Fg]::GetForegroundWindow()
     $beforeWasBloom = (ForegroundPid) -eq $bloomPid
+    # Click the radio button with BM_CLICK, which fires its Click so that WinForms checks it.
+    # SelectionItemPattern.Select can leave it unchecked, and OK would then take "Cancel this import".
+    [Fg]::SendMessage([IntPtr]$target.Current.NativeWindowHandle, [Fg]::BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    if (-not $target.GetCurrentPattern($Sel).Current.IsSelected) { throw "Could not select $($target.Current.Name) in the JPEG Warning box." }
     $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     function GiveBack { if (-not $beforeWasBloom -and (ForegroundPid) -eq $bloomPid) { [Fg]::SetForegroundWindow($before) | Out-Null } }
     # Bounded, so a box that never closes is reported below instead of hanging the test.
@@ -120,7 +126,7 @@ do {
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_CHOICE: choice,
                 },
-                timeout: timeoutMs + 60000,
+                timeout: timeoutMs + slowed(60000),
             },
             (error, stdout, stderr) =>
                 error

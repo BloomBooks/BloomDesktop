@@ -18,6 +18,7 @@ import {
     pasteTextInGroup,
 } from "../helpers/bookMaking";
 import { getClipboard } from "../helpers/clipboard";
+import { kKnownEnglishLetters } from "../helpers/readerSetup";
 import {
     getReaderPhase,
     leveledReaderStat,
@@ -26,6 +27,7 @@ import {
     waitForLevelToBeRecordedInTheBook,
 } from "../helpers/readerTools";
 import { toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -45,8 +47,9 @@ const SECOND_PAGE_TEXT = "A dog can run.";
 
 // The columns Bloom copies, in its order, with what the two pages above should give. The words
 // are 13 in all, of 11 different words ("The" and "dog" come twice). They have 36 letters among
-// them, for a word's length counts each of the language's multi-letter graphemes as one letter
-// (ReaderToolsModel.getWordLength), and an English collection has "th": "The" has 2.
+// them, for a word's length counts each of the alphabet's multi-letter graphemes as one letter
+// (ReaderToolsModel.getWordLength), and the test gives the collection an alphabet with "th"
+// (kKnownEnglishLetters), so "The" has 2.
 const EXPECTED_FIGURES: [string, string][] = [
     ["Number of Pages with Text", "2"],
     ["Total Number of Words", "13"],
@@ -63,7 +66,10 @@ const EXPECTED_FIGURES: [string, string][] = [
 test("COPY BOOK STATS puts the book's leveled reader statistics on the clipboard (Test Case ID 469)", async ({
     page,
 }) => {
-    const bookFolder = await makeLeveledBookWithTextPage(page);
+    const bookFolder = await makeLeveledBookWithTextPage(
+        page,
+        kKnownEnglishLetters,
+    );
     // A level other than the one a new book starts at, so that a copy that always said the
     // starting level would be caught.
     expect(
@@ -91,7 +97,7 @@ test("COPY BOOK STATS puts the book's leveled reader statistics on the clipboard
     await expect(
         leveledReaderStat(page, "words-in-book"),
         "The Leveled Reader should count the words of both pages before its stats are copied.",
-    ).toHaveText("13", { timeout: 15000 });
+    ).toHaveText("13", { timeout: slowed(15000) });
 
     // The clipboard still holds the second page's text, from pasting it.
     expect((await getClipboard(page)).text).toBe(SECOND_PAGE_TEXT);
@@ -111,7 +117,7 @@ test("COPY BOOK STATS puts the book's leveled reader statistics on the clipboard
                 return copied !== SECOND_PAGE_TEXT;
             },
             {
-                timeout: 10000,
+                timeout: slowed(10000),
                 message:
                     "Clicking COPY BOOK STATS should replace what the clipboard held with the book's statistics.",
             },

@@ -83,6 +83,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -194,7 +195,7 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -416,7 +417,7 @@ test("an A5 book's booklet cover and insides leave out no page and are the same 
                         has: page.getByText(mode, { exact: true }),
                     }),
                     `Bloom makes no booklet of an A4 book, so the ${mode} mode should be disabled.`,
-                ).toBeDisabled({ timeout: 30000 });
+                ).toBeDisabled({ timeout: slowed(30000) });
             await switchTab(page, "edit");
             await waitForEditablePage(page);
             await choosePdfMode(page, "Simple");

@@ -397,6 +397,14 @@ namespace Bloom.Book
             meta.SetAttribute("content", content);
         }
 
+        /// <summary>
+        /// Give the head a style element with this name and content. An existing one keeps its
+        /// place and gets the new content, because the order of style elements decides which of
+        /// two rules for the same thing wins, and because moving it would change the book when
+        /// nothing in it changed, which then looks like a change still to be saved. A new one goes
+        /// after nodeThisShouldComeAfter, or first in the head when that is null. A caller that
+        /// needs an existing element moved removes it first.
+        /// </summary>
         public static void AddOrReplaceStyleElement(
             SafeXmlDocument dom,
             string name,
@@ -408,8 +416,9 @@ namespace Bloom.Book
             var element = dom.SelectSingleNode($"/html/head/style[@name='{name}']");
             if (element != null)
             {
-                // always deleting makes this resilient to code changes between prepend and append
-                element.ParentNode.RemoveChild(element);
+                if (element.InnerXml != content)
+                    element.InnerXml = content;
+                return;
             }
 
             element = dom.CreateElement("style");

@@ -20,11 +20,20 @@ cd "$(dirname "$0")"
 # *** Functions ***
 force=0
 clean=0
+# The fallback that CI (.github/actions/bloom-setup) keeps for a night when build.palaso.org fails.
+# -s <folder>: once every dependency is in place, also copy the downloads into <folder>, which CI
+# saves to its cache. -o <folder>: download nothing; take each dependency that is missing from
+# <folder>, where CI restored an earlier run's copy, then unzip and check them as usual. Each
+# folder is an absolute path, laid out like the repository.
+save_to=""
+restore_from=""
 
-while getopts fc opt; do
+while getopts fcs:o: opt; do
 	case $opt in
 		f) force=1 ;;
 		c) clean=1 ;;
+		s) save_to=$(cygpath -u "$OPTARG") ;;
+		o) restore_from=$(cygpath -u "$OPTARG") ;;
 	esac
 done
 
@@ -39,6 +48,8 @@ failures=()
 # say what actually matters to the developer: is anything missing, or do we have a complete
 # set that we simply could not check for updates?
 destinations=()
+# The files that -o took from the saved copy.
+restored=()
 borrowed_dest=()
 borrowed_from=()
 verified=()
@@ -348,6 +359,20 @@ copy_auto() {
 		rm -f ""$2""
 	else
 		destinations+=("$2")
+		if [ -n "$restore_from" ]
+		then
+			# A file on disk now was downloaded during this run, so it is newer than the saved copy.
+			if { [ ! -s "$2" ] || looks_like_html "$2"; } && [ -s "$restore_from/${2#../}" ]
+			then
+				cp -p "$restore_from/${2#../}" "$2"
+				restored+=("${2#../}")
+			fi
+			if [ ! -s "$2" ] || looks_like_html "$2"
+			then
+				note_failure "$2 is not on disk, and $restore_from has no copy of it"
+			fi
+			return
+		fi
 		seeded_dest=""
 		seeded_source=""
 		# Borrowing needs no network, so do it even when the server has stopped answering: it leaves
@@ -526,9 +551,9 @@ copy_wget() {
 #     revision: latest.lastSuccessful
 #     paths: {"PodcastUtilities.PortableDevices.dll"=>"lib/dotnet", "PodcastUtilities.PortableDevices.pdb"=>"lib/dotnet", "Interop.PortableDeviceApiLib.dll"=>"lib/dotnet", "Interop.PortableDeviceTypesLib.dll"=>"lib/dotnet"}
 #     VCS: https://github.com/BloomBooks/PodcastUtilities.git [refs/heads/master]
-# [2] build: Bloom Help 6.5 (Bloom_Help_BloomHelp65)
+# [2] build: Bloom Help 6.6 (Bloom_Help_BloomHelp66)
 #     project: Help
-#     URL: https://build.palaso.org/buildConfiguration/Bloom_Help_BloomHelp65?mode=builds
+#     URL: https://build.palaso.org/buildConfiguration/Bloom_Help_BloomHelp66?mode=builds
 #     clean: false
 #     revision: latest.lastSuccessful
 #     paths: {"*.chm"=>"DistFiles"}
@@ -571,7 +596,7 @@ copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableD
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/PodcastUtilities.PortableDevices.pdb ../lib/dotnet/PodcastUtilities.PortableDevices.pdb
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/Interop.PortableDeviceApiLib.dll ../lib/dotnet/Interop.PortableDeviceApiLib.dll
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/Interop.PortableDeviceTypesLib.dll ../lib/dotnet/Interop.PortableDeviceTypesLib.dll
-copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_Help_BloomHelp65/latest.lastSuccessful/Bloom.chm ../DistFiles/Bloom.chm
+copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_Help_BloomHelp66/latest.lastSuccessful/Bloom.chm ../DistFiles/Bloom.chm
 copy_auto https://build.palaso.org/guestAuth/repository/download/XliffForHtml_WindowsMasterContinuous/latest.lastSuccessful/HtmlXliff.exe ../lib/dotnet/HtmlXliff.exe
 copy_auto https://build.palaso.org/guestAuth/repository/download/XliffForHtml_WindowsMasterContinuous/latest.lastSuccessful/HtmlXliff.pdb ../lib/dotnet/HtmlXliff.pdb
 copy_auto https://build.palaso.org/guestAuth/repository/download/XliffForHtml_WindowsMasterContinuous/latest.lastSuccessful/HtmlAgilityPack.dll ../lib/dotnet/HtmlAgilityPack.dll
@@ -649,6 +674,28 @@ extract_zip ../Downloads/Lame.zip "../lib/lame"
 extract_zip ../Downloads/gm64.zip "../lib"
 extract_zip ../Downloads/ffmpeg.zip "../lib"
 
+if [ ${#restored[@]} -ne 0 ]
+then
+	echo "::warning title=Cached binary dependencies::Downloading from build.palaso.org failed, so ${#restored[@]} of ${#destinations[@]} binary dependencies come from the copy that an earlier run saved: ${restored[*]}"
+fi
+
 # exit non-zero (with a summary) if anything above failed
 report_failures
+
+copy_for_cache() {
+	rm -rf "$save_to" || return 1
+	local destination
+	for destination in "${destinations[@]}"
+	do
+		mkdir -p "$save_to/$(dirname "${destination#../}")" || return 1
+		cp -p "$destination" "$save_to/${destination#../}" || return 1
+	done
+}
+
+# Every dependency is in place by now, so failing to copy them for the cache must not fail the run.
+if [ -n "$save_to" ] && ! copy_for_cache
+then
+	rm -rf "$save_to"
+	echo "::warning title=Binary dependencies not cached::Could not copy the binary dependencies to $save_to, so this run saves none to the cache."
+fi
 # End of script

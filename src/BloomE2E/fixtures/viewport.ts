@@ -45,14 +45,21 @@ export function requestedViewport():
 /**
  * Emulate the size BLOOM_E2E_VIEWPORT asks for on this page, through a session that stays open
  * until the fixture's connection closes. Does nothing when the variable is unset. Call it every
- * time the fixture connects to a Bloom page.
+ * time the fixture connects to a Bloom page. `forcedDisplayScaling` is the display scaling the
+ * test launched Bloom's browser at (the displayScaling option), which the size must keep: an
+ * emulated scale of 1 would undo it.
  */
-export async function applyRequestedViewport(page: Page): Promise<void> {
+export async function applyRequestedViewport(
+    page: Page,
+    forcedDisplayScaling?: number,
+): Promise<void> {
     const size = requestedViewport();
     if (!size) return;
     viewportSession = await page.context().newCDPSession(page);
     viewportSessionPage = page;
-    await setOverride(viewportSession, size);
+    // 0 leaves the browser's own scale alone.
+    requestedDeviceScaleFactor = forcedDisplayScaling ? 0 : 1;
+    await setOverride(viewportSession, size, requestedDeviceScaleFactor);
 }
 
 /**
@@ -62,16 +69,22 @@ export async function applyRequestedViewport(page: Page): Promise<void> {
 export async function restoreRequestedViewport(): Promise<void> {
     const size = requestedViewport();
     if (!size || !viewportSession) return;
-    await setOverride(viewportSession, size);
+    await setOverride(viewportSession, size, requestedDeviceScaleFactor);
 }
+
+// The deviceScaleFactor applyRequestedViewport() gives the requested size: 1, or 0 to keep a scale
+// the test launched Bloom's browser at.
+let requestedDeviceScaleFactor = 1;
 
 /**
  * Emulate a page area of this size on this page, as if the Bloom window had been made that size,
  * until resetViewportSize() or until the connection closes (a restart). The page lays out, and
  * ResizeObservers fire, as they would for a real resize of the window; the window itself does
- * not change, so WinForms sees nothing. A `deviceScaleFactor` other than 1 emulates Windows display
- * scaling too: at 150%, for example, the page draws 1.5 screen pixels for each CSS pixel, so `size`
- * (in CSS pixels) is the screen area divided by 1.5.
+ * not change, so WinForms sees nothing. A `deviceScaleFactor` other than 1 emulates the sizes of
+ * Windows display scaling: at 150%, for example, the page draws 1.5 screen pixels for each CSS
+ * pixel, so `size` (in CSS pixels) is the screen area divided by 1.5. It does not lay text out as a
+ * scaled monitor does, whose font metrics are rounded to whole device pixels; for that, launch
+ * Bloom with the displayScaling option (ILaunchBloomOptions.displayScaling).
  */
 export async function setViewportSize(
     page: Page,

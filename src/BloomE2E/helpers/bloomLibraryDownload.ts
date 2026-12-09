@@ -16,6 +16,7 @@ import {
     DEV_PARSE_APPLICATION_ID,
     DEV_PARSE_SERVER_URL,
 } from "./bloomLibraryServer";
+import { slowed } from "../fixtures/slowMode";
 
 /** Bloom Library's parse-server, where the book records live. */
 const PARSE_SERVER_URL = "https://server.bloomlibrary.org/parse";
@@ -23,7 +24,7 @@ const PARSE_SERVER_URL = "https://server.bloomlibrary.org/parse";
 const PARSE_APPLICATION_ID = "R6qNTeumQXjJCMutAJYAwPtip1qBulkFyLefkCE5";
 
 /** How long one request to Bloom Library may take before the download gives up. */
-const REQUEST_TIMEOUT_MS = 60000;
+const REQUEST_TIMEOUT_MS = slowed(60000);
 
 /**
  * The files Bloom does not download with a book: a PDF, source maps, Windows' thumbs.db, and the
@@ -37,6 +38,16 @@ function bloomLeavesOut(key: string): boolean {
         lower.endsWith(".map") ||
         lower.includes("collectionfiles/")
     );
+}
+
+/** The text of an XML text node as S3's listing writes it, with its entities decoded. */
+function decodeXmlText(text: string): string {
+    return text
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&amp;/g, "&");
 }
 
 /** GET `url`, failing with a message that names it when the answer is not 200. */
@@ -110,12 +121,13 @@ export async function downloadBookFromBloomLibrary(
             )
         ).text();
         for (const [, key] of listing.matchAll(/<Key>([^<]+)<\/Key>/g))
-            keys.push(key.replace(/&amp;/g, "&"));
-        token = /<IsTruncated>true<\/IsTruncated>/.test(listing)
-            ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/
-                  .exec(listing)?.[1]
-                  .replace(/&amp;/g, "&")
+            keys.push(decodeXmlText(key));
+        const nextToken = /<IsTruncated>true<\/IsTruncated>/.test(listing)
+            ? /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(
+                  listing,
+              )?.[1]
             : undefined;
+        token = nextToken === undefined ? undefined : decodeXmlText(nextToken);
     } while (token);
     if (keys.length === 0)
         throw new Error(

@@ -13,12 +13,13 @@ import * as fs from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { bookHtmlPath } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
+import { slowed } from "../fixtures/slowMode";
 
 // The title of the progress box: BookProcessor.MakeUpdateBookProgressProps.
 const kUpdateBookTitle = "Update Book";
 
 // How long the update may take: it loads every page of the book off-screen.
-export const kPageLayoutUpdateTimeout = 120_000;
+export const kPageLayoutUpdateTimeout = slowed(120_000);
 
 /**
  * The page layout update level the saved book records, "missing" when it records none, or "being
@@ -132,7 +133,7 @@ export async function waitForUpdateBookProgressToShow(
 ): Promise<void> {
     await expect
         .poll(() => isUpdateBookProgressShowing(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "The Update Book progress box never appeared.",
         })
         .toBe(true);

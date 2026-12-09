@@ -52,7 +52,8 @@ Two more things are decided at launch, because Bloom reads them once and keeps t
   them as `--experimental-features`, which Bloom accepts only beside `--e2e`.
 
 Either way the fixture launches Bloom on a temp copy and attaches to the WebView2. One Bloom
-serves every test in a worker, because launching takes several seconds.
+serves every test in a worker, because launching takes several seconds. Each spec file starts on
+the Collection tab, whichever file ran before it (`startOnCollectionTab` in `fixtures/bloomTest.ts`).
 
 ## The fixture API
 
@@ -82,6 +83,16 @@ with the rest of the run. A restart keeps it, so what one launch saved the next 
 real machine. `helpers/userSettings.ts` reads what Bloom has saved there. The fixture checks that
 the Bloom it started really is using the folder, so a stale `Bloom.exe` fails the launch rather
 than quietly sharing settings.
+
+The same folder holds the Bloom's registration, `Registration.json` (the name, email address and
+organization that Help > Registration asks for). A Bloom that is given no folder keeps it in
+`%LOCALAPPDATA%\SIL\Bloom`, shared by every Bloom of every version, so a test that registered would
+replace the developer's own registration. In `userSettingsDir` it starts unregistered and nothing is
+brought in from the developer's registration. `helpers/registration.ts` sets one for a test and puts
+back what was there; `registerTestUser` (`helpers/teamCollection.ts`) registers a Team Collection
+user, and the fixture puts that Bloom's file back after the test (`fixtures/registrationFile.ts`). A
+Bloom that `startJoiningBloom` starts on a join file gets a folder of its own, registered to User B
+unless the test names another user, or nobody.
 
 No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
 sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
@@ -155,7 +166,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/formatDialog.ts` — the format gear beside the text box being edited, and the Format
   dialog it opens: `openFormatDialog`, `clickOutsideFormatDialog`, `dragFormatDialog`,
   `getFormatDialogPlacement`, and the scrolling and zooming that put the gear at the edge of the
-  screen.
+  screen; `readSpacingListShown` reads a list of numbers (line or paragraph spacing) as the
+  dialog writes them for the UI language.
 - `helpers/selectionToolbar.ts` — the toolbar that shows above a text box while text in it is
   selected: `selectLastWordIn`, `selectTextIn`, `toggleSelectionFormatting` (bold, italic, underline,
   superscript), `chooseSelectionTextColor`, and `getTextRunFormatting`, which reads how one run
@@ -197,9 +209,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   under test keeps its user settings, and what it has saved there.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
   wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
-- `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`. These run `fetch` inside the page with a
-  relative URL, which is not a style choice: Bloom's server rejects a `127.0.0.1` Host header, and
-  the CDP endpoint does not answer on `localhost`. The file explains it.
+- `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
+  send each call from Node to `localhost` (Bloom's server rejects a `127.0.0.1` Host header), on
+  the port of the page they are given, never from inside a page, whose connections a modal dialog
+  can use up. The file explains it.
 - `helpers/realClick.ts` — `realClick`, `realClickAt`, `realRightClick`. Book tiles, Settings, and PREVIEW ignore a
   synthetic `element.click()`. Never hand-roll `Input.dispatchMouseEvent` in a test; add the
   gesture here.
@@ -223,6 +236,11 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/keys.ts` — `pressKey`, `pressKeyIn`, `typeWithKeys`: real key presses, for tests whose
   subject is the key. `typeInGroup` inserts text and raises no key events, so use it for
   everything else.
+- `helpers/longPress.ts` — the panel of special characters that holding a letter down shows:
+  `holdKeyUntilLongPressPanelShows`, then `chooseLongPressCharacterWithClick`,
+  `chooseLongPressCharacterWithMouseWheel` or `chooseLongPressCharacterWithShortcut`, which
+  release the key; and `putCaretInParagraph`, `getCaretPlace`, `getParagraphTexts` for a text box
+  of several paragraphs.
 - `helpers/toolbox.ts` — `showToolbox`, `hideToolbox`, `toolboxFrame`, `openTool`,
   `getShownTools`. Nothing here turns a tool on through the toolbox's own check boxes; the page
   does that when clicked (a Canvas page's canvas opens the Canvas tool, a video box the Sign
@@ -249,12 +267,19 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   (`readTail`), and the handles ComicalJS draws for it: `dragTailMidpoint`,
   `doubleClickTailMidpoint`, and `expectMidpointHandle`, which reads the drawing to tell a
   filled midpoint handle from an open one or a missing one.
+- `helpers/imagePasting.ts` — the five ways of pasting a picture onto a page's picture area
+  (`pastePicture` with a `PasteMethod`: Ctrl+V, the top bar's Paste button, and Paste image on the
+  background image's right-click menu, "..." menu and toolbar), what the area holds afterwards
+  (`readBackground`, `expectBackgroundShows`, `overlays`), and `clearSelectionBesidePage`, which
+  leaves nothing selected even on a custom cover, whose canvas covers the whole page.
 - `helpers/images.ts` — `chooseImageFile`, `pasteImageIntoEmptySlot`, `cropImage`, `getImagePlacement`; `getPictureRotation`,
   which says how a picture is rotated and mirrored on screen, box and picture together, with
   `kUprightPicture` and `mirroredAboutOwnAxis` to build the expected answer; `getPictureInlineLayout`,
   the inline styles that lay out a picture and its box.
 - `helpers/geometry.ts` — compare rectangles to one another (`expectInside`, `expectNoOverlap`,
   `expectSameRect`) so a test never asserts a pixel value the machine decided.
+- `helpers/messageBox.ts` — `readAndCloseMessageBox` reads a plain WinForms MessageBox (such as
+  the PDF & Print screen's "Warning") over UI Automation and closes it with its OK button.
 - `helpers/videos.ts` — `chooseVideoFile` puts a video into a video box through the Sign Language
   tool's own Import, with the native file picker alone answered by an `e2e/*` hook; ships
   `fixtures/videos/short.mp4`. `trimVideoStart` moves that tool's Trim slider, and
@@ -339,6 +364,20 @@ known:
 ```bash
 pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-1"
 pnpm exec playwright test tests/copy-page.spec.ts --output "$TEMP/e2e-runs/copy-page-2"
+```
+
+**What Bloom's UI asked of its API.** A failed test's folder in the output folder holds
+`api-timeline.txt` beside its `trace.zip`: every call that Bloom's UI made to `bloom/api/` while
+the test ran, in the order the calls started, with the time, method, status, duration, the path
+with its query, and each request's body. The suite's global teardown
+(`fixtures/apiTimelineTeardown.ts`) writes it at the end of the run, so the nightly's
+`e2e-report-shard-<n>` artifact carries it too. When a test and Bloom disagree, the order of those
+calls is often what says which of them is wrong: an id that Bloom saved under, and that no page
+query ever asked for, is a bug in Bloom, not in the test. For a trace that has no timeline beside
+it, the same script prints one:
+
+```bash
+node scripts/apiTimeline.mjs "$TEMP/e2e-runs/copy-page-1/<the test's folder>"   # or its trace.zip
 ```
 
 ### Tests that need a person: `*.manual.ts`
@@ -435,13 +474,25 @@ node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10
 node scripts/run-under-load.mjs tests/copy-page.spec.ts --runs 10 --load 0   # the same, idle, as a control
 ```
 
-The script keeps every logical core busy with spinning threads (`--load` sets how many) while it
-runs the spec `--runs` times, one after another, each with its own `--output` folder under
-`%TEMP%\bloom-e2e-load` (or `--out`, which must be new or empty, so a second invocation cannot
-overwrite the first one's evidence). It prints one line per run, with the log of each run that
+The script first confines itself to a few logical cores (`--cores`, 4 by default, or all of a machine with fewer), through
+Windows processor affinity, and keeps those cores busy with spinning threads (`--load` sets how
+many; by default one per confined core) while it runs the spec `--runs` times, one after another,
+each with its own `--output` folder under `%TEMP%\bloom-e2e-load` (or `--out`, which must be new
+or empty, so a second invocation cannot overwrite the first one's evidence). It prints one line per run, with the log of each run that
 failed, and exits 1 when any did. Arguments after `--` go to `playwright test` as they are, so
 `-- -g "a title"` picks one test and `BLOOM_E2E_VIEWPORT=nightly` in front of the command combines
 the runner's load with its window size.
+
+A process that Windows starts takes the processor affinity of the process that started it, so
+Playwright, Bloom and the WebView2 processes that Bloom starts all run on the confined cores,
+sharing them with the spinning threads. That serves two ends. The rest of the machine stays free,
+so a developer can keep working through `--runs 10`, which a load on every core would not allow.
+And a few busy cores model the slow machines we look for races on better than a busy many-core
+machine does: on many cores, Bloom and WebView2 can still run many threads of their own side by
+side, which a machine with a few cores cannot. `--load 0` keeps the same cores, so the control run
+differs from the loaded one only in the load. The run takes the first `--cores` logical cores, so
+what they are (two hyperthreads of one physical core, performance or efficiency cores) depends
+on the CPU, and the same `--cores` loads one machine harder than another.
 
 It loads the CPU rather than throttling the renderer on purpose. CDP's
 `Emulation.setCPUThrottlingRate` slows the controls a test drives as much as the work under test:
@@ -461,10 +512,10 @@ one through. Which to use depends on the failure:
 - **A deadline that ran out on the runner** (a `TimeoutError`): pass `--slow 0`, so the deadlines
   are the runner's own. A stretched deadline would let exactly that failure pass.
 
-`BLOOM_E2E_SLOW` does not stretch a wait that names its own `timeout`, and most helpers' waits do,
-so a helper's deadline can still give out under load (AUTOMATION-DEBT.md, "Helpers' own deadlines
-do not stretch under load"). When a run fails at such a wait, read the trace before calling it
-the race you are after; a new wait that should stretch takes its deadline through `slowed()`.
+`BLOOM_E2E_SLOW` also stretches every deadline written as `slowed(ms)`. The fixtures, helpers and
+specs write all of theirs that way, and `pnpm typecheck` runs `scripts/checkTimeouts.mjs`, which
+fails on a bare number given as a deadline there (`node scripts/checkTimeouts.mjs --fix` wraps
+them). So a new wait takes its deadline through `slowed()`.
 
 ### Whether the Bloom window takes the keyboard: `BLOOM_E2E_DONT_DISTURB`
 

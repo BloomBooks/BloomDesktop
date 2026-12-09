@@ -1,6 +1,8 @@
 // Page comes from the same re-export as test/expect, so that we resolve Playwright out of
 // the component-tester's own node_modules (see playwrightTest.ts).
 import { expect, test, type Page } from "../../component-tester/playwrightTest";
+import { prepareGetResponse } from "../../component-tester/apiInterceptors";
+import type { FeatureStatus } from "../../featureStatus";
 
 // Tests of the toolbox sidebar UI (ToolboxRoot.tsx) and the state store the rest of the
 // toolbox drives it through (toolboxState.ts). ToolboxRootTestHarness.tsx stands in for
@@ -261,4 +263,91 @@ test.describe("ToolboxRoot", () => {
             await expect(headerBadges(toolId)).toHaveCount(0);
         }
     });
+});
+
+// A tool's Help link must take a click even while the tool itself can't be used, so that a
+// person can read what the tool does before subscribing, or find out why the tool is greyed
+// out (BL-17220). A tool is unavailable when its feature needs a higher subscription, which
+// puts an overlay over its panel. The Motion Tool is also greyed out on a page with no picture
+// to animate, and the harness has no page at all, so its panel is always greyed out here.
+test.describe("a tool's Help link while the tool is unavailable", () => {
+    // The expanded panel of one tool.
+    const toolPanel = (page: Page, toolId: string) =>
+        page.locator(".MuiAccordionDetails-root", {
+            has: page.locator(`[data-toolid="${toolId}"]`),
+        });
+
+    // Answers features/status for every feature, saying whether the subscription allows it.
+    const answerFeatureStatus = (page: Page, enabled: boolean): void => {
+        prepareGetResponse<FeatureStatus>(page, /\/features\/status\?/, {
+            localizedFeature: "Some Tool",
+            localizedTier: "Pro",
+            subscriptionTier: "Pro",
+            enabled,
+            visible: true,
+        });
+    };
+
+    // Presses a tool's Help link with the mouse, and checks that Bloom was asked for the tool's
+    // help topic. The click refuses, until its timeout, while an overlay would take the press
+    // or the link ignores pointer events.
+    const expectHelpLinkToOpenTopic = async (
+        page: Page,
+        toolId: string,
+        topic: string,
+    ): Promise<void> => {
+        const helpRequest = page.waitForRequest(/\/api\/help\?/);
+        await toolPanel(page, toolId)
+            .getByRole("link", { name: "Help" })
+            .click({ timeout: 5000 });
+        expect(decodeURIComponent((await helpRequest).url())).toContain(
+            `topic=${topic}`,
+        );
+    };
+
+    const cases = [
+        {
+            name: "the Canvas Tool, under a subscription overlay",
+            toolId: "canvas",
+            subscribed: false,
+            topic: "Tasks/Edit_tasks/Canvas_Tool/Canvas_Tool_overview.htm",
+        },
+        {
+            name: "the Motion Tool, greyed out and under a subscription overlay",
+            toolId: "motion",
+            subscribed: false,
+            topic: "Tasks/Edit_tasks/Motion_Tool/Motion_Tool_overview.htm",
+        },
+        {
+            name: "the Motion Tool, greyed out for want of a picture",
+            toolId: "motion",
+            subscribed: true,
+            topic: "Tasks/Edit_tasks/Motion_Tool/Motion_Tool_overview.htm",
+        },
+    ];
+    for (const c of cases) {
+        test(`opens its topic from ${c.name}`, async ({ page }) => {
+            answerFeatureStatus(page, c.subscribed);
+            await gotoHarness(page);
+            // The harness starts with the Motion Tool expanded.
+            if (c.toolId !== "motion") await addToolAndExpandIt(page, c.toolId);
+
+            const panel = toolPanel(page, c.toolId);
+            await expect(
+                panel.getByTestId("requires-subscription-overlay-wrapper"),
+                "test setup: the overlay is up exactly when the subscription doesn't allow the tool",
+            ).toHaveAttribute(
+                "data-feature-status",
+                c.subscribed ? "enabled" : "disabled",
+            );
+            if (c.toolId === "motion") {
+                await expect(
+                    panel.locator(".ui-motionBody"),
+                    "test setup: with no picture to animate, the Motion Tool is greyed out",
+                ).toHaveClass(/\bdisabled\b/);
+            }
+
+            await expectHelpLinkToOpenTopic(page, c.toolId, c.topic);
+        });
+    }
 });

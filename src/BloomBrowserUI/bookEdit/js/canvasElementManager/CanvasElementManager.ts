@@ -32,6 +32,7 @@ import {
     EnableAllImageEditing,
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
+    getImageOrVideoFromCanvasElement,
     kImageContainerClass,
     normalizeCoverImageDesignation,
     SetupMetadataButton,
@@ -53,7 +54,11 @@ import {
     kCanvasElementSelector,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber as pxToNumberFromCssUtils } from "../../toolbox/canvas/canvasElementCssUtils";
-import { updateCanvasElementClass } from "../../toolbox/canvas/canvasElementDomUtils";
+import {
+    isPictureCanvasElement,
+    isVideoCanvasElement,
+    updateCanvasElementClass,
+} from "../../toolbox/canvas/canvasElementDomUtils";
 import OverflowChecker from "../../OverflowChecker/OverflowChecker";
 import {
     kVideoContainerClass,
@@ -114,6 +119,10 @@ import {
     removeDetachedTargets,
 } from "./CanvasElementDraggableIntegration";
 import { CanvasElementEditingSuspension } from "./CanvasElementEditingSuspension";
+import {
+    startClearingActiveElementOnClickOutside,
+    stopClearingActiveElementOnClickOutside,
+} from "./CanvasElementClickOutside";
 import {
     moveCanvasElementInZOrder,
     type ZOrderMove,
@@ -327,7 +336,6 @@ export class CanvasElementManager {
                 setCanvasElementWeAreTextEditing: (element) => {
                     this.theCanvasElementWeAreTextEditing = element;
                 },
-                isPictureCanvasElement: this.isPictureCanvasElement.bind(this),
                 duplicateCanvasElementBox:
                     this.duplicateCanvasElementBox.bind(this),
                 adjustCanvasElementLocation:
@@ -474,10 +482,8 @@ export class CanvasElementManager {
             return overflowY; // paranoia; canvas element should always be in bloom-canvas
         }
 
-        // The +4 is based on experiment. It may relate to a couple of 'fudge factors'
-        // in OverflowChecker.getSelfOverflowAmounts, which I don't want to mess with
-        // as a lot of work went into getting overflow reporting right. We seem to
-        // need a bit of extra space to make sure the last line of text fits.
+        // The +4 is based on experiment. We seem to need a bit of extra space to make sure
+        // the last line of text fits.
         // The 27 is the minimumSize that CSS imposes on canvas elements; it may cause
         // Comical some problems if we try to set the actual size smaller.
         // (I think I saw background gradients behaving strangely, for example.)
@@ -503,13 +509,9 @@ export class CanvasElementManager {
             return overflowY;
         }
 
-        // Some weird things happen to when the bloom-editable is empty and line-height is small
-        // (e.g., less than 1.3 for Andika). In this case, a paragraph whose height is unconstrained
-        // will not be high enough to show the font descenders, resulting in a scrollHeight larger than
-        // the clientHeight. When the text has no actual descenders, we compute a large overflowY and
-        // which corrects for the excessive scrollHeight to give us a good height for the canvas element.
-        // However, if the text is empty, we don't get the extra scrollHeight, but still compute a large
-        // excess descent, and can easily make the canvas element so small that our overflow checker
+        // When the bloom-editable is empty, there is no text whose descenders we can measure, so
+        // OverflowChecker takes its content as ending at the last baseline, well above the bottom
+        // of its line box, and can easily make the canvas element so small that our overflow checker
         // reports that a child is overflowing. This fudge makes sure that we at least don't make it
         // small enough to cause that problem. There may be a better fix (currently in at least one case
         // we're making an empty box a pixel shorter than one with some content), but I think this might
@@ -777,9 +779,8 @@ export class CanvasElementManager {
             canvasElements.forEach((container) => {
                 this.addEventsToFocusableElements(container, false);
             });
-            document.addEventListener(
-                "click",
-                CanvasElementManager.onDocClickClearActiveElement,
+            startClearingActiveElementOnClickOutside(document, () =>
+                theOneCanvasElementManager.setActiveElement(undefined),
             );
             // If we have sign language video over picture elements that are so far only placeholders,
             // they are not focusable by default and so won't get the blue border that elements
@@ -1203,47 +1204,6 @@ export class CanvasElementManager {
         }
     }
 
-    private static onDocClickClearActiveElement(event: Event) {
-        const clickedElement = event.target as Element; // most local thing clicked on
-        if (!clickedElement.closest) {
-            // About the only other possibility is that it's the top-level document.
-            // If that's the target, we didn't click in a bloom-canvas or button.
-            return;
-        }
-        if (clickedElement.classList.contains("MuiBackdrop-root")) {
-            return; // we clicked outside a popup menu to close it. Don't mess with focus.
-        }
-        if (
-            CanvasElementManager.getBloomCanvas(clickedElement) ||
-            clickedElement.closest(".source-copy-button")
-        ) {
-            // We have other code to handle setting and clearing Comical handles
-            // if the click is inside a Comical area.
-            // BL-9198 We also have code (in BloomSourceBubbles) to handle clicks on source bubble
-            // copy buttons.
-            return;
-        }
-        if (
-            clickedElement.closest("#canvas-element-control-frame") ||
-            clickedElement.closest("#canvas-element-context-controls") ||
-            clickedElement.closest(".MuiMenu-list") ||
-            clickedElement.closest(".above-page-control-container") ||
-            clickedElement.closest(".MuiDialog-container") ||
-            clickedElement.closest("[data-target-of]")
-        ) {
-            // clicking things in here (such as menu item in the pull-down, or a prompt dialog) should not
-            // clear the active element
-            return;
-        }
-        // If we clicked in the document outside a Comical picture
-        // we don't want anything Comical to be active.
-        // (We don't use a blur event for this because we don't want to unset
-        // the active element for clicks outside the content window, e.g., on the
-        // toolbox controls, or even in a debug window. This event handler is
-        // attached to the page frame document.)
-        theOneCanvasElementManager.setActiveElement(undefined);
-    }
-
     public getActiveElement() {
         return this.activeElement;
     }
@@ -1494,20 +1454,6 @@ export class CanvasElementManager {
 
     private minWidth = 30; // @MinTextBoxWidth in canvasTool.less
     private minHeight = 30; // @MinTextBoxHeight in canvasTool.less
-
-    private getImageOrVideo(): HTMLElement | undefined {
-        // It will have one or the other or neither, but not both, so it doesn't much matter
-        // which we search for first. But images are probably more common.
-        const imgC =
-            this.activeElement?.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
-        if (img) return img;
-        const videoC = this.activeElement?.getElementsByClassName(
-            "bloom-videoContainer",
-        )[0];
-        const video = videoC?.getElementsByTagName("video")[0];
-        return video;
-    }
 
     private adjustStuffRelatedToImage(
         activeElement: HTMLElement,
@@ -1780,13 +1726,8 @@ export class CanvasElementManager {
             this.alignControlFrameWithActiveElement();
             return;
         }
-        // A table's shape comes from its rows and columns. A picture or video in one of its cells
-        // is not the table's content in the sense meant here, so it must not reshape the table.
-        if (canvasElement.getElementsByClassName("bloom-table").length > 0) {
-            this.alignControlFrameWithActiveElement();
-            return;
-        }
-        const imgOrVideo = this.getImageOrVideo();
+        // Only the canvas element's own picture or video shapes it: one in a table cell does not.
+        const imgOrVideo = getImageOrVideoFromCanvasElement(canvasElement);
         if (!imgOrVideo || imgOrVideo.style.width) {
             // We don't have an image, or we've already done cropping on it, so we should not force the
             // container back to the original image shape.
@@ -2656,10 +2597,7 @@ export class CanvasElementManager {
                 );
             });
         });
-        document.removeEventListener(
-            "click",
-            CanvasElementManager.onDocClickClearActiveElement,
-        );
+        stopClearingActiveElementOnClickOutside(document);
     }
 
     // Put into 'clonedPage', a detached copy of the live .bloom-page, what
@@ -2923,45 +2861,18 @@ export class CanvasElementManager {
         );
     }
 
-    private isCanvasElementWithClass(
-        canvasElement: HTMLElement,
-        className: string,
-    ): boolean {
-        for (let i = 0; i < canvasElement.childElementCount; i++) {
-            const child = canvasElement.children[i] as HTMLElement;
-            if (child && child.classList.contains(className)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public isActiveElementPictureCanvasElement(): boolean {
         if (!this.activeElement) {
             return false;
         }
-        return this.isPictureCanvasElement(this.activeElement);
-    }
-
-    private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kImageContainerClass,
-        );
-    }
-
-    private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kVideoContainerClass,
-        );
+        return isPictureCanvasElement(this.activeElement);
     }
 
     public isActiveElementVideoCanvasElement(): boolean {
         if (!this.activeElement) {
             return false;
         }
-        return this.isVideoCanvasElement(this.activeElement);
+        return isVideoCanvasElement(this.activeElement);
     }
 
     // This method is called when the user "drops" a canvas element from a tool onto an image.

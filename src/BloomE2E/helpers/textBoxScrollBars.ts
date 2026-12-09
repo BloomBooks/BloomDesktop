@@ -18,26 +18,15 @@
 // back when the scroll bar goes. getVerticalAlignment reads which alignment is in force.
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { clickInGroup, editablePageFrame } from "./bookMaking";
+import { editablePageFrame, groupTextBox } from "./bookMaking";
 import type { IRect } from "./geometry";
+import { moveCaretToEnd, typeWithKeys } from "./keys";
+import { emptyTextBox } from "./overflowMarks";
+import { slowed } from "../fixtures/slowMode";
 
 // How long to wait for a scroll bar to come or go: Bloom checks a box a second after a key is
 // released, and rebuilds the page's scroll bars a fifth of a second after that.
-const kScrollBarWaitMs = 10000;
-
-/** One language's box of one translation group on the page being edited. */
-function textBox(
-    page: Page,
-    groupSelector: string,
-    languageTag: string,
-    groupIndex: number,
-): Locator {
-    return editablePageFrame(page)
-        .locator(groupSelector)
-        .nth(groupIndex)
-        .locator(`.bloom-editable[lang="${languageTag}"]`)
-        .first();
-}
+const kScrollBarWaitMs = slowed(10000);
 
 /**
  * Add text at the end of what a text box holds, the way a person carries on typing there. The
@@ -52,18 +41,13 @@ export async function typeAtEndOfGroup(
     finalWord: string,
     groupIndex = 0,
 ): Promise<void> {
-    const box = await clickInGroup(
-        page,
-        groupSelector,
-        languageTag,
-        groupIndex,
-    );
-    await box.press("Control+End");
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
+    await moveCaretToEnd(box);
     await page.keyboard.insertText(text);
-    await page.keyboard.type(finalWord);
+    await typeWithKeys(page, finalWord);
     await expect
         .poll(async () => (await box.innerText()).trimEnd(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Typing at the end of the "${languageTag}" box of "${groupSelector}" did not land.`,
         })
         .toMatch(new RegExp(`${finalWord}$`));
@@ -80,16 +64,13 @@ export async function retypeGroupWithKeys(
     text: string,
     groupIndex = 0,
 ): Promise<void> {
-    const box = await clickInGroup(
-        page,
-        groupSelector,
-        languageTag,
-        groupIndex,
-    );
-    await box.press("Control+a");
-    await box.press("Delete");
-    await page.keyboard.type(text);
-    await expect(box).toHaveText(text, { timeout: 15000, useInnerText: true });
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
+    await emptyTextBox(box);
+    await typeWithKeys(page, text);
+    await expect(box).toHaveText(text, {
+        timeout: slowed(15000),
+        useInnerText: true,
+    });
 }
 
 /** A text box's scroll bar, as it is drawn. */
@@ -111,7 +92,7 @@ export async function getTextBoxScrollBar(
     groupIndex = 0,
 ): Promise<ITextBoxScrollBar> {
     return getScrollBarOf(
-        textBox(page, groupSelector, languageTag, groupIndex),
+        groupTextBox(page, groupSelector, languageTag, groupIndex),
     );
 }
 
@@ -212,7 +193,7 @@ export async function waitForTextBoxScrollBar(
     groupIndex = 0,
 ): Promise<ITextBoxScrollBar> {
     return waitForScrollBarOf(
-        textBox(page, groupSelector, languageTag, groupIndex),
+        groupTextBox(page, groupSelector, languageTag, groupIndex),
         showing,
         `The "${languageTag}" box of "${groupSelector}"`,
     );
@@ -333,7 +314,7 @@ export async function getTextBoxScrollPosition(
     languageTag: string,
     groupIndex = 0,
 ): Promise<ITextBoxScrollPosition> {
-    return textBox(page, groupSelector, languageTag, groupIndex).evaluate(
+    return groupTextBox(page, groupSelector, languageTag, groupIndex).evaluate(
         (box) => ({
             hiddenAbove: box.scrollTop,
             hiddenBelow: box.scrollHeight - box.clientHeight - box.scrollTop,
@@ -353,7 +334,7 @@ export async function wheelTextBoxTo(
     where: "start" | "end",
     groupIndex = 0,
 ): Promise<void> {
-    const box = textBox(page, groupSelector, languageTag, groupIndex);
+    const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
     const scrollTop = () => box.evaluate((element) => element.scrollTop);
     const before = await scrollTop();
     await box.hover();
@@ -363,7 +344,9 @@ export async function wheelTextBoxTo(
     // box time to leave where it was (it will not, if it was already there), and then wait for
     // two readings in a row that agree.
     await expect
-        .poll(async () => (await scrollTop()) !== before, { timeout: 3000 })
+        .poll(async () => (await scrollTop()) !== before, {
+            timeout: slowed(3000),
+        })
         .toBe(true)
         .catch(() => undefined);
     let last = Number.NaN;

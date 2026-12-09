@@ -15,17 +15,13 @@
 // that out: playing the preview makes Bloom report "A JavaScript error occurred" when it saves the
 // page (BL-17213), and the test checks that Bloom reports no problem.
 //
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md. The test has
-// no spreadsheet program to drive, so it deletes the rows by rewriting the file
+// The test has no spreadsheet program to drive, so it deletes the rows by rewriting the file
 // (helpers/spreadsheetEditing.ts).
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -53,6 +49,7 @@ import {
 import { deleteSpreadsheetPageRows } from "../helpers/spreadsheetEditing";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -133,24 +130,18 @@ async function giveShownPageMotion(
     await expect(
         canvas,
         "the Motion tool should give the picture a start rectangle",
-    ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+    ).toHaveAttribute("data-initialrect", /\S/, { timeout: slowed(30000) });
     await expect(
         canvas,
         "the Motion tool should give the picture an end rectangle",
     ).toHaveAttribute("data-finalrect", /\S/);
 }
 
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
-
 test("a Motion Book loses the page whose rows were deleted from its spreadsheet and keeps the other's motion [Test Case ID 642]", async ({
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const picturePath = testInfo.outputPath("car.jpg");

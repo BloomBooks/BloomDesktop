@@ -1,4 +1,5 @@
 import { css } from "@emotion/react";
+import { kBloomBlue } from "../bloomMaterialUITheme";
 import * as React from "react";
 import {
     ConfigrValues,
@@ -16,6 +17,7 @@ import {
     kConfigrDialogSizeCss,
     kConfigrPaneClassName,
     kConfigrThemeOverrides,
+    useConfigrSearchBox,
 } from "../react_components/ConfigrDialogMiddle";
 import { useEventLaunchedBloomDialog } from "../react_components/BloomDialog/BloomDialogPlumbing";
 import {
@@ -49,7 +51,7 @@ const kCollectionSettingsDialogId = "CollectionSettingsDialog";
 // Help's topic for a page with none of its own (see ISettingsPage.helpTopic), and when no page is
 // showing.
 const kGeneralSettingsHelpTopic =
-    "User_Interface/Dialog_boxes/Settings_dialog_box.htm";
+    "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm";
 
 // Walks a dotted restart path such as "languages.language3.tag" into the values. A path through a
 // null branch (no third language) yields undefined, so adding or removing one shows as a change.
@@ -218,6 +220,7 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
     const paneRef = React.useRef<ConfigrPaneHandle>(null);
     // The top-level page Config-R is showing, so Help can open that page's topic.
     const [shownPageKey, setShownPageKey] = React.useState<string>();
+    const { searchBox, searchBoxProps } = useConfigrSearchBox();
 
     // Config-r can call onChange while rendering, so state updates from it are deferred; the OK
     // handler reads this ref to be sure it has the newest values.
@@ -355,14 +358,13 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
             draggable={false}
             maxWidth={false}
         >
-            <DialogTitle title={dialogTitle} />
+            <DialogTitle title={dialogTitle}>{searchBox}</DialogTitle>
             <ConfigrDialogMiddle>
                 <ConfigrPane
                     ref={paneRef}
                     className={kConfigrPaneClassName}
-                    label={dialogTitle}
-                    showAppBar={false}
-                    showSearch={false}
+                    label=""
+                    {...searchBoxProps}
                     initialValues={settings.values as unknown as ConfigrValues}
                     themeOverrides={kConfigrThemeOverrides}
                     initiallySelectedTopLevelPageKey={initialPageKey}
@@ -401,16 +403,20 @@ const OpenCollectionSettingsDialog: React.FunctionComponent<{
                             )?.helpTopic ?? kGeneralSettingsHelpTopic
                         }
                     />
-                    {needsRestart && (
-                        <div
-                            css={css`
-                                align-self: center;
-                            `}
-                        >
-                            {restartMessage}
-                        </div>
-                    )}
                 </DialogBottomLeftButtons>
+                {needsRestart && (
+                    // Beside the Restart button, which it explains.
+                    <div
+                        css={css`
+                            align-self: center;
+                            color: ${kBloomBlue};
+                            font-size: 12px;
+                            margin-right: 12px;
+                        `}
+                    >
+                        {restartMessage}
+                    </div>
+                )}
                 <DialogOkButton
                     default={true}
                     enabled={

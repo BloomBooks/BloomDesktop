@@ -18,16 +18,11 @@
 // tool open and its Insert Segment Marker button, as the case has it: typing with the tool open
 // can stall the page's updates to Bloom (BL-17186). Opening the tool turns each typed "|" into a
 // segment marker as the button does (talking-book-segment-marker.spec.ts checks that).
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
     addPage,
@@ -58,6 +53,7 @@ import {
 } from "../helpers/talkingBook";
 import { hideToolbox } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -68,12 +64,6 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 const kGroup = ".bloom-translationGroup";
 
@@ -189,7 +179,7 @@ test("a recording aligned to segment markers stays aligned through a spreadsheet
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const original = await step(
@@ -207,7 +197,7 @@ test("a recording aligned to segment markers stays aligned through a spreadsheet
                     .locator(`${kGroup} .bloom-editable[lang="en"]`)
                     .first(),
             ).toHaveText(`${kFirstParagraph}\n${kSecondParagraph}`, {
-                timeout: 15000,
+                timeout: slowed(15000),
                 useInnerText: true,
             });
             await waitForSnapshotStreamIdle(page);
@@ -367,7 +357,7 @@ test("a recording aligned to segment markers stays aligned through a spreadsheet
                 box,
                 'With the Talking Book tool open, the new book should show each segment marker as "|".',
             ).toHaveText(`${kFirstParagraph}\n${kSecondParagraph}`, {
-                timeout: 60000,
+                timeout: slowed(60000),
                 useInnerText: true,
             });
             // The tool must take the box as it is, recording and timings and all, rather than
@@ -375,7 +365,9 @@ test("a recording aligned to segment markers stays aligned through a spreadsheet
             await expect(
                 box,
                 "With the Talking Book tool open, the new book's box should still be split into timed segments.",
-            ).toHaveClass(/\bbloom-postAudioSplit\b/, { timeout: 30000 });
+            ).toHaveClass(/\bbloom-postAudioSplit\b/, {
+                timeout: slowed(30000),
+            });
             // Playback times the highlighting from the box's live end times, so they must be the
             // ones the import saved.
             expect(
@@ -393,7 +385,7 @@ test("a recording aligned to segment markers stays aligned through a spreadsheet
                 'With the Talking Book tool closed, the "|" segment markers should no longer show.',
             ).toHaveText(
                 `${kFirstParagraph}\n${kSecondParagraph}`.replace(/\|/g, ""),
-                { timeout: 30000, useInnerText: true },
+                { timeout: slowed(30000), useInnerText: true },
             );
         },
     );

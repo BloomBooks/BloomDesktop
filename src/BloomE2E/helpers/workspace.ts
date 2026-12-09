@@ -16,6 +16,7 @@ import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { editablePageFrame, waitForBloomToHavePageAsItIs } from "./bookMaking";
 import { pageListFrame } from "./pageList";
 import { toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /** The three workspace tabs, named as Bloom's API names them. */
 export type WorkspaceTabId = "collection" | "edit" | "publish";
@@ -50,13 +51,16 @@ export async function getTabs(page: Page): Promise<IWorkspaceTabs> {
 }
 
 /**
- * Wait until `tab` is the active workspace tab. Use it after switchTab, and after anything else
- * that changes tabs, because the WinForms side switches asynchronously.
+ * Wait until `tab` is the active workspace tab, both in Bloom and in the top bar. Use it after
+ * switchTab, and after anything else that changes tabs, because the WinForms side switches
+ * asynchronously. The top bar hears of the switch afterwards, over Bloom's websocket, and until
+ * then it ignores a click on the tab it still shows as active, so a test that clicks the tab it
+ * just left must wait for the top bar too.
  */
 export async function waitForActiveTab(
     page: Page,
     tab: WorkspaceTabId,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await expect
         .poll(async () => (await getTabs(page)).tabStates[tab], {
@@ -64,6 +68,10 @@ export async function waitForActiveTab(
             message: `Bloom's workspace tab '${tab}' never became active.`,
         })
         .toBe("active");
+    await expect(
+        workspaceTab(page, tab),
+        `The top bar never showed the '${tab}' tab as the active one.`,
+    ).toHaveAttribute("aria-selected", "true", { timeout: timeoutMs });
 }
 
 /**
@@ -81,7 +89,7 @@ export async function waitForActiveTab(
 export async function switchTab(
     page: Page,
     tab: WorkspaceTabId,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await clickTab(page, tab, timeoutMs);
     await waitForActiveTab(page, tab, timeoutMs);
@@ -95,7 +103,7 @@ export async function switchTab(
 export async function clickTab(
     page: Page,
     tab: WorkspaceTabId,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await waitForBloomToHavePageAsItIs(page);
     const target = page.getByTestId(tabTestId(tab));
@@ -186,7 +194,7 @@ export async function clickZoomButton(
     await zoomButton(page, direction).click();
     await expect
         .poll(async () => (await getZoom(page)).zoom, {
-            timeout: 5000,
+            timeout: slowed(5000),
             message: `Clicking the zoom ${direction} button did not change the zoom.`,
         })
         .not.toBe(before.zoom);
@@ -219,7 +227,7 @@ export async function setZoom(page: Page, percent: number): Promise<void> {
     );
     await expect
         .poll(async () => (await getZoom(page)).zoom, {
-            timeout: 5000,
+            timeout: slowed(5000),
             message: `Bloom never reported the zoom as ${percent}%.`,
         })
         .toBe(percent);
@@ -249,7 +257,7 @@ export async function clickZoomButtonAtEndOfRange(
             (response) =>
                 response.request().method() === "POST" &&
                 new URL(response.url()).pathname.endsWith("/workspace/zoom"),
-            { timeout: 30000 },
+            { timeout: slowed(30000) },
         ),
         zoomButton(page, direction).click(),
     ]);
@@ -310,7 +318,7 @@ export async function turnWheelToZoom(
         }
         await expect
             .poll(() => answeredNotches, {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Bloom did not answer for ${notches} notches of Ctrl+mouse wheel over the page being edited.`,
             })
             .toBe(notches);
@@ -341,11 +349,30 @@ export async function expectPageDrawnAtZoom(
                         return match ? Math.round(Number(match[1]) * 100) : 0;
                     }),
             {
-                timeout: 5000,
+                timeout: slowed(5000),
                 message: `The page being edited was never drawn at ${percent}%.`,
             },
         )
         .toBe(percent);
+}
+
+/**
+ * Run `body` with the Edit tab zoomed to `percent`, and put the zoom back as it was afterwards,
+ * whether `body` succeeds or fails, since Bloom saves the zoom as a user setting.
+ */
+export async function withZoom<T>(
+    page: Page,
+    percent: number,
+    body: () => Promise<T>,
+): Promise<T> {
+    const zoomWas = (await getZoom(page)).zoom;
+    try {
+        // Inside the try: setZoom can fail after Bloom has saved the new zoom.
+        await setZoom(page, percent);
+        return await body();
+    } finally {
+        await setZoom(page, zoomWas);
+    }
 }
 
 /** The width and height on screen of the page being edited, in the page frame's pixels. */

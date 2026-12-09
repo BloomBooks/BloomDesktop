@@ -22,6 +22,7 @@ import {
     isToolboxShowing,
     toolboxFrame,
 } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -48,7 +49,7 @@ async function expectCanvasToolOpened(
 ): Promise<void> {
     await expect
         .poll(() => isToolboxShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `A new ${template} did not open with the toolbox showing.`,
         })
         .toBe(true);
@@ -61,14 +62,14 @@ async function expectCanvasToolOpened(
     await expect(
         toolbox.locator(kCanvasToolControls).first(),
         `The Canvas tool of a new ${template} is expanded but its controls are not showing.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     // The palette is what a person uses the tool for.
     await expect(
         toolbox
             .locator(`${kCanvasToolControls} [data-testid^=palette-]:visible`)
             .first(),
         `The Canvas tool of a new ${template} shows no palette items.`,
-    ).toBeVisible({ timeout: 20000 });
+    ).toBeVisible({ timeout: slowed(20000) });
     // Below the canvas feature's tier, RequiresSubscriptionOverlayWrapper lays a subscription
     // notice over the tool, as a second child beside the one holding the controls, and leaves the
     // palette items rendered underneath. It decides from the same features/status answer this
@@ -93,7 +94,7 @@ test("A new comic book opens the Canvas tool [Test Case ID 338]", async ({
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     await step(
         "Make a book from the Digital Comic Book template: the Canvas tool is opened",

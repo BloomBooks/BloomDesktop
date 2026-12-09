@@ -58,11 +58,12 @@ import {
 } from "./geometry";
 import { realClick } from "./realClick";
 import { undo } from "./undo";
+import { slowed } from "../fixtures/slowMode";
 
 // How long a table helper waits for the page to show something. Everything waited for here is
 // done by the page's own script in a few milliseconds, so a wait that runs out is a failure, and a
 // long timeout only delays the report of it.
-const kTableWaitMs = 5000;
+const kTableWaitMs = slowed(5000);
 
 /** What a cell holds, as the table records it in `data-content-type`. */
 export type CellContentType = "text" | "image" | "video" | "table";
@@ -237,7 +238,16 @@ export async function getTableShape(
     page: Page,
     tableIndex = 0,
 ): Promise<ITableShape> {
-    const target = table(page, tableIndex);
+    return getTableShapeIn(editablePageFrame(page), tableIndex);
+}
+
+/** The shape of a table in any frame, read from the attributes the table itself carries. */
+async function getTableShapeIn(
+    frame: Frame,
+    tableIndex: number,
+    tableSelector = ".bloom-table",
+): Promise<ITableShape> {
+    const target = frame.locator(tableSelector).nth(tableIndex);
     await target.waitFor({ state: "attached", timeout: kTableWaitMs });
     return target.evaluate((element) => {
         // An empty attribute means no columns yet, and "".split(",") would wrongly say one.
@@ -267,13 +277,30 @@ export async function cell(
     column: number,
     tableIndex = 0,
 ): Promise<Locator> {
-    const shape = await getTableShape(page, tableIndex);
+    return cellIn(editablePageFrame(page), row, column, tableIndex);
+}
+
+/**
+ * One cell of a table in any frame, as `cell` finds one on the page being edited. A cell covered by
+ * a merge (`bloom-skip`) keeps its place among the table's children, so the arithmetic holds for a
+ * table with merged cells too; such a cell is just not drawn.
+ */
+async function cellIn(
+    frame: Frame,
+    row: number,
+    column: number,
+    tableIndex: number,
+    tableSelector = ".bloom-table",
+): Promise<Locator> {
+    const shape = await getTableShapeIn(frame, tableIndex, tableSelector);
     if (row >= shape.rows || column >= shape.columns || row < 0 || column < 0)
         throw new Error(
             `Table ${tableIndex} has ${shape.rows} rows and ${shape.columns} columns, so there is ` +
                 `no cell at row ${row}, column ${column}.`,
         );
-    return table(page, tableIndex)
+    return frame
+        .locator(tableSelector)
+        .nth(tableIndex)
         .locator("> .bloom-cell")
         .nth(row * shape.columns + column);
 }
@@ -330,21 +357,7 @@ export async function measureTableIn(
     tableSelector = ".bloom-table",
 ): Promise<ITableMeasurement> {
     const target = frame.locator(tableSelector).nth(tableIndex);
-    await target.waitFor({ state: "attached", timeout: kTableWaitMs });
-    const shape = await target.evaluate((element) => {
-        const list = (name: string) => {
-            const value = element.getAttribute(name) ?? "";
-            return value === "" ? [] : value.split(",");
-        };
-        const columnWidths = list("data-column-widths");
-        const rowHeights = list("data-row-heights");
-        return {
-            rows: rowHeights.length,
-            columns: columnWidths.length,
-            columnWidths,
-            rowHeights,
-        };
-    });
+    const shape = await getTableShapeIn(frame, tableIndex, tableSelector);
     const measured = await target.evaluate((element, columns: number) => {
         const asRect = (box: DOMRect) => ({
             x: box.x,
@@ -525,8 +538,51 @@ async function clickChrome(target: Locator, what: string): Promise<void> {
 // ── Clicking and typing in cells ────────────────────────────────────────
 
 /**
+ * The canvas element that holds the table at `tableIndex`. Bloom marks it `data-bloom-active` while
+ * it is selected. For a table inside a cell, this is the element that holds the outer table.
+ */
+export function tableElement(page: Page, tableIndex = 0): Locator {
+    return table(page, tableIndex).locator(
+        "xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), " +
+            "' bloom-canvas-element ')][1]",
+    );
+}
+
+/**
+ * Make sure the canvas element that holds the table at `tableIndex` is selected, so that a press on
+ * a cell's text reaches the text. As with every text canvas element, a press on a cell's text while
+ * its table is not selected only selects the table (BL-17269). A table that a page section holds
+ * (made through Change Layout) is in no canvas element, and a press on its text goes straight to
+ * the text.
+ */
+async function selectTableElementIfNeeded(
+    page: Page,
+    tableIndex: number,
+): Promise<void> {
+    // The index of the outermost table in the same canvas element, which is the one whose corner
+    // selects that element; undefined when there is nothing to select.
+    const outerTableIndex = await table(page, tableIndex).evaluate(
+        (element) => {
+            const canvasElement = element.closest(".bloom-canvas-element");
+            if (
+                !canvasElement ||
+                canvasElement.getAttribute("data-bloom-active") === "true"
+            )
+                return undefined;
+            const outer = canvasElement.querySelector(".bloom-table");
+            return Array.from(
+                element.ownerDocument.querySelectorAll(".bloom-table"),
+            ).indexOf(outer as Element);
+        },
+    );
+    if (outerTableIndex !== undefined)
+        await selectTableElement(page, outerTableIndex);
+}
+
+/**
  * Click in the middle of a cell, the way a person does to put the caret in it or to select the
- * table, and wait until the table marks the cell selected.
+ * table, and wait until the table marks the cell selected. If the table's canvas element is not
+ * already selected, it is selected first, as a person's first click would do.
  */
 export async function clickCell(
     page: Page,
@@ -536,6 +592,7 @@ export async function clickCell(
 ): Promise<Locator> {
     const target = await cell(page, row, column, tableIndex);
     await target.waitFor({ state: "visible", timeout: kTableWaitMs });
+    await selectTableElementIfNeeded(page, tableIndex);
     const box = await requireBox(
         target,
         `the cell at row ${row}, column ${column}`,
@@ -543,10 +600,11 @@ export async function clickCell(
     // A real press: Bloom lays a drawing surface over the page, which Playwright's own click
     // treats as something covering the cell and so refuses to click through.
     //
-    // One press only: a cell that takes a second click to select is a bug a person would hit
-    // (BL-16815). A press in the middle of a cell lands on the cell's own text box, and for that
-    // one case the table library leaves the browser to move the focus and takes the selection
-    // from the focusin that follows (see clickIsInOwnEditor in selection-highlight.ts).
+    // One press only, once the table is selected: a cell of a selected table that takes a second
+    // click to select is a bug a person would hit (BL-16815). A press in the middle of a cell
+    // lands on the cell's own text box, and for that one case the table library leaves the
+    // browser to move the focus and takes the selection from the focusin that follows (see
+    // clickIsInOwnEditor in selection-highlight.ts).
     const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     // A cell of a table inside a cell takes a double-click. The table library gives a single
     // press to the cell at the level of the table already selected, which is the outer cell, and
@@ -569,7 +627,7 @@ export async function clickCell(
     // inside the page turned a one-second wait into several minutes.
     try {
         await expect(target).toHaveClass(/\bcell--selected\b/, {
-            timeout: 5000,
+            timeout: slowed(5000),
         });
     } catch {
         throw new Error(
@@ -666,7 +724,9 @@ export async function clickCellPicture(
     await page.mouse.down();
     await page.mouse.up();
     try {
-        await expect(target).toHaveClass(/cell--selected/, { timeout: 5000 });
+        await expect(target).toHaveClass(/cell--selected/, {
+            timeout: slowed(5000),
+        });
     } catch {
         throw new Error(
             `Pressing the picture in the cell at row ${row}, column ${column} did not select ` +
@@ -679,14 +739,15 @@ export async function clickCellPicture(
         target.locator('.bloom-canvas-element[data-bloom-active="true"]'),
         `Pressing the picture in the cell at row ${row}, column ${column} selected the cell but ` +
             `not its picture, so the picture's toolbar is not on offer.`,
-    ).toHaveCount(1, { timeout: 5000 });
+    ).toHaveCount(1, { timeout: slowed(5000) });
     return target;
 }
 
 /**
  * Press once in the middle of one language's text box in a cell, the way a person does to start
- * typing there, and wait until the box has the focus. One press only, as in clickCell and
- * typeInCell: a text cell that ignores the first click is the failure this is for.
+ * typing there, and wait until the box has the focus. One press only once the table is selected,
+ * as in clickCell and typeInCell: a text cell of a selected table that ignores the first click is
+ * the failure this is for.
  */
 export async function clickCellText(
     page: Page,
@@ -699,24 +760,103 @@ export async function clickCellText(
     const textBox = target
         .locator(`.bloom-editable[lang="${languageTag}"]`)
         .first();
-    const box = await requireBox(
+    const what = `the "${languageTag}" text box in the cell at row ${row}, column ${column}`;
+    await selectTableElementIfNeeded(page, tableIndex);
+    const box = await requireBox(textBox, what);
+    await pressToPutCaretIn(
+        page,
+        target,
         textBox,
-        `the "${languageTag}" text box in the cell at row ${row}, column ${column}`,
+        { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+        what,
     );
-    const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    return textBox;
+}
+
+/**
+ * Press once at `at` (in Playwright's mouse coordinates) in the cell `target`, and wait until
+ * `textBox` has the focus. Throws a message naming `what` was pressed and what the press landed on.
+ */
+async function pressToPutCaretIn(
+    page: Page,
+    target: Locator,
+    textBox: Locator,
+    at: { x: number; y: number },
+    what: string,
+): Promise<void> {
     // A real press, for the same reason as in clickCell.
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.up();
     try {
-        await expect(textBox).toBeFocused({ timeout: 5000 });
+        await expect(textBox).toBeFocused({ timeout: slowed(5000) });
     } catch {
         throw new Error(
-            `One click on the "${languageTag}" text box in the cell at row ${row}, column ` +
-                `${column} did not put the caret in it. ` +
+            `One click on ${what} did not put the caret in it. ` +
                 (await describePressPoint(page, target, at)),
         );
     }
+}
+
+/**
+ * How close to a cell's bottom edge a press starts a row resize, in the pixels of the cell's
+ * on-screen box (bloom-table's getResizeInfo `edgeThreshold`; CanvasElementPointerInteractions
+ * .onMouseDown hands such a press to dragToResize.beginResizeAtPoint).
+ */
+const kResizeBandPx = 5;
+
+/**
+ * Press once in the middle of the part of one language's text box in a cell that shows, and wait
+ * until the box has the focus. A text cell clips what does not fit at its content box, so of a
+ * box that runs past the bottom of its cell only the part above the cell's bottom padding shows,
+ * and that is the part a person can click. The point pressed is also kept out of the band along
+ * the cell's bottom edge where a press starts a row resize. Use clickCellText to press the middle
+ * of the whole box. Throws when no part of the box shows.
+ */
+export async function clickShownPartOfCellText(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<Locator> {
+    const target = await cell(page, row, column, tableIndex);
+    const textBox = target
+        .locator(`.bloom-editable[lang="${languageTag}"]`)
+        .first();
+    const what = `the "${languageTag}" text box in the cell at row ${row}, column ${column}`;
+    await selectTableElementIfNeeded(page, tableIndex);
+    // Scrolls the box into view, so that the measurements below are of where it is pressed.
+    await requireBox(textBox, what);
+    const [fit] = await measureCellsTextFit(target);
+    const box = fit.boxes.find((b) => b.lang === languageTag);
+    if (!box)
+        throw new Error(
+            `The cell at row ${row}, column ${column} has no text box in "${languageTag}".`,
+        );
+    // A box that does not fit runs past the cell's bottom, never its sides, so only the bottom
+    // limits the part that shows.
+    const shownBottom = Math.min(
+        bottom(box.rect),
+        fit.contentBottom,
+        fit.cellBottom - kResizeBandPx,
+    );
+    if (shownBottom <= box.rect.y)
+        throw new Error(
+            `No part of ${what} shows inside the cell, clear of its row-resize band, so there ` +
+                `is nowhere a person could click it.`,
+        );
+    const offset = await pageFrameOffset(page);
+    await pressToPutCaretIn(
+        page,
+        target,
+        textBox,
+        {
+            x: offset.x + box.rect.x + box.rect.width / 2,
+            y: offset.y + (box.rect.y + shownBottom) / 2,
+        },
+        `the part of ${what} that shows`,
+    );
     return textBox;
 }
 
@@ -733,9 +873,10 @@ export async function cellTextBox(
 }
 
 /**
- * Put the caret in one language's box in a cell with one click (after the double-click into the
- * inner table, for a cell of a table inside a cell), and hand the box back. A box that takes a
- * second click to get the caret is a bug a person would hit (BL-16815).
+ * Put the caret in one language's box in a cell with one click (after selecting the table when it
+ * is not selected, or the double-click into the inner table, for a cell of a table inside a cell),
+ * and hand the box back. A box in a selected table that takes a second click to get the caret is a
+ * bug a person would hit (BL-16815).
  */
 async function focusCellTextBox(
     page: Page,
@@ -754,10 +895,11 @@ async function focusCellTextBox(
                 .closest(".bloom-table")
                 ?.parentElement?.closest(".bloom-table"),
     );
+    await selectTableElementIfNeeded(page, tableIndex);
     if (isInNestedTable) await clickCell(page, row, column, tableIndex);
     await realClick(box);
     try {
-        await expect(box).toBeFocused({ timeout: 5000 });
+        await expect(box).toBeFocused({ timeout: slowed(5000) });
     } catch {
         const cellBox = await requireBox(box, "the text box");
         throw new Error(
@@ -801,7 +943,7 @@ export async function typeInCell(
     );
     await clearCellTextBox(box);
     if (text) await page.keyboard.insertText(text);
-    await expect(box).toHaveText(text, { timeout: 15000 });
+    await expect(box).toHaveText(text, { timeout: slowed(15000) });
 }
 
 /**
@@ -819,7 +961,7 @@ async function clearCellTextBox(box: Locator): Promise<void> {
     await expect(
         box,
         "Select-all and Delete did not empty the cell's text box.",
-    ).toHaveText("", { timeout: 15000 });
+    ).toHaveText("", { timeout: slowed(15000) });
 }
 
 /**
@@ -846,7 +988,7 @@ export async function typeInCellKeyByKey(
     );
     await clearCellTextBox(box);
     await box.pressSequentially(text, { delay: 30 });
-    await expect(box).toHaveText(text, { timeout: 15000 });
+    await expect(box).toHaveText(text, { timeout: slowed(15000) });
 }
 
 /** What one language's box in a cell holds. */
@@ -1048,7 +1190,7 @@ export async function rightClickCellExpectingNoCellMenu(
     await editablePageFrame(page)
         .locator("[data-btable-menu]:visible, .MuiMenu-list:visible")
         .first()
-        .waitFor({ state: "visible", timeout: 2000 })
+        .waitFor({ state: "visible", timeout: slowed(2000) })
         .catch(() => undefined);
     return getOpenMenus(page);
 }
@@ -1086,7 +1228,7 @@ export async function rightClickCellTextExpectingNoCellMenu(
     await editablePageFrame(page)
         .locator("[data-btable-menu]:visible, .MuiMenu-list:visible")
         .first()
-        .waitFor({ state: "visible", timeout: 2000 })
+        .waitFor({ state: "visible", timeout: slowed(2000) })
         .catch(() => undefined);
     return getOpenMenus(page);
 }
@@ -1149,7 +1291,7 @@ export async function closeAnyMenu(page: Page): Promise<void> {
         await anyMenu.press("Escape").catch(() => undefined);
         await page.keyboard.press("Escape");
         await anyMenu
-            .waitFor({ state: "hidden", timeout: 5000 })
+            .waitFor({ state: "hidden", timeout: slowed(5000) })
             .catch(() => undefined);
     }
 }
@@ -1317,19 +1459,22 @@ async function findUncoveredPointAlongTopEdge(
     );
 }
 
+/**
+ * Drag the table at `tableIndex` by (dx, dy), pressing on its top edge, or at `from` (in
+ * Playwright's mouse coordinates) when given, and wait until it has moved.
+ */
 export async function dragTableBy(
     page: Page,
     tableIndex: number,
     dx: number,
     dy: number,
+    from?: { x: number; y: number },
 ): Promise<{ before: IRect; after: IRect }> {
     const before = (await measureTable(page, tableIndex)).rect;
-    const startX = await findUncoveredPointAlongTopEdge(
-        page,
-        tableIndex,
-        before,
-    );
-    const startY = before.y + 2;
+    const startX =
+        from?.x ??
+        (await findUncoveredPointAlongTopEdge(page, tableIndex, before));
+    const startY = from?.y ?? before.y + 2;
     await page.mouse.move(startX, startY);
     await page.mouse.down();
     // In steps: Bloom follows pointermove events, and a single jump gives it one, which its own
@@ -1358,10 +1503,9 @@ export async function dragTableBy(
  * marks it active. That is what the element's own toolbar and "..." menu act on.
  *
  * The press is aimed two pixels inside the table's top left corner, which is the table's own
- * border and grid gap rather than a cell: a press in a cell selects the cell, and leaves whatever
- * was active before as the active canvas element -- which for a table holding a video cell is the
- * video's element, whose menu is a different menu entirely. That is the same point dragTableBy
- * and rightClickCanvasElementEdge use.
+ * border and grid gap rather than a cell: a press on a video or picture in a cell selects that
+ * content's own canvas element, whose menu is a different menu entirely. That is the same point
+ * dragTableBy and rightClickCanvasElementEdge use.
  */
 export async function selectTableElement(
     page: Page,
@@ -1378,7 +1522,7 @@ export async function selectTableElement(
     );
     await expect
         .poll(async () => active.count(), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 `Pressing the top left corner of table ${tableIndex} did not select the canvas ` +
                 `element it sits in.`,
@@ -1677,7 +1821,7 @@ export async function expectFormatGearInsideCell(
     await expect(
         target,
         `The format gear belongs to a different cell than row ${row}, column ${column}.`,
-    ).toHaveClass(/cell--selected/, { timeout: 5000 });
+    ).toHaveClass(/cell--selected/, { timeout: slowed(5000) });
     expectInside(
         rects.gear!,
         rects.cell!,
@@ -1866,6 +2010,96 @@ export async function expectTableSettlesUnmarked(
     ).toEqual([]);
 }
 
+/** One text box of a cell, as measureCellsTextFit reports it. */
+interface ICellTextBox {
+    lang: string;
+    /** Whether the cell is showing this box (it carries `bloom-visibility-code-on`). */
+    shown: boolean;
+    /** Where the box is drawn, in its frame's own coordinates. */
+    rect: IRect;
+}
+
+/** A cell's text boxes and the edges they have to fit inside. */
+interface ICellTextFit {
+    /** Whether a merge covers the cell (`bloom-skip`), so that it is not drawn. */
+    covered: boolean;
+    /** The bottom of the cell's border box. */
+    cellBottom: number;
+    /** The bottom of the cell's content area: the border box less its bottom border and padding. */
+    contentBottom: number;
+    /** Whether the cell's style cuts off what reaches past its content area. */
+    cutsOff: boolean;
+    /** Whether Bloom has put one of its overflow marks on the cell or anything in it. */
+    marked: boolean;
+    /** The boxes of the cell's own text, in document order. */
+    boxes: ICellTextBox[];
+}
+
+/**
+ * Measure the text boxes of each cell `cells` matches against that cell's own edges, in the cells'
+ * frame, all in one round trip so that the readings are of one moment. The one place a cell's
+ * content bottom is worked out, for every helper that asks whether a cell's text fits it.
+ */
+async function measureCellsTextFit(cells: Locator): Promise<ICellTextFit[]> {
+    return cells.evaluateAll(
+        (cellElements, marks) =>
+            cellElements.map((cellElement) => {
+                const style = getComputedStyle(cellElement);
+                const cellBottom = cellElement.getBoundingClientRect().bottom;
+                return {
+                    covered: cellElement.classList.contains("bloom-skip"),
+                    cellBottom,
+                    contentBottom:
+                        cellBottom -
+                        parseFloat(style.borderBottomWidth) -
+                        parseFloat(style.paddingBottom),
+                    cutsOff:
+                        style.overflowY === "clip" ||
+                        style.overflowY === "hidden",
+                    marked: marks.some(
+                        (mark) =>
+                            cellElement.classList.contains(mark) ||
+                            !!cellElement.querySelector(`.${mark}`),
+                    ),
+                    boxes: Array.from(
+                        cellElement.querySelectorAll<HTMLElement>(
+                            ":scope > .bloom-translationGroup > .bloom-editable",
+                        ),
+                    ).map((box) => {
+                        const r = box.getBoundingClientRect();
+                        return {
+                            lang: box.getAttribute("lang") ?? "",
+                            shown: box.classList.contains(
+                                "bloom-visibility-code-on",
+                            ),
+                            rect: {
+                                x: r.x,
+                                y: r.y,
+                                width: r.width,
+                                height: r.height,
+                            },
+                        };
+                    }),
+                };
+            }),
+        kOverflowMarks,
+    );
+}
+
+/** The bottom of the lowest text box the cell shows, or undefined when it shows none. */
+function lowestShownBottom(fit: ICellTextFit): number | undefined {
+    const shown = fit.boxes.filter((box) => box.shown);
+    return shown.length === 0
+        ? undefined
+        : Math.max(...shown.map((box) => bottom(box.rect)));
+}
+
+/**
+ * How far a box may reach below a cell's content area and still be taken to fit it, for the
+ * helpers that ask whether text reaches past a cell: room for the rounding of a zoomed page.
+ */
+const kPastContentTolerance = 1;
+
 /** One text cell: whether Bloom marks it, and how far its text boxes reach past it. */
 interface ICellMarkAndFit {
     row: number;
@@ -1892,49 +2126,31 @@ export async function expectOverflowMarksMatchWhatFits(
     page: Page,
     tableIndex = 0,
 ): Promise<{ row: number; column: number }[]> {
-    // Room on top of the two pixels Bloom allows, for the rounding of a zoomed page.
+    // Room on top of the two pixels Bloom allows, for the rounding of a zoomed page. More than
+    // kPastContentTolerance, because here a box between the content area and the cell's edge is
+    // right whether it is marked or not.
     const kPixelsOfDoubt = 4;
-    const read = async (): Promise<ICellMarkAndFit[]> =>
-        table(page, tableIndex).evaluate((element, marks) => {
-            const columns = (
-                element.getAttribute("data-column-widths") ?? ""
-            ).split(",").length;
-            const found: ICellMarkAndFit[] = [];
-            element
-                .querySelectorAll<HTMLElement>(":scope > .bloom-cell")
-                .forEach((cellElement, index) => {
-                    const boxes = Array.from(
-                        cellElement.querySelectorAll<HTMLElement>(
-                            ":scope > .bloom-translationGroup > .bloom-editable.bloom-visibility-code-on",
-                        ),
-                    );
-                    if (boxes.length === 0) return;
-                    const style = getComputedStyle(cellElement);
-                    const cellBottom =
-                        cellElement.getBoundingClientRect().bottom;
-                    const contentBottom =
-                        cellBottom -
-                        parseFloat(style.borderBottomWidth) -
-                        parseFloat(style.paddingBottom);
-                    const lowest = Math.max(
-                        ...boxes.map(
-                            (box) => box.getBoundingClientRect().bottom,
-                        ),
-                    );
-                    found.push({
-                        row: Math.floor(index / columns),
-                        column: index % columns,
-                        marked: marks.some(
-                            (mark) =>
-                                cellElement.classList.contains(mark) ||
-                                !!cellElement.querySelector(`.${mark}`),
-                        ),
-                        pastContentBy: lowest - contentBottom,
-                        pastCellBy: lowest - cellBottom,
-                    });
-                });
-            return found;
-        }, kOverflowMarks);
+    // Read once: the operation this follows is over, and only the marks are still settling.
+    const { columns } = await getTableShape(page, tableIndex);
+    const read = async (): Promise<ICellMarkAndFit[]> => {
+        // Every cell in one reading, so that none is measured after Bloom has re-marked the others.
+        const fits = await measureCellsTextFit(
+            table(page, tableIndex).locator("> .bloom-cell"),
+        );
+        const found: ICellMarkAndFit[] = [];
+        fits.forEach((fit, index) => {
+            const lowest = lowestShownBottom(fit);
+            if (fit.covered || lowest === undefined) return;
+            found.push({
+                row: Math.floor(index / columns),
+                column: index % columns,
+                marked: fit.marked,
+                pastContentBy: lowest - fit.contentBottom,
+                pastCellBy: lowest - fit.cellBottom,
+            });
+        });
+        return found;
+    };
     const wrong = (cells: ICellMarkAndFit[]) =>
         cells
             .filter(
@@ -1958,7 +2174,7 @@ export async function expectOverflowMarksMatchWhatFits(
             },
             {
                 // Bloom's one-second delay, plus room for the check itself.
-                timeout: 1000 + kTableWaitMs,
+                timeout: slowed(1000) + kTableWaitMs,
                 message:
                     "Bloom's overflow marks should agree with which cells' text fits.",
             },
@@ -1993,39 +2209,18 @@ export async function getCellTextCutOffIn(
     column: number,
     tableSelector = ".bloom-table",
 ): Promise<ICellTextCutOff> {
-    const target = frame.locator(tableSelector).first();
-    await target.waitFor({ state: "attached", timeout: kTableWaitMs });
-    return target.evaluate(
-        (element, at) => {
-            const columns = (
-                element.getAttribute("data-column-widths") ?? ""
-            ).split(",").length;
-            const cellElement = element.querySelectorAll<HTMLElement>(
-                ":scope > .bloom-cell",
-            )[at.row * columns + at.column];
-            if (!cellElement)
-                throw new Error(
-                    `The table has no cell at row ${at.row}, column ${at.column}.`,
-                );
-            const style = getComputedStyle(cellElement);
-            const contentBottom =
-                cellElement.getBoundingClientRect().bottom -
-                parseFloat(style.borderBottomWidth) -
-                parseFloat(style.paddingBottom);
-            const boxes = Array.from(
-                cellElement.querySelectorAll<HTMLElement>(".bloom-editable"),
-            ).filter((box) => box.getBoundingClientRect().height > 0);
-            return {
-                reachesPastCell: boxes.some(
-                    (box) =>
-                        box.getBoundingClientRect().bottom > contentBottom + 1,
-                ),
-                cellCutsItOff:
-                    style.overflowY === "clip" || style.overflowY === "hidden",
-            };
-        },
-        { row, column },
+    const [fit] = await measureCellsTextFit(
+        await cellIn(frame, row, column, 0, tableSelector),
     );
+    return {
+        // Every box that is drawn, whatever the player has done with the visibility classes.
+        reachesPastCell: fit.boxes.some(
+            (box) =>
+                box.rect.height > 0 &&
+                bottom(box.rect) > fit.contentBottom + kPastContentTolerance,
+        ),
+        cellCutsItOff: fit.cutsOff,
+    };
 }
 
 /**
@@ -2045,7 +2240,7 @@ export async function waitForCellOverflowMarks(
     tableIndex = 0,
 ): Promise<void> {
     // Bloom's one-second delay, plus room for the check itself.
-    const deadline = Date.now() + 1000 + kTableWaitMs;
+    const deadline = Date.now() + slowed(1000) + kTableWaitMs;
     let lastReading = "";
     for (;;) {
         try {
@@ -2054,7 +2249,7 @@ export async function waitForCellOverflowMarks(
                 row,
                 column,
                 tableIndex,
-                1000,
+                slowed(1000),
             );
             if (marks.length > 0 === marked) return;
             lastReading = `its marks were: ${marks.join(", ") || "none"}`;
@@ -2101,34 +2296,22 @@ export async function getCellTextClipping(
     tableIndex = 0,
 ): Promise<ICellTextClipping> {
     const target = await cell(page, row, column, tableIndex);
-    const pastCell = await target.evaluate((element, tag) => {
-        const box = element.querySelector<HTMLElement>(
-            `.bloom-editable[lang="${tag}"]`,
+    const [fit] = await measureCellsTextFit(target);
+    const box = fit.boxes.find((b) => b.lang === languageTag);
+    if (!box)
+        throw new Error(
+            `The cell at row ${row}, column ${column} has no text box in "${languageTag}".`,
         );
-        if (!box) throw new Error(`The cell has no text box in "${tag}".`);
-        const style = getComputedStyle(element);
-        const contentBottom =
-            element.getBoundingClientRect().bottom -
-            parseFloat(style.borderBottomWidth) -
-            parseFloat(style.paddingBottom);
-        const boxRect = box.getBoundingClientRect();
-        if (boxRect.bottom <= contentBottom + 1) return null;
-        const top = Math.max(contentBottom, boxRect.top);
-        return {
-            x: boxRect.left,
-            y: top,
-            width: boxRect.width,
-            height: boxRect.bottom - top,
-        };
-    }, languageTag);
-    if (!pastCell) return { reachesPastCell: false, partPastCellShows: false };
+    if (bottom(box.rect) <= fit.contentBottom + kPastContentTolerance)
+        return { reachesPastCell: false, partPastCellShows: false };
 
     const offset = await pageFrameOffset(page);
+    const top = Math.max(fit.contentBottom, box.rect.y);
     const clip = {
-        x: offset.x + pastCell.x,
-        y: offset.y + pastCell.y,
-        width: pastCell.width,
-        height: pastCell.height,
+        x: offset.x + box.rect.x,
+        y: offset.y + top,
+        width: box.rect.width,
+        height: bottom(box.rect) - top,
     };
     const textBox = target.locator(`.bloom-editable[lang="${languageTag}"]`);
     const withBox = await page.screenshot({ clip });
@@ -2144,12 +2327,33 @@ export async function getCellTextClipping(
     }
 }
 
+/**
+ * The bottom of the lowest text box a cell shows, in Playwright's mouse coordinates, so that it can
+ * be compared with the rect of anything else on the page (getCanvasRect, say).
+ */
+export async function getCellTextBottom(
+    page: Page,
+    row: number,
+    column: number,
+    tableIndex = 0,
+): Promise<number> {
+    const [fit] = await measureCellsTextFit(
+        await cell(page, row, column, tableIndex),
+    );
+    const lowest = lowestShownBottom(fit);
+    if (lowest === undefined)
+        throw new Error(
+            `The cell at row ${row}, column ${column} shows no text box.`,
+        );
+    return (await pageFrameOffset(page)).y + lowest;
+}
+
 /** The Size choices in a row's menu, by the aria-label the library gives each. */
-export type RowSize = "Grow" | "Hug";
+export type RowSize = "Expand" | "Shrink";
 
 /**
- * Choose Grow or Hug in a row's menu, as a person does, wait until the table records it, and close
- * the menu. Grow is "fill" in the table's own record, Hug is "hug".
+ * Choose Expand or Shrink in a row's menu, as a person does, wait until the table records it, and
+ * close the menu. Expand is "fill" in the table's own record, Shrink is "hug".
  */
 export async function setRowSize(
     page: Page,
@@ -2162,7 +2366,7 @@ export async function setRowSize(
         `[data-btable-menu="row"] button[aria-label="${size}"]`,
     );
     await clickChrome(choice, `the row menu's ${size} choice`);
-    const recorded = size === "Grow" ? "fill" : "hug";
+    const recorded = size === "Expand" ? "fill" : "hug";
     await expect
         .poll(
             async () => (await getTableShape(page, tableIndex)).rowHeights[row],
@@ -2229,7 +2433,7 @@ export async function dragAcrossCellText(
     // than with the mouse up. What it ends up as is the caller's to judge, so a drag that selects
     // nothing is returned as nothing rather than thrown here.
     await expect
-        .poll(selection, { timeout: 10000 })
+        .poll(selection, { timeout: slowed(10000) })
         .not.toBe("")
         .catch(() => undefined);
     return selection();
@@ -2574,7 +2778,7 @@ export async function getCellLanguagesShownIn(
     column: number,
 ): Promise<string[]> {
     const target = frame.locator(`[id="${pageId}"] .bloom-table`).first();
-    await target.waitFor({ state: "attached", timeout: 30000 });
+    await target.waitFor({ state: "attached", timeout: slowed(30000) });
     return target.evaluate(
         (element, where) => {
             const widths = element.getAttribute("data-column-widths") ?? "";
@@ -2826,7 +3030,7 @@ export async function chooseBorderScope(
 
 /**
  * Click the control in the open table menu whose accessible name is `label`, such as the Size
- * control's "Fixed size" button, and leave the menu as the click leaves it.
+ * control's "Drag to size" button, and leave the menu as the click leaves it.
  *
  * `label` is the wording in the UI language Bloom is running in; get it from getUiStrings
  * (helpers/uiLanguage.ts) by the string's id, so the test names no English.

@@ -66,8 +66,14 @@ export function useL10n2(options: {
     const [localizedText, setLocalizedText] = React.useState(english);
     React.useEffect(
         () => {
+            // Lookups can answer out of order, so once the inputs change, an earlier lookup's
+            // answer must not replace the text for the current ones.
+            let superseded = false;
+            const setTextUnlessSuperseded = (text: string | undefined) => {
+                if (!superseded) setLocalizedText(text);
+            };
             if (!l10nKey || l10nKey === "already-localized") {
-                window.setTimeout(() => setLocalizedText(english), 0);
+                window.setTimeout(() => setTextUnlessSuperseded(english), 0);
             } else {
                 getLocalization({
                     english: english || "", // no need actually to duplicate the English when we have to put it in the XLF anyways
@@ -78,17 +84,20 @@ export function useL10n2(options: {
                     // Enhance: if lookupSuccessful is false AND we're in the debug/alpha etc (see l10ncomponents), prefix with *** or something.
                     callback: (t, lookupSuccessful) => {
                         if (lookupSuccessful) {
-                            setLocalizedText(t);
+                            setTextUnlessSuperseded(t);
                         } else {
                             // Enhance: maybe we should do something here if temporarilyDisableI18nWarning is false?
                             // But we should also check for being in debug or possibly alpha...how?
                             // In any case, if we don't set the text to the output of getLocalization(), we don't
                             // get param insertion, which makes things broken even in English
-                            setLocalizedText(t);
+                            setTextUnlessSuperseded(t);
                         }
                     },
                 });
             }
+            return () => {
+                superseded = true;
+            };
         },
         // Use JSON.stringify(l10nParams) as a dep instead of l10nParams
         // so we don't have to rerun whenever we don't memoize the params

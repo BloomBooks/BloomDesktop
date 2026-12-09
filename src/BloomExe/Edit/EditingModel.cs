@@ -395,7 +395,8 @@ namespace Bloom.Edit
                     // save takes, rather than stopping half way out of a tab we have left.
                     try
                     {
-                        SaveCurrentPageAndBook();
+                        if (SaveCurrentPageAndBook())
+                            ReportUnwrittenBookChanges();
                     }
                     catch (Exception e)
                     {
@@ -1497,7 +1498,6 @@ namespace Bloom.Edit
             SetupPageZoom(dom);
             book.InsertFullBleedMarkup(dom.Body);
             XmlHtmlConverter.MakeXmlishTagsSafeForInterpretationAsHtml(dom.RawDom);
-            InsertLabelAndLayoutTogglePane(dom);
             // We might want something like this? I think just for debugging?
             // dom.Title = InMemoryHtmlFile.GetTitleForProcessExplorer(source) + " (InMemoryHtmlFile)"; // makes this show up in Windows Process Explorer WebView2 listing
             return dom;
@@ -1550,14 +1550,6 @@ namespace Bloom.Edit
                 );
                 licenseBlock.InsertBefore(div, licenseBlock.FirstChild);
             }
-        }
-
-        private static void InsertLabelAndLayoutTogglePane(HtmlDom dom)
-        {
-            // Add an empty div that will provide space for the page label and origami toggle above the displayed page.
-            var node = dom.RawDom.CreateElement("div");
-            node.SetAttribute("id", "labelAndLayoutPane");
-            dom.Body.InsertBefore(node, dom.Body.FirstChild);
         }
 
         public bool AreToolboxAndOuterFrameCurrent()
@@ -2030,6 +2022,24 @@ namespace Bloom.Edit
         public int PageLoadAnnouncements => _pageLoadAnnouncements;
 
         /// <summary>
+        /// The user clicked a page (in the page list or the All Pages grid). If another page is
+        /// still loading, there is no settled page to save and leave (see
+        /// MergeCurrentPageThenSave), so load the clicked page in place of the one loading, rather
+        /// than drop the click (BL-17258), and return true. Nothing is lost: the browser sends
+        /// nothing of a page to save until Bloom has answered its report that it has loaded, and
+        /// the late report of the abandoned load is ignored (see EditingStateMachine.ToEditing).
+        /// Returns false, doing nothing, when no page is loading, or while the page layout update
+        /// has the book, when no page of it may be loaded.
+        /// </summary>
+        public bool TryGoToPageInsteadOfTheOneLoading(string pageId)
+        {
+            if (!_stateMachine.Navigating || CannotSavePage())
+                return false;
+            _stateMachine.ToNavigating(pageId);
+            return true;
+        }
+
+        /// <summary>
         /// Show the page with this id in the Edit tab. The page being left is saved on the way,
         /// which is how anything typed on it reaches the file.
         ///
@@ -2236,15 +2246,7 @@ namespace Bloom.Edit
         /// </summary>
         public bool SaveCurrentPageAndBook(bool waitForInFlightPageWork = true)
         {
-            var selectedBook = _bookSelection?.CurrentSelection;
-            var scope = DecideSaveScope(
-                haveSelectedBook: selectedBook != null,
-                selectedBookIsTheOneDisplayed: selectedBook != null
-                    && selectedBook == _currentlyDisplayedBook,
-                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab,
-                havePageToSave: _havePageToSave && _pageSelection.CurrentSelection != null,
-                editing: _stateMachine.Editing
-            );
+            var scope = CurrentSaveScope();
             if (scope == SaveScope.Nothing)
                 return true;
             var pageContent =
@@ -2268,6 +2270,74 @@ namespace Bloom.Edit
                 _view?.UpdateThumbnailAsync(_pageSelection.CurrentSelection);
             }
             return true;
+        }
+
+        /// <summary>What SaveCurrentPageAndBook would write now (see DecideSaveScope).</summary>
+        private SaveScope CurrentSaveScope()
+        {
+            var selectedBook = _bookSelection?.CurrentSelection;
+            return DecideSaveScope(
+                haveSelectedBook: selectedBook != null,
+                selectedBookIsTheOneDisplayed: selectedBook != null
+                    && selectedBook == _currentlyDisplayedBook,
+                discardingForExternalChange: _reloadFromDiskOnLeavingEditTab,
+                havePageToSave: _havePageToSave && _pageSelection.CurrentSelection != null,
+                editing: _stateMachine.Editing
+            );
+        }
+
+        /// <summary>
+        /// Called just after SaveCurrentPageAndBook succeeded as the user leaves the book: leaving
+        /// the Edit tab, or closing Bloom. Everything waiting to be written has been written, so
+        /// the book on disk should say exactly what the book in memory says. In developer and
+        /// alpha builds, check that, and report any difference: it is a change that some code made
+        /// to the book and left for a save that nothing asked for (see UnwrittenBookChanges). On a
+        /// long book the check takes long enough to notice, which is why it is not made for every
+        /// user, nor on the other saves (copying a page) where the user is waiting to go on.
+        ///
+        /// Beta and release builds skip all of this, so it must only read: nothing here may change
+        /// the book in memory or on disk, or those builds would behave differently from the ones
+        /// that test them. BookStorageTests checks that UnwrittenBookChanges.Find changes nothing.
+        /// </summary>
+        private void ReportUnwrittenBookChanges()
+        {
+            // Only a book that the save just wrote: when the selection has moved to another book, or
+            // the book is about to be reloaded from a newer copy on disk, it wrote nothing.
+            var book = _currentlyDisplayedBook;
+            if (
+                !ApplicationUpdateSupport.IsDevOrAlpha
+                || CurrentSaveScope() == SaveScope.Nothing
+                || !book.IsSaveable
+            )
+                return;
+            List<string> differences;
+            try
+            {
+                differences = UnwrittenBookChanges.Find(book.Storage);
+            }
+            catch (Exception e)
+            {
+                Logger.WriteError("Could not check the book for unwritten changes", e);
+                return;
+            }
+            if (differences.Count == 0)
+                return;
+            // The e2e fixture (launchBloom.ts) fails the test on this line, which carries the
+            // details that NonFatalProblem's own stderr line leaves out.
+            if (Program.RunningE2eTests)
+                Console.Error.WriteLine(
+                    "Unwritten book changes (e2e): " + string.Join(" | ", differences)
+                );
+            // A change that nothing wrote is lost work, so this is a dialog, not a toast, in every
+            // build that gets this far. NonFatalProblem writes these details to the log too.
+            NonFatalProblem.Report(
+                ModalIf.All,
+                PassiveIf.All,
+                "Bloom has changes to this book that it did not save",
+                book.FolderPath
+                    + Environment.NewLine
+                    + string.Join(Environment.NewLine, differences)
+            );
         }
 
         /// <summary>What SaveCurrentPageAndBook should do. See DecideSaveScope.</summary>
@@ -2328,8 +2398,11 @@ namespace Bloom.Edit
             // have been reported when it happened.
             try
             {
-                SaveCurrentPageAndBook(waitForInFlightPageWork: !windowsIsShuttingDown);
+                var saved = SaveCurrentPageAndBook(waitForInFlightPageWork: !windowsIsShuttingDown);
                 CurrentBook.RecordPendingCreatedHistoryEvent();
+                // Not when Windows is shutting down, which allows us only a few seconds.
+                if (saved && !windowsIsShuttingDown)
+                    ReportUnwrittenBookChanges();
             }
             catch (Exception e)
             {
