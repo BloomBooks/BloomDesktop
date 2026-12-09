@@ -14,6 +14,11 @@
 // - no script error and no "Bloom had a problem" dialog came up (the fixture fails a test on the
 //   dialog by itself).
 //
+// The top bar sends one request at a time and, while one is open, keeps only the latest click, so
+// at machine speed a click on Edit in the middle of a burst may never reach Bloom. The test
+// therefore counts the bursts in which Bloom went into Edit and the very next request took it out
+// again, and fails if no burst did: without one, nothing here leaves Edit straight after entering it.
+//
 // The first burst starts in the Edit tab straight after typing and never goes back to it, so
 // the one time it leaves Edit, mid-burst, has to save the page. The test checks the book file
 // right after that burst, before any later burst leaves Edit again.
@@ -87,6 +92,20 @@ function watchTabRequests(page: Page) {
             page.off("requestfailed", onDone);
         },
     };
+}
+
+/**
+ * Whether, among the requests to change tabs that one burst sent (in the order sent), a request
+ * for Edit was followed by a request for another tab. The top bar sends a request only once Bloom
+ * has answered the one before, so Bloom went into Edit and was sent straight back out of it.
+ */
+function burstLeftEditAtOnce(askedInBurst: WorkspaceTabId[]): boolean {
+    return askedInBurst.some(
+        (tab, i) =>
+            tab === "edit" &&
+            i + 1 < askedInBurst.length &&
+            askedInBurst[i + 1] !== "edit",
+    );
 }
 
 /** The tabs the top bar draws greyed out, by their API names. */
@@ -316,6 +335,7 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
     const scriptErrors = watchForScriptErrors(page);
     const requests = watchTabRequests(page);
     let current: WorkspaceTabId = "edit";
+    const burstsThatLeftEditAtOnce: number[] = [];
     try {
         for (const [index, burst] of kBursts.entries()) {
             await step(
@@ -339,6 +359,10 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                         })
                         .toBeGreaterThan(askedBefore);
                     await expectEveryRequestAnswered(requests);
+                    if (
+                        burstLeftEditAtOnce(requests.asked().slice(askedBefore))
+                    )
+                        burstsThatLeftEditAtOnce.push(index + 1);
                     await expectEveryTabAvailable(page);
                     await expectSettledOn(page, requests, lastClicked);
                     // page.mouse.click() returns only once the page has handled the click, and
@@ -362,6 +386,15 @@ test("flipping fast between the Collections, Edit and Publish tabs [Test Case ID
                 },
             );
         }
+
+        expect(
+            burstsThatLeftEditAtOnce.length,
+            `No burst sent Bloom into Edit and straight back out (requests sent, in order: ${requests.asked().join(", ")}), so nothing left Edit straight after entering it.`,
+        ).toBeGreaterThan(0);
+        test.info().annotations.push({
+            type: "bursts that left Edit at once",
+            description: burstsThatLeftEditAtOnce.join(", "),
+        });
 
         await step("Go to each tab once more, the ordinary way", async () => {
             const others = kAllTabs.filter((t) => t !== current);
