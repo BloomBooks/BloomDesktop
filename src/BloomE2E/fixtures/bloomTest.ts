@@ -210,6 +210,12 @@ interface IBloomWorkerFixtures {
      */
     tempFolderName: string | undefined;
     /**
+     * Set with test.use() to give this Bloom environment variables besides the test runner's own
+     * from its first launch. See ILaunchBloomOptions.environment. Honoured only for a Bloom
+     * launched on a collection.
+     */
+    bloomEnvironment: Record<string, string> | undefined;
+    /**
      * Set with test.use() to launch Bloom with NO collection, at the Choose Collection dialog;
      * the test then uses the chooserApp fixture instead of bloomApp. collectionSpec still names
      * the collection the test can open FROM the dialog (chooserApp.collectionToOpen).
@@ -518,6 +524,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     fakeCamera: [false, { scope: "worker", option: true }],
     displayScaling: [undefined, { scope: "worker", option: true }],
     tempFolderName: [undefined, { scope: "worker", option: true }],
+    bloomEnvironment: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
     _launchedApp: [
@@ -529,6 +536,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 fakeCamera,
                 displayScaling,
                 tempFolderName,
+                bloomEnvironment,
                 startAtChooser,
             },
             use,
@@ -608,6 +616,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     fakeCamera,
                     displayScaling,
                     tempFolderName,
+                    environment: bloomEnvironment,
                 });
                 const app: IBloomApp = {
                     mode: "collection",
