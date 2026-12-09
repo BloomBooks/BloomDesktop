@@ -28,6 +28,7 @@ import {
     type ICollectionSpec,
     type IRelaunchChanges,
     takeUnwrittenBookChangeReports,
+    takeWouldBeDialogProblems,
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
@@ -63,6 +64,14 @@ interface IBloomAppBase {
     cdpPort: number;
     /** The process id of the Bloom this test drives. */
     bloomPid: number;
+    /**
+     * The messages of the problems that Bloom reported with NonFatalProblem since the last call,
+     * and that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom
+     * shows such a problem to nobody and writes it to stderr instead, and failOnBloomProblem fails
+     * a test that leaves any, so a test that expects one takes it here. Covers every Bloom this
+     * worker started, across restarts.
+     */
+    takeWouldBeDialogProblems: () => string[];
 }
 
 /**
@@ -528,6 +537,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         httpPort: launched.httpPort,
                         cdpPort: launched.cdpPort,
                         bloomPid: launched.bloomPid,
+                        takeWouldBeDialogProblems,
                         collectionToOpen: launched.collectionToOpen,
                         userSettingsDir: launched.userSettingsDir,
                         reattachToChooser: async () => {
@@ -578,6 +588,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     tempDir: launched.tempDir,
                     takeNonFatalProblems: () =>
                         launched!.takeNonFatalProblems(),
+                    takeWouldBeDialogProblems,
                     restart: async (betweenStopAndStart, changes) => {
                         // Close the old CDP connection first: it holds a socket into the process
                         // that is about to be killed.
@@ -839,6 +850,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // reported against the next.
             problemDialogWatcher.takeProblems();
             takeUnwrittenBookChangeReports();
+            takeWouldBeDialogProblems();
             await use();
             // One immediate scan, so a dialog raised in the test's last moments is charged to
             // this test rather than lost or blamed on the next one.
@@ -853,6 +865,14 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 throw new Error(
                     `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
                         unwritten.join("\n"),
+                );
+            // Checked after the unwritten changes, whose report is also a would-be dialog but
+            // says more about what went wrong.
+            const wouldBeDialogs = takeWouldBeDialogProblems();
+            if (wouldBeDialogs.length > 0)
+                throw new Error(
+                    `During this test Bloom reported ${wouldBeDialogs.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). Fix the cause in Bloom, or, if the test means to cause the problem, take it with bloomApp.takeWouldBeDialogProblems(). Bloom's log has the details. The problems:\n` +
+                        wouldBeDialogs.join("\n"),
                 );
         },
         { auto: true },

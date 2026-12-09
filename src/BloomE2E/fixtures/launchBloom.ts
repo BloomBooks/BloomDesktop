@@ -96,7 +96,8 @@ export interface ILaunchedBloom {
      * Return the messages of the problems that the Bloom running now reported with
      * NonFatalProblem since the last call, and forget them. Under --e2e Bloom shows such a
      * problem to nobody and writes it to stderr instead, so this is the only place a test can see
-     * it. Each restart starts a new, empty list.
+     * it. Each restart starts a new, empty list. A problem that a person would have seen as a
+     * dialog is not here: see takeWouldBeDialogProblems.
      */
     takeNonFatalProblems: () => string[];
 }
@@ -1068,8 +1069,37 @@ interface IRunningBloom {
 }
 
 // What Bloom writes to stderr, under --e2e, in place of showing a problem that it reports with
-// NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
+// NonFatalProblem (NonFatalProblem.Report), when a person would at most have seen a toast. The
+// message follows it on the same line.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
+
+// What Bloom writes to stderr, under --e2e, in place of a NonFatalProblem that a person on this
+// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The message
+// follows it on the same line.
+const WOULD_BE_DIALOG_MARKER = "Nonfatal problem (e2e, would show a dialog): ";
+
+// Every would-be dialog from any Bloom this worker started, kept apart from takeNonFatalProblems
+// so that a test that takes its own problems and ignores them cannot swallow one, and kept across
+// restarts, since a Bloom reports problems as it goes down too. The fixture fails a test that
+// leaves any; a test that expects one takes it with takeWouldBeDialogProblems.
+const wouldBeDialogProblems: string[] = [];
+
+/**
+ * The messages of the problems that Bloom reported with NonFatalProblem since the last call, and
+ * that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom shows them
+ * to nobody, so the fixture fails a test that leaves any.
+ */
+export function takeWouldBeDialogProblems(): string[] {
+    return wouldBeDialogProblems.splice(0);
+}
+
+/**
+ * A copy of the would-be dialogs that no one has taken yet, which stay untaken. For a test of the
+ * fixture itself, which must wait for one to arrive while leaving it for the fixture to find.
+ */
+export function peekWouldBeDialogProblems(): string[] {
+    return [...wouldBeDialogProblems];
+}
 
 // What Bloom writes to stderr, under --e2e, when it finds a change to the book that it held in
 // memory but never wrote (EditingModel.ReportUnwrittenBookChanges), which is lost work whatever
@@ -1092,8 +1122,9 @@ export function takeUnwrittenBookChangeReports(): string[] {
 
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
- * which arrives in chunks that need not end at a line's end. Each problem is kept as the line
- * that carries the marker: the short message that Bloom would show the person. Any details that
+ * which arrives in chunks that need not end at a line's end. A problem that would have been a
+ * dialog goes to wouldBeDialogProblems instead of the list that take() returns. Each problem is
+ * kept as the line that carries the marker: the short message that Bloom would show the person. Any details that
  * Bloom writes on the lines after it are left out, because nothing marks where they end among
  * the rest of Bloom's output. A problem whose short message is empty is still kept, as "".
  */
@@ -1117,6 +1148,13 @@ function makeNonFatalProblemCollector(): {
                                 unwrittenAt +
                                     UNWRITTEN_BOOK_CHANGES_MARKER.length,
                             )
+                            .trim(),
+                    );
+                const dialogAt = line.indexOf(WOULD_BE_DIALOG_MARKER);
+                if (dialogAt >= 0)
+                    wouldBeDialogProblems.push(
+                        line
+                            .substring(dialogAt + WOULD_BE_DIALOG_MARKER.length)
                             .trim(),
                     );
                 const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
