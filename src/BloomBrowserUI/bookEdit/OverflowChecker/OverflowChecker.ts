@@ -962,15 +962,17 @@ export default class OverflowChecker {
                 overflowingAncestor.classList.add("childOverflowingThis");
             }
         });
-        OverflowChecker.UpdatePageOverflow(container.closest(".bloom-page"));
-        refreshOverflowIndicatorsSoon();
+        OverflowChecker.UpdatePageOverflowMark(
+            container.closest(".bloom-page").get(0)!,
+        );
     }
 
     // Brings the page's own overflow mark ('pageOverflows', which the page's thumbnail shows) into
-    // line with the marks on its boxes, when no box check will do it: after a box is taken off the
-    // page (a canvas element deleted), or when the page has no box left at all (BL-17375). Taking a
-    // box away cannot make another box overflow, so the marks on the boxes left still hold, and
-    // nothing needs measuring.
+    // line with the marks on its boxes, without measuring anything. A box check calls it once it
+    // has marked the boxes. It is also called when no box check will run: after a box is taken off
+    // the page (a canvas element deleted), or when the page has no box left at all (BL-17375).
+    // Taking a box away cannot make another box overflow, so the marks on the boxes left still
+    // hold.
     public static UpdatePageOverflowMark(page: HTMLElement) {
         OverflowChecker.UpdatePageOverflow($(page));
         refreshOverflowIndicatorsSoon();
