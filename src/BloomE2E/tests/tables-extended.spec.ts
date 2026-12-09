@@ -47,6 +47,7 @@ import {
     expectSameRect,
     kEdgeTolerance,
 } from "../helpers/geometry";
+import { pressCopyKeys, pressPasteKeys } from "../helpers/clipboard";
 import { chooseImageFile } from "../helpers/images";
 import { pressKey, pressKeyIn } from "../helpers/keys";
 import { realClick } from "../helpers/realClick";
@@ -670,9 +671,11 @@ test.describe("more ways to use a table", () => {
 
         await step("Press Ctrl+C and Ctrl+V in the cell", async () => {
             // Ctrl+C then Ctrl+V with the caret in a cell copies and pastes text. What it must
-            // not do is copy and paste the canvas element the cell is in.
-            await pressKey(page, "Control+c");
-            await pressKey(page, "Control+v");
+            // not do is copy and paste the canvas element the cell is in. The keys reach the
+            // page's handlers, and the copy and the paste go through Bloom's clipboard, not the
+            // Windows one (helpers/clipboard.ts).
+            await pressCopyKeys(page);
+            await pressPasteKeys(page);
             expect(
                 await getCanvasElementCount(page),
                 "Ctrl+C and Ctrl+V with the caret in a cell should not copy the canvas element.",

@@ -232,11 +232,13 @@ Rules that hold regardless of the final API:
   Automation (proven on Bloom's image picker); arming is still the first choice in a test.
 - NEVER put anything on the Windows clipboard or read it. Under `--e2e` Bloom uses an in-memory
   clipboard instead, so a test cannot disturb the developer's clipboard or another run's. Set it
-  with `copyToClipboard`, read it with `getClipboard`, and paste with `pasteFromClipboard`
-  (helpers/clipboard.ts, over the `e2e/clipboard` hook); `pasteFromClipboard` sends the paste
-  event Ctrl+V would produce, filled from that clipboard. A real Ctrl+C or Ctrl+V still goes to
-  the Windows clipboard (AUTOMATION-DEBT.md, "The browser's own copy and paste use the Windows
-  clipboard"), so press those keys only when the key press itself is what the test measures.
+  with `copyToClipboard`, read it with `getClipboard`, copy the page's selection with
+  `copyFromSelection`, and paste with `pasteFromClipboard` (helpers/clipboard.ts, over the
+  `e2e/clipboard` hook); these send the copy or paste event that Ctrl+C or Ctrl+V would produce,
+  and move its data to or from that clipboard. When who gets the keys is what the test measures,
+  use `pressCopyKeys` and `pressPasteKeys`, which press the real keys with the browser's own copy
+  or paste cancelled. A bare Ctrl+C, Ctrl+X or Ctrl+V still goes to the Windows clipboard
+  (AUTOMATION-DEBT.md, "The browser's own copy and paste use the Windows clipboard").
 - NEVER submit a problem report. The fixture fails the test with gathered detail when
   a "Bloom had a problem" dialog appears; do not loop-dismiss it.
 - Waits are event/state-based (poll an API, await a selector), never fixed sleeps.

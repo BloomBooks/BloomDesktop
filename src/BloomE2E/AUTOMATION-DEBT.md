@@ -709,25 +709,30 @@ Idea: a periodic run of the suites against an installed Bloom.
 
 Under `--e2e`, Bloom keeps an in-memory clipboard instead of the Windows one: its C# goes through
 `BloomClipboard`, its pages through `utils/bloomClipboard.ts`, and a test fills and reads it with
-`copyToClipboard`, `getClipboard` and `pasteFromClipboard` (`helpers/clipboard.ts`, over the
-`e2e/clipboard` hook). That keeps a test off the developer's clipboard and off any other e2e run's.
+`copyToClipboard`, `getClipboard`, `copyFromSelection` and `pasteFromClipboard`
+(`helpers/clipboard.ts`, over the `e2e/clipboard` hook). `copyFromSelection` and
+`pasteFromClipboard` send the page the copy or paste event that Ctrl+C or Ctrl+V would produce, and
+`pressCopyKeys` and `pressPasteKeys` press the keys as well, with the browser's own copy or paste
+cancelled. That keeps a test off the developer's clipboard and off any other e2e run's. Bloom's
+in-memory clipboard holds only text, HTML, a picture and files, so `helpers/clipboard.ts` keeps
+the custom types of a page's own copy (CKEditor's `cke/id`) beside it and adds them to the next
+paste; a copy that Bloom's own code makes through `bloomClipboard.ts` carries none.
 
-Two things still reach the Windows clipboard, because no Bloom code stands between them and it:
+Some things still reach the Windows clipboard, because no Bloom code stands between them and it:
 
-- **A real Ctrl+C, Ctrl+X or Ctrl+V in a page.** WebView2 copies the selection to the Windows
-  clipboard, or reads the Windows clipboard into the paste event, before any of Bloom's code runs.
-  `talking-book-paste.spec.ts` and the Ctrl+C/Ctrl+V step of `tables-extended.spec.ts` press them.
-  Such a test replaces whatever the developer had copied, and a second e2e run that copies at the
-  same moment can paste the first one's text.
+- **What the browser itself puts on the clipboard for a selection.** `copyFromSelection` builds
+  the HTML of a copy from the selection's DOM when no handler of the page supplies it, which is not
+  the markup Chromium writes (Chromium adds inline styles, for one). `copy-formatted-word.spec.ts`
+  and the copy-and-paste step of `word-breaks-without-spaces.spec.ts` measure what of a copy's
+  formatting survives Chromium's own copy, so they still press the real Ctrl+C and Ctrl+V.
+- **A paste into a plain input box**, where nothing but the browser handles the paste event, so a
+  sent event pastes nothing. `collection-rename-book-paste.spec.ts` puts text on the Windows
+  clipboard with `copyTextInAnotherProgram` and presses the real Ctrl+V.
+- **A real Ctrl+X.** Nothing stands in for a cut yet.
 - **Copying or pasting in a WinForms text box**, such as the Settings dialog's.
 
-A paste a test needs goes through `pasteFromClipboard`, which sends the page the paste event
-Ctrl+V would have produced, filled from Bloom's clipboard. It cannot paste into a plain input box,
-where nothing but the browser handles the event. A copy has no such stand-in yet: the test that
-needs "copy this text" either presses Ctrl+C and accepts the Windows clipboard, or sets Bloom's
-clipboard with `copyToClipboard` when the copy is not what it measures. Fix direction: a
-`copyFromSelection` helper that sends the page a copy event and stores what the page put in its
-clipboardData on Bloom's clipboard; and converting the two specs above.
+Each such test replaces whatever the developer had copied, and a second e2e run that copies at the
+same moment can paste the first one's text.
 (Found 2026-11-02 while automating BL-17014.)
 
 ## The browser's print dialog is reachable only over UI Automation
