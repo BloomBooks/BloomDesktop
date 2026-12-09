@@ -34,7 +34,7 @@ namespace Bloom.web.controllers
         // Shared HttpClient for downloading remote images; reused to avoid socket exhaustion.
         private static readonly HttpClient s_httpClient = CreateHttpClient();
 
-        private static HttpClient CreateHttpClient()
+        internal static HttpClient CreateHttpClient()
         {
             var client = new HttpClient();
             // Some image hosts refuse requests that don't identify the client. In particular,

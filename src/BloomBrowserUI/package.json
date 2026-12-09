@@ -146,7 +146,7 @@
         "@use-it/event-listener": "0.1.7",
         "axios": "0.21.1",
         "bloom-ai-image-tools": "github:BloomBooks/bloom-ai-image-tools#dist-v0.2.18",
-        "bloom-image-gallery": "github:BloomBooks/bloom-image-gallery#1bdd08ed48d798e2b4455b113836eb230b27f622",
+        "bloom-image-gallery": "github:BloomBooks/bloom-image-gallery#f57d22bc4da31301af4550f0fe94f01cff409d9e",
         "bloom-player": "2.20.2",
         "calculate-aspect-ratio": "0.1.3",
         "clsx": "1.2.1",

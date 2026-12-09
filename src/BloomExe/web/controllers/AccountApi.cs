@@ -1,4 +1,6 @@
 using System;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.Properties;
@@ -59,19 +61,14 @@ namespace Bloom.web.controllers
         }
 
         /// <summary>
-        /// Register the account/* endpoints: status (GET), sessionToken (GET), login (POST),
-        /// logout (POST), signInInvitationNeeded (GET), signInInvitationShown (POST).
+        /// Register the account/* endpoints: status (GET), login (POST), logout (POST),
+        /// signInInvitationNeeded (GET), signInInvitationShown (POST).
         /// </summary>
         public void RegisterWithApiHandler(BloomApiHandler apiHandler)
         {
             apiHandler.RegisterEndpointHandler(
                 "account/status",
                 HandleStatus,
-                handleOnUiThread: false
-            );
-            apiHandler.RegisterEndpointHandler(
-                "account/sessionToken",
-                HandleSessionToken,
                 handleOnUiThread: false
             );
             apiHandler.RegisterEndpointHandler(
@@ -96,57 +93,11 @@ namespace Bloom.web.controllers
             );
         }
 
-        // GET account/status: report whether we are logged in, and to whom (the email, or empty).
-        private void HandleStatus(ApiRequest request)
+        // GET account/status: report whether we are logged in, to whom (the email, or empty), and
+        // which login it is (see CurrentLoginId).
+        internal void HandleStatus(ApiRequest request)
         {
-            request.ReplyWithJson(new { email = CurrentEmail });
-        }
-
-        /// <summary>
-        /// GET account/sessionToken: the Parse session token of the current Bloom Library login, as
-        /// plain text, or the empty string when nobody is logged in. The Image Chooser sends it to
-        /// Bloom's Pixabay gateway, which uses it to tie each search to an account.
-        ///
-        /// The token is the user's whole Bloom Library credential, and Bloom's server lets any
-        /// origin read its replies (see RequestInfo.AppendCorsHeaders). So this refuses a request
-        /// from any page that is not Bloom's own; otherwise any web page open in the user's
-        /// browser could read the token from localhost. For the same reason the token never goes
-        /// out over the websocket, which any page can listen to: the front end asks here again
-        /// when it hears loginStateChanged.
-        /// </summary>
-        internal void HandleSessionToken(ApiRequest request)
-        {
-            if (!IsFromBloomsOwnPage(request.Origin, request.FetchSite))
-            {
-                request.Failed(
-                    System.Net.HttpStatusCode.Forbidden,
-                    "Only Bloom's own pages may ask for the login token."
-                );
-                return;
-            }
-            request.ReplyWithText(_client.SessionToken ?? "");
-        }
-
-        /// <summary>
-        /// Whether a request with these Origin and Sec-Fetch-Site headers came from one of Bloom's
-        /// own pages. A browser sends no Origin with a GET from a page of the same origin, which is
-        /// how Bloom's pages call this server. In development they may come from the Vite dev
-        /// server instead, on another port of localhost. Every other web page sends its own origin,
-        /// which is refused, as is the "null" origin of a sandboxed frame or a local file.
-        /// However, a page can also load a URL with a plain script tag, which sends no Origin; for
-        /// that, Chromium sends Sec-Fetch-Site "cross-site", which is refused too. (A page served
-        /// from localhost on another port is "same-site", like the Vite dev server.)
-        /// </summary>
-        private static bool IsFromBloomsOwnPage(string origin, string fetchSite)
-        {
-            if (fetchSite == "cross-site")
-                return false;
-            if (string.IsNullOrEmpty(origin))
-                return true;
-            if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri))
-                return false;
-            return uri.Scheme == Uri.UriSchemeHttp
-                && (uri.Host == "localhost" || uri.Host == "127.0.0.1");
+            request.ReplyWithJson(new { email = CurrentEmail, loginId = CurrentLoginId });
         }
 
         // POST account/login: launch the external-browser login (the browser calls us back at
@@ -233,6 +184,21 @@ namespace Bloom.web.controllers
         private string CurrentEmail => _client.LoggedIn ? Settings.Default.WebUserId : "";
 
         /// <summary>
+        /// A short value that names the current login, or empty when not logged in. Unlike the
+        /// email, it changes with every login, even when the same person logs in again after their
+        /// login expired. The Image Chooser watches it so that it can search again once a login
+        /// lets Bloom's gateway serve the user. It is a hash of the session token, because any
+        /// page can read this server's replies and listen to its websocket, and the token itself
+        /// would let such a page act as the user.
+        /// </summary>
+        private string CurrentLoginId =>
+            _client.LoggedIn
+                ? Convert
+                    .ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_client.SessionToken)))
+                    .Substring(0, 16)
+                : "";
+
+        /// <summary>
         /// Called once at startup (from ProjectContext, after this API's endpoints are registered) to
         /// restore a previously-saved login, if there is one for the current upload destination.
         /// If a login is restored, the LoginDataChanged event fires and broadcasts the new state to
@@ -253,6 +219,7 @@ namespace Bloom.web.controllers
         {
             dynamic bundle = new DynamicJson();
             bundle.email = CurrentEmail;
+            bundle.loginId = CurrentLoginId;
             _webSocketServer.SendBundle(
                 kWebSocketContext,
                 kWebSocketEventId_loginStateChanged,

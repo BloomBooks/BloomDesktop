@@ -27,14 +27,10 @@ namespace BloomTests
             string url,
             HttpMethods httpMethod = HttpMethods.Get,
             bool forPrinting = false,
-            bool forSrcAttr = false,
-            string origin = null,
-            string fetchSite = null
+            bool forSrcAttr = false
         )
         {
             HttpMethod = httpMethod;
-            Origin = origin;
-            FetchSite = fetchSite;
             if (forPrinting)
                 url = url.Replace("/bloom/", "/bloom/OriginalImages/");
 
@@ -71,16 +67,6 @@ namespace BloomTests
         private readonly NameValueCollection _queryParameters;
 
         public string LocalPathWithoutQuery { get; set; }
-
-        /// <summary>
-        /// The Origin header of the request, as the constructor was told it.
-        /// </summary>
-        public string Origin { get; }
-
-        /// <summary>
-        /// The Sec-Fetch-Site header of the request, as the constructor was told it.
-        /// </summary>
-        public string FetchSite { get; }
 
         public string RequestContentType { get; }
         public string ResponseContentType { private get; set; }
