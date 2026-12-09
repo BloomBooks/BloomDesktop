@@ -41,14 +41,14 @@ let root: Root;
 
 // Builds a menu like the one bloom-table opens (openMenu in its dist file): fixed, with the host's
 // Languages section between ordinary items. `side` says which edge of the window the menu is
-// against, which decides the side the submenu opens on.
-function showMenu(side: "left" | "right"): void {
+// near, and `offsetPx` how far from it, which decide the side the submenu opens on.
+function showMenu(side: "left" | "right", offsetPx = 10): void {
     menu = document.createElement("div");
     menu.setAttribute("data-btable-menu", "cell");
     Object.assign(menu.style, {
         position: "fixed",
         top: "20px",
-        [side]: "10px",
+        [side]: `${offsetPx}px`,
         zIndex: "2147483647",
         width: "200px",
         paddingRight: `${kScrollbarWidthPx}px`,
@@ -92,6 +92,12 @@ function submenu(): HTMLElement | null {
     );
 }
 
+function languagesItem(): HTMLElement {
+    return menu.querySelector<HTMLElement>(
+        "[data-table-cell-languages] > [role=menuitem]",
+    )!;
+}
+
 function firstCheckBox(): HTMLElement {
     return submenu()!.querySelector<HTMLElement>("input[type=checkbox]")!;
 }
@@ -109,9 +115,7 @@ async function moveMouseSlowly(from: IPoint, to: IPoint): Promise<void> {
 }
 
 async function hoverLanguagesItem(): Promise<IPoint> {
-    const point = centerOf(
-        menu.querySelector("[data-table-cell-languages] > [role=menuitem]")!,
-    );
+    const point = centerOf(languagesItem());
     await moveMouseTo(point);
     expect(
         submenu(),
@@ -186,6 +190,37 @@ describe("TableCellLanguagesSection submenu", () => {
             submenu()!.getBoundingClientRect().left,
             "the submenu should start at or beyond the menu's right edge",
         ).toBeGreaterThanOrEqual(menu.getBoundingClientRect().right);
+    });
+
+    it("stays inside the window when there is not room for it on either side", async () => {
+        showMenu("left", 100);
+        await hoverLanguagesItem();
+        const opened = submenu()!;
+        const width = opened.offsetWidth;
+        expect(
+            menu.getBoundingClientRect().right + width,
+            "the setup should leave no room on the right",
+        ).toBeGreaterThan(window.innerWidth);
+        expect(
+            languagesItem().getBoundingClientRect().left - width,
+            "the setup should leave no room on the left",
+        ).toBeLessThan(0);
+        expect(opened.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
+    });
+
+    it("stays inside the window when the item is near the bottom of the window", async () => {
+        showMenu("left");
+        // Put the menu against the bottom of the window.
+        menu.style.top = `${window.innerHeight - menu.offsetHeight}px`;
+        await hoverLanguagesItem();
+        const opened = submenu()!;
+        expect(
+            languagesItem().getBoundingClientRect().top + opened.offsetHeight,
+            "the setup should leave no room below the item",
+        ).toBeGreaterThan(window.innerHeight);
+        expect(opened.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+            window.innerHeight,
+        );
     });
 
     it("closes when the mouse moves on to another item of the menu", async () => {
