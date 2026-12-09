@@ -113,6 +113,18 @@ namespace Bloom
 
                 Logger.WriteError("NonFatalProblem: " + fullDetailedMessage, exception);
 
+                //just convert from PassiveIf to ModalIf so that we don't have to duplicate code
+                var passive = (ModalIf)ModalIf.Parse(typeof(ModalIf), passiveThreshold.ToString());
+                var formForSynchronizing = Shell.GetShellOrOtherOpenForm();
+                // This comes before the e2e branch below, so that what that branch marks as a
+                // would-be dialog is what a person would really have seen as one.
+                if (formForSynchronizing is ProgressDialog)
+                {
+                    // Targetting ProgressDialog doesn't work so well for toasts, since the dialog tends
+                    // to disappear immediately and the user never sees the toast.
+                    modalThreshold = passive;
+                }
+
                 if (Program.RunningE2eTests)
                 {
                     // During an e2e/visual-regression run there is no human to dismiss a dialog, so a
@@ -120,10 +132,9 @@ namespace Bloom
                     // already logged above. Write it to stderr instead, where the e2e fixture
                     // (launchBloom.ts) reads it, then return without showing any UI. The marker
                     // says whether a person on this channel would have seen a dialog, and the
-                    // fixture fails a test that leaves such a problem untaken.
-                    // A would-be dialog fails the test, so its line carries the details too, joined
-                    // onto the one line that the fixture reads: the failure then says what went
-                    // wrong without anyone digging out Bloom's log.
+                    // fixture fails a test that leaves such a problem untaken. So that the failure
+                    // says what went wrong without anyone digging out Bloom's log, that line
+                    // carries the details too, joined onto the one line that the fixture reads.
                     if (WouldShowDialog(modalThreshold, channel))
                         Console.Error.WriteLine(
                             kE2eDialogMarker
@@ -145,16 +156,6 @@ namespace Bloom
                     // This is "nonfatal", so report as best we can (standard error) and keep going...
                     Console.Error.WriteLine($"Nonfatal problem: {fullDetailedMessage}");
                     return;
-                }
-
-                //just convert from PassiveIf to ModalIf so that we don't have to duplicate code
-                var passive = (ModalIf)ModalIf.Parse(typeof(ModalIf), passiveThreshold.ToString());
-                var formForSynchronizing = Shell.GetShellOrOtherOpenForm();
-                if (formForSynchronizing is ProgressDialog)
-                {
-                    // Targetting ProgressDialog doesn't work so well for toasts, since the dialog tends
-                    // to disappear immediately and the user never sees the toast.
-                    modalThreshold = passive;
                 }
 
                 if (WouldShowDialog(modalThreshold, channel))

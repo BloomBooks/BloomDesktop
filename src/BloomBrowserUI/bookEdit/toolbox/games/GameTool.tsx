@@ -34,7 +34,6 @@ import {
     defaultWrongSoundUrl,
     preparePageForPlay,
     takePageOutOfPlayMode,
-    tellRuntimeWhereSoundsAre,
 } from "./gamePlayMode";
 import { areImageDescriptionsShowing } from "../imageDescription/imageDescriptionUtils";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
@@ -1816,8 +1815,6 @@ export class GameTool extends ToolboxToolReactAdaptor {
         }
         randomlyAssignTargetsIfNeeded(page);
         adjustDraggablesForLanguage(page);
-
-        tellRuntimeWhereSoundsAre(page);
 
         const pageId = page.getAttribute("id") ?? "";
         if (pageId === this.lastPageId) {

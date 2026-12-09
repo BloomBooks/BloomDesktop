@@ -1123,10 +1123,11 @@ export function takeUnwrittenBookChangeReports(): string[] {
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
  * which arrives in chunks that need not end at a line's end. A problem that would have been a
- * dialog goes to wouldBeDialogProblems instead of the list that take() returns. Each problem is
- * kept as the line that carries the marker: the short message that Bloom would show the person. Any details that
- * Bloom writes on the lines after it are left out, because nothing marks where they end among
- * the rest of Bloom's output. A problem whose short message is empty is still kept, as "".
+ * dialog goes to wouldBeDialogProblems, with its details on the same line, instead of the list
+ * that take() returns. Any other problem is kept as the line that carries the marker: the short
+ * message that Bloom would show the person. Any details that Bloom writes on the lines after it
+ * are left out, because nothing marks where they end among the rest of Bloom's output. A
+ * problem whose short message is empty is still kept, as "".
  */
 function makeNonFatalProblemCollector(): {
     addStderr: (chunk: string) => void;
@@ -1134,36 +1135,23 @@ function makeNonFatalProblemCollector(): {
 } {
     let unread = "";
     const problems: string[] = [];
+    // Each marker that Bloom writes, and the list that keeps the text after it.
+    const markedLists: [string, string[]][] = [
+        [UNWRITTEN_BOOK_CHANGES_MARKER, unwrittenBookChangeReports],
+        [WOULD_BE_DIALOG_MARKER, wouldBeDialogProblems],
+        [NON_FATAL_PROBLEM_MARKER, problems],
+    ];
     return {
         addStderr: (chunk) => {
             unread += chunk;
             const lastNewline = unread.lastIndexOf("\n");
             if (lastNewline < 0) return;
             for (const line of unread.substring(0, lastNewline).split("\n")) {
-                const unwrittenAt = line.indexOf(UNWRITTEN_BOOK_CHANGES_MARKER);
-                if (unwrittenAt >= 0)
-                    unwrittenBookChangeReports.push(
-                        line
-                            .substring(
-                                unwrittenAt +
-                                    UNWRITTEN_BOOK_CHANGES_MARKER.length,
-                            )
-                            .trim(),
-                    );
-                const dialogAt = line.indexOf(WOULD_BE_DIALOG_MARKER);
-                if (dialogAt >= 0)
-                    wouldBeDialogProblems.push(
-                        line
-                            .substring(dialogAt + WOULD_BE_DIALOG_MARKER.length)
-                            .trim(),
-                    );
-                const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
-                if (at >= 0)
-                    problems.push(
-                        line
-                            .substring(at + NON_FATAL_PROBLEM_MARKER.length)
-                            .trim(),
-                    );
+                for (const [marker, list] of markedLists) {
+                    const at = line.indexOf(marker);
+                    if (at >= 0)
+                        list.push(line.substring(at + marker.length).trim());
+                }
             }
             unread = unread.substring(lastNewline + 1);
         },

@@ -20,7 +20,10 @@ async function reportTestDialogProblem(httpPort: number): Promise<void> {
         `http://localhost:${httpPort}/bloom/test-dialog`,
         { signal: AbortSignal.timeout(slowed(15000)) },
     );
-    await response.text();
+    expect(
+        response.status,
+        `Bloom's /bloom/test-dialog answered: ${await response.text()}`,
+    ).toBe(200);
 }
 
 test.use({
@@ -62,8 +65,6 @@ test("a problem that a person would see as a dialog comes to takeWouldBeDialogPr
 test("the fixture fails a test that leaves a would-be dialog untaken", async ({
     bloomApp,
 }) => {
-    // The failure this expects is failOnBloomProblem's, as the test ends.
-    test.fail();
     await reportTestDialogProblem(bloomApp.httpPort);
     // Wait, without taking it, until the problem has reached the fixture, so that the test does
     // not end before its line comes through the pipe and pass for that reason.
@@ -73,4 +74,7 @@ test("the fixture fails a test that leaves a would-be dialog untaken", async ({
             timeout: slowed(15000),
         })
         .toEqual([kTestDialogMessage]);
+    // Only now: the failure this expects is failOnBloomProblem's, as the test ends, and any
+    // failure before this point (the problem never arriving) must fail the test outright.
+    test.fail();
 });

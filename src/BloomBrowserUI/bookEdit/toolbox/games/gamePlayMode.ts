@@ -32,16 +32,6 @@ export const defaultWrongSoundUrl =
 // The live page that prepareActivity() has put into play mode, if any.
 let pagePreparedForPlay: HTMLElement | undefined;
 
-// Tell bloom-player's runtime where the page's book is, which is where it finds the sounds the page
-// names (data-correct-sound and the like), and which sounds to play when the page names none. Play
-// works with any tool open, so this cannot wait for the Game tool to do it.
-export function tellRuntimeWhereSoundsAre(page: HTMLElement): void {
-    setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
-    setPlayerUrlPrefixFromWindowLocationHref(
-        page.ownerDocument.defaultView!.location.href,
-    );
-}
-
 // Put the live page into play mode, unless it is already in it. Returns true if it did, so the caller
 // knows whether to do its own one-time setup too.
 //
@@ -55,8 +45,14 @@ export function preparePageForPlay(page: HTMLElement): boolean {
     if (page === pagePreparedForPlay) {
         return false;
     }
-    // prepareActivity starts loading the right- and wrong-answer sounds.
-    tellRuntimeWhereSoundsAre(page);
+    // prepareActivity starts loading the right- and wrong-answer sounds, so first tell bloom-player's
+    // runtime where the page's book is, which is where it finds the sounds the page names
+    // (data-correct-sound and the like), and which sounds to play when the page names none. Play
+    // works with any tool open, so this cannot be left to the Game tool.
+    setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
+    setPlayerUrlPrefixFromWindowLocationHref(
+        page.ownerDocument.defaultView!.location.href,
+    );
     prepareActivity(page, (_next) => {
         /* nothing to do */
     });
