@@ -1645,6 +1645,18 @@ export async function getPaletteItemTooltip(
                 (await describePointerOverPaletteItem(toolbox, item, hoverBox)),
         );
     }
+    // A tooltip can show before its wording does: the Table item's wording is a localized element
+    // with no English of its own, so its tooltip is empty until Bloom answers the request for the
+    // wording, and a busy Bloom can take a second or more. A person resting the pointer sees the
+    // wording arrive, so wait for some wording as they would.
+    try {
+        await expect(tooltip).toHaveText(/\S/, { timeout: slowed(10000) });
+    } catch {
+        throw new Error(
+            `Resting the pointer on the ${item} palette item brought up a tooltip, but no ` +
+                `wording arrived in it.`,
+        );
+    }
     const text = (await tooltip.innerText()).replace(/\s+/g, " ").trim();
     // Take the pointer off the item again, so the tooltip is not over the palette for whatever
     // the test does next.
