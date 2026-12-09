@@ -5882,10 +5882,20 @@ namespace Bloom.Book
             var audioFolder = AudioProcessor.GetAudioFolderPath(FolderPath);
             if (!Directory.Exists(audioFolder))
                 return;
-            var recordedIds = new HashSet<string>(
-                Directory.EnumerateFiles(audioFolder).Select(Path.GetFileNameWithoutExtension),
-                StringComparer.OrdinalIgnoreCase
-            );
+            HashSet<string> recordedIds;
+            try
+            {
+                recordedIds = new HashSet<string>(
+                    Directory.EnumerateFiles(audioFolder).Select(Path.GetFileNameWithoutExtension),
+                    StringComparer.OrdinalIgnoreCase
+                );
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // A folder that cannot be listed must not stop the page from being saved.
+                Logger.WriteError("Could not list " + audioFolder, e);
+                return;
+            }
             foreach (
                 var element in HtmlDom
                     .SelectAudioSentenceElements(root)
