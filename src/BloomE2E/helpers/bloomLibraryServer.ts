@@ -86,12 +86,15 @@ const parseHeaders = {
  * parse-server answers 500 with no text to any query (BL-17406). A server that is still failing
  * after these tries fails the read.
  */
-export const SANDBOX_READ_RETRY_DELAYS_MS = [2000, 5000, 15000, 40000];
+const SANDBOX_READ_RETRY_DELAYS_MS = [2000, 5000, 15000, 40000];
+
+/** How long one try of a sandbox read may take before it counts as getting no answer. */
+const SANDBOX_READ_TIMEOUT_MS = slowed(30000);
 
 /**
  * GET `url` from the sandbox, trying again after each of `retryDelaysMs` while the server answers
- * with a 5xx status or the request does not reach it. Any other answer, 4xx included, is returned
- * at once: it says something about the request, which a new try would not change. Only for reads,
+ * with a 5xx status or the request gets no answer. Any other answer, 4xx included, is returned at
+ * once: it says something about the request, which a new try would not change. Only for reads,
  * because a write that the server failed may still have been made. Throws, saying `describe` and
  * every try's status, when the last try fails too.
  */
@@ -102,25 +105,24 @@ export async function getFromSandboxRetryingServerErrors(
     retryDelaysMs: readonly number[] = SANDBOX_READ_RETRY_DELAYS_MS,
 ): Promise<Response> {
     const failures: string[] = [];
-    for (let attempt = 0; ; attempt++) {
-        let failure: string;
+    for (const delayMs of [...retryDelaysMs, undefined]) {
         try {
-            const response = await fetch(url, { headers });
+            const response = await fetch(url, {
+                headers,
+                signal: AbortSignal.timeout(SANDBOX_READ_TIMEOUT_MS),
+            });
             if (response.status < 500) return response;
-            failure = `${response.status}: ${await response.text()}`;
+            failures.push(`${response.status}: ${await response.text()}`);
         } catch (error) {
-            failure = `no answer (${(error as Error).message})`;
+            failures.push(`no answer (${(error as Error).message})`);
         }
-        failures.push(failure);
-        if (attempt >= retryDelaysMs.length)
-            throw new Error(
-                `The sandbox's server failed ${failures.length} tries of ${describe}, the last with ` +
-                    `${failure}. Each try got: ${failures.join("; ")}.`,
-            );
-        await new Promise((resolve) =>
-            setTimeout(resolve, retryDelaysMs[attempt]),
-        );
+        if (delayMs !== undefined)
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
+    throw new Error(
+        `The sandbox's server failed every one of ${failures.length} tries of ${describe}: ` +
+            `${failures.join("; ")}.`,
+    );
 }
 
 /**
@@ -136,7 +138,7 @@ async function queryBooksOnDevServer(
     const url =
         `${DEV_PARSE_SERVER_URL}/classes/books?where=${encodeURIComponent(JSON.stringify(where))}` +
         `&include=uploader&keys=title,bookInstanceId,tags,uploader,draft,baseUrl,createdAt,brandingProjectName,harvestState,harvestStartedAt,updatedAt&limit=1000`;
-    const headers: Record<string, string> = login
+    const headers = login
         ? { ...parseHeaders, "X-Parse-Session-Token": login.sessionToken }
         : parseHeaders;
     const response = await getFromSandboxRetryingServerErrors(
@@ -245,8 +247,10 @@ export async function waitForHarvestToFinish(
 export async function countBooksInLanguageOnDevServer(
     languageTag: string,
 ): Promise<number> {
-    const response = await fetch(
+    const response = await getFromSandboxRetryingServerErrors(
         `${BLOOM_LIBRARY_API_URL}/books/?lang=${encodeURIComponent(languageTag)}&limit=0&count=true&env=dev`,
+        {},
+        `counting the books in "${languageTag}" through the Bloom Library API`,
     );
     if (!response.ok)
         throw new Error(
