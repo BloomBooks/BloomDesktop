@@ -1481,10 +1481,12 @@ async function describeProcessState(
     // Get-Process's Responding is false when the window's thread has not pumped messages for five
     // seconds, which is what Windows shows as "Not Responding". The WebView2 browser process is a
     // child of the process that hosts it, so the children say whether WebView2 started at all.
+    // The comma keeps the list an array when it comes out of the try: without it, PowerShell
+    // unrolls an empty list to $null, which would read as a list that could not be read.
     const script = `
 $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
 if (-not $p) { '{"alive":false}'; exit }
-$children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" | ForEach-Object { $_.Name })
+$children = try { ,@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { $null }
 $before = $p.TotalProcessorTime.TotalSeconds
 Start-Sleep -Milliseconds ${PROCESS_SAMPLE_MS}
 $p.Refresh()
@@ -1508,12 +1510,14 @@ if ($p.HasExited) { '{"alive":false}'; exit }
                   cpuUsedSeconds: number;
                   workingSetMb: number;
                   startedSecondsAgo: number;
-                  children: string[];
+                  // null when Windows could not list them, which is not the same as none
+                  children: string[] | null;
               };
         if (!state.alive) return { alive: false, text: "it has exited." };
-        const webView2Count = state.children.filter((name) =>
-            /^msedgewebview2\.exe$/i.test(name),
-        ).length;
+        const webView2 = state.children
+            ? `${state.children.filter((name) => /^msedgewebview2\.exe$/i.test(name)).length} ` +
+              `WebView2 child process(es) (children: ${state.children.join(", ") || "none"})`
+            : "its child processes could not be listed";
         return {
             alive: true,
             text:
@@ -1521,8 +1525,7 @@ if ($p.HasExited) { '{"alive":false}'; exit }
                 `${state.responding ? "responding" : "NOT responding"}, ` +
                 `used ${state.cpuUsedSeconds.toFixed(2)}s of processor time in the last ` +
                 `${PROCESS_SAMPLE_MS / 1000}s, working set ${state.workingSetMb} MB, ` +
-                `${webView2Count} WebView2 child process(es)` +
-                ` (children: ${state.children.join(", ") || "none"}).`,
+                `${webView2}.`,
         };
     } catch (error) {
         // Not known to have exited, so the caller still lists its windows.
