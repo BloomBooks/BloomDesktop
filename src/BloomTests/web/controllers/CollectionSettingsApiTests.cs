@@ -1,4 +1,5 @@
 using Bloom;
+using Bloom.Book;
 using Bloom.Collection;
 using Bloom.web.controllers;
 using Newtonsoft.Json;
@@ -66,6 +67,45 @@ namespace BloomTests.web.controllers
             dynamic result = JsonConvert.DeserializeObject(json);
             Assert.That((string)result.languageName, Is.EqualTo("Kaqchikel"));
             Assert.That((string)result.languageCode, Is.EqualTo("cak"));
+        }
+
+        /// <summary>
+        /// BL-17409: the Collection tab's Update Book deselects the book while it rewrites it, and
+        /// the pages that it loads off-screen ask for settings/languageNames. That threw a
+        /// NullReferenceException for every such page, so the user got one error after another.
+        /// With no book selected, the names come from the open collection's settings.
+        /// </summary>
+        [Test]
+        public void GetLanguageNamesJson_NoBookSelected_ReturnsTheCollectionsLanguages()
+        {
+            using var folder = new TemporaryFolder("GetLanguageNamesJson_NoBookSelected");
+            var settings = new CollectionSettings(
+                CollectionSettings.GetPathForNewSettings(folder.Path, "LanguageNames")
+            );
+            settings.Language1.ChangeTag("fr");
+            settings.Language2.ChangeTag("es");
+            settings.Language3.ChangeTag("de");
+            var bookSelection = new BookSelection();
+            Assert.That(
+                bookSelection.CurrentSelection,
+                Is.Null,
+                "Sanity check: the test needs no book to be selected"
+            );
+            Assert.That(
+                settings.Language1.Name,
+                Is.Not.Empty,
+                "Sanity check: the first language should have a name to compare"
+            );
+            var api = new CollectionSettingsApi(settings, null, bookSelection, null, null);
+
+            var result = JObject.Parse(api.GetLanguageNamesJson());
+
+            Assert.That((string)result["language1Tag"], Is.EqualTo("fr"));
+            Assert.That((string)result["language2Tag"], Is.EqualTo("es"));
+            Assert.That((string)result["language3Tag"], Is.EqualTo("de"));
+            Assert.That((string)result["language1Name"], Is.EqualTo(settings.Language1.Name));
+            Assert.That((string)result["language2Name"], Is.EqualTo(settings.Language2.Name));
+            Assert.That((string)result["language3Name"], Is.EqualTo(settings.Language3.Name));
         }
 
         /// <summary>
