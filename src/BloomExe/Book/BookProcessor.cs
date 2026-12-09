@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -58,25 +57,18 @@ namespace Bloom.Book
 
         // A <meta> in the book's HTML recording the BookStorage.kPageLayoutUpdateLevel this book's
         // pages have successfully been brought to, alongside maintenanceLevel and
-        // mediaMaintenanceLevel. Anything that changes the pages' layout sets it back to 0
-        // (RecordPageLayoutChanged), so it also says whether the recorded measurements still fit.
-        // See NeedsPageLayoutUpdate.
+        // mediaMaintenanceLevel. Anything that changes the pages' layout sets it to
+        // kPageLayoutChangedLevel (RecordPageLayoutChanged), so it also says whether the recorded
+        // measurements still fit. See NeedsPageLayoutUpdate.
         internal const string kPageLayoutUpdateLevelMeta = "pageLayoutUpdateLevel";
 
-        // For each book (by id): how many times, in this Bloom session, anything has recorded that
-        // its page layout changed (RecordPageLayoutChanged). See PageLayoutChangeCount.
-        private static readonly ConcurrentDictionary<string, int> s_pageLayoutChangeCounts =
-            new ConcurrentDictionary<string, int>();
-
-        /// <summary>
-        /// How many times, in this Bloom session, anything has recorded that the page layout of the
-        /// book with <paramref name="bookId"/> changed. A caller that remembers this when it runs the
-        /// page layout update can tell, later, whether a book still needing the update has changed
-        /// since (and is worth another try) or is one whose update failed (see
-        /// PageLayoutUpdateTrigger). Changes to other books do not count.
-        /// </summary>
-        public static int PageLayoutChangeCount(string bookId) =>
-            s_pageLayoutChangeCounts.TryGetValue(bookId, out var count) ? count : 0;
+        // The page layout update level recorded when something changes the pages' layout (a new page
+        // size or orientation, a new appearance, a spreadsheet import), until the update has run.
+        // It is below every real level, so every Bloom, older ones and the harvester included, sees
+        // that the book needs the update. Unlike a missing level or 0, which a book from an older
+        // Bloom has, it says that the book's layout changed, so the book must be brought up to date
+        // before it is shown with all its pages or sent anywhere (RecordsPageLayoutChanged).
+        internal const int kPageLayoutChangedLevel = -1;
 
         /// <summary>
         /// True while an automatic page layout update (UpdatePageLayoutIfNeededThen) is rewriting
@@ -278,7 +270,7 @@ namespace Bloom.Book
         /// this book before it is edited or published. A book records the page layout update level
         /// its pages have been brought to; this catches the books that are behind: old books, books
         /// from before an update we have since added, and books whose pages' layout has changed since
-        /// (a new page size or appearance sets the recorded level back to 0; see
+        /// (a new page size or appearance records kPageLayoutChangedLevel; see
         /// RecordPageLayoutChanged).
         ///
         /// It is "needed" when the recorded level is missing, unreadable, or below
@@ -319,17 +311,25 @@ namespace Bloom.Book
         /// <summary>
         /// Record in <paramref name="dom"/> that the pages' layout has changed (a new page size or
         /// orientation, or a new appearance), so the measurements the page layout update records no
-        /// longer fit and the book needs the update again. Sets the recorded level to 0, and counts
-        /// the change against the book with <paramref name="bookId"/> (see PageLayoutChangeCount).
+        /// longer fit and the book needs the update again. Records kPageLayoutChangedLevel.
         /// </summary>
-        /// <param name="bookId">The id of the book whose own DOM <paramref name="dom"/> is; null when
-        /// it is a temporary copy (one made for publishing, say) or belongs to no book open in this
-        /// Bloom, so the change is not counted against any book.</param>
-        internal static void RecordPageLayoutChanged(HtmlDom dom, string bookId)
+        internal static void RecordPageLayoutChanged(HtmlDom dom)
         {
-            dom.UpdateMetaElement(kPageLayoutUpdateLevelMeta, "0");
-            if (bookId != null)
-                s_pageLayoutChangeCounts.AddOrUpdate(bookId, 1, (id, count) => count + 1);
+            dom.UpdateMetaElement(
+                kPageLayoutUpdateLevelMeta,
+                kPageLayoutChangedLevel.ToString(CultureInfo.InvariantCulture)
+            );
+        }
+
+        /// <summary>
+        /// True if <paramref name="dom"/> records that its pages' layout has changed since the page
+        /// layout update last ran (RecordPageLayoutChanged), as opposed to a book that is behind only
+        /// because an older Bloom last saved it.
+        /// </summary>
+        internal static bool RecordsPageLayoutChanged(HtmlDom dom)
+        {
+            return int.TryParse(dom.GetMetaValue(kPageLayoutUpdateLevelMeta, ""), out var level)
+                && level == kPageLayoutChangedLevel;
         }
 
         /// <summary>

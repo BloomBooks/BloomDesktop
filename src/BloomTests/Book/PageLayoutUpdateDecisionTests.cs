@@ -325,28 +325,34 @@ namespace BloomTests.Book
         }
 
         [Test]
-        public void RecordPageLayoutChanged_CountsOnlyAgainstTheBookNamed()
+        public void RecordPageLayoutChanged_MarksTheBookChangedAndBehind()
         {
-            // The counts last for the whole session, so use ids no other test uses.
-            var bookA = "book-A-" + System.Guid.NewGuid();
-            var bookB = "book-B-" + System.Guid.NewGuid();
+            var dom = DomWithLevel(
+                BookStorage.kPageLayoutUpdateLevel.ToString(CultureInfo.InvariantCulture)
+            );
             Assert.That(
-                BookProcessor.PageLayoutChangeCount(bookA),
-                Is.EqualTo(0),
-                "SANITY: nothing has recorded a change to a new book"
+                BookProcessor.RecordsPageLayoutChanged(dom)
+                    || BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(dom),
+                Is.False,
+                "SANITY: the book should start out up to date"
             );
 
-            var domB = DomWithLevel("5");
-            BookProcessor.RecordPageLayoutChanged(domB, bookB);
-            BookProcessor.RecordPageLayoutChanged(domB, bookB);
-            // A temporary copy's change marks the copy, but counts against no book.
-            var tempDom = DomWithLevel("5");
-            BookProcessor.RecordPageLayoutChanged(tempDom, null);
+            BookProcessor.RecordPageLayoutChanged(dom);
 
-            Assert.That(LevelIn(domB), Is.EqualTo("0"));
-            Assert.That(LevelIn(tempDom), Is.EqualTo("0"));
-            Assert.That(BookProcessor.PageLayoutChangeCount(bookB), Is.EqualTo(2));
-            Assert.That(BookProcessor.PageLayoutChangeCount(bookA), Is.EqualTo(0));
+            Assert.That(LevelIn(dom), Is.EqualTo("-1"));
+            Assert.That(BookProcessor.RecordsPageLayoutChanged(dom), Is.True);
+            Assert.That(BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(dom), Is.True);
+        }
+
+        // A book from an older Bloom records no level, or 0 (what earlier 6.5 builds recorded for a
+        // change); it is behind, but its layout is not known to have changed.
+        [TestCase(null)]
+        [TestCase("0")]
+        [TestCase("1")]
+        [TestCase("rubbish")]
+        public void RecordsPageLayoutChanged_OnlyForTheChangedLevel(string level)
+        {
+            Assert.That(BookProcessor.RecordsPageLayoutChanged(DomWithLevel(level)), Is.False);
         }
     }
 }

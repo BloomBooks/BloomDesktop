@@ -5,8 +5,9 @@ namespace BloomTests.Edit
 {
     /// <summary>
     /// Tests for PageLayoutUpdateTrigger: when the Edit tab, having shown a page, runs the book's page
-    /// layout update. The update itself needs a browser; these check only the decision. A change
-    /// count is how many page layout changes this Bloom session has recorded for the book.
+    /// layout update. The update itself needs a browser; these check only the decision. A book whose
+    /// layout changed records that (BookProcessor.RecordPageLayoutChanged); a book that is behind
+    /// without having changed is one an older Bloom last saved.
     /// </summary>
     [TestFixture]
     public class PageLayoutUpdateTriggerTests
@@ -20,71 +21,77 @@ namespace BloomTests.Edit
             _trigger = new PageLayoutUpdateTrigger();
         }
 
-        [TestCase(0, false)]
-        [TestCase(0, true)]
-        [TestCase(2, false)]
-        [TestCase(2, true)]
-        public void BookUpToDate_DoesNotUpdate(int changeCount, bool otherPagesShowing)
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BookUpToDate_DoesNotUpdate(bool otherPagesShowing)
         {
-            Assert.That(
-                _trigger.IsUpdateDue(kBook, false, otherPagesShowing, changeCount),
-                Is.False
-            );
+            Assert.That(_trigger.IsUpdateDue(kBook, false, false, otherPagesShowing), Is.False);
         }
 
         [TestCase(false)]
         [TestCase(true)]
-        public void ChangeRecordedThisSession_Updates(bool otherPagesShowing)
+        public void LayoutChanged_Updates(bool otherPagesShowing)
         {
-            Assert.That(_trigger.IsUpdateDue(kBook, true, otherPagesShowing, 1), Is.True);
+            Assert.That(_trigger.IsUpdateDue(kBook, true, true, otherPagesShowing), Is.True);
         }
 
         [Test]
         public void BookBehindOnlyFromAnOlderBloom_OnePageView_DoesNotUpdate()
         {
-            Assert.That(_trigger.IsUpdateDue(kBook, true, false, 0), Is.False);
+            Assert.That(_trigger.IsUpdateDue(kBook, true, false, false), Is.False);
         }
 
         [Test]
         public void BookBehindOnlyFromAnOlderBloom_AllPagesView_Updates()
         {
-            Assert.That(_trigger.IsUpdateDue(kBook, true, true, 0), Is.True);
+            Assert.That(_trigger.IsUpdateDue(kBook, true, false, true), Is.True);
         }
 
-        [TestCase(false, 1)]
-        [TestCase(true, 1)]
-        [TestCase(true, 0)]
-        public void UpdateStartedButBookStillBehind_DoesNotUpdateAgainUntilAnotherChange(
-            bool otherPagesShowing,
-            int changeCount
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        [TestCase(false, true)]
+        public void UpdateStartedButBookStillBehind_DoesNotUpdateAgain(
+            bool layoutChanged,
+            bool otherPagesShowing
         )
         {
             Assert.That(
-                _trigger.IsUpdateDue(kBook, true, otherPagesShowing, changeCount),
+                _trigger.IsUpdateDue(kBook, true, layoutChanged, otherPagesShowing),
                 Is.True,
                 "SANITY: the update should be due"
             );
-            _trigger.NoteUpdateStarting(kBook, changeCount);
+            _trigger.NoteUpdateStarting(kBook);
 
             // The update failed, so the book is still behind when the page is shown again.
             Assert.That(
-                _trigger.IsUpdateDue(kBook, true, otherPagesShowing, changeCount),
+                _trigger.IsUpdateDue(kBook, true, layoutChanged, otherPagesShowing),
                 Is.False
+            );
+        }
+
+        [Test]
+        public void UpdateStartedAndBookSeenUpToDate_ALaterChangeUpdatesAgain()
+        {
+            _trigger.NoteUpdateStarting(kBook);
+            Assert.That(
+                _trigger.IsUpdateDue(kBook, false, false, false),
+                Is.False,
+                "SANITY: an up-to-date book needs no update"
             );
 
             Assert.That(
-                _trigger.IsUpdateDue(kBook, true, otherPagesShowing, changeCount + 1),
+                _trigger.IsUpdateDue(kBook, true, true, false),
                 Is.True,
-                "Another change should try again"
+                "The update worked, so a new change to the layout should bring the book up to date again"
             );
         }
 
         [Test]
         public void BooksAreTrackedSeparately()
         {
-            _trigger.NoteUpdateStarting(kBook, 1);
+            _trigger.NoteUpdateStarting(kBook);
             Assert.That(
-                _trigger.IsUpdateDue("book-2", true, false, 1),
+                _trigger.IsUpdateDue("book-2", true, true, false),
                 Is.True,
                 "An update started on another book says nothing about this one"
             );
