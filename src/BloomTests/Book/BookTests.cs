@@ -1175,6 +1175,46 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void UpdateDomFromEditedPage_NotesTheLengthOfARecordingThatLacksOne()
+        {
+            // The Talking Book tool misses the length of a recording that finishes loading after
+            // its page was left (BL-17361); saving the page fills it in from the recording.
+            SetDom(
+                @"<div class='bloom-page numberedPage' id='pageSaved'>
+					<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence'>One.</span></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            RobustFile.Copy(
+                Path.Combine(
+                    FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                        "src/BloomTests/Publish"
+                    ),
+                    "sample_audio.mp3"
+                ),
+                Path.Combine(audioFolder, "a.mp3")
+            );
+
+            book.UpdateDomFromEditedPage(
+                book.GetEditableHtmlDomForPage(book.GetPage("pageSaved")),
+                out var pageToSaveToDisk,
+                needToDoFullSave: false,
+                out var changed
+            );
+
+            var span = (SafeXmlElement)pageToSaveToDisk.SelectSingleNode(".//span[@id='a']");
+            Assert.That(span.HasAttribute("data-duration"), Is.True, "the saved page's length");
+            // ffprobe gives sample_audio.mp3 1.646 seconds.
+            Assert.That(
+                double.Parse(span.GetAttribute("data-duration"), CultureInfo.InvariantCulture),
+                Is.EqualTo(1.646).Within(0.02)
+            );
+            Assert.That(changed, Is.True, "a length filled in counts as a change, so it is saved");
+        }
+
+        [Test]
         public void UpdateDomFromEditedPage_LeavesThePicturesOfOtherPagesAlone()
         {
             // Saving a page writes that one page to disk when nothing book-wide changed, so the
@@ -6215,6 +6255,56 @@ namespace BloomTests.Book
                 .HasNoMatchForXpath(
                     @"//div[@id='guid4']/div[contains(@class,'bloom-canvas') and @data-duration]"
                 );
+        }
+
+        [Test]
+        public void AddMissingAudioDurations_NotesTheLengthOfEachRecordingThatLacksOne()
+        {
+            // a: an .mp3 and a .wav, no length (the .mp3's length is noted)
+            // b: only a .wav, no length
+            // c: no recording, no length (stays without one)
+            // d: an .mp3 and a length already (keeps its length)
+            _bookDom = new HtmlDom(
+                @"
+					<html><head></head><body>
+						<div class='bloom-page numberedPage' id='guid1' data-page-number='1'>
+							<div class='bloom-canvas' data-initialrect='0.0,0.0,0.5,0.5' data-finalrect='0.5,0.5,0.5,0.5'></div>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence'>One.</span> <span id='b' class='audio-sentence'>Two.</span> <span id='c' class='audio-sentence'>Three.</span></div>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on audio-sentence' id='d' data-duration='9.5'>Four.</div>
+						</div>
+					</body></html>"
+            );
+            var book = CreateBook();
+            var sampleFolder = FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                "src/BloomTests/Publish"
+            );
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            foreach (
+                var (id, ext) in new[] { ("a", "mp3"), ("a", "wav"), ("b", "wav"), ("d", "mp3") }
+            )
+            {
+                RobustFile.Copy(
+                    Path.Combine(sampleFolder, "sample_audio." + ext),
+                    Path.Combine(audioFolder, id + "." + ext)
+                );
+            }
+            AssertThatXmlIn
+                .Dom(book.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath("//*[@data-duration]", 1);
+
+            book.AddMissingAudioDurations(book.RawDom.DocumentElement);
+
+            double DurationOf(string id) =>
+                double.Parse(
+                    book.RawDom.SelectSingleNode($"//*[@id='{id}']").GetAttribute("data-duration"),
+                    CultureInfo.InvariantCulture
+                );
+            // ffprobe gives sample_audio.mp3 1.646 seconds and sample_audio.wav 1.700.
+            Assert.That(DurationOf("a"), Is.EqualTo(1.646).Within(0.02), "a: the .mp3's length");
+            Assert.That(DurationOf("b"), Is.EqualTo(1.700).Within(0.02), "b: the .wav's length");
+            AssertThatXmlIn.Dom(book.RawDom).HasNoMatchForXpath("//*[@id='c' and @data-duration]");
+            Assert.That(DurationOf("d"), Is.EqualTo(9.5), "d keeps the length it had");
         }
 
         [Test]
