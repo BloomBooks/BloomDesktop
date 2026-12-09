@@ -2494,10 +2494,6 @@ namespace Bloom.Book
                 )
                 {
                     // As best we can tell, this already has the right localization attribute contents.
-                    RestorePseudoLocalizedPageLabel(
-                        pageLabelElt,
-                        i18nValue.Substring(prefixLength)
-                    );
                     continue;
                 }
                 // Need to fix this one up with the right attribute and contents
@@ -2506,38 +2502,6 @@ namespace Bloom.Book
                 pageLabelElt.SetAttribute(i18nAttr, i18nValue);
             }
         }
-
-        /// <summary>
-        /// Bloom 6.6 alphas saved the page label of a template book in the "Pseudo-English" UI
-        /// language as it showed there, transformed (BL-17415), and once more each time the page
-        /// was loaded in it. Give such a label back the English that its key keeps
-        /// (setTemplatePageLabel in bloomEditing.ts keeps it so). A label that differs from its key
-        /// in any other way keeps its text: a translation, or a book from before BL-5855 that
-        /// renamed a label without changing its key.
-        /// </summary>
-        private static void RestorePseudoLocalizedPageLabel(
-            SafeXmlElement pageLabelElt,
-            string english
-        )
-        {
-            var shown = pageLabelElt.InnerText.Trim();
-            if (shown == english)
-                return;
-            var transformed = english;
-            for (var i = 0; i < kMostPseudoLocalizationsToUndo; i++)
-            {
-                transformed = LocalizationManager.PseudoLocalize(transformed);
-                if (transformed.Length > shown.Length)
-                    return; // each transformation only makes the text longer
-                if (transformed == shown)
-                {
-                    pageLabelElt.InnerText = english;
-                    return;
-                }
-            }
-        }
-
-        private const int kMostPseudoLocalizationsToUndo = 10;
 
         /// <summary>
         /// A bug in the initial release of Bloom 3.8 resulted in the nested editable divs being stored

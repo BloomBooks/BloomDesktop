@@ -16,7 +16,6 @@ using Bloom.SafeXml;
 using Bloom.SubscriptionAndFeatures;
 using Bloom.web.controllers;
 using BloomTemp;
-using L10NSharp;
 using Moq;
 using NUnit.Framework;
 using SIL.Core.ClearShare;
@@ -6027,44 +6026,6 @@ namespace BloomTests.Book
                     "//div[@id='guid4']/div[@class='pageLabel' and contains(text(),'Outside Back Cover')]",
                     1
                 );
-        }
-
-        /// <summary>
-        /// A template page's label that a book holds pseudo-localized, once or more, gets back the
-        /// English that its key keeps. Any other label text that differs from its key stays.
-        /// See BL-17415.
-        /// </summary>
-        [TestCase(1, "Side-by-side images")]
-        [TestCase(3, "Side-by-side images")]
-        [TestCase(0, "Side-by-side images")]
-        [TestCase(-1, "Quiz")] // e.g. a "Comprehension Questions" page that shows as "Quiz"
-        [TestCase(-1, "Deux images")]
-        public void RepairPageLabelLocalization_RestoresOnlyAPseudoLocalizedLabel(
-            int timesPseudoLocalized,
-            string expected
-        )
-        {
-            const string english = "Side-by-side images";
-            var saved = english;
-            for (var i = 0; i < timesPseudoLocalized; i++)
-                saved = LocalizationManager.PseudoLocalize(saved);
-            if (timesPseudoLocalized < 0)
-                saved = expected;
-            _bookDom = new HtmlDom(
-                $@"<html><head></head><body>
-					<div class='bloom-page' id='guid1'>
-						<div class='pageLabel' data-i18n='TemplateBooks.PageLabel.{english}' lang='en'>
-							{saved}
-						</div>
-					</div>
-				</body></html>"
-            );
-            var book = CreateBook();
-
-            Bloom.Book.Book.RepairPageLabelLocalization(book.OurHtmlDom);
-
-            var label = book.RawDom.SelectSingleNode("//div[@id='guid1']/div[@class='pageLabel']");
-            Assert.That(label.InnerText.Trim(), Is.EqualTo(expected));
         }
 
         [Test]
