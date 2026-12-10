@@ -239,6 +239,15 @@ test("text formatted in Bloom keeps its formatting when copied or cut and pasted
         await expect(box).toHaveText("", { useInnerText: true });
         await pasteFromClipboard(page);
         await expectCopies(box, 1, "the second page, after the paste");
+        // Leaving the page waits until the page has saved itself. The steps below cut this copy,
+        // so its formatting is checked once saved here.
+        await goToPage(page, firstPage.id);
+        await goToPage(page, secondPage.id);
+        await expectCopies(
+            await clickInGroup(page, GROUP, L1),
+            1,
+            "the second page, shown again after the paste",
+        );
     });
 
     await step("Cut the word and paste it on the same page", async () => {
