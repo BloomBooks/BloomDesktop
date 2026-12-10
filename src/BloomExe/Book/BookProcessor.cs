@@ -309,16 +309,18 @@ namespace Bloom.Book
             if (!string.IsNullOrEmpty(book.CheckForErrors()))
                 return false;
 
-            return RecordsPageLayoutUpdateLevelBelowOurs(book.OurHtmlDom);
+            return RecordsPageLayoutNotUpToDate(book.OurHtmlDom);
         }
 
         /// <summary>
-        /// True if the page layout update level that <paramref name="dom"/> records is missing,
-        /// unreadable, or below BookStorage.kPageLayoutUpdateLevel. This reads one meta element, so
-        /// a caller that runs often can ask it before the more expensive checks in
+        /// True if <paramref name="dom"/> records that its pages are not up to date: either their
+        /// layout has changed since the update last ran (PageLayoutState.Changed), or the update has
+        /// not run at our level, because the level is missing, unreadable or below
+        /// BookStorage.kPageLayoutUpdateLevel (PageLayoutState.Behind). This reads one meta element,
+        /// so a caller that runs often can ask it before the more expensive checks in
         /// NeedsPageLayoutUpdate; when it is false, NeedsPageLayoutUpdate is false too.
         /// </summary>
-        internal static bool RecordsPageLayoutUpdateLevelBelowOurs(HtmlDom dom) =>
+        internal static bool RecordsPageLayoutNotUpToDate(HtmlDom dom) =>
             RecordedPageLayoutState(dom) != PageLayoutState.UpToDate;
 
         /// <summary>

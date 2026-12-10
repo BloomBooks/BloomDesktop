@@ -224,40 +224,28 @@ namespace BloomTests.Book
         }
 
         [Test]
-        public void RecordsPageLayoutUpdateLevelBelowOurs_MissingUnreadableOrLower_IsTrue()
+        public void RecordsPageLayoutNotUpToDate_MissingUnreadableOrLower_IsTrue()
         {
+            Assert.That(BookProcessor.RecordsPageLayoutNotUpToDate(DomWithLevel(null)), Is.True);
             Assert.That(
-                BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(DomWithLevel(null)),
-                Is.True
-            );
-            Assert.That(
-                BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(DomWithLevel("not a number")),
+                BookProcessor.RecordsPageLayoutNotUpToDate(DomWithLevel("not a number")),
                 Is.True
             );
             var lower = (BookStorage.kPageLayoutUpdateLevel - 1).ToString(
                 CultureInfo.InvariantCulture
             );
-            Assert.That(
-                BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(DomWithLevel(lower)),
-                Is.True
-            );
+            Assert.That(BookProcessor.RecordsPageLayoutNotUpToDate(DomWithLevel(lower)), Is.True);
         }
 
         [Test]
-        public void RecordsPageLayoutUpdateLevelBelowOurs_OursOrHigher_IsFalse()
+        public void RecordsPageLayoutNotUpToDate_OursOrHigher_IsFalse()
         {
             var same = BookStorage.kPageLayoutUpdateLevel.ToString(CultureInfo.InvariantCulture);
-            Assert.That(
-                BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(DomWithLevel(same)),
-                Is.False
-            );
+            Assert.That(BookProcessor.RecordsPageLayoutNotUpToDate(DomWithLevel(same)), Is.False);
             var higher = (BookStorage.kPageLayoutUpdateLevel + 1).ToString(
                 CultureInfo.InvariantCulture
             );
-            Assert.That(
-                BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(DomWithLevel(higher)),
-                Is.False
-            );
+            Assert.That(BookProcessor.RecordsPageLayoutNotUpToDate(DomWithLevel(higher)), Is.False);
         }
 
         // The ordinary single-page save streams the existing file through and replaces one page, so
@@ -332,7 +320,7 @@ namespace BloomTests.Book
             );
             Assert.That(
                 BookProcessor.RecordsPageLayoutChanged(dom)
-                    || BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(dom),
+                    || BookProcessor.RecordsPageLayoutNotUpToDate(dom),
                 Is.False,
                 "SANITY: the book should start out up to date"
             );
@@ -341,7 +329,7 @@ namespace BloomTests.Book
 
             Assert.That(LevelIn(dom), Is.EqualTo("-1"));
             Assert.That(BookProcessor.RecordsPageLayoutChanged(dom), Is.True);
-            Assert.That(BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(dom), Is.True);
+            Assert.That(BookProcessor.RecordsPageLayoutNotUpToDate(dom), Is.True);
         }
 
         // A book from an older Bloom records no level, or 0 (what earlier 6.5 builds recorded for a
