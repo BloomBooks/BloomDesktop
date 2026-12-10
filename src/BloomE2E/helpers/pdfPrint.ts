@@ -20,6 +20,7 @@ import type { IPixelSize } from "./images";
 import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
 export type PdfMode = "Simple" | "Booklet Cover" | "Booklet Insides";
@@ -662,9 +663,11 @@ public static class Fg {
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 $A = [System.Windows.Automation.AutomationElement]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${bloomPid})
 $byClass = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'cancel')
-foreach ($window in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) {
+${kUiaWindowsByHandle}
+# Bloom's windows are found by handle; the print dialog is part of a WebView2's page, which has no
+# window of its own, so the button is searched for in UI Automation's tree inside each window.
+foreach ($window in @(TopLevelWindowsOf ${bloomPid})) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byClass)
   if ($button) {
     if ('${action}' -eq 'cancel') {
