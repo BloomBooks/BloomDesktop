@@ -2259,25 +2259,10 @@
         <target xml:lang="pt-PT" state="final">Desculpe, houve um problema ao adicionar a imagem.</target>
         <note>ID: ImageLibrary.FailedToAddImage</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.AboutOpenVerse" approved="yes">
-        <source xml:lang="en">About Openverse</source>
-        <target xml:lang="pt-PT" state="final">Sobre Openverse</target>
-        <note>ID: ImageLibrary.AboutOpenVerse</note>
-      </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer" approved="yes">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
         <target xml:lang="pt-PT" state="final">Estas imagens não são de Bloom ou da SIL. Esta ferramenta solicita imagens adequadas para públicos gerais. No entanto, não podemos garantir que todas as imagens serão inofensivas.</target>
         <note>ID: ImageLibrary.Disclaimer</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.MoreInfo" approved="yes">
-        <source xml:lang="en">More info</source>
-        <target xml:lang="pt-PT" state="final">Mais informação</target>
-        <note>ID: ImageLibrary.MoreInfo</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.OpenVerseDescription" approved="yes">
-        <source xml:lang="en">Openverse searches multiple public repositories for CC-licensed and public domain works.</source>
-        <target xml:lang="pt-PT" state="final">O Openverse pesquisa vários repositórios públicos para trabalhos de domínio público ou licenciado por CC.</target>
-        <note>ID: ImageLibrary.OpenVerseDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading" approved="yes">
         <source xml:lang="en">About Art of Reading</source>
