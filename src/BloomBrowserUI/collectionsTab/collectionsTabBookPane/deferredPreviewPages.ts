@@ -13,13 +13,17 @@ const kDeferredPageSelector = ".bloom-page.bloom-previewDeferred";
  * whole book is there to look at by the time anyone scrolls far.
  */
 export function drawDeferredPages(): void {
+    // The preview is a frame in Bloom's window, so the observer's root has to be this document:
+    // without one, the root is Bloom's whole window, and a page just below the frame is cut off
+    // by the frame before the margin is applied. With this document as the root, "100%" is the
+    // frame's own height, whatever size the frame becomes.
     const nearView = new IntersectionObserver(
         (entries) => {
             entries.forEach((entry) => {
                 if (entry.isIntersecting) draw(entry.target);
             });
         },
-        { rootMargin: "100% 0px" },
+        { root: document, rootMargin: "100% 0px" },
     );
     const draw = (page: Element) => {
         page.classList.remove("bloom-previewDeferred");
