@@ -173,27 +173,24 @@ export async function chooseCheckForNewVersionFromHelpMenu(
 }
 
 /**
- * The fake update servers that Bloom can ask in place of the real one under --e2e
- * (FakeUpdateScenario in src/BloomExe/UpdateSource.cs).
+ * Choose Help > Registration..., as a person does, and return once the Registration dialog shows.
+ * The dialog closes only through its Register button (or "I'm stuck", which it offers after ten
+ * seconds): Escape and the backdrop leave it open.
  */
-export type FakeUpdateScenario =
-    | "upToDate"
-    | "updateAvailable"
-    | "cannotConnect"
-    | "downloadFails";
-
-/**
- * Make the running Bloom ask a different fake update server from its next update check on, as if
- * it had started with BLOOM_E2E_FAKE_UPDATES set to `scenario` (the e2e/fakeUpdates hook). This is
- * how a test changes what the network does while Bloom runs, such as going back online after a
- * check that could not connect. The update code still needs BLOOM_E2E_UPDATES_AS_RELEASE from
- * Bloom's start to check at all.
- */
-export async function setFakeUpdateServer(
+export async function chooseRegistrationFromHelpMenu(
     page: Page,
-    scenario: FakeUpdateScenario,
 ): Promise<void> {
-    await apiPost(page, "e2e/fakeUpdates", scenario, "text/plain");
+    const label = await getUiString(
+        page,
+        "HelpMenu.RegistrationMenuItem",
+        "Registration...",
+    );
+    await page.locator("#helpMenuButton").click();
+    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    await expect(
+        page.getByTestId("registerButton"),
+        "Help > Registration... should open the Registration dialog",
+    ).toBeVisible();
 }
 
 /** What GET workspace/zoom replies with: the Edit tab's zoom, as a percentage. */

@@ -18,19 +18,12 @@
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import { getUiString } from "../helpers/api";
-import {
-    chooseCheckForNewVersionFromHelpMenu,
-    setFakeUpdateServer,
-} from "../helpers/workspace";
+import { fakeUpdateServer, setFakeUpdateServer } from "../helpers/updates";
+import { chooseCheckForNewVersionFromHelpMenu } from "../helpers/workspace";
 
 test.use({
     collectionSpec: { name: "update-reconnect", languages: ["en"] },
 });
-
-const kOfflineUpdateServer = {
-    BLOOM_E2E_UPDATES_AS_RELEASE: "1",
-    BLOOM_E2E_FAKE_UPDATES: "cannotConnect",
-};
 
 test("after a check for a new version fails offline, a check once back online does not say it cannot connect [Test Case ID 15]", async ({
     bloomApp,
@@ -40,7 +33,7 @@ test("after a check for a new version fails offline, a check once back online do
         "Start Bloom with no connection to the update server",
         () =>
             bloomApp.restart(undefined, {
-                environment: kOfflineUpdateServer,
+                environment: fakeUpdateServer("cannotConnect"),
             }),
     ))!;
     const cannotConnect = page.getByText(
