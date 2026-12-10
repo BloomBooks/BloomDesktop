@@ -107,6 +107,11 @@ export function saveSelectionForMarkup(
  * code sat inside `if (ckeditorOfThisBox)` and so would have thrown. Unreachable in practice —
  * `bloomCkEditor` is assigned once per div (BloomField.WireToCKEditor) and never cleared — but the
  * difference is real, so it is written down rather than left to be rediscovered.
+ *
+ * A box that no longer has the focus only loses its marker spans: its caret is not put back.
+ * Selecting the bookmarks would focus the box, and a focused box in a canvas element makes that
+ * element the selected one, taking the selection from whatever the person selected since they
+ * typed (BL-17244). The person has left the box, so there is no caret in it to keep.
  */
 export function restoreSelectionAfterMarkup(
     editableDiv: HTMLElement,
@@ -117,6 +122,13 @@ export function restoreSelectionAfterMarkup(
     }
     const editor = getEditorOfBox(editableDiv);
     if (!editor) {
+        return;
+    }
+    if (!editableDiv.contains(editableDiv.ownerDocument.activeElement)) {
+        const range = editor.createRange();
+        for (const bookmark of saved.bookmarks) {
+            range.moveToBookmark(bookmark); // removes its marker spans
+        }
         return;
     }
     editor.getSelection().selectBookmarks(saved.bookmarks);
