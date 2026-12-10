@@ -69,8 +69,10 @@ test("A teammate joins a Team Collection by opening its join file [Test Case ID 
         fs.existsSync(joinedFolder),
         `Sanity check: ${joinedFolder} is not there yet`,
     ).toBe(false);
-    const chosenFolder = fs.mkdtempSync(
-        Path.join(os.tmpdir(), "bloom-e2e-tc-join-shared-"),
+    // The long form of the temp folder: os.tmpdir() can be an 8.3 short path (C:\Users\RUNNER~1),
+    // while File Explorer reports the paths of the items selected in it in their long form.
+    const chosenFolder = fs.realpathSync.native(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-tc-join-shared-")),
     );
     let joining: IJoiningBloom | undefined;
     try {
