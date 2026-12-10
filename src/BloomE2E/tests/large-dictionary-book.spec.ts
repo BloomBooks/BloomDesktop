@@ -173,7 +173,10 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
 
     let pages: IBookPage[] = [];
     await step("Open the book in Edit", async () => {
-        await editBook(page, book);
+        // Selecting the book makes the Collections tab draw a preview of all 109 pages, and the
+        // window takes no click until it has: over a minute on a GitHub runner, where the trace
+        // that Playwright records also copies that preview at every step.
+        await editBook(page, book, slowed(300000));
         pages = await getPages(page);
         expect(
             pages.length,
