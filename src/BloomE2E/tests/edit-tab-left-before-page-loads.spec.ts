@@ -4,8 +4,9 @@
 // change. Bloom reports such a change as it leaves Edit, and the fixture fails the test on any
 // report, so that is the check here.
 
-import { test } from "../fixtures/bloomTest";
+import { expect, test } from "../fixtures/bloomTest";
 import {
+    getEditTabState,
     makeBookFromTemplate,
     selectSourceBook,
     typeInGroup,
@@ -15,6 +16,7 @@ import {
     readBookId,
     selectBook,
 } from "../helpers/collection";
+import { holdNextRequest } from "../helpers/heldRequest";
 import {
     switchTab,
     waitForActiveTab,
@@ -42,10 +44,24 @@ test("leaving the first Edit visit to a book at once leaves nothing unsaved", as
     await selectSourceBook(page, "Templates", "Basic Book");
     await selectBook(page, findBookFolderById(bloomApp.collectionDir, bookId));
 
-    // Enter Edit and leave as soon as Bloom says Edit is active, without waiting for the page.
-    // switchTab would wait for Bloom to have the page, which is what this must not do.
-    await workspaceTab(page, "edit").click();
-    await waitForActiveTab(page, "edit");
-    await workspaceTab(page, "collection").click();
-    await waitForActiveTab(page, "collection");
+    // Enter Edit and leave while the page is still loading. Holding back the page's report that
+    // it has loaded keeps Bloom from having the page, however fast the machine. switchTab would
+    // wait for Bloom to have the page, which is what this must not do.
+    const pageLoaded = await holdNextRequest(
+        page,
+        "**/bloom/api/editView/pageDomLoaded*",
+    );
+    try {
+        await workspaceTab(page, "edit").click();
+        await waitForActiveTab(page, "edit");
+        const state = await getEditTabState(page);
+        expect(
+            state.state,
+            "test setup: Bloom should not have the page yet when the test leaves Edit",
+        ).not.toBe("Editing");
+        await workspaceTab(page, "collection").click();
+        await waitForActiveTab(page, "collection");
+    } finally {
+        await pageLoaded.stop();
+    }
 });
