@@ -534,9 +534,11 @@ const LeveledReaderList: FunctionComponent<{
 
 export const LeveledReaderToolControls: FunctionComponent = () => {
     const model = getTheOneReaderToolsModel();
-    const [showTool, setShowTool] = useState<boolean>(
-        isReaderToolEnabledOnCurrentPage(true),
-    );
+    // Read on every render rather than kept in state: the toolbox can mount this panel before
+    // the page has loaded (BL-17436). Once the page is ready, the panel re-renders: ToolboxRoot
+    // re-renders every tool's panel when the page generation changes, and newPageReady()
+    // refreshes the running tool's panel through the model.
+    const showTool = isReaderToolEnabledOnCurrentPage(true);
 
     // first, retrieve the starting stats, which are all zeroes, to avoid
     // any errors when trying to retrieve data from this dictionary
@@ -762,7 +764,7 @@ export const LeveledReaderToolControls: FunctionComponent = () => {
                     )}
                     <ReaderToolSwitch
                         isForLeveled={true}
-                        changeDisplayFunc={() => setShowTool((prev) => !prev)}
+                        changeDisplayFunc={forceUpdate}
                     />
                     {showTool && <ReaderSetupButton isForLeveled={true} />}
                 </div>
