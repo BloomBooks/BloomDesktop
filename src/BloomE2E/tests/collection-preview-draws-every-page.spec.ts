@@ -49,13 +49,13 @@ test("the Collections tab's preview of a long book draws every page, the last on
             const preview = collectionBookPreview(page);
             // The book has its front matter, nine content pages and its back matter, so most
             // of its pages start out deferred.
-            await expect(
-                preview.locator(".bloom-page"),
-                "Sanity check: the preview should hold the whole book",
-            ).not.toHaveCount(0, { timeout: slowed(60000) });
-            expect(
-                await preview.locator(".bloom-page").count(),
-            ).toBeGreaterThan(10);
+            await expect
+                .poll(() => preview.locator(".bloom-page").count(), {
+                    message:
+                        "Sanity check: the preview should hold the whole book",
+                    timeout: slowed(60000),
+                })
+                .toBeGreaterThan(10);
             await expect(
                 preview.locator(".bloom-page.bloom-previewDeferred"),
                 "No page of the preview should stay undrawn",

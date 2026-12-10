@@ -21,7 +21,7 @@ $(document).ready(() => {
     // Style rules can also provide a visual clue.
     document.body.setAttribute("inert", "inert");
 
-    drawDeferredPages(document);
+    drawDeferredPages();
 
     // In preview mode we set videos to be preload="none" to prevent a memory leak. This observer is set up
     // so that videos that are scrolled into view will be loaded, so the user can see

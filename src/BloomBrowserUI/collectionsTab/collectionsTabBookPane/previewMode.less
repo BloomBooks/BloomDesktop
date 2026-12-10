@@ -93,10 +93,9 @@ div.bloom-page {
 // The Collections tab's preview does not draw the content of a page that Bloom marked as deferred
 // (Book.DeferPreviewOfLaterPages) until deferredPreviewPages.ts removes the mark. The page keeps
 // its own box, whose size comes from its page size class, so the preview's scrollbar already has
-// the whole book's length. !important, because a book's own stylesheets set display on many of a
-// page's children, with selectors that are more specific than this one.
-.preview div.bloom-page.bloom-previewDeferred > * {
-    display: none !important;
+// the whole book's length.
+.preview div.bloom-page.bloom-previewDeferred {
+    content-visibility: hidden;
 }
 
 @media print {

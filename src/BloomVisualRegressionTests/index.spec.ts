@@ -405,14 +405,10 @@ describe("All books", () => {
         // time (Book.DeferPreviewOfLaterPages, deferredPreviewPages.ts). Wait until it has drawn
         // them all, or the screenshot shows the later pages blank.
         const allDrawn = await page
-            .waitForFunction(
-                () =>
-                    (globalThis as any).document.querySelectorAll(
-                        ".bloom-previewDeferred",
-                    ).length === 0,
-                null,
-                { timeout: 60000 },
-            )
+            .waitForSelector(".bloom-previewDeferred", {
+                state: "detached",
+                timeout: 60000,
+            })
             .then(() => true)
             .catch(() => false);
         if (!allDrawn) return ["some pages of the preview were never drawn"];

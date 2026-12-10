@@ -1,6 +1,7 @@
 // Bloom marks every page of the Collections tab's preview after the first few with this class
-// (Book.DeferPreviewOfLaterPages), and previewMode.less hides the content of a page that has it.
-export const kDeferredPageClass = "bloom-previewDeferred";
+// (Book.DeferPreviewOfLaterPages), and previewMode.less leaves the content of a page that has it
+// undrawn.
+const kDeferredPageSelector = ".bloom-page.bloom-previewDeferred";
 
 /**
  * Draw the pages of the preview that Bloom deferred. Drawing every page of a long book with many
@@ -11,12 +12,7 @@ export const kDeferredPageClass = "bloom-previewDeferred";
  * do. Each task then lays out a single page, so a click waits for one page at most, and the
  * whole book is there to look at by the time anyone scrolls far.
  */
-export function drawDeferredPages(doc: Document): void {
-    const deferred = Array.from(
-        doc.querySelectorAll(`.bloom-page.${kDeferredPageClass}`),
-    );
-    if (deferred.length === 0) return;
-
+export function drawDeferredPages(): void {
     const nearView = new IntersectionObserver(
         (entries) => {
             entries.forEach((entry) => {
@@ -26,29 +22,23 @@ export function drawDeferredPages(doc: Document): void {
         { rootMargin: "100% 0px" },
     );
     const draw = (page: Element) => {
-        page.classList.remove(kDeferredPageClass);
+        page.classList.remove("bloom-previewDeferred");
         nearView.unobserve(page);
     };
-    deferred.forEach((page) => nearView.observe(page));
+    document
+        .querySelectorAll(kDeferredPageSelector)
+        .forEach((page) => nearView.observe(page));
 
-    const win = doc.defaultView ?? window;
     // A window that Chromium does not draw (behind others, or off the screen) may get no idle
     // time at all; the timeout makes sure that every page is drawn anyway.
-    const whenIdle = (callback: () => void) =>
-        win.requestIdleCallback(callback, { timeout: 500 });
-    let next = 0;
     const drawNextWhenIdle = () => {
-        while (
-            next < deferred.length &&
-            !deferred[next].classList.contains(kDeferredPageClass)
-        )
-            next++;
-        if (next >= deferred.length) {
+        const page = document.querySelector(kDeferredPageSelector);
+        if (!page) {
             nearView.disconnect();
             return;
         }
-        draw(deferred[next]);
-        whenIdle(drawNextWhenIdle);
+        draw(page);
+        window.requestIdleCallback(drawNextWhenIdle, { timeout: 500 });
     };
-    whenIdle(drawNextWhenIdle);
+    window.requestIdleCallback(drawNextWhenIdle, { timeout: 500 });
 }

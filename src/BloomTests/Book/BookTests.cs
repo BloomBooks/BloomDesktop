@@ -92,10 +92,7 @@ namespace BloomTests.Book
                         $"<div class='bloom-page numberedPage' id='page{i}' data-page-number='{i}'><div class='marginBox'>Page {i}</div></div>"
                     )
             );
-            var doc = SafeXmlDocument.Create();
-            doc.LoadXml($"<html><head></head><body>{pages}</body></html>");
-            var dom = new HtmlDom(doc);
-            _storage.SetupGet(x => x.Dom).Returns(() => dom);
+            SetDom(pages);
 
             var result = CreateBook().GetPreviewHtmlFileForWholeBook();
 
@@ -109,7 +106,7 @@ namespace BloomTests.Book
             Assert.That(deferred, Is.EqualTo(new[] { "page4", "page5", "page6" }));
             // The book itself is not touched: only the preview's copy is marked.
             Assert.That(
-                dom.RawDom.InnerXml,
+                _bookDom.RawDom.InnerXml,
                 Does.Not.Contain(Bloom.Book.Book.kPreviewDeferredPageClass)
             );
         }
