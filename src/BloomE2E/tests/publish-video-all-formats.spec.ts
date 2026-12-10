@@ -303,9 +303,15 @@ test("a narrated book with scrolling text previews to its end and publishes in e
             async () => {
                 await chooseFormat(page, format);
                 await recordAudioVideo(page);
+                // Bloom suggests the name that the book's last file of the same kind was saved
+                // under (FilePathMemory), and the title before there is one. Facebook and YouTube
+                // both save an .mp4, so each file is saved under the title, in a folder of its
+                // own, and the title is what every format should suggest.
+                const formatFolder = Path.join(outputFolder, format.format);
+                fs.mkdirSync(formatFolder, { recursive: true });
                 const filePath = Path.join(
-                    outputFolder,
-                    `${format.format}${format.extension}`,
+                    formatFolder,
+                    `${BOOK_TITLE}${format.extension}`,
                 );
                 const saved = await saveRecording(
                     page,
