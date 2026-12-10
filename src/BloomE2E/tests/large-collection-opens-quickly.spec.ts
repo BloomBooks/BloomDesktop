@@ -94,8 +94,9 @@ function copyBook(bookFolder: string, title: string): string {
 
 /**
  * Quit Bloom and start it again on the same collection, running `betweenStopAndStart` while no
- * Bloom holds the folder, and return how long Bloom took from starting to show every book of the
- * collection in a tile with the book that was selected in the preview. Returns the new page too.
+ * Bloom holds the folder, and return how long Bloom took from starting to show the collection with
+ * the tile of the book that was selected and that book in the preview. Then check that the tab
+ * draws a tile for every book of the collection, scrolling to each. Returns the new page too.
  */
 async function reopenAndTime(
     bloomApp: { restart: (between?: () => void) => Promise<Page> },
@@ -114,13 +115,13 @@ async function reopenAndTime(
         books.length,
         "Sanity check: the reopened collection should hold every book",
     ).toBe(bookCount);
-    for (const book of books)
-        await expect(
-            page.locator(`.book-button[data-book-id="${book.id}"]`),
-            `the Collections tab should show a tile for "${book.title}"`,
-        ).toHaveCount(1, { timeout: slowed(120000) });
+    // The tab draws only the tiles in view until the person scrolls (scrollToBookTile), so the
+    // time to open ends when the selected book's tile is drawn and the book is in the preview.
+    await scrollToBookTile(page, bookTitled(books, selectedTitle).id);
     await expectBookInPreview(page, selectedTitle);
-    return { page, ms: Date.now() - started };
+    const ms = Date.now() - started;
+    for (const book of books) await scrollToBookTile(page, book.id);
+    return { page, ms };
 }
 
 /** The book of the collection Bloom has open titled `title`. */
