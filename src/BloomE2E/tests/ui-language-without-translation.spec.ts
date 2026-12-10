@@ -36,27 +36,35 @@ test("Bloom asks which UI language to use when it has no translation for the one
     step,
 }) => {
     let chooser: Promise<ILanguageChooser | null> | undefined;
+    // Stops the watch when the restart fails, so that it cannot answer a later test's Bloom.
+    const stopWatchingOnFailure = new AbortController();
     const page = (await step(
         "Start Bloom wanting Dutch, which it has no translation for, and pick French in the box it shows",
         () =>
-            bloomApp.restart(() => {
-                putSavedUserSetting(
-                    bloomApp.userSettingsDir,
-                    "UserInterfaceLanguage",
-                    "nl",
-                );
-                putSavedUserSetting(
-                    bloomApp.userSettingsDir,
-                    "UserInterfaceLanguageSetExplicitly",
-                    "True",
-                );
-                // Bloom waits for the box's answer before it serves anything, so the watch has
-                // to start before Bloom does.
-                chooser = answerLanguageChooserOfNextBloom(
-                    "fran",
-                    slowed(120000),
-                );
-            }),
+            bloomApp
+                .restart(() => {
+                    putSavedUserSetting(
+                        bloomApp.userSettingsDir,
+                        "UserInterfaceLanguage",
+                        "nl",
+                    );
+                    putSavedUserSetting(
+                        bloomApp.userSettingsDir,
+                        "UserInterfaceLanguageSetExplicitly",
+                        "True",
+                    );
+                    // Bloom waits for the box's answer before it serves anything, so the watch has
+                    // to start before Bloom does.
+                    chooser = answerLanguageChooserOfNextBloom(
+                        "fran",
+                        slowed(120000),
+                        stopWatchingOnFailure.signal,
+                    );
+                })
+                .catch((error: unknown) => {
+                    stopWatchingOnFailure.abort();
+                    throw error;
+                }),
     ))!;
 
     await step("The box named Dutch, and Bloom started in French", async () => {
@@ -85,9 +93,14 @@ test("Bloom asks which UI language to use when it has no translation for the one
                 slowed(180000),
                 stopWatching.signal,
             );
-            const restarted = await bloomApp.quitAndRestart();
-            // A Bloom that serves its collection is past the point where it could ask.
-            stopWatching.abort();
+            let restarted;
+            try {
+                restarted = await bloomApp.quitAndRestart();
+            } finally {
+                // A Bloom that serves its collection is past the point where it could ask, and
+                // a failed restart must not leave the watch to answer a later test's Bloom.
+                stopWatching.abort();
+            }
             expect(
                 await askedAgain,
                 "Bloom should remember the language picked in the box, not ask again",

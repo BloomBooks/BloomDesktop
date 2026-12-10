@@ -69,12 +69,15 @@ public static class Lc {
 }
 '@
 ${kUiaWindowsByHandle}
-$since = Get-Date
+# The time at which the test asked for the watch, which comes before the Bloom to watch starts.
+# PowerShell itself starts later, and may still be loading the code above when that Bloom starts.
+$since = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$env:BLOOM_E2E_SINCE_MS).LocalDateTime
 function FindBox {
   foreach ($p in @(Get-Process -Name Bloom -ErrorAction SilentlyContinue)) {
     $started = $null
     try { $started = $p.StartTime } catch { continue }
-    if ($started -lt $since.AddSeconds(-2)) { continue }
+    # A second's leeway for the two clocks' rounding.
+    if ($started -lt $since.AddSeconds(-1)) { continue }
     $box = TopLevelWindowWithId $p.Id 'LanguageChoosingDialog'
     if ($box) { return $box }
   }
@@ -122,6 +125,7 @@ do {
                 // Passed in the environment so that nothing needs quoting for PowerShell.
                 env: {
                     ...process.env,
+                    BLOOM_E2E_SINCE_MS: String(Date.now()),
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_LANGUAGE: languageNamePrefix,
                 },
@@ -129,7 +133,7 @@ do {
                 signal,
             },
             (error, stdout, stderr) => {
-                if (signal?.aborted) {
+                if (error && signal?.aborted) {
                     resolve(null);
                     return;
                 }
