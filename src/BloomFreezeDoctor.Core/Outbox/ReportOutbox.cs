@@ -236,8 +236,9 @@ public sealed class ReportOutbox
     /// freeze producing twenty cards: the count goes up, the artifacts are not duplicated (they would be
     /// near-identical dumps of the same problem), and one good card gets filed when the network returns.
     ///
-    /// **A different problem with the same Bloom** folds in too, and that is not a variation on the
-    /// first — see <see cref="FoldInAFollowOnProblem"/> for why one process gets one card.
+    /// **Anything more about the same Bloom, moments later,** folds in too, and that is not a variation
+    /// on the first — see <see cref="FoldInAFollowOnProblem"/> for why one process gets one card. This
+    /// wins over a matching fingerprint, so the later instalment's evidence is kept.
     /// </summary>
     public QueuedBundle Enqueue(
         GatheredReport report,
@@ -253,48 +254,51 @@ public sealed class ReportOutbox
         // Uploading counts as a candidate, not just Pending. It is the case that matters: the merge will
         // be refused (nothing may be written to a bundle mid-send) and we need to have identified the
         // bundle anyway, so that this report can be told whose card it belongs on and wait for it.
-        var existing = List()
-            .FirstOrDefault(b =>
-                IsAwaitingOrDuringSend(b.Metadata.State)
-                && b.Metadata.Fingerprint == report.Fingerprint
-            );
+        var candidates = List().Where(b => IsAwaitingOrDuringSend(b.Metadata.State)).ToList();
         // Where this report belongs if it cannot be merged after all. Same fingerprint needs no note - the
         // submitter finds that card by searching for the fingerprint - but a follow-on's card can only be
         // found by way of the sibling that owns it.
         string? belongsOnTheCardFor = null;
+        var followsOn = false;
 
-        if (existing != null)
-        {
-            // Null means it stopped being mergeable while we were deciding - most likely it went out, or
-            // is going out this second - so fall through and make a bundle of our own, which the submitter
-            // will turn into a comment on the card once that card exists. See StillMergeable.
-            var merged = RecordAnotherOccurrence(existing);
-            if (merged != null)
-                return merged;
-            belongsOnTheCardFor = existing.Metadata.Fingerprint;
-        }
-
-        // A different problem, but the same Bloom, moments ago. See FoldInAFollowOnProblem.
-        // List() is newest-first, so Last is the EARLIEST such bundle - the original report, and the one
-        // whose card everything about this Bloom should end up on.
-        if (processId != null)
-        {
-            var sameBloom = List()
-                .LastOrDefault(b =>
-                    IsAwaitingOrDuringSend(b.Metadata.State)
-                    && b.Metadata.ProcessId == processId
+        // The same Bloom, moments ago, comes first: even when the fingerprints match, as the instalments
+        // of one freeze's do, the later report carries evidence that the first could not, which counting
+        // it as a recurrence would throw away. See FoldInAFollowOnProblem. List() is newest-first, so Last
+        // is the EARLIEST such bundle - the original report, and the one whose card everything about this
+        // Bloom should end up on.
+        var sameBloom =
+            processId == null
+                ? null
+                : candidates.LastOrDefault(b =>
+                    b.Metadata.ProcessId == processId
                     && _now() - (b.Metadata.LastOccurrenceUtc ?? b.Metadata.GatheredAtUtc)
                         <= FollowOnWindow
                 );
-            if (sameBloom != null)
+        if (sameBloom != null)
+        {
+            var folded = FoldInAFollowOnProblem(sameBloom, report, reason);
+            if (folded != null)
+                return folded;
+            // It was the right bundle to join and we could not join it, so remember whose card this
+            // belongs on, and that it is what happened next rather than the same thing again.
+            belongsOnTheCardFor = sameBloom.Metadata.Fingerprint;
+            followsOn = true;
+        }
+        else
+        {
+            var existing = candidates.FirstOrDefault(b =>
+                b.Metadata.Fingerprint == report.Fingerprint
+            );
+            if (existing != null)
             {
-                var folded = FoldInAFollowOnProblem(sameBloom, report, reason);
-                if (folded != null)
-                    return folded;
-                // It was the right bundle to join and we could not join it, so remember whose card this
-                // belongs on. Nothing else could work it out later: the fingerprints differ, which is what
-                // made this a follow-on rather than a recurrence in the first place.
-                belongsOnTheCardFor = sameBloom.Metadata.Fingerprint;
+                // Null means it stopped being mergeable while we were deciding - most likely it went out,
+                // or is going out this second - so fall through and make a bundle of our own, which the
+                // submitter will turn into a comment on the card once that card exists. See
+                // StillMergeable.
+                var merged = RecordAnotherOccurrence(existing);
+                if (merged != null)
+                    return merged;
+                belongsOnTheCardFor = existing.Metadata.Fingerprint;
             }
         }
 
@@ -351,6 +355,7 @@ public sealed class ReportOutbox
             ProcessId = processId,
             UserRequested = userRequested,
             CommentOnFingerprint = belongsOnTheCardFor,
+            FollowsOnFromTheSameBloom = followsOn,
             RecurrenceNote = report.RecurrenceNote,
         };
         WriteMetadata(staging, metadata);
@@ -820,13 +825,15 @@ public sealed class ReportOutbox
     }
 
     /// <summary>
-    /// Folds a report about a **different** problem into the bundle for a report about the same Bloom.
+    /// Folds a later report about the same Bloom into the bundle for its first report.
     ///
     /// One Bloom's collapse is one story, and the Doctor tends to see it in instalments: the UI stops
     /// responding, so we report a freeze; then the process dies, and the exit examination finds no proof
-    /// of an orderly shutdown and reports that. Two reports, different reasons, therefore different
-    /// fingerprints - so nothing else recognises them as related, and without this two cards would be
-    /// filed about one event. For a crashing Bloom that is the normal case, since the dump handshake
+    /// of an orderly shutdown and reports that. Two reports, often with different fingerprints - so
+    /// nothing else recognises them as related, and without this two cards would be filed about one
+    /// event. When the fingerprints match (a freeze, then the same freeze ended by the person), the
+    /// later report still carries evidence that the first could not, so it is kept here too rather than
+    /// counted as a recurrence. For a crashing Bloom that is the normal case, since the dump handshake
     /// gathers once while Bloom is alive and once after it has gone.
     ///
     /// So the tie is the process, not the fingerprint. The fingerprint's job is recognising this problem

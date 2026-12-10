@@ -343,4 +343,20 @@ public class BloomTargetWatcherTests
             "and it must say which rehearsal, since that is what the person overriding it is shown"
         );
     }
+
+    /// <summary>Once one path has claimed a Bloom's death report, no other path can claim it again.</summary>
+    [Test]
+    public void ClaimTheDeathReport_OnlyTheFirstClaimForEachBloomWins()
+    {
+        // The watcher's own freeze report and the supervisor's exit examination can both notice one
+        // death; whichever claims it first reports it. The claim belongs to the watched Bloom, so an
+        // examination of the last Bloom that finishes after the next was adopted cannot take the new
+        // one's claim.
+        using var first = new BloomTargetWatcher(Facts(InstalledExe), new ScriptedProbe());
+        using var next = new BloomTargetWatcher(Facts(InstalledExe), new ScriptedProbe());
+
+        Assert.That(first.ClaimTheDeathReport(), Is.True, "the first claim reports the death");
+        Assert.That(first.ClaimTheDeathReport(), Is.False, "a second claim must stand down");
+        Assert.That(next.ClaimTheDeathReport(), Is.True, "the next Bloom's death is its own");
+    }
 }

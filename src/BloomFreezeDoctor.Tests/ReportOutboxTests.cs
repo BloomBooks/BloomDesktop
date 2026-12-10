@@ -496,6 +496,37 @@ public class ReportOutboxTests
         );
     }
 
+    /// <summary>A second freeze report from the same Bloom with the same fingerprint folds into the first and keeps the later evidence.</summary>
+    [Test]
+    public void Enqueue_SameFreezeSameProcessSameFingerprint_KeepsTheLaterReport()
+    {
+        // The instalments of one freeze share a fingerprint (see ReportFingerprint.FamilyOf), and the
+        // later one, gathered after the person closed Bloom, carries what the first could not: the wait
+        // chains read when it first stopped responding, and the early dump. Counting it as a recurrence
+        // would throw all of that away.
+        var outbox = NewOutbox();
+        var dump = MakeArtifact("bloom-4242-early.dmp");
+        var first = outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+
+        var second = outbox.Enqueue(
+            Report("freeze-fp", artifacts: new[] { dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            processId: 4242
+        );
+
+        Assert.That(second.Directory, Is.EqualTo(first.Directory), "still one card's worth");
+        Assert.That(second.Metadata.Occurrences, Is.EqualTo(1), "not counted as a recurrence");
+        Assert.That(second.Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+        Assert.That(
+            second.Metadata.Artifacts,
+            Has.Some.StartsWith(ReportOutbox.FollowOnReportPrefix),
+            "the later report's body is kept"
+        );
+        Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
+    }
+
     [Test]
     public void Enqueue_DifferentProcess_SeparateBundle()
     {

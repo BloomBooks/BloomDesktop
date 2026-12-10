@@ -190,6 +190,10 @@ public sealed class EvidenceGatherer
     /// whose runtime is itself wedged, the call simply never returns. Awaiting it directly would hang the
     /// whole gather forever, and with it the Doctor: the work-in-flight count never falls, so it can
     /// never decide it has nothing left to do and exit. The runaway task is left to finish into nothing.
+    ///
+    /// The collector is started on a task of its own for the same reason. `WaitAsync` can only bound a
+    /// task it has been given, and a collector that reaches such a call before its first await - the live
+    /// wait-chain read never awaits at all - would otherwise run it here, where no budget applies.
     /// </summary>
     private static async Task<ReportSection> RunOneAsync(
         IEvidenceCollector collector,
@@ -202,8 +206,7 @@ public sealed class EvidenceGatherer
         var timer = Stopwatch.StartNew();
         try
         {
-            return await collector
-                .CollectAsync(context, scope.Token)
+            return await Task.Run(() => collector.CollectAsync(context, scope.Token), scope.Token)
                 .WaitAsync(scope.Token)
                 .ConfigureAwait(false);
         }

@@ -13,6 +13,7 @@ public class FreezeEvidenceExtrasTests
 {
     private string _root = null!;
 
+    /// <summary>Gives each test a temp folder of its own.</summary>
     [SetUp]
     public void SetUp() =>
         _root = Path.Combine(
@@ -20,6 +21,7 @@ public class FreezeEvidenceExtrasTests
             "FreezeEvidenceExtrasTests-" + Guid.NewGuid().ToString("N")
         );
 
+    /// <summary>Deletes the test's temp folder.</summary>
     [TearDown]
     public void TearDown()
     {
@@ -27,6 +29,7 @@ public class FreezeEvidenceExtrasTests
             Directory.Delete(_root, recursive: true);
     }
 
+    /// <summary>A current UI heartbeat says nothing about the kind of freeze.</summary>
     [Test]
     public void DescribeHeartbeats_UiCurrent_SaysNothing()
     {
@@ -36,6 +39,7 @@ public class FreezeEvidenceExtrasTests
         );
     }
 
+    /// <summary>A stopped UI heartbeat with a live background one is a blocked UI thread.</summary>
     [Test]
     public void DescribeHeartbeats_OnlyUiStopped_BlockedUiThread()
     {
@@ -47,6 +51,7 @@ public class FreezeEvidenceExtrasTests
         );
     }
 
+    /// <summary>A UI heartbeat that stopped well before the background one is a UI freeze that Windows then suspended.</summary>
     [Test]
     public void DescribeHeartbeats_UiStoppedLongBeforeTheRest_TheFreezeWasOnTheUiThread()
     {
@@ -61,6 +66,7 @@ public class FreezeEvidenceExtrasTests
         Assert.That(text, Does.Not.Contain("garbage collection"));
     }
 
+    /// <summary>Heartbeats that stopped together are a wedged process.</summary>
     [Test]
     public void DescribeHeartbeats_BothStoppedTogether_WholeProcessWedged()
     {
@@ -70,6 +76,7 @@ public class FreezeEvidenceExtrasTests
         );
     }
 
+    /// <summary>An adapter is listed with its name, driver version and the driver's date as a plain date.</summary>
     [Test]
     public void DescribeGraphics_AdapterWithCimDate_GivesNameVersionAndPlainDate()
     {
@@ -90,6 +97,7 @@ public class FreezeEvidenceExtrasTests
         );
     }
 
+    /// <summary>An adapter with missing fields says which are unknown.</summary>
     [Test]
     public void DescribeGraphics_MissingFields_SaysWhatIsUnknown()
     {
@@ -101,6 +109,7 @@ public class FreezeEvidenceExtrasTests
         Assert.That(text, Does.Not.Contain(" of "), "an unreadable date is left out");
     }
 
+    /// <summary>No adapters at all says that they could not be determined.</summary>
     [Test]
     public void DescribeGraphics_NoAdapters_SaysItCouldNotTell()
     {
@@ -112,6 +121,7 @@ public class FreezeEvidenceExtrasTests
         );
     }
 
+    /// <summary>The wait chains are read before the dump, which suspends Bloom.</summary>
     [Test]
     public async Task EarlyFreezeDump_ReadsTheWaitChainsBeforeWritingTheDump()
     {
@@ -143,6 +153,7 @@ public class FreezeEvidenceExtrasTests
         Assert.That((await keeper.WaitChains!)!.Section.Body, Is.EqualTo("chains of 4242"));
     }
 
+    /// <summary>A dump that fails does not lose the wait chains read before it.</summary>
     [Test]
     public async Task EarlyFreezeDump_DumpFails_KeepsTheWaitChains()
     {
@@ -160,6 +171,7 @@ public class FreezeEvidenceExtrasTests
         Assert.That((await keeper.WaitChains!)!.Section.Body, Is.EqualTo("the chains"));
     }
 
+    /// <summary>The wait chains are available while the dump is still being written.</summary>
     [Test]
     public async Task EarlyFreezeDump_DumpStillBeingWritten_TheWaitChainsAreReadyAlready()
     {
@@ -191,6 +203,50 @@ public class FreezeEvidenceExtrasTests
         }
     }
 
+    /// <summary>A wait-chain read that does not return does not stop the dump, and its chains arrive when it does.</summary>
+    [Test]
+    public async Task EarlyFreezeDump_WaitChainReadStalls_DumpsAnywayAndKeepsTheLateChains()
+    {
+        using var finishTheRead = new ManualResetEventSlim();
+        using var keeper = new EarlyFreezeDump(
+            4242,
+            _root,
+            (processId, path) => File.WriteAllText(path, "a dump"),
+            inBackground: work => Task.FromResult(work()),
+            readWaitChains: processId =>
+            {
+                finishTheRead.Wait();
+                return Chains("late chains");
+            },
+            waitChainsDeadline: TimeSpan.FromMilliseconds(50)
+        );
+
+        keeper.Observe(TargetState.Suspect);
+        try
+        {
+            var taken = await keeper.Claim()!;
+
+            Assert.That(
+                taken,
+                Is.Not.Null,
+                "the dump must not wait on a read that does not return"
+            );
+            Assert.That(
+                keeper.WaitChains!.IsCompleted,
+                Is.False,
+                "sanity check: the read is stuck"
+            );
+            await EarlyFreezeDump.DeleteWhenWritten(Task.FromResult(taken));
+        }
+        finally
+        {
+            finishTheRead.Set();
+        }
+        var chains = await keeper.WaitChains!.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.That(chains!.Section.Body, Is.EqualTo("late chains"));
+    }
+
+    /// <summary>With no wait-chain reader there are no wait chains to wait for.</summary>
     [Test]
     public void EarlyFreezeDump_NoWaitChainReader_HasNoWaitChains()
     {
@@ -231,6 +287,7 @@ public class FreezeEvidenceExtrasTests
             EarlyWaitChains = earlyWaitChains,
         };
 
+    /// <summary>A report about a Bloom that has gone shows the wait chains read when it first stopped responding.</summary>
     [Test]
     public async Task WaitChainCollector_BloomGone_UsesTheChainsReadWhenItFirstStopped()
     {
@@ -253,6 +310,7 @@ public class FreezeEvidenceExtrasTests
         Assert.That(section.Headline, Is.EqualTo("a headline"));
     }
 
+    /// <summary>A Bloom that has gone, whose early read found nothing, gets a section that says so.</summary>
     [Test]
     public async Task WaitChainCollector_BloomGoneAndNoEarlyChains_SaysSo()
     {
@@ -266,6 +324,7 @@ public class FreezeEvidenceExtrasTests
         Assert.That(section.Failure, Does.Contain("no wait chains were read"));
     }
 
+    /// <summary>A Bloom that has gone, with no early read started, gets no wait-chain section.</summary>
     [Test]
     public void WaitChainCollector_BloomGoneAndNoEarlyChains_DoesNotApply()
     {

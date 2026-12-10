@@ -144,6 +144,7 @@ namespace BloomTests
             }
         }
 
+        /// <summary>A picture that came from no file is described as having no source file.</summary>
         [Test]
         public void DescribePictureChange_PictureWithNoFile_SaysItHasNoSourceFile()
         {

@@ -145,19 +145,28 @@ public sealed record BundleMetadata
     /// a note of where it belongs; when it is drained, the sibling has a card and this becomes a comment
     /// on it. Null for nearly all bundles.
     ///
-    /// The sibling can be another report of the same problem (a recurrence that missed being merged), in
-    /// which case this is the bundle's own fingerprint, or the same Bloom's earlier, different problem (a
-    /// follow-on): see <see cref="IsAFollowOn"/>.
+    /// The sibling can be another report of the same problem (a recurrence that missed being merged), or
+    /// the same Bloom's earlier report (a follow-on): see <see cref="IsAFollowOn"/>.
     /// </summary>
     public string? CommentOnFingerprint { get; init; }
 
     /// <summary>
+    /// True when <see cref="CommentOnFingerprint"/> names the same Bloom's earlier report, moments before,
+    /// rather than another occurrence of the same problem. Recorded, because the fingerprints cannot tell
+    /// these apart: the instalments of one freeze share a fingerprint.
+    /// </summary>
+    public bool FollowsOnFromTheSameBloom { get; init; }
+
+    /// <summary>
     /// Whether this is a comment about what happened next to the Bloom a card is about - it froze, then it
-    /// died - rather than another occurrence of the card's problem. A different fingerprint is what makes it
-    /// one: the same fingerprint would be the same problem.
+    /// died - rather than another occurrence of the card's problem. A bundle queued before
+    /// <see cref="FollowsOnFromTheSameBloom"/> was recorded is a follow-on when its fingerprint differs
+    /// from the one it comments on.
     /// </summary>
     [JsonIgnore]
-    public bool IsAFollowOn => CommentOnFingerprint != null && CommentOnFingerprint != Fingerprint;
+    public bool IsAFollowOn =>
+        CommentOnFingerprint != null
+        && (FollowsOnFromTheSameBloom || CommentOnFingerprint != Fingerprint);
 
     /// <summary>
     /// The card <see cref="CommentOnFingerprint"/> resolved to, filled in at the moment of sending. Known

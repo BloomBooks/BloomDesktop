@@ -47,6 +47,7 @@ public class OneFreezeOneReportTests
         },
     };
 
+    /// <summary>Frozen, DiedWhileFrozen and RecoveredFromFreeze give one stuck UI thread one fingerprint.</summary>
     [Test]
     public void For_TheThreeReasonsAFreezeIsReportedUnder_OneFingerprint()
     {
@@ -64,6 +65,7 @@ public class OneFreezeOneReportTests
         );
     }
 
+    /// <summary>A zombie or an unproven exit keeps a fingerprint of its own, apart from the freeze's.</summary>
     [Test]
     public void For_AFreezeAndAnotherKindOfReport_DifferentFingerprints()
     {
@@ -81,6 +83,7 @@ public class OneFreezeOneReportTests
         );
     }
 
+    /// <summary>The exit examination stands down for a death that the freeze report covers.</summary>
     [Test]
     public void Decide_DiedWhileTheFreezeIsReported_TheFreezeReportHasIt()
     {
@@ -96,6 +99,7 @@ public class OneFreezeOneReportTests
         );
     }
 
+    /// <summary>"We ended it", a dump being reported, and an earlier claim all outrank the freeze report.</summary>
     [Test]
     public void Decide_FreezeReportAndAStrongerReason_TheStrongerReasonWins()
     {
@@ -130,6 +134,36 @@ public class OneFreezeOneReportTests
         );
     }
 
+    /// <summary>
+    /// Only a death is looked up in the event log for the crash that caused it, and never a death during a
+    /// freeze: an exception that finally ended a frozen Bloom would otherwise put that report on a card of
+    /// its own instead of the freeze's.
+    /// </summary>
+    [TestCase(TargetState.Exited, ReportReason.ExitedWithoutProof, true)]
+    [TestCase(TargetState.Exited, ReportReason.DiedWhileFrozen, false)]
+    [TestCase(TargetState.Frozen, ReportReason.Frozen, false)]
+    [TestCase(TargetState.Healthy, ReportReason.RecoveredFromFreeze, false)]
+    [TestCase(TargetState.Zombie, ReportReason.Zombie, false)]
+    public void MayHaveALateCrashIdentity_OnlyForADeathThatIsNotAFreeze(
+        TargetState state,
+        ReportReason reason,
+        bool expected
+    )
+    {
+        var verdict = new DetectorVerdict
+        {
+            State = state,
+            Report = reason,
+            Explanation = "whatever was seen",
+        };
+
+        Assert.That(DoctorSupervisor.MayHaveALateCrashIdentity(verdict), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// The examination reports a death as DiedWhileFrozen exactly when the Bloom was last seen Suspect or
+    /// Frozen.
+    /// </summary>
     [TestCase(TargetState.Suspect, ReportReason.DiedWhileFrozen)]
     [TestCase(TargetState.Frozen, ReportReason.DiedWhileFrozen)]
     [TestCase(TargetState.Healthy, ReportReason.ExitedWithoutProof)]

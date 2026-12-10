@@ -199,11 +199,11 @@ public sealed class DoctorSupervisor : IDisposable
     /// exist yet. It does by the time the collectors have finished.
     ///
     /// Returns null for a freeze without touching the event log - there is nothing there to find, and a
-    /// scan of the Application log is not free.
+    /// scan of the Application log is not free. See <see cref="MayHaveALateCrashIdentity"/>.
     /// </summary>
     private static string? LateCrashIdentity(GatherContext context)
     {
-        if (context.Verdict.State != TargetState.Exited)
+        if (!MayHaveALateCrashIdentity(context.Verdict))
             return null;
         return WindowsExitEvidenceCollector.CrashSignatureFor(
             context.Target.ProcessId,
@@ -211,6 +211,15 @@ public sealed class DoctorSupervisor : IDisposable
             SafeFileName(context.Target.ExePath)
         );
     }
+
+    /// <summary>
+    /// Whether a report may be identified by the crash that ended Bloom. Only a death can be, and not a death
+    /// during a freeze: that report joins the freeze's card, which is identified by its UI thread (see
+    /// ReportFingerprint.FamilyOf), even when an exception was what finally ended the process.
+    /// </summary>
+    internal static bool MayHaveALateCrashIdentity(DetectorVerdict verdict) =>
+        verdict.State == TargetState.Exited
+        && ReportFingerprint.FamilyOf(verdict.Report) != ReportFingerprint.FreezeFamily;
 
     /// <summary>
     /// What we have already said about a process we could not describe, so that it is said once rather than
@@ -255,34 +264,6 @@ public sealed class DoctorSupervisor : IDisposable
     /// about a death we had caused ourselves.
     /// </summary>
     private bool _exitExamined;
-
-    /// <summary>
-    /// True once a report about the watched Bloom's death has been started, by either of the two paths
-    /// that can file one: the detector's "UI froze, then the process died", or the exit examination. Each
-    /// takes this under <see cref="_lock"/> just before it gathers, and stands down if the other has it.
-    ///
-    /// <see cref="_exitExamined"/> cannot do this job, because it is claimed when a death is first
-    /// noticed, not when a report is filed. When the discovery sweep and a watcher tick that is still
-    /// inside a slow observation both notice the death, the sweep claims the examination, and the tick's
-    /// freeze report reaches <see cref="OnReportWanted"/> anyway, so without this one freeze files two
-    /// reports.
-    /// </summary>
-    private bool _deathReportStarted;
-
-    /// <summary>
-    /// Takes <see cref="_deathReportStarted"/>. True when the caller may report the death; false when the
-    /// other path already is.
-    /// </summary>
-    private bool ClaimTheDeathReport()
-    {
-        lock (_lock)
-        {
-            if (_deathReportStarted)
-                return false;
-            _deathReportStarted = true;
-            return true;
-        }
-    }
 
     /// <summary>
     /// How many gathers or examinations are in flight. The Doctor must not decide it has nothing left to do
@@ -913,9 +894,10 @@ public sealed class DoctorSupervisor : IDisposable
                 facts.ProcessId,
                 TempRoot,
                 ManagedStacksCollector.WriteDump,
-                readWaitChains: ReadWaitChainsBeforeTheEarlyDump
+                readWaitChains: processId =>
+                    WaitChainCollector.Read(processId, CancellationToken.None)
             );
-            watcher.ReportWanted += OnReportWanted;
+            watcher.ReportWanted += (_, e) => OnReportWanted(watcher, probe, e);
             watcher.Observed += (_, verdict) =>
             {
                 // First, so a dump started on becoming Suspect is not delayed by anything below.
@@ -939,7 +921,6 @@ public sealed class DoctorSupervisor : IDisposable
             _zombieEnded = false;
             _weAskedItToStop = false;
             _exitExamined = false;
-            _deathReportStarted = false;
             _notedASecondBloom = false;
             watcher.Start();
             // If we had been declining this one, say how long for: that turns an unexplained gap in the log
@@ -1039,9 +1020,14 @@ public sealed class DoctorSupervisor : IDisposable
 
     /// <summary>
     /// A watcher has decided something is wrong. Gather, queue and try to send — on a worker thread, and
-    /// without letting one failure take down the Doctor.
+    /// without letting one failure take down the Doctor. <paramref name="probe"/> is the watcher's, for the
+    /// last health reading it took: once Bloom has died, that is the only one left.
     /// </summary>
-    private void OnReportWanted(object? sender, ReportWantedEventArgs e)
+    private void OnReportWanted(
+        BloomTargetWatcher watcher,
+        WindowsTargetProbe probe,
+        ReportWantedEventArgs e
+    )
     {
         // A death we asked for is not a bug. If we told this Bloom to stop - our zombie policy, or somebody
         // pressing "Restart Bloom" - then it dying is the request being honoured, and reporting it as a
@@ -1062,7 +1048,7 @@ public sealed class DoctorSupervisor : IDisposable
                     return;
                 }
             }
-            if (!ClaimTheDeathReport())
+            if (!watcher.ClaimTheDeathReport())
             {
                 Note($"Bloom {e.Target.ProcessId} has gone; its death is already being reported");
                 return;
@@ -1081,7 +1067,9 @@ public sealed class DoctorSupervisor : IDisposable
                         e.Target,
                         e.Verdict,
                         e.MayFile || _forceFiling,
-                        _stopping.Token
+                        _stopping.Token,
+                        // Used only when Bloom's health channel can no longer be read, as after a death.
+                        probe.PublishedSnapshot
                     )
                     .ConfigureAwait(false);
                 if (outcome.IssueId != null)
@@ -1344,7 +1332,7 @@ public sealed class DoctorSupervisor : IDisposable
                     var diedWhileFrozen = reason == ReportReason.DiedWhileFrozen;
                     if (!conclusion.ShouldReport && !diedWhileFrozen)
                         return;
-                    if (!ClaimTheDeathReport())
+                    if (!watcher.ClaimTheDeathReport())
                     {
                         Note(
                             $"Bloom {watcher.Target.ProcessId}'s death is already being reported as the end of a freeze"
@@ -1393,16 +1381,6 @@ public sealed class DoctorSupervisor : IDisposable
             });
         }
         catch (Exception) { }
-    }
-
-    /// <summary>
-    /// Reads a Bloom's wait chains when it first looks frozen. The early dump waits for this, so it has a
-    /// deadline, after which the read is abandoned and the dump goes ahead without wait chains.
-    /// </summary>
-    private static ReportSection ReadWaitChainsBeforeTheEarlyDump(int processId)
-    {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        return WaitChainCollector.Read(processId, deadline.Token);
     }
 
     /// <summary>

@@ -38,7 +38,7 @@ public sealed class SystemEvidenceCollector : IEvidenceCollector
         AppendMachine(text);
         AppendDisks(text, context);
         AppendWebView2Version(text);
-        AppendGraphics(text);
+        await AppendGraphicsAsync(text, cancellation).ConfigureAwait(false);
         AppendCloudSyncClients(text, context);
         var headline = await AppendNetworkAsync(text, cancellation).ConfigureAwait(false);
 
@@ -160,33 +160,51 @@ public sealed class SystemEvidenceCollector : IEvidenceCollector
     /// The graphics adapters and their drivers. WebView2 draws Bloom's pages through the GPU, so a
     /// graphics driver that hangs can leave Bloom's UI thread waiting on the browser, and an old or newly
     /// updated driver is the first thing to compare across reports of the same freeze.
+    ///
+    /// The WMI query runs on a task of its own and is given five seconds. Nothing can interrupt a WMI call
+    /// that has stalled, and a machine with a hung display driver is one this report may be about, so a
+    /// stalled query is left behind and the report says that it could not tell, keeping the rest of this
+    /// section rather than losing it all to the collector's budget.
     /// </summary>
-    private static void AppendGraphics(StringBuilder text)
+    private static async Task AppendGraphicsAsync(
+        StringBuilder text,
+        CancellationToken cancellation
+    )
     {
-        var adapters = new List<GraphicsAdapter>();
+        IReadOnlyList<GraphicsAdapter> adapters;
         try
         {
-            // With a deadline, because this runs before the collector's first await, where its budget
-            // cannot reach it, and a machine with a hung display driver is one this report may be about.
-            using var searcher = new ManagementObjectSearcher(
-                "SELECT Name, DriverVersion, DriverDate FROM Win32_VideoController"
-            );
-            searcher.Options.Timeout = TimeSpan.FromSeconds(5);
-            foreach (var adapter in searcher.Get())
-                using (adapter)
-                    adapters.Add(
-                        new GraphicsAdapter(
-                            adapter["Name"] as string,
-                            adapter["DriverVersion"] as string,
-                            adapter["DriverDate"] as string
-                        )
-                    );
+            adapters = await Task.Run(ReadGraphicsAdapters, cancellation)
+                .WaitAsync(TimeSpan.FromSeconds(5), cancellation)
+                .ConfigureAwait(false);
         }
-        catch (Exception)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            // WMI can be slow or unavailable; the report then says that it could not tell.
+            // WMI can be slow or unavailable.
+            adapters = Array.Empty<GraphicsAdapter>();
         }
         text.Append(DescribeGraphics(adapters));
+    }
+
+    private static IReadOnlyList<GraphicsAdapter> ReadGraphicsAdapters()
+    {
+        var adapters = new List<GraphicsAdapter>();
+        using var searcher = new ManagementObjectSearcher(
+            "SELECT Name, DriverVersion, DriverDate FROM Win32_VideoController"
+        );
+        // So that a stalled enumeration eventually gives up and frees its thread.
+        searcher.Options.Timeout = TimeSpan.FromSeconds(5);
+        using var found = searcher.Get();
+        foreach (var adapter in found)
+            using (adapter)
+                adapters.Add(
+                    new GraphicsAdapter(
+                        adapter["Name"] as string,
+                        adapter["DriverVersion"] as string,
+                        adapter["DriverDate"] as string
+                    )
+                );
+        return adapters;
     }
 
     /// <summary>One graphics adapter as WMI reports it. Any field can be missing.</summary>

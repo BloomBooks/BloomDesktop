@@ -26,6 +26,7 @@ public sealed class EarlyFreezeDump : IDisposable
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<Func<Taken?>, Task<Taken?>> _inBackground;
     private readonly Func<int, ReportSection>? _readWaitChains;
+    private readonly TimeSpan _waitChainsDeadline;
     private readonly object _lock = new();
 
     /// <summary>
@@ -44,7 +45,8 @@ public sealed class EarlyFreezeDump : IDisposable
     /// <summary>
     /// The wait chains read in this episode, or null when this episode has none or reads none. Separate from
     /// the dump, and complete as soon as they are read, so that a report about a Bloom that has gone gets
-    /// them even when the dump is slow or fails.
+    /// them even when the dump is slow or fails. Started in <see cref="Observe"/> rather than by the dump's
+    /// background work, so that this is set as soon as the episode begins.
     /// </summary>
     private Task<EarlyWaitChains?>? _waitChains;
 
@@ -77,7 +79,13 @@ public sealed class EarlyFreezeDump : IDisposable
     /// </param>
     /// <param name="readWaitChains">
     /// Reads the process's wait chains (first argument), done just before the dump. Null to read none. May
-    /// throw.
+    /// throw, and may take as long as it likes: see <paramref name="waitChainsDeadline"/>.
+    /// </param>
+    /// <param name="waitChainsDeadline">
+    /// How long the dump waits for the wait chains before going ahead without them; five seconds unless a
+    /// test says otherwise. The read is a native call that nothing can interrupt, and the dump matters
+    /// more: a person closing Bloom while it waited would cost the report its only dump. A read that
+    /// finishes later still publishes its chains.
     /// </param>
     public EarlyFreezeDump(
         int processId,
@@ -85,7 +93,8 @@ public sealed class EarlyFreezeDump : IDisposable
         Action<int, string> writeDump,
         Func<DateTimeOffset>? now = null,
         Func<Func<Taken?>, Task<Taken?>>? inBackground = null,
-        Func<int, ReportSection>? readWaitChains = null
+        Func<int, ReportSection>? readWaitChains = null,
+        TimeSpan? waitChainsDeadline = null
     )
     {
         ProcessId = processId;
@@ -94,6 +103,7 @@ public sealed class EarlyFreezeDump : IDisposable
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _inBackground = inBackground ?? (work => Task.Run(work));
         _readWaitChains = readWaitChains;
+        _waitChainsDeadline = waitChainsDeadline ?? TimeSpan.FromSeconds(5);
     }
 
     /// <summary>
@@ -107,10 +117,10 @@ public sealed class EarlyFreezeDump : IDisposable
             if (state == TargetState.Suspect && !_dumpedThisEpisode)
             {
                 _dumpedThisEpisode = true;
-                var waitChains = new TaskCompletionSource<EarlyWaitChains?>(
-                    TaskCreationOptions.RunContinuationsAsynchronously
-                );
-                _waitChains = _readWaitChains == null ? null : waitChains.Task;
+                // Before the dump, which suspends the process while it is written: what the threads are
+                // waiting on is what we want, not what they wait on while the runtime is dumping them.
+                var waitChains = _readWaitChains == null ? null : StartReadingWaitChains();
+                _waitChains = waitChains;
                 _current = _inBackground(() => Take(waitChains));
             }
             else if (state == TargetState.Healthy)
@@ -182,22 +192,21 @@ public sealed class EarlyFreezeDump : IDisposable
         }
     }
 
-    private Taken? Take(TaskCompletionSource<EarlyWaitChains?> waitChains)
-    {
-        // Before the dump, which suspends the process while it is written: what the threads are waiting on
-        // is what we want, not what they wait on while the runtime is dumping them.
-        try
-        {
-            waitChains.SetResult(
-                _readWaitChains == null
-                    ? null
-                    : new EarlyWaitChains(_readWaitChains(ProcessId), _now())
+    /// <summary>
+    /// Reads the wait chains on a task of their own, which gives null if the read fails. Never faults.
+    /// </summary>
+    private Task<EarlyWaitChains?> StartReadingWaitChains() =>
+        Task.Run(() => _readWaitChains!(ProcessId))
+            .ContinueWith(
+                read =>
+                    read.IsCompletedSuccessfully ? new EarlyWaitChains(read.Result, _now()) : null,
+                TaskScheduler.Default
             );
-        }
-        catch (Exception)
-        {
-            waitChains.SetResult(null);
-        }
+
+    private Taken? Take(Task<EarlyWaitChains?>? waitChains)
+    {
+        // The dump waits for the wait chains, but only so long: see the constructor's waitChainsDeadline.
+        waitChains?.Wait(_waitChainsDeadline);
 
         var path = Path.Combine(
             _directoryRoot,

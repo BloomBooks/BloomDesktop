@@ -68,9 +68,12 @@ public static class ReportFingerprint
         {
             ReportReason.Frozen
             or ReportReason.DiedWhileFrozen
-            or ReportReason.RecoveredFromFreeze => "Freeze",
+            or ReportReason.RecoveredFromFreeze => FreezeFamily,
             _ => reason.ToString(),
         };
+
+    /// <summary>The family that every report of a freeze belongs to. See <see cref="FamilyOf"/>.</summary>
+    internal const string FreezeFamily = "Freeze";
 
     /// <summary>
     /// Pulls the UI thread's top frames out of the rendered stacks section. Working from the text
