@@ -34,6 +34,12 @@ vi.mock("axios", () => ({
     },
 }));
 
+// Lets a test hold back Bloom's answer about the language's font until it chooses to send it.
+const heldFont = vi.hoisted(() => ({
+    hold: false,
+    send: undefined as undefined | (() => void),
+}));
+
 vi.mock("../../../utils/bloomApi", () => {
     // Defined in here rather than at file scope because vi.mock() is hoisted above it.
     const answers: { [endpoint: string]: unknown } = {
@@ -46,7 +52,7 @@ vi.mock("../../../utils/bloomApi", () => {
                 { maxWordsPerPage: 10, thingsToRemember: [""] },
             ],
         },
-        "collection/defaultFont": "Andika",
+        "collection/languageFont": { name: "Andika", toolSizeInPoints: 0 },
         "readers/ui/sampleTextsList": "",
     };
     return {
@@ -55,6 +61,13 @@ vi.mock("../../../utils/bloomApi", () => {
             handler?: (result: { data: unknown }) => void,
         ) => {
             const key = endpoint.split("?")[0];
+            if (handler && key === "collection/languageFont" && heldFont.hold) {
+                heldFont.send = () =>
+                    handler({
+                        data: { name: "Andika", toolSizeInPoints: 26 },
+                    });
+                return;
+            }
             if (handler && key in answers) {
                 handler({ data: answers[key] });
             }
@@ -114,5 +127,36 @@ describe("beginLoadSynphonySettings", () => {
         await beginLoadSynphonySettings();
 
         expect(getTheOneReaderToolsModel().directoryWatcher).toBeDefined();
+    });
+
+    // The setup dialogs read the language's font and tool size from the model when they open,
+    // so the load is not done until Bloom has answered about the font, whichever answer comes
+    // last. (BL-17243)
+    it("is not done until the language's font has arrived", async () => {
+        heldFont.hold = true;
+        try {
+            let done = false;
+            const loading = beginLoadSynphonySettings().then(() => {
+                done = true;
+            });
+            // sanity check: the settings themselves have loaded
+            await vi.waitFor(() =>
+                expect(getTheOneReaderToolsModel().synphony).toBeDefined(),
+            );
+            // The mocked replies all arrive at once, so a few turns of the event loop are
+            // more than the rest of the settings load needs to finish.
+            for (let i = 0; i < 20; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            }
+            expect(done).toBe(false);
+
+            heldFont.send!();
+            await loading;
+
+            expect(getTheOneReaderToolsModel().toolFontSizeInPoints).toBe(26);
+        } finally {
+            heldFont.hold = false;
+            heldFont.send = undefined;
+        }
     });
 });
