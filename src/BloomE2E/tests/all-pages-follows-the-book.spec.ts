@@ -35,7 +35,7 @@ import { isChangeLayoutMode, setChangeLayoutMode } from "../helpers/origami";
 import {
     getUpdateBookProgressCount,
     isUpdateBookProgressShowing,
-    holdAllPagesRequestForPageLayoutUpdate,
+    holdRequestForPageLayoutUpdate,
     holdPageLayoutUpdate,
     makeBookLookOlder,
     readPageLayoutUpdateLevel,
@@ -632,48 +632,6 @@ test.describe("All Pages follows the book", () => {
         expect(inGrid).not.toContain(last.id);
     });
 
-    test("after a page size change with One Page, choosing All Pages and clicking another page before the progress box goes to that page, and the update comes back to it", async ({
-        page,
-    }) => {
-        test.setTimeout(slowed(600000));
-        const pages = await getPages(page);
-        const start = (await getContentPages(page))[2];
-        const target = getFacingPage(pages, start.id);
-        await goToPage(page, start.id);
-        await choosePageView(page, "one");
-        const newSize =
-            (await getPageSize(page)) === "A5Landscape"
-                ? "A5Portrait"
-                : "A5Landscape";
-        await setPageSize(page, newSize);
-        await startCountingUpdateBookProgress(page);
-        const held = await holdAllPagesRequestForPageLayoutUpdate(page);
-
-        // THE ACTION UNDER TEST: choose All Pages, and click another page before the page that was
-        // showing has asked Bloom for the update.
-        await clickPageViewSegment(page, "all");
-        await held.requested;
-        await clickTextOfPageInGrid(page, target.id);
-
-        // The page clicked asks for the update itself once it shows, and Bloom starts it then.
-        await expect
-            .poll(() => getUpdateBookProgressCount(page), {
-                timeout: slowed(60000),
-                message:
-                    "Bloom never brought the book up to date after the click on another page.",
-            })
-            .toBeGreaterThan(0);
-        // Only now does the page that was showing ask, too late to start a second update.
-        await held.release();
-        await waitForGridAtPageSize(page, newSize);
-        await expectGridToMatchBook(page);
-        expect(
-            await getShownPageId(page),
-            "Bloom did not come back to the page that was clicked.",
-        ).toBe(target.id);
-        expect(await getUpdateBookProgressCount(page)).toBe(1);
-    });
-
     test("a click on another page while the progress box is up changes nothing, and once it is done the page being edited is back and other pages open on a click", async ({
         page,
     }) => {
@@ -896,6 +854,65 @@ test.describe("All Pages follows the book", () => {
             await expectGridToMatchBook(shell);
         }
         await waitForEditTabSettled(shell);
+        expect(
+            await getUpdateBookProgressCount(shell),
+            "The Update Book progress box should have come up exactly once.",
+        ).toBe(1);
+    });
+
+    test("in a book from an older Bloom, clicking another page in All Pages before the page shown has asked for the update goes to that page, and the update comes back to it", async ({
+        page,
+        bloomApp,
+    }) => {
+        test.setTimeout(slowed(600000));
+        const level = readPageLayoutUpdateLevel(bookFolder);
+        expect(level, "test setup: the book should record its level").toMatch(
+            /^\d+$/,
+        );
+        const pages = await getPages(page);
+        const start = (await getContentPages(page))[2];
+        const target = getFacingPage(pages, start.id);
+        // Bloom reopens the book on the page it was showing.
+        await goToPage(page, start.id);
+        await switchTab(page, "collection");
+        const shell = await bloomApp.restart(() =>
+            makeBookLookOlder(bookFolder),
+        );
+        await startCountingUpdateBookProgress(shell);
+        const held = await holdRequestForPageLayoutUpdate(shell);
+
+        // THE ACTION UNDER TEST: open the book with All Pages chosen, and click another page before
+        // the page shown has asked Bloom for the update.
+        await editBook(shell, bookFolder);
+        await held.requested;
+        expect(
+            await getShownPageId(shell),
+            "test setup: Bloom should have reopened the book on the page it was showing",
+        ).toBe(start.id);
+        await clickTextOfPageInGrid(shell, target.id);
+
+        // The page clicked asks for the update itself once it shows, and Bloom starts it then.
+        await expect
+            .poll(() => getUpdateBookProgressCount(shell), {
+                timeout: slowed(60000),
+                message:
+                    "Bloom never brought the book up to date after the click on another page.",
+            })
+            .toBeGreaterThan(0);
+        // Only now does the page that was showing ask, too late to start a second update.
+        await held.release();
+        await expect
+            .poll(() => readPageLayoutUpdateLevel(bookFolder), {
+                timeout: kPageLayoutUpdateTimeout,
+                message: "Bloom never brought the older book up to date.",
+            })
+            .toBe(level);
+        await waitForUpdateBookProgressToClose(shell);
+        await waitForEditTabSettled(shell);
+        expect(
+            await getShownPageId(shell),
+            "Bloom did not come back to the page that was clicked.",
+        ).toBe(target.id);
         expect(
             await getUpdateBookProgressCount(shell),
             "The Update Book progress box should have come up exactly once.",

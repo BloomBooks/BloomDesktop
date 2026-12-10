@@ -487,7 +487,16 @@ export function readBookMeta(
     bookFolder: string,
     name: string,
 ): string | undefined {
-    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return readMetaInHtml(
+        fs.readFileSync(bookHtmlPath(bookFolder), "utf8"),
+        name,
+    );
+}
+
+/**
+ * The content of the meta element with this name in a book's HTML, or undefined when it has none.
+ */
+export function readMetaInHtml(html: string, name: string): string | undefined {
     const meta = new RegExp(`<meta\\b[^>]*\\bname="${name}"[^>]*>`).exec(
         html,
     )?.[0];

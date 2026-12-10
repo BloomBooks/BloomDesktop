@@ -2230,7 +2230,7 @@
       <trans-unit id="BookProcessor.HousekeepingMessage">
         <source xml:lang="en">Please wait while Bloom does some housekeeping on your book...</source>
         <note>ID: BookProcessor.HousekeepingMessage</note>
-        <note>The entire message of the "Update Book" progress dialog, shown under a percent-done bar. The user sees it both when they choose Update Book from the Collections tab and when Bloom decides on its own that a book's pages must be brought up to date (when the AI image editor is launched, or after the page size has been changed). "Bloom" is the product name and must not be translated.</note>
+        <note>The entire message of the "Update Book" progress dialog, shown under a percent-done bar. The user sees it both when they choose Update Book from the Collections tab and when Bloom decides on its own that a book's pages must be brought up to date (for example after the page size has been changed, or before the book is published or sent to someone else). "Bloom" is the product name and must not be translated.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.AppTitle">
         <source xml:lang="en">Bloom AI Image Tools</source>
