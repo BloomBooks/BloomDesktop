@@ -71,6 +71,13 @@ export interface IBookOnServer {
     harvestState: string | undefined;
     /** When the harvester last started on the book (ISO 8601), or undefined if it never has. */
     harvestStartedAt: string | undefined;
+    /**
+     * What the harvester logged about the book the last time it processed it, one entry per line
+     * as "<level>: <type> - <message>" (bloom-harvester's LogEntry), such as
+     * "Error: MissingFont - Andika" for a font that the harvester does not have. Empty while the
+     * record has none.
+     */
+    harvestLog: string[];
     /** When the record last changed (ISO 8601). */
     updatedAt: string;
 }
@@ -137,7 +144,7 @@ async function queryBooksOnDevServer(
 ): Promise<IBookOnServer[]> {
     const url =
         `${DEV_PARSE_SERVER_URL}/classes/books?where=${encodeURIComponent(JSON.stringify(where))}` +
-        `&include=uploader&keys=title,bookInstanceId,tags,uploader,draft,baseUrl,createdAt,brandingProjectName,harvestState,harvestStartedAt,updatedAt&limit=1000`;
+        `&include=uploader&keys=title,bookInstanceId,tags,uploader,draft,baseUrl,createdAt,brandingProjectName,harvestState,harvestStartedAt,harvestLog,updatedAt&limit=1000`;
     const headers = login
         ? { ...parseHeaders, "X-Parse-Session-Token": login.sessionToken }
         : parseHeaders;
@@ -163,6 +170,7 @@ async function queryBooksOnDevServer(
             brandingProjectName?: string;
             harvestState?: string;
             harvestStartedAt?: { iso: string };
+            harvestLog?: string[];
             updatedAt: string;
         }[];
     };
@@ -183,6 +191,7 @@ async function queryBooksOnDevServer(
         subscription: r.brandingProjectName || undefined,
         harvestState: r.harvestState || undefined,
         harvestStartedAt: r.harvestStartedAt?.iso,
+        harvestLog: r.harvestLog ?? [],
         updatedAt: r.updatedAt,
     }));
 }
