@@ -171,8 +171,8 @@ namespace Bloom.web.controllers
             data.TryGetValue("license", out string license);
             data.TryGetValue("licenseUrl", out string licenseUrl);
             data.TryGetValue("creator", out string galleryCreator);
-            // The image-gallery provider the picture came from ("pixabay", "openverse", a local
-            // collection slug, or "local-disk"). Analytics only.
+            // The image-gallery provider the picture came from ("pixabay", a local collection
+            // slug, or "local-disk"). Analytics only.
             data.TryGetValue("provider", out string provider);
             string sourceFilePath;
             string downloadedFilePath = null; // a temp file we must delete when done
