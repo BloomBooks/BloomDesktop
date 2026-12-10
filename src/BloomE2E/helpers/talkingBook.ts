@@ -1,6 +1,6 @@
 // The Edit tab's toolbox, and the Talking Book tool inside it: opening them, reading the sentences
 // the tool marks, reading the colors the tool highlights the current segment with, and getting
-// narration onto a page.
+// narration onto a page and playing it back with the tool's Check button.
 //
 // While the tool is open it highlights the segment that the next recording would go into. In the
 // Edit tab that highlight is a CSS ::highlight() pseudo-element that the tool registers in the page
@@ -26,6 +26,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
 import { clickInGroup, editablePageFrame } from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
+import { slowed } from "../fixtures/slowMode";
 
 /** The mp3 the suite uses when a test just needs SOME narration. Relative to src/BloomE2E. */
 export const sampleNarrationFile = "fixtures/audio/sample.mp3";
@@ -71,11 +72,11 @@ export async function openToolboxWithTalkingBook(page: Page): Promise<void> {
         await expect(
             toolboxToggle(page),
             "Clicking the toolbox hamburger did not open the toolbox.",
-        ).toBeChecked({ timeout: 30000 });
+        ).toBeChecked({ timeout: slowed(30000) });
     }
     await expect
         .poll(async () => (await getNarrationSentences(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message:
                 "Opening the toolbox never got the Talking Book tool to mark any sentence on this page as recordable. A page with no text has none to mark.",
         })
@@ -103,7 +104,7 @@ export async function waitForSentencesMarked(
             async () =>
                 (await marked.allTextContents()).map((text) => text.trim()),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The Talking Book tool did not mark each sentence of "${groupSelector}" for recording.`,
             },
         )
@@ -160,7 +161,7 @@ export async function getCurrentAudioHighlightColors(
         );
     await expect
         .poll(async () => (await read()).registered, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The Talking Book tool never highlighted a current segment on the page. " +
                 "It has to be open, and the page has to have text.",
@@ -206,7 +207,7 @@ export async function getCurrentAudioSegmentText(page: Page): Promise<string> {
                 return !!text;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The Talking Book tool never highlighted a current segment with text in it. " +
                     "It has to be open, and the page has to have text.",
@@ -231,7 +232,7 @@ export async function getRecordingMode(
         .join(",");
     const value = await toolboxFrame(page)
         .locator(`input[type="radio"]:is(${values}):checked`)
-        .getAttribute("value", { timeout: 30000 });
+        .getAttribute("value", { timeout: slowed(30000) });
     const mode = (
         Object.keys(RECORDING_MODE_VALUE) as RecordingModeLabel[]
     ).find((label) => RECORDING_MODE_VALUE[label] === value);
@@ -343,7 +344,7 @@ export async function importNarration(
     groupIndex = 0,
 ): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
-    const before = narrationFilesIn(audioFolder).length;
+    const before = new Set(narrationFilesIn(audioFolder));
 
     await clickImportRecording(
         page,
@@ -354,16 +355,26 @@ export async function importNarration(
     );
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
-    // then write the markup -- so wait for its RESULT: one more narration file on disk than
-    // before. Waiting on the page instead does not work: the tool has already marked the text
-    // box as recordable, so every DOM signal a caller might poll is true before the import
-    // begins, and the wait would return immediately while the copy was still in flight.
+    // then write the markup -- so wait for its RESULT: a new narration file on disk that holds
+    // every byte of `mp3Path`. Waiting on the page instead does not work: the tool has already
+    // marked the text box as recordable, so every DOM signal a caller might poll is true before
+    // the import begins. Nor does waiting for the file to appear: Bloom's copy creates the file
+    // as it starts and keeps it locked until it ends, so a caller that reads it then gets EBUSY.
+    const imported = fs.readFileSync(Path.resolve(mp3Path));
     await expect
-        .poll(() => narrationFilesIn(audioFolder).length, {
-            timeout: 60000,
-            message: `Importing "${mp3Path}" never added a narration file to ${audioFolder}.`,
-        })
-        .toBeGreaterThan(before);
+        .poll(
+            () =>
+                narrationFilesIn(audioFolder)
+                    .filter((name) => !before.has(name))
+                    .some((name) =>
+                        fileHoldsAudio(Path.join(audioFolder, name), imported),
+                    ),
+            {
+                timeout: slowed(60000),
+                message: `Importing "${mp3Path}" never left a new narration file in ${audioFolder} that holds all of its audio.`,
+            },
+        )
+        .toBe(true);
 }
 
 /**
@@ -385,11 +396,11 @@ export async function waitForWholeBoxRecording(
     await expect(
         box,
         `The ${languageTag} box of "${groupSelector}" is not marked as one whole-text-box recording.`,
-    ).toHaveClass(/\baudio-sentence\b/, { timeout: 15000 });
+    ).toHaveClass(/\baudio-sentence\b/, { timeout: slowed(15000) });
     await expect(
         box.locator(".audio-sentence"),
         `The ${languageTag} box of "${groupSelector}" still holds sentence recordings.`,
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
     const id = (await box.getAttribute("id")) ?? "";
     expect(
         fs.existsSync(narrationFilePath(bookFolder, id)),
@@ -428,7 +439,7 @@ export async function replaceNarrationByImport(
     const isReplaced = () => narrationIs(bookFolder, id, mp3Path) === true;
     await expect
         .poll(() => narrationIs(bookFolder, id, mp3Path), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${narrationFile} is missing, or already holds the audio of ${mp3Path}, so replacing it would show nothing.`,
         })
         .toBe(false);
@@ -444,7 +455,7 @@ export async function replaceNarrationByImport(
     });
     await expect
         .poll(async () => isReplaced() || (await replaceButton.isVisible()), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "Import Recording neither asked whether to replace the audio nor replaced it.",
         })
@@ -452,7 +463,7 @@ export async function replaceNarrationByImport(
     if (!isReplaced()) await replaceButton.click();
     await expect
         .poll(isReplaced, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Importing "${mp3Path}" never replaced ${narrationFile}.`,
         })
         .toBe(true);
@@ -476,11 +487,11 @@ async function clickImportRecording(
     await openAdvancedSection(page);
 
     const importButton = toolboxFrame(page).locator("#import-recording-button");
-    await importButton.waitFor({ state: "visible", timeout: 30000 });
+    await importButton.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         importButton,
         "Import Recording is disabled. Bloom offers it only in whole-text-box recording mode, and only to a Pro subscription.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
 
     // Answer the chooser before opening it: once a native dialog is up, nothing here can close it.
     await armFileChooser(page, Path.resolve(mp3Path));
@@ -505,16 +516,27 @@ function narrationIs(
     id: string,
     mp3Path: string,
 ): boolean | undefined {
-    const narrationFile = narrationFilePath(bookFolder, id);
-    if (!fs.existsSync(narrationFile)) return undefined;
-    let narration: Buffer;
+    return fileHoldsAudio(
+        narrationFilePath(bookFolder, id),
+        fs.readFileSync(Path.resolve(mp3Path)),
+    );
+}
+
+/**
+ * Whether `file` holds exactly the bytes `audio`. Undefined when there is no saying: `file` does
+ * not exist, or Bloom has it open for itself at this moment, as it does while it copies or loads
+ * one.
+ */
+function fileHoldsAudio(file: string, audio: Buffer): boolean | undefined {
+    if (!fs.existsSync(file)) return undefined;
+    let contents: Buffer;
     try {
-        narration = fs.readFileSync(narrationFile);
+        contents = fs.readFileSync(file);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "EBUSY") return undefined;
         throw error;
     }
-    return narration.equals(fs.readFileSync(Path.resolve(mp3Path)));
+    return contents.equals(audio);
 }
 
 /**
@@ -530,7 +552,7 @@ export async function expectNarrationToBe(
 ): Promise<void> {
     await expect
         .poll(() => narrationIs(bookFolder, id, mp3Path), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${message} (${narrationFilePath(bookFolder, id)} against ${mp3Path}; undefined means the file is missing or stayed locked.)`,
         })
         .toBe(true);
@@ -602,13 +624,13 @@ export async function setRecordingMode(
 ): Promise<void> {
     await openAdvancedSection(page);
     const radio = recordingModeRadio(page, mode);
-    await radio.waitFor({ state: "visible", timeout: 30000 });
+    await radio.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         radio,
         `The "${mode}" recording mode is disabled. Whole-text-box mode needs a Pro subscription; By Sentence is refused once the text box holds a whole-text-box recording; and either needs a page with a recordable text box.`,
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await radio.click();
-    await expect(radio).toBeChecked({ timeout: 30000 });
+    await expect(radio).toBeChecked({ timeout: slowed(30000) });
 }
 
 /**
@@ -622,8 +644,24 @@ export async function isRecordingModeEnabled(
 ): Promise<boolean> {
     await openAdvancedSection(page);
     const radio = recordingModeRadio(page, mode);
-    await radio.waitFor({ state: "visible", timeout: 30000 });
+    await radio.waitFor({ state: "visible", timeout: slowed(30000) });
     return radio.isEnabled();
+}
+
+/**
+ * Whether one of the Talking Book tool's recording modes is withheld for want of a subscription:
+ * below the feature's tier, RequiresSubscriptionAdjacentIconWrapper makes the radio inert (it takes
+ * no click; the badge beside it opens the subscription dialog). A radio disabled for any other
+ * reason (see setRecordingMode) is not withheld in this sense. Opens the Advanced section.
+ */
+export async function isRecordingModeWithheldBySubscription(
+    page: Page,
+    mode: RecordingModeLabel,
+): Promise<boolean> {
+    await openAdvancedSection(page);
+    const radio = recordingModeRadio(page, mode);
+    await radio.waitFor({ state: "visible", timeout: slowed(30000) });
+    return radio.evaluate((element) => element.closest("[inert]") !== null);
 }
 
 /**
@@ -651,11 +689,13 @@ export async function expectRecordingModeTooltip(
     await expect(
         tooltip,
         `Resting the pointer on the "${mode}" radio showed no tooltip.`,
-    ).toBeVisible({ timeout: 30000 });
-    await expect(tooltip, message).toHaveText(expected, { timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
+    await expect(tooltip, message).toHaveText(expected, {
+        timeout: slowed(30000),
+    });
     // Move the pointer off the toolbox and let the tooltip go.
     await page.mouse.move(0, 0);
-    await expect(tooltip).toBeHidden({ timeout: 30000 });
+    await expect(tooltip).toBeHidden({ timeout: slowed(30000) });
 }
 
 /**
@@ -701,7 +741,7 @@ export async function clickClearRecording(page: Page): Promise<void> {
     await expect(
         button,
         "Clear is disabled; the tool enables it only when the current segment has a recording.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.locator("img").click();
 }
 
@@ -754,7 +794,7 @@ export async function acceptProposedTimings(page: Page): Promise<void> {
     await expect(
         splitBoxes,
         "OK in Adjust Timings did not mark the text box as split into timed segments.",
-    ).toHaveCount(splitBefore + 1, { timeout: 30000 });
+    ).toHaveCount(splitBefore + 1, { timeout: slowed(30000) });
 }
 
 /**
@@ -773,7 +813,7 @@ export async function openAdjustTimingsDialog(page: Page): Promise<Locator> {
     await expect(
         button,
         "Adjust Timings... is disabled; it needs a text box recorded as a whole.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     // The button itself ignores the pointer (pointer-events: none); its picture takes the click.
     await button.locator("img").click();
 
@@ -781,7 +821,7 @@ export async function openAdjustTimingsDialog(page: Page): Promise<Locator> {
     await expect(
         dialog.locator("#waveform .playButton").first(),
         "The Adjust Timings dialog never showed the recording's segments.",
-    ).toBeVisible({ timeout: 60000 });
+    ).toBeVisible({ timeout: slowed(60000) });
     return dialog;
 }
 
@@ -814,7 +854,7 @@ export async function rerunPauseBasedTimingGuesses(
     await expect(
         playButtons.and(page.locator(":not([data-e2e-before-rerun])")).first(),
         "After Re-run pause-based timing guesses, the Adjust Timings dialog never showed the new segments.",
-    ).toBeVisible({ timeout: 60000 });
+    ).toBeVisible({ timeout: slowed(60000) });
 }
 
 /** One section the Adjust Timings dialog shows over the recording's waveform. */
@@ -846,7 +886,7 @@ export async function readAdjustTimingsRegions(
             },
             {
                 message: `The Adjust Timings dialog never showed ${expectedCount} sections over its waveform.`,
-                timeout: 30000,
+                timeout: slowed(30000),
             },
         )
         .toHaveLength(expectedCount);
@@ -978,7 +1018,10 @@ export async function typeSegmentMarkerBefore(
     await expect(
         box,
         `Typing "|" did not put a segment marker before "${textAfter}".`,
-    ).toContainText(`|${textAfter}`, { timeout: 15000, useInnerText: true });
+    ).toContainText(`|${textAfter}`, {
+        timeout: slowed(15000),
+        useInnerText: true,
+    });
 }
 
 /**
@@ -1002,7 +1045,10 @@ export async function insertSegmentMarkerBefore(
     await expect(
         box,
         `Insert Segment Marker did not put a segment marker before "${textAfter}".`,
-    ).toContainText(`|${textAfter}`, { timeout: 15000, useInnerText: true });
+    ).toContainText(`|${textAfter}`, {
+        timeout: slowed(15000),
+        useInnerText: true,
+    });
 }
 
 /**
@@ -1030,7 +1076,7 @@ export async function readSegmentTimings(
 /** Press OK in the open Adjust Timings dialog, which saves its times on the text box, and wait for it to close. */
 export async function clickOkInAdjustTimings(dialog: Locator): Promise<void> {
     await dialog.getByTestId("dialog-ok").click();
-    await expect(dialog).toBeHidden({ timeout: 30000 });
+    await expect(dialog).toBeHidden({ timeout: slowed(30000) });
 }
 
 /** The Adjust Timings dialog, drawn in the shell page. */
@@ -1048,7 +1094,7 @@ export async function clickInsertSegmentMarker(page: Page): Promise<void> {
     await expect(
         button,
         "Insert Segment Marker is disabled; it needs the cursor in a text box.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
 }
 
@@ -1114,7 +1160,7 @@ export async function openAdvancedSection(page: Page): Promise<void> {
         .getByRole("button", { name: advanced, exact: true })
         .first()
         .click();
-    await importButton.waitFor({ state: "visible", timeout: 30000 });
+    await importButton.waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /** The toolbox's own frame. The Edit tab hosts it in an iframe named "toolbox". */
@@ -1164,22 +1210,216 @@ export async function waitForNarrationSentencesToCover(
             async () =>
                 (await getNarrationSentences(page)).map((s) => s.text).join(""),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The Talking Book tool never marked all of "${text}" as recordable sentences.`,
             },
         )
         .toBe(text);
 }
 
-/** The Talking Book tool's buttons that move the current segment or play the page. */
-export type TalkingBookNavigationButton = "Next" | "Back" | "Listen";
+/** One narration the toolbox's player played to its end. */
+export interface INarrationPlay {
+    /** The base name of the file it played, which is the id of the text it narrates. */
+    file: string;
+    /** The length of the audio, in seconds. */
+    duration: number;
+}
 
-const NAVIGATION_BUTTON_LABEL: Record<
-    TalkingBookNavigationButton,
+/**
+ * Press the tool's Check button, which plays the narration of the current segment or text box,
+ * and wait until playback is over. Returns every narration the player played to its end meanwhile.
+ *
+ * Waits first for Check to be enabled: the tool enables it only once Bloom has answered that the
+ * current segment has a recording, so a click made before then does nothing.
+ */
+export async function playCurrentNarration(
+    page: Page,
+): Promise<INarrationPlay[]> {
+    const button = checkButton(page);
+    await expect(
+        button,
+        "The Talking Book tool's Check button never became enabled, so the current segment has no recording that Bloom knows of.",
+    ).toBeEnabled({ timeout: slowed(30000) });
+
+    await recordPlays(page);
+    await button.locator("img").click();
+
+    // Over means at least one narration played to its end, and the button is back to Check: it
+    // shows a play picture again, not the pause picture it shows while anything is playing. Read
+    // the plays only then, so that one still playing is not missed. The poll returns what it saw,
+    // so that a failure shows whether nothing played to its end or the button did not come back.
+    await expect
+        .poll(
+            async () => {
+                const plays = await getPlays(page);
+                const checkPictures = await button
+                    .locator("img")
+                    .evaluateAll((imgs) =>
+                        imgs.map((img) => img.getAttribute("src") ?? ""),
+                    );
+                return {
+                    over:
+                        plays.length > 0 &&
+                        checkPictures.length === 1 &&
+                        /\/play_(enabled|expected)\.svg$/.test(
+                            checkPictures[0],
+                        ),
+                    playedToTheEnd: plays,
+                    checkPictures,
+                };
+            },
+            {
+                timeout: slowed(60000),
+                message:
+                    "Check never finished playing a narration: either none played to its end (playedToTheEnd), or the button did not go back to one Check button showing a play picture (checkPictures).",
+            },
+        )
+        .toMatchObject({ over: true });
+    return await getPlays(page);
+}
+
+/**
+ * The length, in seconds, of the audio in an mp3 file, as the toolbox's browser decodes it. For
+ * telling apart which of several files a narration play came from.
+ */
+export async function measureMp3Duration(
+    page: Page,
+    mp3Path: string,
+): Promise<number> {
+    const base64 = fs.readFileSync(Path.resolve(mp3Path)).toString("base64");
+    return await toolboxFrame(page).evaluate(async (data) => {
+        const audio = new Audio(`data:audio/mpeg;base64,${data}`);
+        await new Promise<void>((resolve, reject) => {
+            audio.addEventListener("loadedmetadata", () => resolve());
+            audio.addEventListener("error", () =>
+                reject(new Error("The browser could not read the mp3.")),
+            );
+        });
+        return audio.duration;
+    }, base64);
+}
+
+/**
+ * The length, in seconds, that Bloom noted (data-duration) for the whole-text-box recording of the
+ * `languageTag` box of the first group that `groupSelector` finds, or null when it noted none.
+ */
+export async function getWholeBoxRecordedLength(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+): Promise<number | null> {
+    const value = await editablePageFrame(page)
+        .locator(groupSelector)
+        .first()
+        .locator(`.bloom-editable[lang="${languageTag}"]`)
+        .getAttribute("data-duration");
+    return value ? parseFloat(value) : null;
+}
+
+/**
+ * The tool's Check button. It has no id and its label is localized, so it is found by its picture,
+ * which changes with its state (play_enabled, play_expected, and pause_yellow while playing). The
+ * button itself ignores the pointer; its picture takes the click.
+ */
+function checkButton(page: Page): Locator {
+    return toolboxFrame(page).locator(
+        ["play_enabled.svg", "play_expected.svg", "pause_yellow.svg"]
+            .map((p) => `button:has(img[src$="/${p}"])`)
+            .join(", "),
+    );
+}
+
+/**
+ * Have the player note every narration it plays to its end, so that getPlays can read them back.
+ * Starts the notes afresh. The player may be in any frame, so every frame listens.
+ */
+async function recordPlays(page: Page): Promise<void> {
+    for (const frame of page.frames()) {
+        await frame.evaluate(() => {
+            interface IWindowWithPlays {
+                e2eEndedPlays?: { url: string; duration: number }[];
+                e2eListeningForPlays?: boolean;
+            }
+            const w = window as unknown as IWindowWithPlays;
+            w.e2eEndedPlays = [];
+            if (w.e2eListeningForPlays) return;
+            w.e2eListeningForPlays = true;
+            // "ended" does not bubble, so listen while it is on its way down to the player.
+            document.addEventListener(
+                "ended",
+                (event) => {
+                    const media = event.target as HTMLMediaElement;
+                    w.e2eEndedPlays?.push({
+                        url: media.currentSrc || media.src,
+                        duration: media.duration,
+                    });
+                },
+                true,
+            );
+        });
+    }
+}
+
+/** The narrations that recordPlays noted as played to their end. */
+async function getPlays(page: Page): Promise<INarrationPlay[]> {
+    const plays: INarrationPlay[] = [];
+    for (const frame of page.frames()) {
+        const inFrame = await frame.evaluate(
+            () =>
+                (
+                    window as unknown as {
+                        e2eEndedPlays?: { url: string; duration: number }[];
+                    }
+                ).e2eEndedPlays ?? [],
+        );
+        for (const { url, duration } of inFrame) {
+            // The tool plays a narration through Bloom's audio/wavFile API, which names the file
+            // in its `id` parameter.
+            const parsed = new URL(url);
+            const path = decodeURIComponent(
+                parsed.searchParams.get("id") ?? parsed.pathname,
+            );
+            const file = path.split(/[\/]/).pop() ?? path;
+            plays.push({ file: file.replace(/\.[^.]*$/, ""), duration });
+        }
+    }
+    return plays;
+}
+
+/**
+ * The Talking Book tool's numbered and other buttons, by their English labels: the ones that
+ * record (Speak), play the current segment (Check), split a whole-text-box recording (Adjust
+ * Timings, shown only in whole-text-box mode), move the current segment, delete its recording, or
+ * play the page.
+ */
+export type TalkingBookButtonName =
+    | "Speak"
+    | "Check"
+    | "Adjust Timings"
+    | "Next"
+    | "Back"
+    | "Clear"
+    | "Listen";
+
+const BUTTON_LABEL: Record<
+    TalkingBookButtonName,
     { key: string; english: string }
 > = {
+    Speak: {
+        key: "EditTab.Toolbox.TalkingBookTool.SpeakLabel",
+        english: "Speak",
+    },
+    Check: {
+        key: "EditTab.Toolbox.TalkingBookTool.CheckLabel",
+        english: "Check",
+    },
+    "Adjust Timings": {
+        key: "EditTab.Toolbox.TalkingBookTool.AdjustTimings",
+        english: "Adjust Timings...",
+    },
     Next: { key: "EditTab.Toolbox.TalkingBookTool.NextLabel", english: "Next" },
     Back: { key: "EditTab.Toolbox.TalkingBookTool.Back", english: "Back" },
+    Clear: { key: "EditTab.Toolbox.TalkingBookTool.Clear", english: "Clear" },
     Listen: {
         key: "EditTab.Toolbox.TalkingBookTool.Listen",
         english: "Listen to the whole page",
@@ -1187,14 +1427,66 @@ const NAVIGATION_BUTTON_LABEL: Record<
 };
 
 /**
+ * Every control of the Talking Book tool that acts on the page's text, except the microphone
+ * switcher: its buttons (TalkingBookButtonName) and the controls of its Advanced section that
+ * record or mark text. The Advanced section's two switches, which only show or hide things on the
+ * page, are not among them.
+ */
+export type TalkingBookControl =
+    | TalkingBookButtonName
+    | "Insert Segment Marker"
+    | "By Sentence"
+    | "By Whole Text Box"
+    | "Import Recording";
+
+/**
+ * Whether each of the Talking Book tool's controls (TalkingBookControl) is enabled now. Adjust
+ * Timings, which the tool shows only in whole-text-box mode, is left out when it is not shown;
+ * every other control must be there, and its absence throws. Opens the Advanced section, where the
+ * controls after the buttons are.
+ */
+export async function getTalkingBookControlStates(
+    page: Page,
+): Promise<Partial<Record<TalkingBookControl, boolean>>> {
+    const states: Partial<Record<TalkingBookControl, boolean>> = {};
+    for (const name of Object.keys(BUTTON_LABEL) as TalkingBookButtonName[]) {
+        const button = await talkingBookButton(page, name);
+        const count = await button.count();
+        if (count === 0 && name === "Adjust Timings") continue;
+        if (count !== 1)
+            throw new Error(
+                `The Talking Book tool should show one "${name}" button, but ${count} were found.`,
+            );
+        states[name] = await button.isEnabled();
+    }
+    await openAdvancedSection(page);
+    const frame = toolboxFrame(page);
+    states["Insert Segment Marker"] = await frame
+        .locator("#insert-segment-marker-button")
+        .isEnabled();
+    states["By Sentence"] = await recordingModeRadio(
+        page,
+        "By Sentence",
+    ).isEnabled();
+    states["By Whole Text Box"] = await recordingModeRadio(
+        page,
+        "By Whole Text Box",
+    ).isEnabled();
+    states["Import Recording"] = await frame
+        .locator("#import-recording-button")
+        .isEnabled();
+    return states;
+}
+
+/**
  * The button of one of the Talking Book tool's controls. The controls have no id; each is a row
  * whose button sits beside the localized label (TalkingBookToolControls.tsx TalkingBookButton).
  */
 async function talkingBookButton(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<Locator> {
-    const { key, english } = NAVIGATION_BUTTON_LABEL[which];
+    const { key, english } = BUTTON_LABEL[which];
     const label = await getUiString(page, key, english);
     const exactly = new RegExp(
         `^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
@@ -1209,13 +1501,13 @@ async function talkingBookButton(
 /** Whether the Talking Book tool's `which` button is enabled. */
 export async function isTalkingBookButtonEnabled(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<boolean> {
     const button = await talkingBookButton(page, which);
     await expect(
         button,
         `The Talking Book tool should show one "${which}" button.`,
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     return button.isEnabled();
 }
 
@@ -1225,13 +1517,13 @@ export async function isTalkingBookButtonEnabled(
  */
 export async function clickTalkingBookButton(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<void> {
     const button = await talkingBookButton(page, which);
     await expect(
         button,
         `The Talking Book tool's "${which}" button should be enabled.`,
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.locator("img").click();
 }
 

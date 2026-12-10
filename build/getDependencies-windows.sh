@@ -20,11 +20,20 @@ cd "$(dirname "$0")"
 # *** Functions ***
 force=0
 clean=0
+# The fallback that CI (.github/actions/bloom-setup) keeps for a night when build.palaso.org fails.
+# -s <folder>: once every dependency is in place, also copy the downloads into <folder>, which CI
+# saves to its cache. -o <folder>: download nothing; take each dependency that is missing from
+# <folder>, where CI restored an earlier run's copy, then unzip and check them as usual. Each
+# folder is an absolute path, laid out like the repository.
+save_to=""
+restore_from=""
 
-while getopts fc opt; do
+while getopts fcs:o: opt; do
 	case $opt in
 		f) force=1 ;;
 		c) clean=1 ;;
+		s) save_to=$(cygpath -u "$OPTARG") ;;
+		o) restore_from=$(cygpath -u "$OPTARG") ;;
 	esac
 done
 
@@ -39,6 +48,8 @@ failures=()
 # say what actually matters to the developer: is anything missing, or do we have a complete
 # set that we simply could not check for updates?
 destinations=()
+# The files that -o took from the saved copy.
+restored=()
 borrowed_dest=()
 borrowed_from=()
 verified=()
@@ -48,6 +59,25 @@ seeded_dest=""
 seeded_source=""
 extraction_failed=0
 deleted_a_corrupt_zip=0
+
+# Windows' own tar.exe tests and extracts the zips: it is bsdtar, which reads zip files, unlike the
+# GNU tar in Git Bash. Git Bash's unzip is no use here, because Git for Windows no longer ships it.
+windows_tar="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+
+# Tests the zip $1 without extracting it, by decompressing every entry to nowhere, which checks
+# each entry's CRC. Returns 0 when the archive is usable and 1 when it is at fault: tar reports
+# every error of its own as 1, and with no disk to fill, those errors are the archive's. 126 and
+# 127 mean that tar.exe is missing or would not start.
+test_zip() {
+	"$windows_tar" -xOf "$1" > /dev/null 2>&1
+}
+
+# Extracts the zip $1 into the folder $2, replacing only the files there that are older than the
+# archive's, so that a run with nothing new writes nothing. Returns tar's exit code.
+unpack_zip() {
+	# tar -C needs the folder to be there already.
+	mkdir -p "$2" && "$windows_tar" -xf "$1" --keep-newer-files -C "$2"
+}
 
 # Note that the file now at $1 was checked against the server during this run -- either it
 # came down fresh or the server said our copy was current. Borrowing from another worktree
@@ -308,9 +338,7 @@ seed_from_sibling_worktree() {
 		fi
 		case "$candidate" in
 			*.zip)
-				# exit code 1 is only a warning; 2 and up (or a missing unzip) mean we should not risk it
-				unzip -tqq "$candidate" > /dev/null 2>&1
-				if [ "$?" -ge 2 ]
+				if ! test_zip "$candidate"
 				then
 					continue
 				fi
@@ -348,6 +376,20 @@ copy_auto() {
 		rm -f ""$2""
 	else
 		destinations+=("$2")
+		if [ -n "$restore_from" ]
+		then
+			# A file on disk now was downloaded during this run, so it is newer than the saved copy.
+			if { [ ! -s "$2" ] || looks_like_html "$2"; } && [ -s "$restore_from/${2#../}" ]
+			then
+				cp -p "$restore_from/${2#../}" "$2"
+				restored+=("${2#../}")
+			fi
+			if [ ! -s "$2" ] || looks_like_html "$2"
+			then
+				note_failure "$2 is not on disk, and $restore_from has no copy of it"
+			fi
+			return
+		fi
 		seeded_dest=""
 		seeded_source=""
 		# Borrowing needs no network, so do it even when the server has stopped answering: it leaves
@@ -526,9 +568,9 @@ copy_wget() {
 #     revision: latest.lastSuccessful
 #     paths: {"PodcastUtilities.PortableDevices.dll"=>"lib/dotnet", "PodcastUtilities.PortableDevices.pdb"=>"lib/dotnet", "Interop.PortableDeviceApiLib.dll"=>"lib/dotnet", "Interop.PortableDeviceTypesLib.dll"=>"lib/dotnet"}
 #     VCS: https://github.com/BloomBooks/PodcastUtilities.git [refs/heads/master]
-# [2] build: Bloom Help 6.5 (Bloom_Help_BloomHelp65)
+# [2] build: Bloom Help 6.6 (Bloom_Help_BloomHelp66)
 #     project: Help
-#     URL: https://build.palaso.org/buildConfiguration/Bloom_Help_BloomHelp65?mode=builds
+#     URL: https://build.palaso.org/buildConfiguration/Bloom_Help_BloomHelp66?mode=builds
 #     clean: false
 #     revision: latest.lastSuccessful
 #     paths: {"*.chm"=>"DistFiles"}
@@ -571,11 +613,11 @@ copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableD
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/PodcastUtilities.PortableDevices.pdb ../lib/dotnet/PodcastUtilities.PortableDevices.pdb
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/Interop.PortableDeviceApiLib.dll ../lib/dotnet/Interop.PortableDeviceApiLib.dll
 copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_PortableDevicesFromPodcastUtitlies/latest.lastSuccessful/Interop.PortableDeviceTypesLib.dll ../lib/dotnet/Interop.PortableDeviceTypesLib.dll
-copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_Help_BloomHelp65/latest.lastSuccessful/Bloom.chm ../DistFiles/Bloom.chm
+copy_auto https://build.palaso.org/guestAuth/repository/download/Bloom_Help_BloomHelp66/latest.lastSuccessful/Bloom.chm ../DistFiles/Bloom.chm
 copy_auto https://build.palaso.org/guestAuth/repository/download/XliffForHtml_WindowsMasterContinuous/latest.lastSuccessful/HtmlXliff.exe ../lib/dotnet/HtmlXliff.exe
 copy_auto https://build.palaso.org/guestAuth/repository/download/XliffForHtml_WindowsMasterContinuous/latest.lastSuccessful/HtmlXliff.pdb ../lib/dotnet/HtmlXliff.pdb
 copy_auto https://build.palaso.org/guestAuth/repository/download/XliffForHtml_WindowsMasterContinuous/latest.lastSuccessful/HtmlAgilityPack.dll ../lib/dotnet/HtmlAgilityPack.dll
-# Calling unzip directly and ignoring the result (as this used to) leaves the destination
+# Extracting an archive without checking the result leaves the destination
 # silently empty or half-populated when a download was damaged or never happened. So check
 # the archive first, and throw away a bad one so that the next run downloads it again
 # instead of trusting its timestamp.
@@ -592,49 +634,43 @@ extract_zip() {
 	fi
 	# Test the archive before unpacking it, reading the exit code carefully, because the wrong
 	# reading here deletes a good download and then re-fetches and deletes it again for ever.
-	# 0 and 1 both mean the archive is usable (1 is a warning, such as extra bytes around it).
-	# 2, 3 and 9 mean the archive itself is at fault -- a truncated download, or an error page
-	# saved under a .zip name, both of which this unzip reports as 9. Anything else (out of
-	# memory, disk full, a compression method it lacks, unzip missing altogether) is about this
-	# machine rather than the download, so the archive is left alone.
-	unzip -tqq "$1" > /dev/null 2>&1
+	# 1 means the archive itself is at fault -- a truncated download, or an error page saved under
+	# a .zip name. 126 and 127 mean tar.exe is missing or would not start, and anything else is
+	# about this machine too, so in those cases the archive is left alone.
+	test_zip "$1"
 	local test_status=$?
-	if [ "$test_status" == "127" ]
-	then
-		extraction_failed=1
-		note_failure "cannot extract $1 into $2: unzip is not installed. Leaving the archive alone; install unzip (Git Bash ships it) and run this again."
-		return
-	fi
 	case "$test_status" in
-		0|1)
+		0)
 		;;
-		2|3|9)
+		1)
 			extraction_failed=1
 			deleted_a_corrupt_zip=1
 			if [ -d "$2" ] && [ -n "$(ls -A "$2" 2>/dev/null)" ]
 			then
-				note_failure "cannot extract $1 into $2: it is not a valid zip file (unzip test exit code $test_status -- a failed or truncated download?). Deleted it so the next run fetches it afresh; what an earlier run extracted into $2 is still there."
+				note_failure "cannot extract $1 into $2: it is not a valid zip file (a failed or truncated download?). Deleted it so the next run fetches it afresh; what an earlier run extracted into $2 is still there."
 			else
-				note_failure "cannot extract $1 into $2: it is not a valid zip file (unzip test exit code $test_status -- a failed or truncated download?). Deleted it so the next run fetches it afresh, and nothing has been extracted into $2."
+				note_failure "cannot extract $1 into $2: it is not a valid zip file (a failed or truncated download?). Deleted it so the next run fetches it afresh, and nothing has been extracted into $2."
 			fi
 			rm -f "$1"
 			return
 		;;
+		126|127)
+			extraction_failed=1
+			note_failure "cannot extract $1 into $2: Windows' own $windows_tar is missing or would not start (exit code $test_status). Leaving the archive alone."
+			return
+		;;
 		*)
 			extraction_failed=1
-			note_failure "cannot test $1 before extracting it into $2: unzip exit code $test_status, which is about this machine rather than the archive. Leaving the archive alone."
+			note_failure "cannot test $1 before extracting it into $2: tar exit code $test_status, which is about this machine rather than the archive. Leaving the archive alone."
 			return
 		;;
 	esac
-	unzip -uqo "$1" -d "$2"
-	# unzip's exit code 1 means "it worked, with warnings" (a filename it had to adjust, say), so
-	# only 2 and up are real failures. Treating 1 as a failure would fail the whole of init.sh
-	# over a cosmetic complaint.
+	unpack_zip "$1" "$2"
 	local status=$?
-	if [ "$status" -ge 2 ]
+	if [ "$status" != "0" ]
 	then
 		extraction_failed=1
-		note_failure "failed to extract $1 into $2 (unzip exit code $status)"
+		note_failure "failed to extract $1 into $2 (tar exit code $status)"
 	fi
 }
 
@@ -649,6 +685,28 @@ extract_zip ../Downloads/Lame.zip "../lib/lame"
 extract_zip ../Downloads/gm64.zip "../lib"
 extract_zip ../Downloads/ffmpeg.zip "../lib"
 
+if [ ${#restored[@]} -ne 0 ]
+then
+	echo "::warning title=Cached binary dependencies::Downloading from build.palaso.org failed, so ${#restored[@]} of ${#destinations[@]} binary dependencies come from the copy that an earlier run saved: ${restored[*]}"
+fi
+
 # exit non-zero (with a summary) if anything above failed
 report_failures
+
+copy_for_cache() {
+	rm -rf "$save_to" || return 1
+	local destination
+	for destination in "${destinations[@]}"
+	do
+		mkdir -p "$save_to/$(dirname "${destination#../}")" || return 1
+		cp -p "$destination" "$save_to/${destination#../}" || return 1
+	done
+}
+
+# Every dependency is in place by now, so failing to copy them for the cache must not fail the run.
+if [ -n "$save_to" ] && ! copy_for_cache
+then
+	rm -rf "$save_to"
+	echo "::warning title=Binary dependencies not cached::Could not copy the binary dependencies to $save_to, so this run saves none to the cache."
+fi
 # End of script

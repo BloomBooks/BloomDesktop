@@ -33,6 +33,7 @@ import {
     changeInlineImagePicture,
     getInlineImages,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-paste", languages: ["en"] },
@@ -63,7 +64,7 @@ const allImages = async (page: import("@playwright/test").Page) =>
 test("pasting text that contains a picture does not produce two pictures with one identity [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Paste");
     await addPage(page, "Just Text");
@@ -125,7 +126,7 @@ test("pasting text that contains a picture does not produce two pictures with on
     // so wait until the block's text is longer. That shows the paste has happened.
     await expect
         .poll(async () => ((await block.textContent()) ?? "").length, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 `The paste never changed the block's text, so nothing was pasted and this test ` +
                 `is measuring nothing. Ctrl+A inside a contenteditable may not have selected ` +
@@ -171,7 +172,7 @@ test("pasting text that contains a picture does not produce two pictures with on
 test("pasting a picture into a front-matter field does not put markup in the data div [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The menu does not offer "Insert Image" in a data-book field. Such a field is stored as
     // markup in the data div and written back into every element with the same key, so a picture
     // in the title field would put the wrapper's markup into the book's title. A paste can still
@@ -223,7 +224,7 @@ test("pasting a picture into a front-matter field does not put markup in the dat
     // change to the credits field's markup shows that the paste happened, whatever it produced.
     await expect
         .poll(async () => await title.evaluate((e) => e.innerHTML), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The paste never changed the credits field, so nothing was pasted and this " +
                 "test is measuring nothing.",

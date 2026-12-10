@@ -29,6 +29,7 @@ import {
     setupInlineImages,
 } from "./inlineImages";
 import { kInlineImageClass } from "./inlineImageConstants";
+import { noteBoxesSetUp } from "./boxesSetUp";
 import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
@@ -50,6 +51,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -89,6 +91,8 @@ import "../../lib/long-press/jquery.longpress.js";
 import {
     doWhenWorkspaceBundleLoaded,
     getToolboxBundleExports,
+    getWorkspaceBundleExports,
+    isLiveEditTabPage,
 } from "./workspaceFrames";
 import { handleUndo } from "../undo/pageUndo";
 import { showInvisibles, hideInvisibles } from "./showInvisibles";
@@ -96,7 +100,7 @@ import { showInvisibles, hideInvisibles } from "./showInvisibles";
 //promise may be needed to run tests with phantomjs
 //import promise = require('es6-promise');
 //promise.Promise.polyfill();
-import axios from "axios";
+import { activateLongPressFor } from "./longPressSetup";
 import { post, postBoolean, postJson } from "../../utils/bloomApi";
 import { showRequestStringDialog } from "../../react_components/RequestStringDialog";
 
@@ -127,7 +131,6 @@ import PlaceholderProvider from "./PlaceholderProvider";
 import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
 import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
-import { resetAbovePageControls } from "./AbovePageControls";
 import { trackCkeditorChanges } from "../undo/ckeditorChanges";
 import { keepTypingWhenCkEditorLoads } from "./keepTypingWhenCkEditorLoads";
 import { theOneUndoStack } from "../undo/UndoStack";
@@ -136,6 +139,7 @@ import {
     readClipboardText,
     writeClipboardText,
 } from "../../utils/bloomClipboard";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -169,6 +173,21 @@ function focusTextBoxOnNewPage(textBox: Element): void {
     (textBox as HTMLElement).focus({
         preventScroll: isShowingOtherPagesHere(),
     });
+}
+
+// Starts noting whether the user presses the mouse (or touches) anywhere in this page. The function
+// returned stops noting and says whether they did. Code that moves the focus after a delay uses it
+// so as not to undo a click that the user made in the meantime (BL-17300).
+function startNotingAPress(): () => boolean {
+    let pressed = false;
+    const note = () => {
+        pressed = true;
+    };
+    document.addEventListener("pointerdown", note, { capture: true });
+    return () => {
+        document.removeEventListener("pointerdown", note, { capture: true });
+        return pressed;
+    };
 }
 
 function isBrOrWhitespace(node) {
@@ -365,30 +384,11 @@ function AddEditKeyHandlers(container) {
         }
     });
 
+    // Ctrl+R is a reload key in WebView2, and reloading the page being edited is never what the
+    // user wants, so swallow it.
     $(document).on("keydown", (e) => {
-        // Ctrl+R: right justify
         if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "r") {
             e.preventDefault();
-            document.execCommand("justifyright", false);
-            return;
-        }
-        // Ctrl+L: left justify
-        if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "l") {
-            e.preventDefault();
-            document.execCommand("justifyleft", false);
-            return;
-        }
-        // Ctrl+Shift+E: center (matches Google Docs behavior)
-        if (
-            e.ctrlKey &&
-            e.shiftKey &&
-            !e.altKey &&
-            e.key &&
-            e.key.toLowerCase() === "e"
-        ) {
-            e.preventDefault();
-            document.execCommand("justifycenter", false);
-            return;
         }
     });
 
@@ -511,7 +511,13 @@ export function AddLanguageTags(container) {
 // than once per box. (The tag is drawn by an absolutely positioned :after, so it does not change a
 // box's width.)
 export function addLanguageTagsToBoxes(boxes: JQuery) {
-    const editableBoxes = boxes.filter("[contentEditable=true]").toArray();
+    // An AI translation's box keeps the name stored with it (see languageName.ts), even where
+    // languageTagFor would give it no tag: removing the attribute would lose the name from the
+    // book when the page is saved.
+    const editableBoxes = boxes
+        .filter("[contentEditable=true]")
+        .toArray()
+        .filter((box) => !storedAiLanguageName(box));
     const tags = editableBoxes.map((box) => languageTagFor(box));
     editableBoxes.forEach((box, index) => {
         // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
@@ -558,14 +564,10 @@ function languageTagFor(box: HTMLElement): string | undefined {
         return undefined;
     }
 
-    let whatToSay = "";
-    if (key !== undefined) {
-        whatToSay = theOneLocalizationManager.getText(key);
-        if (!whatToSay) {
-            whatToSay = key; //just show the code
-        }
+    if (key === undefined) {
+        return "";
     }
-    return whatToSay;
+    return languageNameForBox(box);
 }
 
 function SetBookCopyrightAndLicenseButtonVisibility(container) {
@@ -593,7 +595,11 @@ export function SetupThingsSensitiveToStyleChanges(container: HTMLElement) {
 // Gives each group the font size of its main box, so that we can use em units when setting
 // padding of the translation group. Every size is read before any is written, so the page's
 // styles are worked out once however many groups there are.
+// A box whose style names no size of its own (such as Normal) inherits the group's size, so the
+// size an earlier call gave the group is cleared before the boxes are measured; otherwise a box
+// switched to such a style would keep the size of the style it had before.
 export function matchGroupFontSizesToLanguage1(groups: HTMLElement[]) {
+    groups.forEach((group) => group.style.removeProperty("font-size"));
     const sizes = groups.map((group) => {
         // If visibility is under the control of the appearance system for this field the child we
         // want has bloom-contentFirst, otherwise, bloom-content1.
@@ -988,7 +994,11 @@ export function SetupElements(
     // bloomQtipUtils.mightCauseHorizontallyOverlappingBubbles(); see the comment on this last method.
     // For getting focus set reliably, it seems best to do this whole loop inside one delay, rather than
     // have separate delays invoked each time through the loop.
+    const stopNotingAPress = startNotingAPress();
     setTimeout(() => {
+        // A click made during the delay put the focus where the user wants it, so the code
+        // below must not move it (BL-17300).
+        const userPressedDuringTheDelay = stopNotingAPress();
         makeSourceBubblesIntoQtips(bubbleDivs, divsThatHaveSourceBubbles);
         BloomSourceBubbles.setupSizeChangedHandling(divsThatHaveSourceBubbles);
         if (theOneCanvasElementManager.isCanvasElementEditingOn) {
@@ -1059,7 +1069,7 @@ export function SetupElements(
                 return;
             }
 
-            if (elementToFocus !== "none") {
+            if (elementToFocus !== "none" && !userPressedDuringTheDelay) {
                 // the check for visibility-code-on here prevents focusing a bloom-editable that we are just
                 // showing as a prompt.
                 const focusable = elementToFocus
@@ -1164,6 +1174,9 @@ export function SetupElements(
     const editableJQuery = $(container).find(".bloom-editable");
 
     activateLongPressFor(editableJQuery);
+    // So that a table operation that follows does not set these boxes up a second time, while it
+    // still sets up the copies it makes of them.
+    noteBoxesSetUp(editableJQuery);
 
     // make any added over-picture elements draggable and clickable
     if (theOneCanvasElementManager) {
@@ -1171,7 +1184,6 @@ export function SetupElements(
     }
 
     AddXMatterLabelAfterPageLabel(container);
-    ConstrainContentsOfPageLabel(container);
 }
 
 function prepareSourceAndHintBubbles(container: HTMLElement): {
@@ -1269,28 +1281,53 @@ function SetupCustomMissingTitleStylesheet() {
 
 const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
 
-function ConstrainContentsOfPageLabel(_container) {
-    const pageLabel = <HTMLDivElement>(
-        document.getElementsByClassName("pageLabel")[0]
+// The label of a page of a template book, which Bloom marks contenteditable: the template's author
+// can rename the page.
+function getTemplatePageLabel(): HTMLElement | null {
+    return document.querySelector(
+        ".bloom-page .pageLabel[contenteditable='true']",
     );
+}
+
+/**
+ * A page of a template book has a label that the template's author can rename. The label is edited
+ * in the bar of controls above the page (see AbovePageControls.tsx); this shows the page's label
+ * there, as the page is set up. The bar translates it. After that, the label changes only when the
+ * bar sets it.
+ */
+function offerTemplatePageLabelAbovePage(): void {
+    // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
+    // live page, and must not put its label in the bar.
+    if (!isLiveEditTabPage()) return;
+    const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    $(pageLabel).blur((_event) => {
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        pageLabel.innerText = pageLabel.innerText
-            .split(/[\/\\*:?"<>|]/)
-            .join("");
-        // characters that mess something else up, found through experimentation
-        pageLabel.innerText = pageLabel.innerText.split(/[#%\r\n]/).join("");
-        // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
-        let localizationAttr = pageLabel.getAttribute("data-i18n");
-        if (
-            localizationAttr !== null &&
-            localizationAttr.startsWith(pageLabelL18nPrefix)
-        ) {
-            localizationAttr = pageLabelL18nPrefix + pageLabel.innerText;
-            pageLabel.setAttribute("data-i18n", localizationAttr);
-        }
-    });
+    // The key of a label that has a translation is the prefix followed by the label in English
+    // (setTemplatePageLabel keeps it so). The page's localization may already have put the
+    // translation in the label itself, so the English comes from the key.
+    const l10nKey = pageLabel.getAttribute("data-i18n") ?? undefined;
+    const english = l10nKey?.startsWith(pageLabelL18nPrefix)
+        ? l10nKey.slice(pageLabelL18nPrefix.length)
+        : (pageLabel.textContent ?? "");
+    getWorkspaceBundleExports().showTemplatePageLabel(l10nKey, english);
+}
+
+/**
+ * Set the label of the page being edited, a page of a template book, to the text, less the
+ * characters a label may not have. Called by the bar of controls above the page, through the page
+ * frame's exports.
+ */
+export function setTemplatePageLabel(text: string): void {
+    const pageLabel = getTemplatePageLabel()!;
+    const label = cleanTemplatePageLabel(text);
+    pageLabel.textContent = label;
+    // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
+    const localizationAttr = pageLabel.getAttribute("data-i18n");
+    if (
+        localizationAttr !== null &&
+        localizationAttr.startsWith(pageLabelL18nPrefix)
+    ) {
+        pageLabel.setAttribute("data-i18n", pageLabelL18nPrefix + label);
+    }
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1328,6 +1365,7 @@ function OneTimeSetup() {
     hookupLinkHandler();
     setupDragActivityTabControl();
     setupPageLayoutMenu();
+    offerTemplatePageLabelAbovePage();
     setupTextContextMenu();
 }
 
@@ -1621,10 +1659,13 @@ function cleanCloneOfPageForSave(
     // live page and writes into the clone.
     //
     // Only when canvas-element editing is on: otherwise this would write balloon position and tail
-    // data on pages where editing is suspended (the Image Description and Motion tools, a game page
-    // in Play mode), whose balloon data a save must leave as it found it.
+    // data on pages where editing is suspended (the Image Description tool, a game page in Play
+    // mode), whose balloon data a save must leave as it found it.
     if (theOneCanvasElementManager.isCanvasElementEditingOn) {
-        theOneCanvasElementManager.prepareCloneOfPageForSave(clonedPage);
+        theOneCanvasElementManager.prepareCloneOfPageForSave(
+            livePage,
+            clonedPage,
+        );
     }
 
     // The toolbox is in a separate iframe, hence the call to getToolboxBundleExports(). (Off-screen,
@@ -1792,9 +1833,6 @@ export const pageUnloading = () => {
     getToolboxBundleExports()
         ?.getTheOneToolbox()
         ?.releaseElementsForTools(document.body);
-    // Unmount the React root for the controls above the page and re-enable the toolbox (the
-    // Change Layout toggle disables it).
-    resetAbovePageControls();
 };
 
 export function topBarButtonClick(button: { command: string }) {
@@ -2086,71 +2124,6 @@ async function pasteImpl(imageAvailable: boolean) {
         }
         scheduleMarkupUpdateAfterPaste();
     }
-}
-
-export function activateLongPressFor(jQuerySetOfMatchedElements) {
-    const ensureLongPressPluginLoaded = async (): Promise<boolean> => {
-        if (typeof $.fn.longPress === "function") {
-            return true;
-        }
-
-        try {
-            await import("../../lib/long-press/jquery.longpress.js");
-        } catch (e) {
-            console.error("Failed to import longpress plugin:", e);
-            return false;
-        }
-
-        if (typeof $.fn.longPress !== "function") {
-            console.error(
-                "Longpress plugin import completed, but $.fn.longPress is still undefined.",
-            );
-            return false;
-        }
-
-        return true;
-    };
-
-    // using axios directly because we already have a catch...though not obviously better than the Bloom Api one?
-    axios
-        .get("/bloom/api/keyboarding/useLongpress")
-        .then(async (response) => {
-            if (response.data) {
-                const pluginIsLoaded = await ensureLongPressPluginLoaded();
-                if (!pluginIsLoaded) {
-                    return;
-                }
-
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "BookEditor.CharacterMap.Instructions",
-                        "To select, use your mouse wheel or point at what you want, or press the key shown in purple. Finally, release the key that you pressed to show this list.",
-                        "",
-                    )
-                    .done((translation) => {
-                        jQuerySetOfMatchedElements.longPress({
-                            instructions:
-                                "<div class='instructions'>" +
-                                translation +
-                                "</div>",
-                        });
-                    });
-            } else {
-                console.log("Longpress disabled");
-            }
-        })
-        .catch((e) => console.log("useLongpress query failed:" + e));
-}
-
-/**
- * True when long-press is attached to this text box, so that holding a letter down in it offers
- * the letter's special characters. activateLongPressFor attaches it only after Bloom has answered
- * two requests, and nothing on the page shows when it has. For the e2e suite, which waits on this
- * before it holds a key down.
- */
-export function isLongPressAttachedTo(element: Element): boolean {
-    // The name the plugin keeps its instance under: "plugin_" + pluginName in jquery.longpress.js.
-    return $.data(element, "plugin_longPress") !== undefined;
 }
 
 export function IsPageXMatter($target: JQuery): boolean {

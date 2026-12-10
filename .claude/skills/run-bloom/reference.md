@@ -60,6 +60,14 @@ node .claude/skills/run-bloom/launcherControl.mjs --shutdown --json             
 - **The workspace page's URL changes.** Each launch and each collection reopen serves the shell
   from a new `Temp/bloomXXXX.htm`, so find the page by its title, `ReactControl (Vite
   appBundle)`, not by a remembered URL.
+- **Never reload the workspace page** (`page.reload()` over CDP, `location.reload()`). Its URL
+  names that temporary `bloomXXXX.htm`, which Bloom writes only once. When
+  the file is gone, a reload gets "File not found" and leaves the window blank, and
+  `switchWorkspaceTab.mjs` then finds no tabs. The file can go while Bloom still shows it:
+  a Bloom that holds the single-instance token (a developer's Bloom started without
+  `--automation`) deletes every `bloom*` file in `%TEMP%` when it exits
+  (`TempFile.CleanupTempFolder` in `Program.cs`). To reset the UI, switch tabs; when the window
+  is already blank, `launcherControl.mjs --restart` is the way back.
 - `/status` reports `sourceChangedSinceReady`: whether dotnet watch has seen C# changes since the
   current Bloom became ready, so whether `--restart` would incorporate anything. Bloom polls the
   same field (when launched via `--launcher-port`, see `DevLauncher.cs`) for its dev-only restart
@@ -323,7 +331,8 @@ browser cannot attach to an existing CDP endpoint.
 Verified driving the real Bloom.exe WebView2 with Playwright's `chromium.connectOverCDP`.
 
 - **The page frame reloads.** After a tab switch or page change, re-find the `page` frame and poll
-  until your target selector exists (e.g. `.bloom-page`) before acting.
+  until your target selector exists (e.g. `.bloom-page`) before acting. Never reload the
+  workspace page itself (see "Never reload the workspace page" under "Launcher control").
 - **Click editables with `{force:true}`.** Bloom overlays a format gear (`#formatButton`,
   `.bloom-ui`) on a focused editable, and it intercepts normal clicks ("subtree intercepts pointer
   events"). Re-query the editables between cells; the DOM can re-render.
@@ -424,10 +433,14 @@ developer's own.
   its BOM. `Get-Content -Raw` decodes it in the ANSI code page, and writing that back garbles every
   non-ASCII collection path in `user.config`'s recent list.
 
+- **A background (`--dont-disturb`) Bloom leaves a closed MUI menu on screen.** Because its
+  window stays in the background (see `--ensure-running` above), the web view's animations
+  stall, and a menu that you chose from stays drawn mid fade-out. A screenshot taken after
+  choosing a menu item therefore still shows the menu, although the choice took effect: check
+  the choice in the DOM, not in the picture.
 - **Port 8089 is first-come, not per-worktree.** Bloom starts at 8089 and falls forward when it
   is taken, so a second worktree's Bloom lands on 8092/8094 without complaint. Anything that
-  hard-codes 8089 (the canvas e2e suite's default `BLOOM_CANVAS_E2E_URL`) drives whichever Bloom
-  got there first.
+  hard-codes 8089 drives whichever Bloom got there first.
 - **`data-toolid` means two things in the toolbox.** A section header's icon carries the tool's
   canonical id (`canvas`); the panel body carries the persisted "Tool"-suffixed name
   (`canvasTool`). A selector matching both finds the 16px icon first, which reads as "the panel

@@ -22,6 +22,7 @@ import {
     openOtherCollection,
     readCollectionChooserCards,
 } from "../helpers/collection";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "recent-first", languages: ["en"] },
@@ -41,7 +42,7 @@ test("The Other Collection dialog offers the ten most recent collections and ope
     step,
 }) => {
     // Twelve times Bloom closes its whole workspace and builds it again on another collection.
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     const firstCollection = bloomApp.collectionDir;
     // Oldest first: the order in which the test opens them.
     const opened: string[] = [firstCollection];

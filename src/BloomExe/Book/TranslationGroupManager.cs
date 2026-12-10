@@ -167,11 +167,14 @@ namespace Bloom.Book
                 )
             )
             {
-                var englishText = editableDiv.InnerText;
+                // The template's markup puts the closing tag on its own line, so the text ends in
+                // a newline and indentation that the English the lookups fall back to does not.
+                var englishText = editableDiv.InnerText.Trim();
                 var l10nId = editableDiv.GetAttribute("data-i18n");
                 if (String.IsNullOrWhiteSpace(l10nId))
                     continue;
 
+                var group = (SafeXmlElement)editableDiv.ParentNode;
                 foreach (var uiLanguage in LocalizationManager.GetAvailableLocalizedLanguages())
                 {
                     // The pseudo-locale is a UI-testing device, not a translation; this loop
@@ -188,11 +191,16 @@ namespace Bloom.Book
                     );
                     if (translation == englishText)
                         continue;
+                    // Two of L10NSharp's language tags can shorten to the same one ("qaa-x-test"
+                    // and "qaa", "pt-PT" and "pt-BR"); the group gets one box per language.
+                    var lang = IetfLanguageTag.GetGeneralCode(uiLanguage);
+                    if (HtmlDom.GetEditableChildInLang(group, lang) != null)
+                        continue;
                     var newEditableDiv = ownerDoc.CreateElement("div");
                     newEditableDiv.SetAttribute("class", "bloom-editable");
-                    newEditableDiv.SetAttribute("lang", IetfLanguageTag.GetGeneralCode(uiLanguage));
+                    newEditableDiv.SetAttribute("lang", lang);
                     newEditableDiv.InnerText = translation;
-                    editableDiv.ParentNode.AppendChild(newEditableDiv);
+                    group.AppendChild(newEditableDiv);
                 }
 
                 editableDiv.RemoveAttribute("data-generate-translations");

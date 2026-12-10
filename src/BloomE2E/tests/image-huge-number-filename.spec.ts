@@ -31,6 +31,7 @@ import { chooseImageFileInChooser, getImagePlacement } from "../helpers/images";
 import { makeSolidColorPng } from "../helpers/paintedPixels";
 import { readPngSize } from "../helpers/screenshot";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "image-huge-number-filename", languages: ["en"] },
@@ -84,7 +85,7 @@ async function shownPictureName(page: Page): Promise<string> {
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "the page never showed its picture, loaded",
             },
         )
@@ -97,7 +98,7 @@ for (const huge of HUGE_NUMBERS) {
         bloomApp,
         step,
     }, testInfo) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // The picture menu's and the Image Chooser's helpers find them by English labels, and a
         // fresh Bloom takes the operating system's UI language.
         await setUiStateViaApi(bloomApp, "en", false);

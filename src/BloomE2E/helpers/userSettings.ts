@@ -10,6 +10,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { apiGetJson } from "./api";
+import { slowed } from "../fixtures/slowMode";
 
 /** Ask Bloom which folder it is keeping its user settings in. */
 export async function getUserSettingsFolder(page: Page): Promise<string> {
@@ -40,7 +41,7 @@ export async function readSavedUserSetting(
     const file = Path.join(folder, "user.config");
     if (!fs.existsSync(file)) return undefined;
     let xml = "";
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + slowed(5000);
     for (;;) {
         try {
             xml = fs.readFileSync(file, "utf8");
@@ -126,6 +127,23 @@ export function putSavedUserSetting(
         ),
         "utf8",
     );
+}
+
+/**
+ * Take one user setting out of the user.config in `folder`, so that the next Bloom to start there
+ * has the setting's default, as a newly installed Bloom does. Does nothing when there is no
+ * user.config yet or it does not hold the setting. Call it only while Bloom is stopped (inside a
+ * restart's callback), or Bloom's next save writes the setting back.
+ */
+export function removeSavedUserSetting(folder: string, name: string): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file)) return;
+    const xml = fs.readFileSync(file, "utf8");
+    const setting = new RegExp(
+        `[ \\t]*<setting name="${name}"[^>]*>[\\s\\S]*?</setting>\\r?\\n?`,
+    );
+    if (!setting.test(xml)) return;
+    fs.writeFileSync(file, xml.replace(setting, ""), "utf8");
 }
 
 /**

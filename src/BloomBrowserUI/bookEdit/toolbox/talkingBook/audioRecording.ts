@@ -43,7 +43,7 @@ import WebSocketManager, {
 } from "../../../utils/WebSocketManager";
 import { getEffectiveToolId } from "../toolbox";
 import * as React from "react";
-import { renderRoot } from "../../../utils/reactRender";
+import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import {
     IConfirmDialogProps,
     DialogResult,
@@ -190,6 +190,10 @@ export default class AudioRecording implements IAudioRecorder {
 
     // Tracks which element currently has the audio highlight (replaces DOM-based kAudioCurrent class lookup).
     private highlightedElement: HTMLElement | null = null;
+
+    // The page body that handleNewPageReady() last set up, so that a repeated call for the same
+    // page can tell it is one. handleToolHiding() clears it.
+    private pageBodySetUp?: HTMLElement;
 
     private showingImageDescriptions: boolean;
     public recordingMode: RecordingMode;
@@ -1577,6 +1581,35 @@ export default class AudioRecording implements IAudioRecorder {
         }
     }
 
+    // The durationchange event comes only when the player loads a recording. A recording that
+    // finished loading after its page was left had no element to note its length on, and the
+    // player does not load it again while it stays the current one (setCurrentAudioId), so
+    // playing it has to note the length that the player already knows. That replaces the length
+    // of an earlier recording of the same element, which the late one did not overwrite. (A
+    // length that is missing altogether Bloom also fills in when it saves the page:
+    // Book.AddMissingAudioDurations.)
+    private noteDurationOfLoadedRecording(player: HTMLMediaElement): void {
+        const current = this.getCurrentAudioSentence();
+        // The Motion tool's preview plays through the same player with a recorder of its own, so
+        // the player may hold another element's recording; only this element's own file counts.
+        if (
+            !current ||
+            current.id !== this.currentAudioId ||
+            !(player.getAttribute("src") ?? "").startsWith(
+                this.currentAudioUrl(current.id) + "&",
+            ) ||
+            player.readyState < HTMLMediaElement.HAVE_METADATA ||
+            !isFinite(player.duration)
+        ) {
+            return;
+        }
+        const duration = player.duration.toString();
+        // Writing the same value again would still make the page send a new snapshot to Bloom.
+        if (current.getAttribute("data-duration") !== duration) {
+            current.setAttribute("data-duration", duration);
+        }
+    }
+
     // Returns the audio-sentence corresponding to audio-current
     // In many cases the two are one and the same.
     // However, in Soft Split mode, the two are different. The audio-current is the visually-highlighted sub-element. Its parent though is the one with audio-sentence class (and has a physical audio file associated with it)
@@ -1753,6 +1786,7 @@ export default class AudioRecording implements IAudioRecorder {
             this.setStatus("play", Status.Active);
 
             this.haveAudio = true;
+            this.noteDurationOfLoadedRecording(mediaPlayer);
             // Start playing the audio first.
             mediaPlayer.play();
             ++this.currentAudioSessionNum;
@@ -1796,6 +1830,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
 
             this.setupTimings(currentTextBox);
+            this.noteDurationOfLoadedRecording(mediaPlayer);
 
             // Start playing the audio first.
             mediaPlayer.play();
@@ -2015,10 +2050,20 @@ export default class AudioRecording implements IAudioRecorder {
             shouldScrollToElement: true,
             suppressHighlightIfNoAudio: true,
         });
+        // Playback may have been stopped while we waited (a click on the bar above the page, for
+        // one); then there is nothing to start.
+        if (!this.listening) {
+            return;
+        }
         this.setStatus("listen", Status.Active);
         return this.playCurrentInternalAsync();
     }
     private listening = false;
+
+    /** True while Play, Check or Listen to the Whole Page is playing. */
+    public isPlaying(): boolean {
+        return this.listening || !this.getMediaPlayer().paused;
+    }
 
     // This is currently used in Motion, which removes all the current
     // audio markup afterwards. If we use it in this tool, we need to do more,
@@ -2392,32 +2437,21 @@ export default class AudioRecording implements IAudioRecorder {
     // page as well as the toolbox. Another reason is that other checkboxes in the toolbox, like
     // Show playback order buttons, have their logic here, so it feels cleaner to keep their handling
     // together in one place.
-    public async setShowingImageDescriptions(isOn: boolean) {
-        this.showingImageDescriptions = isOn;
-        const page = getPageIframeBody();
-        if (this.showingImageDescriptions) {
-            if (page) {
-                // we should always have a page, but testing makes lint happy
-                showImageDescriptions(page);
-            }
-            // If we don't already have them, set them up
-            if (page) {
-                setupImageDescriptions(
-                    page,
-                    () => {},
-                    () => {},
-                );
-                // Make sure audio recording is set up for the image descriptions, whether
-                // they are new (and empty) or they already exist.  See BL-14436.
-                await this.setupAndUpdateMarkupAsync();
-                // The main reason for this is that we may need to change the enabled state
-                // of buttons so the audio highlight can be moved into the image description.
-                await this.changeStateAndSetExpectedAsync("record");
-            }
-        } else if (page) {
-            // page should always be set, just making compiler happy
-            // hides them
-            hideImageDescriptions(page);
+    // keepUsableHighlight: handleNewPageReady passes true on a repeated call for a page it has
+    // already set up (see setupAndUpdateMarkupAsync). Turning the checkbox on leaves it false,
+    // so the highlight moves to the first segment as before.
+    public async setShowingImageDescriptions(
+        isOn: boolean,
+        keepUsableHighlight: boolean = false,
+    ) {
+        const page = this.showOrHideImageDescriptions(isOn);
+        if (this.showingImageDescriptions && page) {
+            // Make sure audio recording is set up for the image descriptions, whether
+            // they are new (and empty) or they already exist.  See BL-14436.
+            await this.setupAndUpdateMarkupAsync(keepUsableHighlight);
+            // The main reason for this is that we may need to change the enabled state
+            // of buttons so the audio highlight can be moved into the image description.
+            await this.changeStateAndSetExpectedAsync("record");
         }
         // If the highlight was on something not currently visible, move the selection
         const current = this.getCurrentHighlight();
@@ -2431,8 +2465,34 @@ export default class AudioRecording implements IAudioRecorder {
         await this.updateButtonStateAsync("record");
         this.updateDisplay();
     }
+
+    // Shows the page's image descriptions (setting them up if they are not there yet) or hides
+    // them, and returns the page body (null when there is no page).
+    private showOrHideImageDescriptions(isOn: boolean): HTMLElement | null {
+        this.showingImageDescriptions = isOn;
+        const page = getPageIframeBody();
+        if (!page) {
+            return null;
+        }
+        if (isOn) {
+            showImageDescriptions(page);
+            setupImageDescriptions(
+                page,
+                () => {},
+                () => {},
+            );
+        } else {
+            hideImageDescriptions(page);
+        }
+        return page;
+    }
+
+    // Puts the playback order controls on each visible translation group. It runs again while
+    // they show (handleNewPageReady re-runs on the same page), so it clears the old ones first:
+    // each group must have exactly one set, wired to the playbackOrderCache built here.
     private showPlaybackOrderUi(docBody: HTMLElement) {
         this.removeAudioCurrentFromPageDocBody();
+        this.removePlaybackOrderContainers(docBody);
         this.playbackOrderCache = [];
         const translationGroups = this.getVisibleTranslationGroups(docBody);
         if (translationGroups.length < 1) {
@@ -2560,12 +2620,7 @@ export default class AudioRecording implements IAudioRecorder {
         docBody: HTMLElement,
         leaveChecked: boolean = false,
     ) {
-        const elementsToRemove = docBody.getElementsByClassName(
-            kPlaybackOrderContainerClass,
-        );
-        Array.from(elementsToRemove).forEach((element) => {
-            element.parentElement!.removeChild(element);
-        });
+        this.removePlaybackOrderContainers(docBody);
         this.uiState.inShowPlaybackOrderMode = false;
         this.notifyStateChanged();
         if (!leaveChecked) {
@@ -2574,6 +2629,17 @@ export default class AudioRecording implements IAudioRecorder {
             // This leads to an unterminated recursion that freezes Bloom.  See BL-14898.
             this.setCurrentAudioElementToDefaultAsync();
         }
+    }
+
+    // Takes the playback order controls off every translation group in the page, unmounting
+    // the React root that each set of controls was rendered into.
+    private removePlaybackOrderContainers(docBody: HTMLElement) {
+        Array.from(
+            docBody.getElementsByClassName(kPlaybackOrderContainerClass),
+        ).forEach((container) => {
+            unmountRoot(container);
+            container.remove();
+        });
     }
 
     private getVisibleTranslationGroups(
@@ -2884,8 +2950,11 @@ export default class AudioRecording implements IAudioRecorder {
         }
     }
 
+    // showImageDescriptions: whether the page's image descriptions should show now; leave it out
+    // to keep the current setting.
     public async handleNewPageReady(
         deshroudPhraseDelimiters?: (page: HTMLElement | null) => void,
+        showImageDescriptions?: boolean,
     ): Promise<void> {
         this.haveAudio = false; // assume the new page has no audio until we find out otherwise
         // Changing the page causes the previous page's audio to stop playing (be "emptied").
@@ -2902,6 +2971,12 @@ export default class AudioRecording implements IAudioRecorder {
             docBody?.getElementsByClassName("ui-audioCurrent") ?? [],
         ).forEach((el) => el.classList.remove("ui-audioCurrent"));
 
+        // The playback-order UI below numbers only the boxes that show, so the page's image
+        // descriptions must already show (or be hidden) as asked.
+        if (showImageDescriptions !== undefined) {
+            this.showOrHideImageDescriptions(showImageDescriptions);
+        }
+
         // This check needs to be before the check for recordable divs below (which may return immediately), because sometimes
         // we may have empty textboxes that should nevertheless show the playback order UI.
         if (this.inShowPlaybackOrderMode) {
@@ -2910,9 +2985,19 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
+        // The toolbox calls newPageReady() a second time soon after the first (see
+        // useToolLifecycle.ts), and the visibility observer calls this again on the same
+        // page. By then the user may have moved the highlight (Next, Back, a click), so on
+        // a page we have already set up, a highlight that is still usable stays where it is.
+        const isPageAlreadySetUp = !!docBody && docBody === this.pageBodySetUp;
+        this.pageBodySetUp = docBody ?? undefined;
+
         // The proper display setup must be in place before trying to update the audio markup.
         // See BL-14436.
-        await this.setShowingImageDescriptions(this.showingImageDescriptions);
+        await this.setShowingImageDescriptions(
+            this.showingImageDescriptions,
+            isPageAlreadySetUp,
+        );
 
         this.watchElementsThatMightChangeAffectingVisibility(); // before we might return early if there are none!
         this.watchForHighlightGettingDetached();
@@ -2933,7 +3018,7 @@ export default class AudioRecording implements IAudioRecorder {
         } else {
             if (deshroudPhraseDelimiters)
                 deshroudPhraseDelimiters(this.getPageDocBody());
-            await this.setupAndUpdateMarkupAsync();
+            await this.setupAndUpdateMarkupAsync(isPageAlreadySetUp);
 
             // See comment on this method.
             this.ensureHighlight(20);
@@ -3276,6 +3361,7 @@ export default class AudioRecording implements IAudioRecorder {
 
         // Need to clear out any state. The next time this tool gets reopened, there is no guarantee that it will be reopened in the same context.
         this.recordingMode = RecordingMode.Unknown;
+        this.pageBodySetUp = undefined;
         // Don't want to leave this markup around to confuse other things.
         this.removeAudioCurrentFromPageDocBody();
         this.removeVisibilityObserver();
@@ -3291,7 +3377,11 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // Called upon handleNewPageReady(). Calls updateMarkup
-    public async setupAndUpdateMarkupAsync(): Promise<void> {
+    // keepUsableHighlight: leave the current highlight where it is if it is still usable on
+    // this page (see isCurrentHighlightUsable), rather than moving it to the first segment.
+    public async setupAndUpdateMarkupAsync(
+        keepUsableHighlight: boolean = false,
+    ): Promise<void> {
         // For this purpose we want to include canvas elements even if they are hidden to show an image description,
         // since they may become visible when the show image description checkbox is deselected without
         // this code running again.
@@ -3309,9 +3399,38 @@ export default class AudioRecording implements IAudioRecorder {
         // seting the current audio element right now is optional - we could also just wait around
         // for the first thing that calls getCurrentTextbox.
         // But let's just do it explicitly instead.
-        await this.resetCurrentAudioElementAsync();
+        if (!(keepUsableHighlight && this.isCurrentHighlightUsable())) {
+            await this.resetCurrentAudioElementAsync();
+        }
 
         return this.changeStateAndSetExpectedAsync("record");
+    }
+
+    // True if the current highlight is on the page being shown (re-pointed by id if the markup
+    // update replaced its element), in a recordable text box, and of the kind the recording
+    // mode records: a whole text box in TextBox mode, a segment within one in Sentence mode.
+    private isCurrentHighlightUsable(): boolean {
+        const pageBody = this.getPageDocBody();
+        // The repair returns true without re-pointing a suppressed highlight, or one in
+        // playback-order mode, so the highlight can still be off the page after it.
+        if (
+            !pageBody ||
+            !this.repairCurrentHighlightInPlace(pageBody) ||
+            this.isHighlightStale()
+        ) {
+            return false;
+        }
+        const current = this.highlightedElement!;
+        // getTextBoxOfElement finds only a recordable box, but skips the check for one that
+        // is hidden for now (a turned-off box header), which isVisible makes.
+        const textBox = this.getTextBoxOfElement(current);
+        if (!textBox || !this.isVisible(textBox)) {
+            return false;
+        }
+        return (
+            (current === textBox) ===
+            (this.recordingMode === RecordingMode.TextBox)
+        );
     }
 
     // Entry point for TalkingBookTool's updateMarkupAsync() function. Does similar but less work than setupAndUpdateMarkupAsync.

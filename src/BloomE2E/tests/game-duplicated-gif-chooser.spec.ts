@@ -27,6 +27,7 @@ import {
     makeBookWithGamePage,
 } from "../helpers/games";
 import { armFileChooser } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -86,7 +87,7 @@ async function chooseGifFor(
         await clickCanvasElementMenuItem(page, kChooseImageCommand);
         await expect
             .poll(() => pickerRequests.length, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `"Choose image from your computer..." on ${what} did not open the GIF file ` +
                     `picker (no imageGallery/pickLocalImageFile request). A picture that is not ` +
@@ -106,7 +107,7 @@ async function chooseGifFor(
     const fileName = Path.basename(gifPath);
     await expect
         .poll(() => shownFileName(element), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${what} never showed ${fileName}, the GIF chosen for it.`,
         })
         .toBe(fileName);
@@ -116,7 +117,7 @@ test("a duplicated GIF item's Choose image opens the GIF-only file picker and ta
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     fs.mkdirSync(testInfo.outputDir, { recursive: true });
     const firstGif = testInfo.outputPath("tc691-first.gif");

@@ -17,6 +17,7 @@ import {
     waitForEditablePage,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** One thumbnail in the Add Page dialog. */
 export interface IAddPageThumbnail {
@@ -70,7 +71,7 @@ export async function openAddPageDialog(page: Page): Promise<void> {
                     .join(", ")}.`,
         );
     const button = pageList.getByRole("button", { name: "Add Page" });
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await button.click();
     await findAddPageDialog(page);
     await waitForAddPageThumbnails(page);
@@ -88,7 +89,7 @@ const kPageChooserDialogTitles = /(Add Page|Choose Different Layout)/;
  */
 async function findAddPageDialog(
     page: Page,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<Locator> {
     let found: Locator | undefined;
     await expect
@@ -139,7 +140,7 @@ async function isAddPageDialogOpen(page: Page): Promise<boolean> {
  */
 async function waitForAddPageThumbnails(
     page: Page,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await expect
         .poll(
@@ -295,7 +296,7 @@ export async function scrollAddPageDialog(
 ): Promise<number> {
     const dialog = await findAddPageDialog(page);
     const list = dialog.locator(".groupDisplay");
-    await list.waitFor({ state: "visible", timeout: 30000 });
+    await list.waitFor({ state: "visible", timeout: slowed(30000) });
     const maxScroll = await list.evaluate(
         (element) => element.scrollHeight - element.clientHeight,
     );
@@ -312,14 +313,14 @@ export async function scrollAddPageDialog(
         await page.mouse.wheel(0, maxScroll + 200);
         await expect
             .poll(scrollTop, {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Scrolling the Add Page dialog down (round ${i + 1}) never reached the bottom.`,
             })
             .toBeGreaterThanOrEqual(maxScroll - 1);
         await page.mouse.wheel(0, -(maxScroll + 200));
         await expect
             .poll(scrollTop, {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Scrolling the Add Page dialog up (round ${i + 1}) never reached the top.`,
             })
             .toBe(0);
@@ -333,7 +334,7 @@ export async function closeAddPageDialog(page: Page): Promise<void> {
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect
         .poll(() => isAddPageDialogOpen(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The Add Page dialog never closed.",
         })
         .toBe(false);
@@ -363,13 +364,13 @@ export async function addPageFromDialog(
     await dialog.getByRole("button", { name: "Add Page", exact: true }).click();
     await expect
         .poll(() => isAddPageDialogOpen(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The Add Page dialog did not close after Add Page.",
         })
         .toBe(false);
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never added the "${label}" page from the dialog.`,
         })
         .toBe(before + 1);
@@ -393,12 +394,30 @@ export async function chooseDifferentLayout(
         label,
         templateBookFolderName,
     );
-    await dialog
-        .getByRole("button", { name: "Use This Layout", exact: true })
-        .click();
+    await pressUseThisLayout(page, dialog);
+}
+
+/**
+ * The Choose Different Layout dialog's "Use This Layout" button. It is disabled while the selected
+ * layout would lose content and "Continue anyway" is not ticked.
+ */
+export function useThisLayoutButton(dialog: Locator): Locator {
+    return dialog.getByRole("button", { name: "Use This Layout", exact: true });
+}
+
+/**
+ * Click "Use This Layout" in the Choose Different Layout dialog (`dialog`, as
+ * selectPageInAddPageDialog returns it), then wait for the dialog to close and the page to be shown
+ * again. For a test that sets the dialog's checkboxes first; chooseDifferentLayout does it all.
+ */
+export async function pressUseThisLayout(
+    page: Page,
+    dialog: Locator,
+): Promise<void> {
+    await useThisLayoutButton(dialog).click();
     await expect
         .poll(() => isAddPageDialogOpen(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The dialog did not close after Use This Layout.",
         })
         .toBe(false);
@@ -468,7 +487,7 @@ export async function selectPageInAddPageDialog(
     await expect(
         dialog.getByText(label, { exact: true }),
         `Selecting "${label}" never showed it in the dialog's preview pane.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 
     return dialog;
 }
@@ -485,7 +504,7 @@ export async function getAddPageSubscriptionNoticeText(
     await expect(
         notice,
         "The Add Page dialog is not showing a subscription notice for the selected page.",
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     return (await notice.innerText()).trim();
 }
 
@@ -506,7 +525,7 @@ export async function clickAddPageSubscriptionSettings(
     await expect(
         button,
         "The Add Page dialog's subscription notice has no Bloom Subscription Settings button.",
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     await button.click();
 }
 
@@ -538,4 +557,30 @@ export async function getAddPageOffer(page: Page): Promise<IAddPageOffer> {
         requiresSubscriptionNotice:
             (await dialog.locator(".messageSettingsDialogWrapper").count()) > 0,
     };
+}
+
+/**
+ * Select the page labelled `label` in the open Add Page dialog, and expect the dialog to withhold
+ * it: no Add Page button, and in its place the notice naming `tier`, the subscription the page's
+ * feature needs. The dialog asks Bloom for the page's feature status when the page is selected,
+ * and offers Add Page with an empty notice until the answer comes, so both checks wait for it.
+ */
+export async function expectAddPageWithheldBySubscription(
+    page: Page,
+    label: string,
+    tier: string,
+): Promise<void> {
+    await selectPageInAddPageDialog(page, label);
+    await expect
+        .poll(() => getAddPageOffer(page), {
+            message: `The Add Page dialog should show the subscription notice in place of its Add Page button for "${label}"`,
+            timeout: slowed(15000),
+        })
+        .toEqual({ addButtonOffered: false, requiresSubscriptionNotice: true });
+    await expect
+        .poll(() => getAddPageSubscriptionNoticeText(page), {
+            message: `The notice for "${label}" should name the subscription its feature needs`,
+            timeout: slowed(15000),
+        })
+        .toContain(tier);
 }

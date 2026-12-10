@@ -29,6 +29,7 @@ import {
 } from "../helpers/readerTools";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reader-huge-sample-texts", languages: ["en"] },
@@ -39,7 +40,7 @@ const kFileCount = 8;
 const kWordsPerFile = 50000;
 
 /** How long the tool may take to ask for, or to read, the huge sample texts, each time. */
-const kLoadTimeout = 90000;
+const kLoadTimeout = slowed(90000);
 
 /**
  * The test's own deadline. The steps below wait one after another: three waits of kLoadTimeout,
@@ -47,7 +48,7 @@ const kLoadTimeout = 90000;
  * about seven minutes at most. The deadline is longer than that and the book-making before them,
  * so a step that gets stuck fails with its own message, not with a plain test timeout.
  */
-const kTestTimeout = 600000;
+const kTestTimeout = slowed(600000);
 
 /**
  * One word for each sample text that only that file holds and that needs only stage 1's letters
@@ -164,7 +165,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
                 .poll(
                     async () => getReaderPhaseCount(page, "decodableReader"),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Decodable Reader should say 'Stage 1 of 4': the collection has four stages.",
                     },
@@ -207,7 +208,7 @@ test("clicking another page while the Decodable Reader is still loading huge sam
                         waitFailure !== undefined ||
                         scriptErrors.errors().length > 0,
                     {
-                        timeout: kLoadTimeout + 15000,
+                        timeout: kLoadTimeout + slowed(15000),
                         message:
                             "On the Credits page, the Decodable Reader never finished loading the huge sample texts.",
                     },

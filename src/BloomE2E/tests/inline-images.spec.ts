@@ -55,6 +55,7 @@ import {
 } from "../helpers/inlineImages";
 import { expectInside } from "../helpers/geometry";
 import { clickUndoButton } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images", languages: ["en"] },
@@ -99,7 +100,7 @@ test.describe("inline images in a text block [Test Case ID 815]", () => {
     test("the right-click menu of a text block offers to add an inline image", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
         await addPage(page, "Just Text");

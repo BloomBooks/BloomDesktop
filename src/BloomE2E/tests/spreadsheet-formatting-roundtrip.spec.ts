@@ -55,6 +55,7 @@ import {
     setRecordingMode,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -316,7 +317,7 @@ test("text formatted with the selection toolbar keeps its formatting through a s
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const original = await step(
@@ -469,7 +470,7 @@ test("text formatted with the selection toolbar keeps its formatting through a s
             await goToPage(page, contentPage.id);
             const box = await clickInGroup(page, kGroup, "en");
             await expect(box).toHaveText(kText, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 useInnerText: true,
             });
             const plainColor = (await getTextRunFormatting(box, "Start")).color;

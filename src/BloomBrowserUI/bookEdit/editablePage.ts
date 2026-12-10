@@ -6,12 +6,11 @@
 // Currently that is done using a regular script tag in the HTML, not via an import here.
 
 import $ from "jquery";
-import {
-    bootstrap,
-    IImageInfo,
-    isLongPressAttachedTo,
-} from "./js/bloomEditing";
+import { bootstrap, IImageInfo } from "./js/bloomEditing";
+import { keepBarLinedUpWithPage } from "./js/pageEdgesForBar";
+import { isLongPressAttachedTo } from "./js/longPressSetup";
 import { EditableDivUtils } from "./js/editableDivUtils";
+import { localizePageUi } from "./js/localizePageUi";
 import "../lib/long-press/jquery.longpress.js";
 import "../lib/jquery.i18n.custom"; // side-effect: adds .localize() to $.fn (kept via sideEffects allow-list)
 import "errorHandler";
@@ -20,12 +19,8 @@ import {
     CanvasElementManager,
 } from "./js/canvasElementManager/CanvasElementManager";
 import { kCanvasElementSelector } from "./toolbox/canvas/canvasElementConstants";
-import {
-    isLiveEditTabPage,
-    renderDragActivityTabControl,
-    updateAbovePageControls,
-} from "./js/AbovePageControls";
 import { installPlayModeEditBlocker } from "./js/playModeEditBlocker";
+import { keepSelectionToolbarsPlacedWhileScrolling } from "./js/selectionToolbars";
 import {
     isShowingOtherPagesHere,
     replayTheClickThatOpenedThisPage,
@@ -37,6 +32,7 @@ import {
 import { markPageForRemoval } from "./js/pageRemovalMark";
 import {
     kPageLoadNumberAttribute,
+    isLiveEditTabPage,
     tryGetWorkspaceBundleExports,
 } from "./js/workspaceFrames";
 import {
@@ -215,8 +211,15 @@ export interface IPageFrameExports {
     e2eClearCanExpandToFillSpaceOverride(): void;
 
     SayHello(): void;
-    renderDragActivityTabControl(currentTab: number): void;
     showGamePromptDialog: (onlyIfEmpty: boolean) => void;
+    // The bar of controls above the page calls these (see AbovePageControls.tsx).
+    getPageId(): string;
+    setChangeLayoutMode(on: boolean): void;
+    chooseCoverLayout(
+        selection: "standard" | "custom",
+        keepCustomLayoutDataWhenSwitchingToStandard: boolean,
+    ): Promise<void>;
+    setTemplatePageLabel(text: string): void;
     changeImage(imageInfo: IImageInfo): void;
     changeImageByElement(
         imgOrImageContainer: HTMLElement,
@@ -258,6 +261,9 @@ import {
     removeRequestPageContentDelay,
 } from "./js/pageContentDelays";
 import { showGamePromptDialog } from "./toolbox/games/GameTool";
+import { setChangeLayoutMode } from "./js/origami";
+import { chooseCoverLayout } from "./toolbox/canvas/customXmatterPage";
+import { setTemplatePageLabel } from "./js/bloomEditing";
 // Called from the AI Image Editor overlay in the top window, which owns the session but
 // cannot touch this page itself; see aiImageEditorPageCommands.ts and aiImageEditorOverlay.ts.
 import {
@@ -293,9 +299,12 @@ export {
     imageOperationUndo,
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
-    renderDragActivityTabControl,
     getTheOneCanvasElementManager,
     showGamePromptDialog,
+    getPageId,
+    setChangeLayoutMode,
+    chooseCoverLayout,
+    setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
 };
@@ -514,15 +523,17 @@ window["RelockOriginalCredits"] = () => {
 };
 
 $(document).ready(() => {
-    $("body").find("*[data-i18n]").localize();
+    localizePageUi(document.body);
     bootstrap();
-    // Only the live Edit tab has the bar of controls above the page (see AbovePageControls.tsx) and
-    // the book's other pages; the same code also loads pages off-screen to process them.
+    // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
+    // same code also loads pages off-screen to process them.
     if (isLiveEditTabPage()) {
-        updateAbovePageControls({});
+        keepSelectionToolbarsPlacedWhileScrolling();
         // The page being left stays on screen until this one looks the way it will (see
         // switchContentPage), so the Edit tab holds steady while it changes pages.
         void Promise.all([whenPageIsDrawn(), setupBookGridView()]).then(() => {
+            // Before the frame shows, so the bar's controls appear with the page, lined up with it.
+            keepBarLinedUpWithPage();
             tryGetWorkspaceBundleExports()?.pageFrameIsReadyToShow(
                 kPageLoadNumber,
             );
@@ -621,8 +632,11 @@ interface EditablePageBundleApi {
     isSnapshotStreamIdle: typeof isSnapshotStreamIdle;
     isLongPressAttachedTo: typeof isLongPressAttachedTo;
     SayHello: typeof SayHello;
-    renderDragActivityTabControl: typeof renderDragActivityTabControl;
     showGamePromptDialog: typeof showGamePromptDialog;
+    getPageId: typeof getPageId;
+    setChangeLayoutMode: typeof setChangeLayoutMode;
+    chooseCoverLayout: typeof chooseCoverLayout;
+    setTemplatePageLabel: typeof setTemplatePageLabel;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
     getAiImageEditorPageMetrics: typeof getAiImageEditorPageMetrics;
 }
@@ -714,8 +728,11 @@ window.editablePageBundle = {
     isSnapshotStreamIdle,
     isLongPressAttachedTo,
     SayHello,
-    renderDragActivityTabControl,
     showGamePromptDialog,
+    getPageId,
+    setChangeLayoutMode,
+    chooseCoverLayout,
+    setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
 };

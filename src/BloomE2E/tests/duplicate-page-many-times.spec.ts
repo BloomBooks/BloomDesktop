@@ -21,6 +21,7 @@ import {
     openDuplicatePageManyTimes,
 } from "../helpers/pageList";
 import { getTabs } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "duplicate-page-many-times", languages: ["en"] },
@@ -32,7 +33,7 @@ let source: IBookPage;
 
 test.describe("Duplicate Page Many Times", () => {
     test("builds a book with one content page", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [source] = await getContentPages(page);

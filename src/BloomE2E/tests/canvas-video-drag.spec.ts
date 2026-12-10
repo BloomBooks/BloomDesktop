@@ -33,6 +33,7 @@ import {
     getVideoFileName,
     SHORT_VIDEO,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -157,7 +158,7 @@ test("a video element can be dragged around, empty or holding a video, and stays
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

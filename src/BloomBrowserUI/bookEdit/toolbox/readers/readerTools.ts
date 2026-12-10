@@ -233,10 +233,31 @@ export function beginInitializeLeveledReaderTool(): JQueryPromise<void> {
     });
 }
 
+/**
+ * Loads the reader settings and the language's font into the one ReaderToolsModel. Returns a
+ * promise that resolves when both are done, since the setup dialogs read the font when they
+ * open.
+ */
 export function beginLoadSynphonySettings(): JQueryPromise<void> {
+    const fontLoaded = $.Deferred<void>();
+    get(
+        "collection/languageFont",
+        (reply) => {
+            const model = getTheOneReaderToolsModel();
+            model.fontName = reply.data.name;
+            model.toolFontSizeInPoints = reply.data.toolSizeInPoints;
+            fontLoaded.resolve();
+        },
+        // Without the font the dialogs fall back to the model's defaults; a failed
+        // request must not leave the callers waiting.
+        () => fontLoaded.resolve(),
+    );
+    return $.when(beginLoadReaderSettings(), fontLoaded).then(() => undefined);
+}
+
+function beginLoadReaderSettings(): JQueryPromise<void> {
     // make sure synphony is initialized
     const result = $.Deferred<void>();
-    get("collection/defaultFont", (result) => setDefaultFont(result.data));
     if (readerToolsInitialized) {
         // If we already initialized the reader tools, we still need to read the current data,
         // since now that we're using a single browser window for the whole workspace,
@@ -367,10 +388,6 @@ function beginSetTextsList(textsList: string): Promise<void> {
             return e ? true : false;
         }),
     );
-}
-
-function setDefaultFont(fontName: string): void {
-    getTheOneReaderToolsModel().fontName = fontName;
 }
 
 /**

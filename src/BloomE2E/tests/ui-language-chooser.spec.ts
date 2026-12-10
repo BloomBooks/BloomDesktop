@@ -17,6 +17,7 @@ import {
     expectUiStrings,
     openCollectionFromChooser,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     startAtChooser: true,
@@ -29,7 +30,7 @@ test("change UI language in the Choose Collection dialog [Test Case ID 69]", asy
 }, testInfo) => {
     // A cold Bloom launch (charged to this first test), a dialog rebuild, and a collection
     // open, each with its own tighter wait.
-    testInfo.setTimeout(10 * 60 * 1000);
+    testInfo.setTimeout(slowed(10 * 60 * 1000));
 
     // The dialog in English first, so the French assertions below cannot pass for the wrong
     // reason. (A fresh Bloom's UI language follows the operating system's, so on a machine set up

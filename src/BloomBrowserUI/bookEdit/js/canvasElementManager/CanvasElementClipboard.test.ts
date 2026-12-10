@@ -48,10 +48,6 @@ vi.mock("../../toolbox/games/GameTool", () => ({
     adjustTarget: vi.fn(),
     // Not the play tab, so pasting is allowed, and not a start/correct/wrong tab either.
     getActiveGameTab: () => -1,
-    startTabIndex: 0,
-    correctTabIndex: 1,
-    wrongTabIndex: 2,
-    playTabIndex: 3,
 }));
 
 vi.mock("bloom-player", () => ({ getTarget: vi.fn() }));

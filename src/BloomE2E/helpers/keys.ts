@@ -17,6 +17,8 @@
 // Change Layout mode (see undo.ts).
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
+import { pressCopyKeys, type IClipboardContents } from "./clipboard";
 
 /**
  * A key, or a combination, in Playwright's own notation: "Enter", "Backspace", "ArrowDown",
@@ -47,12 +49,12 @@ export async function pressKeyIn(
     key: Key,
     what: string,
 ): Promise<Locator> {
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     await box.click();
     await expect(
         box,
         `Clicking ${what} did not give it the focus, so pressing "${key}" would go elsewhere.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await box.press(key);
     return box;
 }
@@ -138,11 +140,15 @@ async function sendInputCommand(
 }
 
 /**
- * Select all the text in a text box and copy it to the clipboard with the real Ctrl+A and Ctrl+C a
- * person presses, so that whatever CKEditor and Bloom do on a copy runs. The copy carries the
- * box's markup as well as its text, e.g. the Talking Book tool's sentence markers.
+ * Select all the text in a text box with the real Ctrl+A, and copy it to Bloom's clipboard with
+ * pressCopyKeys (helpers/clipboard.ts): the keys of Ctrl+C reach the page and its copy event runs
+ * whatever CKEditor and Bloom do on a copy, while the Windows clipboard is left alone. The copy
+ * carries the box's markup as well as its text, e.g. the Talking Book tool's sentence markers.
  */
-export async function copyAllTextIn(box: Locator, what: string): Promise<void> {
+export async function copyAllTextIn(
+    box: Locator,
+    what: string,
+): Promise<IClipboardContents> {
     await pressKeyIn(box, "Control+a", what);
-    await box.press("Control+c");
+    return pressCopyKeys(box.page());
 }

@@ -12,8 +12,8 @@
 // test imports into the exported book, which is where the case looks.
 //
 // The case also clicks the Motion tool's Preview and checks that the motion plays. The test leaves
-// that out: playing the preview makes Bloom report "A JavaScript error occurred" when it saves the
-// page (BL-17213), and the test checks that Bloom reports no problem.
+// that out: motion-preview-saves-page.spec.ts plays the preview and checks that Bloom still saves
+// the page with no problem.
 //
 // The test has no spreadsheet program to drive, so it deletes the rows by rewriting the file
 // (helpers/spreadsheetEditing.ts).
@@ -49,6 +49,7 @@ import {
 import { deleteSpreadsheetPageRows } from "../helpers/spreadsheetEditing";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -129,7 +130,7 @@ async function giveShownPageMotion(
     await expect(
         canvas,
         "the Motion tool should give the picture a start rectangle",
-    ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+    ).toHaveAttribute("data-initialrect", /\S/, { timeout: slowed(30000) });
     await expect(
         canvas,
         "the Motion tool should give the picture an end rectangle",
@@ -140,7 +141,7 @@ test("a Motion Book loses the page whose rows were deleted from its spreadsheet 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
 
     const picturePath = testInfo.outputPath("car.jpg");

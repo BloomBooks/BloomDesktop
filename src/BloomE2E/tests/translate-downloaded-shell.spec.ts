@@ -46,6 +46,7 @@ import {
 } from "../helpers/sourceBubbles";
 import { switchTab } from "../helpers/workspace";
 import type { Locator, Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 const kHindi = "hi";
 const kEnglish = "en";
@@ -111,7 +112,7 @@ test("a shell downloaded from Bloom Library can be translated into three languag
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const downloaded = await step(
         "Download The Moon and the Cap from Bloom Library into the collection",
@@ -312,7 +313,7 @@ test("a shell downloaded from Bloom Library can be translated into three languag
         const previewPage = await showPreviewPage(player, firstPage.id);
         await expect
             .poll(() => getShownPreviewTexts(previewPage), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The preview's page 1 should show the three languages' texts.",
             })
@@ -334,7 +335,7 @@ test("a shell downloaded from Bloom Library can be translated into three languag
             const previewPage = await showPreviewPage(player, firstPage.id);
             await expect
                 .poll(() => getShownPreviewTexts(previewPage), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "With Tamil chosen, page 1 should show only the Tamil text.",
                 })

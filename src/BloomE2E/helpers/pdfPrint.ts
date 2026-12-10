@@ -19,6 +19,8 @@ import { apiGet } from "./api";
 import type { IPixelSize } from "./images";
 import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
 export type PdfMode = "Simple" | "Booklet Cover" | "Booklet Insides";
@@ -39,7 +41,7 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
 export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
     const printButton = page.getByRole("button", { name: "Print..." });
-    await printButton.waitFor({ state: "visible", timeout: 30000 });
+    await printButton.waitFor({ state: "visible", timeout: slowed(30000) });
     expect(
         await printButton.isEnabled(),
         "The Print button was already enabled before any mode was chosen, so it cannot tell when the PDF is ready.",
@@ -49,7 +51,7 @@ export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
         printButton,
         `Bloom never finished the ${mode} PDF.`,
     ).toBeEnabled({
-        timeout: 120000,
+        timeout: slowed(120000),
     });
 }
 
@@ -71,12 +73,12 @@ export async function setExcludePrintBleed(
     const checkbox = page.getByRole("checkbox", {
         name: "Exclude print bleed around page edges",
     });
-    await checkbox.waitFor({ state: "visible", timeout: 30000 });
+    await checkbox.waitFor({ state: "visible", timeout: slowed(30000) });
     // The box is disabled until the screen has heard from Bloom that the book uses full bleed.
     await expect(
         checkbox,
         'Bloom does not offer "Exclude print bleed around page edges", which it does only for a book that uses full bleed.',
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     // The box shows as unticked until the screen has heard from Bloom what the book has, so wait
     // for it to show that before deciding whether it needs a click.
     const excludedNow =
@@ -84,7 +86,7 @@ export async function setExcludePrintBleed(
     await expect(
         checkbox,
         'The "Exclude print bleed around page edges" box never showed what Bloom has for the book.',
-    ).toBeChecked({ checked: excludedNow, timeout: 30000 });
+    ).toBeChecked({ checked: excludedNow, timeout: slowed(30000) });
     if (excludedNow !== exclude) await checkbox.click();
     await expect(checkbox).toBeChecked({ checked: exclude });
     await expect
@@ -102,27 +104,27 @@ export async function setExcludePrintBleed(
  * The PDF that the PDF & Print screen is previewing, as text with one character for each byte of
  * the file. Bloom writes the objects that describe a PDF's pages uncompressed, so they can be read
  * from this text.
+ *
+ * The file is read by the test's own process, not by the page: the PDF of a long book full of
+ * pictures runs to hundreds of megabytes, and copying that into a string inside Bloom's browser
+ * closed the browser.
  */
 async function readPreviewedPdf(page: Page): Promise<string> {
     const preview = page.locator('iframe[src*="pdf" i]');
     await expect(
         preview,
         "The PDF & Print screen is not previewing a PDF.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const src = await preview.getAttribute("src");
-    const result = await page.evaluate(async (url) => {
-        const response = await fetch(url!);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let text = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-            text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return { status: response.status, text };
-    }, src);
-    if (result.status !== 200)
+    if (!src) throw new Error("The PDF preview has no address.");
+    const response = await page.request.get(new URL(src, page.url()).href, {
+        timeout: slowed(120000),
+    });
+    if (response.status() !== 200)
         throw new Error(
-            `Reading the previewed PDF (${src}) gave status ${result.status}.`,
+            `Reading the previewed PDF (${src}) gave status ${response.status()}.`,
         );
-    return result.text;
+    return (await response.body()).toString("latin1");
 }
 
 /**
@@ -610,7 +612,7 @@ export async function clickPrint(page: Page, bloomPid: number): Promise<void> {
     await expect
         .poll(() => isPrintDialogOpen(bloomPid), {
             // The browser makes a preview of every page before the dialog shows its buttons.
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "The print dialog never opened after Print was clicked.",
         })
         .toBe(true);
@@ -661,9 +663,11 @@ public static class Fg {
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 $A = [System.Windows.Automation.AutomationElement]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${bloomPid})
 $byClass = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'cancel')
-foreach ($window in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) {
+${kUiaWindowsByHandle}
+# Bloom's windows are found by handle; the print dialog is part of a WebView2's page, which has no
+# window of its own, so the button is searched for in UI Automation's tree inside each window.
+foreach ($window in @(TopLevelWindowsOf ${bloomPid})) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byClass)
   if ($button) {
     if ('${action}' -eq 'cancel') {
@@ -721,7 +725,7 @@ export async function getPrintInstructions(page: Page): Promise<string[]> {
         )
         .toBe(true);
     const content = instructions!.locator(".print-instructions");
-    await content.waitFor({ state: "visible", timeout: 30000 });
+    await content.waitFor({ state: "visible", timeout: slowed(30000) });
     return (await content.innerText())
         .split("\n")
         .map((line) => line.trim())

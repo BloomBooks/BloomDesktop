@@ -16,6 +16,7 @@ import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { editablePageFrame, waitForBloomToHavePageAsItIs } from "./bookMaking";
 import { pageListFrame } from "./pageList";
 import { toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /** The three workspace tabs, named as Bloom's API names them. */
 export type WorkspaceTabId = "collection" | "edit" | "publish";
@@ -59,7 +60,7 @@ export async function getTabs(page: Page): Promise<IWorkspaceTabs> {
 export async function waitForActiveTab(
     page: Page,
     tab: WorkspaceTabId,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await expect
         .poll(async () => (await getTabs(page)).tabStates[tab], {
@@ -88,7 +89,7 @@ export async function waitForActiveTab(
 export async function switchTab(
     page: Page,
     tab: WorkspaceTabId,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await clickTab(page, tab, timeoutMs);
     await waitForActiveTab(page, tab, timeoutMs);
@@ -102,12 +103,12 @@ export async function switchTab(
 export async function clickTab(
     page: Page,
     tab: WorkspaceTabId,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await waitForBloomToHavePageAsItIs(page);
     const target = page.getByTestId(tabTestId(tab));
     await target.waitFor({ state: "visible", timeout: timeoutMs });
-    await target.click();
+    await target.click({ timeout: timeoutMs });
 }
 
 /**
@@ -147,6 +148,49 @@ export async function chooseReportAProblemFromHelpMenu(
         entry,
         "the help menu stayed open after Report a Problem...",
     ).toBeHidden();
+}
+
+/**
+ * Open the top bar's help menu and choose "Check For New Version", which asks Bloom to look for an
+ * update now (WorkspaceView.CheckForUpdates). Bloom answers with toasts. The entry is found by its
+ * label in the UI's language (HelpMenu.CheckForNewVersionMenuItem).
+ */
+export async function chooseCheckForNewVersionFromHelpMenu(
+    page: Page,
+): Promise<void> {
+    const label = await getUiString(
+        page,
+        "HelpMenu.CheckForNewVersionMenuItem",
+        "Check For New Version",
+    );
+    await page.locator("#helpMenuButton").click();
+    const entry = page.getByRole("menuitem", { name: label, exact: true });
+    await entry.click();
+    await expect(
+        entry,
+        "the help menu stayed open after Check For New Version",
+    ).toBeHidden();
+}
+
+/**
+ * Choose Help > Registration..., as a person does, and return once the Registration dialog shows.
+ * The dialog closes only through its Register button (or "I'm stuck", which it offers after ten
+ * seconds): Escape and the backdrop leave it open.
+ */
+export async function chooseRegistrationFromHelpMenu(
+    page: Page,
+): Promise<void> {
+    const label = await getUiString(
+        page,
+        "HelpMenu.RegistrationMenuItem",
+        "Registration...",
+    );
+    await page.locator("#helpMenuButton").click();
+    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    await expect(
+        page.getByTestId("registerButton"),
+        "Help > Registration... should open the Registration dialog",
+    ).toBeVisible();
 }
 
 /** What GET workspace/zoom replies with: the Edit tab's zoom, as a percentage. */
@@ -193,7 +237,7 @@ export async function clickZoomButton(
     await zoomButton(page, direction).click();
     await expect
         .poll(async () => (await getZoom(page)).zoom, {
-            timeout: 5000,
+            timeout: slowed(5000),
             message: `Clicking the zoom ${direction} button did not change the zoom.`,
         })
         .not.toBe(before.zoom);
@@ -226,7 +270,7 @@ export async function setZoom(page: Page, percent: number): Promise<void> {
     );
     await expect
         .poll(async () => (await getZoom(page)).zoom, {
-            timeout: 5000,
+            timeout: slowed(5000),
             message: `Bloom never reported the zoom as ${percent}%.`,
         })
         .toBe(percent);
@@ -256,7 +300,7 @@ export async function clickZoomButtonAtEndOfRange(
             (response) =>
                 response.request().method() === "POST" &&
                 new URL(response.url()).pathname.endsWith("/workspace/zoom"),
-            { timeout: 30000 },
+            { timeout: slowed(30000) },
         ),
         zoomButton(page, direction).click(),
     ]);
@@ -317,7 +361,7 @@ export async function turnWheelToZoom(
         }
         await expect
             .poll(() => answeredNotches, {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Bloom did not answer for ${notches} notches of Ctrl+mouse wheel over the page being edited.`,
             })
             .toBe(notches);
@@ -348,7 +392,7 @@ export async function expectPageDrawnAtZoom(
                         return match ? Math.round(Number(match[1]) * 100) : 0;
                     }),
             {
-                timeout: 5000,
+                timeout: slowed(5000),
                 message: `The page being edited was never drawn at ${percent}%.`,
             },
         )

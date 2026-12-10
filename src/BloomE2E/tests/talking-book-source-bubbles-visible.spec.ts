@@ -11,10 +11,13 @@
 // the shell's English, the Talking Book tool has a sentence to highlight, and the source bubble
 // offers the shell's other languages, French among them.
 //
-// "Shows" means more than the bubble's element being visible: the test hit-tests the bubble's
+// "Shows" means more than the bubble's element being visible. Bloom puts the bubble beside the text
+// box, past the page's right edge, so in a narrow Edit tab (the nightly runner's, once the toolbox
+// takes its share) part of it lies beyond the edge of the page frame, and a person scrolls right to
+// see it. The test scrolls to the bubble as they would, then checks that the whole bubble is inside
+// the part of the page that the Edit tab shows beside the toolbox, and hit-tests the bubble's
 // middle, inside the page and in the Edit tab around it, so a bubble under the toolbox, or under
-// anything else, fails; and it checks that the whole bubble is inside the part of the page that
-// the Edit tab shows beside the toolbox.
+// anything else, fails.
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -25,11 +28,15 @@ import {
 } from "../helpers/bookMaking";
 import type { IRect } from "../helpers/geometry";
 import { selectPage } from "../helpers/pageThumbnails";
-import { waitForSourceBubbleSetup } from "../helpers/sourceBubbles";
+import {
+    scrollSourceBubbleIntoView,
+    waitForSourceBubbleSetup,
+} from "../helpers/sourceBubbles";
 import {
     getCurrentAudioSegmentText,
     openToolboxWithTalkingBook,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -49,7 +56,7 @@ interface IBubbleState {
     styledToShow: boolean;
     /** A hit test at the bubble's middle, inside the page, lands on the bubble. */
     onTopInPage: boolean;
-    /** The whole bubble is inside the page frame's viewport, which the toolbox does not cover. */
+    /** The whole bubble is inside the page frame's viewport (which the toolbox does not cover), as it stands scrolled now. */
     insideFrameViewport: boolean;
     /** A hit test at the bubble's middle, in the Edit tab's own document, lands on the page frame. */
     onTopInEditTab: boolean;
@@ -138,7 +145,7 @@ async function expectBubbleInView(page: Page, when: string): Promise<void> {
                 state = await readBubble(page);
                 return state.styledToShow;
             },
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         )
         .toBe(true)
         .catch(() => undefined);
@@ -146,13 +153,15 @@ async function expectBubbleInView(page: Page, when: string): Promise<void> {
         state.styledToShow,
         `${when}: the text box's source bubble is hidden.`,
     ).toBe(true);
+    await scrollSourceBubbleIntoView(page, kGroup);
+    state = await readBubble(page);
     expect(
         state.onTopInPage,
         `${when}: something on the page covers the middle of the source bubble.`,
     ).toBe(true);
     expect(
         state.insideFrameViewport,
-        `${when}: part of the source bubble is outside the part of the page that the Edit tab shows (under the toolbox or past an edge). Bubble ${JSON.stringify(state.bubble)}.`,
+        `${when}: even after scrolling to it, part of the source bubble is outside the part of the page that the Edit tab shows. Bubble ${JSON.stringify(state.bubble)}.`,
     ).toBe(true);
     expect(
         state.onTopInEditTab,
@@ -196,7 +205,7 @@ test("the source bubble stays in view at the top right of the text box while the
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
 
     const contentPages = await step(

@@ -29,12 +29,14 @@ import {
     expectBookInPreview,
     listEditableBooks,
     readBookId,
+    scrollToBookTile,
     waitForCollectionReady,
     type IBookInfo,
 } from "../helpers/collection";
 import { duplicateCurrentPage } from "../helpers/pageList";
 import { realClick } from "../helpers/realClick";
 import { switchTab, waitForActiveTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 test.use({
     collectionSpec: { name: "large-collection", languages: ["en"] },
@@ -68,7 +70,7 @@ function copyTitle(n: number): string {
  */
 function copyBook(bookFolder: string, title: string): string {
     const copy = Path.join(Path.dirname(bookFolder), title);
-    fs.cpSync(bookFolder, copy, { recursive: true });
+    copyFolder(bookFolder, copy);
     const oldName = Path.basename(bookFolder);
     for (const file of fs.readdirSync(copy)) {
         const path = Path.join(copy, file);
@@ -310,7 +312,7 @@ test("a collection of many long books opens, previews, edits and duplicates book
             // Bloom's list of books and the tiles drawn from it are updated separately, so the
             // duplicate counts as made only once its tile shows.
             await expect(
-                page.locator(`.book-button[data-book-id="${newIds[0]}"]`),
+                await scrollToBookTile(page, newIds[0]),
                 `the Collections tab should show a tile for duplicate number ${i}`,
             ).toBeVisible({ timeout: slowed(60000) });
             const ms = Date.now() - started;

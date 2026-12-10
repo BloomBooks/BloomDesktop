@@ -55,6 +55,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "pdf-each-layout", languages: ["en"] },
@@ -182,7 +183,7 @@ test("a book's Simple PDF is made right, with its page numbers, at every page si
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(kLayouts.length * 90000 + 120000);
+    test.setTimeout(kLayouts.length * slowed(90000) + slowed(120000));
     // The PDF & Print screen's modes are found by their English labels.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
         await setUiStateViaApi(bloomApp, "en", false);

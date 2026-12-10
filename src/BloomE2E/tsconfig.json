@@ -15,6 +15,10 @@
         "noUnusedParameters": true,
         "noFallthroughCasesInSwitch": true,
         "allowSyntheticDefaultImports": true,
+        /* helpers/canvasSuite/canvasMatrix.ts reads the product's canvas control registry, whose
+           types reach a .tsx file that uses Emotion's css prop. */
+        "jsx": "react-jsx",
+        "jsxImportSource": "@emotion/react",
         "types": ["node"]
     }
 }

@@ -39,6 +39,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "copyright-persistence", languages: ["en"] },
@@ -122,7 +123,7 @@ async function expectCreditsCopyright(
                     );
                     return matches();
                 },
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(true);
     } catch {
@@ -158,7 +159,7 @@ async function setCopyrightAndLicense(
 ): Promise<void> {
     const dialog = copyrightAndLicenseDialog(page);
     const holder = holderField(page);
-    await expect(holder).toBeEnabled({ timeout: 15000 });
+    await expect(holder).toBeEnabled({ timeout: slowed(15000) });
     await holder.fill(holderName);
     await expect(holder).toHaveValue(holderName);
     await dialog.getByRole("tab", { name: /license/i }).click();
@@ -167,9 +168,9 @@ async function setCopyrightAndLicense(
         .getByRole("checkbox", { name: ALLOW_COMMERCIAL })
         .setChecked(allowCommercial);
     const ok = dialog.getByRole("button", { name: "OK", exact: true });
-    await expect(ok).toBeEnabled({ timeout: 15000 });
+    await expect(ok).toBeEnabled({ timeout: slowed(15000) });
     await ok.click();
-    await expect(dialog).toHaveCount(0, { timeout: 30000 });
+    await expect(dialog).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** Close the open Copyright and License dialog with Cancel, changing nothing. */
@@ -178,7 +179,7 @@ async function cancelCopyrightDialog(page: Page): Promise<void> {
         .getByRole("button", { name: "Cancel", exact: true })
         .click();
     await expect(copyrightAndLicenseDialog(page)).toHaveCount(0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -186,7 +187,7 @@ test.describe("copyright persistence, in a book and in its derivative", () => {
     test("a copyright set from the credits page stays after leaving the book and coming back [Test Case ID 81]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // The dialog's fields, buttons and license choices are found by their English wording, and a
         // freshly launched Bloom takes its UI language from the operating system.
         if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -239,7 +240,7 @@ test.describe("copyright persistence, in a book and in its derivative", () => {
     test("a derivative shows the original's copyright, and can use it as its own without change or addition [Test Case ID 81]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         derivativeFolder = await makeBookFromBookInCollection(
             page,
             originalFolder,
@@ -327,7 +328,7 @@ test.describe("copyright persistence, in a book and in its derivative", () => {
     test("a derivative can have a copyright and license of its own, with the original's still showing [Test Case ID 81]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await openCopyrightDialogFromCreditsPage(page);
         const dialog = copyrightAndLicenseDialog(page);
         await dialog

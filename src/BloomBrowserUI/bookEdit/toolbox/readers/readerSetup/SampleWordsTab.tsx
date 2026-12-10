@@ -17,12 +17,14 @@ import {
     commonHeaderStyles,
     commonTextStyles,
     updateSettings,
+    ILanguageFont,
+    languageTextStyles,
 } from "./readerDialogShared";
 
 export const SampleWordsTab: React.FunctionComponent<{
     settings: ReaderSettings;
     setSettings: (value: ReaderSettings) => void;
-    fontName: string;
+    languageFont: ILanguageFont;
 }> = (props) => {
     const [sampleTextFiles, setSampleTextFiles] = useState<
         { path: string; validType: boolean; hasExtension: boolean }[]
@@ -180,7 +182,7 @@ export const SampleWordsTab: React.FunctionComponent<{
                                     flex: 1 1 auto;
                                     min-height: 100px;
                                     width: 100%;
-                                    font-family: ${props.fontName};
+                                    ${languageTextStyles(props.languageFont)}
                                 `}
                             />
                         </div>

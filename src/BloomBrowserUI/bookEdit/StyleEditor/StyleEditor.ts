@@ -23,12 +23,14 @@ import theOneLocalizationManager from "../../lib/localizationManager/localizatio
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import {
     IsPageXMatter,
+    matchGroupFontSizesToLanguage1,
     SetupThingsSensitiveToStyleChanges,
 } from "../js/bloomEditing";
 import "../../lib/jquery.alphanum";
 import axios from "axios";
 import { get, wrapAxios } from "../../utils/bloomApi";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import { languageNameForBox } from "../js/languageName";
 import { ensureFieldFitsOnCustomPage } from "../toolbox/canvas/derivedFieldFitting";
 import { renderRoot } from "../../utils/reactRender";
 import FontSelectComponent, { IFontMetaData } from "./fontSelectComponent";
@@ -1610,15 +1612,14 @@ export default class StyleEditor {
                     styleName,
                 )
                 .done((translation) => {
-                    $("#formatCharDesc").html(translation);
+                    $("#formatCharDesc").text(translation);
                 });
             return;
         }
         //BL-982 Use language name that appears on text windows
-        let lang = theOneLocalizationManager.getLanguageName(tag);
-        if (!lang) {
-            lang = tag;
-        }
+        // The language name and style name come from the book, so the description is set as
+        // text, never parsed as HTML.
+        const lang = languageNameForBox(this.boxBeingEdited);
         theOneLocalizationManager
             .asyncGetText(
                 "BookEditor.ForTextInLang",
@@ -1628,7 +1629,7 @@ export default class StyleEditor {
                 styleName,
             )
             .done((translation) => {
-                $("#formatCharDesc").html(translation);
+                $("#formatCharDesc").text(translation);
             });
     }
 
@@ -2330,6 +2331,11 @@ export default class StyleEditor {
     }
 
     public UpdateControlsToReflectAppliedStyle(oldFontName: string) {
+        // A style that names no size of its own takes the box's size from its group, so the
+        // group's size must follow the new style before the box's size is read.
+        matchGroupFontSizesToLanguage1(
+            $(this.boxBeingEdited).closest(".bloom-translationGroup").toArray(),
+        );
         const current = this.getFormatValues();
         // While we push the new style's values into the controls, their change handlers
         // must not treat those updates as user edits. The finally is essential: if any
