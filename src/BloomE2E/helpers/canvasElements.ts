@@ -28,6 +28,7 @@ import {
     kEdgeTolerance,
     right,
 } from "./geometry";
+import { chooseLinkTarget, type LinkTarget } from "./linkTargetChooser";
 import { emptyTextBox, getTextBoxView } from "./overflowMarks";
 import { getVisiblePartOfPageFrame } from "./pageView";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
@@ -2216,4 +2217,85 @@ export async function getAutoHeightShownInMenu(page: Page): Promise<boolean> {
         .evaluate((svg) => getComputedStyle(svg).visibility === "visible");
     await closeCanvasElementMenu(page);
     return ticked;
+}
+
+/**
+ * Say where the navigation button at `index` on the page being edited takes a reader, the way a
+ * person does: select it, choose Set Destination on its "..." menu, and choose `target` in the
+ * Choose Link Target dialog that opens. Bloom keeps the destination on the canvas element, as its
+ * data-href. Returns that destination, once the element has it.
+ */
+export async function setCanvasElementDestination(
+    page: Page,
+    index: number,
+    target: LinkTarget,
+): Promise<string> {
+    await selectCanvasElement(page, index);
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.CanvasTool.SetDest",
+    );
+    const address = await chooseLinkTarget(page, target);
+    await expect(
+        canvasElement(page, index),
+        "The navigation button did not get the destination chosen in the dialog.",
+    ).toHaveAttribute("data-href", address, { timeout: slowed(15000) });
+    return address;
+}
+
+/**
+ * Choose the books that the book grid at `index` on the page being edited links to, the way a
+ * person does: select the grid, choose "Choose books..." on its "..." menu, and in the Book Grid
+ * Setup dialog that opens click each book, by id, and Add Book, then OK. Returns once the grid
+ * holds a button for each book, in the order given.
+ */
+export async function chooseBooksForBookGrid(
+    page: Page,
+    index: number,
+    bookIds: string[],
+): Promise<void> {
+    await selectCanvasElement(page, index);
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks",
+    );
+    // Bloom shows the dialog from the workspace root (linkGrid.ts), so it is on `page`.
+    const dialog = page.locator(
+        '[role="dialog"]:has([data-testid="BookGridSetup.AddBook"])',
+    );
+    await expect(
+        dialog,
+        "The Book Grid Setup dialog did not open.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    for (const bookId of bookIds) {
+        await dialog
+            .locator(`[data-testid="source-book-${bookId}"] .MuiCard-root`)
+            .click();
+        await dialog.locator('[data-testid="BookGridSetup.AddBook"]').click();
+        await expect(
+            dialog.locator(`[data-testid="target-book-${bookId}"]`),
+            `Add Book did not put the book ${bookId} in the grid's list of links.`,
+        ).toHaveCount(1, { timeout: slowed(15000) });
+    }
+    await dialog.locator('[data-testid="dialog-ok"]').click();
+    await expect(
+        dialog,
+        "The Book Grid Setup dialog did not close when OK was pressed.",
+    ).toHaveCount(0, { timeout: slowed(30000) });
+    await expect
+        .poll(
+            () =>
+                canvasElement(page, index)
+                    .locator(".bloom-link-grid .bloom-bookButton")
+                    .evaluateAll((buttons) =>
+                        buttons.map((b) =>
+                            b.getAttribute("data-bloom-book-id"),
+                        ),
+                    ),
+            {
+                timeout: slowed(15000),
+                message: "The book grid does not link to the books chosen.",
+            },
+        )
+        .toEqual(bookIds);
 }
