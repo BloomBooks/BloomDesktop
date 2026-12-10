@@ -319,7 +319,7 @@ namespace BloomTests.Book
                 BookStorage.kPageLayoutUpdateLevel.ToString(CultureInfo.InvariantCulture)
             );
             Assert.That(
-                BookProcessor.RecordsPageLayoutChanged(dom)
+                BookProcessor.IsPageLayoutChangeRecorded(dom)
                     || BookProcessor.RecordsPageLayoutNotUpToDate(dom),
                 Is.False,
                 "SANITY: the book should start out up to date"
@@ -328,7 +328,7 @@ namespace BloomTests.Book
             BookProcessor.RecordPageLayoutChanged(dom);
 
             Assert.That(LevelIn(dom), Is.EqualTo("-1"));
-            Assert.That(BookProcessor.RecordsPageLayoutChanged(dom), Is.True);
+            Assert.That(BookProcessor.IsPageLayoutChangeRecorded(dom), Is.True);
             Assert.That(BookProcessor.RecordsPageLayoutNotUpToDate(dom), Is.True);
         }
 
@@ -338,9 +338,9 @@ namespace BloomTests.Book
         [TestCase("0")]
         [TestCase("1")]
         [TestCase("rubbish")]
-        public void RecordsPageLayoutChanged_OnlyForTheChangedLevel(string level)
+        public void IsPageLayoutChangeRecorded_OnlyForTheChangedLevel(string level)
         {
-            Assert.That(BookProcessor.RecordsPageLayoutChanged(DomWithLevel(level)), Is.False);
+            Assert.That(BookProcessor.IsPageLayoutChangeRecorded(DomWithLevel(level)), Is.False);
         }
 
         [TestCase(null, PageLayoutState.Behind)]

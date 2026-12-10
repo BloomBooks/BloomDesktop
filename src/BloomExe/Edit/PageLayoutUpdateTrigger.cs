@@ -13,7 +13,7 @@ namespace Bloom.Edit
     /// The page list draws every page as last saved, so a page that the update has not reached since
     /// a page layout change (a new theme, margins, page size or orientation) shows in its thumbnail
     /// with pictures and canvas elements where the old layout put them (BL-17164). So a book that
-    /// records such a change (BookProcessor.RecordsPageLayoutChanged) is brought up to date at once,
+    /// records such a change (BookProcessor.IsPageLayoutChangeRecorded) is brought up to date at once,
     /// whichever view is showing. A book that is behind only because an older Bloom last saved it is
     /// brought up to date only when the All Pages view shows it (that view draws the other pages in
     /// full, as saved).

@@ -84,7 +84,7 @@ namespace Bloom.Book
         // It is below every real level, so every Bloom, older ones and the harvester included, sees
         // that the book needs the update. Unlike a missing level or 0, which a book from an older
         // Bloom has, it says that the book's layout changed, so the book must be brought up to date
-        // before it is shown with all its pages or sent anywhere (RecordsPageLayoutChanged).
+        // before it is shown with all its pages or sent anywhere (IsPageLayoutChangeRecorded).
         internal const int kPageLayoutChangedLevel = -1;
 
         /// <summary>
@@ -357,7 +357,7 @@ namespace Bloom.Book
         /// layout update last ran (RecordPageLayoutChanged), as opposed to a book that is behind only
         /// because an older Bloom last saved it.
         /// </summary>
-        internal static bool RecordsPageLayoutChanged(HtmlDom dom) =>
+        internal static bool IsPageLayoutChangeRecorded(HtmlDom dom) =>
             RecordedPageLayoutState(dom) == PageLayoutState.Changed;
 
         /// <summary>
@@ -597,7 +597,7 @@ namespace Bloom.Book
         /// <summary>
         /// Before <paramref name="book"/> is sent out of Bloom (a BloomPack, a .bloomSource, a Team
         /// Collection check-in), bring its pages up to date if it records that their layout has
-        /// changed since the update last ran (RecordsPageLayoutChanged), then run
+        /// changed since the update last ran (IsPageLayoutChangeRecorded), then run
         /// <paramref name="doAfter"/>. A book that is behind only because an older Bloom last saved
         /// it is sent as it is, as it always has been; the Bloom that receives it updates it when it
         /// needs to.
@@ -615,7 +615,7 @@ namespace Bloom.Book
             Action doAfter
         )
         {
-            if (!RecordsPageLayoutChanged(book.OurHtmlDom))
+            if (!IsPageLayoutChangeRecorded(book.OurHtmlDom))
             {
                 BloomApiHandler.RunOffTheApiLock(doAfter);
                 return false;
