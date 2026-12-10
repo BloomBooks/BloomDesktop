@@ -10,6 +10,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
+import { chooseLinkTarget, type LinkTarget } from "./linkTargetChooser";
 import { slowed } from "../fixtures/slowMode";
 
 /** The toolbar's buttons that turn one kind of formatting on or off for the selection. */
@@ -194,6 +195,37 @@ export async function toggleSelectionFormatting(
         })
         .toBe(!wasOn);
     return !wasOn;
+}
+
+/**
+ * Make the text selected in `box` a hyperlink to `target`, the way a person does: click the
+ * selection toolbar's hyperlink button, which opens the Choose Link Target dialog, choose the
+ * target there and press OK. Something in `box` must be selected (selectTextIn), so that the
+ * toolbar is showing. Returns the link Bloom made around the text, once it is in the box.
+ */
+export async function setUpHyperlinkOnSelection(
+    page: Page,
+    box: Locator,
+    target: LinkTarget,
+): Promise<Locator> {
+    const frame = editablePageFrame(page);
+    const selected = await frame.evaluate(
+        () => document.getSelection()?.toString() ?? "",
+    );
+    if (!selected)
+        throw new Error(
+            "Nothing is selected, so there is no text to make a hyperlink of.",
+        );
+    // The button that CKEditor makes for Bloom's "SetupLink" (BloomField.ts).
+    await shownToolbar(frame).locator(".cke_button__setuplink").click();
+    const address = await chooseLinkTarget(page, target);
+    const link = box.locator("a", { hasText: selected });
+    await expect(
+        link,
+        `Bloom did not make "${selected}" a hyperlink after the Choose Link Target dialog closed.`,
+    ).toHaveCount(1, { timeout: slowed(15000) });
+    await expect(link).toHaveAttribute("href", address);
+    return link;
 }
 
 /**

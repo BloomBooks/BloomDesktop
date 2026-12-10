@@ -179,6 +179,13 @@ export async function pasteFromClipboard(page: Page): Promise<void> {
                     new File([bytes], picture.name, { type: picture.type }),
                 );
             }
+            // A real paste event's clipboardData is read-only: setData and clearData do nothing.
+            // A DataTransfer made here is writable, so make it read-only too. CKEditor writes its
+            // own id (cke/id) into the clipboardData of every paste, and BloomField's
+            // restoreHtmlMarkupIfNecessary takes an id that it can read back as a sign that the
+            // paste came from a CKEditor in Bloom, and then skips CKEditor's paste filter.
+            transfer.setData = () => {};
+            transfer.clearData = () => {};
             target.dispatchEvent(
                 new ClipboardEvent("paste", {
                     bubbles: true,

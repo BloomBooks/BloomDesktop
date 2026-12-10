@@ -115,7 +115,7 @@ const ImageGalleryDialog: React.FunctionComponent<{
     };
 
     // What turns a list of searches into a success rate. Note that a result count could never
-    // do this job: Pixabay and Openverse nearly always return *some* pictures, so the failure
+    // do this job: Pixabay nearly always returns *some* pictures, so the failure
     // we care about isn't an empty page, it's a full page of pictures that are all wrong -- and
     // the only reliable sign of that is what the user did next.
     const reportChooserClosed = (

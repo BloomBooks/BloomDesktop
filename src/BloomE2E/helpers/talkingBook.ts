@@ -1386,15 +1386,40 @@ async function getPlays(page: Page): Promise<INarrationPlay[]> {
     return plays;
 }
 
-/** The Talking Book tool's buttons that move the current segment or play the page. */
-export type TalkingBookNavigationButton = "Next" | "Back" | "Listen";
+/**
+ * The Talking Book tool's numbered and other buttons, by their English labels: the ones that
+ * record (Speak), play the current segment (Check), split a whole-text-box recording (Adjust
+ * Timings, shown only in whole-text-box mode), move the current segment, delete its recording, or
+ * play the page.
+ */
+export type TalkingBookButtonName =
+    | "Speak"
+    | "Check"
+    | "Adjust Timings"
+    | "Next"
+    | "Back"
+    | "Clear"
+    | "Listen";
 
-const NAVIGATION_BUTTON_LABEL: Record<
-    TalkingBookNavigationButton,
+const BUTTON_LABEL: Record<
+    TalkingBookButtonName,
     { key: string; english: string }
 > = {
+    Speak: {
+        key: "EditTab.Toolbox.TalkingBookTool.SpeakLabel",
+        english: "Speak",
+    },
+    Check: {
+        key: "EditTab.Toolbox.TalkingBookTool.CheckLabel",
+        english: "Check",
+    },
+    "Adjust Timings": {
+        key: "EditTab.Toolbox.TalkingBookTool.AdjustTimings",
+        english: "Adjust Timings...",
+    },
     Next: { key: "EditTab.Toolbox.TalkingBookTool.NextLabel", english: "Next" },
     Back: { key: "EditTab.Toolbox.TalkingBookTool.Back", english: "Back" },
+    Clear: { key: "EditTab.Toolbox.TalkingBookTool.Clear", english: "Clear" },
     Listen: {
         key: "EditTab.Toolbox.TalkingBookTool.Listen",
         english: "Listen to the whole page",
@@ -1402,14 +1427,66 @@ const NAVIGATION_BUTTON_LABEL: Record<
 };
 
 /**
+ * Every control of the Talking Book tool that acts on the page's text, except the microphone
+ * switcher: its buttons (TalkingBookButtonName) and the controls of its Advanced section that
+ * record or mark text. The Advanced section's two switches, which only show or hide things on the
+ * page, are not among them.
+ */
+export type TalkingBookControl =
+    | TalkingBookButtonName
+    | "Insert Segment Marker"
+    | "By Sentence"
+    | "By Whole Text Box"
+    | "Import Recording";
+
+/**
+ * Whether each of the Talking Book tool's controls (TalkingBookControl) is enabled now. Adjust
+ * Timings, which the tool shows only in whole-text-box mode, is left out when it is not shown;
+ * every other control must be there, and its absence throws. Opens the Advanced section, where the
+ * controls after the buttons are.
+ */
+export async function getTalkingBookControlStates(
+    page: Page,
+): Promise<Partial<Record<TalkingBookControl, boolean>>> {
+    const states: Partial<Record<TalkingBookControl, boolean>> = {};
+    for (const name of Object.keys(BUTTON_LABEL) as TalkingBookButtonName[]) {
+        const button = await talkingBookButton(page, name);
+        const count = await button.count();
+        if (count === 0 && name === "Adjust Timings") continue;
+        if (count !== 1)
+            throw new Error(
+                `The Talking Book tool should show one "${name}" button, but ${count} were found.`,
+            );
+        states[name] = await button.isEnabled();
+    }
+    await openAdvancedSection(page);
+    const frame = toolboxFrame(page);
+    states["Insert Segment Marker"] = await frame
+        .locator("#insert-segment-marker-button")
+        .isEnabled();
+    states["By Sentence"] = await recordingModeRadio(
+        page,
+        "By Sentence",
+    ).isEnabled();
+    states["By Whole Text Box"] = await recordingModeRadio(
+        page,
+        "By Whole Text Box",
+    ).isEnabled();
+    states["Import Recording"] = await frame
+        .locator("#import-recording-button")
+        .isEnabled();
+    return states;
+}
+
+/**
  * The button of one of the Talking Book tool's controls. The controls have no id; each is a row
  * whose button sits beside the localized label (TalkingBookToolControls.tsx TalkingBookButton).
  */
 async function talkingBookButton(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<Locator> {
-    const { key, english } = NAVIGATION_BUTTON_LABEL[which];
+    const { key, english } = BUTTON_LABEL[which];
     const label = await getUiString(page, key, english);
     const exactly = new RegExp(
         `^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
@@ -1424,7 +1501,7 @@ async function talkingBookButton(
 /** Whether the Talking Book tool's `which` button is enabled. */
 export async function isTalkingBookButtonEnabled(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<boolean> {
     const button = await talkingBookButton(page, which);
     await expect(
@@ -1440,7 +1517,7 @@ export async function isTalkingBookButtonEnabled(
  */
 export async function clickTalkingBookButton(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<void> {
     const button = await talkingBookButton(page, which);
     await expect(

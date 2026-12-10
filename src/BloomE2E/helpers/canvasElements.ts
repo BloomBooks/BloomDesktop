@@ -6,11 +6,11 @@
 // gestures ARE the subject: an element only exists because someone dragged its icon out of the
 // palette, and what can be done to it is only what its toolbar and menu offer.
 //
-// Ported from src/BloomBrowserUI/bookEdit/canvas-e2e-tests/helpers/, which drives the same UI in a
-// browser harness rather than in Bloom. Two differences worth knowing if you compare them: that
-// suite reaches into the page bundle's e2e hooks for several operations, which this one does not,
-// and it retries drags up to three times, which this one does not either (a drag that needs three
-// attempts is a product problem, and retries: 0 is the point of this suite).
+// The canvas suite (tests/canvas) has helpers of its own in helpers/canvasSuite/, which drive the
+// same UI. Two differences worth knowing if you compare them: that suite reaches into the page
+// bundle's e2e hooks for several operations, which these helpers do not, and it retries drags up to
+// three times, which these do not either (a drag that needs three attempts is a product problem,
+// and retries: 0 is the point of BloomE2E).
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import {
@@ -28,6 +28,7 @@ import {
     kEdgeTolerance,
     right,
 } from "./geometry";
+import { chooseLinkTarget, type LinkTarget } from "./linkTargetChooser";
 import { emptyTextBox, getTextBoxView } from "./overflowMarks";
 import { getVisiblePartOfPageFrame } from "./pageView";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
@@ -57,8 +58,12 @@ export type PaletteItem =
     | "caption"
     | "sound"
     | "none"
-    // A picture button, in the Navigation section; see openCanvasToolNavigationSection.
-    | "navigation-image-button";
+    // The buttons and the book grid in the Navigation section; see
+    // openCanvasToolNavigationSection.
+    | "navigation-image-button"
+    | "navigation-image-with-label-button"
+    | "navigation-label-button"
+    | "book-link-grid";
 
 /** The controls the Canvas tool shows once it is open. */
 const CANVAS_TOOL_CONTROLS = "#canvasToolControls";
@@ -1540,7 +1545,10 @@ export async function rightClickCanvasElementEdge(page: Page): Promise<void> {
  * bloomImages.ts) and leaves the stylesheet to decide whether it shows (`.bloom-canvas:hover` in
  * editMode.less), so it is always in the page and only its visibility changes.
  */
-function changeImageButton(page: Page, pictureCanvas?: Locator): Locator {
+export function changeImageButton(
+    page: Page,
+    pictureCanvas?: Locator,
+): Locator {
     return (pictureCanvas ?? canvas(page)).locator(
         ":scope > .changeImageButton",
     );
@@ -2209,4 +2217,85 @@ export async function getAutoHeightShownInMenu(page: Page): Promise<boolean> {
         .evaluate((svg) => getComputedStyle(svg).visibility === "visible");
     await closeCanvasElementMenu(page);
     return ticked;
+}
+
+/**
+ * Say where the navigation button at `index` on the page being edited takes a reader, the way a
+ * person does: select it, choose Set Destination on its "..." menu, and choose `target` in the
+ * Choose Link Target dialog that opens. Bloom keeps the destination on the canvas element, as its
+ * data-href. Returns that destination, once the element has it.
+ */
+export async function setCanvasElementDestination(
+    page: Page,
+    index: number,
+    target: LinkTarget,
+): Promise<string> {
+    await selectCanvasElement(page, index);
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.CanvasTool.SetDest",
+    );
+    const address = await chooseLinkTarget(page, target);
+    await expect(
+        canvasElement(page, index),
+        "The navigation button did not get the destination chosen in the dialog.",
+    ).toHaveAttribute("data-href", address, { timeout: slowed(15000) });
+    return address;
+}
+
+/**
+ * Choose the books that the book grid at `index` on the page being edited links to, the way a
+ * person does: select the grid, choose "Choose books..." on its "..." menu, and in the Book Grid
+ * Setup dialog that opens click each book, by id, and Add Book, then OK. Returns once the grid
+ * holds a button for each book, in the order given.
+ */
+export async function chooseBooksForBookGrid(
+    page: Page,
+    index: number,
+    bookIds: string[],
+): Promise<void> {
+    await selectCanvasElement(page, index);
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks",
+    );
+    // Bloom shows the dialog from the workspace root (linkGrid.ts), so it is on `page`.
+    const dialog = page.locator(
+        '[role="dialog"]:has([data-testid="BookGridSetup.AddBook"])',
+    );
+    await expect(
+        dialog,
+        "The Book Grid Setup dialog did not open.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    for (const bookId of bookIds) {
+        await dialog
+            .locator(`[data-testid="source-book-${bookId}"] .MuiCard-root`)
+            .click();
+        await dialog.locator('[data-testid="BookGridSetup.AddBook"]').click();
+        await expect(
+            dialog.locator(`[data-testid="target-book-${bookId}"]`),
+            `Add Book did not put the book ${bookId} in the grid's list of links.`,
+        ).toHaveCount(1, { timeout: slowed(15000) });
+    }
+    await dialog.locator('[data-testid="dialog-ok"]').click();
+    await expect(
+        dialog,
+        "The Book Grid Setup dialog did not close when OK was pressed.",
+    ).toHaveCount(0, { timeout: slowed(30000) });
+    await expect
+        .poll(
+            () =>
+                canvasElement(page, index)
+                    .locator(".bloom-link-grid .bloom-bookButton")
+                    .evaluateAll((buttons) =>
+                        buttons.map((b) =>
+                            b.getAttribute("data-bloom-book-id"),
+                        ),
+                    ),
+            {
+                timeout: slowed(15000),
+                message: "The book grid does not link to the books chosen.",
+            },
+        )
+        .toEqual(bookIds);
 }

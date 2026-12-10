@@ -36,13 +36,6 @@ House rules:
 - **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
 - **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
 
-## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
-
-- **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
-- **Idea:** Say so in run-bloom's `reference.md`: to reset the UI, switch tabs or `--restart`, never reload. Also note that a background (`--dont-disturb`) Bloom freezes MUI menu fade-outs, so screenshots taken after choosing from a menu show the menu.
-- **Context:** BL-16844 follow-up preflight, taking PR screenshots. Claude Opus 5.5.
-- seen again 2026-12-01: a Vite full reload after a `.tsx` edit does the same ("File not found"), so the AGENTS.md promise that edits reach a running Bloom without a restart doesn't hold for edits that trigger a full reload.
-
 ## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
 
 - **Cut:** The component tester serves `pageThumbnailList.css`, `basePage.css` and `previewMode.css` from `output/browser/`, which a worktree that has not been built lacks, so they come back 404 and the tests run without them. A layout bug that only those styles cause cannot happen there: BL-17101's test passed about 395 local runs while the nightly, which builds first, kept failing.

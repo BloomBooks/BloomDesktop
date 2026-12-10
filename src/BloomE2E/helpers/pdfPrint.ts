@@ -20,6 +20,7 @@ import type { IPixelSize } from "./images";
 import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
 export type PdfMode = "Simple" | "Booklet Cover" | "Booklet Insides";
@@ -103,6 +104,10 @@ export async function setExcludePrintBleed(
  * The PDF that the PDF & Print screen is previewing, as text with one character for each byte of
  * the file. Bloom writes the objects that describe a PDF's pages uncompressed, so they can be read
  * from this text.
+ *
+ * The file is read by the test's own process, not by the page: the PDF of a long book full of
+ * pictures runs to hundreds of megabytes, and copying that into a string inside Bloom's browser
+ * closed the browser.
  */
 async function readPreviewedPdf(page: Page): Promise<string> {
     const preview = page.locator('iframe[src*="pdf" i]');
@@ -111,19 +116,15 @@ async function readPreviewedPdf(page: Page): Promise<string> {
         "The PDF & Print screen is not previewing a PDF.",
     ).toHaveCount(1, { timeout: slowed(30000) });
     const src = await preview.getAttribute("src");
-    const result = await page.evaluate(async (url) => {
-        const response = await fetch(url!);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let text = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-            text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return { status: response.status, text };
-    }, src);
-    if (result.status !== 200)
+    if (!src) throw new Error("The PDF preview has no address.");
+    const response = await page.request.get(new URL(src, page.url()).href, {
+        timeout: slowed(120000),
+    });
+    if (response.status() !== 200)
         throw new Error(
-            `Reading the previewed PDF (${src}) gave status ${result.status}.`,
+            `Reading the previewed PDF (${src}) gave status ${response.status()}.`,
         );
-    return result.text;
+    return (await response.body()).toString("latin1");
 }
 
 /**
@@ -662,9 +663,11 @@ public static class Fg {
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 $A = [System.Windows.Automation.AutomationElement]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${bloomPid})
 $byClass = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'cancel')
-foreach ($window in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) {
+${kUiaWindowsByHandle}
+# Bloom's windows are found by handle; the print dialog is part of a WebView2's page, which has no
+# window of its own, so the button is searched for in UI Automation's tree inside each window.
+foreach ($window in @(TopLevelWindowsOf ${bloomPid})) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byClass)
   if ($button) {
     if ('${action}' -eq 'cancel') {

@@ -511,7 +511,7 @@ memory. A `data-testid` and an `E2eTestingApi` hook are small, but they are prod
 
 **Test code inside those folders does not count.** Unit tests live beside or near the code they
 test: `src/BloomTests/**` (C#), and in `src/BloomBrowserUI` the `*.test.ts(x)` and `*.spec.ts(x)`
-files, `__tests__` folders, and the `canvas-e2e-tests` folder. Changing one of them, which is
+files and `__tests__` folders. Changing one of them, which is
 rare while building an e2e test, means the affected unit tests must run and pass in the gate,
 but it does not by itself trigger Devin or the **Bloom production code changes** heading.
 

@@ -21,13 +21,13 @@ import {
     hasOnlyKnownGraphemes,
 } from "./decodableStagesUtils";
 import { cleanSpaceDelimitedList } from "./readerToolsShared";
-import { updateSettings } from "./readerDialogShared";
+import { updateSettings, ILanguageFont } from "./readerDialogShared";
 
 export const StagesTab: React.FunctionComponent<{
     settings: ReaderSettings;
     setSettings: (value: ReaderSettings) => void;
     setCurTab: (value: number) => void;
-    fontName: string;
+    languageFont: ILanguageFont;
     curStageIndex: number;
     setCurStageIndex: (value: number) => void;
     maxAllowedWords: number;
@@ -297,13 +297,13 @@ export const StagesTab: React.FunctionComponent<{
                 setSettings={props.setSettings}
                 selectedStageIndex={props.curStageIndex}
                 setSelectedStageIndex={props.setCurStageIndex}
-                fontName={props.fontName}
+                languageFont={props.languageFont}
             />
             <div
                 css={css`
                     display: grid;
                     grid-template-columns: minmax(300px, 65%) minmax(0, 1fr);
-                    grid-template-rows: 56px 1fr;
+                    grid-template-rows: 56px minmax(0, 1fr);
                     min-width: 0;
                     min-height: 0;
                 `}
@@ -334,7 +334,7 @@ export const StagesTab: React.FunctionComponent<{
                 {props.settings.useAllowedWords == 0 ? (
                     <StageLettersEditor
                         stage={stage}
-                        fontName={props.fontName}
+                        languageFont={props.languageFont}
                         allLetters={allLetters}
                         stageLetters={stageLetters}
                         previousLetters={previousLetters}
@@ -352,7 +352,7 @@ export const StagesTab: React.FunctionComponent<{
                 )}
                 <MatchingWordsPanel
                     matchingWords={matchingWords}
-                    fontName={props.fontName}
+                    languageFont={props.languageFont}
                 />
             </div>
         </div>

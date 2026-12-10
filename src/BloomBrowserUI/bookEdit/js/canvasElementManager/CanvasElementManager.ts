@@ -3105,6 +3105,8 @@ export class CanvasElementManager {
         this.removeDetachedTargets();
         if (page) {
             normalizeCoverImageDesignation(page);
+            // The deleted element may have been what made the page overflow (BL-17375).
+            OverflowChecker.UpdatePageOverflowMark(page);
         }
     }
 

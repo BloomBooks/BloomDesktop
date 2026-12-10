@@ -299,12 +299,18 @@ export async function getEpubPreviewPageItems(
  *
  * Returns what that dialog said, with its spaces collapsed, read just before closing it: its
  * warnings, such as the pages Bloom left out of the ePUB. Empty when Bloom closed it by itself.
+ *
+ * `waitForBookMs` is how long Bloom may take to make the ePUB; a long book full of pictures takes
+ * Bloom about a second a page.
  */
-export async function showEpubPreview(page: Page): Promise<string> {
+export async function showEpubPreview(
+    page: Page,
+    waitForBookMs = slowed(180000),
+): Promise<string> {
     await page.locator(PREVIEW_BUTTON).click();
     await expect
         .poll(async () => (await getIdOfEpubPreviewPage(page)) !== undefined, {
-            timeout: slowed(180000),
+            timeout: waitForBookMs,
             message: "The ePUB preview never showed the book.",
         })
         .toBe(true);

@@ -18,6 +18,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { chooseImageFile, makeJpegFile } from "../helpers/images";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -54,7 +55,7 @@ test("the page can be saved while its Motion preview plays", async ({
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
     const picturePath = testInfo.outputPath("motion-picture.jpg");
 
@@ -79,7 +80,9 @@ test("the page can be saved while its Motion preview plays", async ({
             await expect(
                 editablePageFrame(page).locator(".bloom-canvas").first(),
                 "Sanity check: the Motion tool should give the picture a start rectangle.",
-            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            ).toHaveAttribute("data-initialrect", /\S/, {
+                timeout: slowed(30000),
+            });
             return { motionPageId: id, tool: motionTool };
         },
     );
@@ -98,7 +101,7 @@ test("the page can be saved while its Motion preview plays", async ({
             await expect(
                 previewCopy,
                 "Sanity check: Preview should show a copy of the picture",
-            ).toHaveCount(1, { timeout: 30000 });
+            ).toHaveCount(1, { timeout: slowed(30000) });
 
             const html = await gatherPageForSave(page);
 
