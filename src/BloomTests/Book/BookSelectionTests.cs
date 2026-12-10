@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Bloom.Properties;
 using NUnit.Framework;
 
@@ -60,6 +61,83 @@ namespace BloomTests.Book
             {
                 Settings.Default.CurrentBookPath = originalPath;
             }
+        }
+
+        /// <summary>
+        /// BookSelection lasts for Bloom's whole run, but objects belonging to one collection
+        /// subscribe to it, and some never unsubscribe. When a collection closes, their handlers
+        /// must go and Bloom's own must stay, on both events. See BL-17439.
+        /// </summary>
+        [Test]
+        public void ClearProjectLevelSubscribers_RemovesOnlyThoseSubscribedAfterRecording()
+        {
+            var calls = new List<string>();
+            var selection = new Bloom.Book.BookSelection();
+            selection.SelectionChanged += (s, e) => calls.Add("application");
+            selection.SelectionChangedHighPriority += (s, e) =>
+                calls.Add("application high priority");
+            selection.RecordApplicationLevelSubscribers();
+            selection.SelectionChanged += (s, e) => calls.Add("project");
+            selection.SelectionChangedHighPriority += (s, e) => calls.Add("project high priority");
+            selection.InvokeSelectionChanged(false);
+            Assert.That(
+                calls,
+                Is.EquivalentTo(
+                    new[]
+                    {
+                        "application",
+                        "application high priority",
+                        "project",
+                        "project high priority",
+                    }
+                ),
+                "Setup failed: every handler should hear the change before clearing"
+            );
+            calls.Clear();
+
+            selection.ClearProjectLevelSubscribers();
+            selection.InvokeSelectionChanged(false);
+
+            Assert.That(calls, Is.EqualTo(new[] { "application high priority", "application" }));
+        }
+
+        /// <summary>
+        /// With nothing recorded, no handler counts as application-level, so clearing removes all of
+        /// them from both events.
+        /// </summary>
+        [Test]
+        public void ClearProjectLevelSubscribers_BeforeRecording_RemovesEveryHandler()
+        {
+            var calls = new List<string>();
+            var selection = new Bloom.Book.BookSelection();
+            selection.SelectionChanged += (s, e) => calls.Add("changed");
+            selection.SelectionChangedHighPriority += (s, e) => calls.Add("high priority");
+
+            selection.ClearProjectLevelSubscribers();
+            selection.InvokeSelectionChanged(false);
+
+            Assert.That(calls, Is.Empty);
+        }
+
+        /// <summary>
+        /// Every collection that opens subscribes its objects again, so clearing has to work every
+        /// time, not just the first.
+        /// </summary>
+        [Test]
+        public void ClearProjectLevelSubscribers_SecondCollection_IsClearedToo()
+        {
+            var calls = new List<string>();
+            var selection = new Bloom.Book.BookSelection();
+            selection.SelectionChanged += (s, e) => calls.Add("application");
+            selection.RecordApplicationLevelSubscribers();
+            selection.SelectionChanged += (s, e) => calls.Add("first collection");
+            selection.ClearProjectLevelSubscribers();
+            selection.SelectionChanged += (s, e) => calls.Add("second collection");
+
+            selection.ClearProjectLevelSubscribers();
+            selection.InvokeSelectionChanged(false);
+
+            Assert.That(calls, Is.EqualTo(new[] { "application" }));
         }
     }
 }
