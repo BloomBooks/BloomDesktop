@@ -29,7 +29,7 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { apiGetJson, getUiString } from "../helpers/api";
@@ -116,16 +116,34 @@ async function makeBookWithoutAudio(page: Page) {
     return contentPages;
 }
 
+/** Each format of the Format menu: its localization id and English label. */
+const kFormatLabels: Record<string, { l10nId: string; english: string }> = {
+    facebook: {
+        l10nId: "PublishTab.RecordVideo.Facebook",
+        english: "Facebook",
+    },
+    feature: {
+        l10nId: "PublishTab.RecordVideo.FeaturePhone",
+        english: "Feature Phone",
+    },
+    youtube: { l10nId: "PublishTab.RecordVideo.YouTube", english: "YouTube" },
+    mp3: { l10nId: "PublishTab.RecordVideo.Mp3", english: "Mp3 Audio" },
+};
+
 /**
- * Choose `formatLabel` (its English label, such as "Mp3 Audio") in the Audio or Video screen's
- * Format menu, as a person does.
+ * Choose `format` (such as "mp3") in the Audio or Video screen's Format menu, as a person does,
+ * and return the format that Bloom then keeps for recording the book.
+ *
+ * Choosing another format makes the screen post its settings to publish/av/settings; for a format
+ * that Bloom refuses (Mp3 Audio for a book with no narration), the screen then posts a video format
+ * in its place, in the same click. So Bloom has settled once the screen has posted at least once
+ * since the choice, no post is still on its way, and the menu shows the format that Bloom keeps.
+ * Choosing the format already chosen changes nothing, and the screen posts nothing.
  */
-async function chooseFormat(
-    page: Page,
-    l10nId: string,
-    formatLabel: string,
-): Promise<void> {
-    const label = await getUiString(page, l10nId, formatLabel);
+async function chooseFormat(page: Page, format: string): Promise<string> {
+    const labelOf = (f: string) =>
+        getUiString(page, kFormatLabels[f].l10nId, kFormatLabels[f].english);
+    const mustPost = (await getAudioVideoSettings(page)).format !== format;
     // The menu's button shows the chosen format's label, and opens a list of every format.
     const formatButton = page
         .locator(".MuiSelect-select")
@@ -136,37 +154,54 @@ async function chooseFormat(
     await expect(list, "The Format menu did not open").toBeVisible({
         timeout: slowed(15000),
     });
-    await list.getByRole("option", { name: label }).click();
-    await expect(list, "The Format menu did not close").toBeHidden({
-        timeout: slowed(15000),
-    });
-}
 
-/**
- * The format that Bloom keeps for recording the book, once it has settled: Bloom puts a video
- * format back a moment after Mp3 Audio is chosen for a book with no narration, so this waits a
- * little before it reads.
- */
-async function settledFormat(page: Page): Promise<string> {
-    let last = "";
-    let sameSince = Date.now();
-    await expect
-        .poll(
-            async () => {
-                const format = (await getAudioVideoSettings(page)).format;
-                if (format !== last) {
-                    last = format;
-                    sameSince = Date.now();
-                }
-                return Date.now() - sameSince >= 2000;
-            },
-            {
-                timeout: slowed(30000),
-                message: "Bloom's format for the video never settled",
-            },
-        )
-        .toBe(true);
-    return last;
+    let posted = 0;
+    let unfinished = 0;
+    const isSettingsPost = (r: Request) =>
+        r.method() === "POST" && r.url().includes("publish/av/settings");
+    const onRequest = (r: Request) => {
+        if (isSettingsPost(r)) {
+            posted++;
+            unfinished++;
+        }
+    };
+    const onDone = (r: Request) => {
+        if (isSettingsPost(r)) unfinished--;
+    };
+    page.on("request", onRequest);
+    page.on("requestfinished", onDone);
+    page.on("requestfailed", onDone);
+    try {
+        await list.getByRole("option", { name: await labelOf(format) }).click();
+        await expect(list, "The Format menu did not close").toBeHidden({
+            timeout: slowed(15000),
+        });
+        let kept = "";
+        await expect
+            .poll(
+                async () => {
+                    if (mustPost && posted === 0)
+                        return "the screen has not posted the choice";
+                    if (unfinished > 0)
+                        return "a post of the settings is on its way";
+                    kept = (await getAudioVideoSettings(page)).format;
+                    const shown = (await formatButton.innerText()).trim();
+                    return shown === (await labelOf(kept))
+                        ? "settled"
+                        : `the menu shows "${shown}" while Bloom keeps ${kept}`;
+                },
+                {
+                    timeout: slowed(30000),
+                    message: `Bloom's format never settled after choosing ${format}`,
+                },
+            )
+            .toBe("settled");
+        return kept;
+    } finally {
+        page.off("request", onRequest);
+        page.off("requestfinished", onDone);
+        page.off("requestfailed", onDone);
+    }
 }
 
 /** Every file under `folder`, at any depth, whose name ends with `extension`. */
@@ -203,12 +238,11 @@ test("Mp3 Audio cannot be chosen for a book without narration, and pages turn ev
                 "A book whose page-turn setting nobody changed should turn its pages every 3 seconds",
             ).toBe(DEFAULT_PAGE_TURN_DELAY);
             expect(
-                await settledFormat(page),
+                (await getAudioVideoSettings(page)).format,
                 "test setup: a new book should start with a video format",
             ).not.toBe("mp3");
-            await chooseFormat(page, "PublishTab.RecordVideo.Mp3", "Mp3 Audio");
             expect(
-                await settledFormat(page),
+                await chooseFormat(page, "mp3"),
                 "Bloom took Mp3 Audio for a book that has no narration",
             ).not.toBe("mp3");
         },
@@ -228,9 +262,8 @@ test("Mp3 Audio cannot be chosen for a book without narration, and pages turn ev
             const cover = (await getPages(page)).find((p) => !p.isContentPage);
             await goToPage(page, cover!.id);
             await showAudioVideoPreview(page);
-            await chooseFormat(page, "PublishTab.RecordVideo.Mp3", "Mp3 Audio");
             expect(
-                await settledFormat(page),
+                await chooseFormat(page, "mp3"),
                 "Bloom did not take Mp3 Audio even for a narrated book, so its refusal for the book without narration says nothing",
             ).toBe("mp3");
         },
@@ -284,14 +317,12 @@ test("a book without narration records as Facebook and as Feature Phone at the s
      */
     const recordAs = async (
         format: string,
-        l10nId: string,
-        label: string,
         extension: string,
         delay: number,
     ) => {
-        await chooseFormat(page, l10nId, label);
+        const label = kFormatLabels[format].english;
         expect(
-            await settledFormat(page),
+            await chooseFormat(page, format),
             `Bloom did not keep the ${label} format`,
         ).toBe(format);
         // The screen posts all its settings when the format changes, so the page-turn setting is
@@ -343,14 +374,7 @@ test("a book without narration records as Facebook and as Feature Phone at the s
 
     const facebook = await step(
         "Record the book as Facebook, turning pages every 3 seconds",
-        () =>
-            recordAs(
-                "facebook",
-                "PublishTab.RecordVideo.Facebook",
-                "Facebook",
-                ".mp4",
-                DEFAULT_PAGE_TURN_DELAY,
-            ),
+        () => recordAs("facebook", ".mp4", DEFAULT_PAGE_TURN_DELAY),
     );
     if (!facebook) throw new Error("The Facebook video was not recorded.");
     expect(
@@ -364,14 +388,7 @@ test("a book without narration records as Facebook and as Feature Phone at the s
 
     const featurePhone = await step(
         "Record the book as Feature Phone, turning pages every 2 seconds",
-        () =>
-            recordAs(
-                "feature",
-                "PublishTab.RecordVideo.FeaturePhone",
-                "Feature Phone",
-                ".3gp",
-                FEATURE_PHONE_PAGE_TURN_DELAY,
-            ),
+        () => recordAs("feature", ".3gp", FEATURE_PHONE_PAGE_TURN_DELAY),
     );
     if (!featurePhone)
         throw new Error("The Feature Phone video was not recorded.");
