@@ -1567,6 +1567,7 @@
       <trans-unit id="ImageLibrary.AboutOpenVerse">
         <source xml:lang="en">About Openverse</source>
         <note>ID: ImageLibrary.AboutOpenVerse</note>
+        <note>Obsolete as of 6.5 — the image chooser no longer offers Openverse.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
@@ -1576,10 +1577,12 @@
         <source xml:lang="en">More info</source>
         <note>ID: ImageLibrary.MoreInfo</note>
         <note>Link text that opens the Openverse about page, shown in the "About Openverse" section of the image library.</note>
+        <note>Obsolete as of 6.5 — the image chooser no longer offers Openverse.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.OpenVerseDescription">
         <source xml:lang="en">Openverse searches multiple public repositories for CC-licensed and public domain works.</source>
         <note>ID: ImageLibrary.OpenVerseDescription</note>
+        <note>Obsolete as of 6.5 — the image chooser no longer offers Openverse.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading">
         <source xml:lang="en">About Art of Reading</source>
