@@ -12,7 +12,7 @@
 import * as fs from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { apiGet } from "./api";
-import { bookHtmlPath } from "./bookHtml";
+import { bookHtmlPath, readMetaInHtml } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
 import { slowed } from "../fixtures/slowMode";
 
@@ -35,9 +35,7 @@ export function readPageLayoutUpdateLevel(bookFolder: string): string {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         return "being saved";
     }
-    const meta = /<meta\b[^>]*\bname="pageLayoutUpdateLevel"[^>]*>/.exec(html);
-    const level = meta ? /\bcontent="([^"]*)"/.exec(meta[0]) : null;
-    return level ? level[1] : "missing";
+    return readMetaInHtml(html, "pageLayoutUpdateLevel") ?? "missing";
 }
 
 /**

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Bloom.Book;
 
 namespace Bloom.Edit
 {
@@ -31,20 +32,13 @@ namespace Bloom.Edit
         /// Should the page layout update run now on the book with <paramref name="bookId"/>, if the
         /// Edit tab has just finished showing a page of it, or is about to show one again?
         /// </summary>
-        /// <param name="isBehind">Whether the book records a page layout update level below ours
-        /// (BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs).</param>
-        /// <param name="layoutChanged">Whether the book records that its pages' layout changed
-        /// since the update last ran (BookProcessor.RecordsPageLayoutChanged).</param>
+        /// <param name="state">What the book's recorded page layout update level says about its
+        /// pages (BookProcessor.RecordedPageLayoutState).</param>
         /// <param name="otherPagesShowing">Whether the All Pages view is showing the book's other pages
         /// around the page.</param>
-        public bool IsUpdateDue(
-            string bookId,
-            bool isBehind,
-            bool layoutChanged,
-            bool otherPagesShowing
-        )
+        public bool IsUpdateDue(string bookId, PageLayoutState state, bool otherPagesShowing)
         {
-            if (!isBehind)
+            if (state == PageLayoutState.UpToDate)
             {
                 // Any update started on it has done its work.
                 _booksUpdateStartedOn.Remove(bookId);
@@ -52,7 +46,7 @@ namespace Bloom.Edit
             }
             if (_booksUpdateStartedOn.Contains(bookId))
                 return false;
-            return otherPagesShowing || layoutChanged;
+            return otherPagesShowing || state == PageLayoutState.Changed;
         }
 
         /// <summary>

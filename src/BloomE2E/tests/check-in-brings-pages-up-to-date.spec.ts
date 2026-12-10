@@ -14,7 +14,7 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
-import { setBookMeta } from "../helpers/bookHtml";
+import { readMetaInHtml, setBookMeta } from "../helpers/bookHtml";
 import { readZip } from "../helpers/bulkBloomPub";
 import { clickBookTile, listEditableBooks } from "../helpers/collection";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -27,14 +27,17 @@ import {
     checkInSelectedBook,
     checkOutSelectedBook,
     createTeamCollection,
+    teamCollectionFolderIn,
 } from "../helpers/teamCollection";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
+const kCollectionName = "check-in-pages-up-to-date";
+
 // Team Collections need a tier above Basic and their experimental feature.
 test.use({
     collectionSpec: {
-        name: "check-in-pages-up-to-date",
+        name: kCollectionName,
         languages: ["en"],
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
@@ -43,26 +46,22 @@ test.use({
 
 /**
  * The page layout update level that the copy of the book in the Team Collection's folder records:
- * the .bloom file named for the book's folder, somewhere under `sharedFolder`.
+ * the .bloom file named for the book's folder, in its Books folder.
  */
 function levelCheckedIn(sharedFolder: string, bookFolder: string): string {
-    const fileName = `${Path.basename(bookFolder)}.bloom`;
-    const found = (
-        fs.readdirSync(sharedFolder, {
-            recursive: true,
-            encoding: "utf8",
-        }) as string[]
-    ).find((p) => Path.basename(p) === fileName);
-    if (!found)
-        throw new Error(`No ${fileName} in the Team Collection's folder.`);
-    const htm = readZip(fs.readFileSync(Path.join(sharedFolder, found))).find(
+    const bloomFile = Path.join(
+        teamCollectionFolderIn(sharedFolder, kCollectionName),
+        "Books",
+        `${Path.basename(bookFolder)}.bloom`,
+    );
+    const htm = readZip(fs.readFileSync(bloomFile)).find(
         (e) => e.name.endsWith(".htm") && !e.name.includes("/"),
     );
-    if (!htm) throw new Error(`${fileName} holds no book file.`);
-    const html = htm.content.toString("utf8");
-    const meta = /<meta\b[^>]*\bname="pageLayoutUpdateLevel"[^>]*>/.exec(html);
-    const level = meta ? /\bcontent="([^"]*)"/.exec(meta[0]) : null;
-    return level ? level[1] : "missing";
+    if (!htm) throw new Error(`${bloomFile} holds no book file.`);
+    return (
+        readMetaInHtml(htm.content.toString("utf8"), "pageLayoutUpdateLevel") ??
+        "missing"
+    );
 }
 
 test("checking in a book whose page layout has changed brings its pages up to date first", async ({

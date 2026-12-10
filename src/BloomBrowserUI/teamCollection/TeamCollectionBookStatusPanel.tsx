@@ -159,9 +159,8 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
         );
     };
 
-    // True from the click on Check In until the book's pages are known to be up to date (see
-    // checkInHandler). The "pagesUpToDate" event and the reply to the request that asks for the
-    // update can each be first to say so, so whichever is first checks the book in, and only once.
+    // True from the click on Check In until the "pagesUpToDate" event says the book's pages are
+    // up to date (see checkInHandler), so that only a check-in this panel asked for goes ahead.
     const checkInWaitingForPages = useRef(false);
     const checkInIfWaitingForPages = () => {
         if (!checkInWaitingForPages.current) {
@@ -548,10 +547,12 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
                     checkInWaitingForPages.current = true;
                     post(
                         "teamCollection/updateCurrentBookBeforeCheckIn",
-                        (result) => {
-                            if (!result.data.pagesBeingUpdated) {
-                                checkInIfWaitingForPages();
-                            }
+                        () => {},
+                        // failure handler: as for a failed check-in
+                        () => {
+                            checkInWaitingForPages.current = false;
+                            setBusy(false);
+                            setCheckInFailed(true);
                         },
                     );
                 };

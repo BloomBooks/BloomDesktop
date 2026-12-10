@@ -355,6 +355,25 @@ namespace BloomTests.Book
             Assert.That(BookProcessor.RecordsPageLayoutChanged(DomWithLevel(level)), Is.False);
         }
 
+        [TestCase(null, PageLayoutState.Behind)]
+        [TestCase("rubbish", PageLayoutState.Behind)]
+        [TestCase("0", PageLayoutState.Behind)]
+        [TestCase("-1", PageLayoutState.Changed)]
+        [TestCase("1", PageLayoutState.UpToDate)]
+        [TestCase("2", PageLayoutState.UpToDate)]
+        public void RecordedPageLayoutState_ReadsTheLevel(string level, PageLayoutState expected)
+        {
+            Assert.That(
+                BookStorage.kPageLayoutUpdateLevel,
+                Is.EqualTo(1),
+                "SANITY: these cases assume our level is 1"
+            );
+            Assert.That(
+                BookProcessor.RecordedPageLayoutState(DomWithLevel(level)),
+                Is.EqualTo(expected)
+            );
+        }
+
         // Before a book is sent out of Bloom (a BloomPack, a .bloomSource, a check-in), only a
         // recorded layout change holds it up for the update. A book from an older Bloom (no level,
         // or 0) is behind but goes as it is, as does one already up to date. No websocket server is

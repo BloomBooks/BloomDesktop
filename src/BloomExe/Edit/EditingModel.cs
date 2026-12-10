@@ -1094,11 +1094,9 @@ namespace Bloom.Edit
         {
             if (BookProcessor.IsPageLayoutUpdateUnderway(book))
                 return false;
-            var dom = book.OurHtmlDom;
             return _pageLayoutUpdateTrigger.IsUpdateDue(
                     book.ID,
-                    BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(dom),
-                    BookProcessor.RecordsPageLayoutChanged(dom),
+                    BookProcessor.RecordedPageLayoutState(book.OurHtmlDom),
                     _otherPagesShowing
                 ) && BookProcessor.NeedsPageLayoutUpdate(book);
         }
@@ -1155,14 +1153,7 @@ namespace Bloom.Edit
                 BookProcessor.UpdatePageLayoutIfNeededThen(
                     book,
                     _webSocketServer,
-                    // The dialog reports itself closed on one of the API server's threads, so come
-                    // back to the UI thread -- and off the API lock -- before touching the view.
-                    // (When there was nothing to do this runs straight away, still on this thread;
-                    // the extra hop is harmless.)
-                    () =>
-                        BloomApiHandler.RunOffTheApiLock(() =>
-                            ReturnToPageAfterPageLayoutUpdate(book, pageId, afterPageReloaded)
-                        )
+                    () => ReturnToPageAfterPageLayoutUpdate(book, pageId, afterPageReloaded)
                 );
             });
         }

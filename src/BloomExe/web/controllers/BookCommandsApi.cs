@@ -368,28 +368,15 @@ namespace Bloom.web.controllers
             );
             if (String.IsNullOrEmpty(chosenFilename))
                 return;
-            UpdateChangedPageLayoutThen(
+            // A book whose page layout has changed is brought up to date before it leaves Bloom.
+            BookProcessor.UpdateChangedPageLayoutThen(
                 book,
+                _webSocketServer,
                 () =>
                     _collectionModel.MakeSingleBookBloomPack(
                         chosenFilename,
                         book.Storage.FolderPath
                     )
-            );
-        }
-
-        /// <summary>
-        /// A book that records a page layout change is brought up to date before it leaves Bloom
-        /// (BookProcessor.UpdateChangedPageLayoutThen). Then <paramref name="sendBook"/> runs on the
-        /// UI thread, after the request that got us here has returned, since the update's dialog
-        /// reports itself closed on one of the API server's threads.
-        /// </summary>
-        private void UpdateChangedPageLayoutThen(Book.Book book, Action sendBook)
-        {
-            BookProcessor.UpdateChangedPageLayoutThen(
-                book,
-                _webSocketServer,
-                () => BloomApiHandler.RunOffTheApiLock(sendBook)
             );
         }
 
@@ -490,7 +477,12 @@ namespace Bloom.web.controllers
             if (String.IsNullOrEmpty(destFileName))
                 return;
 
-            UpdateChangedPageLayoutThen(book, () => SaveAsDotBloomSource(book, destFileName));
+            // A book whose page layout has changed is brought up to date before it leaves Bloom.
+            BookProcessor.UpdateChangedPageLayoutThen(
+                book,
+                _webSocketServer,
+                () => SaveAsDotBloomSource(book, destFileName)
+            );
         }
 
         /// <summary>

@@ -894,19 +894,18 @@ namespace Bloom.TeamCollection
         /// The status panel asks this before it checks the current book in. A book that records a
         /// page layout change is brought up to date first (BookProcessor.UpdateChangedPageLayoutThen),
         /// behind its own dialog, so the other members of the team do not get pages laid out for
-        /// the old size or theme. The reply says whether that update is running; if it is, the
-        /// "pagesUpToDate" event tells the panel when the dialog has closed and the check-in can
-        /// go ahead, whether or not the update succeeded. When no update is needed the event goes
-        /// out at once, with nothing waiting for it.
+        /// the old size or theme. The "pagesUpToDate" event tells the panel that the check-in can
+        /// go ahead: at once when no update is needed, otherwise when the update's dialog has
+        /// closed, whether or not the update succeeded.
         /// </summary>
         public void HandleUpdateCurrentBookBeforeCheckIn(ApiRequest request)
         {
-            var pagesBeingUpdated = BookProcessor.UpdateChangedPageLayoutThen(
+            BookProcessor.UpdateChangedPageLayoutThen(
                 _bookSelection.CurrentSelection,
                 _socketServer,
                 () => _socketServer.SendEvent("teamCollection", "pagesUpToDate")
             );
-            request.ReplyWithJson(new { pagesBeingUpdated });
+            request.PostSucceeded();
         }
 
         public void HandleCheckInCurrentBook(ApiRequest request)
