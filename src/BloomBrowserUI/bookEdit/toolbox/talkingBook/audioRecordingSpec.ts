@@ -3400,6 +3400,119 @@ describe("audio recording tests", () => {
             ]);
         });
     });
+
+    // Bloom's C# (NAudio) and the browser measure the same .mp3 a few hundredths of a second
+    // apart: for sentence i9aaa8369 of the reference book "Ang Akong Manok", 7.4971428 and
+    // 7.460091 (BL-17437).
+    describe("- noting a recording's length", () => {
+        const kBrowserLength = 7.460091;
+
+        // The private members of AudioRecording that these tests reach.
+        type RecordingInternals = {
+            getMediaPlayer(): HTMLMediaElement;
+            durationChanged(): void;
+            noteDurationOfLoadedRecording(player: HTMLMediaElement): void;
+            awaitingNewRecording: boolean;
+        };
+
+        // Sets up a page whose one sentence is the current one, with the given data-duration, and
+        // a player that has loaded that sentence's recording and reports kBrowserLength.
+        function setUpSentenceAndPlayer(existingDuration: string | undefined): {
+            recording: RecordingInternals;
+            sentence: HTMLElement;
+            player: HTMLMediaElement;
+        } {
+            const durationAttribute =
+                existingDuration === undefined
+                    ? ""
+                    : ` data-duration="${existingDuration}"`;
+            SetupIFrameFromHtml(
+                `<div id='page1'><div class='bloom-editable' data-audiorecordingmode='Sentence'><p><span id='i9aaa8369' class='audio-sentence' data-test-preselect='true'${durationAttribute}>Sentence 1.</span></p></div></div>`,
+            );
+            const audioRecording = new AudioRecording();
+            setHighlightedElementFromDom(audioRecording);
+            audioRecording.recordingMode = RecordingMode.Sentence;
+            audioRecording.setCurrentAudioId("i9aaa8369");
+            const recording = audioRecording as unknown as RecordingInternals;
+            const player = recording.getMediaPlayer();
+            Object.defineProperty(player, "duration", {
+                configurable: true,
+                get: () => kBrowserLength,
+            });
+            Object.defineProperty(player, "readyState", {
+                configurable: true,
+                get: () => HTMLMediaElement.HAVE_METADATA,
+            });
+            const sentence = audioRecording.getCurrentAudioSentence()!;
+            expect(sentence.id).toBe("i9aaa8369");
+            return { recording, sentence, player };
+        }
+
+        // The two ways the Talking Book tool notes a length: when the player loads a recording
+        // (durationChanged), and when Listen or Check plays one that it had loaded already
+        // (noteDurationOfLoadedRecording).
+        const noteWays: [
+            string,
+            (recording: RecordingInternals, player: HTMLMediaElement) => void,
+        ][] = [
+            ["loading the recording", (r) => r.durationChanged()],
+            [
+                "playing a recording that was loaded already",
+                (r, player) => r.noteDurationOfLoadedRecording(player),
+            ],
+        ];
+
+        it.each(noteWays)(
+            "%s keeps a length that Bloom's C# measured for the same recording",
+            (_name, note) => {
+                const { recording, sentence, player } =
+                    setUpSentenceAndPlayer("7.4971428");
+
+                note(recording, player);
+
+                expect(sentence.getAttribute("data-duration")).toBe(
+                    "7.4971428",
+                );
+            },
+        );
+
+        // An element with no length, and one with the length of an earlier, different recording.
+        const startingLengths: [string, string | undefined][] = [
+            ["has no length", undefined],
+            ["has a different recording's length", "5.2244"],
+        ];
+        it.each(
+            noteWays.flatMap(([way, note]) =>
+                startingLengths.map(
+                    ([state, existing]) =>
+                        [way, state, note, existing] as const,
+                ),
+            ),
+        )(
+            "%s notes the player's length when the element %s",
+            (_way, _state, note, existing) => {
+                const { recording, sentence, player } =
+                    setUpSentenceAndPlayer(existing);
+
+                note(recording, player);
+
+                expect(sentence.getAttribute("data-duration")).toBe(
+                    kBrowserLength.toString(),
+                );
+            },
+        );
+
+        it("loading a new recording notes its length even when it is close to the old one", () => {
+            const { recording, sentence } = setUpSentenceAndPlayer("7.4971428");
+            recording.awaitingNewRecording = true;
+
+            recording.durationChanged();
+
+            expect(sentence.getAttribute("data-duration")).toBe(
+                kBrowserLength.toString(),
+            );
+        });
+    });
 });
 
 function StripEmptyClasses(html) {
