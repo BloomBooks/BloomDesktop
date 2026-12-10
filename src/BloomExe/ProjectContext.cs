@@ -53,6 +53,15 @@ namespace Bloom
         /// </summary>
         private BloomServer _server;
 
+        /// <summary>
+        /// The application-level BookSelection and BookRenamedEvent, which our project-level objects
+        /// subscribe to. Kept so that Dispose can take those subscriptions off again, including the
+        /// ones made by objects that never unsubscribe. See ReleaseApplicationLevelProjectState.
+        /// (BL-17439)
+        /// </summary>
+        private BookSelection _bookSelection;
+        private BookRenamedEvent _bookRenamedEvent;
+
         //		private CommandAvailabilityPublisher _commandAvailabilityPublisher;
         public Form ProjectWindow { get; private set; }
 
@@ -76,6 +85,10 @@ namespace Bloom
         )
         {
             Logger.WriteMinorEvent("starting to construct the project context");
+            // Before anything in our scope can subscribe to them, so that a failure part way through
+            // still lets Dispose take those subscriptions off. (BL-17439)
+            _bookSelection = parentContainer.Resolve<BookSelection>();
+            _bookRenamedEvent = parentContainer.Resolve<BookRenamedEvent>();
             try
             {
                 // Settle which settings file we are really opening before anything uses the path. The
@@ -997,8 +1010,9 @@ namespace Bloom
 
         /// <summary>
         /// Undo the marks a project leaves on objects that outlive it: the API endpoint handlers it
-        /// registered on the application-level server, and the collection it advertised to the
-        /// application-level CommonApi. Safe to call repeatedly, and with no server.
+        /// registered on the application-level server, the collection it advertised to the
+        /// application-level CommonApi, and its subscriptions to the application-level BookSelection
+        /// and BookRenamedEvent. Safe to call repeatedly, and with nulls.
         /// </summary>
         /// <remarks>
         /// This is not just tidiness. The next project registers the same endpoint patterns, and
@@ -1016,8 +1030,22 @@ namespace Bloom
         /// Collections dialog is up -- settings describing the collection we just left are a better
         /// answer than null. The next project overwrites them.
         /// </remarks>
-        internal static void ReleaseApplicationLevelProjectState(BloomServer server)
+        internal static void ReleaseApplicationLevelProjectState(
+            BloomServer server,
+            BookSelection bookSelection,
+            BookRenamedEvent bookRenamedEvent
+        )
         {
+            // These two outlast every collection, and objects belonging to this one subscribed to them
+            // (some, such as WorkspaceModel and PageTemplatesApi, never unsubscribe). Left subscribed,
+            // they would go on reacting to book selection and renames after the workspace reopens for
+            // a UI language change, a Collection Settings restart or a Team Collection reload. This
+            // comes before the server check because our scope can subscribe before we resolve the
+            // server. Null, like a null server, means a second Dispose, which must leave alone the
+            // subscribers of whatever project is live by then. (BL-17439)
+            bookSelection?.ClearProjectLevelSubscribers();
+            bookRenamedEvent?.ClearProjectLevelSubscribers();
+
             // No server means we failed before we ever got hold of one, so we had not registered any
             // handlers and had not advertised our collection either -- there is nothing of ours to take
             // back. Bailing out first also keeps a second Dispose() the no-op it has always been,
@@ -1071,8 +1099,10 @@ namespace Bloom
             // scope first, then those requests will find the handlers, but they may rely on objects that
             // have been disposed. On the whole, I think it's best to clear the handlers first; that way,
             // at least we avoid mysterious errors in the API handlers due to disposed objects.
-            ReleaseApplicationLevelProjectState(_server);
+            ReleaseApplicationLevelProjectState(_server, _bookSelection, _bookRenamedEvent);
             _server = null;
+            _bookSelection = null;
+            _bookRenamedEvent = null;
 
             // Unlock after that, not before: CollectionLock.Unlock rethrows in a DEBUG build, and on the
             // ordinary collection-switch path nothing catches it -- so unlocking first meant a failing
