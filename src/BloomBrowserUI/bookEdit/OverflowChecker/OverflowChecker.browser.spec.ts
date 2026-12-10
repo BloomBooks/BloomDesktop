@@ -500,6 +500,16 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         return editable;
     }
 
+    // The same box, inside a canvas element such as a speech bubble.
+    function setUpOverflowingBubble(): HTMLElement {
+        const editable = setUpOverflowingBox("");
+        const bubble = document.createElement("div");
+        bubble.classList.add("bloom-canvas-element");
+        editable.parentElement!.insertBefore(bubble, editable);
+        bubble.appendChild(editable);
+        return editable;
+    }
+
     // Checks the box with no rebuild waiting, and says whether the check asked for one.
     function rebuildIsWaitingAfterCheck(editable: HTMLElement): boolean {
         clearTimeout(checker.fixScrollBarsTimeout);
@@ -560,11 +570,7 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
     // A bubble whose text first runs only a little past it is given no scroll bar by the
     // rebuild, so the rebuild has to come again once more of its text is out of sight (BL-17233).
     it("asks for a rebuild when a bubble's text runs further past it while it has no scroll bar", () => {
-        const editable = setUpOverflowingBox("");
-        const bubble = document.createElement("div");
-        bubble.classList.add("bloom-canvas-element");
-        editable.parentElement!.insertBefore(bubble, editable);
-        bubble.appendChild(editable);
+        const editable = setUpOverflowingBubble();
 
         expect(
             rebuildIsWaitingAfterCheck(editable),
@@ -580,8 +586,7 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
             rebuildIsWaitingAfterCheck(editable),
             "The rebuild gave the bubble no scroll bar, so a check of text that runs further past it should ask for another.",
         ).toBe(true);
-        // A row drag in a table that is a canvas element changes how far its cells overflow
-        // back and forth on every frame.
+        // Deleting some of the text that runs past the bubble needs no rebuild.
         editable.textContent = firstText + "more words ".repeat(10);
         expect(
             rebuildIsWaitingAfterCheck(editable),
@@ -605,13 +610,22 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         ).toBe(false);
     });
 
-    // A row drag goes down and back up while the rebuild it asked for is still waiting.
-    it("does not ask again for a rebuild when a bubble's text runs past it only as far as it already has", () => {
-        const editable = setUpOverflowingBox("");
-        const bubble = document.createElement("div");
-        bubble.classList.add("bloom-canvas-element");
-        editable.parentElement!.insertBefore(bubble, editable);
-        bubble.appendChild(editable);
+    // A row drag in a table that is a canvas element changes how far its cells overflow, back
+    // and forth, without changing their text.
+    it("does not ask for a rebuild when a bubble's text runs further past it only because the bubble got smaller", () => {
+        const editable = setUpOverflowingBubble();
+        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+
+        editable.style.height = "10px";
+        expect(
+            rebuildIsWaitingAfterCheck(editable),
+            "The text is as it was at the last rebuild, so the drag should not ask for another.",
+        ).toBe(false);
+    });
+
+    // Typing and deleting while a rebuild waits: the rebuild runs on the shorter text.
+    it("asks for a rebuild when a bubble's text grows back after a rebuild that saw less of it", () => {
+        const editable = setUpOverflowingBubble();
         const startText = editable.textContent;
         expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
 
@@ -624,8 +638,8 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         editable.textContent = startText + "more words ".repeat(20);
         expect(
             rebuildIsWaitingAfterCheck(editable),
-            "The bubble has already overflowed this far, so a rebuild was asked for then.",
-        ).toBe(false);
+            "The last rebuild saw the shorter text, so the longer text needs another.",
+        ).toBe(true);
     });
 
     // A box that is not in a canvas element gets a scroll bar whenever its text does not fit.
