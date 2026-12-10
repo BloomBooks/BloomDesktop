@@ -3315,7 +3315,7 @@
       <trans-unit id="ImageLibrary.OnlineSources">
         <source xml:lang="en">Online Sources</source>
         <note>ID: ImageLibrary.OnlineSources</note>
-        <note>Tab or section header in the image library dialog for online image providers such as Pixabay and Openverse.</note>
+        <note>Tab or section header in the image library dialog for online image providers such as Pixabay.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.OpenFile">
         <source xml:lang="en">Open File...</source>
