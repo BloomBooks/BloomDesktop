@@ -58,26 +58,21 @@ public static class Fg {
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 ${kUiaWindowsByHandle}
 $bloomPid = [int]$env:BLOOM_E2E_PID
-function FindBox {
-  foreach ($top in @(TopLevelWindowsOf $bloomPid)) {
-    if ($top.Current.AutomationId -eq 'JpegWarningDialog') { return $top }
-  }
-  return $null
-}
-function Control($box, $id) {
-  foreach ($c in @(WindowsInside $box)) {
-    if ($c.Current.AutomationId -eq $id) { return $c }
-  }
-  throw "The JPEG Warning box has no $id."
+function FindBox { TopLevelWindowWithId $bloomPid 'JpegWarningDialog' }
+function Control($controls, $id) {
+  $c = ControlWithId $controls $id
+  if (-not $c) { throw "The JPEG Warning box has no $id." }
+  return $c
 }
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   $box = FindBox
   if ($box) {
-    $text = Control $box '_warningText'
-    $useJpeg = Control $box '_photographRadioButton'
-    $cancel = Control $box '_cancelRadioButton'
-    $ok = Control $box '_okButton'
+    $controls = @(WindowsInside $box)
+    $text = Control $controls '_warningText'
+    $useJpeg = Control $controls '_photographRadioButton'
+    $cancel = Control $controls '_cancelRadioButton'
+    $ok = Control $controls '_okButton'
     $Sel = [System.Windows.Automation.SelectionItemPattern]::Pattern
     $message = ''
     $vp = $null

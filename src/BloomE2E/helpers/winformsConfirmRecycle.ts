@@ -39,27 +39,16 @@ public static class Fg {
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 ${kUiaWindowsByHandle}
 $bloomPid = [int]$env:BLOOM_E2E_PID
-function FindBox {
-  foreach ($top in @(TopLevelWindowsOf $bloomPid)) {
-    if ($top.Current.AutomationId -eq 'ConfirmRecycleDialog') { return $top }
-  }
-  return $null
-}
-# The box's control whose WinForms name is $id, or $null.
-function Control($box, $id) {
-  foreach ($control in @(WindowsInside $box)) {
-    if ($control.Current.AutomationId -eq $id) { return $control }
-  }
-  return $null
-}
+function FindBox { TopLevelWindowWithId $bloomPid 'ConfirmRecycleDialog' }
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   $box = FindBox
   if ($box) {
-    $delete = Control $box 'deleteBtn'
+    $controls = @(WindowsInside $box)
+    $delete = ControlWithId $controls 'deleteBtn'
     if (-not $delete) { throw 'The Recycle Bin box has no Delete button.' }
     # Read before Delete is pressed: the box is gone once it has been.
-    $label = Control $box '_messageLabel'
+    $label = ControlWithId $controls '_messageLabel'
     $message = if ($label) { $label.Current.Name } else { '' }
     $before = [Fg]::GetForegroundWindow()
     $beforeWasBloom = (ForegroundPid) -eq $bloomPid

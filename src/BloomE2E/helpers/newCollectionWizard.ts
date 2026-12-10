@@ -32,27 +32,8 @@ const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 ${kUiaWindowsByHandle}
-$A = [System.Windows.Automation.AutomationElement]
 $CT = [System.Windows.Automation.ControlType]
-function FindWizard {
-  foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
-    if ($window.Current.AutomationId -eq 'NewCollectionWizard') { return $window }
-  }
-  return $null
-}
-# The UI Automation elements of the wizard's showing controls, which the Find functions below
-# search. A script that looks for several controls lists them once.
-function ControlsOf($wizard) { WindowsInside $wizard }
-# The control in $controls whose UI Automation id (its designer Name) is $id, and, when
-# $controlType is given, whose control type is that one; or $null.
-function FindControl($controls, $id, $controlType = $null) {
-  foreach ($control in $controls) {
-    if ($control.Current.AutomationId -ne $id) { continue }
-    if ($controlType -and $control.Current.ControlType -ne $controlType) { continue }
-    return $control
-  }
-  return $null
-}
+function FindWizard { TopLevelWindowWithId $env:BLOOM_E2E_PID 'NewCollectionWizard' }
 function ValueOf($element) {
   $pattern = $null
   if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
@@ -69,7 +50,7 @@ function FindButton($controls, $name) {
 }
 # The name page's box, or $null while another page shows. The page itself (a CollectionNameControl)
 # has the same designer Name as the box inside it, so the box is told apart by its control type.
-function FindNameBox($controls) { return FindControl $controls '_collectionNameControl' $CT::Edit }
+function FindNameBox($controls) { return ControlWithId $controls '_collectionNameControl' $CT::Edit }
 `;
 
 /** Run `script` (after kPrelude) in PowerShell for the Bloom `bloomPid`, and return what it printed. */
@@ -152,13 +133,13 @@ export async function readNewCollectionWizard(
         `
 $wizard = FindWizard
 if (-not $wizard) { @{ open = $false } | ConvertTo-Json -Compress; exit 0 }
-$controls = @(ControlsOf $wizard)
+$controls = @(WindowsInside $wizard)
 $nameBox = FindNameBox $controls
 $name = $null
 $nameCheck = $null
 if ($nameBox) {
   $name = ValueOf $nameBox
-  $nameCheck = ValueOf (FindControl $controls '_collectionInfoLabel')
+  $nameCheck = ValueOf (ControlWithId $controls '_collectionInfoLabel')
 }
 $button = FindButton $controls $env:BLOOM_E2E_BUTTON
 $nextEnabled = $null
@@ -182,7 +163,7 @@ async function pressButton(bloom: IWizardBloom, buttonName: string) {
         `
 $wizard = FindWizard
 if (-not $wizard) { throw 'The New Collection wizard is not open.' }
-$button = FindButton (ControlsOf $wizard) $env:BLOOM_E2E_BUTTON
+$button = FindButton (WindowsInside $wizard) $env:BLOOM_E2E_BUTTON
 if (-not $button) { throw "The New Collection wizard has no button named '$($env:BLOOM_E2E_BUTTON)'." }
 if (-not $button.Current.IsEnabled) { throw "The New Collection wizard's '$($env:BLOOM_E2E_BUTTON)' button is disabled." }
 $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -291,7 +272,7 @@ export async function typeNewCollectionName(
         `
 $wizard = FindWizard
 if (-not $wizard) { throw 'The New Collection wizard is not open.' }
-$nameBox = FindNameBox (ControlsOf $wizard)
+$nameBox = FindNameBox (WindowsInside $wizard)
 if (-not $nameBox) { throw "The New Collection wizard's name page is not showing." }
 $nameBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($env:BLOOM_E2E_NAME)
 `,
@@ -349,7 +330,7 @@ async function isButtonEnabled(
 $wizard = FindWizard
 $enabled = $false
 if ($wizard) {
-  $button = FindButton (ControlsOf $wizard) $env:BLOOM_E2E_BUTTON
+  $button = FindButton (WindowsInside $wizard) $env:BLOOM_E2E_BUTTON
   if ($button) { $enabled = $button.Current.IsEnabled }
 }
 if ($enabled) { 'true' } else { 'false' }

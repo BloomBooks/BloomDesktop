@@ -16,9 +16,9 @@ import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 // PowerShell shared by both: UI Automation with the Win32 client-side proxies, the foreground
 // helpers, and FindDialogs, which lists the Bloom's #32770 dialogs, found by window handle
-// (uiaWindowsByHandle.ts), owned or not. A message box's text and button are windows inside it,
-// found by handle too. A file dialog has parts with no window of their own, which only UI
-// Automation's tree reaches, so its controls are still searched for in the tree.
+// (uiaWindowsByHandle.ts), owned or not. The controls that the helpers use (a message box's text
+// and button, a file dialog's "File name:" box and its buttons) are windows of their own, found by
+// handle too; a file dialog's folder view and other parts are not, but nothing here uses them.
 const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
@@ -52,19 +52,11 @@ public static class Fg {
 }
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
-$A = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
 $CT = [System.Windows.Automation.ControlType]
 $bloomPid = [int]$env:BLOOM_E2E_PID
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
 ${kUiaWindowsByHandle}
-function FindDialogs {
-  $found = @()
-  foreach ($top in @(TopLevelWindowsOf $bloomPid)) {
-    if ($top.Current.ClassName -eq '#32770') { $found += $top }
-  }
-  return $found
-}
+function FindDialogs { @(TopLevelWindowsOf $bloomPid | Where-Object { $_.Current.ClassName -eq '#32770' }) }
 function WindowPid($h) { $p = 0; [Fg]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null; $p }
 # The window to give the foreground back to: the last window not Bloom's that had it. It starts as
 # the one that had it before the command that shows the dialog was started, when the caller read it
@@ -223,12 +215,13 @@ export async function readAndCloseMessageBox(
 ): Promise<string> {
     const output = await runUiaScript(
         `
-# A message box is the dialog with a text of id 65535; a Save As dialog has none. Returns the box
-# with its text and its buttons (the windows inside it; the title bar's Close is not one), or $null.
+# A message box is the dialog with a text of id 65535 among its own child windows; a Save As
+# dialog has none there, though it has such texts deeper in. Returns the box with its text and its
+# buttons (the title bar's Close is not a window), or $null.
 function FindBox {
   foreach ($d in (FindDialogs)) {
-    $controls = @(WindowsInside $d)
-    $text = @($controls | Where-Object { $_.Current.AutomationId -eq '65535' })[0]
+    $controls = @(WindowsInside $d -Direct)
+    $text = ControlWithId $controls '65535'
     if ($text) { return @{ text = $text; buttons = @($controls | Where-Object { $_.Current.ControlType -eq $CT::Button }) } }
   }
   return $null
@@ -280,12 +273,11 @@ export async function answerSaveAsDialog(
         );
     const output = await runUiaScript(
         `
-$isEdit = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Edit)
 function FindSaveAs {
   foreach ($d in (FindDialogs)) {
     # The "File name:" ComboBox holds an Edit of the same id; only the Edit takes a value.
-    $edit = $d.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.AndCondition((ById '1001'), $isEdit)))
-    $save = $d.FindFirst($Scope::Children, (ById '1'))
+    $edit = ControlWithId @(WindowsInside $d) '1001' $CT::Edit
+    $save = ControlWithId @(WindowsInside $d -Direct) '1'
     if ($edit -and $save) { return @{ edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); save = $save } }
   }
   return $null
@@ -370,15 +362,16 @@ export async function tryFileInOpenDialog(
         );
     const output = await runUiaScript(
         `
-$isEdit = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Edit)
 # The "File name:" box is id 1148 in the Open dialog that Windows shows now and 1001 in the older
 # one; either way only the Edit inside the ComboBox takes a value. 1 is Open and 2 is Cancel.
-$nameBox = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.OrCondition((ById '1148'), (ById '1001'))), $isEdit)
 function FindOpen {
   foreach ($d in (FindDialogs)) {
-    $edit = $d.FindFirst($Scope::Descendants, $nameBox)
-    $open = $d.FindFirst($Scope::Children, (ById '1'))
-    $cancel = $d.FindFirst($Scope::Children, (ById '2'))
+    $inside = @(WindowsInside $d)
+    $edit = ControlWithId $inside '1148' $CT::Edit
+    if (-not $edit) { $edit = ControlWithId $inside '1001' $CT::Edit }
+    $buttons = @(WindowsInside $d -Direct)
+    $open = ControlWithId $buttons '1'
+    $cancel = ControlWithId $buttons '2'
     if ($edit -and $open -and $cancel) { return @{ dialog = $d; edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); open = $open; cancel = $cancel } }
   }
   return $null
