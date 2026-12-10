@@ -17,6 +17,19 @@ import {
 } from "./collectionSettings";
 import { readSavedUserSetting } from "./userSettings";
 
+/**
+ * Whether Windows still has a process with this id. A test that clicks "Restart Bloom to Update"
+ * polls this with bloomApp.bloomPid to see Bloom quit so that the update can be installed.
+ */
+export function isRunning(pid: number): boolean {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /** The version that FakeUpdateSource offers (kVersionOffered). */
 export const kFakeVersionOffered = "99.9.9";
 
