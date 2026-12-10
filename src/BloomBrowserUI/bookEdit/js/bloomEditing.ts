@@ -22,6 +22,7 @@ import {
 import { SetupWidgetEditing } from "./bloomWidgets";
 import { setupOrigami, cleanupOrigami } from "./origami";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -318,55 +319,62 @@ function AddEditKeyHandlers(container) {
 // such as image descriptions. We don't seem to need the optimization, so let's just do
 // them all.)
 function AddLanguageTags(container) {
-    $(container)
-        .find(".bloom-editable[contentEditable=true]")
-        .each(function () {
-            const $this = $(this);
+    addLanguageTagsToBoxes($(container).find(".bloom-editable"));
+}
 
-            // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
-            if ($this.hasAttr("data-languageTipContent")) {
-                $this.removeAttr("data-languageTipContent");
-            }
+// The language tags of AddLanguageTags, for the editable ones among `boxes`.
+export function addLanguageTagsToBoxes(boxes: JQuery) {
+    boxes.filter("[contentEditable=true]").each(function () {
+        const $this = $(this);
 
-            // With a really small box that also had a hint qtip, there wasn't enough room and the two fought
-            // with each other, leading to flashing back and forth
-            // Of course that was from when Language Tags were qtips too, but I think I'll leave the restriction for now.
-            // August 2024: for canvas elements, the language is now displayed in the context controls box, and isn't
-            // a problem for small text boxes.
-            if ($this.width() < 100 && !this.closest(kCanvasElementSelector)) {
-                return;
-            }
+        // An AI translation's box keeps the name stored with it (see languageName.ts), even where
+        // it would otherwise get no tag: removing the attribute would lose the name from the
+        // book when the page is saved.
+        if (storedAiLanguageName(this)) {
+            return;
+        }
 
-            const key = $this.attr("lang");
-            if (key !== undefined && (key === "*" || key.length < 1)) {
-                return; //seeing a "*" was confusing even to me
-            }
-            // z is not a real language, it is used for prototype blocks, which are NEVER visible.
-            // Searching for it causes missing-localization toasts if attempted.
-            if (key === "z") {
-                return;
-            }
+        // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
+        if ($this.hasAttr("data-languageTipContent")) {
+            $this.removeAttr("data-languageTipContent");
+        }
 
-            // if this or any parent element has the class bloom-hideLanguageNameDisplay, we don't want to show any of these tags
-            // first usage (for instance) was turning off language tags for a whole page
-            if (
-                $this.hasClass("bloom-hideLanguageNameDisplay") ||
-                $this.parents(".bloom-hideLanguageNameDisplay").length !== 0
-            ) {
-                return;
-            }
+        // With a really small box that also had a hint qtip, there wasn't enough room and the two fought
+        // with each other, leading to flashing back and forth
+        // Of course that was from when Language Tags were qtips too, but I think I'll leave the restriction for now.
+        // August 2024: for canvas elements, the language is now displayed in the context controls box, and isn't
+        // a problem for small text boxes.
+        if ($this.width() < 100 && !this.closest(kCanvasElementSelector)) {
+            return;
+        }
 
-            let whatToSay = "";
-            if (key !== undefined) {
-                whatToSay = theOneLocalizationManager.getText(key);
-                if (!whatToSay) {
-                    whatToSay = key; //just show the code
-                }
-            }
+        const key = $this.attr("lang");
+        if (key !== undefined && (key === "*" || key.length < 1)) {
+            return; //seeing a "*" was confusing even to me
+        }
+        // z is not a real language, it is used for prototype blocks, which are NEVER visible.
+        // Searching for it causes missing-localization toasts if attempted.
+        if (key === "z") {
+            return;
+        }
 
-            // Put whatToSay into data attribute for pickup by the css
-            $this.attr("data-languageTipContent", whatToSay);
-        });
+        // if this or any parent element has the class bloom-hideLanguageNameDisplay, we don't want to show any of these tags
+        // first usage (for instance) was turning off language tags for a whole page
+        if (
+            $this.hasClass("bloom-hideLanguageNameDisplay") ||
+            $this.parents(".bloom-hideLanguageNameDisplay").length !== 0
+        ) {
+            return;
+        }
+
+        let whatToSay = "";
+        if (key !== undefined) {
+            whatToSay = languageNameForBox(this);
+        }
+
+        // Put whatToSay into data attribute for pickup by the css
+        $this.attr("data-languageTipContent", whatToSay);
+    });
 }
 
 function SetBookCopyrightAndLicenseButtonVisibility(container) {
