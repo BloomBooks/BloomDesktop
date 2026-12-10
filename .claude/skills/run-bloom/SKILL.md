@@ -42,7 +42,9 @@ node .claude/skills/run-bloom/launcherControl.mjs --restart --wait-ready --json
 
 The only way: never ask the human to quit and restart, never kill and relaunch by hand. It
 returns the fresh ports. Front-end (`.ts`/`.tsx`/`.less`) edits need no restart; the Vite dev
-server pushes them into the running Bloom.
+server pushes them into the running Bloom. If a Vite full reload leaves the window blank ("File
+not found"), use `--restart`, and never reload the page yourself (`reference.md`, "Never reload
+the workspace page").
 
 ## 3. Drive it
 
