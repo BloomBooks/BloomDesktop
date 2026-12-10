@@ -15,79 +15,20 @@
 // The case's other steps stay manual: setting the operating system's culture to es-MX, and
 // running the real installer that Velopack starts once the update is applied.
 
-import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
-import { getUiString } from "../helpers/api";
 import {
-    openCollectionSettings,
-    saveCollectionSettings,
-    setCollectionSettingsCheckbox,
-    showCollectionSettingsPage,
-} from "../helpers/collectionSettings";
-import { readSavedUserSetting } from "../helpers/userSettings";
+    fakeUpdateServer,
+    setAutomaticUpdates,
+    updateToastStrings,
+} from "../helpers/updates";
 import { chooseCheckForNewVersionFromHelpMenu } from "../helpers/workspace";
 
 test.use({
     collectionSpec: { name: "update-approval", languages: ["en"] },
 });
 
-/** The version that FakeUpdateSource offers (kVersionOffered). */
-const kVersionOffered = "99.9.9";
-
-const kFakeUpdateServer = {
-    BLOOM_E2E_UPDATES_AS_RELEASE: "1",
-    BLOOM_E2E_FAKE_UPDATES: "updateAvailable",
-};
-
-/** The words of the two update toasts and their buttons, in the UI's language. */
-async function updateToastStrings(page: Page) {
-    return {
-        available: await getUiString(
-            page,
-            "CollectionTab.UpdatesAvailable",
-            "A new version of Bloom is available.",
-        ),
-        updateNow: await getUiString(
-            page,
-            "CollectionTab.UpdateNow",
-            "Update Now",
-        ),
-        ready: (
-            await getUiString(
-                page,
-                "CollectionTab.UpdateInstalled",
-                "Update for {0} is ready",
-            )
-        ).replace("{0}", kVersionOffered),
-        restart: await getUiString(
-            page,
-            "CollectionTab.RestartToUpdate",
-            "Restart Bloom to Update",
-        ),
-    };
-}
-
-/**
- * Turn "Automatically Update Bloom" on the Advanced page of Collection Settings on or off, as a
- * person does, and wait until Bloom has saved it. It is a user setting, which Bloom reads when it
- * finds an update.
- */
-async function setAutomaticUpdates(
-    page: Page,
-    userSettingsDir: string,
-    on: boolean,
-): Promise<void> {
-    await openCollectionSettings(page);
-    await showCollectionSettingsPage(page, "Advanced");
-    await setCollectionSettingsCheckbox(page, "Automatically Update Bloom", on);
-    await saveCollectionSettings(page);
-    await expect
-        .poll(() => readSavedUserSetting(userSettingsDir, "AutoUpdate"), {
-            message: `Bloom should have saved AutoUpdate as ${on ? "on" : "off"}`,
-        })
-        .toBe(on ? "True" : "False");
-}
+const kFakeUpdateServer = fakeUpdateServer("updateAvailable");
 
 test("with automatic updates off, Bloom waits for approval before it downloads an update [Test Case ID 18]", async ({
     bloomApp,

@@ -1,0 +1,95 @@
+// Bloom's update code, as a test drives it: the fake update server, the toasts that say what Bloom
+// found and did, and the "Automatically Update Bloom" setting that decides whether Bloom asks
+// before it downloads.
+//
+// The update server is the fake that BLOOM_E2E_FAKE_UPDATES chooses (FakeUpdateSource in
+// src/BloomExe/UpdateSource.cs), and BLOOM_E2E_UPDATES_AS_RELEASE lets the update code run in a
+// developer build. Bloom reads both only under --e2e, at startup, so a test restarts Bloom with
+// them: bloomApp.restart(undefined, { environment: fakeUpdateServer("updateAvailable") }).
+
+import { expect, type Page } from "@playwright/test";
+import { getUiString } from "./api";
+import {
+    openCollectionSettings,
+    saveCollectionSettings,
+    setCollectionSettingsCheckbox,
+    showCollectionSettingsPage,
+} from "./collectionSettings";
+import { readSavedUserSetting } from "./userSettings";
+
+/** The version that FakeUpdateSource offers (kVersionOffered). */
+export const kFakeVersionOffered = "99.9.9";
+
+/** What the fake update server says, by FakeUpdateScenario's names. */
+export type FakeUpdateScenario =
+    | "upToDate"
+    | "updateAvailable"
+    | "cannotConnect"
+    | "downloadFails";
+
+/**
+ * The environment, for bloomApp.restart's `environment`, that gives Bloom the fake update server
+ * answering as `scenario` says, and lets the update code run in a developer build.
+ */
+export function fakeUpdateServer(
+    scenario: FakeUpdateScenario,
+): Record<string, string> {
+    return {
+        BLOOM_E2E_UPDATES_AS_RELEASE: "1",
+        BLOOM_E2E_FAKE_UPDATES: scenario,
+    };
+}
+
+/**
+ * The words of the update toasts and their buttons, in the UI's language: the offer of an update
+ * (`available`, with its `updateNow` button) and the update that is downloaded and ready
+ * (`ready`, for the fake's version, with its `restart` button).
+ */
+export async function updateToastStrings(page: Page) {
+    return {
+        available: await getUiString(
+            page,
+            "CollectionTab.UpdatesAvailable",
+            "A new version of Bloom is available.",
+        ),
+        updateNow: await getUiString(
+            page,
+            "CollectionTab.UpdateNow",
+            "Update Now",
+        ),
+        ready: (
+            await getUiString(
+                page,
+                "CollectionTab.UpdateInstalled",
+                "Update for {0} is ready",
+            )
+        ).replace("{0}", kFakeVersionOffered),
+        restart: await getUiString(
+            page,
+            "CollectionTab.RestartToUpdate",
+            "Restart Bloom to Update",
+        ),
+    };
+}
+
+/**
+ * Turn "Automatically Update Bloom" on the Advanced page of Collection Settings on or off, as a
+ * person does, and wait until Bloom has saved it. It is a user setting, which Bloom reads when it
+ * finds an update. The user settings folder outlives a test, so a test that depends on the
+ * setting sets it, whatever the test before it left.
+ */
+export async function setAutomaticUpdates(
+    page: Page,
+    userSettingsDir: string,
+    on: boolean,
+): Promise<void> {
+    await openCollectionSettings(page);
+    await showCollectionSettingsPage(page, "Advanced");
+    await setCollectionSettingsCheckbox(page, "Automatically Update Bloom", on);
+    await saveCollectionSettings(page);
+    await expect
+        .poll(() => readSavedUserSetting(userSettingsDir, "AutoUpdate"), {
+            message: `Bloom should have saved AutoUpdate as ${on ? "on" : "off"}`,
+        })
+        .toBe(on ? "True" : "False");
+}

@@ -210,6 +210,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
+- `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
+  that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
+  words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
+  on or off in Collection Settings.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
   wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
