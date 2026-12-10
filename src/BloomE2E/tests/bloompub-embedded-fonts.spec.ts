@@ -44,7 +44,6 @@ import { selectBook } from "../helpers/collection";
 import {
     chooseCollectionSettingsLanguageFont,
     getCollectionSettingsLanguageFont,
-    getCollectionSettingsOkLabel,
     openCollectionSettings,
     restartFromCollectionSettings,
     restartWithCollectionSettings,
@@ -181,6 +180,22 @@ test("a BloomPUB embeds the fonts its published text uses, and stops when they a
                 ),
                 "Clicking French should have unticked it, and nothing else",
             );
+            // The check box changes at once, and publish/includeLanguage saves the choice in the
+            // background (PublishLanguagesGroup), so a BloomPUB staged before Bloom has saved it
+            // would still carry French.
+            await expect
+                .poll(
+                    async () =>
+                        (await getLanguagesInBook(page)).find(
+                            (l) => l.code === FRENCH,
+                        )?.includeText,
+                    {
+                        timeout: slowed(30000),
+                        message:
+                            "Bloom never recorded French as left out of the publication.",
+                    },
+                )
+                .toBe(false);
         },
     );
 
@@ -261,10 +276,8 @@ test("a BloomPUB embeds the fonts its published text uses, and stops when they a
                     READER_FONT,
                 );
             }
-            // A font change has to reach every book, so it needs a restart.
-            await expect
-                .poll(() => getCollectionSettingsOkLabel(page))
-                .toBe("Restart");
+            // A font change has to reach every book, so OK becomes Restart, which
+            // restartFromCollectionSettings checks, by its localized label, before pressing it.
             const reopened = await restartFromCollectionSettings(bloomApp);
             await selectBook(reopened, bookFolder);
             return reopened;
