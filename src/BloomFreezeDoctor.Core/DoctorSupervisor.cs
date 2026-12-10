@@ -1025,6 +1025,8 @@ public sealed class DoctorSupervisor : IDisposable
     /// </summary>
     private void OnReportWanted(object? sender, ReportWantedEventArgs e)
     {
+        // Read now, on the watcher's thread, so a later freeze cannot move it before the gather starts.
+        var troubleBeganUtc = ((BloomTargetWatcher)sender!).TroubleBeganUtc;
         Interlocked.Increment(ref _workInFlight);
         _ = Task.Run(async () =>
         {
@@ -1037,7 +1039,8 @@ public sealed class DoctorSupervisor : IDisposable
                         e.Target,
                         e.Verdict,
                         e.MayFile || _forceFiling,
-                        _stopping.Token
+                        _stopping.Token,
+                        troubleBeganUtc: troubleBeganUtc
                     )
                     .ConfigureAwait(false);
                 if (outcome.IssueId != null)
@@ -1072,7 +1075,8 @@ public sealed class DoctorSupervisor : IDisposable
         bool mayFile,
         CancellationToken cancellation,
         Protocol.DoctorChannelSnapshot? lastSeenPublishedState = null,
-        Action? targetNoLongerNeeded = null
+        Action? targetNoLongerNeeded = null,
+        DateTimeOffset? troubleBeganUtc = null
     )
     {
         var alive = IsAlive(facts.ProcessId, facts.StartTime);
@@ -1092,7 +1096,8 @@ public sealed class DoctorSupervisor : IDisposable
             lastSeenPublishedState: lastSeenPublishedState,
             targetNoLongerNeeded: targetNoLongerNeeded,
             earlyDump: earlyDump,
-            earlyWaitChains: keeper?.WaitChains
+            earlyWaitChains: keeper?.WaitChains,
+            troubleBeganUtc: troubleBeganUtc
         );
 
         GatheredReport report;
@@ -1239,6 +1244,7 @@ public sealed class DoctorSupervisor : IDisposable
             Note($"Bloom {watcher.Target.ProcessId} has gone; examining why");
             // Read now: the watcher may be disposed by the time the work below runs.
             var reason = ReasonForAnExaminedExit(watcher.LastStateSeenAlive);
+            var troubleBeganUtc = watcher.TroubleBeganUtc;
 
             Interlocked.Increment(ref _workInFlight);
             _ = Task.Run(async () =>
@@ -1342,7 +1348,8 @@ public sealed class DoctorSupervisor : IDisposable
                             // The process has gone, so its health channel has gone with it. This is the
                             // last reading we took while it was alive, and the only way this report can
                             // say what Bloom thought it was doing.
-                            probe.PublishedSnapshot
+                            probe.PublishedSnapshot,
+                            troubleBeganUtc: troubleBeganUtc
                         )
                         .ConfigureAwait(false);
                 }

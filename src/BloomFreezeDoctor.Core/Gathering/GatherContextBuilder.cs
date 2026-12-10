@@ -29,7 +29,8 @@ public static class GatherContextBuilder
         Protocol.DoctorChannelSnapshot? lastSeenPublishedState = null,
         Action? targetNoLongerNeeded = null,
         Task<EarlyFreezeDump.Taken?>? earlyDump = null,
-        Task<EarlyFreezeDump.EarlyWaitChains?>? earlyWaitChains = null
+        Task<EarlyFreezeDump.EarlyWaitChains?>? earlyWaitChains = null,
+        DateTimeOffset? troubleBeganUtc = null
     )
     {
         // Bloom's own session file, when there is one, is better than anything we can work out from
@@ -61,6 +62,7 @@ public static class GatherContextBuilder
             TargetNoLongerNeeded = targetNoLongerNeeded,
             EarlyDump = earlyDump,
             EarlyWaitChains = earlyWaitChains,
+            TroubleBeganUtc = troubleBeganUtc,
         };
     }
 

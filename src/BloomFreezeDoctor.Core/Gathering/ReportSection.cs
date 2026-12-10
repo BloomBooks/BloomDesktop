@@ -131,6 +131,20 @@ public sealed record GatherContext
     /// </summary>
     public Task<EarlyFreezeDump.EarlyWaitChains?>? EarlyWaitChains { get; init; }
 
+    /// <summary>
+    /// When the watcher first saw this Bloom looking frozen in its most recent freeze, or null if it never
+    /// did (or no watcher was involved). Only meaningful for a report about a freeze; see
+    /// <see cref="IsAboutTheUiBeingStuck"/>.
+    /// </summary>
+    public DateTimeOffset? TroubleBeganUtc { get; init; }
+
+    /// <summary>
+    /// When this gather began, which for a death is moments after the Doctor noticed it. Collectors that
+    /// judge times use this rather than the clock, because earlier collectors (a dump, above all) can
+    /// take minutes.
+    /// </summary>
+    public DateTimeOffset GatherStartedUtc { get; init; } = DateTimeOffset.UtcNow;
+
     /// <summary>The log file we identified as this Bloom's, if we found one.</summary>
     public string? BloomLogPath { get; init; }
 

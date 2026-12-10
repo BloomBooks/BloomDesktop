@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using NUnit.Framework;
@@ -425,6 +426,67 @@ namespace BloomTests.ImageProcessing
                 {
                     SIL.Reporting.Logger.ShutDown();
                 }
+            }
+        }
+
+        /// <summary>
+        /// ProcessAndSaveImageIntoFolder records, for the Freeze Doctor, the picture it is putting into the
+        /// book, where it saved the copy, and when it started and finished.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_RecordsThePictureForTheFreezeDoctor()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests doctor picture source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests doctor picture dest"))
+            {
+                var sourcePath = src.Combine("drawing.png");
+                using (var picture = new Bitmap(30, 20))
+                    picture.Save(sourcePath, ImageFormat.Png);
+                var before = DateTimeOffset.UtcNow;
+
+                string fileName;
+                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                    fileName = ImageUtils.ProcessAndSaveImageIntoFolder(image, dest.Path, false);
+
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded, Is.Not.Null, "the picture should have been recorded");
+                Assert.That(recorded.SourcePath, Is.EqualTo(sourcePath));
+                Assert.That(recorded.BookCopyPath, Is.EqualTo(dest.Combine(fileName)));
+                Assert.That(recorded.StartedAtUtc, Is.GreaterThanOrEqualTo(before));
+                Assert.That(recorded.FinishedAtUtc, Is.GreaterThanOrEqualTo(recorded.StartedAtUtc));
+            }
+        }
+
+        /// <summary>
+        /// When processing a picture fails, the record still says that Bloom finished with it, and that
+        /// it saved no copy in the book.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_Fails_RecordsThePictureAsFinishedWithNoCopy()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests doctor failed source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests doctor failed dest"))
+            {
+                var sourcePath = src.Combine("broken.png");
+                using (var picture = new Bitmap(30, 20))
+                    picture.Save(sourcePath, ImageFormat.Png);
+                var before = DateTimeOffset.UtcNow;
+
+                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                {
+                    // With its file gone, copying the picture into the book fails.
+                    File.Delete(sourcePath);
+                    Assert.Catch(() =>
+                        ImageUtils.ProcessAndSaveImageIntoFolder(image, dest.Path, false)
+                    );
+                }
+
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded, Is.Not.Null, "the picture should have been recorded");
+                Assert.That(recorded.SourcePath, Is.EqualTo(sourcePath));
+                Assert.That(recorded.StartedAtUtc, Is.GreaterThanOrEqualTo(before));
+                Assert.That(recorded.FinishedAtUtc, Is.Not.Null);
+                Assert.That(recorded.BookCopyPath, Is.Null);
             }
         }
 

@@ -12,6 +12,7 @@ using System.Text;
 using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.ErrorReporter;
+using Bloom.FreezeDoctor;
 using Bloom.SafeXml;
 using Bloom.ToPalaso;
 using Bloom.Utils;
@@ -1011,6 +1012,10 @@ namespace Bloom.ImageProcessing
             var chosenFile = imageInfo.OriginalFilePath;
             var chosenPixels = imageInfo.Image?.Size;
             var processing = Stopwatch.StartNew();
+            // So that the Freeze Doctor can attach the picture to a report about a freeze or a death
+            // that happens while Bloom works on it.
+            FreezeDoctorSupport.NotePictureStarted(chosenFile);
+            string savedPath = null;
             bool isEncodedAsJpeg = false;
             try
             {
@@ -1109,6 +1114,7 @@ namespace Bloom.ImageProcessing
                         RobustFile.Delete(_createdTempImageFile);
                     _createdTempImageFile = null;
                 }
+                savedPath = destinationPath;
                 Logger.WriteEvent(
                     DescribePictureSaved(
                         chosenFile,
@@ -1152,6 +1158,10 @@ namespace Bloom.ImageProcessing
                         + imageInfo.FileName,
                     error
                 );
+            }
+            finally
+            {
+                FreezeDoctorSupport.NotePictureFinished(savedPath);
             }
         }
 

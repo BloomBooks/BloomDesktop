@@ -492,6 +492,65 @@ namespace Bloom.FreezeDoctor
         }
 
         /// <summary>
+        /// The picture most recently noted by <see cref="NotePictureStarted"/>, and finished by
+        /// <see cref="NotePictureFinished"/>; null until Bloom has processed a picture. Kept here as well as
+        /// in the session file so that it exists, and tests can read it, when no session file is written.
+        /// </summary>
+        internal static DoctorSessionPicture RecentPicture { get; private set; }
+
+        /// <summary>
+        /// Records that Bloom has started processing a picture to put into a book, so that a Doctor
+        /// reporting a freeze or a death while Bloom works on it can attach the picture.
+        /// <paramref name="sourcePath"/> is null for a picture with no file, such as one pasted.
+        /// </summary>
+        public static void NotePictureStarted(string sourcePath)
+        {
+            NotePicture(
+                new DoctorSessionPicture
+                {
+                    SourcePath = sourcePath,
+                    StartedAtUtc = DateTimeOffset.UtcNow,
+                }
+            );
+        }
+
+        /// <summary>
+        /// Records that Bloom has finished with the picture <see cref="NotePictureStarted"/> recorded,
+        /// successfully or not. <paramref name="bookCopyPath"/> is the copy saved in the book's folder,
+        /// or null when Bloom saved none.
+        /// </summary>
+        public static void NotePictureFinished(string bookCopyPath)
+        {
+            var started = RecentPicture;
+            if (started == null)
+                return;
+            NotePicture(
+                started with
+                {
+                    BookCopyPath = bookCopyPath,
+                    FinishedAtUtc = DateTimeOffset.UtcNow,
+                }
+            );
+        }
+
+        /// <summary>Keeps the picture record, and writes it into the session file when there is one.</summary>
+        private static void NotePicture(DoctorSessionPicture picture)
+        {
+            try
+            {
+                lock (_sessionLock)
+                {
+                    RecentPicture = picture;
+                    if (_session == null)
+                        return;
+                    _session = _session with { RecentPicture = picture };
+                    DoctorSessionStore.TryWrite(_session);
+                }
+            }
+            catch (Exception) { }
+        }
+
+        /// <summary>
         /// Records the facts a Doctor needs but cannot reliably work out from outside — above all the log
         /// file we are actually writing to, and the ports.
         /// </summary>

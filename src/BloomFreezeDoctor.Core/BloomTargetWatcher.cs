@@ -213,6 +213,17 @@ public sealed class BloomTargetWatcher : IDisposable
     public DateTimeOffset? ZombieSince { get; private set; }
 
     /// <summary>
+    /// When this target most recently went from responding to looking frozen (Suspect, then perhaps
+    /// Frozen), or null if it never has. Not cleared when Bloom recovers or dies, because the reports
+    /// about those come after the freeze and still need to know when it began.
+    /// </summary>
+    public DateTimeOffset? TroubleBeganUtc { get; private set; }
+
+    /// <summary>True for the states in which Bloom looks frozen.</summary>
+    private static bool IsTrouble(TargetState state) =>
+        state is TargetState.Suspect or TargetState.Frozen;
+
+    /// <summary>
     /// Takes one reading and acts on it. Public so a test can drive the watcher deterministically
     /// instead of waiting on a timer.
     /// </summary>
@@ -225,6 +236,8 @@ public sealed class BloomTargetWatcher : IDisposable
         {
             var observation = _probe.Observe(_monotonic.Elapsed);
             var verdict = _detector.Observe(observation);
+            if (IsTrouble(verdict.State) && !IsTrouble(LastStateSeenAlive))
+                TroubleBeganUtc = DateTimeOffset.UtcNow;
             if (verdict.State != TargetState.Exited)
                 LastStateSeenAlive = verdict.State;
             Observed?.Invoke(this, verdict);

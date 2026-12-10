@@ -79,6 +79,7 @@ public sealed class EvidenceGatherer
                 new WaitChainCollector(),
                 new WebViewCollector(),
                 new BloomLogCollector(),
+                new RecentPictureCollector(),
                 new SystemEvidenceCollector(),
             },
             identifyLate
