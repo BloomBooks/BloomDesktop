@@ -535,7 +535,9 @@ const LeveledReaderList: FunctionComponent<{
 export const LeveledReaderToolControls: FunctionComponent = () => {
     const model = getTheOneReaderToolsModel();
     // Read on every render rather than kept in state: the toolbox can mount this panel before
-    // the page has loaded, and newPageReady() re-renders it once the page is there (BL-17436).
+    // the page has loaded (BL-17436). Once the page is ready, the panel re-renders: ToolboxRoot
+    // re-renders every tool's panel when the page generation changes, and newPageReady()
+    // refreshes the running tool's panel through the model.
     const showTool = isReaderToolEnabledOnCurrentPage(true);
 
     // first, retrieve the starting stats, which are all zeroes, to avoid

@@ -12,7 +12,8 @@ import { getTheOneReaderToolsModel } from "./readerToolsModel";
 
 export const ReaderToolSwitch: React.FunctionComponent<{
     isForLeveled: boolean;
-    changeDisplayFunc?: () => void;
+    // Re-renders the panel that holds this switch, and so the switch itself, after a toggle.
+    changeDisplayFunc: () => void;
 }> = (props) => {
     const prefix = props.isForLeveled ? "leveled" : "decodable";
 
@@ -20,9 +21,8 @@ export const ReaderToolSwitch: React.FunctionComponent<{
     // So that is our record of whether the book is a reader.
     // Note, we could ask the server, but thankfully we don't need to.
     // Read it on every render rather than keeping a copy: the toolbox can mount this switch
-    // before the page has loaded, and the panel re-renders when a page arrives (BL-17436).
+    // before the page has loaded, and its panel re-renders once the page is ready (BL-17436).
     const checked = isReaderToolEnabledOnCurrentPage(props.isForLeveled);
-    const [, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
     return (
         <BloomSwitch
             size="small"
@@ -60,7 +60,6 @@ export const ReaderToolSwitch: React.FunctionComponent<{
                     `${prefix}-reader`,
                     checked,
                 );
-                forceUpdate();
 
                 // The class alone is not enough: a branding stylesheet reads the level and
                 // the stage from the page body, so those have to follow the switch.
@@ -78,9 +77,7 @@ export const ReaderToolSwitch: React.FunctionComponent<{
                 //  and I don't know if adding such an update is safe.)
                 postBoolean(`toolbox/${prefix}`, checked);
 
-                if (props.changeDisplayFunc !== undefined) {
-                    props.changeDisplayFunc();
-                }
+                props.changeDisplayFunc();
             }}
         />
     );
