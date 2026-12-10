@@ -257,6 +257,34 @@ public sealed class DoctorSupervisor : IDisposable
     private bool _exitExamined;
 
     /// <summary>
+    /// True once a report about the watched Bloom's death has been started, by either of the two paths
+    /// that can file one: the detector's "UI froze, then the process died", or the exit examination. Each
+    /// takes this under <see cref="_lock"/> just before it gathers, and stands down if the other has it.
+    ///
+    /// <see cref="_exitExamined"/> cannot do this job, because it is claimed when a death is first
+    /// noticed, not when a report is filed. When the discovery sweep and a watcher tick that is still
+    /// inside a slow observation both notice the death, the sweep claims the examination, and the tick's
+    /// freeze report reaches <see cref="OnReportWanted"/> anyway, so without this one freeze files two
+    /// reports.
+    /// </summary>
+    private bool _deathReportStarted;
+
+    /// <summary>
+    /// Takes <see cref="_deathReportStarted"/>. True when the caller may report the death; false when the
+    /// other path already is.
+    /// </summary>
+    private bool ClaimTheDeathReport()
+    {
+        lock (_lock)
+        {
+            if (_deathReportStarted)
+                return false;
+            _deathReportStarted = true;
+            return true;
+        }
+    }
+
+    /// <summary>
     /// How many gathers or examinations are in flight. The Doctor must not decide it has nothing left to do
     /// while it is still busy: a crash is precisely when it has least left to watch and most left to do, so
     /// without this it would notice the process was gone, conclude there was nothing to watch, and exit -
@@ -884,7 +912,8 @@ public sealed class DoctorSupervisor : IDisposable
             var earlyDump = new EarlyFreezeDump(
                 facts.ProcessId,
                 TempRoot,
-                ManagedStacksCollector.WriteDump
+                ManagedStacksCollector.WriteDump,
+                readWaitChains: ReadWaitChainsBeforeTheEarlyDump
             );
             watcher.ReportWanted += OnReportWanted;
             watcher.Observed += (_, verdict) =>
@@ -910,6 +939,7 @@ public sealed class DoctorSupervisor : IDisposable
             _zombieEnded = false;
             _weAskedItToStop = false;
             _exitExamined = false;
+            _deathReportStarted = false;
             _notedASecondBloom = false;
             watcher.Start();
             // If we had been declining this one, say how long for: that turns an unexplained gap in the log
@@ -1032,6 +1062,11 @@ public sealed class DoctorSupervisor : IDisposable
                     return;
                 }
             }
+            if (!ClaimTheDeathReport())
+            {
+                Note($"Bloom {e.Target.ProcessId} has gone; its death is already being reported");
+                return;
+            }
         }
 
         Interlocked.Increment(ref _workInFlight);
@@ -1100,7 +1135,8 @@ public sealed class DoctorSupervisor : IDisposable
             artifacts,
             lastSeenPublishedState: lastSeenPublishedState,
             targetNoLongerNeeded: targetNoLongerNeeded,
-            earlyDump: earlyDump
+            earlyDump: earlyDump,
+            earlyWaitChains: keeper?.WaitChains
         );
 
         GatheredReport report;
@@ -1211,7 +1247,8 @@ public sealed class DoctorSupervisor : IDisposable
                 var whoseItIs = WhoReportsTheDeath.Decide(
                     weEndedIt: weAskedItToStop || _weAskedItToStop,
                     aDumpIsBeingReported: _dumpRequested,
-                    alreadyClaimed: _exitExamined
+                    alreadyClaimed: _exitExamined,
+                    aFreezeReportHasIt: verdict.Report == ReportReason.DiedWhileFrozen
                 );
 
                 // Every stand-down except AlreadyClaimed has to claim the death and release the probe.
@@ -1226,15 +1263,7 @@ public sealed class DoctorSupervisor : IDisposable
                 {
                     _exitExamined = true;
                     _probe = null;
-                    Note(
-                        whoseItIs == ExitExamination.WeCausedIt
-                            // Matters most when we had to KILL rather than ask: a killed process runs no
-                            // ProcessExit handler, so it leaves no proof of a clean exit - which is exactly
-                            // what this examination would report as "exited without shutting down
-                            // properly", a card about our own doing.
-                            ? $"Bloom {watcher.Target.ProcessId} has gone, as we asked it to; not examining that as a problem"
-                            : $"Bloom {watcher.Target.ProcessId} has gone; its crash dump is already being reported"
-                    );
+                    Note(WhyWeAreNotExamining(whoseItIs, watcher.Target.ProcessId));
                     probe.Dispose();
                     return;
                 }
@@ -1245,6 +1274,8 @@ public sealed class DoctorSupervisor : IDisposable
                 _probe = null;
             }
             Note($"Bloom {watcher.Target.ProcessId} has gone; examining why");
+            // Read now: the watcher may be disposed by the time the work below runs.
+            var reason = ReasonForAnExaminedExit(watcher.State);
 
             Interlocked.Increment(ref _workInFlight);
             _ = Task.Run(async () =>
@@ -1308,20 +1339,35 @@ public sealed class DoctorSupervisor : IDisposable
                     Note(
                         $"Bloom {watcher.Target.ProcessId} exited: {conclusion.Verdict} — {conclusion.Explanation}"
                     );
-                    if (!conclusion.ShouldReport)
+                    // A death during a freeze is reported whatever the exit evidence says, as the
+                    // watcher's own tick would have reported it.
+                    var diedWhileFrozen = reason == ReportReason.DiedWhileFrozen;
+                    if (!conclusion.ShouldReport && !diedWhileFrozen)
                         return;
+                    if (!ClaimTheDeathReport())
+                    {
+                        Note(
+                            $"Bloom {watcher.Target.ProcessId}'s death is already being reported as the end of a freeze"
+                        );
+                        return;
+                    }
 
                     await GatherFileAndRecordAsync(
                             watcher.Target,
                             new DetectorVerdict
                             {
                                 State = TargetState.Exited,
-                                Report = ReportReason.ExitedWithoutProof,
-                                Explanation = conclusion.Explanation,
+                                Report = reason,
+                                Explanation = diedWhileFrozen
+                                    ? $"exited while unresponsive; {conclusion.Explanation}"
+                                    : conclusion.Explanation,
                                 // What makes THIS crash this crash, rather than every crash on this build.
                                 // Null when Windows left no managed crash entry to read, in which case the
-                                // fingerprint falls back to what it always used.
-                                IdentifyingDetail = evidence.CrashSignature,
+                                // fingerprint falls back to what it always used. A freeze is identified by
+                                // its UI thread instead, like every other report of a freeze.
+                                IdentifyingDetail = diedWhileFrozen
+                                    ? null
+                                    : evidence.CrashSignature,
                             },
                             mayFile: MayFile(watcher),
                             _stopping.Token,
@@ -1348,6 +1394,46 @@ public sealed class DoctorSupervisor : IDisposable
         }
         catch (Exception) { }
     }
+
+    /// <summary>
+    /// Reads a Bloom's wait chains when it first looks frozen. The early dump waits for this, so it has a
+    /// deadline, after which the read is abandoned and the dump goes ahead without wait chains.
+    /// </summary>
+    private static ReportSection ReadWaitChainsBeforeTheEarlyDump(int processId)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        return WaitChainCollector.Read(processId, deadline.Token);
+    }
+
+    /// <summary>
+    /// The line for the Doctor's log when the exit examination leaves a death to somebody else.
+    /// </summary>
+    private static string WhyWeAreNotExamining(ExitExamination whoseItIs, int processId) =>
+        whoseItIs switch
+        {
+            // Matters most when we had to KILL rather than ask: a killed process runs no ProcessExit
+            // handler, so it leaves no proof of a clean exit - which is exactly what this examination would
+            // report as "exited without shutting down properly", a card about our own doing.
+            ExitExamination.WeCausedIt =>
+                $"Bloom {processId} has gone, as we asked it to; not examining that as a problem",
+            ExitExamination.TheFreezeReportHasIt =>
+                $"Bloom {processId} has gone while frozen; the freeze report covers its death",
+            _ => $"Bloom {processId} has gone; its crash dump is already being reported",
+        };
+
+    /// <summary>
+    /// The reason an examined exit is reported under. A Bloom that the Doctor last saw unresponsive died
+    /// during a freeze, whatever the exit evidence says, and gets the freeze's reason so that it joins the
+    /// freeze's card: the evidence for such a death is usually Windows recording that the person closed a
+    /// hung Bloom, which is the end of the freeze rather than a crash of its own.
+    ///
+    /// This only matters when the discovery sweep notices the death before the watcher's own tick does.
+    /// The tick reports such a death itself, as DiedWhileFrozen, and the examination then stands down.
+    /// </summary>
+    internal static ReportReason ReasonForAnExaminedExit(TargetState lastStateSeenAlive) =>
+        lastStateSeenAlive is TargetState.Suspect or TargetState.Frozen
+            ? ReportReason.DiedWhileFrozen
+            : ReportReason.ExitedWithoutProof;
 
     /// <summary>
     /// The exe's file name, or null if we never learned the path. Null rather than empty: the Event Log

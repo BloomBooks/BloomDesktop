@@ -126,6 +126,14 @@ public sealed record GatherContext
     /// </summary>
     public Task<EarlyFreezeDump.Taken?>? EarlyDump { get; init; }
 
+    /// <summary>
+    /// This Bloom's wait chains, read when it first looked frozen, just before the early dump, or null if
+    /// no read was started. They are what a report about a Bloom that has since gone shows of what it was
+    /// waiting on. The task completes as soon as the read does, without waiting for the dump, and gives
+    /// null if the read failed. See <see cref="EarlyFreezeDump.WaitChains"/>.
+    /// </summary>
+    public Task<EarlyFreezeDump.EarlyWaitChains?>? EarlyWaitChains { get; init; }
+
     /// <summary>The log file we identified as this Bloom's, if we found one.</summary>
     public string? BloomLogPath { get; init; }
 

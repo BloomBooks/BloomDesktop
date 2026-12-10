@@ -12,7 +12,8 @@ namespace BloomFreezeDoctor;
 /// minute-long freeze (BL-17092) produced a card with no dump at all, and so no way to tell what Bloom was
 /// stuck in. So when a watched Bloom becomes <see cref="TargetState.Suspect"/> we dump it at once and hold
 /// the file. A report gathered later about the same Bloom claims it, and uses it if it cannot take a fresh
-/// one; if Bloom starts responding again before anything is reported, the dump is thrown away.
+/// one; if Bloom starts responding again before anything is reported, the dump is thrown away. The process's
+/// wait chains are read at the same moment and kept with the dump, for the same reason.
 ///
 /// One dump per episode: staying Suspect, or going on to Frozen, takes no more. Taking it costs the target
 /// a second or two of being suspended while its runtime writes the file, which a Bloom that has not
@@ -24,6 +25,7 @@ public sealed class EarlyFreezeDump : IDisposable
     private readonly Action<int, string> _writeDump;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<Func<Taken?>, Task<Taken?>> _inBackground;
+    private readonly Func<int, ReportSection>? _readWaitChains;
     private readonly object _lock = new();
 
     /// <summary>
@@ -40,10 +42,25 @@ public sealed class EarlyFreezeDump : IDisposable
     private bool _dumpedThisEpisode;
 
     /// <summary>
-    /// What a successful early dump left behind: the file, and when it was written, so a report can say how
-    /// long before it was gathered the dump was taken.
+    /// The wait chains read in this episode, or null when this episode has none or reads none. Separate from
+    /// the dump, and complete as soon as they are read, so that a report about a Bloom that has gone gets
+    /// them even when the dump is slow or fails.
+    /// </summary>
+    private Task<EarlyWaitChains?>? _waitChains;
+
+    /// <summary>
+    /// What an early dump left behind: the file, and when it was written, so a report can say how long
+    /// before it was gathered the dump was taken.
     /// </summary>
     public sealed record Taken(string DumpPath, DateTimeOffset TakenAtUtc);
+
+    /// <summary>
+    /// The process's wait chains as read when it first looked frozen, and when that was. A dump shows what
+    /// each of Bloom's threads was running, but not clearly what another process was holding it up with: a
+    /// UI thread stuck in a SendMessage to a hung WebView2 process looks, in the dump, like a thread in a
+    /// native call. The wait chain names the other process.
+    /// </summary>
+    public sealed record EarlyWaitChains(ReportSection Section, DateTimeOffset ReadAtUtc);
 
     /// <summary>The Bloom this dumps.</summary>
     public int ProcessId { get; }
@@ -58,12 +75,17 @@ public sealed class EarlyFreezeDump : IDisposable
     /// Runs the slow file work - writing a dump, and deleting one - off the calling thread, which is the
     /// watcher's timer. A test passes one that runs it at once, so that what follows is deterministic.
     /// </param>
+    /// <param name="readWaitChains">
+    /// Reads the process's wait chains (first argument), done just before the dump. Null to read none. May
+    /// throw.
+    /// </param>
     public EarlyFreezeDump(
         int processId,
         string directoryRoot,
         Action<int, string> writeDump,
         Func<DateTimeOffset>? now = null,
-        Func<Func<Taken?>, Task<Taken?>>? inBackground = null
+        Func<Func<Taken?>, Task<Taken?>>? inBackground = null,
+        Func<int, ReportSection>? readWaitChains = null
     )
     {
         ProcessId = processId;
@@ -71,6 +93,7 @@ public sealed class EarlyFreezeDump : IDisposable
         _writeDump = writeDump;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _inBackground = inBackground ?? (work => Task.Run(work));
+        _readWaitChains = readWaitChains;
     }
 
     /// <summary>
@@ -84,11 +107,16 @@ public sealed class EarlyFreezeDump : IDisposable
             if (state == TargetState.Suspect && !_dumpedThisEpisode)
             {
                 _dumpedThisEpisode = true;
-                _current = _inBackground(Take);
+                var waitChains = new TaskCompletionSource<EarlyWaitChains?>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+                _waitChains = _readWaitChains == null ? null : waitChains.Task;
+                _current = _inBackground(() => Take(waitChains));
             }
             else if (state == TargetState.Healthy)
             {
                 _dumpedThisEpisode = false;
+                _waitChains = null;
                 if (_current != null)
                     DeleteWhenDone(_current);
                 _current = null;
@@ -111,6 +139,20 @@ public sealed class EarlyFreezeDump : IDisposable
             var claimed = _current;
             _current = null;
             return claimed;
+        }
+    }
+
+    /// <summary>
+    /// The wait chains read when this episode began, for a report that is being gathered: null at once if
+    /// this episode read none, otherwise the reading, which may still be in progress, and gives null if it
+    /// failed. Unlike the dump these need no claiming, as there is no file to clean up.
+    /// </summary>
+    public Task<EarlyWaitChains?>? WaitChains
+    {
+        get
+        {
+            lock (_lock)
+                return _waitChains;
         }
     }
 
@@ -140,8 +182,23 @@ public sealed class EarlyFreezeDump : IDisposable
         }
     }
 
-    private Taken? Take()
+    private Taken? Take(TaskCompletionSource<EarlyWaitChains?> waitChains)
     {
+        // Before the dump, which suspends the process while it is written: what the threads are waiting on
+        // is what we want, not what they wait on while the runtime is dumping them.
+        try
+        {
+            waitChains.SetResult(
+                _readWaitChains == null
+                    ? null
+                    : new EarlyWaitChains(_readWaitChains(ProcessId), _now())
+            );
+        }
+        catch (Exception)
+        {
+            waitChains.SetResult(null);
+        }
+
         var path = Path.Combine(
             _directoryRoot,
             $"early-{ProcessId}-{Guid.NewGuid():N}",

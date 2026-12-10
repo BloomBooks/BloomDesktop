@@ -9,6 +9,7 @@ using Bloom.ImageProcessing;
 using Bloom.web.controllers;
 using SIL.IO;
 using SIL.Progress;
+using SIL.Reporting;
 using SIL.Windows.Forms.ImageToolbox;
 using static Bloom.Edit.PageEditingModel;
 using Application = System.Windows.Forms.Application;
@@ -39,6 +40,10 @@ namespace Bloom.Edit
         )
         {
             var isSameFile = IsSameFilePath(bookFolderPath, priorImageSrc, imageInfo);
+            // Read before processing, which replaces a picture over the import limit with a smaller copy.
+            var chosenFile = imageInfo.OriginalFilePath;
+            var chosenPixels = imageInfo.Image?.Size;
+            var processing = Stopwatch.StartNew();
             var imageFileName = ImageUtils.ProcessAndSaveImageIntoFolder(
                 imageInfo,
                 bookFolderPath,
@@ -58,6 +63,14 @@ namespace Bloom.Edit
                     e
                 );
             }
+            Logger.WriteEvent(
+                DescribePictureChange(
+                    chosenFile,
+                    chosenPixels,
+                    Path.Combine(bookFolderPath, imageFileName),
+                    processing.Elapsed
+                )
+            );
             return new ImageInfoForJavascript()
             {
                 imageId = imageId,
@@ -71,6 +84,46 @@ namespace Bloom.Edit
                 license = imageInfo.Metadata.License?.ToString() ?? "",
                 undoable = undoable.ToString().ToLowerInvariant(),
             };
+        }
+
+        /// <summary>
+        /// The log line for a picture put into a book: where it came from, how big it is, what it became
+        /// and how long that took. Bloom's log is often the only record of what happened just before a
+        /// freeze, and without these the reader cannot tell a ten-megapixel photo from a small drawing.
+        /// </summary>
+        /// <param name="chosenFile">The file the person chose, or null for a picture with none.</param>
+        /// <param name="chosenPixels">The picture's size as chosen, before any shrinking on import.</param>
+        /// <param name="savedPath">The file the picture became in the book's folder.</param>
+        /// <param name="took">How long processing and saving the picture and its metadata took.</param>
+        internal static string DescribePictureChange(
+            string chosenFile,
+            System.Drawing.Size? chosenPixels,
+            string savedPath,
+            TimeSpan took
+        )
+        {
+            var source = string.IsNullOrEmpty(chosenFile)
+                ? "a picture with no source file"
+                : $"{Path.GetFileName(chosenFile)} ({DescribeFileSize(chosenFile)})";
+            var pixels =
+                chosenPixels == null
+                    ? "unknown size"
+                    : $"{chosenPixels.Value.Width}x{chosenPixels.Value.Height} pixels";
+            return $"ChangePicture: {source}, {pixels}, saved as {Path.GetFileName(savedPath)} "
+                + $"({DescribeFileSize(savedPath)}) in {took.TotalMilliseconds:F0} ms";
+        }
+
+        private static string DescribeFileSize(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? $"{file.Length} bytes" : "file not found";
+            }
+            catch (Exception e)
+            {
+                return $"size unreadable: {e.Message}";
+            }
         }
 
         /// <summary>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -37,6 +38,7 @@ public sealed class SystemEvidenceCollector : IEvidenceCollector
         AppendMachine(text);
         AppendDisks(text, context);
         AppendWebView2Version(text);
+        AppendGraphics(text);
         AppendCloudSyncClients(text, context);
         var headline = await AppendNetworkAsync(text, cancellation).ConfigureAwait(false);
 
@@ -155,6 +157,86 @@ public sealed class SystemEvidenceCollector : IEvidenceCollector
     }
 
     /// <summary>
+    /// The graphics adapters and their drivers. WebView2 draws Bloom's pages through the GPU, so a
+    /// graphics driver that hangs can leave Bloom's UI thread waiting on the browser, and an old or newly
+    /// updated driver is the first thing to compare across reports of the same freeze.
+    /// </summary>
+    private static void AppendGraphics(StringBuilder text)
+    {
+        var adapters = new List<GraphicsAdapter>();
+        try
+        {
+            // With a deadline, because this runs before the collector's first await, where its budget
+            // cannot reach it, and a machine with a hung display driver is one this report may be about.
+            using var searcher = new ManagementObjectSearcher(
+                "SELECT Name, DriverVersion, DriverDate FROM Win32_VideoController"
+            );
+            searcher.Options.Timeout = TimeSpan.FromSeconds(5);
+            foreach (var adapter in searcher.Get())
+                using (adapter)
+                    adapters.Add(
+                        new GraphicsAdapter(
+                            adapter["Name"] as string,
+                            adapter["DriverVersion"] as string,
+                            adapter["DriverDate"] as string
+                        )
+                    );
+        }
+        catch (Exception)
+        {
+            // WMI can be slow or unavailable; the report then says that it could not tell.
+        }
+        text.Append(DescribeGraphics(adapters));
+    }
+
+    /// <summary>One graphics adapter as WMI reports it. Any field can be missing.</summary>
+    internal sealed record GraphicsAdapter(string? Name, string? DriverVersion, string? DriverDate);
+
+    /// <summary>
+    /// The graphics section's text. WMI gives a driver's date in its own CIM format
+    /// ("20240315000000.000000-000"), which is shown as a plain date.
+    /// </summary>
+    internal static string DescribeGraphics(IReadOnlyList<GraphicsAdapter> adapters)
+    {
+        var text = new StringBuilder();
+        text.AppendLine("**Graphics**");
+        text.AppendLine();
+        if (adapters.Count == 0)
+            text.AppendLine("- the graphics adapters could not be determined");
+        foreach (var adapter in adapters)
+        {
+            var name = string.IsNullOrWhiteSpace(adapter.Name)
+                ? "an unnamed adapter"
+                : adapter.Name;
+            var version = string.IsNullOrWhiteSpace(adapter.DriverVersion)
+                ? "an unknown driver version"
+                : $"driver {adapter.DriverVersion}";
+            var date = DateOfCimDateTime(adapter.DriverDate);
+            text.AppendLine($"- {name}, {version}{(date == null ? "" : $" of {date}")}");
+        }
+        text.AppendLine();
+        return text.ToString();
+    }
+
+    /// <summary>The yyyy-MM-dd date at the start of a CIM datetime, or null when it has none.</summary>
+    private static string? DateOfCimDateTime(string? cim)
+    {
+        if (
+            cim == null
+            || cim.Length < 8
+            || !DateTime.TryParseExact(
+                cim.Substring(0, 8),
+                "yyyyMMdd",
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None,
+                out var date
+            )
+        )
+            return null;
+        return date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
     /// Whether a cloud-sync client is running, and whether Bloom's collections live inside a synced
     /// folder. Sync clients holding files open is a long-standing source of Bloom trouble, and it is
     /// invisible unless someone asks.
@@ -163,7 +245,7 @@ public sealed class SystemEvidenceCollector : IEvidenceCollector
     {
         text.AppendLine("**Cloud sync**");
         text.AppendLine();
-        string[] names = ["OneDrive", "Dropbox", "GoogleDriveFS", "igfxEM", "SyncBackPro"];
+        string[] names = ["OneDrive", "Dropbox", "GoogleDriveFS", "SyncBackPro"];
         var running = names.Where(n => Process.GetProcessesByName(n).Length > 0).ToList();
         text.AppendLine(
             running.Count == 0

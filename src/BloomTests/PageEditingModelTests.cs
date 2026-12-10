@@ -3,8 +3,10 @@ using System.Drawing.Imaging;
 using System.IO;
 using Bloom;
 using Bloom.Edit;
+using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using NUnit.Framework;
+using SIL.Reporting;
 using SIL.TestUtilities;
 using SIL.Windows.Forms.ClearShare;
 using SIL.Windows.Forms.ImageToolbox;
@@ -74,6 +76,92 @@ namespace BloomTests
                 Assert.That(
                     UrlPathString.CreateFromUrlEncodedString(result.src).NotEncoded,
                     Is.EqualTo("photo%41.png")
+                );
+            }
+        }
+
+        /// <summary>
+        /// The log line for a picture put into a book gives the size of what the person chose, so that a
+        /// freeze just after it can be judged against how big the picture was.
+        /// </summary>
+        [Test]
+        public void ChangePicture_PictureOverTheImportLimit_LogsTheSizeAsChosen()
+        {
+            // Wider than the import limit, so processing shrinks it. The log must give the size the
+            // person chose, since large pictures are the ones it exists to tell apart.
+            const int chosenWidth = ImageUtils.MaxLength + 160;
+            using (var src = new TemporaryFolder("bloom pictures test source"))
+            using (var dest = new TemporaryFolder("bloom picture tests dest"))
+            {
+                // Noisy pixels, because a blank picture compresses so well that its resized copy is no
+                // smaller, and Bloom then keeps the original.
+                var noise = new System.Random(17);
+                using (var big = new Bitmap(chosenWidth, 10))
+                {
+                    for (var x = 0; x < chosenWidth; x++)
+                    for (var y = 0; y < 10; y++)
+                        big.SetPixel(
+                            x,
+                            y,
+                            Color.FromArgb(noise.Next(256), noise.Next(256), noise.Next(256))
+                        );
+                    big.Save(src.Combine("chosen.png"), ImageFormat.Png);
+                }
+                var sourceBytes = new FileInfo(src.Combine("chosen.png")).Length;
+                Logger.Init();
+                try
+                {
+                    using (var original = PalasoImage.FromFileRobustly(src.Combine("chosen.png")))
+                    {
+                        PageEditingModel.ChangePicture(
+                            dest.Path,
+                            "pretendImageId",
+                            UrlPathString.CreateFromUnencodedString("old.png"),
+                            original
+                        );
+                    }
+                    using (var saved = Image.FromFile(dest.Combine("chosen.png")))
+                        Assert.That(
+                            saved.Width,
+                            Is.LessThan(chosenWidth),
+                            "sanity check: processing should have shrunk the picture"
+                        );
+                    var savedBytes = new FileInfo(dest.Combine("chosen.png")).Length;
+
+                    Assert.That(
+                        Logger.LogText,
+                        Does.Match(
+                            $@"ChangePicture: chosen\.png \({sourceBytes} bytes\), "
+                                + $@"{chosenWidth}x10 pixels, saved as chosen\.png "
+                                + $@"\({savedBytes} bytes\) in \d+ ms"
+                        )
+                    );
+                }
+                finally
+                {
+                    Logger.ShutDown();
+                }
+            }
+        }
+
+        [Test]
+        public void DescribePictureChange_PictureWithNoFile_SaysItHasNoSourceFile()
+        {
+            using (var dest = new TemporaryFolder("bloom picture tests dest"))
+            {
+                var line = PageEditingModel.DescribePictureChange(
+                    null,
+                    new Size(7, 3),
+                    dest.Combine("image.png"),
+                    System.TimeSpan.FromMilliseconds(20)
+                );
+
+                Assert.That(
+                    line,
+                    Is.EqualTo(
+                        "ChangePicture: a picture with no source file, 7x3 pixels, "
+                            + "saved as image.png (file not found) in 20 ms"
+                    )
                 );
             }
         }
