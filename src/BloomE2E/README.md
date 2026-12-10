@@ -228,6 +228,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   request. Never open a CDP session in a test; add the capture here. `saveScreenshotIfAsked` saves a
   picture of some elements for a manual test card when `BLOOM_E2E_SCREENSHOT_DIR` names a folder,
   and does nothing otherwise.
+- `helpers/textInk.ts` — `getTextInk`: where each line of a canvas element's text box is drawn,
+  from the top of its tallest letter to the bottom of its lowest descender, with the words of
+  each line, and the part of the page that the elements around the text let show. It reads a box
+  in the Edit tab and in the BloomPUB preview alike, so a test can compare their line breaks.
 - `helpers/collectionSettings.ts` — rewrite the collection's languages, xmatter pack or
   subscription code and restart Bloom on them; `setBranding`; `getFeatureStatus`, the same
   answer the front end asks for before it shows a tier-gated control;
