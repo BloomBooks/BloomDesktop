@@ -1440,9 +1440,10 @@ export type TalkingBookControl =
     | "Import Recording";
 
 /**
- * Whether each of the Talking Book tool's controls (TalkingBookControl) is enabled now. A button
- * that the tool does not show (Adjust Timings, outside whole-text-box mode) is left out. Opens the
- * Advanced section, where the controls after the buttons are.
+ * Whether each of the Talking Book tool's controls (TalkingBookControl) is enabled now. Adjust
+ * Timings, which the tool shows only in whole-text-box mode, is left out when it is not shown;
+ * every other control must be there, and its absence throws. Opens the Advanced section, where the
+ * controls after the buttons are.
  */
 export async function getTalkingBookControlStates(
     page: Page,
@@ -1450,7 +1451,12 @@ export async function getTalkingBookControlStates(
     const states: Partial<Record<TalkingBookControl, boolean>> = {};
     for (const name of Object.keys(BUTTON_LABEL) as TalkingBookButtonName[]) {
         const button = await talkingBookButton(page, name);
-        if ((await button.count()) === 0) continue;
+        const count = await button.count();
+        if (count === 0 && name === "Adjust Timings") continue;
+        if (count !== 1)
+            throw new Error(
+                `The Talking Book tool should show one "${name}" button, but ${count} were found.`,
+            );
         states[name] = await button.isEnabled();
     }
     await openAdvancedSection(page);
