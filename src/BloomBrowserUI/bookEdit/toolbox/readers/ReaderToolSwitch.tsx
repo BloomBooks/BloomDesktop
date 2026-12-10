@@ -19,9 +19,10 @@ export const ReaderToolSwitch: React.FunctionComponent<{
     // The page body will have a copy of the classes from the book's body.
     // So that is our record of whether the book is a reader.
     // Note, we could ask the server, but thankfully we don't need to.
-    const [checked, setChecked] = React.useState<boolean>(() =>
-        isReaderToolEnabledOnCurrentPage(props.isForLeveled),
-    );
+    // Read it on every render rather than keeping a copy: the toolbox can mount this switch
+    // before the page has loaded, and the panel re-renders when a page arrives (BL-17436).
+    const checked = isReaderToolEnabledOnCurrentPage(props.isForLeveled);
+    const [, forceUpdate] = React.useReducer((x: number) => x + 1, 0);
     return (
         <BloomSwitch
             size="small"
@@ -52,14 +53,14 @@ export const ReaderToolSwitch: React.FunctionComponent<{
             // Keep this controlled so rerenders can sync state without forcing an unmount/remount.
             checked={checked}
             onChange={(_, checked) => {
-                setChecked(checked);
-
                 // Set the class on the page we are currently working with in edit mode.
-                // This just ensures our display is correct while editing. Persisting the value is done below.
+                // This just ensures our display is correct while editing (and it is what
+                // this switch shows). Persisting the value is done below.
                 getPageIframeBody()?.classList.toggle(
                     `${prefix}-reader`,
                     checked,
                 );
+                forceUpdate();
 
                 // The class alone is not enough: a branding stylesheet reads the level and
                 // the stage from the page body, so those have to follow the switch.
