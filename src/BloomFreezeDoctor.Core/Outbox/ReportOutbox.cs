@@ -831,6 +831,13 @@ public sealed class ReportOutbox
     internal Action<string>? BeforeAFollowOnIsRecorded { get; set; }
 
     /// <summary>
+    /// For tests: runs, with the bundle's folder, under the bundle's lock after a follow-on's files are in
+    /// the folder and before its metadata is written. Throwing an IOException from it stands in for a
+    /// metadata write that fails.
+    /// </summary>
+    internal Action<string>? WhileRecordingAFollowOn { get; set; }
+
+    /// <summary>
     /// Folds a later report about the same Bloom into the bundle for its first report.
     ///
     /// One Bloom's collapse is one story, and the Doctor tends to see it in instalments: the UI stops
@@ -869,50 +876,64 @@ public sealed class ReportOutbox
         // The files go in under the same lock as the metadata that lists them, after the check that the
         // bundle is still Pending. A drain claims a bundle under this lock before it reads any of its
         // files, so it either sees the follow-on complete or claims first, and then nothing is moved and
-        // the caller's own bundle takes the files.
+        // the caller's own bundle takes the files. If the metadata cannot then be written, the files go
+        // back where they came from for that bundle to take, since this one sends only what it lists.
+        List<(string? From, string Name)>? added = null;
         var written = WhileHoldingTheMetadata(
             bundle.Directory,
             current =>
             {
                 if (current.State != BundleState.Pending)
                     return null;
-                var artifacts = current.Artifacts.ToList();
-                AddTheFollowOnsFiles(bundle.Directory, report, artifacts);
-                var notes = current.FollowOnNotes.ToList();
-                notes.Add(note);
+                added = AddTheFollowOnsFiles(bundle.Directory, report, current.Artifacts);
+                WhileRecordingAFollowOn?.Invoke(bundle.Directory);
                 return current with
                 {
                     // NOT Occurrences: see FollowOnNotes. LastOccurrenceUtc is still right, though - it is
                     // the last time we saw anything wrong with this Bloom, which is what a reader wants.
                     LastOccurrenceUtc = _now(),
-                    Artifacts = artifacts,
-                    FollowOnNotes = notes,
+                    Artifacts = current.Artifacts.Concat(added.Select(a => a.Name)).ToList(),
+                    FollowOnNotes = current.FollowOnNotes.Append(note).ToList(),
                 };
             }
         );
-        return written == null ? null : bundle with { Metadata = written };
+        if (written != null)
+            return bundle with { Metadata = written };
+        foreach (var (from, name) in added ?? new())
+        {
+            if (from == null)
+                continue;
+            try
+            {
+                RobustFile.Move(Path.Combine(bundle.Directory, name), from);
+            }
+            catch (Exception) { }
+        }
+        return null;
     }
 
     /// <summary>
-    /// Writes a follow-on report's body into a bundle's folder and moves its artifacts there, adding the
-    /// name of each file that arrives to <paramref name="artifacts"/>. Never throws: a file that cannot be
-    /// written or moved is one the report does without, and the follow-on note still records that the
-    /// problem happened, which is the part that must not be lost.
+    /// Writes a follow-on report's body into a bundle's folder and moves its artifacts there, and returns
+    /// each file that arrived: where it came from (null for the body, which was written) and its name
+    /// in the folder, renamed where <paramref name="existing"/> already has one of that name. Never
+    /// throws: a file that cannot be written or moved is one the report does without, and the follow-on
+    /// note still records that the problem happened, which is the part that must not be lost.
     /// </summary>
-    private static void AddTheFollowOnsFiles(
+    private static List<(string? From, string Name)> AddTheFollowOnsFiles(
         string directory,
         GatheredReport report,
-        List<string> artifacts
+        IReadOnlyList<string> existing
     )
     {
-        var followOnNumber = artifacts.Count(n =>
+        var added = new List<(string? From, string Name)>();
+        var followOnNumber = existing.Count(n =>
             n.StartsWith(FollowOnReportPrefix, StringComparison.Ordinal)
         );
         var bodyName = $"{FollowOnReportPrefix}{followOnNumber + 1}.md";
         try
         {
             RobustFile.WriteAllText(Path.Combine(directory, bodyName), report.Body);
-            artifacts.Add(bodyName);
+            added.Add((null, bodyName));
         }
         catch (Exception) { }
 
@@ -923,16 +944,17 @@ public sealed class ReportOutbox
                 var fileName = Path.GetFileName(artifact);
                 // A follow-on can easily carry a file named like one already here (both collectors name
                 // the log after the process). Renaming keeps both rather than overwriting the first.
-                if (artifacts.Contains(fileName))
+                if (existing.Contains(fileName) || added.Any(a => a.Name == fileName))
                     fileName =
                         Path.GetFileNameWithoutExtension(fileName)
                         + $"-followon{followOnNumber + 1}"
                         + Path.GetExtension(fileName);
                 RobustFile.Move(artifact, Path.Combine(directory, fileName));
-                artifacts.Add(fileName);
+                added.Add((artifact, fileName));
             }
             catch (Exception) { }
         }
+        return added;
     }
 
     private QueuedBundle? RecordAnotherOccurrence(QueuedBundle bundle)
@@ -1051,6 +1073,35 @@ public sealed class ReportOutbox
         Func<BundleMetadata, BundleMetadata?> change
     )
     {
+        using var held = TakeTheMetadataLock(directory);
+        if (held == null)
+            return null;
+        // Once, never retried: a change may do more than compute (a follow-on moves its files here), and
+        // retrying would mean letting the lock go in between. RobustFile already retries a transient
+        // failure to write; one that outlasts that counts as declining.
+        try
+        {
+            var current = TryReadMetadata(directory);
+            if (current == null)
+                return null;
+            var updated = change(current);
+            if (updated == null)
+                return null;
+            WriteMetadata(directory, updated);
+            return updated;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens a bundle's lock file exclusively, waiting up to <see cref="MetadataLockWait"/> for whoever
+    /// holds it. Returns the open lock, which is released by disposing it, or null if it could not be had.
+    /// </summary>
+    private static FileStream? TakeTheMetadataLock(string directory)
+    {
         var lockPath = Path.Combine(directory, MetadataLockFileName);
         // Real elapsed time, deliberately not the injectable clock, which tests freeze.
         var waited = Stopwatch.StartNew();
@@ -1060,20 +1111,12 @@ public sealed class ReportOutbox
             {
                 // robustfile-hook: allow FileStream - the exclusive share mode IS the lock, which is
                 // precisely what RobustFile's retrying wrapper cannot express.
-                using var held = new FileStream(
+                return new FileStream(
                     lockPath,
                     FileMode.OpenOrCreate,
                     FileAccess.ReadWrite,
                     FileShare.None
                 );
-                var current = TryReadMetadata(directory);
-                if (current == null)
-                    return null;
-                var updated = change(current);
-                if (updated == null)
-                    return null;
-                WriteMetadata(directory, updated);
-                return updated;
             }
             catch (IOException)
             {

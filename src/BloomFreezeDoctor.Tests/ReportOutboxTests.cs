@@ -647,6 +647,45 @@ public class ReportOutboxTests
     }
 
     /// <summary>
+    /// A follow-on whose metadata cannot be written after its files were moved in keeps its dump: the
+    /// dump goes into a bundle of its own that lists it.
+    /// </summary>
+    [Test]
+    public void Enqueue_FollowOnMetadataWriteFails_TheFollowOnKeepsItsDump()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var dump = MakeArtifact("bloom-4242-early.dmp");
+        var failedWrites = 0;
+        outbox.WhileRecordingAFollowOn = _ =>
+        {
+            failedWrites++;
+            throw new IOException("stands in for a metadata write that fails");
+        };
+
+        var second = outbox.Enqueue(
+            Report("freeze-fp", artifacts: new[] { dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            processId: 4242
+        );
+
+        Assert.That(failedWrites, Is.EqualTo(1), "setup: one write failed, and was not retried");
+        Assert.That(
+            second.Directory,
+            Is.Not.EqualTo(first.Directory),
+            "setup: the fold failed, so the follow-on has a bundle of its own"
+        );
+        Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
+        Assert.That(
+            File.Exists(Path.Combine(second.Directory, "bloom-4242-early.dmp")),
+            Is.True,
+            "the dump is in the bundle that lists it, so it will be sent"
+        );
+    }
+
+    /// <summary>
     /// Submits, and while it is "uploading" reads what the queue says about the bundle it was handed —
     /// which is the only way to check that the mark goes on *before* the network call rather than after.
     /// Optionally enqueues a second report at that same moment, standing in for a gather that arrives
