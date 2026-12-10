@@ -5,10 +5,11 @@
 // The update server is the fake that BLOOM_E2E_FAKE_UPDATES chooses (FakeUpdateSource in
 // src/BloomExe/UpdateSource.cs), and BLOOM_E2E_UPDATES_AS_RELEASE lets the update code run in a
 // developer build. Bloom reads both only under --e2e, at startup, so a test restarts Bloom with
-// them: bloomApp.restart(undefined, { environment: fakeUpdateServer("updateAvailable") }).
+// them: bloomApp.restart(undefined, { environment: fakeUpdateServer("updateAvailable") }). After
+// that, setFakeUpdateServer changes what the fake server answers while Bloom runs.
 
 import { expect, type Page } from "@playwright/test";
-import { getUiString } from "./api";
+import { apiPost, getUiString } from "./api";
 import {
     openCollectionSettings,
     saveCollectionSettings,
@@ -51,6 +52,20 @@ export function fakeUpdateServer(
         BLOOM_E2E_UPDATES_AS_RELEASE: "1",
         BLOOM_E2E_FAKE_UPDATES: scenario,
     };
+}
+
+/**
+ * Make the running Bloom ask the fake update server that answers as `scenario` says, from its next
+ * update check on, as if it had started with BLOOM_E2E_FAKE_UPDATES set to it (the
+ * e2e/fakeUpdates hook). This is how a test changes what the network does while Bloom runs, such
+ * as going back online after a check that could not connect. The update code still needs
+ * BLOOM_E2E_UPDATES_AS_RELEASE from Bloom's start (fakeUpdateServer) to check at all.
+ */
+export async function setFakeUpdateServer(
+    page: Page,
+    scenario: FakeUpdateScenario,
+): Promise<void> {
+    await apiPost(page, "e2e/fakeUpdates", scenario, "text/plain");
 }
 
 /**
