@@ -14,7 +14,7 @@
 //
 // "Monitor performance" is checked by numbers the Performance tool also shows: the time each page
 // takes, from asking for it to its paste being in place, and the private memory of Bloom and the
-// processes it started. The case's pass through the book is followed by two more, so that a cost
+// processes it started, read after the page's garbage is collected. The case's pass through the book is followed by two more, so that a cost
 // that grows with each replacement has room to show: the later passes must not be much slower than
 // the first, and memory must not keep climbing once the first pass has warmed Bloom up.
 
@@ -256,6 +256,24 @@ async function readSavedTexts(
     );
 }
 
+/**
+ * The private memory of Bloom and the processes it started, read once the page's JavaScript has
+ * had its garbage collected. Without the collection, what the browser has not yet freed swings
+ * the reading by 50 MB or more from one pass to the next, which hides how much each pass kept.
+ */
+async function getMegabytesAfterGarbageCollection(
+    page: Page,
+    bloomPid: number,
+): Promise<number> {
+    const cdp = await page.context().newCDPSession(page);
+    try {
+        await cdp.send("HeapProfiler.collectGarbage");
+    } finally {
+        await cdp.detach();
+    }
+    return getProcessTreePrivateMegabytes(bloomPid);
+}
+
 function average(values: number[]): number {
     return values.reduce((sum, v) => sum + v, 0) / values.length;
 }
@@ -309,7 +327,10 @@ test("replacing every page's text with formatted text from Word keeps each paste
                 }
                 secondsPerPage.push(times);
                 megabytesAfterPass.push(
-                    await getProcessTreePrivateMegabytes(bloomApp.bloomPid),
+                    await getMegabytesAfterGarbageCollection(
+                        page,
+                        bloomApp.bloomPid,
+                    ),
                 );
             },
         );
