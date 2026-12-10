@@ -158,8 +158,8 @@ function looksLikeFontFile(bytes: Buffer): boolean {
 
 /**
  * Expect a publication's files to carry `font`: its fonts.css has an @font-face rule for the font,
- * every such rule points to a file that the publication holds and that is a font file, and one of
- * its pages gives FONT_STYLE that font. `files` maps each file's path in the publication to its
+ * every such rule points to a file that the publication holds and that is a font file, one of
+ * its pages gives FONT_STYLE that font, and every page that does links that fonts.css. `files` maps each file's path in the publication to its
  * bytes; `fontsCssPath` is where its fonts.css is; `isPage` picks out its pages' markup.
  */
 function expectPublicationCarriesFont(
@@ -200,15 +200,38 @@ function expectPublicationCarriesFont(
                 `${bytes!.subarray(0, 4).toString("hex")}.`,
         ).toBe(true);
     }
-    const pageFamilies = [...files.entries()]
+    const pagesWithFont = [...files.entries()]
         .filter(([path]) => isPage(path))
-        .flatMap(([, bytes]) =>
-            styleFontFamilies(bytes.toString("utf8"), FONT_STYLE),
-        );
+        .map(([path, bytes]) => ({ path, html: bytes.toString("utf8") }))
+        .filter((p) => styleFontFamilies(p.html, FONT_STYLE).includes(font));
     expect(
-        pageFamilies,
+        pagesWithFont.length,
         `A page of the ${what} should give the ${FONT_STYLE} style the font ${font}.`,
-    ).toContain(font);
+    ).toBeGreaterThan(0);
+    // A reader without the font gets it only through a page that loads the fonts.css checked above.
+    for (const { path, html } of pagesWithFont) {
+        const pageFolder = path.includes("/")
+            ? path.substring(0, path.lastIndexOf("/") + 1)
+            : "";
+        const linked = stylesheetLinks(html).map((href) =>
+            resolveRelative(pageFolder, decodeURIComponent(href)),
+        );
+        expect(
+            linked,
+            `${path} in the ${what} gives ${FONT_STYLE} the font ${font}, so it should link ` +
+                `${fontsCssPath}. It links: ${linked.join(", ")}.`,
+        ).toContain(fontsCssPath);
+    }
+}
+
+/** The href of each stylesheet <link> in `html`, without any query or fragment. */
+function stylesheetLinks(html: string): string[] {
+    return [...html.matchAll(/<link\b[^>]*>/gi)]
+        .map((m) => m[0])
+        .filter((tag) => /\brel\s*=\s*["']?stylesheet/i.test(tag))
+        .map((tag) => /\bhref\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1])
+        .filter((href): href is string => !!href)
+        .map((href) => href.replace(/[?#].*$/, ""));
 }
 
 /** `relative` resolved against `folder` ("css/" with "../fonts/x.ttf" is "fonts/x.ttf"). */
