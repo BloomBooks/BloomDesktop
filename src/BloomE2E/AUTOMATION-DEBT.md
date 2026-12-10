@@ -69,6 +69,22 @@ call that chooser makes, and no test picks a language in the wizard. Fix directi
 wizard to the web UI.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
+## UI Automation's tree leaves out windows and controls on a busy machine
+
+Under CPU load, walking UI Automation's tree misses things that are showing: the root element's
+children (`RootElement.FindAll(Children, $byPid)`) left out the open New Collection wizard, and a
+`FindAll`/`FindFirst` over the wizard's descendants left out its name box and Next button, each for
+a minute and more, while `AutomationElement.FromHandle` on the same windows found them at once.
+`helpers/newCollectionWizard.ts` therefore finds the wizard and its controls by window handle
+(`EnumWindows`, `EnumChildWindows`, then `FromHandle`). These helpers still find their windows by
+walking the tree, so each can time out the same way on a busy runner: `messageBox.ts`,
+`nativeDialogs.ts`, `pdfPrint.ts`, `winformsConfirmRecycle.ts`, `winformsJpegWarning.ts` and
+`winformsProblemBox.ts`. Fix direction: one shared PowerShell snippet that lists a process's
+visible top-level windows by handle, used by all of them; inside a pure WinForms dialog, its
+controls by handle too. A common file dialog and a WebView2 have parts with no window of their own,
+which only the tree reaches.
+(Found 2026-12-09 while fixing BL-17421, `collection-duplicate-name.spec.ts`.)
+
 ## The New Collection wizard has no folder of its own under `--e2e`
 
 The wizard makes and checks collections in the real Documents\Bloom, so a test of it puts a
