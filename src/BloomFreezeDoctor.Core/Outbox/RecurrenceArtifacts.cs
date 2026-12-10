@@ -49,7 +49,8 @@ public static class RecurrenceArtifacts
     /// </param>
     /// <param name="cardAttachmentNames">The names of the files the card already has attached.</param>
     /// <param name="cardText">The card's description and comments, where a picture too large to
-    /// attach appears as a link into the support bucket, under its name.</param>
+    /// attach appears as a Markdown link into the support bucket, <c>[name](url)</c>, written by
+    /// YouTrackSubmitter.UploadTheseToTheBucketAsync.</param>
     public static IReadOnlyList<string> WorthAttaching(
         IEnumerable<string> artifactPaths,
         bool cardAlreadyHasADump,
@@ -62,9 +63,11 @@ public static class RecurrenceArtifacts
                 var name = Path.GetFileName(path);
                 if (IsADump(name))
                     return !cardAlreadyHasADump;
+                // Only a link counts: the card's text also names a picture in a recurrence comment
+                // and in a note that it could not be attached, and neither means the card has it.
                 return IsAPicture(name)
                     && !cardAttachmentNames.Contains(name)
-                    && !cardText.Any(text => text.Contains(name, StringComparison.Ordinal));
+                    && !cardText.Any(text => text.Contains($"[{name}](", StringComparison.Ordinal));
             })
             .ToList();
 

@@ -43,6 +43,33 @@ public class RecurrenceArtifactsTests
     }
 
     /// <summary>
+    /// The card's text also names a picture where the card does not have it: in a note that the
+    /// tracker refused the upload, and in a recurrence comment whose attachment then failed. A later
+    /// recurrence still supplies that picture.
+    /// </summary>
+    [TestCase("- `picture-0123456789ab-bird.png` (2.0 MB) — the tracker refused the upload.")]
+    [TestCase(
+        "**The picture Bloom was working on is added to this card**: `picture-0123456789ab-bird.png`."
+    )]
+    public void WorthAttaching_PictureOnlyNamedOnTheCard_ReturnsIt(string cardText)
+    {
+        Assert.That(
+            cardText,
+            Does.Contain("picture-0123456789ab-bird.png"),
+            "sanity check: the card's text names the picture"
+        );
+
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            new[] { APicture },
+            cardAlreadyHasADump: false,
+            NoAttachments,
+            new[] { cardText }
+        );
+
+        Assert.That(worth, Is.EqualTo(new[] { APicture }));
+    }
+
+    /// <summary>
     /// A picture too large to attach is uploaded rather than dropped, while a dump too large to attach
     /// is left in the user's folder as before; what fits is attached.
     /// </summary>
