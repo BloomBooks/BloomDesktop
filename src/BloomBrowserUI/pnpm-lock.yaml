@@ -86,11 +86,11 @@ importers:
         specifier: 0.21.1
         version: 0.21.1
       bloom-ai-image-tools:
-        specifier: github:BloomBooks/bloom-ai-image-tools#dist-v0.2.15
-        version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/3463c1e7978d0bca8e753698c0d5e1193a31ccc8
+        specifier: github:BloomBooks/bloom-ai-image-tools#dist-v0.2.18
+        version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca
       bloom-image-gallery:
-        specifier: github:BloomBooks/bloom-image-gallery#65eb99a2faeb1196b026ddb7abb9355380676c0c
-        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c(@types/react@18.3.31)
+        specifier: github:BloomBooks/bloom-image-gallery#eab8d0dd32e8d6c00559d61165acb6cded6eacb9
+        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9(@types/react@18.3.31)
       bloom-player:
         specifier: 2.20.2
         version: 2.20.2
@@ -2698,12 +2698,12 @@ packages:
   bindings@1.5.0:
     resolution: {integrity: sha512-p2q/t/mhvuOj/UeLlV6566GD/guowlr0hHxClI0W9m7MWYkL1F0hLo+0Aexs9HSPCtR1SXQ0TD3MMKrXZajbiQ==}
 
-  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/3463c1e7978d0bca8e753698c0d5e1193a31ccc8:
-    resolution: {gitHosted: true, integrity: sha512-SnOKBxszwVSHyf9VYv/6pUIosdHteRA97giYm+5Rsi4wIDTJn3vz/M3345OJjDSjCovPXyT+cWlFAIe6sNHF4Q==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/3463c1e7978d0bca8e753698c0d5e1193a31ccc8}
-    version: 0.2.15
+  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca:
+    resolution: {gitHosted: true, integrity: sha512-rOaN9kirqTBhYvzux5CDoeY/rZGoykSmKKxncXTUb4WyVGJeHzfttThg9O8u1PH8BbuxUk70v3j1oNqrzQanaA==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca}
+    version: 0.2.18
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c:
-    resolution: {gitHosted: true, integrity: sha512-mJ4f62BuYVlDozTd1O9lhBvW2SRm8BxY6AHP6b/r31vc8MPjADZvqhgeDbcjA/margsCo1ONQE9P2WeBuSEUdw==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c}
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9:
+    resolution: {gitHosted: true, integrity: sha512-9eNceZtRHjm8myCoshqlNVSUU3m2Gh5zDVa1/tmpMFrnFQtgkChK2xhfpOpSJGqhYfW7oPC9WOd6LWNLGfWnow==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9}
     version: 0.0.6
 
   bloom-player@2.20.2:
@@ -9252,9 +9252,9 @@ snapshots:
       file-uri-to-path: 1.0.0
     optional: true
 
-  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/3463c1e7978d0bca8e753698c0d5e1193a31ccc8: {}
+  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca: {}
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/65eb99a2faeb1196b026ddb7abb9355380676c0c(@types/react@18.3.31):
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/eab8d0dd32e8d6c00559d61165acb6cded6eacb9(@types/react@18.3.31):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)
