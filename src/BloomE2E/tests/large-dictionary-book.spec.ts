@@ -20,6 +20,7 @@
 // Enterprise one.
 
 import * as fs from "node:fs";
+import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -39,7 +40,11 @@ import {
     type IBookPage,
 } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import { openEpubPublishScreen, showEpubPreview } from "../helpers/epubPublish";
+import {
+    getEpubPreviewContentFolder,
+    openEpubPublishScreen,
+    showEpubPreview,
+} from "../helpers/epubPublish";
 import { getShownPagePictures } from "../helpers/pageContent";
 import { choosePdfMode, getPdfPreviewPageCount } from "../helpers/pdfPrint";
 import { openPublishDestination, stageBloomPub } from "../helpers/publish";
@@ -176,6 +181,8 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
         ).toBeGreaterThan(100);
     });
 
+    /** The pages of the book, as Bloom has saved it, that have a picture, in book order. */
+    let withPictures: string[] = [];
     await step(
         "Edit with AI on the first picture: the tray holds a picture of every page that has one, through the last",
         async () => {
@@ -196,7 +203,7 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
             await declineOpenRouterWelcome(page);
             // Opening the editor can bring the book's pages up to date first (BL-16852), so what
             // the tray should hold is read from the book as Bloom has saved it by now.
-            const withPictures = await readPagesWithPictures(page, book);
+            withPictures = await readPagesWithPictures(page, book);
             const trayPages = await readTrayPageIds(page);
             expect(
                 withPictures.filter((id) => !trayPages.includes(id)),
@@ -233,6 +240,14 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
                     shown.filter((p) => !p.loaded),
                     `${where} left pictures that did not load.`,
                 ).toEqual([]);
+                // A page whose pictures all failed to show would pass the check above, since
+                // only shown pictures are in the list.
+                if (withPictures.includes(target.id))
+                    expect(
+                        shown.filter((p) => p.loaded && p.file !== kPlaceholder)
+                            .length,
+                        `${where} has a picture in the book but shows none.`,
+                    ).toBeGreaterThan(0);
                 const saved = await readSavedPagePictures(
                     page,
                     book,
@@ -259,27 +274,52 @@ test("a 109-page picture dictionary offers every picture to Edit with AI, shows 
         ).toBe(pages.length);
     });
 
-    await step("Make the ePUB: it completes", async () => {
-        await openEpubPublishScreen(page);
-        // Bloom takes about a second a page to make an ePUB of this book.
-        await showEpubPreview(page, slowed(900000));
-    });
+    const contentPageIds = pages
+        .filter((p) => p.isContentPage)
+        .map((p) => p.id);
 
-    await step("Make the BloomPUB: it completes with every page", async () => {
-        await openPublishDestination(page, "BloomPUB");
-        const staged = await stageBloomPub(page);
-        const htm = fs
-            .readdirSync(staged)
-            .filter((name) => name.toLowerCase().endsWith(".htm"));
-        expect(htm, "The BloomPUB should hold one .htm file.").toHaveLength(1);
-        const pagesInBloomPub = (
-            fs
-                .readFileSync(`${staged}/${htm[0]}`, "utf8")
-                .match(/<div[^>]*class="[^"]*\bbloom-page\b/g) ?? []
-        ).length;
-        expect(
-            pagesInBloomPub,
-            "The BloomPUB should hold the book's pages.",
-        ).toBeGreaterThan(100);
-    });
+    await step(
+        "Make the ePUB: it completes with every content page",
+        async () => {
+            await openEpubPublishScreen(page);
+            // Bloom takes about a second a page to make an ePUB of this book.
+            await showEpubPreview(page, slowed(900000));
+            const folder = getEpubPreviewContentFolder(page);
+            const pagesText = (
+                fs.readdirSync(folder, { recursive: true }) as string[]
+            )
+                .filter((name) => name.toLowerCase().endsWith(".xhtml"))
+                .map((name) => fs.readFileSync(Path.join(folder, name), "utf8"))
+                .join("\n");
+            // An ePUB validator objects to an id that starts with a digit, so Bloom puts an "i"
+            // before one (EpubMaker.FixIllegalIds).
+            expect(
+                contentPageIds.filter(
+                    (id) =>
+                        !pagesText.includes(`id="${id}"`) &&
+                        !pagesText.includes(`id="i${id}"`),
+                ),
+                "The ePUB leaves out these content pages of the book.",
+            ).toEqual([]);
+        },
+    );
+
+    await step(
+        "Make the BloomPUB: it completes with every content page",
+        async () => {
+            await openPublishDestination(page, "BloomPUB");
+            const staged = await stageBloomPub(page);
+            const htm = fs
+                .readdirSync(staged)
+                .filter((name) => name.toLowerCase().endsWith(".htm"));
+            expect(htm, "The BloomPUB should hold one .htm file.").toHaveLength(
+                1,
+            );
+            const html = fs.readFileSync(Path.join(staged, htm[0]), "utf8");
+            expect(
+                contentPageIds.filter((id) => !html.includes(`id="${id}"`)),
+                "The BloomPUB leaves out these content pages of the book.",
+            ).toEqual([]);
+        },
+    );
 });
