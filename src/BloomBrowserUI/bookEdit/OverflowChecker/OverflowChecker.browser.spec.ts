@@ -605,6 +605,29 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         ).toBe(false);
     });
 
+    // A row drag goes down and back up while the rebuild it asked for is still waiting.
+    it("does not ask again for a rebuild when a bubble's text runs past it only as far as it already has", () => {
+        const editable = setUpOverflowingBox("");
+        const bubble = document.createElement("div");
+        bubble.classList.add("bloom-canvas-element");
+        editable.parentElement!.insertBefore(bubble, editable);
+        bubble.appendChild(editable);
+        const startText = editable.textContent;
+        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+
+        // The rebuild is still waiting while the text grows and shrinks back.
+        editable.textContent = startText + "more words ".repeat(20);
+        OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable);
+        editable.textContent = startText;
+        OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable);
+
+        editable.textContent = startText + "more words ".repeat(20);
+        expect(
+            rebuildIsWaitingAfterCheck(editable),
+            "The bubble has already overflowed this far, so a rebuild was asked for then.",
+        ).toBe(false);
+    });
+
     // A box that is not in a canvas element gets a scroll bar whenever its text does not fit.
     it("does not ask for a rebuild when the text of a box outside a canvas element runs further past it", () => {
         const editable = setUpOverflowingBox("");

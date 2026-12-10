@@ -978,10 +978,10 @@ export default class OverflowChecker {
 
     // For each box: whether its text overflowed it when it was last checked, whatever the box's
     // mark says (bloom-padForOverflow boxes and boxes in drag activities are never marked), and
-    // how far it overflowed when the last rebuild of the scroll bars that covers it was asked for.
+    // the furthest it has overflowed since it last started to overflow.
     private static scrollBarStateWhenLastChecked = new WeakMap<
         HTMLElement,
-        { overflowed: boolean; rebuiltAt: { x: number; y: number } }
+        { overflowed: boolean; furthest: { x: number; y: number } }
     >();
 
     // addScrollbarsToPage gives a scroll bar to each box whose text does not fit it, so the
@@ -994,10 +994,10 @@ export default class OverflowChecker {
     // its text runs past it by less than about a third of a line, since a bubble sized by hand to
     // its text often measures a little short of it. Such a box can start to overflow by that
     // little and get no scroll bar, so while it overflows without one, a check that finds it
-    // overflowing further than when the last rebuild was asked for asks for another (BL-17233).
-    // Only further: a row drag in a table that is a canvas element changes how far its cells
-    // overflow on every frame, and a cell that never runs further past its box than it did
-    // needs no new rebuild after each drag.
+    // overflowing further than it has since it started to overflow asks for another (BL-17233).
+    // Only further: a row drag in a table that is a canvas element moves how far its cells
+    // overflow back and forth on every frame, and a cell that only goes back to heights it has
+    // already reached needs no new rebuild.
     private static fixScrollBarsIfNeeded(
         editable: HTMLElement,
         overflowX: number,
@@ -1011,16 +1011,18 @@ export default class OverflowChecker {
             last.overflowed !== overflows ||
             !!OverflowChecker.fixScrollBarsTimeout ||
             (overflows &&
-                (overflowX > last.rebuiltAt.x ||
-                    overflowY > last.rebuiltAt.y) &&
+                (overflowX > last.furthest.x || overflowY > last.furthest.y) &&
                 !editable.classList.contains("scrolling-bubble") &&
                 !!editable.closest(kCanvasElementSelector));
         OverflowChecker.scrollBarStateWhenLastChecked.set(editable, {
             overflowed: overflows,
-            rebuiltAt:
-                rebuild || !last
-                    ? { x: overflowX, y: overflowY }
-                    : last.rebuiltAt,
+            furthest:
+                last?.overflowed && overflows
+                    ? {
+                          x: Math.max(last.furthest.x, overflowX),
+                          y: Math.max(last.furthest.y, overflowY),
+                      }
+                    : { x: overflowX, y: overflowY },
         });
         const page = editable.closest(".bloom-page");
         if (rebuild && page) {
