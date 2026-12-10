@@ -42,8 +42,10 @@ namespace Bloom.Book
         /// </summary>
         public void ClearProjectLevelSubscribers()
         {
-            SelectionChanged = KeepApplicationLevel(SelectionChanged);
-            SelectionChangedHighPriority = KeepApplicationLevel(SelectionChangedHighPriority);
+            SelectionChanged = KeepOnlyApplicationLevelSubscribers(SelectionChanged);
+            SelectionChangedHighPriority = KeepOnlyApplicationLevelSubscribers(
+                SelectionChangedHighPriority
+            );
         }
 
         /// <summary>
@@ -54,7 +56,7 @@ namespace Bloom.Book
         /// <summary>
         /// The handlers in current that RecordApplicationLevelSubscribers recorded, in current's order.
         /// </summary>
-        private EventHandler<BookSelectionChangedEventArgs> KeepApplicationLevel(
+        private EventHandler<BookSelectionChangedEventArgs> KeepOnlyApplicationLevelSubscribers(
             EventHandler<BookSelectionChangedEventArgs> current
         )
         {
