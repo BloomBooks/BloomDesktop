@@ -3868,6 +3868,60 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// BL-17420: the language-role classes (bloom-content*) belong to each box, worked out by
+        /// TranslationGroupManager. The cover title's bloom-contentFirst must not travel through the
+        /// data div to the title page's title. A book saved before this rule has them in its data div
+        /// entry, and they must not come out of there either.
+        /// </summary>
+        [Test]
+        public void UpdateVariablesAndDataDivThroughDOM_CoverTitleHasLanguageRoleClasses_DoesNotCopyThemToDataDivOrTitlePage()
+        {
+            var dom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div id='bloomDataDiv'>
+					<div data-book='bookTitle' lang='en' class='bloom-editable bloom-contentFirst bloom-contentCL1 bloom-padForOverflow'>A title</div>
+				</div>
+				<div class='bloom-page' id='cover'>
+					<div class='bloom-editable bloom-content1 bloom-contentCL1 bloom-contentFirst bloom-visibility-code-on Title-On-Cover-style' data-book='bookTitle' lang='en' contenteditable='true'>A title</div>
+				</div>
+				<div class='bloom-page' id='titlePage'>
+					<div class='bloom-editable bloom-content1 bloom-visibility-code-on Title-On-Title-Page-style' data-book='bookTitle' lang='en' contenteditable='true'>A title</div>
+				</div>
+				</body></html>"
+            );
+            var data = new BookData(dom, _collectionSettings, null);
+            data.UpdateVariablesAndDataDivThroughDOM();
+
+            var titleEntry = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='bloomDataDiv']/div[@data-book='bookTitle']"
+                );
+            Assert.That(
+                titleEntry.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-editable", "bloom-padForOverflow" }),
+                "the data div entry keeps no language-role class"
+            );
+            var titlePageTitle = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='titlePage']/div[@data-book='bookTitle']"
+                );
+            Assert.That(
+                titlePageTitle.GetClasses(),
+                Is.EquivalentTo(
+                    new[]
+                    {
+                        "bloom-editable",
+                        "bloom-content1",
+                        "bloom-visibility-code-on",
+                        "Title-On-Title-Page-style",
+                        "bloom-padForOverflow",
+                    }
+                ),
+                "the title page's title gets the cover's ordinary classes but not its language-role classes"
+            );
+        }
+
         [Test]
         public void SynchronizeDataItemsThroughoutDOM_CopiesTextBoxAudioData_ButNotJunkData_RemovesUnwantedItems()
         {

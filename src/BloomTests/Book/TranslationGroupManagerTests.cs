@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Xml;
+using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.SafeXml;
@@ -18,6 +19,81 @@ namespace BloomTests.Book
     {
         private CollectionSettings _collectionSettings;
         private ILocalizationManager _localizationManager;
+
+        /// <summary>
+        /// BL-17420: the first Edit visit to a book (Book.PrepareForEditing) runs the language-class
+        /// update on a book that selecting it has just brought up to date. It must change nothing,
+        /// because nothing would write a change if the user left Edit before the page loaded. The
+        /// data div's title entry has bloom-contentFirst, as books saved by older Blooms do; it must
+        /// not reach the title page's title, where the update would remove it again.
+        /// </summary>
+        [Test]
+        public void UpdateContentLanguageClasses_RerunOnUpToDateBook_LeavesTitlePageTitleUnchanged()
+        {
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    @"<html><head></head><body>
+<div id='bloomDataDiv'>
+  <div data-book='bookTitle' lang='xyz' class='bloom-editable bloom-nodefaultstylerule bloom-padForOverflow bloom-contentFirst' contenteditable='true'><p>My Title</p></div>
+</div>
+<div class='bloom-page cover bloom-frontMatter frontCover' data-xmatter-page='frontCover' id='cover'>
+  <div class='bloom-translationGroup' data-default-languages='V,N1' data-visibility-variable='cover-title-LN-show'>
+    <div class='bloom-editable Title-On-Cover-style' lang='xyz' contenteditable='true' data-book='bookTitle'><p>My Title</p></div>
+  </div>
+</div>
+<div class='bloom-page titlePage bloom-frontMatter' data-xmatter-page='titlePage' id='titlePage'>
+  <div class='bloom-translationGroup' data-default-languages='V,N1'>
+    <div class='bloom-editable Title-On-Title-Page-style' lang='xyz' contenteditable='true' data-book='bookTitle'><p>My Title</p></div>
+  </div>
+</div>
+</body></html>"
+                )
+            );
+            var bookData = new BookData(dom, _collectionSettings, null);
+            bookData.SetMultilingualContentLanguages("xyz");
+            var settings = new AppearanceSettings();
+            settings.UpdateFromJson(
+                @"{ ""cssThemeName"": ""default"", ""cover-title-L1-show"": true, ""cover-title-L2-show"": false, ""cover-title-L3-show"": false }"
+            );
+            settings.SetConsistentWithFiles();
+            Assert.That(settings.UsingLegacy, Is.False, "test setup: theme must not be legacy");
+            void UpdateLanguageClasses() =>
+                TranslationGroupManager.UpdateContentLanguageClasses(
+                    dom.RawDom,
+                    bookData,
+                    settings,
+                    "xyz",
+                    null,
+                    null
+                );
+
+            // What selecting the book does (EnsureUpToDate): language classes, then the data div
+            // pushed back into the pages. This is the state Bloom writes to disk.
+            UpdateLanguageClasses();
+            bookData.UpdateDomFromDataset();
+            var coverTitle = dom.SelectSingleNode(
+                "//div[@id='cover']//div[@data-book='bookTitle' and @lang='xyz']"
+            );
+            Assert.That(
+                coverTitle.GetAttribute("class"),
+                Does.Contain("bloom-contentFirst"),
+                "test setup: the appearance system should mark the cover title"
+            );
+            var titlePageTitle = dom.SelectSingleNode(
+                "//div[@id='titlePage']//div[@data-book='bookTitle' and @lang='xyz']"
+            );
+            var classesAsSaved = titlePageTitle.GetAttribute("class");
+
+            // What the first Edit visit does (PrepareForEditing -> UpdateEditableAreasOfElement),
+            // with no save flag set.
+            UpdateLanguageClasses();
+
+            Assert.That(
+                titlePageTitle.GetAttribute("class").Split(' '),
+                Is.EquivalentTo(classesAsSaved.Split(' ')),
+                "Re-running the language-class update on an up-to-date book changed the title page's title, a change nothing writes to disk (BL-17420)"
+            );
+        }
 
         [SetUp]
         public void Setup()
