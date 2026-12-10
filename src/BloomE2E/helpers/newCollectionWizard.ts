@@ -22,21 +22,80 @@ export interface IWizardBloom {
     bloomPid: number;
 }
 
-// PowerShell shared by every call: UI Automation, and FindWizard, which returns the wizard window
-// of the Bloom whose process id is $env:BLOOM_E2E_PID, or $null when it is not open.
+// PowerShell shared by every call: UI Automation, FindWizard, which returns the wizard window of
+// the Bloom whose process id is $env:BLOOM_E2E_PID, or $null when it is not open, and the
+// functions that find the wizard's controls.
+//
+// Every window and control is found by its window handle, never by walking UI Automation's tree:
+// each WinForms control is a window of its own, so Win32 (EnumWindows, EnumChildWindows) lists
+// them, and AutomationElement.FromHandle gives the UI Automation element of each. On a busy
+// machine the tree leaves things out while they are showing: the root element's children lack the
+// open wizard, and the wizard's descendants lack its name box and its Next button, sometimes for a
+// minute and more, while FromHandle finds each of them at once (BL-17421).
 const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class BloomWizardWindows {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  // The visible top-level windows of the process pid, owned or not.
+  public static List<IntPtr> TopLevel(int pid) {
+    var found = new List<IntPtr>();
+    EnumWindows((h, l) => {
+      int p; GetWindowThreadProcessId(h, out p);
+      if (p == pid && IsWindowVisible(h)) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // The visible windows inside the window parent, at any depth. A window is visible only when
+  // every window that contains it is, so the controls of the wizard's pages that are not showing,
+  // which WinForms keeps hidden, are left out.
+  public static List<IntPtr> Inside(IntPtr parent) {
+    var found = new List<IntPtr>();
+    EnumChildWindows(parent, (h, l) => {
+      if (IsWindowVisible(h)) found.Add(h);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+}
+'@
 $A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
 $CT = [System.Windows.Automation.ControlType]
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
+# The UI Automation element of the window handle, or $null when the window has closed since it was
+# listed.
+function ElementOf($handle) {
+  try { $element = $A::FromHandle($handle); $null = $element.Current.AutomationId; return $element }
+  catch [System.Windows.Automation.ElementNotAvailableException] { return $null }
+}
 function FindWizard {
-  $byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]$env:BLOOM_E2E_PID)
-  foreach ($window in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    if ($window.Current.AutomationId -eq 'NewCollectionWizard') { return $window }
-    $owned = $window.FindFirst($Scope::Children, (ById 'NewCollectionWizard'))
-    if ($owned) { return $owned }
+  foreach ($handle in [BloomWizardWindows]::TopLevel([int]$env:BLOOM_E2E_PID)) {
+    $window = ElementOf $handle
+    if ($window -and $window.Current.AutomationId -eq 'NewCollectionWizard') { return $window }
+  }
+  return $null
+}
+# The UI Automation elements of the wizard's showing controls, which the Find functions below
+# search. A script that looks for several controls lists them once.
+function ControlsOf($wizard) {
+  foreach ($handle in [BloomWizardWindows]::Inside([IntPtr]$wizard.Current.NativeWindowHandle)) {
+    $control = ElementOf $handle
+    if ($control) { $control }
+  }
+}
+# The control in $controls whose UI Automation id (its designer Name) is $id, and, when
+# $controlType is given, whose control type is that one; or $null.
+function FindControl($controls, $id, $controlType = $null) {
+  foreach ($control in $controls) {
+    if ($control.Current.AutomationId -ne $id) { continue }
+    if ($controlType -and $control.Current.ControlType -ne $controlType) { continue }
+    return $control
   }
   return $null
 }
@@ -45,22 +104,18 @@ function ValueOf($element) {
   if ($element.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { return $pattern.Current.Value }
   return $element.Current.Name
 }
-function FindButton($wizard, $name) {
-  $isButton = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Button)
-  foreach ($button in $wizard.FindAll($Scope::Descendants, $isButton)) {
+function FindButton($controls, $name) {
+  foreach ($button in $controls) {
+    if ($button.Current.ControlType -ne $CT::Button) { continue }
     # A button's text may carry an "&" mnemonic marker (Bloom's "&Cancel"), which UI Automation
     # leaves out of its name; compare without it on both sides.
     if ($button.Current.Name.Replace('&', '') -eq $name.Replace('&', '')) { return $button }
   }
   return $null
 }
-# The name page's box, or $null while another page shows: WinForms keeps the controls of the
-# pages that are not showing, hidden, so UI Automation reports them off screen.
-function FindNameBox($wizard) {
-  $box = $wizard.FindFirst($Scope::Descendants, (ById '_collectionNameControl'))
-  if ($box -and -not $box.Current.IsOffscreen) { return $box }
-  return $null
-}
+# The name page's box, or $null while another page shows. The page itself (a CollectionNameControl)
+# has the same designer Name as the box inside it, so the box is told apart by its control type.
+function FindNameBox($controls) { return FindControl $controls '_collectionNameControl' $CT::Edit }
 `;
 
 /** Run `script` (after kPrelude) in PowerShell for the Bloom `bloomPid`, and return what it printed. */
@@ -143,14 +198,15 @@ export async function readNewCollectionWizard(
         `
 $wizard = FindWizard
 if (-not $wizard) { @{ open = $false } | ConvertTo-Json -Compress; exit 0 }
-$nameBox = FindNameBox $wizard
+$controls = @(ControlsOf $wizard)
+$nameBox = FindNameBox $controls
 $name = $null
 $nameCheck = $null
 if ($nameBox) {
   $name = ValueOf $nameBox
-  $nameCheck = ValueOf ($wizard.FindFirst($Scope::Descendants, (ById '_collectionInfoLabel')))
+  $nameCheck = ValueOf (FindControl $controls '_collectionInfoLabel')
 }
-$button = FindButton $wizard $env:BLOOM_E2E_BUTTON
+$button = FindButton $controls $env:BLOOM_E2E_BUTTON
 $nextEnabled = $null
 if ($button) { $nextEnabled = $button.Current.IsEnabled }
 @{ open = $true; name = $name; nameCheck = $nameCheck; nextEnabled = $nextEnabled } | ConvertTo-Json -Compress
@@ -172,7 +228,7 @@ async function pressButton(bloom: IWizardBloom, buttonName: string) {
         `
 $wizard = FindWizard
 if (-not $wizard) { throw 'The New Collection wizard is not open.' }
-$button = FindButton $wizard $env:BLOOM_E2E_BUTTON
+$button = FindButton (ControlsOf $wizard) $env:BLOOM_E2E_BUTTON
 if (-not $button) { throw "The New Collection wizard has no button named '$($env:BLOOM_E2E_BUTTON)'." }
 if (-not $button.Current.IsEnabled) { throw "The New Collection wizard's '$($env:BLOOM_E2E_BUTTON)' button is disabled." }
 $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
@@ -281,7 +337,7 @@ export async function typeNewCollectionName(
         `
 $wizard = FindWizard
 if (-not $wizard) { throw 'The New Collection wizard is not open.' }
-$nameBox = FindNameBox $wizard
+$nameBox = FindNameBox (ControlsOf $wizard)
 if (-not $nameBox) { throw "The New Collection wizard's name page is not showing." }
 $nameBox.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($env:BLOOM_E2E_NAME)
 `,
@@ -339,7 +395,7 @@ async function isButtonEnabled(
 $wizard = FindWizard
 $enabled = $false
 if ($wizard) {
-  $button = FindButton $wizard $env:BLOOM_E2E_BUTTON
+  $button = FindButton (ControlsOf $wizard) $env:BLOOM_E2E_BUTTON
   if ($button) { $enabled = $button.Current.IsEnabled }
 }
 if ($enabled) { 'true' } else { 'false' }
