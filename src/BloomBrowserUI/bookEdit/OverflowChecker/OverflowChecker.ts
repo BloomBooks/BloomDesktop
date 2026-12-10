@@ -868,10 +868,7 @@ export default class OverflowChecker {
                 .filter((box) => canvasElement.contains(box))
                 .forEach((box) => amounts.delete(box));
         }
-        OverflowChecker.fixScrollBarsIfNeeded(
-            editable,
-            overflowX > 0 || overflowY > 0,
-        );
+        OverflowChecker.fixScrollBarsIfNeeded(editable, overflowX, overflowY);
         if (preventOverflowY) {
             // The usual fairly crude calculation may indicate it's overflowing, but
             // above we did a much more precise calculation and gave it just enough padding
@@ -979,11 +976,12 @@ export default class OverflowChecker {
         refreshOverflowIndicatorsSoon();
     }
 
-    // Whether each box's text overflowed it when it was last checked, whatever the box's mark
-    // says: bloom-padForOverflow boxes and boxes in drag activities are never marked.
-    private static overflowedWhenLastChecked = new WeakMap<
+    // For each box: whether its text overflowed it when it was last checked, whatever the box's
+    // mark says (bloom-padForOverflow boxes and boxes in drag activities are never marked), and
+    // how far it overflowed when the last rebuild of the scroll bars that covers it was asked for.
+    private static scrollBarStateWhenLastChecked = new WeakMap<
         HTMLElement,
-        boolean
+        { overflowed: boolean; rebuiltAt: { x: number; y: number } }
     >();
 
     // addScrollbarsToPage gives a scroll bar to each box whose text does not fit it, so the
@@ -991,16 +989,41 @@ export default class OverflowChecker {
     // bar resizes itself as the text in its box grows or shrinks. Rebuilding the scroll bars of a
     // page with a big table takes seconds on a slow computer, so a check that changes nothing
     // only postpones a rebuild that is already waiting, which then runs once a drag pauses.
+    //
+    // A canvas element's box is the exception: addScrollbarsToPage gives it no scroll bar while
+    // its text runs past it by less than about a third of a line, since a bubble sized by hand to
+    // its text often measures a little short of it. Such a box can start to overflow by that
+    // little and get no scroll bar, so while it overflows without one, a check that finds it
+    // overflowing further than when the last rebuild was asked for asks for another (BL-17233).
+    // Only further: a row drag in a table that is a canvas element changes how far its cells
+    // overflow on every frame, and a cell that never runs further past its box than it did
+    // needs no new rebuild after each drag.
     private static fixScrollBarsIfNeeded(
         editable: HTMLElement,
-        overflows: boolean,
+        overflowX: number,
+        overflowY: number,
     ) {
-        const changed =
-            OverflowChecker.overflowedWhenLastChecked.get(editable) !==
-            overflows;
-        OverflowChecker.overflowedWhenLastChecked.set(editable, overflows);
+        const overflows = overflowX > 0 || overflowY > 0;
+        const last =
+            OverflowChecker.scrollBarStateWhenLastChecked.get(editable);
+        const rebuild =
+            !last ||
+            last.overflowed !== overflows ||
+            !!OverflowChecker.fixScrollBarsTimeout ||
+            (overflows &&
+                (overflowX > last.rebuiltAt.x ||
+                    overflowY > last.rebuiltAt.y) &&
+                !editable.classList.contains("scrolling-bubble") &&
+                !!editable.closest(kCanvasElementSelector));
+        OverflowChecker.scrollBarStateWhenLastChecked.set(editable, {
+            overflowed: overflows,
+            rebuiltAt:
+                rebuild || !last
+                    ? { x: overflowX, y: overflowY }
+                    : last.rebuiltAt,
+        });
         const page = editable.closest(".bloom-page");
-        if (page && (changed || OverflowChecker.fixScrollBarsTimeout)) {
+        if (rebuild && page) {
             OverflowChecker.fixScrollBarsSoon(page);
         }
     }
