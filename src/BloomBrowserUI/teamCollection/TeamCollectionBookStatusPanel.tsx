@@ -13,6 +13,7 @@ import { BloomAvatar } from "../react_components/bloomAvatar";
 import {
     IBloomWebSocketEvent,
     useSubscribeToWebSocketForEvent,
+    useSubscribeToWebSocketForStringMessage,
 } from "../utils/WebSocketManager";
 import { BookProblem } from "../react_components/bookProblem";
 import { TeamCollectionIcon } from "./TeamCollectionIcon";
@@ -141,10 +142,12 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
         false,
     );
 
-    const checkInCurrentBook = () => {
+    // bookId is the book the user clicked Check In for; C# checks nothing in if another book has
+    // been selected since.
+    const checkInCurrentBook = (bookId: string) => {
         setCheckInProgress(0.0001); // just enough to show the bar at once
         post(
-            "teamCollection/checkInCurrentBook",
+            `teamCollection/checkInCurrentBook?bookId=${encodeURIComponent(bookId)}`,
             () => {
                 // not much to do. Most change of state is handled by websocket notifications.
                 setCheckInFailed(false); // in case of previous failure, but it will change to "checked in" anyway.
@@ -162,14 +165,15 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
     // True from the click on Check In until the "pagesUpToDate" event says the book's pages are
     // up to date (see checkInHandler), so that only a check-in this panel asked for goes ahead.
     const checkInWaitingForPages = useRef(false);
-    const checkInIfWaitingForPages = () => {
+    // The event's message is the ID of the book whose pages are now up to date.
+    const checkInIfWaitingForPages = (bookId: string) => {
         if (!checkInWaitingForPages.current) {
             return;
         }
         checkInWaitingForPages.current = false;
-        checkInCurrentBook();
+        checkInCurrentBook(bookId);
     };
-    useSubscribeToWebSocketForEvent(
+    useSubscribeToWebSocketForStringMessage(
         "teamCollection",
         "pagesUpToDate",
         checkInIfWaitingForPages,
