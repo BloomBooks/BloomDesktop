@@ -492,45 +492,78 @@ namespace Bloom.FreezeDoctor
         }
 
         /// <summary>
-        /// The picture most recently noted by <see cref="NotePictureStarted"/>, and finished by
-        /// <see cref="NotePictureFinished"/>; null until Bloom has processed a picture. Kept here as well as
-        /// in the session file so that it exists, and tests can read it, when no session file is written.
+        /// The picture most recently recorded by <see cref="WorkingOnPicture"/>; null until Bloom has
+        /// worked on a picture. Kept here as well as in the session file so that it exists, and tests can
+        /// read it, when no session file is written.
         /// </summary>
         internal static DoctorSessionPicture RecentPicture { get; private set; }
 
         /// <summary>
-        /// Records that Bloom has started processing a picture to put into a book, so that a Doctor
-        /// reporting a freeze or a death while Bloom works on it can attach the picture.
-        /// <paramref name="sourcePath"/> is null for a picture with no file, such as one pasted.
+        /// Records that Bloom has started work on a picture the user chose to put into a book, so that a
+        /// Doctor reporting a freeze or a death while Bloom works on it, or soon after, can attach the
+        /// picture. Disposing the result records that the work has finished, successfully or not.
+        ///
+        /// Open it where the user's choice arrives, before Bloom reads the file at all: decoding or
+        /// converting a bad picture can hang Bloom as surely as saving it can.
         /// </summary>
-        public static void NotePictureStarted(string sourcePath)
+        /// <param name="chosenPath">The file the user chose, or null for a picture with no file, such as
+        /// a screenshot pasted from the clipboard.</param>
+        public static PictureWork WorkingOnPicture(string chosenPath) =>
+            new PictureWork(chosenPath);
+
+        /// <summary>
+        /// Records where Bloom saved the picture that a <see cref="WorkingOnPicture"/> scope is open for,
+        /// so that the Doctor can attach the book's copy when the chosen file has gone. Does nothing when
+        /// no such scope is open.
+        /// </summary>
+        public static void NotePictureSavedAs(string bookCopyPath)
         {
-            NotePicture(
-                new DoctorSessionPicture
-                {
-                    SourcePath = sourcePath,
-                    StartedAtUtc = DateTimeOffset.UtcNow,
-                }
-            );
+            lock (_sessionLock)
+            {
+                if (_openPictureWork == null || RecentPicture.BookCopyPath == bookCopyPath)
+                    return;
+                NotePicture(RecentPicture with { BookCopyPath = bookCopyPath });
+            }
         }
 
         /// <summary>
-        /// Records that Bloom has finished with the picture <see cref="NotePictureStarted"/> recorded,
-        /// successfully or not. <paramref name="bookCopyPath"/> is the copy saved in the book's folder,
-        /// or null when Bloom saved none.
+        /// The <see cref="WorkingOnPicture"/> scope whose picture <see cref="RecentPicture"/> records,
+        /// while that scope is open; otherwise null. Guarded by _sessionLock.
         /// </summary>
-        public static void NotePictureFinished(string bookCopyPath)
+        private static PictureWork _openPictureWork;
+
+        /// <summary>The work on one picture; see <see cref="WorkingOnPicture"/>.</summary>
+        public sealed class PictureWork : IDisposable
         {
-            var started = RecentPicture;
-            if (started == null)
-                return;
-            NotePicture(
-                started with
+            internal PictureWork(string chosenPath)
+            {
+                lock (_sessionLock)
                 {
-                    BookCopyPath = bookCopyPath,
-                    FinishedAtUtc = DateTimeOffset.UtcNow,
+                    _openPictureWork = this;
+                    NotePicture(
+                        new DoctorSessionPicture
+                        {
+                            SourcePath = chosenPath,
+                            StartedAtUtc = DateTimeOffset.UtcNow,
+                        }
+                    );
                 }
-            );
+            }
+
+            /// <summary>
+            /// Records that Bloom has finished with the picture, unless a later scope has since recorded
+            /// another picture.
+            /// </summary>
+            public void Dispose()
+            {
+                lock (_sessionLock)
+                {
+                    if (_openPictureWork != this)
+                        return;
+                    _openPictureWork = null;
+                    NotePicture(RecentPicture with { FinishedAtUtc = DateTimeOffset.UtcNow });
+                }
+            }
         }
 
         /// <summary>Keeps the picture record, and writes it into the session file when there is one.</summary>

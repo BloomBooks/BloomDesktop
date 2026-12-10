@@ -136,6 +136,38 @@ public class YouTrackSubmitterTests
         Assert.That(text, Does.Not.Contain("No crash dump"));
     }
 
+    /// <summary>A recurrence that adds a picture to the card names it in its comment.</summary>
+    [Test]
+    public void BuildRecurrenceComment_ContributingAPicture_SaysItIsAttached()
+    {
+        var bundle = CommentBundle(new[] { "picture-0123456789ab-bird.png" });
+
+        var text = YouTrackSubmitter.BuildRecurrenceComment(
+            bundle,
+            contributingADump: false,
+            contributedPictures: new[] { "picture-0123456789ab-bird.png" }
+        );
+
+        Assert.That(
+            text,
+            Does.Contain(
+                "The picture Bloom was working on is added to this card** (attached, or linked from the next comment if it is too large to attach), because the card did not have it: "
+                    + "`picture-0123456789ab-bird.png`."
+            )
+        );
+    }
+
+    /// <summary>A recurrence that adds no picture says nothing about one.</summary>
+    [Test]
+    public void BuildRecurrenceComment_NoPictureContributed_SaysNothingOfAPicture()
+    {
+        var bundle = CommentBundle(new[] { "picture-0123456789ab-bird.png" });
+
+        var text = YouTrackSubmitter.BuildRecurrenceComment(bundle, contributingADump: false);
+
+        Assert.That(text, Does.Not.Contain("picture"));
+    }
+
     [Test]
     public void BuildRecurrenceComment_TrueRecurrence_SaysItHappenedAgain()
     {

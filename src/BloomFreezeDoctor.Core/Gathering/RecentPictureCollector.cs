@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using BloomFreezeDoctor.Protocol;
 using SIL.IO;
@@ -33,6 +34,9 @@ public sealed class RecentPictureCollector : IEvidenceCollector
     /// enough that a picture from earlier in the session is not attached to an unrelated freeze.
     /// </summary>
     internal static readonly TimeSpan RecentWindow = TimeSpan.FromMinutes(2);
+
+    /// <summary>How the name of every picture this collector attaches begins.</summary>
+    public const string ArtifactPrefix = "picture-";
 
     /// <inheritdoc />
     public string Title => "The picture Bloom was working on";
@@ -74,13 +78,16 @@ public sealed class RecentPictureCollector : IEvidenceCollector
             try
             {
                 Directory.CreateDirectory(context.ArtifactDirectory);
-                var copy = Path.Combine(
-                    context.ArtifactDirectory,
-                    "picture-" + Path.GetFileName(choice.Path!)
-                );
+                var copy = Path.Combine(context.ArtifactDirectory, "copying-picture");
                 // Bloom may still hold the picture open while it works on it.
                 WindowsExitEvidenceCollector.CopyWhileInUse(choice.Path!, copy);
-                artifacts.Add(copy);
+                var named = Path.Combine(
+                    context.ArtifactDirectory,
+                    ArtifactName(copy, Path.GetFileName(choice.Path!))
+                );
+                RobustFile.Move(copy, named);
+                artifacts.Add(named);
+                outcome = DescribeChoice(choice with { Path = named });
             }
             catch (Exception e)
             {
@@ -236,6 +243,19 @@ public sealed class RecentPictureCollector : IEvidenceCollector
         if (picture.FinishedAtUtc == null)
             return "Bloom was still processing a picture: see \"The picture Bloom was working on\"";
         return null;
+    }
+
+    /// <summary>
+    /// The name to attach a picture under: <see cref="ArtifactPrefix"/>, a short hash of the picture's
+    /// bytes, and its own name. Two copies of the same picture therefore share a name, which is how a
+    /// recurrence knows not to attach a picture that its card, or the report it joins, already has
+    /// (see RecurrenceArtifacts.WorthAttaching).
+    /// </summary>
+    internal static string ArtifactName(string copyPath, string originalName)
+    {
+        using var stream = RobustFile.OpenRead(copyPath);
+        var hash = Convert.ToHexString(SHA256.HashData(stream))[..12].ToLowerInvariant();
+        return $"{ArtifactPrefix}{hash}-{originalName}";
     }
 
     private static string Relative(DateTimeOffset when, Reference reference)

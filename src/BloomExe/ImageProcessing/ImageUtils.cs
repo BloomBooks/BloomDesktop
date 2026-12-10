@@ -1012,10 +1012,6 @@ namespace Bloom.ImageProcessing
             var chosenFile = imageInfo.OriginalFilePath;
             var chosenPixels = imageInfo.Image?.Size;
             var processing = Stopwatch.StartNew();
-            // So that the Freeze Doctor can attach the picture to a report about a freeze or a death
-            // that happens while Bloom works on it.
-            FreezeDoctorSupport.NotePictureStarted(chosenFile);
-            string savedPath = null;
             bool isEncodedAsJpeg = false;
             try
             {
@@ -1114,7 +1110,8 @@ namespace Bloom.ImageProcessing
                         RobustFile.Delete(_createdTempImageFile);
                     _createdTempImageFile = null;
                 }
-                savedPath = destinationPath;
+                // The caller opened FreezeDoctorSupport.WorkingOnPicture where the user chose the picture.
+                FreezeDoctorSupport.NotePictureSavedAs(destinationPath);
                 Logger.WriteEvent(
                     DescribePictureSaved(
                         chosenFile,
@@ -1159,10 +1156,25 @@ namespace Bloom.ImageProcessing
                     error
                 );
             }
-            finally
-            {
-                FreezeDoctorSupport.NotePictureFinished(savedPath);
-            }
+        }
+
+        /// <summary>
+        /// Copies a GIF into the book's folder byte for byte, since processing it as a picture would
+        /// strip its animation frames, and records the copy for the Freeze Doctor.
+        /// </summary>
+        /// <returns>The name of the copy, now in the book's folder.</returns>
+        public static string CopyGifIntoBookFolder(string sourcePath, string bookFolderPath)
+        {
+            var destName = GetUnusedFilename(
+                bookFolderPath,
+                Path.GetFileNameWithoutExtension(sourcePath),
+                ".gif",
+                "gif"
+            );
+            var destPath = Path.Combine(bookFolderPath, destName);
+            RobustFile.Copy(sourcePath, destPath);
+            FreezeDoctorSupport.NotePictureSavedAs(destPath);
+            return destName;
         }
 
         /// <summary>

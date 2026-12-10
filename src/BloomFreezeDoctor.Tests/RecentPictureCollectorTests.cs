@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using BloomFreezeDoctor;
 using BloomFreezeDoctor.Gathering;
 using BloomFreezeDoctor.Protocol;
@@ -275,12 +276,38 @@ public class RecentPictureCollectorTests
             CancellationToken.None
         );
 
+        var expectedName =
+            "picture-"
+            + Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant()
+            + "-photo.png";
         Assert.That(section.Artifacts, Has.Count.EqualTo(1));
-        Assert.That(Path.GetFileName(section.Artifacts[0]), Is.EqualTo("picture-photo.png"));
+        Assert.That(Path.GetFileName(section.Artifacts[0]), Is.EqualTo(expectedName));
         Assert.That(File.ReadAllBytes(section.Artifacts[0]), Is.EqualTo(bytes));
-        Assert.That(section.Body, Does.Contain("Attached: `photo.png` (0.0 MB)"));
+        Assert.That(section.Body, Does.Contain($"Attached: `{expectedName}` (0.0 MB)"));
         Assert.That(section.Body, Does.Contain("never; Bloom was still working on it"));
         Assert.That(section.Headline, Does.Contain("still processing a picture"));
+    }
+
+    /// <summary>
+    /// Two copies of the same picture get the same name, so a recurrence can tell that a card already
+    /// has it; a different picture of the same name gets a different one.
+    /// </summary>
+    [Test]
+    public void ArtifactName_DependsOnThePicturesBytes()
+    {
+        Directory.CreateDirectory(_root);
+        var first = Path.Combine(_root, "first");
+        var same = Path.Combine(_root, "same");
+        var different = Path.Combine(_root, "different");
+        File.WriteAllBytes(first, new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(same, new byte[] { 1, 2, 3 });
+        File.WriteAllBytes(different, new byte[] { 1, 2, 4 });
+
+        var name = ArtifactName(first, "bird.png");
+
+        Assert.That(name, Does.StartWith(ArtifactPrefix).And.EndWith("-bird.png"));
+        Assert.That(ArtifactName(same, "bird.png"), Is.EqualTo(name));
+        Assert.That(ArtifactName(different, "bird.png"), Is.Not.EqualTo(name));
     }
 
     /// <summary>A picture Bloom finished with long before the freeze is described, but not attached.</summary>

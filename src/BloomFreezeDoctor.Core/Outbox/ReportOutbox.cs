@@ -295,7 +295,7 @@ public sealed class ReportOutbox
                 // or is going out this second - so fall through and make a bundle of our own, which the
                 // submitter will turn into a comment on the card once that card exists. See
                 // StillMergeable.
-                var merged = RecordAnotherOccurrence(existing);
+                var merged = RecordAnotherOccurrence(existing, report);
                 if (merged != null)
                     return merged;
                 belongsOnTheCardFor = existing.Metadata.Fingerprint;
@@ -899,16 +899,7 @@ public sealed class ReportOutbox
         );
         if (written != null)
             return bundle with { Metadata = written };
-        foreach (var (from, name) in added ?? new())
-        {
-            if (from == null)
-                continue;
-            try
-            {
-                RobustFile.Move(Path.Combine(bundle.Directory, name), from);
-            }
-            catch (Exception) { }
-        }
+        PutTheFilesBack(bundle.Directory, added ?? new());
         return null;
     }
 
@@ -957,20 +948,74 @@ public sealed class ReportOutbox
         return added;
     }
 
-    private QueuedBundle? RecordAnotherOccurrence(QueuedBundle bundle)
+    /// <summary>
+    /// Counts the report as another occurrence of the pending bundle's problem. Its artifacts are
+    /// dropped as near-duplicates, except a picture the bundle does not have yet (see
+    /// RecurrenceArtifacts.WorthAttaching), which moves into the bundle. Pictures are named after a
+    /// hash of their bytes, so one with a name the bundle already has is the same picture.
+    /// </summary>
+    private QueuedBundle? RecordAnotherOccurrence(QueuedBundle bundle, GatheredReport report)
     {
+        // Moved under the same lock as the metadata that lists them, as in FoldInAFollowOnProblem.
+        var moved = new List<(string? From, string Name)>();
         var written = WhileHoldingTheMetadata(
             bundle.Directory,
             current =>
-                current.State != BundleState.Pending
-                    ? null // gone out, or going out right now; see WhileHoldingTheMetadata
-                    : current with
+            {
+                if (current.State != BundleState.Pending)
+                    return null; // gone out, or going out right now; see WhileHoldingTheMetadata
+                // The bundle's dump, or lack of one, stays as it is; see the summary.
+                foreach (
+                    var artifact in RecurrenceArtifacts.WorthAttaching(
+                        report.Artifacts,
+                        cardAlreadyHasADump: true,
+                        current.Artifacts,
+                        Array.Empty<string>()
+                    )
+                )
+                {
+                    var name = Path.GetFileName(artifact);
+                    try
                     {
-                        Occurrences = current.Occurrences + 1,
-                        LastOccurrenceUtc = _now(),
+                        RobustFile.Move(artifact, Path.Combine(bundle.Directory, name));
+                        moved.Add((artifact, name));
                     }
+                    catch (Exception) { }
+                }
+                return current with
+                {
+                    Occurrences = current.Occurrences + 1,
+                    LastOccurrenceUtc = _now(),
+                    Artifacts = current.Artifacts.Concat(moved.Select(m => m.Name)).ToList(),
+                };
+            }
         );
-        return written == null ? null : bundle with { Metadata = written };
+        if (written != null)
+            return bundle with { Metadata = written };
+        PutTheFilesBack(bundle.Directory, moved);
+        return null;
+    }
+
+    /// <summary>
+    /// Moves files that were moved into a bundle back where they came from, after the metadata that
+    /// would have listed them could not be written, so that the caller's own bundle can take them.
+    /// A file with no origin (a follow-on's body, which was written there) stays.
+    /// </summary>
+    private static void PutTheFilesBack(
+        string directory,
+        IEnumerable<(string? From, string Name)> moved
+    )
+    {
+        foreach (var (from, name) in moved)
+        {
+            if (from == null)
+                continue;
+            try
+            {
+                RobustFile.Move(Path.Combine(directory, name), from);
+            }
+            catch (Exception) { }
+        }
     }
 
     /// <summary>

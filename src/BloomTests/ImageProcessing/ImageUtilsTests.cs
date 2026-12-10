@@ -430,11 +430,11 @@ namespace BloomTests.ImageProcessing
         }
 
         /// <summary>
-        /// ProcessAndSaveImageIntoFolder records, for the Freeze Doctor, the picture it is putting into the
-        /// book, where it saved the copy, and when it started and finished.
+        /// While the Freeze Doctor's record of a picture is open, ProcessAndSaveImageIntoFolder adds the
+        /// copy it saved in the book; the record is finished only when the work on the picture ends.
         /// </summary>
         [Test]
-        public void ProcessAndSaveImageIntoFolder_RecordsThePictureForTheFreezeDoctor()
+        public void ProcessAndSaveImageIntoFolder_RecordsTheBookCopyForTheFreezeDoctor()
         {
             using (var src = new TemporaryFolder("ImageUtilsTests doctor picture source"))
             using (var dest = new TemporaryFolder("ImageUtilsTests doctor picture dest"))
@@ -442,24 +442,31 @@ namespace BloomTests.ImageProcessing
                 var sourcePath = src.Combine("drawing.png");
                 using (var picture = new Bitmap(30, 20))
                     picture.Save(sourcePath, ImageFormat.Png);
-                var before = DateTimeOffset.UtcNow;
 
                 string fileName;
-                using (var image = PalasoImage.FromFileRobustly(sourcePath))
-                    fileName = ImageUtils.ProcessAndSaveImageIntoFolder(image, dest.Path, false);
+                using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
+                {
+                    using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                        fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                            image,
+                            dest.Path,
+                            false
+                        );
+                    var whileWorking = FreezeDoctorSupport.RecentPicture;
+                    Assert.That(whileWorking.SourcePath, Is.EqualTo(sourcePath));
+                    Assert.That(whileWorking.BookCopyPath, Is.EqualTo(dest.Combine(fileName)));
+                    Assert.That(whileWorking.FinishedAtUtc, Is.Null);
+                }
 
                 var recorded = FreezeDoctorSupport.RecentPicture;
-                Assert.That(recorded, Is.Not.Null, "the picture should have been recorded");
-                Assert.That(recorded.SourcePath, Is.EqualTo(sourcePath));
                 Assert.That(recorded.BookCopyPath, Is.EqualTo(dest.Combine(fileName)));
-                Assert.That(recorded.StartedAtUtc, Is.GreaterThanOrEqualTo(before));
                 Assert.That(recorded.FinishedAtUtc, Is.GreaterThanOrEqualTo(recorded.StartedAtUtc));
             }
         }
 
         /// <summary>
-        /// When processing a picture fails, the record still says that Bloom finished with it, and that
-        /// it saved no copy in the book.
+        /// When processing a picture fails, the record says that Bloom finished with it, and that it saved
+        /// no copy in the book.
         /// </summary>
         [Test]
         public void ProcessAndSaveImageIntoFolder_Fails_RecordsThePictureAsFinishedWithNoCopy()
@@ -470,8 +477,8 @@ namespace BloomTests.ImageProcessing
                 var sourcePath = src.Combine("broken.png");
                 using (var picture = new Bitmap(30, 20))
                     picture.Save(sourcePath, ImageFormat.Png);
-                var before = DateTimeOffset.UtcNow;
 
+                using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
                 using (var image = PalasoImage.FromFileRobustly(sourcePath))
                 {
                     // With its file gone, copying the picture into the book fails.
@@ -482,11 +489,91 @@ namespace BloomTests.ImageProcessing
                 }
 
                 var recorded = FreezeDoctorSupport.RecentPicture;
-                Assert.That(recorded, Is.Not.Null, "the picture should have been recorded");
                 Assert.That(recorded.SourcePath, Is.EqualTo(sourcePath));
-                Assert.That(recorded.StartedAtUtc, Is.GreaterThanOrEqualTo(before));
                 Assert.That(recorded.FinishedAtUtc, Is.Not.Null);
                 Assert.That(recorded.BookCopyPath, Is.Null);
+            }
+        }
+
+        /// <summary>
+        /// WorkingOnPicture records the chosen file as soon as it is opened, before Bloom has read the
+        /// picture at all, so a picture that hangs Bloom while it is decoded is still on record.
+        /// </summary>
+        [Test]
+        public void WorkingOnPicture_RecordsThePictureBeforeBloomReadsIt()
+        {
+            var before = DateTimeOffset.UtcNow;
+            using (FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\huge.tif"))
+            {
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded.SourcePath, Is.EqualTo(@"C:\pictures\huge.tif"));
+                Assert.That(recorded.StartedAtUtc, Is.GreaterThanOrEqualTo(before));
+                Assert.That(recorded.BookCopyPath, Is.Null);
+                Assert.That(recorded.FinishedAtUtc, Is.Null);
+            }
+            Assert.That(FreezeDoctorSupport.RecentPicture.FinishedAtUtc, Is.Not.Null);
+        }
+
+        /// <summary>
+        /// A save reported after the work on the picture has finished, or a second finish, leaves the
+        /// record alone: it belongs to some other work, or to none.
+        /// </summary>
+        [Test]
+        public void WorkingOnPicture_AfterItEnds_LaterNotesChangeNothing()
+        {
+            var work = FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\bird.png");
+            work.Dispose();
+            var finished = FreezeDoctorSupport.RecentPicture;
+            Assert.That(finished.FinishedAtUtc, Is.Not.Null, "sanity check: the work has finished");
+
+            FreezeDoctorSupport.NotePictureSavedAs(@"C:\book\elsewhere.png");
+            work.Dispose();
+
+            Assert.That(FreezeDoctorSupport.RecentPicture, Is.EqualTo(finished));
+        }
+
+        /// <summary>
+        /// When a second picture's work begins before the first one's ends, the first one ending does
+        /// not mark the second as finished.
+        /// </summary>
+        [Test]
+        public void WorkingOnPicture_AnOlderWorkEnding_DoesNotFinishTheNewerPicture()
+        {
+            var older = FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\first.png");
+            using (FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\second.png"))
+            {
+                older.Dispose();
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded.SourcePath, Is.EqualTo(@"C:\pictures\second.png"));
+                Assert.That(recorded.FinishedAtUtc, Is.Null);
+            }
+        }
+
+        /// <summary>
+        /// A GIF goes into the book as a byte-for-byte copy, which the Freeze Doctor's record names as
+        /// the book's copy.
+        /// </summary>
+        [Test]
+        public void CopyGifIntoBookFolder_CopiesItAndRecordsTheCopy()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests gif source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests gif dest"))
+            {
+                var sourcePath = src.Combine("dance.gif");
+                File.WriteAllBytes(sourcePath, new byte[] { 0x47, 0x49, 0x46, 0x38, 1, 2, 3 });
+
+                string name;
+                using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
+                    name = ImageUtils.CopyGifIntoBookFolder(sourcePath, dest.Path);
+
+                Assert.That(
+                    File.ReadAllBytes(dest.Combine(name)),
+                    Is.EqualTo(File.ReadAllBytes(sourcePath))
+                );
+                Assert.That(
+                    FreezeDoctorSupport.RecentPicture.BookCopyPath,
+                    Is.EqualTo(dest.Combine(name))
+                );
             }
         }
 

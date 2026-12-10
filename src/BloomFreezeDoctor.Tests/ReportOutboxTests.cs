@@ -227,6 +227,76 @@ public class ReportOutboxTests
         );
     }
 
+    /// <summary>
+    /// A recurrence that joins a pending bundle brings the picture Bloom was working on when the bundle
+    /// lacks it, and leaves its other artifacts behind as near-duplicates.
+    /// </summary>
+    [Test]
+    public void Enqueue_RecurrenceWithANewPicture_AddsThePictureToTheBundle()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa-first.png") }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+        _now = _now.AddMinutes(10);
+        var secondPicture = MakeArtifact("picture-bbbb-second.png");
+        var secondDump = MakeArtifact("bloom-2.dmp");
+
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { secondPicture, secondDump }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+
+        var pending = outbox.Pending();
+        Assert.That(pending, Has.Count.EqualTo(1), "sanity check: the recurrence merged");
+        Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(2));
+        Assert.That(
+            pending[0].Metadata.Artifacts,
+            Is.EquivalentTo(new[] { "picture-aaaa-first.png", "picture-bbbb-second.png" })
+        );
+        Assert.That(
+            File.Exists(Path.Combine(pending[0].Directory, "picture-bbbb-second.png")),
+            Is.True,
+            "the picture must have been moved into the bundle"
+        );
+        Assert.That(File.Exists(secondDump), Is.True, "the dump is not taken");
+    }
+
+    /// <summary>
+    /// A recurrence carrying a picture the bundle already has (the same name, so the same bytes) adds
+    /// nothing.
+    /// </summary>
+    [Test]
+    public void Enqueue_RecurrenceWithTheSamePicture_DoesNotAddItAgain()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa-bird.png") }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+        _now = _now.AddMinutes(10);
+        var samePicture = MakeArtifact("picture-aaaa-bird.png");
+
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { samePicture }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+
+        var pending = outbox.Pending();
+        Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(2), "sanity check: it merged");
+        Assert.That(pending[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-aaaa-bird.png" }));
+        Assert.That(File.Exists(samePicture), Is.True, "the duplicate is left where it was");
+    }
+
     [Test]
     public void Enqueue_DifferentFingerprints_SeparateBundles()
     {
