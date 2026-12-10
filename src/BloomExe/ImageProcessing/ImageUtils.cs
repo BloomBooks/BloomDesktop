@@ -902,7 +902,7 @@ namespace Bloom.ImageProcessing
                 return;
             }
             // The message must not depend on the user recognizing the file name: names of pictures
-            // from Pixabay, Openverse and the like mean nothing to most users. The user has just
+            // from Pixabay and the like mean nothing to most users. The user has just
             // clicked OK in the dialog, so "the information you just entered" says which picture;
             // the name comes last, for whoever is helping them.
             Logger.WriteEvent($"Could not save image metadata because {filePath} is in use");
