@@ -68,6 +68,7 @@ import {
     openPublishDestination,
     stageBloomPub,
 } from "../helpers/publish";
+import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -99,6 +100,12 @@ test("a BloomPUB embeds the fonts its published text uses, and stops when they a
     step,
 }) => {
     test.setTimeout(slowed(480000));
+
+    // The Collection Settings helpers find the Languages page and the language groups by their
+    // English names. The UI language is a user setting, so it lasts through the restarts below.
+    await step("Show Bloom in English", () =>
+        setUiStateViaApi(bloomApp, "en", false),
+    );
 
     const secondFont = await step(
         "Give Language 1 and Language 2 ABeeZee, and French a second font that Bloom may embed",
