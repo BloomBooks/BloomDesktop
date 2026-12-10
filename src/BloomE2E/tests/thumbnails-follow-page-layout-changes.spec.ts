@@ -22,11 +22,14 @@ import {
     getContentPages,
     getPages,
     makeBookFromSourceBook,
+    makeBookFromTemplate,
 } from "../helpers/bookMaking";
 import { setBookAppearance } from "../helpers/bookSettings";
 import {
+    getUpdateBookProgressCount,
     kPageLayoutUpdateTimeout,
     readPageLayoutUpdateLevel,
+    startCountingUpdateBookProgress,
 } from "../helpers/pageLayoutUpdate";
 import {
     getAnotherPaperSizeOfThisOrientation,
@@ -231,3 +234,38 @@ for (const change of changes) {
             .toBe(levelWhenMade);
     });
 }
+
+// Moving the page number between left, centre and right, like a change of colour, moves nothing
+// that the page layout update records, so Bloom does not bring every page up to date for it. A
+// theme change afterwards does, which shows the count would have caught an update.
+test("moving the page number to the other side starts no page layout update, but a theme change does", async ({
+    page,
+}) => {
+    test.setTimeout(kPageLayoutUpdateTimeout + slowed(120000));
+    const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+    const levelWhenMade = readPageLayoutUpdateLevel(bookFolder);
+    expect(
+        Number(levelWhenMade),
+        "test setup: the new book should record that its pages are up to date",
+    ).toBeGreaterThan(0);
+    await startCountingUpdateBookProgress(page);
+
+    await setBookAppearance(page, { pageNumberPosition: "left" });
+    await setBookAppearance(page, { pageNumberPosition: "right" });
+
+    expect(
+        await getUpdateBookProgressCount(page),
+        "Moving the page number should not show the Update Book progress box",
+    ).toBe(0);
+    expect(
+        readPageLayoutUpdateLevel(bookFolder),
+        "Moving the page number should leave the book recording that its pages are up to date",
+    ).toBe(levelWhenMade);
+
+    await setBookAppearance(page, { cssThemeName: "edge-to-edge" });
+
+    expect(
+        await getUpdateBookProgressCount(page),
+        "A theme change should show the Update Book progress box once",
+    ).toBe(1);
+});
