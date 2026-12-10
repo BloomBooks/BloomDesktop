@@ -1031,6 +1031,10 @@ namespace Bloom.Book
             PreventVideoAutoLoad(previewDom);
             RemoveImageResolutionMessageAndAddMissingImageMessage(previewDom);
 
+            // Before InsertFullBleedMarkup, which wraps each page, so the pages are still the
+            // body's children.
+            DeferPreviewOfLaterPages(previewDom);
+
             // Preview may need fullBleed markup to show pages correctly.
             InsertFullBleedMarkup(previewDom.Body);
 
@@ -1039,6 +1043,34 @@ namespace Bloom.Book
 
             _previewDom = previewDom;
             return previewDom;
+        }
+
+        /// <summary>
+        /// How many pages at the start of the Collections tab's preview are drawn as soon as it loads.
+        /// They fill the preview pane before the preview's script runs.
+        /// </summary>
+        internal const int kPreviewPagesDrawnAtOnce = 3;
+
+        /// <summary>
+        /// The class that marks a page whose content the Collections tab's preview does not draw yet.
+        /// previewMode.less hides such a page's content, keeping the page's own box, so the preview
+        /// scrolls as it would with every page drawn; deferredPreviewPages.ts removes the class.
+        /// </summary>
+        internal const string kPreviewDeferredPageClass = "bloom-previewDeferred";
+
+        /// <summary>
+        /// Laying out and drawing every page of a long book with many pictures keeps Bloom's window
+        /// from taking a click for many seconds after the book is selected, because the preview
+        /// runs on the same thread as the rest of Bloom's UI (BL-13495). So only the first
+        /// <see cref="kPreviewPagesDrawnAtOnce"/> pages are drawn as the preview loads. The others
+        /// are marked with <see cref="kPreviewDeferredPageClass"/>, and deferredPreviewPages.ts draws each
+        /// one when it comes near the part of the preview that is showing, and the rest one at a
+        /// time while the window has nothing else to do.
+        /// </summary>
+        internal static void DeferPreviewOfLaterPages(HtmlDom previewDom)
+        {
+            foreach (var page in previewDom.GetPageElements().Skip(kPreviewPagesDrawnAtOnce))
+                page.AddClass(kPreviewDeferredPageClass);
         }
 
         /// <summary>
