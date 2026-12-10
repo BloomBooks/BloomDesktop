@@ -55,19 +55,72 @@ export async function getTextInk(box: Locator): Promise<ITextInk> {
             height: r.height,
         });
 
-        // Every word of the box, with the box the browser gives it. A word does not wrap, so its
-        // range has one rect.
+        // Every word of the box, with the box the browser gives it. Bloom lets a word that is
+        // wider than its box wrap anywhere (overflow-wrap), and the range of such a word has a
+        // rect on each line. Then each piece of the word counts as a word of its own, so that
+        // each line's letters are measured and the split shows in the line's text.
         const words: { word: string; rect: DOMRect; node: Text }[] = [];
+        const rangeOf = (text: Text, start: number, end: number) => {
+            const range = doc.createRange();
+            range.setStart(text, start);
+            range.setEnd(text, end);
+            return range;
+        };
         const walker = doc.createTreeWalker(element, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
             const text = node as Text;
             for (const match of text.data.matchAll(/\S+/g)) {
-                const range = doc.createRange();
-                range.setStart(text, match.index!);
-                range.setEnd(text, match.index! + match[0].length);
-                const rect = range.getClientRects()[0];
-                if (rect && rect.width > 0)
-                    words.push({ word: match[0], rect, node: text });
+                const start = match.index!;
+                const rects = Array.from(
+                    rangeOf(
+                        text,
+                        start,
+                        start + match[0].length,
+                    ).getClientRects(),
+                ).filter((r) => r.width > 0);
+                if (rects.length === 1) {
+                    words.push({ word: match[0], rect: rects[0], node: text });
+                    continue;
+                }
+                // Split the word where its letters move down to the next line.
+                let pieceStart = start;
+                let pieceRect: DOMRect | undefined;
+                for (let i = start; i < start + match[0].length; i++) {
+                    const letter = rangeOf(
+                        text,
+                        i,
+                        i + 1,
+                    ).getBoundingClientRect();
+                    if (
+                        pieceRect &&
+                        letter.top >= pieceRect.top + pieceRect.height / 2
+                    ) {
+                        words.push({
+                            word: text.data.slice(pieceStart, i),
+                            rect: pieceRect,
+                            node: text,
+                        });
+                        pieceStart = i;
+                        pieceRect = undefined;
+                    }
+                    pieceRect = pieceRect
+                        ? new DOMRect(
+                              pieceRect.left,
+                              Math.min(pieceRect.top, letter.top),
+                              letter.right - pieceRect.left,
+                              Math.max(pieceRect.height, letter.height),
+                          )
+                        : letter;
+                }
+                if (pieceRect)
+                    words.push({
+                        word: text.data.slice(
+                            pieceStart,
+                            start + match[0].length,
+                        ),
+                        rect: pieceRect,
+                        node: text,
+                    });
             }
         }
 
