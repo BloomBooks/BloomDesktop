@@ -1544,7 +1544,10 @@ export async function rightClickCanvasElementEdge(page: Page): Promise<void> {
  * bloomImages.ts) and leaves the stylesheet to decide whether it shows (`.bloom-canvas:hover` in
  * editMode.less), so it is always in the page and only its visibility changes.
  */
-function changeImageButton(page: Page, pictureCanvas?: Locator): Locator {
+export function changeImageButton(
+    page: Page,
+    pictureCanvas?: Locator,
+): Locator {
     return (pictureCanvas ?? canvas(page)).locator(
         ":scope > .changeImageButton",
     );
