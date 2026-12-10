@@ -17,6 +17,7 @@ import { expect, test } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import {
     fakeUpdateServer,
+    isRunning,
     setAutomaticUpdates,
     updateToastStrings,
 } from "../helpers/updates";
@@ -24,16 +25,6 @@ import {
 test.use({
     collectionSpec: { name: "update-automatic", languages: ["en"] },
 });
-
-/** Whether Windows still has a process with this id. */
-function isRunning(pid: number): boolean {
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch {
-        return false;
-    }
-}
 
 test("with automatic updates on, Bloom downloads an update by itself and quits to apply it [Test Case ID 17]", async ({
     bloomApp,

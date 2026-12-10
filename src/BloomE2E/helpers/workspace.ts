@@ -172,6 +172,27 @@ export async function chooseCheckForNewVersionFromHelpMenu(
     ).toBeHidden();
 }
 
+/**
+ * Choose Help > Registration..., as a person does, and return once the Registration dialog shows.
+ * The dialog closes only through its Register button (or "I'm stuck", which it offers after ten
+ * seconds): Escape and the backdrop leave it open.
+ */
+export async function chooseRegistrationFromHelpMenu(
+    page: Page,
+): Promise<void> {
+    const label = await getUiString(
+        page,
+        "HelpMenu.RegistrationMenuItem",
+        "Registration...",
+    );
+    await page.locator("#helpMenuButton").click();
+    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    await expect(
+        page.getByTestId("registerButton"),
+        "Help > Registration... should open the Registration dialog",
+    ).toBeVisible();
+}
+
 /** What GET workspace/zoom replies with: the Edit tab's zoom, as a percentage. */
 export interface IZoomInfo {
     zoom: number;
