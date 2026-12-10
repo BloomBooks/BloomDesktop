@@ -13,6 +13,9 @@ namespace BloomTests
     {
         private List<string> _calls;
 
+        /// <summary>
+        /// Each test starts with no recorded calls.
+        /// </summary>
         [SetUp]
         public void Setup()
         {
@@ -34,6 +37,10 @@ namespace BloomTests
             string
         >("old", "new");
 
+        /// <summary>
+        /// Subscribers present when RecordApplicationLevelSubscribers ran keep hearing the event;
+        /// later ones, including lambdas that could never be unsubscribed, stop.
+        /// </summary>
         [Test]
         public void ClearProjectLevelSubscribers_RemovesOnlyThoseSubscribedAfterRecording()
         {
@@ -57,6 +64,9 @@ namespace BloomTests
             Assert.That(_calls, Is.EqualTo(new[] { "application" }));
         }
 
+        /// <summary>
+        /// With nothing recorded, no subscriber counts as application-level, so clearing removes all.
+        /// </summary>
         [Test]
         public void ClearProjectLevelSubscribers_BeforeRecording_RemovesEverySubscriber()
         {

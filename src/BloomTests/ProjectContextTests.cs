@@ -358,33 +358,49 @@ namespace BloomTests
         [Test]
         public void ApplicationContainer_ClosingACollection_KeepsTheServersSubscriptions()
         {
-            using (var container = new ApplicationContainer())
+            // Outside console mode, ApplicationContainer subscribes to the static
+            // Application.ApplicationExit, and only that handler unsubscribes itself, so a test
+            // container would stay attached to it after Dispose.
+            var originalConsoleMode = Program.RunningInConsoleMode;
+            Program.RunningInConsoleMode = true;
+            try
             {
-                var bookSelection = container.BookSelection;
-                var bookRenamed = container.BookRenamedEvent;
-                Assert.That(
-                    bookSelection.HasSelectionChangedSubscribers,
-                    Is.True,
-                    "Setup failed: BloomServer should have subscribed to book selection"
-                );
-                Assert.That(
-                    bookRenamed.HasSubscribers,
-                    Is.True,
-                    "Setup failed: the server's image cache should have subscribed to renames"
-                );
-                var projectCalls = 0;
-                bookRenamed.Subscribe(fromTo => projectCalls++);
+                using (var container = new ApplicationContainer())
+                {
+                    var bookSelection = container.BookSelection;
+                    var bookRenamed = container.BookRenamedEvent;
+                    Assert.That(
+                        bookSelection.HasSelectionChangedSubscribers,
+                        Is.True,
+                        "Setup failed: BloomServer should have subscribed to book selection"
+                    );
+                    Assert.That(
+                        bookRenamed.HasSubscribers,
+                        Is.True,
+                        "Setup failed: the server's image cache should have subscribed to renames"
+                    );
+                    var projectCalls = 0;
+                    bookRenamed.Subscribe(fromTo => projectCalls++);
 
-                ProjectContext.ReleaseApplicationLevelProjectState(
-                    null,
-                    bookSelection,
-                    bookRenamed
-                );
+                    ProjectContext.ReleaseApplicationLevelProjectState(
+                        null,
+                        bookSelection,
+                        bookRenamed
+                    );
 
-                Assert.That(bookSelection.HasSelectionChangedSubscribers, Is.True);
-                Assert.That(bookRenamed.HasSubscribers, Is.True);
-                bookRenamed.Raise(new KeyValuePair<string, string>("old", "new"));
-                Assert.That(projectCalls, Is.EqualTo(0), "the project's subscriber should be gone");
+                    Assert.That(bookSelection.HasSelectionChangedSubscribers, Is.True);
+                    Assert.That(bookRenamed.HasSubscribers, Is.True);
+                    bookRenamed.Raise(new KeyValuePair<string, string>("old", "new"));
+                    Assert.That(
+                        projectCalls,
+                        Is.EqualTo(0),
+                        "the project's subscriber should be gone"
+                    );
+                }
+            }
+            finally
+            {
+                Program.RunningInConsoleMode = originalConsoleMode;
             }
         }
     }

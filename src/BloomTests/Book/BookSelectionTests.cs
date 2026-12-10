@@ -101,6 +101,10 @@ namespace BloomTests.Book
             Assert.That(calls, Is.EqualTo(new[] { "application high priority", "application" }));
         }
 
+        /// <summary>
+        /// With nothing recorded, no handler counts as application-level, so clearing removes all of
+        /// them from both events.
+        /// </summary>
         [Test]
         public void ClearProjectLevelSubscribers_BeforeRecording_RemovesEveryHandler()
         {
