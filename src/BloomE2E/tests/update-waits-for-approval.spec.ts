@@ -3,6 +3,13 @@
 // clicks Update Now. A second test is the control: with automatic updates on (the default), the
 // same check downloads the update without asking.
 //
+// These tests also cover Bloom's own part of manual Test Case ID 21, "Check New Version
+// Available": after Help > Check For New Version, Bloom reports that a new version is available.
+// With automatic updates off it offers the update ("A new version of Bloom is available."), and
+// with them on, as by default, it says that the update is ready. Case 21's other step, setting the
+// operating system's culture to es-MX, stays manual, and so does a check against the real update
+// server.
+//
 // The update server is the fake that BLOOM_E2E_FAKE_UPDATES chooses (FakeUpdateSource in
 // src/BloomExe/UpdateSource.cs), which offers version 99.9.9 and "downloads" it at once, and
 // BLOOM_E2E_UPDATES_AS_RELEASE lets the update code run in a developer build. Bloom reads both
