@@ -36,7 +36,16 @@ public sealed class WaitChainCollector : IEvidenceCollector
     {
         var timer = Stopwatch.StartNew();
         if (context.ProcessWasAlive)
-            return Read(context.Target.ProcessId, cancellation) with { Duration = timer.Elapsed };
+        {
+            var live = Read(context.Target.ProcessId, cancellation) with
+            {
+                Duration = timer.Elapsed,
+            };
+            // A live read fails when Bloom was closed while the collectors before this one ran, and the
+            // chains read when it first stopped responding are then the best there are.
+            if (live.Failure == null || context.EarlyWaitChains == null)
+                return live;
+        }
 
         // Bloom has gone, so the only wait chains there can be are the ones read when it first stopped
         // responding. See EarlyFreezeDump.

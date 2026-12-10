@@ -310,6 +310,36 @@ public class FreezeEvidenceExtrasTests
         Assert.That(section.Headline, Is.EqualTo("a headline"));
     }
 
+    /// <summary>
+    /// A Bloom that was alive when gathering began, and was closed before its wait chains could be read,
+    /// still gets the chains read when it first stopped responding.
+    /// </summary>
+    [Test]
+    public async Task WaitChainCollector_BloomClosedDuringGathering_FallsBackToTheEarlyChains()
+    {
+        var early = new EarlyFreezeDump.EarlyWaitChains(
+            Chains("- **thread 7** waiting on a SendMessage"),
+            DateTimeOffset.UtcNow.AddSeconds(-40)
+        );
+        var gone = GoneBloom(Task.FromResult<EarlyFreezeDump.EarlyWaitChains?>(early));
+        // A process id no Windows process can have, so the live read finds no such process.
+        var context = gone with
+        {
+            ProcessWasAlive = true,
+            Target = gone.Target with { ProcessId = int.MaxValue - 3 },
+        };
+        Assert.That(
+            WaitChainCollector.Read(context.Target.ProcessId, CancellationToken.None).Failure,
+            Is.Not.Null,
+            "setup: the live read must fail"
+        );
+
+        var section = await new WaitChainCollector().CollectAsync(context, CancellationToken.None);
+
+        Assert.That(section.Failure, Is.Null);
+        Assert.That(section.Body, Does.Contain("- **thread 7** waiting on a SendMessage"));
+    }
+
     /// <summary>A Bloom that has gone, whose early read found nothing, gets a section that says so.</summary>
     [Test]
     public async Task WaitChainCollector_BloomGoneAndNoEarlyChains_SaysSo()
@@ -329,5 +359,81 @@ public class FreezeEvidenceExtrasTests
     public void WaitChainCollector_BloomGoneAndNoEarlyChains_DoesNotApply()
     {
         Assert.That(new WaitChainCollector().AppliesTo(GoneBloom(null)), Is.False);
+    }
+
+    /// <summary>
+    /// A collector that blocks before its first await, as the live wait-chain read and the WMI query
+    /// can, is given up at its budget, and the collectors after it still run.
+    /// </summary>
+    [Test]
+    public async Task Gather_CollectorBlocksBeforeItsFirstAwait_GivesUpAtItsBudget()
+    {
+        using var release = new ManualResetEventSlim(false);
+        var gatherer = new EvidenceGatherer(
+            new IEvidenceCollector[]
+            {
+                new StubCollector(
+                    "Blocks",
+                    () =>
+                    {
+                        release.Wait();
+                        return Chains("never seen");
+                    }
+                ),
+                new StubCollector("After", () => Chains("the next collector ran")),
+            }
+        );
+        try
+        {
+            // Started on its own task so that a gatherer that runs the collector inline fails this
+            // test instead of hanging it.
+            var gathering = Task.Run(() =>
+                gatherer.GatherAsync(
+                    GoneBloom(Task.FromResult<EarlyFreezeDump.EarlyWaitChains?>(null)),
+                    mayFile: false
+                )
+            );
+            GatheredReport report;
+            try
+            {
+                report = await gathering.WaitAsync(TimeSpan.FromSeconds(30));
+            }
+            catch (TimeoutException)
+            {
+                Assert.Fail("the gather was held up by a collector that blocked past its budget");
+                return;
+            }
+
+            Assert.That(report.Body, Does.Contain("gave up after"));
+            Assert.That(report.Body, Does.Contain("the next collector ran"));
+            Assert.That(report.Body, Does.Not.Contain("never seen"));
+        }
+        finally
+        {
+            release.Set();
+        }
+    }
+
+    /// <summary>A collector that always applies, has a short budget, and runs the given work synchronously.</summary>
+    private sealed class StubCollector : IEvidenceCollector
+    {
+        private readonly Func<ReportSection> _work;
+
+        public StubCollector(string title, Func<ReportSection> work)
+        {
+            Title = title;
+            _work = work;
+        }
+
+        public string Title { get; }
+
+        public TimeSpan Budget => TimeSpan.FromMilliseconds(200);
+
+        public bool AppliesTo(GatherContext context) => true;
+
+        public Task<ReportSection> CollectAsync(
+            GatherContext context,
+            CancellationToken cancellation
+        ) => Task.FromResult(_work() with { Title = Title });
     }
 }

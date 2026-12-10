@@ -112,6 +112,13 @@ public class ReportOutboxTests
             MayFile = mayFile,
         };
 
+    /// <summary>Writes a bundle's metadata as the outbox itself would, to set up a state by hand.</summary>
+    private static void WriteMetadata(string directory, BundleMetadata metadata) =>
+        File.WriteAllText(
+            Path.Combine(directory, ReportOutbox.MetadataFileName),
+            System.Text.Json.JsonSerializer.Serialize(metadata, BundleMetadata.JsonOptions)
+        );
+
     /// <summary>Makes a throwaway file to stand in for a dump.</summary>
     private string MakeArtifact(string name)
     {
@@ -393,10 +400,7 @@ public class ReportOutboxTests
             State = BundleState.Uploading,
             LastAttemptUtc = _now,
         };
-        File.WriteAllText(
-            Path.Combine(oldest.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(uploading, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(oldest.Directory, uploading);
         for (var i = 1; i < ReportOutbox.MaxBundles + 3; i++)
         {
             _now = _now.AddMinutes(1);
@@ -581,10 +585,7 @@ public class ReportOutboxTests
             State = BundleState.Filed,
             IssueId = "AUT-1",
         };
-        File.WriteAllText(
-            Path.Combine(first.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(filed, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(first.Directory, filed);
 
         // Same fingerprint, so this would have merged; and same process, so the follow-on path would
         // have too.
@@ -602,6 +603,47 @@ public class ReportOutboxTests
             "and the filed bundle must still be filed"
         );
         Assert.That(reread.Metadata.IssueId, Is.EqualTo("AUT-1"), "with its card still recorded");
+    }
+
+    /// <summary>
+    /// A follow-on whose first bundle starts uploading while the follow-on is being folded in keeps its
+    /// files: they end up listed in the bundle that it makes of its own.
+    /// </summary>
+    [Test]
+    public void Enqueue_FirstBundleStartsUploadingMidFold_TheFollowOnKeepsItsDump()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var dump = MakeArtifact("bloom-4242-early.dmp");
+        outbox.BeforeAFollowOnIsRecorded = directory =>
+        {
+            // What a drain that claims the first bundle at this moment leaves behind.
+            var uploading = first.Metadata with
+            {
+                State = BundleState.Uploading,
+            };
+            WriteMetadata(directory, uploading);
+        };
+
+        var second = outbox.Enqueue(
+            Report("freeze-fp", artifacts: new[] { dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            processId: 4242
+        );
+
+        Assert.That(
+            second.Directory,
+            Is.Not.EqualTo(first.Directory),
+            "setup: the fold was refused, so the follow-on has a bundle of its own"
+        );
+        Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
+        Assert.That(
+            File.Exists(Path.Combine(second.Directory, "bloom-4242-early.dmp")),
+            Is.True,
+            "the dump is in the bundle that lists it, so it will be sent"
+        );
     }
 
     /// <summary>
@@ -711,10 +753,7 @@ public class ReportOutboxTests
         var outbox = NewOutbox();
         var waiting = outbox.Enqueue(Report("orphan-fp"), "AUT", "Alpha", "Died", processId: 503);
         var meta = waiting.Metadata with { CommentOnFingerprint = "frozen-fp" };
-        File.WriteAllText(
-            Path.Combine(waiting.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(meta, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(waiting.Directory, meta);
 
         _now = _now + TimeSpan.FromMinutes(1);
         outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 502);
@@ -757,10 +796,7 @@ public class ReportOutboxTests
             State = BundleState.Uploading,
             LastAttemptUtc = _now,
         };
-        File.WriteAllText(
-            Path.Combine(bundle.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(abandoned, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(bundle.Directory, abandoned);
         Assert.That(
             outbox.Pending(),
             Is.Empty,

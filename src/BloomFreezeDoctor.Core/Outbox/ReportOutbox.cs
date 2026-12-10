@@ -825,6 +825,12 @@ public sealed class ReportOutbox
     }
 
     /// <summary>
+    /// For tests: runs, with the bundle's folder, after a follow-on has decided to fold into that bundle
+    /// and before it takes the bundle's lock, which is where a drain that starts mid-fold lands.
+    /// </summary>
+    internal Action<string>? BeforeAFollowOnIsRecorded { get; set; }
+
+    /// <summary>
     /// Folds a later report about the same Bloom into the bundle for its first report.
     ///
     /// One Bloom's collapse is one story, and the Doctor tends to see it in instalments: the UI stops
@@ -851,28 +857,64 @@ public sealed class ReportOutbox
         string? reason
     )
     {
-        // Checked here, before writing anything, and again before the metadata write below. See
+        // A cheap early refusal. The decision that counts is taken again under the lock below. See
         // StillMergeable.
-        var fresh = StillMergeable(bundle);
-        if (fresh == null)
+        if (StillMergeable(bundle) == null)
             return null;
 
-        var added = new List<string>();
-        var artifacts = fresh.Metadata.Artifacts.ToList();
+        var note =
+            $"{_now():yyyy-MM-dd HH:mm}Z — the same Bloom then had a further problem: "
+            + $"{reason ?? "reason not recorded"}. {report.Summary}";
+        BeforeAFollowOnIsRecorded?.Invoke(bundle.Directory);
+        // The files go in under the same lock as the metadata that lists them, after the check that the
+        // bundle is still Pending. A drain claims a bundle under this lock before it reads any of its
+        // files, so it either sees the follow-on complete or claims first, and then nothing is moved and
+        // the caller's own bundle takes the files.
+        var written = WhileHoldingTheMetadata(
+            bundle.Directory,
+            current =>
+            {
+                if (current.State != BundleState.Pending)
+                    return null;
+                var artifacts = current.Artifacts.ToList();
+                AddTheFollowOnsFiles(bundle.Directory, report, artifacts);
+                var notes = current.FollowOnNotes.ToList();
+                notes.Add(note);
+                return current with
+                {
+                    // NOT Occurrences: see FollowOnNotes. LastOccurrenceUtc is still right, though - it is
+                    // the last time we saw anything wrong with this Bloom, which is what a reader wants.
+                    LastOccurrenceUtc = _now(),
+                    Artifacts = artifacts,
+                    FollowOnNotes = notes,
+                };
+            }
+        );
+        return written == null ? null : bundle with { Metadata = written };
+    }
+
+    /// <summary>
+    /// Writes a follow-on report's body into a bundle's folder and moves its artifacts there, adding the
+    /// name of each file that arrives to <paramref name="artifacts"/>. Never throws: a file that cannot be
+    /// written or moved is one the report does without, and the follow-on note still records that the
+    /// problem happened, which is the part that must not be lost.
+    /// </summary>
+    private static void AddTheFollowOnsFiles(
+        string directory,
+        GatheredReport report,
+        List<string> artifacts
+    )
+    {
         var followOnNumber = artifacts.Count(n =>
             n.StartsWith(FollowOnReportPrefix, StringComparison.Ordinal)
         );
         var bodyName = $"{FollowOnReportPrefix}{followOnNumber + 1}.md";
         try
         {
-            RobustFile.WriteAllText(Path.Combine(bundle.Directory, bodyName), report.Body);
-            added.Add(bodyName);
+            RobustFile.WriteAllText(Path.Combine(directory, bodyName), report.Body);
             artifacts.Add(bodyName);
         }
-        catch (Exception)
-        {
-            // The note below still records that it happened, which is the part that must not be lost.
-        }
+        catch (Exception) { }
 
         foreach (var artifact in report.Artifacts)
         {
@@ -886,44 +928,11 @@ public sealed class ReportOutbox
                         Path.GetFileNameWithoutExtension(fileName)
                         + $"-followon{followOnNumber + 1}"
                         + Path.GetExtension(fileName);
-                RobustFile.Move(artifact, Path.Combine(bundle.Directory, fileName));
-                added.Add(fileName);
+                RobustFile.Move(artifact, Path.Combine(directory, fileName));
                 artifacts.Add(fileName);
             }
-            catch (Exception)
-            {
-                // As in Enqueue: an artifact we cannot move is one the report does without.
-            }
+            catch (Exception) { }
         }
-
-        // Writing the report body and moving a minidump takes long enough for a drain to start in the
-        // meantime, so the decision is re-taken against the disk here, under the lock, immediately before
-        // the only write that could undo one. If the bundle has gone out or is going out, the files just
-        // written stay in its folder as harmless spare copies and the caller makes a bundle of its own.
-        var note =
-            $"{_now():yyyy-MM-dd HH:mm}Z — the same Bloom then had a further problem: "
-            + $"{reason ?? "reason not recorded"}. {report.Summary}";
-        var written = WhileHoldingTheMetadata(
-            bundle.Directory,
-            current =>
-            {
-                if (current.State != BundleState.Pending)
-                    return null;
-                var notes = current.FollowOnNotes.ToList();
-                notes.Add(note);
-                return current with
-                {
-                    // NOT Occurrences: see FollowOnNotes. LastOccurrenceUtc is still right, though - it is
-                    // the last time we saw anything wrong with this Bloom, which is what a reader wants.
-                    LastOccurrenceUtc = _now(),
-                    // Union of what the disk says and what we added, so an artifact another thread
-                    // recorded while we were writing is not dropped.
-                    Artifacts = current.Artifacts.Concat(added).Distinct().ToList(),
-                    FollowOnNotes = notes,
-                };
-            }
-        );
-        return written == null ? null : bundle with { Metadata = written };
     }
 
     private QueuedBundle? RecordAnotherOccurrence(QueuedBundle bundle)
@@ -1025,7 +1034,8 @@ public sealed class ReportOutbox
     /// <summary>
     /// Runs one read-modify-write of a bundle's metadata with nobody else doing the same thing.
     ///
-    /// The lock is held for a handful of file operations and **never across the upload**, which is the
+    /// The lock is held for a handful of file operations (a follow-on's moves among them, which are
+    /// renames within one volume) and **never across the upload**, which is the
     /// whole design: the drain marks a bundle <see cref="BundleState.Uploading"/> under this lock, lets it
     /// go, does the network round trip, then takes it again to record the answer. A gather that arrives in
     /// between therefore waits microseconds, not the length of an upload on a bad connection — and what it
