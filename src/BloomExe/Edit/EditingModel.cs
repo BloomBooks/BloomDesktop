@@ -1079,6 +1079,14 @@ namespace Bloom.Edit
         /// now if PageLayoutUpdateTrigger says so, and then come back to the page being edited.
         /// Coming back loads the page afresh and redraws the page list, so the thumbnails and (in
         /// the All Pages view) the other pages show every page as the update left it.
+        /// A layout change made in the Edit tab (Book Settings, a new page size or orientation)
+        /// normally does not come through here: SaveThenShowPage runs the update after the save and
+        /// before the page is shown again. This catches the other books that need the update: one
+        /// that records a change when it is opened (Bloom closed before the update ran, a
+        /// spreadsheet import, a Team Collection colleague's change), one an older Bloom saved, once
+        /// All Pages shows it (PageLayoutUpdateTrigger), an Edit tab change whose save failed or
+        /// did not happen, and an update put off because the user clicked another page before it
+        /// started.
         /// </summary>
         /// <param name="otherPagesShowing">Whether the All Pages view is showing the book's other
         /// pages around the page.</param>
