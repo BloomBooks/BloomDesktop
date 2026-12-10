@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Reflection;
 using Bloom;
-using Bloom.Api;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.Edit;
@@ -210,6 +209,9 @@ namespace BloomTests.Edit
 
         /// <summary>
         /// An EditingModel built from fresh collaborators, listening to <paramref name="bookSelection"/>.
+        /// It has no servers: neither the model's nor the view's constructor uses them, and making
+        /// one would replace the server that the static BloomServer and BloomWebSocketServer
+        /// references give to later tests.
         /// </summary>
         internal static EditingModel CreateModel(BookSelection bookSelection)
         {
@@ -226,8 +228,8 @@ namespace BloomTests.Edit
                 new CollectionClosing(),
                 new LocalizationChangedEvent(),
                 new CollectionSettings(),
-                new BloomServer(bookSelection),
-                new BloomWebSocketServer(),
+                null,
+                null,
                 null
             );
         }
