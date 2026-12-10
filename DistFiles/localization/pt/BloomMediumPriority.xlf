@@ -2224,34 +2224,34 @@
         <target xml:lang="pt-PT" state="final">Aplicativos têm um tamanho máximo de aproximadamente %1. A estimativa atual para este aplicativo é %0.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.Total</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates" approved="yes">
         <source xml:lang="en">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</source>
-        <target xml:lang="pt-PT" state="needs-translation">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</target>
+        <target xml:lang="pt-PT" state="final">Esta estimativa está acima do limite de tamanho do aplicativo %0 para Android, mas alguns dos tamanhos dos livros são apenas estimativas. Conheça os livros e não escolha menos livros ou livros menores.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverLimitWithEstimates</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount" approved="yes">
         <source xml:lang="en">%0 of %1 books have been measured. The striped ones are estimates.</source>
-        <target xml:lang="pt-PT" state="needs-translation">%0 of %1 books have been measured. The striped ones are estimates.</target>
+        <target xml:lang="pt-PT" state="final">Foram medidos %0 de %1 livros. Os que têm riscas são estimativas.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.MeasuredCount</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix" approved="yes">
         <source xml:lang="en">(actual)</source>
-        <target xml:lang="pt-PT" state="translated">(atual)</target>
+        <target xml:lang="pt-PT" state="final">(atual)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.ActualSuffix</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix" approved="yes">
         <source xml:lang="en">(estimate)</source>
-        <target xml:lang="pt-PT" state="translated">(estimado)</target>
+        <target xml:lang="pt-PT" state="final">(estimado)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.EstimateSuffix</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.MeasureBooks">
+      <trans-unit id="PublishTab.Apps.MeasureBooks" approved="yes">
         <source xml:lang="en">Measure exact sizes</source>
-        <target xml:lang="pt-PT" state="translated">Medir tamanhos exatos</target>
+        <target xml:lang="pt-PT" state="final">Medir tamanhos exatos</target>
         <note>ID: PublishTab.Apps.MeasureBooks</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip">
+      <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip" approved="yes">
         <source xml:lang="en">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</target>
+        <target xml:lang="pt-PT" state="final">Faça os arquivos do BloomPUB para os livros do aplicativo agora, para que os seus tamanhos exatos sejam mostrados. Build também os utilizará.</target>
         <note>ID: PublishTab.Apps.MeasureBooks.Tooltip</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.FailedToAddImage" approved="yes">
@@ -2599,9 +2599,9 @@
         <target xml:lang="pt-PT" state="final">Funciona bem para alterar uma imagem. Preserva as partes que você não pediu para mudar. Não segue as suas instruções tão bem quanto o Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description" approved="yes">
         <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Faster than GPT Image 2.5 Sunburst, but costs more.</target>
+        <target xml:lang="pt-PT" state="final">Mais rápido que o GPT Image 2.5 Sunburst, mas custa mais.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description" approved="yes">
