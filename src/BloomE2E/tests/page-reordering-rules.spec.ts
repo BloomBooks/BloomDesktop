@@ -12,6 +12,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { getUiString } from "../helpers/api";
 import {
     addPage,
     editBook,
@@ -36,9 +37,10 @@ test.use({
 
 test.describe.configure({ mode: "serial" });
 
-// What Bloom's message box says when it refuses a move (EditTab.PageList.CantMoveXMatter, in
-// English, the collection's UI language).
-const kRefusal =
+// What Bloom's message box says when it refuses a move, in English. The test compares the box
+// with the string in Bloom's UI language (getUiString), not with this text.
+const kRefusalId = "EditTab.PageList.CantMoveXMatter";
+const kRefusalEnglish =
     "That change is not allowed. Front matter and back matter pages must remain where they are.";
 
 /** The ids of the pages, in order, for comparing orders. */
@@ -167,6 +169,11 @@ test.describe("reordering pages", () => {
             const parts = await getBookParts(page);
             const before = idsOf(parts.pages);
             const { dragged, target } = pick(parts);
+            const refusal = await getUiString(
+                page,
+                kRefusalId,
+                kRefusalEnglish,
+            );
 
             const foregroundBefore = await getForegroundWindow();
             // THE ACTION UNDER TEST: a real drag that Bloom must refuse.
@@ -176,7 +183,7 @@ test.describe("reordering pages", () => {
                 slowed(30000),
                 foregroundBefore,
             );
-            expect(message).toBe(kRefusal);
+            expect(message).toBe(refusal);
 
             // The page list puts the thumbnails back where they were...
             await expect
