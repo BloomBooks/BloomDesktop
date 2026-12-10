@@ -26,6 +26,7 @@ import {
     startProblemDialogWatcher,
     type IBloomProblem,
 } from "../fixtures/problemDialogWatcher";
+import { slowed } from "../fixtures/slowMode";
 import { applyRequestedViewport } from "../fixtures/viewport";
 import {
     addPage,
@@ -121,9 +122,10 @@ export function linkToTeamCollection(
  * `sharedFolder`, registered to `user`. `collectionSpec` names the teammate's folder, which should
  * have the Team Collection's name, as joining gives it; its languages are replaced by the Team
  * Collection's settings. The teammate opens the collection twice: the first start registers the
- * user, and the second opens the collection as that user. The first start also syncs the
- * collection with the Team Collection as it opens it, copying the books in. Returns once the
- * teammate's shell page is ready.
+ * user, and the second opens the collection as that user. Each start syncs the collection with the
+ * Team Collection as it opens it, copying in the books that the teammate lacks; the first start may
+ * copy none, since it opens the collection disconnected until the user is registered. Returns once
+ * the second start's sync has ended, so that the teammate's collection holds every book.
  */
 export async function startTeammate(
     sharedFolder: string,
@@ -165,9 +167,18 @@ export async function startTeammate(
         // start takes for a new local book with the same name as one in the Team Collection. Bloom
         // says the collection is ready only once its startup sync has ended.
         await waitForCollectionReady(firstStart);
+        const restartedAt = new Date();
         await launched.restart();
+        const page = await attach();
+        // The second start shows the collection before its sync has copied every book in. A book
+        // listed while it is still being copied can show under an id of Bloom's own making, so a
+        // test that reads the books then sees one of them missing.
+        await waitForTeamCollectionSyncSince(
+            launched.collectionDir,
+            restartedAt,
+        );
         const teammate: ITeammate = {
-            page: await attach(),
+            page,
             collectionDir: launched.collectionDir,
             // launchBloom updates the pid in place when Bloom restarts.
             get bloomPid() {
@@ -229,6 +240,40 @@ export function copyWhatCanBeRead(source: string, destination: string): void {
     } catch (error) {
         console.warn(`Could not copy ${source} as evidence: ${error}`);
     }
+}
+
+/**
+ * Wait until a sync with the Team Collection that started at `since` or later has ended in the
+ * collection in `collectionDir`. Each sync writes to the Team Collection's log in the collection
+ * folder (log.txt: one message per line, tab-separated, starting with the UTC time and the kind) a
+ * "Reloaded" line as it starts and a "LogDisplayed" line as it ends.
+ */
+export async function waitForTeamCollectionSyncSince(
+    collectionDir: string,
+    since: Date,
+): Promise<void> {
+    const logPath = Path.join(collectionDir, "log.txt");
+    await expect
+        .poll(
+            () => {
+                if (!fs.existsSync(logPath)) return false;
+                const kinds = fs
+                    .readFileSync(logPath, "utf8")
+                    .split(/\r?\n/)
+                    .map((line) => line.split("\t"))
+                    .filter(([time]) => new Date(time) >= since)
+                    .map(([, kind]) => kind);
+                const start = kinds.lastIndexOf("Reloaded");
+                return (
+                    start >= 0 && kinds.indexOf("LogDisplayed", start) > start
+                );
+            },
+            {
+                timeout: slowed(60000),
+                message: `The teammate's sync with the Team Collection never ended (see ${logPath}).`,
+            },
+        )
+        .toBe(true);
 }
 
 /** Two books in a Team Collection that User A made and User B joined. */
