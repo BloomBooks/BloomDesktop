@@ -43,7 +43,7 @@ import WebSocketManager, {
 } from "../../../utils/WebSocketManager";
 import { getEffectiveToolId } from "../toolbox";
 import * as React from "react";
-import { renderRoot } from "../../../utils/reactRender";
+import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import {
     IConfirmDialogProps,
     DialogResult,
@@ -1581,6 +1581,35 @@ export default class AudioRecording implements IAudioRecorder {
         }
     }
 
+    // The durationchange event comes only when the player loads a recording. A recording that
+    // finished loading after its page was left had no element to note its length on, and the
+    // player does not load it again while it stays the current one (setCurrentAudioId), so
+    // playing it has to note the length that the player already knows. That replaces the length
+    // of an earlier recording of the same element, which the late one did not overwrite. (A
+    // length that is missing altogether Bloom also fills in when it saves the page:
+    // Book.AddMissingAudioDurations.)
+    private noteDurationOfLoadedRecording(player: HTMLMediaElement): void {
+        const current = this.getCurrentAudioSentence();
+        // The Motion tool's preview plays through the same player with a recorder of its own, so
+        // the player may hold another element's recording; only this element's own file counts.
+        if (
+            !current ||
+            current.id !== this.currentAudioId ||
+            !(player.getAttribute("src") ?? "").startsWith(
+                this.currentAudioUrl(current.id) + "&",
+            ) ||
+            player.readyState < HTMLMediaElement.HAVE_METADATA ||
+            !isFinite(player.duration)
+        ) {
+            return;
+        }
+        const duration = player.duration.toString();
+        // Writing the same value again would still make the page send a new snapshot to Bloom.
+        if (current.getAttribute("data-duration") !== duration) {
+            current.setAttribute("data-duration", duration);
+        }
+    }
+
     // Returns the audio-sentence corresponding to audio-current
     // In many cases the two are one and the same.
     // However, in Soft Split mode, the two are different. The audio-current is the visually-highlighted sub-element. Its parent though is the one with audio-sentence class (and has a physical audio file associated with it)
@@ -1757,6 +1786,7 @@ export default class AudioRecording implements IAudioRecorder {
             this.setStatus("play", Status.Active);
 
             this.haveAudio = true;
+            this.noteDurationOfLoadedRecording(mediaPlayer);
             // Start playing the audio first.
             mediaPlayer.play();
             ++this.currentAudioSessionNum;
@@ -1800,6 +1830,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
 
             this.setupTimings(currentTextBox);
+            this.noteDurationOfLoadedRecording(mediaPlayer);
 
             // Start playing the audio first.
             mediaPlayer.play();
@@ -2456,8 +2487,12 @@ export default class AudioRecording implements IAudioRecorder {
         return page;
     }
 
+    // Puts the playback order controls on each visible translation group. It runs again while
+    // they show (handleNewPageReady re-runs on the same page), so it clears the old ones first:
+    // each group must have exactly one set, wired to the playbackOrderCache built here.
     private showPlaybackOrderUi(docBody: HTMLElement) {
         this.removeAudioCurrentFromPageDocBody();
+        this.removePlaybackOrderContainers(docBody);
         this.playbackOrderCache = [];
         const translationGroups = this.getVisibleTranslationGroups(docBody);
         if (translationGroups.length < 1) {
@@ -2585,12 +2620,7 @@ export default class AudioRecording implements IAudioRecorder {
         docBody: HTMLElement,
         leaveChecked: boolean = false,
     ) {
-        const elementsToRemove = docBody.getElementsByClassName(
-            kPlaybackOrderContainerClass,
-        );
-        Array.from(elementsToRemove).forEach((element) => {
-            element.parentElement!.removeChild(element);
-        });
+        this.removePlaybackOrderContainers(docBody);
         this.uiState.inShowPlaybackOrderMode = false;
         this.notifyStateChanged();
         if (!leaveChecked) {
@@ -2599,6 +2629,17 @@ export default class AudioRecording implements IAudioRecorder {
             // This leads to an unterminated recursion that freezes Bloom.  See BL-14898.
             this.setCurrentAudioElementToDefaultAsync();
         }
+    }
+
+    // Takes the playback order controls off every translation group in the page, unmounting
+    // the React root that each set of controls was rendered into.
+    private removePlaybackOrderContainers(docBody: HTMLElement) {
+        Array.from(
+            docBody.getElementsByClassName(kPlaybackOrderContainerClass),
+        ).forEach((container) => {
+            unmountRoot(container);
+            container.remove();
+        });
     }
 
     private getVisibleTranslationGroups(

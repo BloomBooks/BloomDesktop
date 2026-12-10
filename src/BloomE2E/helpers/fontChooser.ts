@@ -220,6 +220,101 @@ export async function pickFont(
     return chosen.name;
 }
 
+/**
+ * Fonts that Bloom may embed in a publication, in the order a test prefers them: the one that the
+ * nightly runner has (bloom-testing-inputs fonts/), then SIL fonts that a developer's machine often
+ * has. A test passes these to pickEmbeddableFont.
+ */
+export const kPreferredEmbeddableFonts = [
+    "Luciole",
+    "Charis",
+    "Charis SIL",
+    "Doulos SIL",
+];
+
+/**
+ * The name of a font, other than those in `exclude`, that Bloom may embed in an ePUB or a BloomPUB
+ * and that has a regular face: the first of `preferred` that this machine has, otherwise the first
+ * such font in the order Bloom reads them. Bloom embeds a font whose license it judged fine ("ok")
+ * and one it could not judge ("unknown"), and leaves out one it judged unsuitable
+ * (PublishHelper.CheckFontsForEmbedding).
+ *
+ * Bloom reads each font's metadata in the background at startup, one font at a time, in the order
+ * of fonts/names (FontsApi.GetAllFontMetadata), and fonts/metadata answers with the fonts read so
+ * far. So before judging a font, this waits until Bloom has read past it: fonts/metadata lists that
+ * font or one that comes after it in fonts/names. (A font of which Bloom finds no regular face gets
+ * no metadata at all, so "lists that font" alone is not enough.) When a minute passes with no font
+ * at or after it listed, Bloom has nothing to give for that font or any after it.
+ *
+ * Throws when the machine has no such font, since a test that needs one cannot run there.
+ */
+export async function pickEmbeddableFont(
+    page: Page,
+    exclude: string[],
+    preferred: string[] = kPreferredEmbeddableFonts,
+): Promise<string> {
+    const names = (await apiGetJson<{ fonts: string[] }>(page, "fonts/names"))
+        .fonts;
+    const isEmbeddable = (font: IFontMetadata): boolean =>
+        !!font.name &&
+        !exclude.includes(font.name) &&
+        (font.determinedSuitability === "ok" ||
+            font.determinedSuitability === "unknown") &&
+        !!font.variants?.includes("regular");
+    /**
+     * fonts/metadata, once Bloom has read past the font at `index` in `names`; undefined when Bloom
+     * lists no font at or after it within a minute, which leaves no metadata for any of them. A
+     * failing fonts/metadata request is thrown, not taken for "no metadata".
+     */
+    const metadataReadPast = async (
+        index: number,
+    ): Promise<IFontMetadata[] | undefined> => {
+        let fonts: IFontMetadata[] = [];
+        let requestError: unknown;
+        const readPast = () =>
+            fonts.some((font) => names.indexOf(font.name) >= index);
+        await expect
+            .poll(
+                async () => {
+                    try {
+                        fonts = await getFontsMetadata(page);
+                    } catch (error) {
+                        requestError = error;
+                        return true; // ends the poll; the error is thrown below
+                    }
+                    return readPast();
+                },
+                { timeout: slowed(60000) },
+            )
+            .toBe(true)
+            // Only the poll's own timeout gets here, since a request error ends the poll.
+            .catch(() => undefined);
+        if (requestError) throw requestError;
+        return readPast() ? fonts : undefined;
+    };
+
+    for (const name of preferred) {
+        const index = names.indexOf(name);
+        if (index < 0) continue;
+        const font = (await metadataReadPast(index))?.find(
+            (f) => f.name === name,
+        );
+        if (font && isEmbeddable(font)) return name;
+    }
+    // No preferred font: the first embeddable font in the order Bloom reads them. Once one is
+    // listed, Bloom has read every font before it, so no earlier one can still appear.
+    for (let index = 0; index < names.length; index++) {
+        const fonts = await metadataReadPast(index);
+        if (!fonts) break;
+        const font = fonts.find((f) => f.name === names[index]);
+        if (font && isEmbeddable(font)) return font.name;
+    }
+    throw new Error(
+        `This machine has no font besides ${exclude.join(" and ")} that Bloom may embed in a ` +
+            "publication, so the test cannot have one.",
+    );
+}
+
 /** What is read off one font display bar in the page, before the colours and icon are named. */
 interface IRawMarkDisplay {
     name: string;

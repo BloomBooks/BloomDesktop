@@ -210,6 +210,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
+- `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
+  that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
+  words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
+  on or off in Collection Settings.
 - `helpers/analytics.ts` — `getAnalyticsEvents`: the analytics events that the Bloom under test
   wrote to its log, and whether it tried to send each. Needs `test.use({ tempFolderName })`.
 - `helpers/api.ts` — `apiGet`, `apiPost`, `apiGetJson`, the one way a test calls Bloom's API. They
@@ -228,6 +232,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   request. Never open a CDP session in a test; add the capture here. `saveScreenshotIfAsked` saves a
   picture of some elements for a manual test card when `BLOOM_E2E_SCREENSHOT_DIR` names a folder,
   and does nothing otherwise.
+- `helpers/textInk.ts` — `getTextInk`: where each line of a canvas element's text box is drawn,
+  from the top of its tallest letter to the bottom of its lowest descender, with the words of
+  each line, and the part of the page that the elements around the text let show. It reads a box
+  in the Edit tab and in the BloomPUB preview alike, so a test can compare their line breaks.
 - `helpers/collectionSettings.ts` — rewrite the collection's languages, xmatter pack or
   subscription code and restart Bloom on them; `setBranding`; `getFeatureStatus`, the same
   answer the front end asks for before it shows a tier-gated control;

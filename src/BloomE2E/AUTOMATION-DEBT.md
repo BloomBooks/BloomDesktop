@@ -69,6 +69,22 @@ call that chooser makes, and no test picks a language in the wizard. Fix directi
 wizard to the web UI.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
+## UI Automation's tree leaves out windows and controls on a busy machine
+
+Under CPU load, walking UI Automation's tree misses things that are showing: the root element's
+children (`RootElement.FindAll(Children, $byPid)`) left out the open New Collection wizard, and a
+`FindAll`/`FindFirst` over the wizard's descendants left out its name box and Next button, each for
+a minute and more, while `AutomationElement.FromHandle` on the same windows found them at once.
+`helpers/newCollectionWizard.ts` therefore finds the wizard and its controls by window handle
+(`EnumWindows`, `EnumChildWindows`, then `FromHandle`). These helpers still find their windows by
+walking the tree, so each can time out the same way on a busy runner: `messageBox.ts`,
+`nativeDialogs.ts`, `pdfPrint.ts`, `winformsConfirmRecycle.ts`, `winformsJpegWarning.ts` and
+`winformsProblemBox.ts`. Fix direction: one shared PowerShell snippet that lists a process's
+visible top-level windows by handle, used by all of them; inside a pure WinForms dialog, its
+controls by handle too. A common file dialog and a WebView2 have parts with no window of their own,
+which only the tree reaches.
+(Found 2026-12-09 while fixing BL-17421, `collection-duplicate-name.spec.ts`.)
+
 ## The New Collection wizard has no folder of its own under `--e2e`
 
 The wizard makes and checks collections in the real Documents\Bloom, so a test of it puts a
@@ -632,19 +648,6 @@ learned about. Add what that says to this entry, and judge the fix from it.
 
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
 file across runs as a real problem in that file rather than this entry.
-
-## The canvas e2e suite is attach-only, so nothing runs it unattended
-
-`bookEdit/canvas-e2e-tests` drives `http://localhost:8089/bloom/CURRENTPAGE` — a Bloom a
-developer already launched, with the right book open on the right page — and fails fast when
-that URL is not reachable. It has no fixture that launches Bloom, opens a collection, or
-navigates to a canvas page, so it cannot join the nightly's five suites, and canvas
-regressions (drag-to-canvas, element manipulation, the Canvas Tool panel) are only caught
-when someone runs it by hand at a workstation. Fix direction: port the suite onto BloomE2E's
-fixtures (`bloomTest` plus a prepared collection holding a known canvas page); the nightly
-already has everything that shape of suite needs, so after the port, adding it is a config
-edit. Its shared mode (reuse one live page, clean elements back to baseline between tests)
-is worth keeping — page loads are the slow part either way.
 
 ## A component test lost its connection to the dev server, and we cannot say why
 

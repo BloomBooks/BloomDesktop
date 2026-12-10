@@ -364,7 +364,6 @@ const FOLDERS_THAT_ARE_NOT_SOURCE = new Set([
     ".storybook",
     "__tests__",
     "component-tests",
-    "canvas-e2e-tests",
     "inline-images-e2e",
     "test",
     // Playwright's own output. Every Playwright run in src/BloomBrowserUI (the component tests,

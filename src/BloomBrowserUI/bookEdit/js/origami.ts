@@ -21,6 +21,7 @@ import {
 import { isDragGamePage } from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
 import { isInChangeLayoutMode } from "../undo/undoKeys";
+import { localizePageUi } from "./localizePageUi";
 
 $(() => {
     splitPane($("div.split-pane"));
@@ -68,7 +69,9 @@ export function setupOrigami() {
                 setupLayoutMode();
             }
 
-            $(".customPage").find("*[data-i18n]").localize();
+            for (const customPage of Array.from(customPages)) {
+                localizePageUi(customPage as HTMLElement);
+            }
         },
     );
 }

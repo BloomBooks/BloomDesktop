@@ -1365,11 +1365,19 @@ export async function visitXmatterPages(
  * back to Edit, and wait until its page is ready to edit. Leaving the book that was being edited
  * this way is also what makes Bloom save it, so this is how a test leaves one book for another and
  * comes back to see what the first one remembered.
+ *
+ * `editTabTimeoutMs` is how long the switch to the Edit tab may take. Selecting a book makes the
+ * Collections tab draw a preview of every page of it, and Bloom's window takes no click until that
+ * is drawn, so a book of a hundred pages of pictures needs far longer than the default.
  */
-export async function editBook(page: Page, bookFolder: string): Promise<void> {
+export async function editBook(
+    page: Page,
+    bookFolder: string,
+    editTabTimeoutMs?: number,
+): Promise<void> {
     await switchTab(page, "collection");
     await selectBook(page, bookFolder);
-    await switchTab(page, "edit");
+    await switchTab(page, "edit", editTabTimeoutMs);
     await waitForEditablePage(page);
 }
 

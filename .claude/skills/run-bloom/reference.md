@@ -426,8 +426,7 @@ developer's own.
 
 - **Port 8089 is first-come, not per-worktree.** Bloom starts at 8089 and falls forward when it
   is taken, so a second worktree's Bloom lands on 8092/8094 without complaint. Anything that
-  hard-codes 8089 (the canvas e2e suite's default `BLOOM_CANVAS_E2E_URL`) drives whichever Bloom
-  got there first.
+  hard-codes 8089 drives whichever Bloom got there first.
 - **`data-toolid` means two things in the toolbox.** A section header's icon carries the tool's
   canonical id (`canvas`); the panel body carries the persisted "Tool"-suffixed name
   (`canvasTool`). A selector matching both finds the 16px icon first, which reads as "the panel
