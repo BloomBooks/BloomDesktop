@@ -635,6 +635,7 @@ export const BookButton: React.FunctionComponent<{
                         `}
                         contentEditable={true}
                         tabIndex={0}
+                        data-testid="book-rename-box"
                         ref={(renderedElement) =>
                             (renameDiv.current = renderedElement)
                         }

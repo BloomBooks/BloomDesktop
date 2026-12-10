@@ -43,6 +43,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -58,7 +59,7 @@ const BOOK_TITLE = "Preview Language Test";
 test("the language chosen in the Audio or Video preview is the one whose narration plays [Test Case ID 233]", async ({
     bloomApp,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and a fresh Bloom takes
     // the operating system's UI language.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -115,7 +116,7 @@ test("the language chosen in the Audio or Video preview is the one whose narrati
     await choosePreviewLanguage(player, french!);
     await expect
         .poll(() => getAudioVideoRecordingLanguage(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Bloom did not keep French as the language to record the video in.",
         })
@@ -135,7 +136,7 @@ test("the language chosen in the Audio or Video preview is the one whose narrati
     await choosePreviewLanguage(player, english!);
     await expect
         .poll(() => getAudioVideoRecordingLanguage(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "Bloom did not keep English as the language to record the video in.",
         })

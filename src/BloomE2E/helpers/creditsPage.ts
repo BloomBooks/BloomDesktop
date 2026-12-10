@@ -24,6 +24,7 @@ import {
 } from "./bookMaking";
 import { waitForCopyrightDialog } from "./copyrightAndLicense";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 const ORIGINAL_NOTICE_KEY = "originalCopyrightAndLicense";
 const USER_ORIGINAL_NOTICE_KEY = "userOriginalCopyrightAndLicense";
@@ -57,6 +58,18 @@ export function originalCopyrightSentence(page: Page): Locator {
     return editablePageFrame(page)
         .locator(
             `.bloom-page [data-derived="${ORIGINAL_NOTICE_KEY}"], ${UNLOCKED_SENTENCE_GROUP}`,
+        )
+        .first();
+}
+
+/**
+ * The editable box of the sentence about the original book while it is unlocked (see
+ * unlockOriginalCopyrightSentence).
+ */
+export function unlockedOriginalCopyrightBox(page: Page): Locator {
+    return editablePageFrame(page)
+        .locator(
+            `${UNLOCKED_SENTENCE_GROUP} > [data-book="${USER_ORIGINAL_NOTICE_KEY}"]`,
         )
         .first();
 }
@@ -129,7 +142,7 @@ export async function expectOriginalCopyrightSentence(
                     );
                     return matches();
                 },
-                { timeout: 30000 },
+                { timeout: slowed(30000) },
             )
             .toBe(true);
     } catch {
@@ -174,7 +187,7 @@ export async function hoverOriginalCopyrightSentence(
     await originalCopyrightSentence(page).hover();
     const bubble = originalCopyrightHintBubble(page);
     try {
-        await bubble.waitFor({ state: "visible", timeout: 15000 });
+        await bubble.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         throw new Error(
             "Pointing at the sentence about the original book showed no hint bubble with a padlock.",
@@ -231,7 +244,7 @@ async function clickOriginalCopyrightPadlock(
                     .catch(() => undefined);
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Clicking the ${expected} padlock did not ${becomesEditable ? "unlock" : "lock"} the sentence about the original book.`,
             },
         )
@@ -295,7 +308,7 @@ export async function openCopyrightDialogFromCreditsPage(
         .locator(".qtip a[href*='showCopyrightAndLicenseDialog']")
         .first();
     try {
-        await link.waitFor({ state: "visible", timeout: 15000 });
+        await link.waitFor({ state: "visible", timeout: slowed(15000) });
     } catch {
         throw new Error(
             'Pointing at the credits page\'s copyright block showed no "Click to Edit Copyright & License" bubble.',

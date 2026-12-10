@@ -42,6 +42,7 @@ import {
     waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -56,7 +57,7 @@ const sentences = ["The cat sat down.", "The dog ran away."];
 test("switches recording modes only as the rules allow [Test Case ID 482]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     // "By Whole Text Box" is a Pro-tier feature (FeatureRegistry's WholeTextBoxAudio), and so is
     // Import Recording, which this test uses to give the box a whole-text-box recording.
@@ -112,7 +113,7 @@ test("switches recording modes only as the rules allow [Test Case ID 482]", asyn
         await importNarration(page, bookFolder, group, "en");
         await expect
             .poll(() => isCheckEnabled(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The tool never enabled Check after the import, so it does not know the box has a recording.",
             })
@@ -121,7 +122,7 @@ test("switches recording modes only as the rules allow [Test Case ID 482]", asyn
 
         await expect
             .poll(() => isRecordingModeEnabled(page, "By Sentence"), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "By Sentence stayed enabled although the text box holds a whole-text-box recording.",
             })
@@ -149,13 +150,13 @@ test("switches recording modes only as the rules allow [Test Case ID 482]", asyn
         await clickClearRecording(page);
         await expect
             .poll(() => fs.existsSync(wholeBoxRecording), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Clear did not delete the whole-text-box recording ${wholeBoxRecording}.`,
             })
             .toBe(false);
         await expect
             .poll(() => isRecordingModeEnabled(page, "By Sentence"), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "By Sentence stayed disabled after Clear.",
             })
             .toBe(true);
@@ -178,7 +179,7 @@ test("switches recording modes only as the rules allow [Test Case ID 482]", asyn
         await clickInGroup(page, group, "en");
         await expect
             .poll(() => isCheckEnabled(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The tool never enabled Check for the recorded sentence, so it does not know about the recording.",
             })

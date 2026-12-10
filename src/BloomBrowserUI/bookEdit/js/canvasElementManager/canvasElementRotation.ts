@@ -155,28 +155,6 @@ export function getHandleCursorForRotation(
     return kAxisCursors[index % 4];
 }
 
-// True if the point (in the coordinate system of the element's offsetParent, which is what
-// offsetLeft/offsetTop are measured in) is inside this canvas element, taking its rotation
-// into account. comicaljs tests the un-rotated offset box, so the page code has to do this
-// itself for rotated elements.
-export function isPointInsideRotatedCanvasElement(
-    canvasElement: HTMLElement,
-    x: number,
-    y: number,
-): boolean {
-    const degrees = getCanvasElementRotation(canvasElement);
-    const left = canvasElement.offsetLeft;
-    const top = canvasElement.offsetTop;
-    const width = canvasElement.offsetWidth;
-    const height = canvasElement.offsetHeight;
-    const centerX = left + width / 2;
-    const centerY = top + height / 2;
-    // Rotating the point back by the element's angle puts it in the same frame as the
-    // un-rotated box, where the test is a simple rectangle containment.
-    const local = unrotateVector(x - centerX, y - centerY, degrees);
-    return Math.abs(local.x) <= width / 2 && Math.abs(local.y) <= height / 2;
-}
-
 // The editable text the user clicked on inside a rotated canvas element, or undefined. A rotated
 // element is a stacking context, so the comicaljs canvas lies over everything inside it and is
 // what the browser hits; the click's target is then that canvas and not the text. The caller

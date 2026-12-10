@@ -5,7 +5,15 @@ import { Link } from "../../../../react_components/link";
 import { ReaderStage } from "../ReaderSettings";
 import { kBloomBlue } from "../../../../utils/colorUtils";
 import { ReaderDialogTextarea } from "./ReaderDialogTextarea";
-import { commonHeaderStyles, commonTextStyles } from "./readerDialogShared";
+import {
+    commonHeaderStyles,
+    commonTextStyles,
+    ILanguageFont,
+    languageTextStyles,
+    letterButtonSide,
+    letterGridColumns,
+    languageTextBoxHeight,
+} from "./readerDialogShared";
 
 /**
  * The Decodable Stages tab as it looks when the collection defines its stages by letters: the
@@ -17,7 +25,7 @@ import { commonHeaderStyles, commonTextStyles } from "./readerDialogShared";
  */
 export const StageLettersEditor: React.FunctionComponent<{
     stage: ReaderStage;
-    fontName: string;
+    languageFont: ILanguageFont;
     allLetters: string[];
     stageLetters: Set<string>;
     previousLetters: Set<string>;
@@ -29,6 +37,9 @@ export const StageLettersEditor: React.FunctionComponent<{
     <div
         css={css`
             min-width: 0;
+            /* Larger letters at the language's tool size can take more rows than the dialog
+               has room for, so the column scrolls. */
+            overflow-y: auto;
             padding: 22px;
         `}
     >
@@ -48,8 +59,8 @@ export const StageLettersEditor: React.FunctionComponent<{
             extraStyles={css`
                 display: block;
                 width: 325px;
-                height: 35px;
-                font-family: ${props.fontName};
+                height: ${languageTextBoxHeight(props.languageFont, "35px", 1)};
+                ${languageTextStyles(props.languageFont)}
             `}
         />
         <div
@@ -92,7 +103,9 @@ export const StageLettersEditor: React.FunctionComponent<{
             <div
                 css={css`
                     display: grid;
-                    grid-template-columns: repeat(7, 46px);
+                    grid-template-columns: ${letterGridColumns(
+                        props.languageFont,
+                    )};
                     gap: 8px;
                 `}
             >
@@ -111,8 +124,12 @@ export const StageLettersEditor: React.FunctionComponent<{
                             data-testid={`reader-setup-letter-${letter}`}
                             onClick={() => props.selectLetter(letter)}
                             css={css`
-                                width: 46px;
-                                height: 46px;
+                                width: ${letterButtonSide(
+                                    props.languageFont,
+                                )}px;
+                                height: ${letterButtonSide(
+                                    props.languageFont,
+                                )}px;
                                 border: ${isCurrent || isPrevious
                                     ? `1px solid ${kBloomBlue}`
                                     : "1px solid #e2e5e7"};
@@ -120,8 +137,10 @@ export const StageLettersEditor: React.FunctionComponent<{
                                 background: ${isCurrent ? kBloomBlue : "white"};
                                 color: ${textColor};
                                 cursor: ${isPrevious ? "default" : "pointer"};
-                                font-family: ${props.fontName};
-                                font-size: 14pt;
+                                ${languageTextStyles(
+                                    props.languageFont,
+                                    "14pt",
+                                )}
                                 overflow: hidden;
                             `}
                         >

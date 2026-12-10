@@ -1,9 +1,67 @@
-import { describe, expect, it } from "vitest";
+import { act } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { hideColorPickerDialog } from "./colorPickerDialog";
+vi.mock("../../utils/bloomApi", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../utils/bloomApi")>()),
+    get: vi.fn(),
+    postJson: vi.fn(),
+}));
+
+import { postJson } from "../../utils/bloomApi";
+import { getTestRoot, removeTestRoot } from "../../utils/testHelper";
+import { BloomPalette } from "./bloomPalette";
+import { IColorInfo } from "./colorSwatch";
+import {
+    hideColorPickerDialog,
+    showColorPickerDialog,
+} from "./colorPickerDialog";
 
 describe("colorPickerDialog", () => {
+    afterEach(() => {
+        act(() => hideColorPickerDialog());
+        removeTestRoot();
+        vi.clearAllMocks();
+    });
+
     it("does not throw if hide is called before show", () => {
         expect(() => hideColorPickerDialog()).not.toThrow();
+    });
+
+    it("leaves the caller's color as it is when OK adds it to the palette", () => {
+        // The Canvas tool passes its own background color object; a transparent one is not in
+        // the Text Background palette, so OK adds it there.
+        const callersColor: IColorInfo = {
+            colors: ["transparent"],
+            opacity: 0,
+        };
+        act(() =>
+            showColorPickerDialog(
+                {
+                    localizedTitle: "Background Color",
+                    transparency: true,
+                    initialColor: callersColor,
+                    palette: BloomPalette.TextBackground,
+                    onChange: () => {},
+                    onInputFocus: () => {},
+                },
+                getTestRoot(),
+            ),
+        );
+        // A dialog that an earlier test closed can still be in the document while MUI
+        // animates it away, so take the OK button of the newest one.
+        const okButton = Array.from(
+            document.querySelectorAll<HTMLElement>('[data-testid="dialog-ok"]'),
+        ).at(-1);
+        if (!okButton)
+            throw new Error("The color picker dialog showed no OK button");
+
+        act(() => okButton.click());
+
+        // Sanity check: OK did add the color to the palette, in its persisted form.
+        expect(postJson).toHaveBeenCalledWith(
+            "settings/addCustomPaletteColor?palette=overlay-background",
+            { colors: ["#000000"], opacity: 0 },
+        );
+        expect(callersColor).toEqual({ colors: ["transparent"], opacity: 0 });
     });
 });

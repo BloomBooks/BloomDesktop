@@ -38,10 +38,7 @@ import {
     typeInGroup,
     type IBookPage,
 } from "../helpers/bookMaking";
-import {
-    copyAllTextOfBoxToClipboard,
-    pasteFromClipboard,
-} from "../helpers/clipboard";
+import { copyFromSelection, pasteFromClipboard } from "../helpers/clipboard";
 import { setBranding } from "../helpers/collectionSettings";
 import { moveCaretToEnd } from "../helpers/keys";
 import { duplicatePageWithButton } from "../helpers/pageList";
@@ -180,7 +177,8 @@ test("copying narrated pages and text leaves no duplicate audio ids [Test Case I
     // by sentence, and into the box recorded as a whole.
     await goToPage(page, sentencePage.id);
     const sourceBox = await clickInGroup(page, kTextGroup, "en");
-    const copied = await copyAllTextOfBoxToClipboard(page, sourceBox);
+    await sourceBox.press("Control+a");
+    const copied = await copyFromSelection(page);
     for (const id of sentenceIds)
         expect(
             copied.html,

@@ -68,7 +68,10 @@ export class CheckItem extends React.Component<IProps, IState> {
     public render() {
         const labelKey = "AccessibilityCheck." + this.props.apiCheckName;
         return (
-            <li className={`checkItem ${this.state.checkResult.resultClass}`}>
+            <li
+                className={`checkItem ${this.state.checkResult.resultClass}`}
+                data-testid={`a11y-check-${this.props.apiCheckName}`}
+            >
                 <Label l10nKey={labelKey}>{this.props.label}</Label>
                 <ul>
                     {

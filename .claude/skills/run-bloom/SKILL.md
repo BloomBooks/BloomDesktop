@@ -42,7 +42,9 @@ node .claude/skills/run-bloom/launcherControl.mjs --restart --wait-ready --json
 
 The only way: never ask the human to quit and restart, never kill and relaunch by hand. It
 returns the fresh ports. Front-end (`.ts`/`.tsx`/`.less`) edits need no restart; the Vite dev
-server pushes them into the running Bloom.
+server pushes them into the running Bloom. If a Vite full reload leaves the window blank ("File
+not found"), use `--restart`, and never reload the page yourself (`reference.md`, "Never reload
+the workspace page").
 
 ## 3. Drive it
 
@@ -59,6 +61,9 @@ inside the iframe named `page`. Drive the UI by clicking and typing; use Bloom's
 scripted batch setup, from inside the page (`reference.md`, "Driving Bloom HTTP APIs over CDP").
 To build an Android app on Publish > Apps (Build stays disabled until Customize's required
 settings are filled in), follow `reference.md`, "Building an app (Publish > Apps)".
+`driveCollectionSettings.mjs` has helpers for driving the Collection Settings dialog (its pages,
+More pages, lists, checkboxes, the language chooser, OK/Restart), the Edit tab's page list and the
+reader tools; its header shows how to import them.
 **Never guess an endpoint name**, not even a plausible one like `book/info`, and never send a
 request just to see whether an endpoint exists: an unknown endpoint raises a modal "Cannot Find API
 Endpoint" dialog on the developer's screen. Before calling any endpoint, find where it is

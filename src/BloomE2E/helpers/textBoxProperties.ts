@@ -9,6 +9,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { setChangeLayoutMode } from "./origami";
 import type { VerticalAlignment } from "./textBoxScrollBars";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The languages the dialog's Language tab offers a text box, by the value of each radio button,
@@ -45,7 +46,7 @@ export async function openTextBoxProperties(
         .nth(textBoxIndex)
         .click();
     const dialog = textBoxPropertiesDialog(page);
-    await dialog.waitFor({ state: "visible", timeout: 15000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(15000) });
     return dialog;
 }
 
@@ -60,7 +61,7 @@ export async function closeTextBoxProperties(page: Page): Promise<void> {
     await expect(
         textBoxPropertiesDialog(page),
         "Clicking outside the Text Box Properties dialog did not close it.",
-    ).toBeHidden({ timeout: 15000 });
+    ).toBeHidden({ timeout: slowed(15000) });
 }
 
 /**
@@ -72,7 +73,7 @@ export async function getCheckedTextBoxLanguage(
 ): Promise<TextBoxLanguage> {
     const value = await textBoxPropertiesDialog(page)
         .locator('input[name="languageRadioGroup"]:checked')
-        .getAttribute("value", { timeout: 15000 });
+        .getAttribute("value", { timeout: slowed(15000) });
     const choice = (Object.keys(LANGUAGE_VALUE) as TextBoxLanguage[]).find(
         (key) => LANGUAGE_VALUE[key] === value,
     );
@@ -146,6 +147,52 @@ export async function setTextBoxVerticalAlignment(
         button,
         `The "${alignment}" alignment in Text Box Properties did not become selected.`,
     ).toHaveClass(/selectedIcon/);
+    await closeTextBoxProperties(page);
+    await setChangeLayoutMode(page, false);
+}
+
+/** A border style on the Borders & Background tab, by the id of its button without "borderstyle-". */
+export type TextBoxBorderStyle =
+    | "none"
+    | "black"
+    | "black-round"
+    | "gray"
+    | "gray-round";
+
+/** A background on the Borders & Background tab, by the id of its button without "background-". */
+export type TextBoxBackground = "none" | "gray";
+
+/**
+ * Give the first text box on the page being edited this border style and background, the way a
+ * person does: turn Change Layout on, open the box's Text Box Properties, click the border style
+ * and the background on the Borders & Background tab, click outside the dialog to close it, and
+ * turn Change Layout off again. The sides of the border are left as the dialog sets them: on a box
+ * that had no sides turned off, which is every box until someone turns one off, choosing a style
+ * draws all four. Returns once Bloom has rebuilt the page.
+ */
+export async function setTextBoxBorderAndBackground(
+    page: Page,
+    borderStyle: TextBoxBorderStyle,
+    background: TextBoxBackground,
+): Promise<void> {
+    await setChangeLayoutMode(page, true);
+    const dialog = await openTextBoxProperties(page);
+    await dialog
+        .locator(
+            'h2.tab[data-i18n="EditTab.TextBoxProperties.BordersAndBackground"]',
+        )
+        .click();
+    for (const id of [
+        `borderstyle-${borderStyle}`,
+        `background-${background}`,
+    ]) {
+        const button = dialog.locator(`#${id}`);
+        await button.click();
+        await expect(
+            button,
+            `The "${id}" button in Text Box Properties did not become selected.`,
+        ).toHaveClass(/selectedIcon/);
+    }
     await closeTextBoxProperties(page);
     await setChangeLayoutMode(page, false);
 }

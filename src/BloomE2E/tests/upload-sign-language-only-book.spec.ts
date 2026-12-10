@@ -52,6 +52,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 const kSignLanguageTemplate = "Sign Language";
 const kSignLanguage = "ase";
@@ -83,7 +84,7 @@ test.describe("uploading a sign-language-only book to dev.bloomlibrary.org", () 
     }) => {
         skipIfNoLibraryPassword();
         // One real upload with a video re-encoding before it.
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.

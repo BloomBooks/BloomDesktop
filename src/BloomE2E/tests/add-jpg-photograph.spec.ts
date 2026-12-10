@@ -2,10 +2,10 @@
 // same pixels, and asks nothing about it. Bloom warns about a JPEG only when it looks like line
 // art saved in the wrong format, which it judges from three rows of the picture: one row more than
 // half white, and no row with more than 100 colours (JpegWarningDialog.ShouldWarnAboutJpeg). It
-// checks this when a JPEG is pasted with the picture menu's Paste image
-// (EditingView.ShouldBailOutBecauseUserAgreedNotToUseJpeg); the Image Chooser adds one without
-// checking (BL-17237). The book's folder keeps a JPEG as it is, adding only the picture's licence
-// and credits to its metadata (ImageUtils.ProcessAndSaveImageIntoFolder).
+// checks this when a JPEG is pasted with the picture menu's Paste image and when one is added with
+// the Image Chooser (EditingView.ShouldBailOutBecauseUserAgreedNotToUseJpeg). The book's folder
+// keeps a JPEG as it is, adding only the picture's licence and credits to its metadata
+// (ImageUtils.ProcessAndSaveImageIntoFolder).
 //
 // Automates the manual test "Add JPG Photograph" (Test Case ID 265).
 //
@@ -13,8 +13,10 @@
 // with a white sky over half of each row and a colourful scene beside it, so that only their
 // colours tell Bloom they are not line art. It adds one photo with the Image Chooser and another
 // with Paste image, and checks each time that the page shows it, that no JPEG Warning box opens,
-// and that the book's folder holds a JPEG with that photo's pixels. Bloom showing a problem fails
-// the test on its own: the suite fails any test during which Bloom reports one.
+// and that the book's folder holds a JPEG with that photo's pixels. (A box from the Image Chooser
+// would hold its reply, so the chooser would not close and the test would fail on that.) Bloom
+// showing a problem fails the test on its own: the suite fails any test during which Bloom
+// reports one.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -39,6 +41,7 @@ import {
 import { compareEncodedPictures } from "../helpers/paintedPixels";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { answerJpegWarning } from "../helpers/winformsJpegWarning";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "add-jpg-photograph", languages: ["en"] },
@@ -54,7 +57,7 @@ const PHOTO_SIZE = { width: 640, height: 480 };
 // How long to watch for a JPEG Warning box after Paste image: as long as the test waits for the
 // pasted picture. Bloom shows the box, when it shows one, while it handles the paste, before the
 // picture reaches the page (EditingView's paste handler), so the picture showing ends the watch.
-const PASTE_WAIT_MS = 60000;
+const PASTE_WAIT_MS = slowed(60000);
 const JPEG_SIGNATURE = "ffd8ff";
 
 /**
@@ -230,7 +233,7 @@ test("a photograph saved as a JPEG goes into the book as it is, with no JPEG war
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture menu's and the Image Chooser's helpers find them by English labels, and a fresh
     // Bloom takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);

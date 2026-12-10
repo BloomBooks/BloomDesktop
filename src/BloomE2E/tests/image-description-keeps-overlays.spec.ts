@@ -46,6 +46,7 @@ import {
 import { chooseImageFile } from "../helpers/images";
 import { enableToolForBook, hideToolbox } from "../helpers/toolbox";
 import { chooseVideoFileFromCanvasMenu, SHORT_VIDEO } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -226,7 +227,7 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const overlays = await step(
         "Make a page with a picture and put a speech bubble, a caption, a video and a picture over it",
@@ -362,7 +363,7 @@ test("the Image Description tool keeps a picture's overlays, shrunk with the pic
                     {
                         message:
                             "the picture should be drawn at half its size while the tool is open",
-                        timeout: 15000,
+                        timeout: slowed(15000),
                     },
                 )
                 .toBe(0.5);

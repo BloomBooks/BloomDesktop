@@ -30,8 +30,10 @@ import {
     expectPictureSelected,
     getFocusedGroupIndex,
     getSourceBubbleStates,
+    scrollSourceBubbleIntoView,
     waitForSourceBubbleSetup,
 } from "../helpers/sourceBubbles";
+import { slowed } from "../fixtures/slowMode";
 
 const kVernacular = "tpi";
 
@@ -102,69 +104,6 @@ async function getGroupAndBubble(
 }
 
 /**
- * Scroll the page frame as a person would to look at the group's source bubble, wait for the
- * bubble to hold still, and say whether the whole bubble then lies within the frame's view. A
- * bubble that lies beyond the edge of the frame at a small window size is still one a person can
- * see by scrolling to it.
- */
-async function scrollBubbleIntoView(
-    page: Page,
-    groupIndex: number,
-): Promise<boolean> {
-    const frame = editablePageFrame(page);
-    // Where the bubble lies in the frame's view, and whether all of it is in the view.
-    const read = () =>
-        frame.evaluate((groupIndex) => {
-            const group = document.querySelectorAll(".bloom-translationGroup")[
-                groupIndex
-            ];
-            const bubbleId = group?.getAttribute("aria-describedby");
-            const bubble = bubbleId ? document.getElementById(bubbleId) : null;
-            if (!bubble) return { at: "none", inView: false };
-            const r = bubble.getBoundingClientRect();
-            return {
-                at: [r.left, r.top, r.width, r.height].join(","),
-                inView:
-                    r.width > 0 &&
-                    r.height > 0 &&
-                    r.left >= -1 &&
-                    r.top >= -1 &&
-                    r.right <= document.documentElement.clientWidth + 1 &&
-                    r.bottom <= document.documentElement.clientHeight + 1,
-            };
-        }, groupIndex);
-    await frame.evaluate((groupIndex) => {
-        const group = document.querySelectorAll(".bloom-translationGroup")[
-            groupIndex
-        ];
-        const bubbleId = group?.getAttribute("aria-describedby");
-        const bubble = bubbleId ? document.getElementById(bubbleId) : null;
-        bubble?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }, groupIndex);
-    // qTip slides a bubble to its new place over 200 ms after a scroll (the effect in
-    // jquery.qtip.js's position defaults), so wait until the bubble holds still.
-    let last = "";
-    let inView = false;
-    await expect
-        .poll(
-            async () => {
-                const now = await read();
-                const steady = now.at === last;
-                last = now.at;
-                inView = now.inView;
-                return steady;
-            },
-            {
-                timeout: 15000,
-                intervals: [100],
-                message: "The source bubble never held still after the scroll.",
-            },
-        )
-        .toBe(true);
-    return inView;
-}
-
-/**
  * Check that the text box's source bubble shows in full (not cut down, as Bloom cuts the bubble of a
  * group without the focus when bubbles might overlap) and, when `toTheRight`, that it lies to the
  * right of the text box, level with it. `when` says what the focus is, for the failure message.
@@ -177,12 +116,16 @@ async function expectBubbleShows(
 ): Promise<void> {
     await expect
         .poll(async () => (await getSourceBubbleStates(page))[groupIndex], {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${when}, the text box's source bubble does not show in full.`,
         })
         .toBe("full");
     expect(
-        await scrollBubbleIntoView(page, groupIndex),
+        await scrollSourceBubbleIntoView(
+            page,
+            ".bloom-translationGroup",
+            groupIndex,
+        ),
         `${when}, the source bubble cannot be brought into the Edit tab's view, even by scrolling.`,
     ).toBe(true);
     if (!toTheRight) return;
@@ -234,7 +177,7 @@ async function expectBubbleShowsWhateverHasFocus(
     await clickOutsidePage(page);
     await expect
         .poll(() => getFocusedGroupIndex(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `At ${size}, the text box kept the insertion point after a click outside the page.`,
         })
         .not.toBe(groupIndex);
@@ -277,7 +220,7 @@ test("the source bubble shows whatever has the focus at Ebook 16x9 Landscape and
         .poll(
             async () => (await getGroupAndBubble(page, groupIndex)) !== null,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "At Ebook 9x16 Portrait, Bloom never made the text box's source bubble.",
             },

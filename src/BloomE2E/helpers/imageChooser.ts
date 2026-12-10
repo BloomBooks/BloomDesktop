@@ -15,6 +15,7 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { armFileChooser } from "./talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 const kOpenFileLabel = "Open File...";
 const kUseThisImageLabel = "Use this image";
@@ -32,7 +33,7 @@ function chooserIn(frame: Frame | Page): Locator {
 }
 
 /** Wait until the Image Chooser is showing, and return it, in whichever document holds it. */
-async function waitForImageChooser(page: Page): Promise<Locator> {
+export async function waitForImageChooser(page: Page): Promise<Locator> {
     const candidates = [chooserIn(editablePageFrame(page)), chooserIn(page)];
     let found: Locator | undefined;
     await expect
@@ -47,7 +48,7 @@ async function waitForImageChooser(page: Page): Promise<Locator> {
                 return false;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The Image Chooser, with its "${kOpenFileLabel}" button, never showed.`,
             },
         )
@@ -75,7 +76,7 @@ export async function pickFileInImageChooser(
         use,
         `After "${kOpenFileLabel}" was answered with ${filePath}, the Image Chooser never ` +
             `enabled "${kUseThisImageLabel}", so it did not take the file.`,
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     return { chooser, use };
 }
 
@@ -85,7 +86,37 @@ export async function cancelImageChooser(chooser: Locator): Promise<void> {
     await expect(
         chooser,
         `The Image Chooser stayed open after "${kCancelLabel}".`,
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
+}
+
+/** The ways a person closes the Image Chooser without using a picture. */
+export type ImageChooserCloseWay = "Escape key" | "close button" | "Cancel";
+
+/**
+ * Close the Image Chooser `chooser` the way `how` says, and wait until it has gone: by pressing
+ * Escape, by clicking the x at the top right of its title bar (BloomDialog's DialogTitle, labeled
+ * "Close"), or by clicking its Cancel button.
+ */
+export async function closeImageChooser(
+    page: Page,
+    chooser: Locator,
+    how: ImageChooserCloseWay,
+): Promise<void> {
+    switch (how) {
+        case "Escape key":
+            await page.keyboard.press("Escape");
+            break;
+        case "close button":
+            await chooser.getByRole("button", { name: "Close" }).click();
+            break;
+        case "Cancel":
+            await chooser.getByRole("button", { name: kCancelLabel }).click();
+            break;
+    }
+    await expect(
+        chooser,
+        `The Image Chooser stayed open after the ${how}.`,
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -107,7 +138,7 @@ export async function chooseFileInImageChooser(
         chooser,
         `The Image Chooser stayed open after "${kUseThisImageLabel}". It stays open when Bloom ` +
             `could not add the picture, and shows a message saying so.`,
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** What the Image Chooser shows about the picture it offers (bloom-image-gallery's ImageDetails). */
@@ -131,12 +162,12 @@ export async function readChooserPictureDetails(
     await expect(
         preview,
         "The Image Chooser shows no preview of the picture it offers.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await expect
         .poll(
             () => preview.evaluate((img) => (img as HTMLImageElement).complete),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The Image Chooser's preview never finished loading.",
             },
         )

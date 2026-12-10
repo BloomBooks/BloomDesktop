@@ -10,6 +10,7 @@ using Bloom.Edit;
 using Bloom.SafeXml;
 using Bloom.ToPalaso;
 using Bloom.Utils;
+using NAudio.Wave;
 using SIL.CommandLineProcessing;
 using SIL.IO;
 using SIL.Progress;
@@ -159,6 +160,44 @@ namespace Bloom.Publish
             if (!RobustFile.Exists(recordablePath))
                 return null;
             return MakeCompressedAudio(recordablePath);
+        }
+
+        /// <summary>
+        /// The length in seconds of the recording of this segment in the book's audio folder, or
+        /// 0 when the segment has no recording or its length cannot be read. Prefers the .mp3,
+        /// which is what a published book plays.
+        /// </summary>
+        public static double GetRecordingSeconds(string bookFolderPath, string recordingSegmentId)
+        {
+            var root = GetAudioFolderPath(bookFolderPath);
+            foreach (
+                var ext in new[]
+                {
+                    AudioRecording.kPublishableExtension,
+                    AudioRecording.kRecordableExtension,
+                }
+            )
+            {
+                var path = Path.Combine(root, Path.ChangeExtension(recordingSegmentId, ext));
+                if (!RobustFile.Exists(path))
+                    continue;
+                try
+                {
+                    using (
+                        WaveStream reader =
+                            ext == AudioRecording.kPublishableExtension
+                                ? new Mp3FileReader(path)
+                                : new WaveFileReader(path)
+                    )
+                        return reader.TotalTime.TotalSeconds;
+                }
+                catch (Exception e)
+                {
+                    // A damaged file should not stop publishing; the page keeps its default time.
+                    Logger.WriteError("Could not read the length of " + path, e);
+                }
+            }
+            return 0;
         }
 
         public static bool DoesAudioExistForSegment(

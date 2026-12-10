@@ -42,6 +42,7 @@ import {
     sourceBubbleOverlapsPicture,
 } from "../helpers/sourceBubbles";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "source-bubble-cursor-focus", languages: ["es"] },
@@ -463,7 +464,7 @@ async function expectFocusInGroup(
 ): Promise<void> {
     await expect
         .poll(() => getFocusedGroupIndex(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${says} Bloom did not put the insertion point in text box ${group + 1} of the page.`,
         })
         .toBe(group);
@@ -505,7 +506,7 @@ test("the insertion point and the source bubbles follow the clicks on each kind 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
 
     const downloaded = await step(
         "Download the case's book from the Bloom Library sandbox into the collection",

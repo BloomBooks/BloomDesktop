@@ -19,11 +19,17 @@ House rules:
 
 ---
 
-## 2026-11-30 — Browser vitest project dies when Windows reserves port 63315
+## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
 
-- **Cut:** The `browser` vitest project serves on vitest's default port 63315. Once WSL or Hyper-V has started, Windows can reserve 63300–63399 (`netsh int ipv4 show excludedportrange protocol=tcp`), and every `*.browser.spec.ts` run then reports "no tests" with `listen EACCES ::1:63315`; `--browser.api.port` on the command line does not reach the project.
-- **Idea:** Give the browser project an explicit `browser.api.port` outside the ranges Windows hands out, or let an env var set it.
-- **Context:** BL-17157 preflight, after a stray WSL launch. Claude Opus 5.5.
+- **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
+- **Idea:** a `launcherControl.mjs --show` (or a `showBloomWindow.ps1`) that moves this worktree's Bloom shell window onto a named monitor and activates it; mention it in the run-bloom SKILL.md.
+- seen again 2026-12-07: turning on an experimental feature (Tables, `[RequiresRestart]`) reopened the Shell window in the same process, off-screen again, so the developer lost Bloom a second time mid-test.
+
+## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
+
+- **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
+- **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
+- **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
 
 ## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
 
@@ -36,12 +42,6 @@ House rules:
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
 - **Idea:** Before the shards start, read the previous night's `e2e-junit-shard-*` artifacts, total each spec file's time, and deal the files out longest-first to the shard with the least time so far; each shard runs `playwright test <its files>`, falling back to `--shard` when no timings are available.
 - **Context:** BL-17210 (PR #8889), which went to 12 shards with a 3-hour limit instead.
-
-## 2026-11-30 — Many BloomE2E tests raise their own timeout far above the 3-minute default
-
-- **Cut:** About 260 spec files call `test.setTimeout`, some to many minutes, so a test that hangs there costs that long before it fails. `derivative-page-numbers.spec.ts:87` raises its timeout to 20 minutes and took 20.0 minutes (and passed) in [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606).
-- **Idea:** List the tests whose timeout is above about 5 minutes with how long each really takes in the nightly, and shorten the slow ones (or split them) so their timeouts can come down.
-- **Context:** BL-17210 (PR #8889).
 
 ## 2026-11-23 — An e2e failure's "bloom-log" is often another Bloom's log
 
@@ -164,40 +164,6 @@ House rules:
 - **Idea:** Find what differs when `watchBloomExe.mjs` spawns dotnet watch (`--vite-port`/`--label` args, control-port env, stdout piping) and make the launcher print dotnet watch's later output or the Bloom PID's window titles when it gives up, so the failure is diagnosable. Consider making the timeout configurable.
 - **Context:** worktree Format-Gear-Positioning-356 at the Version6.5 tip, while fixing BL-16809; hit by Claude.
 - seen again 2026-09-22: main worktree `C:\github\BloomDesktop` on Version6.5, three launches in a row, this time with `--nowatch`, so the `dotnet watch` layer is not the culprit. The log stops after `dotnet PID: <n>`. Running `node ./src/BloomBrowserUI/scripts/dev.mjs --port 51990` and then `dotnet run --project src/BloomExe/BloomExe.csproj -- --automation --vite-port 51990` by hand reached the marker in about 20s and drove fine for an hour. Worth ruling out stdout piping from a plain `dotnet run` child before anything else. Hit by Claude while doing BL-16893.
-
-## 2026-09-04 — An e2e test cannot use a data-testid you just added to the front end
-- **Cut:** `src/BloomE2E` launches a real `Bloom.exe`, and that Bloom loads its UI from the
-  shared `output\browser`, not from a Vite dev server. So a `data-testid` added to a `.tsx`
-  file is invisible to the test until someone repopulates `output\browser` with a full
-  `pnpm build`, which AGENTS.md tells agents not to run, because it wrecks the dev server and
-  the Bloom the developer has running against it. The add-e2e-test skill says to prefer a
-  testid over matching an English label, and the environment says the testid cannot take
-  effect. The failure does not look like a build problem: the locator finds nothing, in a
-  Bloom whose markup is correct in the source you are reading, so it reads as a wrong selector
-  and you go looking for a different one. Cost, roughly an hour, twice.
-- **Workaround:** start a Vite dev server on port 5173 and set `BLOOM_E2E_VITE_PORT=5173` for
-  the run (README, "Testing a front-end change"). That needs 5173 free, which it was not here:
-  another project's dev server held it. Failing that, match an English `aria-label` the front
-  end already writes, or ask the developer to run the full build once no Bloom is running from
-  that worktree.
-- **Idea:** have the e2e fixture build the front end into its own tree (the way
-  `build/agent-vite.sh` already does) and point the Bloom it launches at that, so a test runs
-  against the source in the worktree rather than against whatever was last built, on whatever
-  port is free.
-- **Context:** the Add-Tables branch's e2e tests, 2026-09-04; ported to the e2e-infrastructure
-  branch with the tests' helpers.
-- **Update 2026-09-05:** the fixture now refuses to launch a Bloom whose bundle, or whose
-  `Bloom.dll`, is older than its source, and names the newer file (`assertBuildIsNotStale` in
-  `src/BloomE2E/fixtures/launchBloom.ts`). The stale build still has to be rebuilt by hand, or
-  bypassed with `BLOOM_E2E_VITE_PORT`, but it can no longer fail a test in silence.
-- **Seen again 2026-09-07:** the `BLOOM_E2E_VITE_PORT` escape covers only the front end. A C#
-  edit makes `Bloom.dll` stale, and `build/agent-dotnet.sh` cannot clear it: it builds into a
-  private per-terminal tree by design, while `assertBuildIsNotStale` reads
-  `output\Debug\AnyCPU\Bloom.dll`. So the only way through is a plain
-  `dotnet build src/BloomExe/BloomExe.csproj`, which needs the developer's Bloom stopped first
-  (MSB3027) -- the one thing AGENTS.md otherwise arranges for agents never to have to do. Cost
-  here: 16 failed tests and a full suite run. Worth saying in the fixture's error text, which
-  names the file but not how to rebuild it.
 
 ## 2026-09-02 — Two BloomE2E sessions on one machine compete for the same port block
 
@@ -374,3 +340,14 @@ content-copy steps the tests need.
   holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
   `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
   its own test host, or say that an orphan is still holding the tree.
+
+## 2026-12-08 — run-bloom: driveCollectionSettings.mjs misses a Bloom that restarted
+
+- **Cut:** After a collection restart, WebView2 listened for CDP only on `[::1]:8094`, but
+  `driveCollectionSettings.mjs` connects to `127.0.0.1`, so it reported "No Bloom main window".
+  And while the collection reopens, its `saveCollectionSettings` wait (and any script) asking
+  `api/collection/settings` raises a native "Cannot Find API Endpoint" message box that keeps
+  Bloom from reopening until someone closes it.
+- **Idea:** Connect to `localhost` (as the other run-bloom scripts can), and wait on the
+  launcher's status or `common/instanceInfo` rather than a collection endpoint during a restart.
+- **Context:** BL-17193, checking what a user sees when tables are unavailable.

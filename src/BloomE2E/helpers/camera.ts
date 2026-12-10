@@ -45,6 +45,76 @@ export async function watchCameraRequests(page: Page): Promise<void> {
     });
 }
 
+interface IUnpluggedCamera {
+    pluggedIn: boolean;
+    refusedRequests: number;
+}
+
+/**
+ * Make the toolbox's document find no camera, as on a machine with none plugged in: until
+ * plugInCamera, every getUserMedia call there fails with the NotFoundError that Chromium gives
+ * when there is no camera at all. Call it before anything turns the camera on, under a Bloom
+ * launched with test.use({ fakeCamera: true }), whose made-up camera then stands for the one
+ * that plugInCamera plugs in. Combine it with watchCameraRequests by calling this one second.
+ */
+export async function unplugCamera(page: Page): Promise<void> {
+    await toolboxFrame(page).evaluate(() => {
+        const w = window as unknown as {
+            e2eUnpluggedCamera?: IUnpluggedCamera;
+        };
+        if (w.e2eUnpluggedCamera)
+            throw new Error("The toolbox's camera is already unplugged.");
+        const camera: IUnpluggedCamera = {
+            pluggedIn: false,
+            refusedRequests: 0,
+        };
+        w.e2eUnpluggedCamera = camera;
+        const devices = navigator.mediaDevices;
+        const getUserMedia = devices.getUserMedia.bind(devices);
+        devices.getUserMedia = async (constraints) => {
+            if (!camera.pluggedIn) {
+                camera.refusedRequests++;
+                throw new DOMException(
+                    "Requested device not found",
+                    "NotFoundError",
+                );
+            }
+            return getUserMedia(constraints);
+        };
+    });
+}
+
+/**
+ * How many times the toolbox has asked for the camera, and been told there is none, since
+ * unplugCamera.
+ */
+export async function getRefusedCameraRequests(page: Page): Promise<number> {
+    return toolboxFrame(page).evaluate(() => {
+        const camera = (
+            window as unknown as { e2eUnpluggedCamera?: IUnpluggedCamera }
+        ).e2eUnpluggedCamera;
+        if (!camera)
+            throw new Error(
+                "The toolbox's camera was never unplugged with unplugCamera.",
+            );
+        return camera.refusedRequests;
+    });
+}
+
+/** Plug in the camera that unplugCamera took away: getUserMedia in the toolbox works again. */
+export async function plugInCamera(page: Page): Promise<void> {
+    await toolboxFrame(page).evaluate(() => {
+        const camera = (
+            window as unknown as { e2eUnpluggedCamera?: IUnpluggedCamera }
+        ).e2eUnpluggedCamera;
+        if (!camera)
+            throw new Error(
+                "The toolbox's camera was never unplugged with unplugCamera.",
+            );
+        camera.pluggedIn = true;
+    });
+}
+
 /** What the toolbox's document has had from the camera, and what it still holds. */
 export interface ICameraUse {
     /** How many streams getUserMedia has handed the toolbox since watchCameraRequests. */

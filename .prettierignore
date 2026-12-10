@@ -21,3 +21,8 @@ output/testing-inputs/
 # part of what OverflowChecker.browser.spec.ts measures, and prettier's reflow changes it
 # enough to turn its answers around.
 src/BloomBrowserUI/bookEdit/OverflowChecker/*Fixture.html
+
+# The reader-tools BloomPacks unpacked for the e2e test of Test Case ID 414: books and reader
+# settings as Bloom wrote them. Prettier fails on the book .htm files, and reformatting the rest
+# would make them differ from what the packs carry.
+src/BloomE2E/fixtures/readerToolsPacks/

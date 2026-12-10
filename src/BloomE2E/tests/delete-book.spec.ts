@@ -22,6 +22,7 @@ import {
 import { wasMovedToRecycleBinSince } from "../helpers/fileExplorer";
 import { confirmRecycleBox } from "../helpers/winformsConfirmRecycle";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "delete-book", languages: ["en"] },
@@ -77,7 +78,7 @@ test("Delete Book moves the selected book to the Recycle Bin and out of the coll
                 async () =>
                     (await listEditableBooks(page)).map((b) => b.title).sort(),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Sanity check: the collection should hold the two books just made",
                 },
@@ -91,7 +92,7 @@ test("Delete Book moves the selected book to the Recycle Bin and out of the coll
         await expect(
             bookTile(page, deletedId),
             "Sanity check: the book to delete should have a tile on the Collections tab",
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
         await expect(
             bookTile(page, keptId),
             "Sanity check: the book to keep should have a tile on the Collections tab",
@@ -117,7 +118,10 @@ test("Delete Book moves the selected book to the Recycle Bin and out of the coll
     });
 
     await step("Confirm that the book goes to the Recycle Bin", async () => {
-        const message = await confirmRecycleBox(bloomApp.bloomPid, 30000);
+        const message = await confirmRecycleBox(
+            bloomApp.bloomPid,
+            slowed(30000),
+        );
         expect(
             message,
             "the box asking to move the book to the Recycle Bin should name the selected book",
@@ -133,7 +137,7 @@ test("Delete Book moves the selected book to the Recycle Bin and out of the coll
                         title: b.title,
                     })),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "the deleted book should leave the collection, and only it",
                 },
@@ -142,7 +146,7 @@ test("Delete Book moves the selected book to the Recycle Bin and out of the coll
         await expect(
             bookTile(page, deletedId),
             "the deleted book's tile should leave the Collections tab",
-        ).toHaveCount(0, { timeout: 30000 });
+        ).toHaveCount(0, { timeout: slowed(30000) });
         await expect(
             bookTile(page, keptId),
             "the other book's tile should stay on the Collections tab",

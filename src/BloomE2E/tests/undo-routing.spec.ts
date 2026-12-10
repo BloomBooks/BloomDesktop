@@ -23,6 +23,7 @@ import {
     clickInGroup,
     getContentPages,
     goToPage,
+    groupTextBox,
     makeBookFromTemplate,
     type IBookPage,
 } from "../helpers/bookMaking";
@@ -31,7 +32,7 @@ import {
     getImagePlacement,
     selectImage,
 } from "../helpers/images";
-import { pressKey, typeWithKeys } from "../helpers/keys";
+import { moveCaretToEnd, pressKey, typeWithKeys } from "../helpers/keys";
 import {
     sections,
     setChangeLayoutMode,
@@ -44,6 +45,7 @@ import {
     waitForUndoAvailableFrom,
     watchUndoMechanisms,
 } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "undo-routing", languages: ["en"] },
@@ -78,7 +80,7 @@ test.describe("undo reaches the mechanism that owns the change", () => {
     test("the Undo button undoes typing through CKEditor, and Ctrl+Z and Ctrl+Y stay CKEditor's", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [picturePage] = await getContentPages(page);
@@ -171,6 +173,35 @@ test.describe("undo reaches the mechanism that owns the change", () => {
         await setChangeLayoutMode(page, false);
     });
 
+    // Clicking the Change Layout switch is the last thing done before this Ctrl+Z, so the keyboard
+    // has not been put back in the page by a click there. The typing before the mode was turned on
+    // belongs to the page as it was, and an undo in Change Layout mode must not reach it.
+    test("Ctrl+Z pressed straight after turning Change Layout on does not undo typing from before", async ({
+        page,
+    }) => {
+        await goToPage(page, picturePage.id);
+        const box = await clickInGroup(page, TEXT_BOX, "en");
+        await moveCaretToEnd(box);
+        await typeWithKeys(page, "fox");
+        await expect(box).toHaveText(/fox$/);
+        const typed = (await box.textContent())!;
+        await waitForUndoAvailableFrom(page, "ckeditor");
+        await setChangeLayoutMode(page, true);
+        await watchUndoMechanisms(page);
+
+        await pressKey(page, "Control+z");
+        await expectUndoMechanismCalls(
+            page,
+            { ...NOTHING_REACHED, stackRedo: 0, ckeditorCommands: [] },
+            "pressing Ctrl+Z straight after clicking the Change Layout switch on",
+        );
+        await setChangeLayoutMode(page, false);
+        await expect(
+            groupTextBox(page, TEXT_BOX, "en"),
+            "Ctrl+Z in Change Layout mode undid typing done before the mode was turned on.",
+        ).toHaveText(typed);
+    });
+
     test("the Undo button undoes a picture change through the picture undo", async ({
         page,
     }) => {
@@ -189,7 +220,7 @@ test.describe("undo reaches the mechanism that owns the change", () => {
         );
         await expect
             .poll(async () => (await getImagePlacement(page)).fileName, {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The Undo button did not put the placeholder back.",
             })
             .toBe("placeHolder.png");
@@ -198,7 +229,7 @@ test.describe("undo reaches the mechanism that owns the change", () => {
     test("with a reader tool active, the Undo button reaches the reader tools' undo, and Ctrl+Y stays theirs", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBasicBookWithReaderTool(page, "decodableReader");
         await addPage(page, "Just Text");
         const [textPage] = await getContentPages(page);

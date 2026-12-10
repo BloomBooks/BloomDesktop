@@ -143,11 +143,6 @@
     --marginBox-border-style: none; /* default is no border, but we want to be explicit. 'none' is a keyword. */
     /* border-width: value in .numberedPage .marginBox */
     --marginBox-border-width: medium; /* must not be 0px/0mm/0in to have a border. 'medium' is a keyword. */
-
-    /* In some themes, at edit-
-    time, the format button lands under the page number. See BL-13206. The name is is intentionally vague about direction and what we do with it.
-    Must have a unit: this feeds a calc() with px, where a unitless 0 makes the whole expression invalid (BL-14901). */
-    --formatButton-pageNumber-dodge: 0px;
 }
 
 /* this rule might not always be what we need for every kind of interactive page, but it's a good default.
@@ -214,6 +209,13 @@
     /* These page sizes have small margins, so we need extra height on numbered ones.
     (Note that this disappears if page numbers are turned off, because --pageNumber-show-multiplicand is 0.) */
     --pageNumber-extra-height: 8mm !important;
+}
+
+.numberedPage.Cm13Landscape {
+    /* The number sits --pageNumber-bottom (15px, about 4mm) above the edge and its 11pt text is
+     * about 6mm tall, so its top is about 10mm up, past this size's 5mm margin. 6mm more keeps
+     * it below the text. Keep this above the .no-margin-page rule, which must win over it. */
+    --pageNumber-extra-height: 6mm !important;
 }
 
 /* We need a small margin (above) for xmatter pages (e.g., Robots Mali credits page,

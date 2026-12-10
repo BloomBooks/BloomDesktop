@@ -33,6 +33,7 @@ import { readZip } from "../helpers/bulkBloomPub";
 import {
     chooseFromCollectionMenu,
     closeCollectionMenu,
+    expectCollectionMenuClosed,
     listEditableBooks,
     openCollectionMenu,
     readCollectionMenu,
@@ -46,6 +47,7 @@ import {
 import { writeZip } from "../helpers/spreadsheetEditing";
 import { armFileChooser } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "collection-menu", languages: ["en"] },
@@ -112,7 +114,7 @@ async function runCollectionCommand<T>(
         (response) =>
             response.request().method() === "POST" &&
             new URL(response.url()).pathname.endsWith(`/${endpoint}`),
-        { timeout: 180000 },
+        { timeout: slowed(180000) },
     );
     const result = await act(foregroundBefore);
     const response = await answered;
@@ -127,7 +129,11 @@ function doChecksOfAllBooks(page: Page, bloomPid: number): Promise<string> {
         "collections/doChecksOfAllBooks",
         async (foregroundBefore) => {
             await chooseFromCollectionMenu(page, [kTroubleshooting, kDoChecks]);
-            return readAndCloseMessageBox(bloomPid, 120000, foregroundBefore);
+            return readAndCloseMessageBox(
+                bloomPid,
+                slowed(120000),
+                foregroundBefore,
+            );
         },
     );
 }
@@ -210,12 +216,32 @@ test("The collection menu offers its commands, and those that need no saved file
                         .getByText(collectionName, { exact: true }),
                 }),
                 "The collection chooser should offer the collection that is open",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
+            await expectCollectionMenuClosed(page);
             await page.keyboard.press("Escape");
             await expect(
                 dialog,
                 "Escape should close the collection chooser",
             ).toHaveCount(0);
+        },
+    );
+
+    await step(
+        "Make Reader Template Bloom Pack closes the menu, so it is gone once its dialog is cancelled (BL-17214)",
+        async () => {
+            await chooseFromCollectionMenu(page, [
+                kMakeReaderTemplateBloomPack,
+            ]);
+            const dialog = page.getByRole("dialog");
+            await expect(
+                dialog.getByText("Menu book", { exact: true }),
+                "The dialog should list the collection's book",
+            ).toBeVisible({ timeout: slowed(30000) });
+            await dialog.getByTestId("dialog-cancel").click();
+            await expect(dialog, "Cancel should close the dialog").toHaveCount(
+                0,
+            );
+            await expectCollectionMenuClosed(page);
         },
     );
 
@@ -251,6 +277,7 @@ test("The collection menu offers its commands, and those that need no saved file
         await chooseFromCollectionMenu(page, [kImportBloomSource]);
         // Bloom asks whether to import the book to edit or as a derivative.
         const dialog = page.getByRole("dialog");
+        await expectCollectionMenuClosed(page);
         await dialog.locator('input[type="radio"][value="edit"]').check();
         await dialog.getByTestId("dialog-ok").click();
         const otherBooks = async () =>
@@ -259,7 +286,7 @@ test("The collection menu offers its commands, and those that need no saved file
             );
         await expect
             .poll(async () => (await otherBooks()).map((b) => b.id), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: "The imported book should join the collection",
             })
             .toEqual([importedId]);
@@ -358,7 +385,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                     return answerSaveAsDialog(
                         bloomApp.bloomPid,
                         packPath,
-                        60000,
+                        slowed(60000),
                         foregroundBefore,
                     );
                 },
@@ -396,10 +423,10 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             await expect(
                 dialog.getByText("Pack book", { exact: true }),
                 "The dialog should list the collection's book",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await expect(checkbox).not.toBeChecked();
             await checkbox.check();
-            await expect(save).toBeEnabled({ timeout: 30000 });
+            await expect(save).toBeEnabled({ timeout: slowed(30000) });
             await checkbox.uncheck();
             await expect(
                 save,
@@ -415,18 +442,15 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                     await answerSaveAsDialog(
                         bloomApp.bloomPid,
                         packPath,
-                        60000,
+                        slowed(60000),
                         foregroundBefore,
                     );
                 },
             );
             const meta = bloomPackMetaJson(readBloomPack(packPath), bookFolder);
             expect(meta.suitableForMakingShells).toBe(true);
-            // Bloom leaves the collection menu open behind this dialog, so it shows again once the
-            // dialog closes (BL-17214). Close it, as a person would, so that the next command can
-            // open the menu.
-            if (await page.locator('[role="menuitem"]:visible').count())
-                await closeCollectionMenu(page);
+            await expect(dialog).toBeHidden();
+            await expectCollectionMenuClosed(page);
         },
     );
 
@@ -466,7 +490,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                     ]);
                     return readAndCloseMessageBox(
                         bloomApp.bloomPid,
-                        120000,
+                        slowed(120000),
                         foregroundBefore,
                     );
                 },

@@ -10,14 +10,15 @@ import {
     showCollectionSettingsPage,
 } from "../helpers/collectionSettings";
 
-const kGeneralTopic = "User_Interface/Dialog_boxes/Settings_dialog_box.htm";
+const kGeneralTopic =
+    "User_Interface/Dialog_boxes/Collection_Settings_dialog_box.htm";
 
 // Each page, by the name the dialog shows, and the topic its Help asks for.
 const kTopicByPage: [string, string][] = [
     ["Languages", "Tasks/Basic_tasks/Change_languages.htm"],
     [
         "Front & Back Matter",
-        "Tasks/Basic_tasks/Select_front_matter_or_back_matter_from_a_pack.htm",
+        "Tasks/Basic_tasks/Using_front_matter_or_back_matter_tab.htm",
     ],
     ["Subscription", "Tasks/Basic_tasks/Enter_Subscription_Code.htm"],
     ["Team Collection", kGeneralTopic],

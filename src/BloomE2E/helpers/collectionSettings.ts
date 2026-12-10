@@ -26,6 +26,7 @@ import {
     type IChooserLanguage,
 } from "./languageChooser";
 import { realClick } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The collection settings a test can rewrite. Everything else keeps Bloom's defaults. */
 export interface ICollectionSettings {
@@ -161,10 +162,16 @@ export const kLocalCommunitySubscriptionCode = "Fake-LC-009926-1483";
 
 /**
  * The bookshelves the Test subscription (kEnterpriseSubscriptionCode) owns on Bloom Library, by
- * url key, which Contentful knows about. A collection under that code can name either as the
- * bookshelf its books are uploaded to, as the Settings dialog offers a person.
+ * url key, which Contentful knows about. A collection under that code can name any of them as the
+ * bookshelf its books are uploaded to, as the Settings dialog offers a person. The third is the
+ * one the collection editor test account may change books on (kCollectionEditorBookshelf in
+ * bloomLibraryAccount.ts); other tests use the first two.
  */
-export const kTestBookshelves = ["test-bookshelf-1", "test-bookshelf-2"];
+export const kTestBookshelves = [
+    "test-bookshelf-1",
+    "test-bookshelf-2",
+    "e2e-test-bookshelf",
+];
 
 /**
  * What Bloom says about one feature, as features/status reports it. It answers with more than
@@ -246,7 +253,7 @@ export async function openCollectionSettings(page: Page): Promise<void> {
     await expect(
         collectionSettingsDialog(page).getByRole("tab").first(),
         "the Collection Settings dialog never showed its pages",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -277,9 +284,7 @@ export async function showCollectionSettingsPage(
 export async function getShowingCollectionSettingsPage(
     page: Page,
 ): Promise<string | undefined> {
-    const selected = collectionSettingsDialog(page).locator(
-        '[role="tab"][aria-selected="true"]',
-    );
+    const selected = selectedCollectionSettingsTab(page);
     if ((await selected.count()) !== 1) return undefined;
     return (await selected.innerText()).trim();
 }
@@ -961,6 +966,19 @@ export async function saveCollectionSettings(page: Page): Promise<void> {
 }
 
 /**
+ * Click the dialog's Help button and let the request reach Bloom, which opens its help window. To
+ * read the topic that window shows, pass this to openHelpAndReadTopic (helpers/helpWindow.ts).
+ */
+export async function pressCollectionSettingsHelp(page: Page): Promise<void> {
+    await realClick(
+        collectionSettingsDialog(page).getByRole("button", {
+            name: "Help",
+            exact: true,
+        }),
+    );
+}
+
+/**
  * Click the dialog's Help button and return the help topic it asks Bloom to open, such as
  * "Tasks/Basic_tasks/Change_languages.htm". The request is answered here and never reaches Bloom,
  * so no help window opens on the machine running the test.
@@ -975,12 +993,7 @@ export async function clickCollectionSettingsHelp(page: Page): Promise<string> {
         await route.fulfill({ status: 200, body: "" });
     });
     try {
-        await realClick(
-            collectionSettingsDialog(page).getByRole("button", {
-                name: "Help",
-                exact: true,
-            }),
-        );
+        await pressCollectionSettingsHelp(page);
         await expect
             .poll(() => requestedTopic, {
                 message: "Help never asked Bloom for a topic",
@@ -1055,7 +1068,7 @@ export async function clickAndFollowRestart(
     renamedTo?: string,
 ): Promise<Page> {
     const page = bloomApp.page;
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     // Pre-handled so a click failing for another reason cannot surface later as an unhandled
     // rejection charged to some other test.
     pageClosed.catch(() => undefined);
@@ -1085,6 +1098,27 @@ function languageGroup(page: Page, heading: string): Locator {
     return collectionSettingsDialog(page).locator(
         `xpath=.//h3[normalize-space(.)="${heading}"]/following::*[contains(concat(" ",normalize-space(@class)," ")," MuiPaper-root ")][1]`,
     );
+}
+
+/**
+ * Press Remove beside the heading of an optional language (Written Language 3 or Sign Language),
+ * on the Languages page or in search results, as a person does to take it out of the collection.
+ * Returns once the button has gone, as it does when the group no longer has a language. Nothing is
+ * saved until OK.
+ */
+export async function removeCollectionSettingsLanguage(
+    page: Page,
+    heading: string,
+): Promise<void> {
+    const remove = collectionSettingsDialog(page)
+        .locator(`xpath=.//h3[normalize-space(.)="${heading}"]/..`)
+        .getByRole("button", { name: "Remove", exact: true });
+    await expect(remove, `"${heading}" has no Remove button`).toHaveCount(1);
+    await realClick(remove);
+    await expect(
+        remove,
+        `"${heading}" should have no language, so no Remove button, once removed`,
+    ).toHaveCount(0);
 }
 
 /** Fail, naming the language groups the Languages page has, when it has none with this heading. */
@@ -1177,9 +1211,10 @@ function languageMoreRow(page: Page, heading: string): Locator {
 /** The heading a sub-page of the dialog shows above its settings, which takes the user back. */
 function subPageBackLink(page: Page): Locator {
     // A button named after the sub-page, like the row that opened it; the row, unlike this,
-    // holds its name in a heading.
+    // holds its name in a heading. The button's name starts with the group the sub-page belongs
+    // to, e.g. "Written Language 1 · English › More".
     return collectionSettingsDialog(page)
-        .getByRole("button", { name: "More", exact: true })
+        .getByRole("button", { name: /(^| › )More$/ })
         .filter({ hasNot: page.locator("h4") });
 }
 
@@ -1249,6 +1284,96 @@ export function readSavedLanguageSetting(
     )?.[1];
 }
 
+/** The search box at the top of the Collection Settings dialog. */
+function collectionSettingsSearchBox(page: Page): Locator {
+    // Config-R labels its search box "search" for screen readers.
+    return collectionSettingsDialog(page).getByRole("textbox", {
+        name: "search",
+    });
+}
+
+/** The tab of the page the dialog is showing; while a search is on, there is none. */
+function selectedCollectionSettingsTab(page: Page): Locator {
+    return collectionSettingsDialog(page).locator(
+        '[role="tab"][aria-selected="true"]',
+    );
+}
+
+/**
+ * Type `text` into the search box of the open Collection Settings dialog, replacing what it held,
+ * as a person does looking for a setting. Returns once the dialog shows search results rather than
+ * one page: Config-R then has no page selected in the list on the left. Read what it found with
+ * getCollectionSettingsSearchResults.
+ */
+export async function searchCollectionSettings(
+    page: Page,
+    text: string,
+): Promise<void> {
+    const box = collectionSettingsSearchBox(page);
+    await expect(
+        box,
+        "the Collection Settings dialog has no search box",
+    ).toHaveCount(1);
+    await box.fill(text);
+    await expect(box).toHaveValue(text);
+    await expect(
+        selectedCollectionSettingsTab(page),
+        "a search should leave no page selected in the list on the left",
+    ).toHaveCount(0);
+}
+
+/**
+ * Clear the search of the open Collection Settings dialog by clicking the X in its search box, as a
+ * person does. Returns once the box is empty and the dialog shows one page again.
+ */
+export async function clearCollectionSettingsSearch(page: Page): Promise<void> {
+    await realClick(
+        collectionSettingsDialog(page).getByRole("button", {
+            name: "clear search",
+        }),
+    );
+    await expect(collectionSettingsSearchBox(page)).toHaveValue("");
+    await expect(
+        selectedCollectionSettingsTab(page),
+        "clearing the search should show one page again",
+    ).toHaveCount(1);
+}
+
+/** What the Collection Settings dialog shows below its search box. */
+export interface ICollectionSettingsSearchResults {
+    /** The titles of the pages shown, e.g. "Front & Back Matter", in order. */
+    pages: string[];
+    /** The headings of the groups shown, e.g. "Places", in order. */
+    groups: string[];
+    /** The labels of the settings shown, e.g. "Country", in order. */
+    settings: string[];
+    /** All the text the settings area shows, for text that is not a Config-R setting. */
+    text: string;
+}
+
+/**
+ * Read what the open Collection Settings dialog shows in its settings area: the page titles, group
+ * headings and setting labels, in the order they appear. After searchCollectionSettings this is the
+ * search's results. Config-R draws a page title as an h2, a group heading as an h3, and a setting's
+ * label as an h4.
+ */
+export async function getCollectionSettingsSearchResults(
+    page: Page,
+): Promise<ICollectionSettingsSearchResults> {
+    const area = collectionSettingsDialog(page).locator("form");
+    const texts = async (selector: string) =>
+        (await area.locator(selector).allInnerTexts())
+            .map((text) => text.trim())
+            .filter((text) => text !== "");
+    const [pages, groups, settings, text] = await Promise.all([
+        texts("h2"),
+        texts("h3"),
+        texts("h4"),
+        area.innerText(),
+    ]);
+    return { pages, groups, settings, text };
+}
+
 /**
  * Pick a language for one language group on the Languages page, as a person does: click its
  * Change… (or Set…, when the collection has none), then search, click the result, pick a script if
@@ -1281,24 +1406,4 @@ export async function openCollectionSettingsLanguageChooser(
         }),
     );
     await waitForLanguageChooser(page);
-}
-
-/**
- * Click Remove at the right of an optional language's heading on the Languages page (Written
- * Language 3 or Sign Language), and return once the button has gone, as it does when the group
- * no longer has a language. Nothing is saved until OK.
- */
-export async function removeCollectionSettingsLanguage(
-    page: Page,
-    heading: string,
-): Promise<void> {
-    await expectLanguageGroup(page, heading);
-    const remove = collectionSettingsDialog(page)
-        .locator(`xpath=.//h3[normalize-space(.)="${heading}"]/..`)
-        .getByRole("button", { name: /^remove$/i });
-    await realClick(remove);
-    await expect(
-        remove,
-        `Remove at the "${heading}" heading did not go away`,
-    ).toHaveCount(0);
 }

@@ -12,7 +12,8 @@ import {
     getShownPageId,
     type IBookPage,
 } from "./bookMaking";
-import { clickInPageFrameAt } from "./formatDialog";
+import { type IRect } from "./geometry";
+import { slowed } from "../fixtures/slowMode";
 
 // The most pages the grid of All Pages lays out: kMaxPagesInGrid in
 // src/BloomBrowserUI/bookEdit/js/bookGridLayout.ts. Change the two together.
@@ -125,7 +126,7 @@ export async function choosePageView(
         editablePageFrame(page).locator(".bloom-book-grid-cell"),
         `The page frame never showed ${view === "all" ? "all the pages" : "one page"}.`,
     ).toHaveCount(view === "all" ? await getExpectedGridCellCount(page) : 0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -153,7 +154,6 @@ export async function getPagePlacement(
                         : ", with only that page showing."),
             );
         const r = box.getBoundingClientRect();
-        const bar = document.querySelector("body > .bloom-controls-bar");
         return {
             page: {
                 left: r.left,
@@ -163,12 +163,22 @@ export async function getPagePlacement(
             },
             visible: {
                 left: 0,
-                top: bar ? bar.getBoundingClientRect().bottom : 0,
+                top: 0,
                 right: document.documentElement.clientWidth,
                 bottom: document.documentElement.clientHeight,
             },
         };
     }, pageId);
+}
+
+/**
+ * The part of the page frame a person can see, on screen in the shell's coordinates (the ones
+ * Playwright's boundingBox() reports): the page frame's whole box.
+ */
+export async function getVisiblePartOfPageFrame(page: Page): Promise<IRect> {
+    const frameBox = await page.locator("#page").boundingBox();
+    if (!frameBox) throw new Error("The page frame has no box on screen.");
+    return frameBox;
 }
 
 /** True when every part of the page is inside the visible part of the view. */
@@ -350,7 +360,7 @@ export async function waitForClickedPageToSettle(page: Page): Promise<void> {
                     )
                     .catch(() => false),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The page being edited never finished dealing with the click that opened it.",
             },
@@ -458,7 +468,7 @@ export async function getGridPageIds(page: Page): Promise<string[]> {
  */
 export async function expectGridToMatchBook(
     page: Page,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     let expected: string[] = [];
     let found: string[] = [];
@@ -515,7 +525,7 @@ export async function textBoxOfOtherPage(
     await expect(
         box,
         `All Pages never drew the text box of page ${pageId}.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     return box;
 }
 
@@ -566,21 +576,15 @@ export async function clickTextOfPageInGrid(
         };
     };
     let point = await pointOnScreen();
-    // A point under the bar of controls across the top of the view, or below the view, is not
-    // one a person could click; scroll it to the middle of the view first.
+    // A point above or below the view is not one a person could click; scroll it to the middle of
+    // the view first.
     const frameBox = await page.locator("#page").boundingBox();
     if (!frameBox) throw new Error("The page frame has no box on screen.");
-    const barBottom = await editablePageFrame(page).evaluate(
-        () =>
-            document
-                .querySelector("body > .bloom-controls-bar")
-                ?.getBoundingClientRect().bottom ?? 0,
-    );
     const yInFrame = point.y - frameBox.y;
-    if (yInFrame < barBottom + 10 || yInFrame > frameBox.height - 10) {
+    if (yInFrame < 10 || yInFrame > frameBox.height - 10) {
         await editablePageFrame(page).evaluate(
             (dy) => window.scrollBy(0, dy),
-            yInFrame - (barBottom + frameBox.height) / 2,
+            yInFrame - frameBox.height / 2,
         );
         point = await pointOnScreen();
     }
@@ -598,13 +602,13 @@ export async function waitForPageToBeShown(
 ): Promise<void> {
     await expect
         .poll(() => getShownPageId(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `Page ${pageId} never became the page being edited.`,
         })
         .toBe(pageId);
     await expect
         .poll(() => isPageChangeUnderway(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The Edit tab never finished showing page ${pageId}.`,
         })
         .toBe(false);
@@ -637,7 +641,7 @@ export async function waitForFocusInGroup(
 ): Promise<void> {
     await expect
         .poll(() => getFocusedGroupIndex(page).catch(() => undefined), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `The text box in group ${groupIndex} of the page being edited never got the focus.`,
         })
         .toBe(groupIndex);
@@ -670,7 +674,7 @@ export async function isOtherPageDrawnAtSize(
         .evaluate(
             (element, layout) => element.classList.contains(layout),
             layoutId,
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         );
 }
 
@@ -708,7 +712,7 @@ export async function getMarginBoxOnPage(
         .frameLocator("iframe")
         .locator(".bloom-page")
         .first()
-        .evaluate(measure, undefined, { timeout: 15000 });
+        .evaluate(measure, undefined, { timeout: slowed(15000) });
 }
 
 /** The first picture on a page, as the page shows it; see getPictureOnPage(). */
@@ -761,7 +765,7 @@ export async function getPictureOnPage(
         .frameLocator("iframe")
         .locator(selector)
         .first()
-        .evaluate(describe, undefined, { timeout: 15000 });
+        .evaluate(describe, undefined, { timeout: slowed(15000) });
 }
 
 /** Whether the page frame's view is wider than the frame, so that it scrolls sideways. */
@@ -785,14 +789,16 @@ export async function isPageFrameTallerThanFrame(page: Page): Promise<boolean> {
 }
 
 /**
- * Where the Change Layout switch is in the page frame's view. It sits in the bar of controls across
- * the top of the frame. Throws when the page being edited offers no such switch.
+ * Where the Change Layout switch is in the Edit tab's window. It sits in the bar of controls above
+ * the page frame. Throws when the page being edited offers no such switch.
  */
 export async function getChangeLayoutSwitchPlacement(
     page: Page,
 ): Promise<IViewRect> {
-    return editablePageFrame(page).evaluate(() => {
-        const label = document.querySelector('label[for="changeLayoutToggle"]');
+    return page.evaluate(() => {
+        const label = document.querySelector(
+            ".above-page-controls .change-layout-mode-toggle",
+        );
         if (!label)
             throw new Error(
                 "The page being edited shows no Change Layout switch.",
@@ -843,7 +849,7 @@ export async function waitForOtherPagesOnScreenToBeDrawn(
                 return undrawn.length;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `All Pages never drew every page on screen: ${undrawn.join(", ")} stayed undrawn.`,
             },
         )
@@ -886,7 +892,7 @@ export async function waitForGridToHoldStill(
             },
             {
                 intervals: [100],
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The pages never held still for ${quietMs}ms.`,
             },
         )
@@ -1031,105 +1037,4 @@ export async function scrollPageFrameBy(
         window.scrollBy(0, dy);
         return window.scrollY - before;
     }, pixels);
-}
-
-/** Where one line of a text box is in the page frame's view, beside the bar across its top. */
-export interface ILineUnderBar {
-    /** The top of the line's text, in the page frame's window. */
-    lineTop: number;
-    /** The bottom of the line's text, in the page frame's window. */
-    lineBottom: number;
-    /** Halfway along the line's text, in the page frame's window. */
-    lineMiddleX: number;
-    /** The bottom of the bar of controls fixed across the top of the page frame. */
-    barBottom: number;
-    /** The line's text. */
-    text: string;
-}
-
-/**
- * Where line `lineNumber` (1 for the first) of `box` is in the page frame's view, and where the bar
- * of controls across the top of the frame ends. A line is one paragraph of the box, so give the box
- * paragraphs short enough not to wrap (typeInGroup makes one per newline).
- */
-export async function getLineUnderBar(
-    box: Locator,
-    lineNumber: number,
-): Promise<ILineUnderBar> {
-    return box.evaluate((element, n) => {
-        const paragraphs = element.querySelectorAll("p");
-        const paragraph = paragraphs[n - 1];
-        if (!paragraph)
-            throw new Error(
-                `The text box has ${paragraphs.length} paragraphs, so it has no line ${n}.`,
-            );
-        const range = document.createRange();
-        range.selectNodeContents(paragraph);
-        const line = range.getBoundingClientRect();
-        const bar = document.querySelector("body > .bloom-controls-bar");
-        if (!bar)
-            throw new Error(
-                "The page frame has no bar of controls across its top.",
-            );
-        return {
-            lineTop: line.top,
-            lineBottom: line.bottom,
-            lineMiddleX: (line.left + line.right) / 2,
-            barBottom: bar.getBoundingClientRect().bottom,
-            text: paragraph.textContent ?? "",
-        };
-    }, lineNumber);
-}
-
-/**
- * Scroll the page frame, as a person might with the mouse wheel, until the top `fractionUnderBar`
- * of line `lineNumber` of `box` (0.5 for its top half) is hidden under the bar of controls across
- * the top of the frame, and return where the line then is. Throws, saying where the line ended up,
- * when the page is too short to scroll that far.
- */
-export async function scrollLineUnderControlsBar(
-    page: Page,
-    box: Locator,
-    lineNumber: number,
-    fractionUnderBar: number,
-): Promise<ILineUnderBar> {
-    const before = await getLineUnderBar(box, lineNumber);
-    const pixelsUnderBar =
-        (before.lineBottom - before.lineTop) * fractionUnderBar;
-    const wanted = Math.round(
-        before.lineTop - (before.barBottom - pixelsUnderBar),
-    );
-    const scrolled = await scrollPageFrameBy(page, wanted);
-    const after = await getLineUnderBar(box, lineNumber);
-    if (Math.abs(after.barBottom - pixelsUnderBar - after.lineTop) > 1)
-        throw new Error(
-            `Scrolled the page frame ${scrolled}px of the ${wanted}px needed to put line ` +
-                `${lineNumber} ${pixelsUnderBar}px under the bar; its top is at ${after.lineTop}, ` +
-                `the bar's bottom at ${after.barBottom}. The page is too short to scroll that far.`,
-        );
-    return after;
-}
-
-/**
- * Click, with the real mouse, in the middle of line `lineNumber` of `box` as it is now in the page
- * frame's view, without scrolling first, and wait until the box has the focus. Throws when the
- * line's middle is under the bar of controls, where a person's click would land on the bar.
- */
-export async function clickOnLineOf(
-    page: Page,
-    box: Locator,
-    lineNumber: number,
-): Promise<void> {
-    const line = await getLineUnderBar(box, lineNumber);
-    const middleY = (line.lineTop + line.lineBottom) / 2;
-    if (middleY <= line.barBottom)
-        throw new Error(
-            `The middle of line ${lineNumber} (at ${middleY}) is under the bar of controls, which ` +
-                `ends at ${line.barBottom}, so a click there would land on the bar.`,
-        );
-    await clickInPageFrameAt(page, line.lineMiddleX, middleY);
-    await expect(
-        box,
-        `Clicking on line ${lineNumber} did not give the text box the focus.`,
-    ).toBeFocused({ timeout: 15000 });
 }
