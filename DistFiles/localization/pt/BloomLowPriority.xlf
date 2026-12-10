@@ -579,19 +579,19 @@
         <target xml:lang="pt-PT" state="final">Este computador parece estar off-line. A pesquisa {0} precisa de uma conexão com a internet.</target>
         <note>ID: ImageLibrary.ComputerSeemsOffline</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.SourceBusy">
+      <trans-unit id="ImageLibrary.SourceBusy" approved="yes">
         <source xml:lang="en">{0} is busy. Trying again in {1} seconds…</source>
-        <target xml:lang="pt-PT" state="needs-translation">{0} is busy. Trying again in {1} seconds…</target>
+        <target xml:lang="pt-PT" state="final">{0} está ocupado. Tentando novamente em {1} segundos…</target>
         <note>ID: ImageLibrary.SourceBusy</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.SourceStillBusy">
+      <trans-unit id="ImageLibrary.SourceStillBusy" approved="yes">
         <source xml:lang="en">{0} is still busy. Please try again in a few minutes.</source>
-        <target xml:lang="pt-PT" state="needs-translation">{0} is still busy. Please try again in a few minutes.</target>
+        <target xml:lang="pt-PT" state="final">{0} ainda está ocupado. Tente novamente em alguns minutos.</target>
         <note>ID: ImageLibrary.SourceStillBusy</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.More">
+      <trans-unit id="ImageLibrary.More" approved="yes">
         <source xml:lang="en">More</source>
-        <target xml:lang="pt-PT" state="needs-translation">More</target>
+        <target xml:lang="pt-PT" state="final">Mais</target>
         <note>ID: ImageLibrary.More</note>
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle" approved="yes">
@@ -914,82 +914,82 @@
         <target xml:lang="pt-PT" state="final">Remover um objeto</target>
         <note>ID: AiImageEditor.Tool.remove_object.Title</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Used by SIL LEAD in the ABC+ Philippines Project, 2020.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Used by SIL LEAD in the ABC+ Philippines Project, 2020.</target>
+        <target xml:lang="pt-PT" state="final">Usado pela SIL LEAD no Projeto Filipinas ABC+, 2020.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader Device.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader Device.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Used by SIL LEAD in the ABC+ Philippines Project, 2020.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Used by SIL LEAD in the ABC+ Philippines Project, 2020.</target>
+        <target xml:lang="pt-PT" state="final">Usado pela SIL LEAD no Projeto Filipinas ABC+, 2020.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.ABC Reader Device.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Dari.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Dari.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for the Afghanistan government, this provides various special pages for use in their project.
 This version is specific to the Dari language.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for the Afghanistan government, this provides various special pages for use in their project.
-This version is specific to the Dari language.</target>
+        <target xml:lang="pt-PT" state="final">Projetado para o governo afegão, isto fornece várias páginas especiais para uso em seu projeto.
+Esta versão é específica da língua nativa.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Dari.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Dari Device.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Dari Device.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for the Afghanistan government, this provides various special pages for use in their project.
 This version is specific to the Dari language and used for digital publishing.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for the Afghanistan government, this provides various special pages for use in their project.
-This version is specific to the Dari language and used for digital publishing.</target>
+        <target xml:lang="pt-PT" state="final">Concebido para o Governo do Afeganistão, este recurso disponibiliza várias páginas especiais para utilização no seu projeto.
+Esta versão é específica para a língua dari e destina-se à publicação digital.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Dari Device.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Pashto.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Pashto.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for the Afghanistan government, this provides various special pages for use in their project.
 This version is specific to the Pashto language.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for the Afghanistan government, this provides various special pages for use in their project.
-This version is specific to the Pashto language.</target>
+        <target xml:lang="pt-PT" state="final">Concebido para o Governo do Afeganistão, este recurso disponibiliza várias páginas especiais para utilização no seu projeto.
+Esta versão é específica para a língua pashto e destina-se à publicação digital.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Pashto.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Pashto Device.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Pashto Device.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for the Afghanistan government, this provides various special pages for use in their project.
 This version is specific to the Pashto language and used for digital publishing.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for the Afghanistan government, this provides various special pages for use in their project.
-This version is specific to the Pashto language and used for digital publishing.</target>
+        <target xml:lang="pt-PT" state="final">Concebido para o Governo do Afeganistão, este recurso disponibiliza várias páginas especiais para utilização no seu projeto.
+Esta versão é específica para a língua pashto e destina-se à publicação digital.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Afghan Children Read Pashto Device.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Kyrgyzstan 2020.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Kyrgyzstan 2020.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Supports full-bleed cover color (but not images), and a place to paste a graphic on the back which is used to show what level this book is.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Supports full-bleed cover color (but not images), and a place to paste a graphic on the back which is used to show what level this book is.</target>
+        <target xml:lang="pt-PT" state="final">Suporta cor de capa completa (mas não imagens), e um lugar para colar um gráfico na parte traseira usada para mostrar o nível deste livro.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Kyrgyzstan 2020.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Book.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Book.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for books, this distributes the information from the Inside Cover across the Title and Credit pages with more spacing.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for books, this distributes the information from the Inside Cover across the Title and Credit pages with more spacing.</target>
+        <target xml:lang="pt-PT" state="final">Projetado para livros, isto distribui as informações da Capa interna através das páginas do Título e Crédito com mais espaçamento.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Book.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Literacy.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Literacy.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for literacy books, this distributes the information from the Inside Cover across the Title and Credit pages with more spacing.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for literacy books, this distributes the information from the Inside Cover across the Title and Credit pages with more spacing.</target>
+        <target xml:lang="pt-PT" state="final">Projetado para livros de alfabetização, isso distribui as informações da capa interna pelo Título e pelo Crédito com mais espaço.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Literacy.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Literacy Device.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Literacy Device.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Used by ILV Mexico Branch, 2022.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Used by ILV Mexico Branch, 2022.</target>
+        <target xml:lang="pt-PT" state="final">Usado pela ILV de México, 2022.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Literacy Device.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Scripture.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Scripture.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Designed for Scripture books, this distributes the information from the Inside Cover across the Title and Credit pages with more spacing.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Designed for Scripture books, this distributes the information from the Inside Cover across the Title and Credit pages with more spacing.</target>
+        <target xml:lang="pt-PT" state="final">Projetado para livros bíblicos, isso distribui as informações da Capa interna pelas páginas de Título e Crédito com mais espaço.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Scripture.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Scripture Device.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Scripture Device.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Used by ILV Mexico Branch, 2022.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Used by ILV Mexico Branch, 2022.</target>
+        <target xml:lang="pt-PT" state="final">Usado pela ILV de México, 2022.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.MXB Scripture Device.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Story Producer.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Story Producer.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Based on the Device front/back matter, this also provides some special inputs which are passed to Story Producer for its configuration.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Based on the Device front/back matter, this also provides some special inputs which are passed to Story Producer for its configuration.</target>
+        <target xml:lang="pt-PT" state="final">Baseado no front/back-back do dispositivo, isso também fornece algumas entradas especiais que são passadas para o Story Producer para sua configuração.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Story Producer.Description</note>
       </trans-unit>
-      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description" sil:dynamic="true">
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</target>
+        <target xml:lang="pt-PT" state="final">Suporta a cor da capa cheia com imagens, adiciona uma gráfica específica ligada ao nível do ensino, que recebemos da estante escolhida.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description</note>
       </trans-unit>
     </body>
