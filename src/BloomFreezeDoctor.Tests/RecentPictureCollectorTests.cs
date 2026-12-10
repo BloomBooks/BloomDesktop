@@ -20,6 +20,7 @@ public class RecentPictureCollectorTests
 
     private string _root = null!;
 
+    /// <summary>Gives each test a folder of its own for pictures and reports.</summary>
     [SetUp]
     public void SetUp() =>
         _root = Path.Combine(
@@ -27,6 +28,7 @@ public class RecentPictureCollectorTests
             "RecentPictureCollectorTests-" + Guid.NewGuid().ToString("N")
         );
 
+    /// <summary>Removes the test's folder.</summary>
     [TearDown]
     public void TearDown()
     {
@@ -43,6 +45,7 @@ public class RecentPictureCollectorTests
         return path;
     }
 
+    /// <summary>A recorded picture, finished the given seconds before the trouble, or still in progress when null.</summary>
     private static DoctorSessionPicture Picture(double? finishedSecondsBeforeTrouble) =>
         new()
         {
@@ -54,6 +57,7 @@ public class RecentPictureCollectorTests
                 : null,
         };
 
+    /// <summary>File sizes for the picture's two paths; null means that file does not exist.</summary>
     private static Func<string, long?> Files(long? source, long? bookCopy) =>
         path =>
         {
@@ -64,6 +68,7 @@ public class RecentPictureCollectorTests
             return null;
         };
 
+    /// <summary>A gather context for a report of the given kind, with the picture recorded in its session.</summary>
     private GatherContext Context(
         ReportReason reason,
         DoctorSessionPicture? picture,
