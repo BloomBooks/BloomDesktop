@@ -3,25 +3,26 @@
 // Covers: CanvasElementDuplication.ts, CanvasElementFactories.ts,
 //         CanvasElementBubbleLevelUtils.ts.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
     getActiveCanvasElement,
     clickContextMenuItem,
     openContextMenuFromToolbar,
-} from "../helpers/canvasActions";
+    type ICanvasPageContext,
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectAnyCanvasElementActive,
     expectElementVisible,
     expectElementHasPositiveSize,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
 
 // ── Helper ──────────────────────────────────────────────────────────────
 
-const createSpeechElement = async (canvasTestContext) => {
+const createSpeechElement = async (canvasTestContext: ICanvasPageContext) => {
     const maxAttempts = 3;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -47,14 +48,14 @@ const createSpeechElement = async (canvasTestContext) => {
 };
 
 const duplicateActiveCanvasElementViaUi = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
 ): Promise<void> => {
     await openContextMenuFromToolbar(canvasTestContext);
     await clickContextMenuItem(canvasTestContext, "Duplicate");
 };
 
 const deleteActiveCanvasElementViaUi = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
 ): Promise<void> => {
     await openContextMenuFromToolbar(canvasTestContext);
     await clickContextMenuItem(canvasTestContext, "Delete");

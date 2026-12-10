@@ -3,19 +3,19 @@
 // Covers: canvasElementTypeInference.ts, canvasElementControlRegistry.ts,
 //         CanvasElementContextControls.tsx.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
     openContextMenuFromToolbar,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectAnyCanvasElementActive,
     expectContextControlsVisible,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
-import { mainPaletteRows } from "../helpers/canvasMatrix";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
+import { mainPaletteRows } from "../../helpers/canvasSuite/canvasMatrix";
 
 // ── J1: Each palette type produces an element that the context controls
 //        can handle (toolbar appears without error) ──────────────────────

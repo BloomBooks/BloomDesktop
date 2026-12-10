@@ -3,14 +3,13 @@
 // Covers: CanvasElementItem.tsx, CanvasElementFactories.ts,
 //         canvasElementDraggables.ts, canvasElementConstants.ts.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     expandNavigationSection,
     getCanvasElementCount,
     getActiveCanvasElement,
-    pageFrameToTopLevel,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectAnyCanvasElementActive,
@@ -18,12 +17,12 @@ import {
     expectElementVisible,
     expectElementHasPositiveSize,
     expectElementNearPoint,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
 import {
     mainPaletteRows,
     navigationPaletteRows,
-} from "../helpers/canvasMatrix";
+} from "../../helpers/canvasSuite/canvasMatrix";
 
 // ── A1: Drag each main palette element type to canvas ───────────────────
 

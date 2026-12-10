@@ -5,21 +5,24 @@
 // Menu interactions in this file are intentionally accessed from the
 // context toolbar ellipsis ("...") button, not right-click.
 
-import { test, expect } from "../fixtures/canvasTest";
-import type { Frame, Page } from "playwright/test";
-import type { ICanvasPageContext } from "../helpers/canvasActions";
+import { test, expect } from "../../fixtures/canvasTest";
+import type { Frame, Page } from "@playwright/test";
+import type { ICanvasPageContext } from "../../helpers/canvasSuite/canvasActions";
 import {
     clickContextMenuItem,
     dragPaletteItemToCanvas,
     getCanvasElementCount,
     openContextMenuFromToolbar,
     selectCanvasElementAtIndex,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectAnyCanvasElementActive,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
+import { copyToClipboard } from "../../helpers/clipboard";
+import { kBird } from "../../helpers/imagePasting";
 
 const createElementWithRetry = async ({
     canvasTestContext,
@@ -53,64 +56,15 @@ const createElementWithRetry = async ({
     throw new Error("Could not create canvas element after bounded retries.");
 };
 
-const writeRepoImageToClipboard = async (
-    page: Page,
-): Promise<{ ok: boolean; error?: string }> => {
-    await page
-        .context()
-        .grantPermissions(["clipboard-read", "clipboard-write"], {
-            origin: "http://localhost:8089",
-        });
-
-    return page.evaluate(async () => {
-        try {
-            if (!navigator.clipboard || !window.ClipboardItem) {
-                return {
-                    ok: false,
-                    error: "Clipboard API or ClipboardItem unavailable.",
-                };
-            }
-
-            const imageResponse = await fetch(
-                "http://localhost:8089/bloom/images/SIL_Logo_80pxTall.png",
-                { cache: "no-store" },
-            );
-            if (!imageResponse.ok) {
-                return {
-                    ok: false,
-                    error: `Failed to fetch clipboard image: ${imageResponse.status}`,
-                };
-            }
-
-            const imageBuffer = await imageResponse.arrayBuffer();
-            const pngBlob = new Blob([imageBuffer], { type: "image/png" });
-
-            await navigator.clipboard.write([
-                new ClipboardItem({ "image/png": pngBlob }),
-            ]);
-
-            return { ok: true };
-        } catch (error) {
-            return { ok: false, error: String(error) };
-        }
-    });
+// Bloom under --e2e reads its own in-memory clipboard, never the Windows one (helpers/clipboard.ts).
+const writeRepoImageToClipboard = async (page: Page): Promise<void> => {
+    await copyToClipboard(page, { picture: kBird.path });
 };
 
 const pasteImageIntoActiveElement = async (
     canvasTestContext: ICanvasPageContext,
 ): Promise<boolean> => {
-    const clipboardResult = await writeRepoImageToClipboard(
-        canvasTestContext.page,
-    );
-    if (!clipboardResult.ok) {
-        test.info().annotations.push({
-            type: "note",
-            description:
-                clipboardResult.error ??
-                "Clipboard setup failed; cannot use UI paste-image path in this run.",
-        });
-        return false;
-    }
+    await writeRepoImageToClipboard(canvasTestContext.page);
 
     await openContextMenuFromToolbar(canvasTestContext);
     await clickContextMenuItem(canvasTestContext, "Paste image");
@@ -198,7 +152,7 @@ const dismissPasteDialogIfPresent = async (
                 await canvasTestContext.page.keyboard.press("Escape");
             }
             await topDialog
-                .waitFor({ state: "hidden", timeout: 5000 })
+                .waitFor({ state: "hidden", timeout: slowed(5000) })
                 .catch(() => undefined);
             return true;
         }
@@ -218,7 +172,7 @@ const dismissPasteDialogIfPresent = async (
                 await canvasTestContext.page.keyboard.press("Escape");
             }
             await frameDialog
-                .waitFor({ state: "hidden", timeout: 5000 })
+                .waitFor({ state: "hidden", timeout: slowed(5000) })
                 .catch(() => undefined);
             return true;
         }
@@ -243,8 +197,8 @@ const dismissPasteDialogIfPresent = async (
 // A real (non-placeholder) image that the running Bloom can serve. Used to give the
 // background image real content so the paste-replace branch (not the empty-canvas branch)
 // is the one under test. Mirrors the deterministic setup in spec 13's Become Background test.
-const kRealBackgroundImageUrl =
-    "http://localhost:8089/bloom/images/SIL_Logo_80pxTall.png";
+// A path on the Bloom server, which setActiveCanvasImageToRealImage makes absolute.
+const kRealBackgroundImagePath = "/bloom/images/SIL_Logo_80pxTall.png";
 
 const getBackgroundImageSrc = async (
     pageFrame: Frame,
@@ -273,7 +227,7 @@ const setActiveCanvasImageToRealImage = async (
                 "No active canvas image element to set a real src on.",
             );
         }
-        image.setAttribute("src", imageSrc);
+        image.setAttribute("src", location.origin + imageSrc);
         image.classList.remove("bloom-imageLoadError");
         image.parentElement?.classList.remove("bloom-imageLoadError");
     }, src);
@@ -455,13 +409,7 @@ test("test pasting a PNG  with ellipsis menu, then copying image into another el
         paletteItem: "image",
     });
 
-    const clipboardResult = await writeRepoImageToClipboard(
-        canvasTestContext.page,
-    );
-    expect(
-        clipboardResult.ok,
-        clipboardResult.error ?? "Clipboard write failed",
-    ).toBe(true);
+    await writeRepoImageToClipboard(canvasTestContext.page);
 
     await openContextMenuFromToolbar(canvasTestContext);
     await expectContextMenuItemEnabledState(
@@ -557,7 +505,7 @@ test("I-regression: pasting an image while the background image is selected repl
 
         await setActiveCanvasImageToRealImage(
             canvasTestContext.pageFrame,
-            kRealBackgroundImageUrl,
+            kRealBackgroundImagePath,
         );
         await openContextMenuFromToolbar(canvasTestContext);
         await clickContextMenuItem(canvasTestContext, "Become Background");
@@ -589,7 +537,7 @@ test("I-regression: pasting an image while the background image is selected repl
     ) {
         await setActiveCanvasImageToRealImage(
             canvasTestContext.pageFrame,
-            kRealBackgroundImageUrl,
+            kRealBackgroundImagePath,
         );
         backgroundSrcBefore = await getBackgroundImageSrc(
             canvasTestContext.pageFrame,
@@ -603,18 +551,7 @@ test("I-regression: pasting an image while the background image is selected repl
     // 3. Paste an image from the clipboard with Ctrl+V while the background image is selected.
     await selectCanvasElementAtIndex(canvasTestContext, backgroundIndex);
 
-    const clipboardResult = await writeRepoImageToClipboard(
-        canvasTestContext.page,
-    );
-    if (!clipboardResult.ok) {
-        test.info().annotations.push({
-            type: "note",
-            description:
-                clipboardResult.error ??
-                "Clipboard setup failed; cannot exercise the paste path in this run.",
-        });
-        return;
-    }
+    await writeRepoImageToClipboard(canvasTestContext.page);
 
     const countBeforePaste = await getCanvasElementCount(canvasTestContext);
 
@@ -635,7 +572,7 @@ test("I-regression: pasting an image while the background image is selected repl
     //    - a new canvas element => an overlay was pasted on top of the image: the bug;
     //    - the background image's src changing => it was replaced in place: the fix;
     //    - no change => the host clipboard silently provided no image: skip.
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + slowed(5000);
     let sawReplacement = false;
     while (Date.now() < deadline) {
         const currentCount = await getCanvasElementCount(canvasTestContext);

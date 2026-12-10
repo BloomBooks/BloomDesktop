@@ -6,11 +6,11 @@
 // gestures ARE the subject: an element only exists because someone dragged its icon out of the
 // palette, and what can be done to it is only what its toolbar and menu offer.
 //
-// Ported from src/BloomBrowserUI/bookEdit/canvas-e2e-tests/helpers/, which drives the same UI in a
-// browser harness rather than in Bloom. Two differences worth knowing if you compare them: that
-// suite reaches into the page bundle's e2e hooks for several operations, which this one does not,
-// and it retries drags up to three times, which this one does not either (a drag that needs three
-// attempts is a product problem, and retries: 0 is the point of this suite).
+// The canvas suite (tests/canvas) has helpers of its own in helpers/canvasSuite/, which drive the
+// same UI. Two differences worth knowing if you compare them: that suite reaches into the page
+// bundle's e2e hooks for several operations, which these helpers do not, and it retries drags up to
+// three times, which these do not either (a drag that needs three attempts is a product problem,
+// and retries: 0 is the point of BloomE2E).
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import {
@@ -57,8 +57,12 @@ export type PaletteItem =
     | "caption"
     | "sound"
     | "none"
-    // A picture button, in the Navigation section; see openCanvasToolNavigationSection.
-    | "navigation-image-button";
+    // The buttons and the book grid in the Navigation section; see
+    // openCanvasToolNavigationSection.
+    | "navigation-image-button"
+    | "navigation-image-with-label-button"
+    | "navigation-label-button"
+    | "book-link-grid";
 
 /** The controls the Canvas tool shows once it is open. */
 const CANVAS_TOOL_CONTROLS = "#canvasToolControls";

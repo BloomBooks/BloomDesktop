@@ -3,35 +3,38 @@
 // Covers: CanvasElementContextControls.tsx, canvasElementControlRegistry.ts,
 //         canvasElementTypeInference.ts.
 
-import { test, expect } from "../fixtures/canvasTest";
-import type { ICanvasTestContext } from "../helpers/canvasActions";
+import { test, expect } from "../../fixtures/canvasTest";
+import type {
+    ICanvasPageContext,
+    ICanvasTestContext,
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     dragPaletteItemToCanvas,
     expandNavigationSection,
     getCanvasElementCount,
     openContextMenuFromToolbar,
     clickContextMenuItem,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
-    expectAnyCanvasElementActive,
     expectContextControlsVisible,
     expectContextMenuItemVisible,
     expectContextMenuItemNotPresent,
-} from "../helpers/canvasAssertions";
+} from "../../helpers/canvasSuite/canvasAssertions";
 import {
     canvasSelectors,
     type CanvasPaletteItemKey,
-} from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasSelectors";
 import {
     mainPaletteRows,
     navigationPaletteRows,
-} from "../helpers/canvasMatrix";
+} from "../../helpers/canvasSuite/canvasMatrix";
+import { slowed } from "../../fixtures/slowMode";
 
 const waitForCountBelow = async (
     canvasTestContext: ICanvasTestContext,
     upperExclusive: number,
-    timeoutMs = 3000,
+    timeoutMs = slowed(3000),
 ): Promise<boolean> => {
     const pageFrame = canvasTestContext.pageFrame;
     const endTime = Date.now() + timeoutMs;
@@ -48,7 +51,7 @@ const waitForCountBelow = async (
 };
 
 const createAndExpectCountIncrease = async (
-    canvasTestContext: ICanvasTestContext,
+    canvasTestContext: ICanvasPageContext,
     paletteItem: CanvasPaletteItemKey,
 ): Promise<void> => {
     const maxAttempts = 3;
@@ -190,7 +193,7 @@ test("C3: speech toolbar has buttons including format and delete", async ({
     const controls = canvasTestContext.pageFrame
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
-    await controls.waitFor({ state: "visible", timeout: 10000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(10000) });
 
     const buttonCount = await controls.locator("button").count();
     // Speech has: format, spacer (not a button), duplicate, delete, + menu button
@@ -208,7 +211,7 @@ test("C6: format button is present for speech element", async ({
     const controls = canvasTestContext.pageFrame
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
-    await controls.waitFor({ state: "visible", timeout: 10000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(10000) });
 
     // The format button is the first button in the speech toolbar
     const formatButton = controls.locator("button").first();

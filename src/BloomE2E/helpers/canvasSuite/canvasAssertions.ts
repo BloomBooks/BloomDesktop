@@ -1,6 +1,7 @@
-import { expect, type BoundingBox, type Locator } from "playwright/test";
-import type { ICanvasTestContext } from "./canvasActions";
+import { expect, type Locator } from "@playwright/test";
+import type { BoundingBox, ICanvasTestContext } from "./canvasActions";
 import { canvasSelectors, toolboxControlSelectorMap } from "./canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
 
 // ── Element count ───────────────────────────────────────────────────────
 
@@ -17,7 +18,7 @@ export const expectCanvasElementCountToIncrease = async (
             },
             {
                 message: `Expected canvas element count to exceed ${beforeCount}`,
-                timeout: 10000,
+                timeout: slowed(10000),
             },
         )
         .toBeGreaterThan(beforeCount);
@@ -186,7 +187,7 @@ export const expectContextToolbarButtonCount = async (
     const controls = canvasContext.pageFrame
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
-    await controls.waitFor({ state: "visible", timeout: 10000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(10000) });
     await expect(
         controls.locator("button"),
         `Expected ${expectedCount} toolbar buttons`,
@@ -341,7 +342,7 @@ export const expectToolbarButtonEnabled = async (
     const controls = canvasContext.pageFrame
         .locator(canvasSelectors.page.contextControlsVisible)
         .first();
-    await controls.waitFor({ state: "visible", timeout: 10000 });
+    await controls.waitFor({ state: "visible", timeout: slowed(10000) });
 
     const button = controls.locator("button").nth(buttonIndex);
     if (enabled) {

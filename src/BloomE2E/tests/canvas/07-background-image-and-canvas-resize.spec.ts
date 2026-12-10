@@ -4,19 +4,19 @@
 //         CanvasElementResizeAdjustments.ts,
 //         CanvasElementEditingSuspension.ts.
 
-import { test, expect } from "../fixtures/canvasTest";
-import type { ICanvasPageContext } from "../helpers/canvasActions";
+import { test, expect } from "../../fixtures/canvasTest";
+import type { ICanvasPageContext } from "../../helpers/canvasSuite/canvasActions";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
     getActiveCanvasElement,
-} from "../helpers/canvasActions";
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectElementVisible,
     expectElementHasPositiveSize,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+} from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
 
 const createElementWithRetry = async ({
     canvasTestContext,

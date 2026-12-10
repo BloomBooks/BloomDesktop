@@ -2,7 +2,7 @@
 //
 // Covers: CanvasToolControls.tsx.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
@@ -15,33 +15,29 @@ import {
     clickContextMenuItem,
     openContextMenuFromToolbar,
     selectCanvasElementAtIndex,
-} from "../helpers/canvasActions";
+    type ICanvasPageContext,
+} from "../../helpers/canvasSuite/canvasActions";
 import {
     expectCanvasElementCountToIncrease,
     expectToolboxOptionsDisabled,
     expectToolboxOptionsEnabled,
     expectToolboxControlsVisible,
     expectToolboxShowsNoOptions,
-} from "../helpers/canvasAssertions";
+} from "../../helpers/canvasSuite/canvasAssertions";
 import {
     mainPaletteRows,
     navigationPaletteRows,
     getMatrixRow,
-} from "../helpers/canvasMatrix";
-import { canvasSelectors } from "../helpers/canvasSelectors";
-import { expandNavigationSection } from "../helpers/canvasActions";
-import type { CanvasPaletteItemKey } from "../helpers/canvasSelectors";
-
-type IEditablePageBundleWindow = Window & {
-    editablePageBundle?: {
-        e2eSetActiveCanvasElementByIndex?: (index: number) => boolean;
-    };
-};
+} from "../../helpers/canvasSuite/canvasMatrix";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
+import { expandNavigationSection } from "../../helpers/canvasSuite/canvasActions";
+import type { CanvasPaletteItemKey } from "../../helpers/canvasSuite/canvasSelectors";
+import { slowed } from "../../fixtures/slowMode";
 
 // ── Helper ──────────────────────────────────────────────────────────────
 
 const createAndVerify = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
     paletteItem: CanvasPaletteItemKey,
 ) => {
     const maxAttempts = 3;
@@ -68,36 +64,14 @@ const createAndVerify = async (
 };
 
 const duplicateActiveCanvasElementViaUi = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
 ): Promise<void> => {
     await openContextMenuFromToolbar(canvasTestContext);
     await clickContextMenuItem(canvasTestContext, "Duplicate");
 };
 
-const setActiveCanvasElementByIndex = async (
-    canvasTestContext,
-    index: number,
-): Promise<void> => {
-    const selectedViaPageBundle = await canvasTestContext.pageFrame.evaluate(
-        (elementIndex) => {
-            const bundle = (window as IEditablePageBundleWindow)
-                .editablePageBundle;
-            if (!bundle?.e2eSetActiveCanvasElementByIndex) {
-                return false;
-            }
-
-            return bundle.e2eSetActiveCanvasElementByIndex(elementIndex);
-        },
-        index,
-    );
-
-    if (!selectedViaPageBundle) {
-        await selectCanvasElementAtIndex(canvasTestContext, index);
-    }
-};
-
 const duplicateWithCountIncrease = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
     beforeDuplicateCount: number,
 ): Promise<boolean> => {
     const maxAttempts = 3;
@@ -106,7 +80,7 @@ const duplicateWithCountIncrease = async (
 
         const increased = await expect
             .poll(async () => getCanvasElementCount(canvasTestContext), {
-                timeout: 5000,
+                timeout: slowed(5000),
             })
             .toBeGreaterThan(beforeDuplicateCount)
             .then(
@@ -121,12 +95,20 @@ const duplicateWithCountIncrease = async (
 };
 
 const setCanvasElementTokenByIndex = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
     index: number,
     token: string,
 ): Promise<void> => {
     await canvasTestContext.pageFrame.evaluate(
-        ({ selector, elementIndex, tokenValue }) => {
+        ({
+            selector,
+            elementIndex,
+            tokenValue,
+        }: {
+            selector: string;
+            elementIndex: number;
+            tokenValue: string;
+        }) => {
             const elements = Array.from(
                 document.querySelectorAll(selector),
             ) as HTMLElement[];
@@ -147,11 +129,17 @@ const setCanvasElementTokenByIndex = async (
 };
 
 const getCanvasElementIndexByToken = async (
-    canvasTestContext,
+    canvasTestContext: ICanvasPageContext,
     token: string,
 ): Promise<number> => {
     return canvasTestContext.pageFrame.evaluate(
-        ({ selector, tokenValue }) => {
+        ({
+            selector,
+            tokenValue,
+        }: {
+            selector: string;
+            tokenValue: string;
+        }) => {
             const elements = Array.from(
                 document.querySelectorAll(selector),
             ) as HTMLElement[];
@@ -165,6 +153,43 @@ const getCanvasElementIndexByToken = async (
             tokenValue: token,
         },
     );
+};
+
+/**
+ * Mark the canvas elements on the page now with a script property, which a copy made by Duplicate
+ * does not carry (unlike an attribute), so that getDuplicateIndexAndUntagIt can tell the copy apart.
+ */
+const markExistingCanvasElements = async (
+    canvasTestContext: ICanvasPageContext,
+): Promise<void> => {
+    await canvasTestContext.pageFrame.evaluate((selector: string) => {
+        document.querySelectorAll(selector).forEach((element) => {
+            (element as HTMLElement & { e2eExisted?: boolean }).e2eExisted =
+                true;
+        });
+    }, canvasSelectors.page.canvasElements);
+};
+
+/**
+ * The index of the one canvas element that markExistingCanvasElements did not mark: the copy that
+ * Duplicate made, wherever it went in the page; -1 unless there is exactly one. The copy carries
+ * the original's data-e2e-token, so this takes it off the copy, leaving
+ * getCanvasElementIndexByToken to find only the original.
+ */
+const getDuplicateIndexAndUntagIt = async (
+    canvasTestContext: ICanvasPageContext,
+): Promise<number> => {
+    return canvasTestContext.pageFrame.evaluate((selector: string) => {
+        const elements = Array.from(
+            document.querySelectorAll(selector),
+        ) as (HTMLElement & { e2eExisted?: boolean })[];
+        const newIndexes = elements.flatMap((element, index) =>
+            element.e2eExisted ? [] : [index],
+        );
+        if (newIndexes.length !== 1) return -1;
+        elements[newIndexes[0]].removeAttribute("data-e2e-token");
+        return newIndexes[0];
+    }, canvasSelectors.page.canvasElements);
 };
 
 // ── D-pre: Toolbox disabled when no element selected ────────────────────
@@ -279,6 +304,7 @@ test("D5: outline dropdown matrix stays stable after duplicate + re-selection", 
 
         const beforeDuplicateCount =
             await getCanvasElementCount(canvasTestContext);
+        await markExistingCanvasElements(canvasTestContext);
         const duplicated = await duplicateWithCountIncrease(
             canvasTestContext,
             beforeDuplicateCount,
@@ -292,8 +318,16 @@ test("D5: outline dropdown matrix stays stable after duplicate + re-selection", 
             continue;
         }
 
-        const duplicateIndex = beforeDuplicateCount;
-        await setActiveCanvasElementByIndex(canvasTestContext, duplicateIndex);
+        const duplicateIndex =
+            await getDuplicateIndexAndUntagIt(canvasTestContext);
+        expect(
+            duplicateIndex,
+            "Duplicate should have made exactly one new element.",
+        ).toBeGreaterThanOrEqual(0);
+        // A real click, as a user would make, so that keyboard focus moves with the
+        // selection. Selecting through the page bundle leaves focus in the text box of the
+        // element that was active before, and that box takes the selection back.
+        await selectCanvasElementAtIndex(canvasTestContext, duplicateIndex);
         await expect(outlineDropdown).toHaveValue(value);
 
         const refreshedOriginalIndex = await getCanvasElementIndexByToken(
@@ -301,7 +335,7 @@ test("D5: outline dropdown matrix stays stable after duplicate + re-selection", 
             originalToken,
         );
         expect(refreshedOriginalIndex).toBeGreaterThanOrEqual(0);
-        await setActiveCanvasElementByIndex(
+        await selectCanvasElementAtIndex(
             canvasTestContext,
             refreshedOriginalIndex,
         );

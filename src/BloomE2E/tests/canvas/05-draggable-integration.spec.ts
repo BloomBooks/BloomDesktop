@@ -5,21 +5,19 @@
 //
 // Note: Draggable features are only available on Bloom Games pages. These
 // tests verify the core draggable attribute and target pairing behavior
-// when it is possible to observe them on CURRENTPAGE.
+// when it is possible to observe them on the suite's Canvas page.
 
-import { test, expect } from "../fixtures/canvasTest";
+import { test, expect } from "../../fixtures/canvasTest";
 import {
     dragPaletteItemToCanvas,
     getCanvasElementCount,
     getActiveCanvasElement,
-} from "../helpers/canvasActions";
-import {
-    expectCanvasElementCountToIncrease,
-    expectAnyCanvasElementActive,
-} from "../helpers/canvasAssertions";
-import { canvasSelectors } from "../helpers/canvasSelectors";
+    type ICanvasPageContext,
+} from "../../helpers/canvasSuite/canvasActions";
+import { expectCanvasElementCountToIncrease } from "../../helpers/canvasSuite/canvasAssertions";
+import { canvasSelectors } from "../../helpers/canvasSuite/canvasSelectors";
 
-const createSpeechElement = async (canvasTestContext) => {
+const createSpeechElement = async (canvasTestContext: ICanvasPageContext) => {
     const maxAttempts = 3;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
