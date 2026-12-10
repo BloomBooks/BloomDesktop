@@ -857,7 +857,9 @@ namespace Bloom.Edit
                 // the page again; once it is showing, it asks for the update again
                 // (UpdatePageLayoutAfterPageShownIfNeeded).
                 if (outcome == SaveOutcome.Failed && _stateMachine.CurrentState == State.NoPage)
-                    RunOffTheApiLock(() => ReturnToPageAfterPageLayoutUpdate(book, pageId, null));
+                    BloomApiHandler.RunOffTheApiLock(() =>
+                        ReturnToPageAfterPageLayoutUpdate(book, pageId, null)
+                    );
                 return;
             }
             RunPageLayoutUpdateThenReturnToPage(book, pageId, null);
@@ -1017,7 +1019,7 @@ namespace Bloom.Edit
         /// runs, so no live page may be loaded. Returning null from the save's action is what
         /// arranges that: the state machine goes to NoPage and the editor is empty by the time the
         /// save returns. Only then does the update run, deferred off the API sync lock (see
-        /// RunOffTheApiLock), because the off-screen pages it loads make their own sync-locked API
+        /// BloomApiHandler.RunOffTheApiLock), because the off-screen pages it loads make their own sync-locked API
         /// calls and would otherwise block behind the handler that got us here. Finally we navigate
         /// back and hand control on.
         /// </remarks>
@@ -1117,7 +1119,7 @@ namespace Bloom.Edit
         /// The update does not start inside the API request that asked for it. That request's
         /// handler may be holding Bloom's global API sync lock, and the update loads pages
         /// off-screen that make API calls needing the same lock, so they would wait for ever. So
-        /// RunOffTheApiLock queues the update to start on the UI thread after the handler has
+        /// BloomApiHandler.RunOffTheApiLock queues the update to start on the UI thread after the handler has
         /// returned and let go of the lock. By then the state machine has also finished emptying
         /// the editor.
         ///
@@ -1145,7 +1147,7 @@ namespace Bloom.Edit
             Action afterPageReloaded
         )
         {
-            RunOffTheApiLock(() =>
+            BloomApiHandler.RunOffTheApiLock(() =>
             {
                 if (CurrentBook != book || _stateMachine.CurrentState != State.NoPage)
                     return;
@@ -1158,7 +1160,7 @@ namespace Bloom.Edit
                     // (When there was nothing to do this runs straight away, still on this thread;
                     // the extra hop is harmless.)
                     () =>
-                        RunOffTheApiLock(() =>
+                        BloomApiHandler.RunOffTheApiLock(() =>
                             ReturnToPageAfterPageLayoutUpdate(book, pageId, afterPageReloaded)
                         )
                 );
@@ -1198,33 +1200,6 @@ namespace Bloom.Edit
                 RunAfterNextPageLoad(pageId, afterPageReloaded);
             _view.GoToPage(pageToShow);
             _view.UpdatePageList(true);
-        }
-
-        /// <summary>
-        /// Run <paramref name="action"/> on the next UI-idle turn, after the current API request has
-        /// returned and released Bloom's global API sync lock, instead of right now.
-        /// </summary>
-        /// <remarks>
-        /// The handler that leads here runs on the UI thread and may hold the global API sync lock
-        /// (the layout endpoint and the tab switch are registered requiresSync; the AI-editor
-        /// endpoint is not, but deferring costs it nothing and still lets its request complete
-        /// before the modal dialog opens). BookProcessor.ProcessBook drives off-screen editing pages that
-        /// make their own sync-locked API calls as they load (image sizing, language tips, etc.); if
-        /// we ran it while the triggering handler still held that lock, those calls would block
-        /// behind us and the update would stall, badly on an image-heavy book. Deferring with
-        /// BeginInvoke lets the handler return and release the lock first, so the off-screen pages'
-        /// calls run normally. This is the same reason external/process-book runs with
-        /// requiresSync:false. When there is no shell form (e.g. under test) the action runs inline.
-        /// </remarks>
-        private void RunOffTheApiLock(Action action)
-        {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form == null || !form.IsHandleCreated)
-            {
-                action();
-                return;
-            }
-            form.BeginInvoke(action);
         }
 
         /// <summary>
@@ -2000,7 +1975,7 @@ namespace Bloom.Edit
         public void ShowPageAgainIfFromAnotherFolderSoon()
         {
             // Not now: we are inside the save that did the rename, and may hold the API lock.
-            RunOffTheApiLock(() =>
+            BloomApiHandler.RunOffTheApiLock(() =>
             {
                 if (PageBeingEditedIsFromAnotherFolder())
                     ShowPageAgainFromBookFolder();

@@ -368,7 +368,29 @@ namespace Bloom.web.controllers
             );
             if (String.IsNullOrEmpty(chosenFilename))
                 return;
-            _collectionModel.MakeSingleBookBloomPack(chosenFilename, book.Storage.FolderPath);
+            UpdateChangedPageLayoutThen(
+                book,
+                () =>
+                    _collectionModel.MakeSingleBookBloomPack(
+                        chosenFilename,
+                        book.Storage.FolderPath
+                    )
+            );
+        }
+
+        /// <summary>
+        /// A book that records a page layout change is brought up to date before it leaves Bloom
+        /// (BookProcessor.UpdateChangedPageLayoutThen). Then <paramref name="sendBook"/> runs on the
+        /// UI thread, after the request that got us here has returned, since the update's dialog
+        /// reports itself closed on one of the API server's threads.
+        /// </summary>
+        private void UpdateChangedPageLayoutThen(Book.Book book, Action sendBook)
+        {
+            BookProcessor.UpdateChangedPageLayoutThen(
+                book,
+                _webSocketServer,
+                () => BloomApiHandler.RunOffTheApiLock(sendBook)
+            );
         }
 
         public string GetOutputFileOutsideBookFolder(
@@ -468,6 +490,15 @@ namespace Bloom.web.controllers
             if (String.IsNullOrEmpty(destFileName))
                 return;
 
+            UpdateChangedPageLayoutThen(book, () => SaveAsDotBloomSource(book, destFileName));
+        }
+
+        /// <summary>
+        /// Write <paramref name="book"/> to the .bloomSource file the user chose, and tell them if
+        /// that failed.
+        /// </summary>
+        private static void SaveAsDotBloomSource(Book.Book book, string destFileName)
+        {
             if (
                 !CollectionModel.SaveAsBloomSourceFile(
                     book.StoragePageFolder,

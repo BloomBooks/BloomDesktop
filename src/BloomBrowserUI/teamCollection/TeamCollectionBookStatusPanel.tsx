@@ -141,6 +141,41 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
         false,
     );
 
+    const checkInCurrentBook = () => {
+        setCheckInProgress(0.0001); // just enough to show the bar at once
+        post(
+            "teamCollection/checkInCurrentBook",
+            () => {
+                // not much to do. Most change of state is handled by websocket notifications.
+                setCheckInFailed(false); // in case of previous failure, but it will change to "checked in" anyway.
+                setBusy(false);
+            },
+            // failure handler
+            () => {
+                setBusy(false);
+                setCheckInFailed(true);
+                setCheckInProgress(0); // Should be redundant, but makes sure.
+            },
+        );
+    };
+
+    // True from the click on Check In until the book's pages are known to be up to date (see
+    // checkInHandler). The "pagesUpToDate" event and the reply to the request that asks for the
+    // update can each be first to say so, so whichever is first checks the book in, and only once.
+    const checkInWaitingForPages = useRef(false);
+    const checkInIfWaitingForPages = () => {
+        if (!checkInWaitingForPages.current) {
+            return;
+        }
+        checkInWaitingForPages.current = false;
+        checkInCurrentBook();
+    };
+    useSubscribeToWebSocketForEvent(
+        "teamCollection",
+        "pagesUpToDate",
+        checkInIfWaitingForPages,
+    );
+
     let avatar: JSX.Element;
     if (tcPanelState.startsWith("locked")) {
         avatar = (
@@ -506,19 +541,17 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
             case "lockedByMe": {
                 const checkInHandler = () => {
                     setBusy(true);
-                    setCheckInProgress(0.0001); // just enough to show the bar at once
+                    // A book whose page layout has changed is brought up to date before the rest
+                    // of the team gets it, behind C#'s own progress dialog; the check-in waits
+                    // for that dialog to close. Record that we are waiting before asking, because
+                    // the "pagesUpToDate" event can arrive before this request's reply does.
+                    checkInWaitingForPages.current = true;
                     post(
-                        "teamCollection/checkInCurrentBook",
-                        () => {
-                            // not much to do. Most change of state is handled by websocket notifications.
-                            setCheckInFailed(false); // in case of previous failure, but it will change to "checked in" anyway.
-                            setBusy(false);
-                        },
-                        // failure handler
-                        () => {
-                            setBusy(false);
-                            setCheckInFailed(true);
-                            setCheckInProgress(0); // Should be redundant, but makes sure.
+                        "teamCollection/updateCurrentBookBeforeCheckIn",
+                        (result) => {
+                            if (!result.data.pagesBeingUpdated) {
+                                checkInIfWaitingForPages();
+                            }
                         },
                     );
                 };

@@ -354,5 +354,31 @@ namespace BloomTests.Book
         {
             Assert.That(BookProcessor.RecordsPageLayoutChanged(DomWithLevel(level)), Is.False);
         }
+
+        // Before a book is sent out of Bloom (a BloomPack, a .bloomSource, a check-in), only a
+        // recorded layout change holds it up for the update. A book from an older Bloom (no level,
+        // or 0) is behind but goes as it is, as does one already up to date. No websocket server is
+        // given, so a call that wrongly started the update would not report "nothing to do".
+        [TestCase(null)]
+        [TestCase("0")]
+        [TestCase("1")]
+        public void UpdateChangedPageLayoutThen_NoChangeRecorded_SendsTheBookAtOnce(string level)
+        {
+            SetSinglePageDom("A5Portrait");
+            var book = CreateBook();
+            if (level != null)
+                book.OurHtmlDom.UpdateMetaElement(BookProcessor.kPageLayoutUpdateLevelMeta, level);
+            Assert.That(
+                BookProcessor.NeedsPageLayoutUpdate(book),
+                Is.EqualTo(level != "1"),
+                "SANITY: only the book at the current level should be up to date"
+            );
+
+            var sent = false;
+            var updating = BookProcessor.UpdateChangedPageLayoutThen(book, null, () => sent = true);
+
+            Assert.That(updating, Is.False, "no update should start");
+            Assert.That(sent, Is.True, "the book should be sent at once");
+        }
     }
 }

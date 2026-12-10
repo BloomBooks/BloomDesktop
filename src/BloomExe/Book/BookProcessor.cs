@@ -425,8 +425,9 @@ namespace Bloom.Book
         /// <summary>
         /// Run the page layout update on <paramref name="book"/> if NeedsPageLayoutUpdate says it
         /// needs it, behind the top-level progress dialog, and then run <paramref name="doAfter"/>. Called
-        /// when the AI image editor is launched (EditingModel.UpdatePageLayoutIfNeededThen) and
-        /// when a Publish tool is chosen (PublishApi, publish/switchingPublishMode).
+        /// from the Edit tab (EditingModel.RunPageLayoutUpdateThenReturnToPage), when a Publish tool
+        /// is chosen (PublishApi, publish/switchingPublishMode), and before a book is sent out of
+        /// Bloom (UpdateChangedPageLayoutThen).
         ///
         /// <paramref name="doAfter"/> runs whether or not there was anything to do -- the caller has
         /// a page to get back to either way. The one exception is a call made while a pass on this
@@ -510,17 +511,27 @@ namespace Bloom.Book
                                 "Automatic page update failed for " + book.NameBestForUserDisplay,
                                 e
                             );
-                            throw;
+                            // doAfter still runs when the user closes the dialog: whatever they
+                            // were doing (editing, publishing, sending the book) goes ahead with
+                            // the book as it is, so tell them what that may mean.
+                            progress.MessageWithoutLocalizing(
+                                "Something went wrong: " + e.Message,
+                                ProgressKind.Error
+                            );
+                            progress.MessageWithoutLocalizing(
+                                UpdateFailedMessage,
+                                ProgressKind.Warning
+                            );
                         }
                         finally
                         {
                             NoteAutomaticPageLayoutUpdateFinished(book);
                         }
-                        // A warning or error can reach the dialog as a message, without stopping the run
-                        // (HaveProblemsBeenReported covers Warning, Error and Fatal alike). Nothing on
-                        // this path does that today, but the dialog shows such a message if it comes, and
-                        // returning false here would close the dialog the instant the work finished -- so
-                        // the user would never get to read it. Keep the dialog up instead.
+                        // A warning or error can reach the dialog as a message, without stopping the
+                        // run (HaveProblemsBeenReported covers Warning, Error and Fatal alike), and a
+                        // failure above reports both. Returning false here would close the dialog the
+                        // instant the work finished, so the user would never get to read them. Keep
+                        // the dialog up instead.
                         return Task.FromResult(progress.HaveProblemsBeenReported);
                     },
                     doWhenDialogCloses: doAfter
@@ -539,6 +550,46 @@ namespace Bloom.Book
                     TaskContinuationOptions.OnlyOnFaulted
                 );
             return true;
+        }
+
+        /// <summary>
+        /// Shown under the error when the automatic page layout update fails. Whatever started the
+        /// update still goes ahead once the dialog closes, so the user needs to know that the book's
+        /// pages, and anything made from them, may not look right.
+        /// </summary>
+        internal static string UpdateFailedMessage =>
+            LocalizationManager.GetString(
+                "BookProcessor.UpdateFailedContinuing",
+                "Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later."
+            );
+
+        /// <summary>
+        /// Before <paramref name="book"/> is sent out of Bloom (a BloomPack, a .bloomSource, a Team
+        /// Collection check-in), bring its pages up to date if it records that their layout has
+        /// changed since the update last ran (RecordsPageLayoutChanged), then run
+        /// <paramref name="doAfter"/>. A book that is behind only because an older Bloom last saved
+        /// it is sent as it is, as it always has been; the Bloom that receives it updates it when it
+        /// needs to.
+        ///
+        /// The update runs as UpdatePageLayoutIfNeededThen runs it, and doAfter runs as described
+        /// there: at once when there is nothing to do, otherwise when the dialog closes, on one of
+        /// the API server's threads. doAfter runs even if the update failed, so a failure never stops
+        /// the book being sent; the dialog has told the user what that may mean (UpdateFailedMessage).
+        ///
+        /// Returns true if an update is now running.
+        /// </summary>
+        public static bool UpdateChangedPageLayoutThen(
+            Book book,
+            BloomWebSocketServer webSocketServer,
+            Action doAfter
+        )
+        {
+            if (!RecordsPageLayoutChanged(book.OurHtmlDom))
+            {
+                doAfter();
+                return false;
+            }
+            return UpdatePageLayoutIfNeededThen(book, webSocketServer, doAfter);
         }
 
         private static void NoteAutomaticPageLayoutUpdateFinished(Book book)
