@@ -788,6 +788,7 @@ namespace Bloom.Edit
                         CurrentBook.GetLayout().SizeAndOrientation.IsLandScape
                         != layout.SizeAndOrientation.IsLandScape;
                     CurrentBook.SetLayout(layout);
+                    NotePageLayoutChanged(CurrentBook);
                     if (changedOrientation)
                     {
                         // We need to update the xmatter, since this process selects images to display based on orientation.
@@ -1044,6 +1045,16 @@ namespace Bloom.Edit
 
         // Whether the All Pages view was showing the other pages when a page last finished showing.
         private bool _otherPagesShowing;
+
+        /// <summary>
+        /// The user has just changed the page layout of <paramref name="book"/> (a new theme,
+        /// margins, page size or orientation), so its page layout update is due again, even if an
+        /// earlier one failed in this session (PageLayoutUpdateTrigger.NoteLayoutChanged).
+        /// </summary>
+        public void NotePageLayoutChanged(Book.Book book)
+        {
+            _pageLayoutUpdateTrigger.NoteLayoutChanged(book.ID);
+        }
 
         /// <summary>
         /// True while the page layout update is running on the current book, or is due to start

@@ -212,7 +212,10 @@ namespace Bloom.Api
                     // A new theme, margins and so on change where things sit on the pages, which
                     // leaves the measurements the page layout update recorded stale.
                     if (appearanceSettings.PropertiesThatPlaceThingsOnThePage != placementBefore)
+                    {
                         BookProcessor.RecordPageLayoutChanged(book.OurHtmlDom);
+                        _editingView.Model.NotePageLayoutChanged(book);
+                    }
                     var newTheme = appearanceSettings.CssThemeName;
                     if (newTheme != oldTheme)
                     {

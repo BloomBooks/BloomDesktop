@@ -19,8 +19,9 @@ namespace Bloom.Edit
     /// full, as saved).
     ///
     /// Once an update has started on a book, no further update starts on it in this Bloom session
-    /// until the book has been seen up to date, because a book whose update failed still needs it,
-    /// and asking again with every page shown would run it over and over.
+    /// until the book has been seen up to date, or the user has changed its page layout again
+    /// (NoteLayoutChanged), because a book whose update failed still needs it, and asking again
+    /// with every page shown would run it over and over.
     /// </summary>
     public class PageLayoutUpdateTrigger
     {
@@ -55,6 +56,16 @@ namespace Bloom.Edit
         public void NoteUpdateStarting(string bookId)
         {
             _booksUpdateStartedOn.Add(bookId);
+        }
+
+        /// <summary>
+        /// Record that the user has just changed the page layout of the book with
+        /// <paramref name="bookId"/> (a new theme, margins, page size or orientation). That is a
+        /// new reason to update it, so the update is due again even if an earlier one failed.
+        /// </summary>
+        public void NoteLayoutChanged(string bookId)
+        {
+            _booksUpdateStartedOn.Remove(bookId);
         }
     }
 }

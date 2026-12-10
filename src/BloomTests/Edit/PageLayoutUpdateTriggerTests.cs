@@ -91,6 +91,25 @@ namespace BloomTests.Edit
         }
 
         [Test]
+        public void UpdateFailed_ALaterChangeUpdatesAgain()
+        {
+            _trigger.NoteUpdateStarting(kBook);
+            Assert.That(
+                _trigger.IsUpdateDue(kBook, PageLayoutState.Changed, false),
+                Is.False,
+                "SANITY: the update failed, so it should not run again with every page shown"
+            );
+
+            _trigger.NoteLayoutChanged(kBook);
+
+            Assert.That(
+                _trigger.IsUpdateDue(kBook, PageLayoutState.Changed, false),
+                Is.True,
+                "The user changed the layout again, so the update should run again"
+            );
+        }
+
+        [Test]
         public void BooksAreTrackedSeparately()
         {
             _trigger.NoteUpdateStarting(kBook);
