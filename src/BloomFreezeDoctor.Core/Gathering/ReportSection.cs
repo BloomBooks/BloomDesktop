@@ -106,10 +106,7 @@ public sealed record GatherContext
     /// reassurance - still uses IsAboutAFreeze.
     /// </summary>
     public bool IsAboutTheUiBeingStuck =>
-        Verdict.Report
-            is ReportReason.Frozen
-                or ReportReason.RecoveredFromFreeze
-                or ReportReason.DiedWhileFrozen;
+        ReportFingerprint.FamilyOf(Verdict.Report) == ReportFingerprint.FreezeFamily;
 
     /// <summary>True if the process was still running when gathering began.</summary>
     public required bool ProcessWasAlive { get; init; }

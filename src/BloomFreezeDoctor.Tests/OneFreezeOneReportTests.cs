@@ -6,10 +6,11 @@ namespace BloomFreezeDoctor.Tests;
 
 /// <summary>
 /// One freeze, however it ends, makes one card. A freeze that the person ends by closing Bloom can be
-/// reported three ways: "UI frozen" once the Doctor's threshold passes, "UI froze, then the process died"
-/// when the process goes, and an exit report when Windows records that it closed a hung program. These
-/// tests check that all of them share one fingerprint, and that the exit examination leaves a death that
-/// ended a freeze to the freeze report (see BL-17430).
+/// reported under three reasons: "UI frozen" once the Doctor's threshold passes, "UI froze, then
+/// recovered" if the person waits it out, and "UI froze, then the process died", which the exit
+/// examination reports when the process goes, even though Windows records the close as a hang or an
+/// application error. These tests check that all three share one fingerprint, and that the exit
+/// examination reports a death that ended a freeze under the freeze's reason (see BL-17430).
 /// </summary>
 [TestFixture]
 public class OneFreezeOneReportTests
@@ -83,57 +84,6 @@ public class OneFreezeOneReportTests
         );
     }
 
-    /// <summary>The exit examination stands down for a death that the freeze report covers.</summary>
-    [Test]
-    public void Decide_DiedWhileTheFreezeIsReported_TheFreezeReportHasIt()
-    {
-        Assert.That(
-            WhoReportsTheDeath.Decide(
-                weEndedIt: false,
-                aDumpIsBeingReported: false,
-                alreadyClaimed: false,
-                aFreezeReportHasIt: true
-            ),
-            Is.EqualTo(ExitExamination.TheFreezeReportHasIt),
-            "the exit examination must not file a second report about the death that ended a freeze"
-        );
-    }
-
-    /// <summary>"We ended it", a dump being reported, and an earlier claim all outrank the freeze report.</summary>
-    [Test]
-    public void Decide_FreezeReportAndAStrongerReason_TheStrongerReasonWins()
-    {
-        // We ended it: the examination's answer stays "we caused it", whatever else is reporting.
-        Assert.That(
-            WhoReportsTheDeath.Decide(
-                weEndedIt: true,
-                aDumpIsBeingReported: false,
-                alreadyClaimed: false,
-                aFreezeReportHasIt: true
-            ),
-            Is.EqualTo(ExitExamination.WeCausedIt)
-        );
-        // A dump Bloom held its death open for beats a report that may have none.
-        Assert.That(
-            WhoReportsTheDeath.Decide(
-                weEndedIt: false,
-                aDumpIsBeingReported: true,
-                alreadyClaimed: false,
-                aFreezeReportHasIt: true
-            ),
-            Is.EqualTo(ExitExamination.TheDumpHasIt)
-        );
-        Assert.That(
-            WhoReportsTheDeath.Decide(
-                weEndedIt: false,
-                aDumpIsBeingReported: false,
-                alreadyClaimed: true,
-                aFreezeReportHasIt: true
-            ),
-            Is.EqualTo(ExitExamination.AlreadyClaimed)
-        );
-    }
-
     /// <summary>
     /// Only a death is looked up in the event log for the crash that caused it, and never a death during a
     /// freeze: an exception that finally ended a frozen Bloom would otherwise put that report on a card of
@@ -161,21 +111,18 @@ public class OneFreezeOneReportTests
     }
 
     /// <summary>
-    /// The examination reports a death as DiedWhileFrozen exactly when the Bloom was last seen Suspect or
-    /// Frozen.
+    /// The examination reports a death as DiedWhileFrozen exactly when the Bloom was last seen alive
+    /// Suspect or Frozen.
     /// </summary>
     [TestCase(TargetState.Suspect, ReportReason.DiedWhileFrozen)]
     [TestCase(TargetState.Frozen, ReportReason.DiedWhileFrozen)]
     [TestCase(TargetState.Healthy, ReportReason.ExitedWithoutProof)]
     [TestCase(TargetState.Zombie, ReportReason.ExitedWithoutProof)]
-    [TestCase(TargetState.Exited, ReportReason.ExitedWithoutProof)]
-    public void ReasonForAnExaminedExit_ByTheLastStateSeen(
+    public void ReasonForAnExaminedExit_ByTheLastStateSeenAlive(
         TargetState lastStateSeenAlive,
         ReportReason expected
     )
     {
-        // Exited is what the watcher's own tick leaves behind; it reports a death during a freeze itself,
-        // so the examination's reason only depends on the state the discovery sweep saw last.
         Assert.That(
             DoctorSupervisor.ReasonForAnExaminedExit(lastStateSeenAlive),
             Is.EqualTo(expected)

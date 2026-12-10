@@ -1136,7 +1136,7 @@ public sealed class ReportOutbox
     /// Writes metadata by temp-then-rename, because this file is rewritten on every attempt and a
     /// power cut mid-write would otherwise lose the whole bundle rather than one attempt's record.
     /// </summary>
-    private static void WriteMetadata(string directory, BundleMetadata metadata)
+    internal static void WriteMetadata(string directory, BundleMetadata metadata)
     {
         var path = Path.Combine(directory, MetadataFileName);
         var temp = path + ".tmp";

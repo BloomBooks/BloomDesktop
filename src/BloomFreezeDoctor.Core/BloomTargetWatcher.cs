@@ -117,20 +117,15 @@ public sealed class BloomTargetWatcher : IDisposable
     /// <summary>The detector's current opinion.</summary>
     public TargetState State => _detector.State;
 
+    /// <summary>
+    /// The detector's opinion at the last reading taken while the Bloom was alive. Unlike
+    /// <see cref="State"/>, it stays put once the Bloom dies, so whichever path notices a death can tell
+    /// whether the Bloom was frozen when it died.
+    /// </summary>
+    public TargetState LastStateSeenAlive { get; private set; } = TargetState.Healthy;
+
     /// <summary>True once this target has been seen under a debugger and can never be reported.</summary>
     public bool IsPoisonedByDebugger => _detector.IsPoisonedByDebugger;
-
-    /// <summary>Set once a report about this Bloom's death has been started. See ClaimTheDeathReport.</summary>
-    private int _deathReportClaimed;
-
-    /// <summary>
-    /// Claims the one report about this Bloom's death. True for the first caller only; anyone else must
-    /// stand down. Two paths can report a death - this watcher's own "UI froze, then the process died", and
-    /// the supervisor's exit examination when its discovery sweep notices the death first - and each takes
-    /// this just before it gathers, so one death files one report. Kept here, with the Bloom it is about,
-    /// so that an examination still running when the next Bloom is adopted cannot claim that one's death.
-    /// </summary>
-    public bool ClaimTheDeathReport() => Interlocked.Exchange(ref _deathReportClaimed, 1) == 0;
 
     /// <summary>Raised on the watcher's background thread when a report is wanted.</summary>
     public event EventHandler<ReportWantedEventArgs>? ReportWanted;
@@ -230,6 +225,8 @@ public sealed class BloomTargetWatcher : IDisposable
         {
             var observation = _probe.Observe(_monotonic.Elapsed);
             var verdict = _detector.Observe(observation);
+            if (verdict.State != TargetState.Exited)
+                LastStateSeenAlive = verdict.State;
             Observed?.Invoke(this, verdict);
 
             // Remember when the zombie state began, so the grace period in ZombieEnder measures from the
@@ -239,7 +236,10 @@ public sealed class BloomTargetWatcher : IDisposable
             else
                 ZombieSince = null;
 
-            if (!verdict.ShouldReport)
+            // A death is never a report wanted here, even one that ended a freeze: the supervisor's exit
+            // examination, started from Observed, is the one path that reports a death, so that one death
+            // makes one report.
+            if (!verdict.ShouldReport || verdict.State == TargetState.Exited)
                 return;
 
             var mayFile = MayFileAReport();

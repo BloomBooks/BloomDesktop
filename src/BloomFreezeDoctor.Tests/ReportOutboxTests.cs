@@ -112,12 +112,9 @@ public class ReportOutboxTests
             MayFile = mayFile,
         };
 
-    /// <summary>Writes a bundle's metadata as the outbox itself would, to set up a state by hand.</summary>
+    /// <summary>Writes a bundle's metadata the way the outbox does, to set up a state by hand.</summary>
     private static void WriteMetadata(string directory, BundleMetadata metadata) =>
-        File.WriteAllText(
-            Path.Combine(directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(metadata, BundleMetadata.JsonOptions)
-        );
+        ReportOutbox.WriteMetadata(directory, metadata);
 
     /// <summary>Makes a throwaway file to stand in for a dump.</summary>
     private string MakeArtifact(string name)

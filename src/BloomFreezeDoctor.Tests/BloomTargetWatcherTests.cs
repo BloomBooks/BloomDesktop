@@ -344,19 +344,58 @@ public class BloomTargetWatcherTests
         );
     }
 
-    /// <summary>Once one path has claimed a Bloom's death report, no other path can claim it again.</summary>
-    [Test]
-    public void ClaimTheDeathReport_OnlyTheFirstClaimForEachBloomWins()
+    /// <summary>
+    /// Every death the watcher sees, in whatever state it last saw the Bloom alive, reaches Observed as an
+    /// Exited verdict and raises no ReportWanted. The supervisor starts its exit examination from
+    /// Observed, and that examination is the only path that reports a death, so a death that skipped
+    /// Observed would go unreported and one that raised ReportWanted could be reported twice. The state
+    /// last seen alive survives the death, so a death during a freeze is examined as DiedWhileFrozen.
+    /// </summary>
+    [TestCase(0, TargetState.Healthy, ReportReason.ExitedWithoutProof)]
+    [TestCase(30, TargetState.Suspect, ReportReason.DiedWhileFrozen)]
+    [TestCase(61, TargetState.Frozen, ReportReason.DiedWhileFrozen)]
+    public void Tick_BloomDies_ObservedGetsTheDeathForTheExitExamination(
+        int secondsUnresponsive,
+        TargetState stateBeforeDeath,
+        ReportReason examinedAs
+    )
     {
-        // The watcher's own freeze report and the supervisor's exit examination can both notice one
-        // death; whichever claims it first reports it. The claim belongs to the watched Bloom, so an
-        // examination of the last Bloom that finishes after the next was adopted cannot take the new
-        // one's claim.
-        using var first = new BloomTargetWatcher(Facts(InstalledExe), new ScriptedProbe());
-        using var next = new BloomTargetWatcher(Facts(InstalledExe), new ScriptedProbe());
+        var probe = new ScriptedProbe();
+        using var watcher = new BloomTargetWatcher(Facts(InstalledExe), probe);
+        var observed = new List<DetectorVerdict>();
+        watcher.Observed += (_, verdict) => observed.Add(verdict);
 
-        Assert.That(first.ClaimTheDeathReport(), Is.True, "the first claim reports the death");
-        Assert.That(first.ClaimTheDeathReport(), Is.False, "a second claim must stand down");
-        Assert.That(next.ClaimTheDeathReport(), Is.True, "the next Bloom's death is its own");
+        probe.Uptime = TimeSpan.Zero;
+        watcher.Tick();
+        probe.Responds = secondsUnresponsive == 0;
+        for (var t = 1; t <= secondsUnresponsive; t++)
+        {
+            probe.Uptime = TimeSpan.FromSeconds(t);
+            watcher.Tick();
+        }
+        Assert.That(watcher.State, Is.EqualTo(stateBeforeDeath), "setup: the state it dies in");
+
+        var reports = new List<ReportWantedEventArgs>();
+        watcher.ReportWanted += (_, e) => reports.Add(e);
+
+        probe.Alive = false;
+        probe.Uptime += TimeSpan.FromSeconds(1);
+        watcher.Tick();
+
+        Assert.That(
+            observed.Last().State,
+            Is.EqualTo(TargetState.Exited),
+            "the death must reach Observed"
+        );
+        Assert.That(
+            reports,
+            Is.Empty,
+            "a death is the exit examination's to report, not ReportWanted's"
+        );
+        Assert.That(watcher.LastStateSeenAlive, Is.EqualTo(stateBeforeDeath));
+        Assert.That(
+            DoctorSupervisor.ReasonForAnExaminedExit(watcher.LastStateSeenAlive),
+            Is.EqualTo(examinedAs)
+        );
     }
 }

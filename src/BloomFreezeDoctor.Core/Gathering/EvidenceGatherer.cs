@@ -425,7 +425,8 @@ public sealed class EvidenceGatherer
     /// </summary>
     internal static string? DescribeHeartbeats(TimeSpan uiAge, TimeSpan backgroundAge)
     {
-        var stopped = TimeSpan.FromSeconds(5);
+        // The detector's own test for a stale heartbeat, so the report cannot contradict the verdict.
+        var stopped = WindowsTargetProbe.StaleHeartbeatThreshold;
         if (uiAge <= stopped)
             return null;
         if (backgroundAge <= stopped)

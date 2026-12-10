@@ -382,6 +382,75 @@ namespace BloomTests.ImageProcessing
             ProcessAndSaveImageIntoFolder_AndTestResults("bird.png", ImageFormat.Png);
         }
 
+        /// <summary>
+        /// Every way of putting a picture into a book goes through ProcessAndSaveImageIntoFolder (the AI
+        /// image editor's save calls it directly, not through ChangePicture), so the log line that says
+        /// what picture went in is written there.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_LogsThePictureSaved()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests picture log source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests picture log dest"))
+            {
+                using (var picture = new Bitmap(30, 20))
+                    picture.Save(src.Combine("drawing.png"), ImageFormat.Png);
+                var sourceBytes = new FileInfo(src.Combine("drawing.png")).Length;
+                SIL.Reporting.Logger.Init();
+                try
+                {
+                    string fileName;
+                    using (var image = PalasoImage.FromFileRobustly(src.Combine("drawing.png")))
+                        fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                            image,
+                            dest.Path,
+                            false
+                        );
+                    Assert.That(
+                        File.Exists(dest.Combine(fileName)),
+                        "sanity check: the picture should be in the book's folder"
+                    );
+                    var savedBytes = new FileInfo(dest.Combine(fileName)).Length;
+
+                    Assert.That(
+                        SIL.Reporting.Logger.LogText,
+                        Does.Match(
+                            $@"Picture saved into book: drawing\.png \({sourceBytes} bytes\), "
+                                + $@"30x20 pixels, saved as {Regex.Escape(fileName)} "
+                                + $@"\({savedBytes} bytes\) in \d+ ms"
+                        )
+                    );
+                }
+                finally
+                {
+                    SIL.Reporting.Logger.ShutDown();
+                }
+            }
+        }
+
+        /// <summary>A picture that came from no file is described as having no source file.</summary>
+        [Test]
+        public void DescribePictureSaved_PictureWithNoFile_SaysItHasNoSourceFile()
+        {
+            using (var dest = new TemporaryFolder("ImageUtilsTests picture log dest"))
+            {
+                var line = ImageUtils.DescribePictureSaved(
+                    null,
+                    new Size(7, 3),
+                    dest.Combine("image.png"),
+                    TimeSpan.FromMilliseconds(20)
+                );
+
+                Assert.That(
+                    line,
+                    Is.EqualTo(
+                        "Picture saved into book: a picture with no source file, 7x3 pixels, "
+                            + "saved as image.png (file not found) in 20 ms"
+                    )
+                );
+            }
+        }
+
         private static void ProcessAndSaveImageIntoFolder_AndTestResults(
             string testImageName,
             ImageFormat expectedOutputFormat

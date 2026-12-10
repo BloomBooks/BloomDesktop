@@ -126,14 +126,15 @@ namespace BloomTests
                             Is.LessThan(chosenWidth),
                             "sanity check: processing should have shrunk the picture"
                         );
-                    var savedBytes = new FileInfo(dest.Combine("chosen.png")).Length;
 
+                    // The saved size is logged before ChangePicture adds the picture's metadata, so it
+                    // is not the file's final size; ImageUtilsTests checks it where nothing follows.
                     Assert.That(
                         Logger.LogText,
                         Does.Match(
-                            $@"ChangePicture: chosen\.png \({sourceBytes} bytes\), "
+                            $@"Picture saved into book: chosen\.png \({sourceBytes} bytes\), "
                                 + $@"{chosenWidth}x10 pixels, saved as chosen\.png "
-                                + $@"\({savedBytes} bytes\) in \d+ ms"
+                                + $@"\(\d+ bytes\) in \d+ ms"
                         )
                     );
                 }
@@ -141,29 +142,6 @@ namespace BloomTests
                 {
                     Logger.ShutDown();
                 }
-            }
-        }
-
-        /// <summary>A picture that came from no file is described as having no source file.</summary>
-        [Test]
-        public void DescribePictureChange_PictureWithNoFile_SaysItHasNoSourceFile()
-        {
-            using (var dest = new TemporaryFolder("bloom picture tests dest"))
-            {
-                var line = PageEditingModel.DescribePictureChange(
-                    null,
-                    new Size(7, 3),
-                    dest.Combine("image.png"),
-                    System.TimeSpan.FromMilliseconds(20)
-                );
-
-                Assert.That(
-                    line,
-                    Is.EqualTo(
-                        "ChangePicture: a picture with no source file, 7x3 pixels, "
-                            + "saved as image.png (file not found) in 20 ms"
-                    )
-                );
             }
         }
 

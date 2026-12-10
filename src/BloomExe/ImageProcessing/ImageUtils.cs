@@ -938,6 +938,47 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// The log line for a picture saved into a book: where it came from, how big it is, what it became
+        /// and how long that took. Bloom's log is often the only record of what happened just before a
+        /// freeze, and without these the reader cannot tell a ten-megapixel photo from a small drawing.
+        /// </summary>
+        /// <param name="chosenFile">The file the picture came from, or null for a picture with none.</param>
+        /// <param name="chosenPixels">The picture's size as chosen, before any shrinking on import.</param>
+        /// <param name="savedPath">The file the picture became in the book's folder.</param>
+        /// <param name="took">How long processing and saving the picture took.</param>
+        internal static string DescribePictureSaved(
+            string chosenFile,
+            Size? chosenPixels,
+            string savedPath,
+            TimeSpan took
+        )
+        {
+            var source = string.IsNullOrEmpty(chosenFile)
+                ? "a picture with no source file"
+                : $"{Path.GetFileName(chosenFile)} ({DescribeFileSize(chosenFile)})";
+            var pixels =
+                chosenPixels == null
+                    ? "unknown size"
+                    : $"{chosenPixels.Value.Width}x{chosenPixels.Value.Height} pixels";
+            return $"Picture saved into book: {source}, {pixels}, saved as {Path.GetFileName(savedPath)} "
+                + $"({DescribeFileSize(savedPath)}) in {took.TotalMilliseconds:F0} ms";
+        }
+
+        /// <summary>A file's size for the log, or why it could not be read.</summary>
+        private static string DescribeFileSize(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? $"{file.Length} bytes" : "file not found";
+            }
+            catch (Exception e)
+            {
+                return $"size unreadable: {e.Message}";
+            }
+        }
+
+        /// <summary>
         /// Save a copy of the image into the book's folder with minimal processing.
         /// Non-web formats (BMP, TIFF, etc.) are converted to PNG so browsers can display them;
         /// very high-resolution images are downscaled..
@@ -966,6 +1007,10 @@ namespace Bloom.ImageProcessing
             }
             if (!Directory.Exists(bookFolderPath))
                 throw new DirectoryNotFoundException(bookFolderPath + " does not exist");
+            // Read before processing, which replaces a picture over the import limit with a smaller copy.
+            var chosenFile = imageInfo.OriginalFilePath;
+            var chosenPixels = imageInfo.Image?.Size;
+            var processing = Stopwatch.StartNew();
             bool isEncodedAsJpeg = false;
             try
             {
@@ -1064,6 +1109,14 @@ namespace Bloom.ImageProcessing
                         RobustFile.Delete(_createdTempImageFile);
                     _createdTempImageFile = null;
                 }
+                Logger.WriteEvent(
+                    DescribePictureSaved(
+                        chosenFile,
+                        chosenPixels,
+                        destinationPath,
+                        processing.Elapsed
+                    )
+                );
                 return imageFileName;
             }
             catch (IOException)
