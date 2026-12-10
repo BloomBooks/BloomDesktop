@@ -551,23 +551,74 @@ export function thumbnailUrlBloomLibraryShows(book: IBookOnServer): string {
         // The website trusts no harvester thumbnail older than this (February 12, 2020, 11:00).
         new Date(book.harvestStartedAt) >= new Date(2020, 1, 11, 11);
     if (harvested) {
-        const folder = book.baseUrl.endsWith("%2f")
-            ? book.baseUrl.substring(0, book.baseUrl.length - 3)
-            : book.baseUrl;
-        const lastSlash = folder.lastIndexOf("%2f");
-        if (lastSlash >= 0)
-            return (
-                folder
-                    .substring(0, lastSlash)
-                    .replace(
-                        "BloomLibraryBooks-Sandbox",
-                        "bloomharvest-sandbox",
-                    )
-                    .replace("BloomLibraryBooks", "bloomharvest") +
-                `/thumbnails/thumbnail-256.png${version}`
-            );
+        const folder = harvesterFolderOfUpload(book.baseUrl);
+        if (folder) return `${folder}/thumbnails/thumbnail-256.png${version}`;
     }
     return `${book.baseUrl}thumbnail-256.png${version}`;
+}
+
+/**
+ * The folder in the harvester's bucket that holds what the harvester made from the upload whose
+ * folder `baseUrl` names, in the same encoded form as `baseUrl` and without a slash at the end:
+ * `<harvester bucket>/<record id>%2f<upload time>`. The harvester puts it beside the upload's own
+ * book folder, in its own bucket (BloomLibrary2's getHarvesterBaseUrlFromBaseUrl). Bloom writes the
+ * slashes of a record's baseUrl as "%2f", and getLatestUploadBaseUrl as "%2F"; either will do.
+ * Undefined for a baseUrl with no folder above the book's.
+ */
+function harvesterFolderOfUpload(baseUrl: string): string | undefined {
+    const folder = /%2f$/i.test(baseUrl)
+        ? baseUrl.substring(0, baseUrl.length - 3)
+        : baseUrl;
+    const lastSlash = folder.toLowerCase().lastIndexOf("%2f");
+    if (lastSlash < 0) return undefined;
+    return folder
+        .substring(0, lastSlash)
+        .replace("BloomLibraryBooks-Sandbox", "bloomharvest-sandbox")
+        .replace("BloomLibraryBooks", "bloomharvest");
+}
+
+/** What the sandbox's harvester made from one upload of a book. */
+export interface IHarvestedBook {
+    /** The harvester's folder for the upload, decoded, ending with "/". */
+    folderUrl: string;
+    /**
+     * Every file in that folder, as paths inside it, such as "epub/<title>.epub",
+     * "<title>.bloompub", "bloomdigital/fonts.css" and "thumbnails/thumbnail-256.png".
+     */
+    files: string[];
+}
+
+/**
+ * List what the sandbox's harvester made from the upload whose folder `baseUrl` names (in the form
+ * Bloom writes it, such as getLatestUploadBaseUrl returns), by listing the harvester's folder for it
+ * in the harvester's bucket, which is public-read like the upload's.
+ */
+export async function listHarvestedBookFiles(
+    baseUrl: string,
+): Promise<IHarvestedBook> {
+    const folder = harvesterFolderOfUpload(baseUrl);
+    if (!folder)
+        throw new Error(
+            `The upload's folder ${baseUrl} has no folder above the book's, so the harvester has none for it.`,
+        );
+    return {
+        folderUrl: `${decodeBaseUrl(folder)}/`,
+        files: await listUploadedBookFiles(folder),
+    };
+}
+
+/**
+ * The bytes of one file that the sandbox's harvester made, by its path in the harvester's folder
+ * (one of IHarvestedBook.files). Each part of the path is encoded for the address.
+ */
+export async function fetchHarvestedBookFile(
+    harvested: IHarvestedBook,
+    path: string,
+): Promise<Buffer> {
+    return fetchSandboxFile(
+        new URL(harvested.folderUrl).href +
+            path.split("/").map(encodeURIComponent).join("/"),
+    );
 }
 
 /** The bytes of a file on the sandbox's S3 buckets, such as a thumbnail. */
