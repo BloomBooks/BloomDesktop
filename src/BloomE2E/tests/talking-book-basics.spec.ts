@@ -7,7 +7,8 @@
 //  - Empty text boxes: on an "Image in Middle" page, whose two text boxes are empty, every control
 //    of the tool but the microphone switcher is disabled.
 //  - Two text boxes: box 1 is recorded By Sentence. With the cursor moved from box 1 to box 2 while
-//    box 2 is still empty, Speak, Check and Clear are disabled. Box 2 then gets a sentence and is
+//    box 2 is still empty, Speak, Check and Clear are disabled, and moved back to box 1, they are
+//    enabled again (BL-17425). Box 2 then gets a sentence and is
 //    set to By Whole Text Box (the case sets the mode before typing, but with the cursor in an
 //    empty box the radios change box 1's mode: BL-17221). Moving the cursor between the boxes, the
 //    tool's buttons (those under Advanced included) and its highlight follow the box it is in.
@@ -16,9 +17,6 @@
 //    disabled after going to the other page and back; and once the picture has an image
 //    description, the controls are offered for it.
 //  - Back on the page of two text boxes, each box's recording still plays.
-//
-// Not checked yet: moving back from the empty box 2 to box 1, which can leave every button
-// disabled (BL-17425).
 //
 // Recording needs a microphone, which a test has not got (AUTOMATION-DEBT.md, "Recording audio
 // needs a real microphone"). So box 1 is "recorded" the suite's way, addNarrationToSentences: the
@@ -158,12 +156,12 @@ test("the Talking Book tool offers the controls that fit each text box and page,
     });
 
     await step(
-        "Moving from recorded box 1 to empty box 2, the buttons follow the box",
+        "Moving from recorded box 1 to empty box 2 and back, the buttons follow the box",
         async () => {
-            // Only the move from box 1 to the empty box. Coming back to box 1 from it can leave
-            // every button disabled (BL-17425), so that move waits for the fix. An empty box
-            // never becomes the tool's current box, so the tool keeps box 1's highlight or drops
-            // it; this step does not judge the highlight.
+            // An empty box never becomes the tool's current box, so the tool keeps box 1's
+            // highlight or drops it; this step does not judge the highlight in box 2. The moves
+            // come within a few seconds of the page opening, as a person's often do: in that
+            // time the tool puts a highlight that it lost back on the page's first sentence.
             await clickInGroup(page, TEXT_GROUP, L1, BOX_1);
             await expectRecordedBox1(page);
             await clickInGroup(page, TEXT_GROUP, L1, BOX_2);
@@ -171,6 +169,11 @@ test("the Talking Book tool offers the controls that fit each text box and page,
                 page,
                 { Speak: false, Check: false, Clear: false },
                 "with the cursor in box 2, which has no text",
+            );
+            await clickInGroup(page, TEXT_GROUP, L1, BOX_1);
+            await expectRecordedBox1(
+                page,
+                "after the cursor visited the empty box 2",
             );
         },
     );
