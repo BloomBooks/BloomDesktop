@@ -32,7 +32,7 @@ using SIL.Windows.Forms.Miscellaneous;
 
 namespace Bloom.Edit
 {
-    public class EditingModel
+    public class EditingModel : IDisposable
     {
         private readonly BookSelection _bookSelection;
         private readonly PageSelection _pageSelection;
@@ -232,10 +232,16 @@ namespace Bloom.Edit
             }
         }
 
-        ~EditingModel()
+        /// <summary>
+        /// Called when the collection this model belongs to closes (its ProjectContext disposes the
+        /// scope that made it). Takes back every hook the model put on objects that outlive it, such
+        /// as the application-wide BookSelection: a model left subscribed after a reopen (a UI
+        /// language change does one) would go on reacting to every book the user selects.
+        /// </summary>
+        public void Dispose()
         {
-            // Note, as far as I can tell, EditingModels are never disposed of, so this is never called.
-            // New ones are created each time you open a new collection.
+            _bookSelection.SelectionChanged -= OnBookSelectionChanged;
+
             if (_developerFileWatcher != null)
             {
                 _developerFileWatcher.Dispose();
