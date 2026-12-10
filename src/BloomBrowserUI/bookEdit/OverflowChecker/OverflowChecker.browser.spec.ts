@@ -642,6 +642,21 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         ).toBe(true);
     });
 
+    // Shift+Enter puts a line break in the text without changing the text itself.
+    it("asks for a rebuild when a line break pushes a bubble's text further past it", () => {
+        const editable = setUpOverflowingBubble();
+        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+        const textBefore = editable.textContent;
+
+        editable.innerHTML =
+            "words ".repeat(20) + "<br><br><br>" + "words ".repeat(20);
+        expect(
+            editable.textContent,
+            "The line breaks should leave the text as it was, or this tests nothing.",
+        ).toBe(textBefore);
+        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+    });
+
     // A box that is not in a canvas element gets a scroll bar whenever its text does not fit.
     it("does not ask for a rebuild when the text of a box outside a canvas element runs further past it", () => {
         const editable = setUpOverflowingBox("");

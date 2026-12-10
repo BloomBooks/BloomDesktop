@@ -978,12 +978,12 @@ export default class OverflowChecker {
 
     // For each box, what the last rebuild of the scroll bars saw of it: how far its text ran past
     // it, whatever the box's mark says (bloom-padForOverflow boxes and boxes in drag activities
-    // are never marked), and the text of an overflowing box that may lack a scroll bar. A rebuild
+    // are never marked), and the HTML of an overflowing box that may lack a scroll bar. A rebuild
     // runs on the layout of the last check that asked for it or found it waiting, so that check
     // records these.
     private static seenByLastRebuild = new WeakMap<
         HTMLElement,
-        { x: number; y: number; text: string | null }
+        { x: number; y: number; html: string | null }
     >();
 
     // addScrollbarsToPage gives a scroll bar to each box whose text does not fit it, so the
@@ -996,10 +996,11 @@ export default class OverflowChecker {
     // its text runs past it by less than about a third of a line, since a bubble sized by hand to
     // its text often measures a little short of it. Such a box can start to overflow by that
     // little and get no scroll bar, so while it overflows without one, a check that finds its
-    // text changed and running further past it than at the last rebuild asks for another
-    // (BL-17233). Only when the text changed: a row drag in a table that is a canvas element
-    // moves how far its cells overflow back and forth on every frame, and a cell whose text is
-    // as it was at the last rebuild gets no new rebuild from a drag.
+    // content changed and its text running further past it than at the last rebuild asks for
+    // another (BL-17233). The content is compared as HTML, since a line break (Shift+Enter)
+    // changes no text. Only when the content changed: a row drag in a table that is a canvas
+    // element moves how far its cells overflow back and forth on every frame, and a cell whose
+    // content is as it was at the last rebuild gets no new rebuild from a drag.
     private static fixScrollBarsIfNeeded(
         editable: HTMLElement,
         overflowX: number,
@@ -1011,14 +1012,14 @@ export default class OverflowChecker {
             overflows &&
             !editable.classList.contains("scrolling-bubble") &&
             !!editable.closest(kCanvasElementSelector);
-        const text = mayLackScrollBar ? editable.textContent : null;
+        const html = mayLackScrollBar ? editable.innerHTML : null;
         const rebuild =
             !last ||
             (last.x > 0 || last.y > 0) !== overflows ||
             !!OverflowChecker.fixScrollBarsTimeout ||
             (mayLackScrollBar &&
                 (overflowX > last.x || overflowY > last.y) &&
-                text !== last.text);
+                html !== last.html);
         if (!rebuild) {
             return;
         }
@@ -1026,12 +1027,12 @@ export default class OverflowChecker {
         if (last) {
             last.x = overflowX;
             last.y = overflowY;
-            last.text = text;
+            last.html = html;
         } else {
             OverflowChecker.seenByLastRebuild.set(editable, {
                 x: overflowX,
                 y: overflowY,
-                text,
+                html,
             });
         }
         const page = editable.closest(".bloom-page");
