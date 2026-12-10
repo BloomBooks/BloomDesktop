@@ -128,4 +128,25 @@ public class OneFreezeOneReportTests
             Is.EqualTo(expected)
         );
     }
+
+    /// <summary>
+    /// Bloom having just reported a problem itself silences the examination of an ordinary exit, but not
+    /// of a death during a freeze: that is gathered and kept like any freeze report, and only its filing
+    /// is held back.
+    /// </summary>
+    [TestCase(ReportReason.ExitedWithoutProof, true, true)]
+    [TestCase(ReportReason.DiedWhileFrozen, true, false)]
+    [TestCase(ReportReason.ExitedWithoutProof, false, false)]
+    [TestCase(ReportReason.DiedWhileFrozen, false, false)]
+    public void ExaminationSaysNothing_OnlyForAnOrdinaryExitBloomJustReported(
+        ReportReason reason,
+        bool bloomJustReported,
+        bool expected
+    )
+    {
+        Assert.That(
+            DoctorSupervisor.ExaminationSaysNothing(reason, bloomJustReported),
+            Is.EqualTo(expected)
+        );
+    }
 }

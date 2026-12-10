@@ -1288,7 +1288,19 @@ public sealed class DoctorSupervisor : IDisposable
                     // filed a report about something unrelated deserves its own card - and while a crash
                     // that soon after a report is usually the same trouble, "usually" is not a reason to
                     // stay silent once the session has moved on. See BloomsOwnReport.
-                    if (BloomsOwnReport.StillAccountsForTheTrouble(session, DateTimeOffset.UtcNow))
+                    //
+                    // Not for a death during a freeze, which is a freeze report like any other: it is
+                    // gathered and kept, and MayFile, which asks the same question, decides whether it is
+                    // filed. See ExaminationSaysNothing.
+                    if (
+                        ExaminationSaysNothing(
+                            reason,
+                            BloomsOwnReport.StillAccountsForTheTrouble(
+                                session,
+                                DateTimeOffset.UtcNow
+                            )
+                        )
+                    )
                     {
                         Note(
                             $"Bloom {watcher.Target.ProcessId} exited having just reported the problem "
@@ -1350,6 +1362,14 @@ public sealed class DoctorSupervisor : IDisposable
         }
         catch (Exception) { }
     }
+
+    /// <summary>
+    /// Whether the exit examination should stay silent, gathering nothing, because Bloom has just reported
+    /// the problem itself. True only for an ordinary exit: a death during a freeze is gathered and kept
+    /// like any freeze report, and only its filing is held back, by MayFile.
+    /// </summary>
+    internal static bool ExaminationSaysNothing(ReportReason reason, bool bloomJustReported) =>
+        bloomJustReported && reason != ReportReason.DiedWhileFrozen;
 
     /// <summary>
     /// The reason an examined exit is reported under. A Bloom that died during a freeze gets the freeze's
