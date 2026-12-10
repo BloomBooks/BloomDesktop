@@ -30,9 +30,15 @@ export function aiImageEditorFrame(page: Page): FrameLocator {
 /**
  * Right-click the first picture of the page being edited and choose "Edit with AI..." from the
  * menu that comes up, the way a person does. Returns once the editor is showing the book's
- * pictures, which it does only after Bloom has handed it the book (its init message).
+ * pictures, which it does only after Bloom has handed it the book (its init message). Before
+ * that, Bloom may bring every page of the book up to date behind its "Update Book" progress
+ * dialog, which takes minutes on a long book that has not been brought up to date yet
+ * (BL-16852); `waitForPicturesMs` is how long the caller allows for all of that.
  */
-export async function openAiImageEditorFromPicture(page: Page): Promise<void> {
+export async function openAiImageEditorFromPicture(
+    page: Page,
+    waitForPicturesMs = slowed(60000),
+): Promise<void> {
     await realRightClick(
         editablePageFrame(page).locator(".bloom-imageContainer img").first(),
     );
@@ -54,7 +60,7 @@ export async function openAiImageEditorFromPicture(page: Page): Promise<void> {
     await clickCanvasElementMenuItem(page, kEditWithAiCommand);
     await aiImageEditorFrame(page)
         .getByTestId("thumbnail-strip-bookImages")
-        .waitFor({ state: "visible", timeout: slowed(60000) });
+        .waitFor({ state: "visible", timeout: waitForPicturesMs });
 }
 
 /**
