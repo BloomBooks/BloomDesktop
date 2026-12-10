@@ -1599,15 +1599,15 @@
         <source xml:lang="en">No matches found</source>
         <note>ID: ImageLibrary.NoMatchesFound</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.SourceNeedsBloomLogin">
-        <source xml:lang="en">To search {0} with Bloom's API key, log in to Bloom Library. Or you can use your own API key, under "More" on the right.</source>
-        <note>ID: ImageLibrary.SourceNeedsBloomLogin</note>
-        <note>Shown below the search box of the image chooser when the user has no API key of their own for an online image source and is not logged in to Bloom Library, so Bloom's server refused the search. {0} is replaced with the name of the source, such as "Pixabay", which must not be translated. "Bloom Library" is a product name. "More" is the heading of a collapsed section in the panel on the right (ImageLibrary.More) and should match its translation.</note>
+      <trans-unit id="Account.SignInToUseFeature">
+        <source xml:lang="en">To use this feature you need to be signed into Bloom.</source>
+        <note>ID: Account.SignInToUseFeature</note>
+        <note>A general warning, shown where a feature works only for a user who is signed in to their BloomLibrary.org account; the first is searching Pixabay in the image chooser. "Bloom" is a product name and must not be translated.</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.LogInToBloomLibrary">
-        <source xml:lang="en">Log in to Bloom Library</source>
-        <note>ID: ImageLibrary.LogInToBloomLibrary</note>
-        <note>Button below ImageLibrary.SourceNeedsBloomLogin in the image chooser; it opens the Bloom Library login in the web browser. "Bloom Library" is a product name.</note>
+      <trans-unit id="Account.SignIn">
+        <source xml:lang="en">Sign In</source>
+        <note>ID: Account.SignIn</note>
+        <note>Button below Account.SignInToUseFeature; it opens the BloomLibrary.org sign-in page in the web browser.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PhotogrIllustrator">
         <source xml:lang="en">Photographer/Illustrator:</source>
