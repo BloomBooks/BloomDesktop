@@ -7,7 +7,8 @@
 // edited and cause a save on the way out.
 //
 // CKEditor's toolbars and qTip's bubbles are appended to the body, outside the page, so they never
-// reach the clone. What is inside it: bloom-ui elements, resize handles, cke_ classes, and qTip's
+// reach the clone. What is inside it: bloom-ui elements, resize handles, cke_ classes, the image
+// tooltip on each bloom-canvas, and qTip's
 // bookkeeping attributes, which churn between runs (the number in "qtip-0" depends on the order
 // bubbles happen to be created). Books saved in the past may still contain those attributes.
 //
@@ -44,6 +45,15 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
         clonedPage.querySelectorAll("svg.comical-generated [id]"),
     )) {
         element.removeAttribute("id");
+    }
+
+    // The image-information tooltip: the Edit tab sets a bloom-canvas's title while its picture is
+    // active and empties it otherwise (UpdateImageTooltipVisibility in bloomImages.ts), so a save
+    // would record whatever state the tooltip was in (BL-17398). Its text stays in data-title.
+    for (const bloomCanvas of Array.from(
+        clonedPage.querySelectorAll(".bloom-canvas[title]"),
+    )) {
+        bloomCanvas.removeAttribute("title");
     }
 
     // The classes CKEditor adds to each editable it attaches to (cke_editable, cke_focus, ...).
