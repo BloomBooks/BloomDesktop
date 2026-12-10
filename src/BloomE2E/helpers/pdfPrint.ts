@@ -19,6 +19,8 @@ import { apiGet } from "./api";
 import type { IPixelSize } from "./images";
 import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
 export type PdfMode = "Simple" | "Booklet Cover" | "Booklet Insides";
@@ -39,7 +41,7 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
 export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
     const printButton = page.getByRole("button", { name: "Print..." });
-    await printButton.waitFor({ state: "visible", timeout: 30000 });
+    await printButton.waitFor({ state: "visible", timeout: slowed(30000) });
     expect(
         await printButton.isEnabled(),
         "The Print button was already enabled before any mode was chosen, so it cannot tell when the PDF is ready.",
@@ -49,7 +51,7 @@ export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
         printButton,
         `Bloom never finished the ${mode} PDF.`,
     ).toBeEnabled({
-        timeout: 120000,
+        timeout: slowed(120000),
     });
 }
 
@@ -71,12 +73,12 @@ export async function setExcludePrintBleed(
     const checkbox = page.getByRole("checkbox", {
         name: "Exclude print bleed around page edges",
     });
-    await checkbox.waitFor({ state: "visible", timeout: 30000 });
+    await checkbox.waitFor({ state: "visible", timeout: slowed(30000) });
     // The box is disabled until the screen has heard from Bloom that the book uses full bleed.
     await expect(
         checkbox,
         'Bloom does not offer "Exclude print bleed around page edges", which it does only for a book that uses full bleed.',
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     // The box shows as unticked until the screen has heard from Bloom what the book has, so wait
     // for it to show that before deciding whether it needs a click.
     const excludedNow =
@@ -84,7 +86,7 @@ export async function setExcludePrintBleed(
     await expect(
         checkbox,
         'The "Exclude print bleed around page edges" box never showed what Bloom has for the book.',
-    ).toBeChecked({ checked: excludedNow, timeout: 30000 });
+    ).toBeChecked({ checked: excludedNow, timeout: slowed(30000) });
     if (excludedNow !== exclude) await checkbox.click();
     await expect(checkbox).toBeChecked({ checked: exclude });
     await expect
@@ -102,27 +104,27 @@ export async function setExcludePrintBleed(
  * The PDF that the PDF & Print screen is previewing, as text with one character for each byte of
  * the file. Bloom writes the objects that describe a PDF's pages uncompressed, so they can be read
  * from this text.
+ *
+ * The file is read by the test's own process, not by the page: the PDF of a long book full of
+ * pictures runs to hundreds of megabytes, and copying that into a string inside Bloom's browser
+ * closed the browser.
  */
 async function readPreviewedPdf(page: Page): Promise<string> {
     const preview = page.locator('iframe[src*="pdf" i]');
     await expect(
         preview,
         "The PDF & Print screen is not previewing a PDF.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const src = await preview.getAttribute("src");
-    const result = await page.evaluate(async (url) => {
-        const response = await fetch(url!);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let text = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-            text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return { status: response.status, text };
-    }, src);
-    if (result.status !== 200)
+    if (!src) throw new Error("The PDF preview has no address.");
+    const response = await page.request.get(new URL(src, page.url()).href, {
+        timeout: slowed(120000),
+    });
+    if (response.status() !== 200)
         throw new Error(
-            `Reading the previewed PDF (${src}) gave status ${result.status}.`,
+            `Reading the previewed PDF (${src}) gave status ${response.status()}.`,
         );
-    return result.text;
+    return (await response.body()).toString("latin1");
 }
 
 /**
@@ -610,7 +612,7 @@ export async function clickPrint(page: Page, bloomPid: number): Promise<void> {
     await expect
         .poll(() => isPrintDialogOpen(bloomPid), {
             // The browser makes a preview of every page before the dialog shows its buttons.
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "The print dialog never opened after Print was clicked.",
         })
         .toBe(true);
@@ -661,9 +663,11 @@ public static class Fg {
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 $A = [System.Windows.Automation.AutomationElement]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${bloomPid})
 $byClass = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'cancel')
-foreach ($window in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) {
+${kUiaWindowsByHandle}
+# Bloom's windows are found by handle; the print dialog is part of a WebView2's page, which has no
+# window of its own, so the button is searched for in UI Automation's tree inside each window.
+foreach ($window in @(TopLevelWindowsOf ${bloomPid})) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byClass)
   if ($button) {
     if ('${action}' -eq 'cancel') {
@@ -721,7 +725,7 @@ export async function getPrintInstructions(page: Page): Promise<string[]> {
         )
         .toBe(true);
     const content = instructions!.locator(".print-instructions");
-    await content.waitFor({ state: "visible", timeout: 30000 });
+    await content.waitFor({ state: "visible", timeout: slowed(30000) });
     return (await content.innerText())
         .split("\n")
         .map((line) => line.trim())
@@ -778,6 +782,12 @@ export interface IPdfPicture extends IPixelSize {
     shownBox?: IPdfBox;
     /** True when the page draws it inside a form (a Form XObject) rather than directly. */
     inForm: boolean;
+    /**
+     * True when the picture stands the right way up on the paper: its top toward the top of the
+     * paper, and neither turned nor mirrored. False when it is drawn upside down, on its side or
+     * mirrored.
+     */
+    upright: boolean;
 }
 
 /** A shape a PDF page fills with colour, such as a page background or a bar. */
@@ -797,15 +807,30 @@ export interface IPdfFill {
     color?: number[];
 }
 
+/** A straight line a PDF page draws, from one point to another, in millimetres from the paper's bottom left. */
+export interface IPdfLineSegment {
+    from: { x: number; y: number };
+    to: { x: number; y: number };
+}
+
 /** A shape a PDF page outlines with a line of colour, such as the border of a box. */
 export interface IPdfStroke {
-    /** Its bounding box, cut to the clipping region (the line's own width is not counted). */
+    /**
+     * Its bounding box, cut to the clipping region (the line's own width is not counted, so a
+     * line straight across the page has a box with no height, and one straight up it no width).
+     */
     box: IPdfBox;
     /**
      * The colour of the line, as the page last set its stroke colour before drawing it, in the
      * same form as IPdfFill's `color`. Undefined when the page set none, or used a pattern.
      */
     color?: number[];
+    /**
+     * The straight lines of the outline, not cut to the clipping region: each side of a
+     * rectangle, each line segment, and the line that closes a subpath. Curves are left out, so
+     * a rounded corner leaves a gap between the lines on either side of it.
+     */
+    lines: IPdfLineSegment[];
 }
 
 /** One piece of text a PDF page draws, usually a line: its words, and where its baseline starts. */
@@ -993,6 +1018,10 @@ function followPdfInstructions(
     // The points of the path being built, and whether W or W* asked for it to become the clip.
     let path: { x: number; y: number }[] = [];
     let clipToPath = false;
+    // The straight lines of the path being built, its current point, and where its subpath began.
+    let pathLines: IPdfLineSegment[] = [];
+    let current: { x: number; y: number } | undefined;
+    let subpathStart: { x: number; y: number } | undefined;
     let textLine: PdfMatrix = [1, 0, 0, 1, 0, 0];
     let font = "";
     const operands: string[] = [];
@@ -1050,23 +1079,40 @@ function followPdfInstructions(
                 break;
             case "re": {
                 const [x, y, w, h] = numbers.slice(-4);
-                path.push(
+                const corners = [
                     toMillimetres(ctm, x, y),
                     toMillimetres(ctm, x + w, y),
-                    toMillimetres(ctm, x, y + h),
                     toMillimetres(ctm, x + w, y + h),
+                    toMillimetres(ctm, x, y + h),
+                ];
+                path.push(...corners);
+                corners.forEach((corner, i) =>
+                    pathLines.push({
+                        from: corner,
+                        to: corners[(i + 1) % corners.length],
+                    }),
                 );
+                current = subpathStart = corners[0];
                 break;
             }
             case "m":
             case "l":
             case "c":
             case "v":
-            case "y":
+            case "y": {
                 for (let i = 0; i + 1 < numbers.length; i += 2)
                     path.push(toMillimetres(ctm, numbers[i], numbers[i + 1]));
+                const end = path[path.length - 1];
+                if (token === "m") subpathStart = end;
+                else if (token === "l" && current)
+                    pathLines.push({ from: current, to: end });
+                current = end;
                 break;
+            }
             case "h":
+                if (current && subpathStart)
+                    pathLines.push({ from: current, to: subpathStart });
+                current = subpathStart;
                 break;
             case "W":
             case "W*":
@@ -1095,15 +1141,29 @@ function followPdfInstructions(
                 }
                 // S, s, B, B*, b and b* outline it.
                 if (!["n", "f", "F", "f*"].includes(token) && path.length > 0) {
+                    // An outline shows when the clip leaves some of its box. A line straight
+                    // across or straight up the page shows too, though its box has no height or no
+                    // width, unless the clip leaves nothing of it.
                     const outlined = intersect(clip, boundingBox(path));
-                    if (!isEmpty(outlined))
-                        strokes.push({ box: outlined, color: strokeColor });
+                    if (
+                        !isEmpty(outlined) ||
+                        (pathLines.length > 0 &&
+                            outlined.right >= outlined.left &&
+                            outlined.top >= outlined.bottom)
+                    )
+                        strokes.push({
+                            box: outlined,
+                            color: strokeColor,
+                            lines: pathLines,
+                        });
                 }
                 // A path ends with the operator that paints it (n paints nothing), and it is
                 // only then that a W or W* before it takes effect.
                 if (clipToPath && path.length > 0)
                     clip = intersect(clip, boundingBox(path));
                 path = [];
+                pathLines = [];
+                current = subpathStart = undefined;
                 clipToPath = false;
                 break;
             case "cm":
@@ -1238,6 +1298,14 @@ function followPdfInstructions(
                     box,
                     shownBox: isEmpty(shown) ? undefined : shown,
                     inForm,
+                    // A picture fills the unit square, its first row of pixels along the top
+                    // (y = 1). It stands upright when the matrix that places it only scales it
+                    // (both scales positive) and moves it, without turning or skewing it.
+                    upright:
+                        ctm[0] > 0 &&
+                        ctm[3] > 0 &&
+                        Math.abs(ctm[1]) < 1e-6 * ctm[0] &&
+                        Math.abs(ctm[2]) < 1e-6 * ctm[3],
                 });
                 break;
             }

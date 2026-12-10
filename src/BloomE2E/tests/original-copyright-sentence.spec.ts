@@ -46,6 +46,7 @@ import {
 } from "../helpers/creditsPage";
 import { saveScreenshotIfAsked } from "../helpers/screenshot";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "original-copyright-sentence", languages: ["en"] },
@@ -76,7 +77,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test("a book that is not a derivative has no sentence about an original [Test Case ID 828]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await goToCreditsPage(page);
         await expectOriginalCopyrightSentence(
@@ -93,7 +94,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test("a derivative's sentence names the original and is locked, with a closed padlock in its bubble [Test Case ID 828]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // A person does this from the Collection tab; asked from the Edit tab, Bloom makes the
         // book but the Edit tab never loads a page of it.
         await switchTab(page, "collection");
@@ -211,7 +212,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test('"Not a translation or new version" hides the sentence, and unticking it brings back the user\'s words [Test Case ID 828]', async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await openCopyrightDialogFromCreditsPage(page);
         await saveScreenshotIfAsked(
             [copyrightAndLicenseDialog(page)],
@@ -245,7 +246,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // Leave the credits page so Bloom writes it before it is stopped.
         await goToPage(page, (await getPages(page))[0].id);
         const afterRestart = await bloomApp.restart();
@@ -276,7 +277,7 @@ test.describe("the sentence about the original book on a derivative's credits pa
     test("deleting all the words gives the sentence back to Bloom, locked [Test Case ID 828]", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await goToCreditsPage(page);
         await unlockOriginalCopyrightSentence(page);
         // THE ACTION UNDER TEST: emptying the field, then leaving the page and coming back.

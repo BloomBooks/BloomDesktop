@@ -36,6 +36,7 @@ import {
     showBloomPubPreview,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 // The collection starts with German as Language 2 so that the book's cover title can be typed in
 // German: the cover title box shows Language 1 and Language 2 only. Once the German title is in,
@@ -64,7 +65,7 @@ test.describe("the Text Languages publish list", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         await makeBookFromTemplate(page, "Basic Book");
 
@@ -289,7 +290,7 @@ test.describe("the Text Languages publish list", () => {
         bloomApp,
     }) => {
         const page = bloomApp.page;
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         // Take the French text off the second content page. French is then on one page but not
         // the other, which is what "incomplete" means.
@@ -370,7 +371,7 @@ test.describe("the Text Languages publish list", () => {
     test("keeps a language that the collection no longer has, under its own name [Test Case ID 169]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         // Drop Spanish from the collection. The book still has Spanish text, so the language stays
         // in the list; but the collection no longer supplies a name for it, so Bloom asks LibPalaso,
@@ -418,7 +419,7 @@ test.describe("the Text Languages publish list", () => {
     test("keeps the choice a person makes, across screens and across a restart [Test Case ID 169]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         // THE ACTION UNDER TEST: a real click on a real check box.
         await openPublishDestination(bloomApp.page, "Web");

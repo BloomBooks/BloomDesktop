@@ -2,15 +2,18 @@
 // the UI stays drivable while Bloom's own work gets pushed around. scripts/run-under-load.mjs sets
 // it; "Running on a busy machine" in ../README.md says when to use which factor.
 //
-// It stretches only the deadlines that playwright.config.ts sets (the test's timeout, expect's,
-// each action's and each navigation's). A wait that names its own `timeout` keeps it; give a new
-// one that should stretch its deadline through slowed().
+// It stretches the deadlines that playwright.config.ts sets (the test's timeout, expect's, each
+// action's and each navigation's), and every deadline that is written as slowed(ms). The fixtures,
+// helpers and specs write all of theirs that way, and `pnpm typecheck` fails on a bare one
+// (scripts/checkTimeouts.mjs); "Running on a busy machine" in ../README.md says more.
 
 const kSlowVariable = "BLOOM_E2E_SLOW";
 
 /**
  * The factor BLOOM_E2E_SLOW=1 means. With every core of a 12-core machine busy,
  * workspace-tabs.spec.ts took about 2.5 times as long as on the idle machine; 3 leaves some room.
+ * Confined to 4 busy cores of a 32-core machine (run-under-load.mjs's default), it took 28 to 56
+ * seconds, against 9 to 10 on the same 4 cores idle.
  */
 const kDefaultSlowFactor = 3;
 

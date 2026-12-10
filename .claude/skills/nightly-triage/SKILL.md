@@ -47,18 +47,31 @@ The log is large, so filter it:
 
 Ignore errors from passing suites, such as `AggregateError` stacks in the vitest output.
 
+Account for every job and every step that `--json jobs` shows as failed, not only the failed
+tests: a step that runs no test, such as a step of the report job, fails the nightly too. Each
+such failure gets a card like a failed test (steps 3 and 4), whose `**Test:**` line names the job
+and the step, or the summary (step 5) says in one line why it needs none.
+
 ## 3. Find each failure's card
 
-Every card's description has a `**Test:**` line naming each test it covers, as the spec file (or
-C# class) and the test's title. Search the tagged cards, closed ones included, for the test's
-title, then for its spec file or class:
+Every card has a `**Test:**` line naming each test it covers, as the spec file (or C# class) and
+the test's title. The line is usually in the description but can be in a comment, so read both;
+when a card has more than one `**Test:**` line, the newest one is the one that counts. Search the
+tagged cards, closed ones included, for the test's title, then for its spec file or class:
 
 ```
-/issues?query=tag:%20%7BNightly%20Failure%7D%20%22<words from the test title>%22&fields=idReadable,summary,description,customFields(name,value(name))
+/issues?query=tag:%20%7BNightly%20Failure%7D%20%22<words from the test title>%22&fields=idReadable,summary,description,comments(text,created),customFields(name,value(name))
 ```
 
 A failure that is not tied to one test (a whole suite crashed, a step's teardown failed) has a
-card whose `**Test:**` line names the suite or step; search for that.
+card whose `**Test:**` line names the suite, or the job and step; search for that.
+
+When the tagged search finds nothing, search all BL cards for the test's title and for its
+`[Test Case ID n]`, because a developer may have filed the failure as an ordinary bug. When an
+untagged card clearly covers the failure, use it instead of making a new card: tag it Nightly
+Failure (POST `{"id":"104-289"}` to `/issues/<id>/tags`), add the `**Test:**` line to its
+description after the attribution line if it has none, and comment on it as for "Seen again".
+Without the tag, the card stays out of the Greenhouse's fix order.
 
 Then decide which of these it is:
 
@@ -90,8 +103,12 @@ not upload.
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>
 ```
 
-For a Playwright trace, unzip `trace.zip` and read its `test.trace` (test steps), `0-trace.trace`
-(console) and `0-trace.network` (API calls). Once a sentence or two describes the failure, stop
+A failed e2e test's folder in `e2e-report-shard-<n>` holds `api-timeline.txt`: the calls that
+Bloom's UI made to its API, in the order they started, with each request's body. When the order of
+those calls is what says whether the test or Bloom is wrong, read that first; for a trace without
+one, `node src/BloomE2E/scripts/apiTimeline.mjs <the test's folder>` prints the same. For the rest
+of a Playwright trace, unzip `trace.zip` and read its `test.trace` (test steps) and `0-trace.trace`
+(console). Once a sentence or two describes the failure, stop
 there. Delete the downloaded artifacts when you are done; they have deep paths, so on Windows use
 `rm -rf` from Git Bash.
 
@@ -171,7 +188,8 @@ applies from its first failure.
 A card tagged Nightly Failure that is not resolved is closed when its test passed in every
 nightly after the last one that failed it or could not show a pass, and there is at
 least one such nightly, unless someone is at work on the card: it is In Progress, or a pull
-request that it links is open. When its `**Test:**` line names several tests, every one of them
+request that it links is open. When its `**Test:**` line (the newest one, in its description or a
+comment, as step 3 says) names several tests, every one of them
 must have passed in each of those nightlies. A nightly that cannot show a pass is no failure, so it
 does not reopen anything; it only means that the count of passing nightlies starts after it. Every
 earlier failure is already a comment on the card.

@@ -12,8 +12,8 @@
 //     (pageThumbnailList.tsx bails out). Selection is a round trip through C# and back over
 //     a websocket, so a test has to wait for the selection to arrive before it opens the menu.
 //
-// The menu items are matched by their English labels because they carry no test ids; see the
-// entry in AUTOMATION-DEBT.md.
+// The menu items are matched by their test ids, `page-menu-<command id>`, so a test finds them
+// whatever language Bloom's interface is in (see pageMenuItem).
 
 import {
     expect,
@@ -22,10 +22,13 @@ import {
     type Page,
 } from "@playwright/test";
 import { apiGet } from "./api";
+import type { IRect } from "./geometry";
 import {
+    waitForBloomEditing,
     waitForBloomToHavePageAsItIs,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** A command in a page thumbnail's context menu, named as the menu shows it in English. */
 export type PageMenuCommand =
@@ -36,7 +39,8 @@ export type PageMenuCommand =
     | "Choose Different Layout"
     | "Remove Page";
 
-// Bloom's own name for each command, which is what the enabled/clicked APIs speak.
+// Bloom's own name for each command, which is what the enabled/clicked APIs speak. Each menu item
+// also carries it in its test id, as `page-menu-<command id>`.
 const COMMAND_ID: Record<PageMenuCommand, string> = {
     "Copy Page": "copyPage",
     "Paste Page": "pastePage",
@@ -65,7 +69,7 @@ function thumbnails(page: Page): Locator {
  */
 export async function getPageIds(
     page: Page,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<string[]> {
     await thumbnails(page).first().waitFor({ timeout: timeoutMs });
     return thumbnails(page).evaluateAll((elements) =>
@@ -85,7 +89,7 @@ export async function getPageIds(
 export async function waitForPageCount(
     page: Page,
     count: number,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await expect
         .poll(
@@ -139,7 +143,7 @@ export async function readUnlessDocumentReplaced<T>(
 export async function selectPage(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await waitForBloomToHavePageAsItIs(page);
     await waitForEditTabSettled(page);
@@ -164,7 +168,7 @@ export async function selectPage(
 export async function waitForThumbnailSelected(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     const selected = pageListFrame(page).locator(
         "#pageGridWrapper .gridItem.gridSelected",
@@ -192,7 +196,7 @@ export async function waitForThumbnailSelected(
 export async function waitForEditablePage(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await page
         .frameLocator("#page")
@@ -218,12 +222,11 @@ export async function waitForEditablePage(
     // The document can be complete a moment before Bloom is, so ask Bloom itself: until its
     // editing model leaves Navigating, it silently ignores a command that starts by saving the
     // page, and Copy Page is one of those.
-    await expect
-        .poll(async () => (await apiGet(page, "e2e/isEditingPage")).body, {
-            timeout: timeoutMs,
-            message: `Bloom never finished loading page ${pageId} in the Edit tab (its editing state never became Editing).`,
-        })
-        .toBe("true");
+    await waitForBloomEditing(
+        page,
+        timeoutMs,
+        `Bloom never finished loading page ${pageId} in the Edit tab (its editing state never became Editing).`,
+    );
 }
 
 // Property name put on the editable page's document so a later poll can tell whether it is still
@@ -258,7 +261,7 @@ export async function markEditablePage(page: Page): Promise<void> {
 export async function waitForEditablePageReload(
     page: Page,
     pageId: string,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<void> {
     await expect
         .poll(
@@ -305,7 +308,7 @@ export async function waitForPageMenuCommandEnabled(
     page: Page,
     pageId: string,
     command: PageMenuCommand,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await expect
         .poll(
@@ -336,7 +339,7 @@ export async function runPageMenuCommand(
     page: Page,
     pageId: string,
     command: PageMenuCommand,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await waitForPageMenuCommandEnabled(page, pageId, command, timeoutMs);
     await pageListFrame(page)
@@ -356,14 +359,107 @@ export async function runPageMenuCommand(
  * The menu item for a command, in the shell page (the menu is portaled out of the iframe).
  * Exported so a test can assert on a command's enabled state without running it.
  *
- * A command whose menu entry has addEllipsis (Choose Different Layout) is shown with "..." after
- * it. The match accepts an optional trailing "...", so callers do not need to know which commands
- * open a dialog.
+ * It matches the item's test id, which holds the command id, so it finds the item whatever
+ * language Bloom's interface is in.
  */
 export function pageMenuItem(page: Page, command: PageMenuCommand): Locator {
-    // No PageMenuCommand contains a regular-expression metacharacter, so the label can go into
-    // the pattern without escaping.
-    return page.getByRole("menuitem", {
-        name: new RegExp("^" + command + "(\\.\\.\\.)?$"),
+    return page.getByTestId(`page-menu-${COMMAND_ID[command]}`);
+}
+
+/** How one thumbnail in the page list draws its page, in CSS pixels of the pane's document. */
+export interface IThumbnailDrawing {
+    /** The page's id, which is the thumbnail's element id. */
+    pageId: string;
+    /** The layout classes (e.g. "A5Landscape") on the thumbnail's frame, which sizes it. */
+    frameLayouts: string[];
+    /** The layout classes on the page drawn inside it. */
+    pageLayouts: string[];
+    /** The part of the frame that shows the page: its box inside the border. */
+    shownArea: IRect;
+    /**
+     * The part of the frame that the page is drawn in: the shown area less the frame's padding,
+     * which the page never covers.
+     */
+    pageArea: IRect;
+    /** Where the page is drawn, scaled down, and so how much of it the frame could show. */
+    drawnPage: IRect;
+    /** The page's own size before the thumbnail scales it, in CSS pixels. */
+    unscaledWidth: number;
+    unscaledHeight: number;
+    /** The page's text, as the thumbnail holds it. */
+    text: string;
+}
+
+const kLayoutClass = /^[A-Za-z0-9]+(Portrait|Landscape|Square)$/;
+
+/**
+ * Read how every page thumbnail draws its page, once each one has been filled with its page's
+ * content (a thumbnail starts as an empty page of the book's size, and asks Bloom for the page
+ * itself afterwards; the real page carries the page's id). Returns undefined while any thumbnail
+ * is still empty, or while Bloom is reloading the pane, so that a poll can ask again.
+ */
+export async function readThumbnailDrawings(
+    page: Page,
+): Promise<IThumbnailDrawing[] | undefined> {
+    return readUnlessDocumentReplaced(async () => {
+        const drawings = await thumbnails(page).evaluateAll(
+            (elements, layoutPattern) => {
+                const layoutClass = new RegExp(layoutPattern);
+                const layoutClasses = (element: Element) =>
+                    [...element.classList].filter((c) => layoutClass.test(c));
+                return elements.map((item) => {
+                    const frame = item.querySelector(".pageContainer");
+                    const drawn = frame?.querySelector(".bloom-page[id]");
+                    if (!frame || !(drawn instanceof HTMLElement)) return null;
+                    // The frame's overflow: hidden clips the page at its padding box, so that is
+                    // the part of the frame that shows.
+                    const frameBox = frame.getBoundingClientRect();
+                    const drawnBox = drawn.getBoundingClientRect();
+                    const style = getComputedStyle(frame);
+                    const padding = {
+                        left: parseFloat(style.paddingLeft),
+                        top: parseFloat(style.paddingTop),
+                        right: parseFloat(style.paddingRight),
+                        bottom: parseFloat(style.paddingBottom),
+                    };
+                    return {
+                        pageId: item.id,
+                        frameLayouts: layoutClasses(frame),
+                        pageLayouts: layoutClasses(drawn),
+                        shownArea: {
+                            x: frameBox.left + frame.clientLeft,
+                            y: frameBox.top + frame.clientTop,
+                            width: frame.clientWidth,
+                            height: frame.clientHeight,
+                        },
+                        pageArea: {
+                            x: frameBox.left + frame.clientLeft + padding.left,
+                            y: frameBox.top + frame.clientTop + padding.top,
+                            width:
+                                frame.clientWidth -
+                                padding.left -
+                                padding.right,
+                            height:
+                                frame.clientHeight -
+                                padding.top -
+                                padding.bottom,
+                        },
+                        drawnPage: {
+                            x: drawnBox.left,
+                            y: drawnBox.top,
+                            width: drawnBox.width,
+                            height: drawnBox.height,
+                        },
+                        unscaledWidth: drawn.offsetWidth,
+                        unscaledHeight: drawn.offsetHeight,
+                        text: drawn.textContent ?? "",
+                    };
+                });
+            },
+            kLayoutClass.source,
+        );
+        if (drawings.length === 0 || drawings.some((d) => d === null))
+            return undefined;
+        return drawings as IThumbnailDrawing[];
     });
 }

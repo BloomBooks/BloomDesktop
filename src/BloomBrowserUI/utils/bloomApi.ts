@@ -292,9 +292,15 @@ function useApiDataInternal<T>(
 ): T {
     const [value, setValue] = useState<T>(defaultValue);
     useEffect(() => {
+        // Requests can be answered out of order, so an answer to a query this hook no longer
+        // makes (another url, or an earlier generation) must not replace the current one.
+        let isCancelled = false;
         get(urlSuffix, (c) => {
-            setValue(c.data);
+            if (!isCancelled) setValue(c.data);
         });
+        return () => {
+            isCancelled = true;
+        };
     }, [generation, urlSuffix]);
     return value;
 }
@@ -821,8 +827,8 @@ export function trackEvent(
 // a book, so it is worthless if the routes disagree about the words -- hence one spelling of them
 // per side rather than one per call site.
 //
-// source: where the picture came from -- an image-gallery provider id ("pixabay", "openverse", a
-// local collection slug), "local-disk", "clipboard", or "ai-editor".
+// source: where the picture came from -- an image-gallery provider id ("pixabay", a local
+// collection slug), "local-disk", "clipboard", or "ai-editor".
 //
 // BookId is filled in by the analytics/track endpoint, which has the selected book. Branding needs
 // no property: every event already carries "BrandingProjectName" (see AnalyticsApi).

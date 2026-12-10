@@ -3,10 +3,13 @@
 // (JpegWarningDialog.ShouldWarnAboutJpeg). It is a native window, out of CDP's reach, so this goes
 // through Windows UI Automation, which reads and presses its controls with no pointer or keystroke.
 //
-// The box and its controls are found by their WinForms names, which UI Automation gives as their
-// AutomationId, so that nothing depends on the words of Bloom's UI language.
+// The box and its controls are found by window handle (uiaWindowsByHandle.ts), and told apart by
+// their WinForms names, which UI Automation gives as their AutomationId, so that nothing depends on
+// the words of Bloom's UI language.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** Which of the box's two choices to take before pressing OK. */
 export type JpegWarningChoice = "useJpeg" | "cancelImport";
@@ -48,25 +51,16 @@ public static class Fg {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr h, out int p);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+  public const int BM_CLICK = 0x00F5;
 }
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
-$A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
+${kUiaWindowsByHandle}
 $bloomPid = [int]$env:BLOOM_E2E_PID
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $bloomPid)
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
-# The box is owned by Bloom's main window, so UI Automation may show it inside that window.
-function FindBox {
-  foreach ($top in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    if ($top.Current.AutomationId -eq 'JpegWarningDialog') { return $top }
-    $box = $top.FindFirst($Scope::Subtree, (ById 'JpegWarningDialog'))
-    if ($box) { return $box }
-  }
-  return $null
-}
-function Control($box, $id) {
-  $c = $box.FindFirst($Scope::Descendants, (ById $id))
+function FindBox { TopLevelWindowWithId $bloomPid 'JpegWarningDialog' }
+function Control($controls, $id) {
+  $c = ControlWithId $controls $id
   if (-not $c) { throw "The JPEG Warning box has no $id." }
   return $c
 }
@@ -74,10 +68,11 @@ $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   $box = FindBox
   if ($box) {
-    $text = Control $box '_warningText'
-    $useJpeg = Control $box '_photographRadioButton'
-    $cancel = Control $box '_cancelRadioButton'
-    $ok = Control $box '_okButton'
+    $controls = @(WindowsInside $box)
+    $text = Control $controls '_warningText'
+    $useJpeg = Control $controls '_photographRadioButton'
+    $cancel = Control $controls '_cancelRadioButton'
+    $ok = Control $controls '_okButton'
     $Sel = [System.Windows.Automation.SelectionItemPattern]::Pattern
     $message = ''
     $vp = $null
@@ -88,9 +83,12 @@ do {
     $choices = @($useJpeg.Current.Name, $cancel.Current.Name)
     $title = $box.Current.Name
     $target = if ($env:BLOOM_E2E_CHOICE -eq 'useJpeg') { $useJpeg } else { $cancel }
-    $target.GetCurrentPattern($Sel).Select()
     $before = [Fg]::GetForegroundWindow()
     $beforeWasBloom = (ForegroundPid) -eq $bloomPid
+    # Click the radio button with BM_CLICK, which fires its Click so that WinForms checks it.
+    # SelectionItemPattern.Select can leave it unchecked, and OK would then take "Cancel this import".
+    [Fg]::SendMessage([IntPtr]$target.Current.NativeWindowHandle, [Fg]::BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    if (-not $target.GetCurrentPattern($Sel).Current.IsSelected) { throw "Could not select $($target.Current.Name) in the JPEG Warning box." }
     $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
     function GiveBack { if (-not $beforeWasBloom -and (ForegroundPid) -eq $bloomPid) { [Fg]::SetForegroundWindow($before) | Out-Null } }
     # Bounded, so a box that never closes is reported below instead of hanging the test.
@@ -120,7 +118,7 @@ do {
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_CHOICE: choice,
                 },
-                timeout: timeoutMs + 60000,
+                timeout: timeoutMs + slowed(60000),
             },
             (error, stdout, stderr) =>
                 error

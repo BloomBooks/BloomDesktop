@@ -23,8 +23,6 @@
     --marginBox-border-color: #1f3985;
     --marginBox-padding: 1.5mm;
     --pageNumber-extra-height: 0mm !important;
-    /* move so that page number doesn't it hide it if the text box is in the lower left */
-    --formatButton-pageNumber-dodge: 10px;
 
     --padding-bottom-addition: 0mm;
 }

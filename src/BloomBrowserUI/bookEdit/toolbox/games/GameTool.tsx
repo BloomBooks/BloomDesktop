@@ -21,7 +21,7 @@ import {
     CanvasElementVideoItem,
     setGeneratedDraggableId,
 } from "../canvas/CanvasElementItem";
-import { getBloomPageElement, getPageIframeBody } from "../../../utils/shared";
+import { getBloomPageElement } from "../../../utils/shared";
 import {
     adjustDraggablesForLanguage,
     classSetter,
@@ -63,7 +63,15 @@ import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
-import { getGameType, isPageBloomGame } from "./GameInfo";
+import {
+    correctTabIndex,
+    getGameType,
+    isDragGamePage,
+    isPageBloomGame,
+    playTabIndex,
+    startTabIndex,
+    wrongTabIndex,
+} from "./GameInfo";
 import {
     getImageFromCanvasElement,
     kImageContainerSelector,
@@ -72,7 +80,6 @@ import {
 import { doesContainingPageHaveSameSizeMode } from "./gameUtilities";
 import { CanvasSnapProvider } from "../../js/canvasElementManager/CanvasSnapProvider";
 import { CanvasGuideProvider } from "../../js/canvasElementManager/CanvasGuideProvider";
-import { kIdForDragActivityTabControl } from "./DragActivityTabControl";
 import { RequiresSubscriptionOverlayWrapper } from "../../../react_components/requiresSubscription";
 
 // This is the main code that manages the Bloom Games, including Drag Activities.
@@ -661,21 +668,13 @@ const stopDraggingTarget = (_: MouseEvent) => {
     page.removeEventListener("mousemove", dragTarget);
 };
 
-export const startTabIndex = 0;
-export const correctTabIndex = 1;
-export const wrongTabIndex = 2;
-export const playTabIndex = 3;
-
 // Set a class that CSS rules can use to modify the appearance of elements based on which
 // tab we are in.
 // The class is put on the parent element of the page. This is better than putting it on
 // the page itself, because we don't want it saved. It's better than putting it on the body,
 // because that doesn't work in Bloom Player due to the way we polyfill scoped styles.
 const updateTabClass = (tabIndex: number) => {
-    const pageBody = getPageIframeBody();
-    const page = pageBody?.getElementsByClassName(
-        "bloom-page",
-    )[0] as HTMLElement;
+    const page = getBloomPageElement();
     if (!page) {
         // try again in a bit (this might happen if the toolbox iframe loads faster than the page iframe)
         setTimeout(() => {
@@ -698,11 +697,6 @@ const updateTabClass = (tabIndex: number) => {
         const className = classes[i];
         classSetter(page, className, isDragActivityPage && i === tabIndex);
     }
-};
-
-const getPage = () => {
-    const pageBody = getPageIframeBody();
-    return pageBody?.getElementsByClassName("bloom-page")[0] as HTMLElement;
 };
 
 const getSoundFilesAsync = async (prefix: string): Promise<string[]> => {
@@ -883,7 +877,7 @@ const DragActivityControls: React.FunctionComponent<{
             setCurrentDraggableTarget(undefined);
             return;
         }
-        const page = getPage();
+        const page = getBloomPageElement();
         setCurrentDraggableTarget(
             page?.querySelector(
                 `[data-target-of="${currentCanvasElementTargetId}"]`,
@@ -913,7 +907,7 @@ const DragActivityControls: React.FunctionComponent<{
                 adjustTarget(currentCanvasElement, currentDraggableTarget);
             }
         } else {
-            const page = getPage();
+            const page = getBloomPageElement();
             const arrow = page?.querySelector("#target-arrow") as HTMLElement;
             if (arrow) {
                 arrow.remove();
@@ -972,10 +966,7 @@ const DragActivityControls: React.FunctionComponent<{
     // Get various state values from the current page, initially and whenever it changes.
     useEffect(() => {
         const getStateFromPage = () => {
-            const pageBody = getPageIframeBody();
-            const page = pageBody?.getElementsByClassName(
-                "bloom-page",
-            )[0] as HTMLElement;
+            const page = getBloomPageElement();
             if (!page) {
                 // Hopefully the only way this happens is if the toolbox iframe loads faster than the page iframe.
                 setTimeout(() => {
@@ -1010,7 +1001,7 @@ const DragActivityControls: React.FunctionComponent<{
             return;
         }
 
-        const page = getPage();
+        const page = getBloomPageElement()!;
         const copyBuiltIn = false; // already copied, and not in our sounds folder
         setSound(soundType, newSoundId, copyBuiltIn);
         playSound(newSoundId, page);
@@ -1086,7 +1077,7 @@ const DragActivityControls: React.FunctionComponent<{
         newSoundId: string,
         copyBuiltIn: boolean,
     ) => {
-        const page = getPage();
+        const page = getBloomPageElement()!;
         // The sound attributes hold the plain file name, deliberately NOT URL-encoded (unlike
         // data-backgroundaudio, which the toolbox does encode). C# reads these straight back as
         // file names. See the encoding conventions note on UrlPathString.cs.
@@ -1117,7 +1108,7 @@ const DragActivityControls: React.FunctionComponent<{
     const toggleAllSameSize = () => {
         const newAllSameSize = !allItemsSameSize;
         setAllItemsSameSize(newAllSameSize);
-        const page = getPage();
+        const page = getBloomPageElement()!;
         page.setAttribute("data-same-size", newAllSameSize ? "true" : "false");
         if (newAllSameSize) {
             const canvasElementManager = getCanvasElementManager();
@@ -1152,7 +1143,7 @@ const DragActivityControls: React.FunctionComponent<{
         const newShowAnswersInTargets = !showAnswersInTargets;
         // This will trigger a new render that sets up the observer if needed.
         setShowAnswersInTargets(newShowAnswersInTargets);
-        const page = getPage();
+        const page = getBloomPageElement()!;
         page.setAttribute(
             "data-show-answers-in-targets",
             newShowAnswersInTargets ? "true" : "false",
@@ -1163,7 +1154,7 @@ const DragActivityControls: React.FunctionComponent<{
     const toggleShowTargetsDuringPlay = () => {
         const newShowTargetsDuringPlay = !showTargetsDuringPlay;
         setShowTargetsDuringPlay(newShowTargetsDuringPlay);
-        const page = getPage();
+        const page = getBloomPageElement()!;
         page.setAttribute(
             "data-show-targets-during-play",
             newShowTargetsDuringPlay ? "true" : "false",
@@ -1349,7 +1340,10 @@ const DragActivityControls: React.FunctionComponent<{
                     `}
                 >
                     <GameIntroText
-                        gameType={getGameType(activityType, getPage())}
+                        gameType={getGameType(
+                            activityType,
+                            getBloomPageElement(),
+                        )}
                     />
                     <ThemeChooser pageGeneration={props.pageGeneration} />
                     {legacyGame && (
@@ -1743,12 +1737,10 @@ export class GameTool extends ToolboxToolReactAdaptor {
         this.tab = tab;
         this.notifyPanel();
     }
+    // True when the page being edited is a game page that shows the game tabs above it.
     public static areGameTabsActive(): boolean {
         const page = getBloomPageElement();
-        return (
-            !!page &&
-            !!page.ownerDocument.getElementById(kIdForDragActivityTabControl)
-        );
+        return !!page && isDragGamePage(page);
     }
 
     // If we're on a game page, return which tab of the game tool is active (even if the game tool is not running).
@@ -1817,7 +1809,6 @@ export class GameTool extends ToolboxToolReactAdaptor {
         // and it's not expensive.
         setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
         const page = getBloomPageElement();
-        randomlyAssignTargetsIfNeeded(page);
 
         const pageFrameExports = getEditablePageBundleExports();
         if (!getCanvasElementManager() || !page || !pageFrameExports) {
@@ -1826,6 +1817,7 @@ export class GameTool extends ToolboxToolReactAdaptor {
             window.setTimeout(() => this.newPageReady(), 100);
             return;
         }
+        randomlyAssignTargetsIfNeeded(page);
         adjustDraggablesForLanguage(page);
 
         setPlayerUrlPrefixFromWindowLocationHref(
@@ -2010,7 +2002,9 @@ export function setActiveDragActivityTab(tab: number) {
     );
 
     updateTabClass(effectiveTab);
-    pageFrameExports.renderDragActivityTabControl(effectiveTab);
+    tryGetWorkspaceBundleExports()?.updateAbovePageControls({
+        activeGameTab: effectiveTab,
+    });
     // Update the toolbox.
     /// Review: might it not exist yet? Do we need a timeout if so?
     // I think we're OK, if for no other reason, because both the dragActivityTool code and the
@@ -2074,14 +2068,6 @@ export function isGamePageInPlay(): boolean {
         !!page &&
         isPageBloomGame(page) &&
         getActiveDragActivityTab() === playTabIndex
-    );
-}
-
-// Call just after image descriptions are shown or hidden: redraws a game page's tabs, so that its
-// Play tab is enabled only while they are hidden.
-export function redrawGameTabs(): void {
-    getEditablePageBundleExports()?.renderDragActivityTabControl(
-        getActiveDragActivityTab(),
     );
 }
 

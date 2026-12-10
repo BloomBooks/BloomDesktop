@@ -33,6 +33,7 @@ import {
     selectStackedCanvasElement,
 } from "../helpers/canvasLayers";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "canvas-layer-order", languages: ["en"] },
@@ -59,7 +60,7 @@ async function expectStack(
 ): Promise<void> {
     await expect
         .poll(async () => getStackingOrder(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: "The stacking order is not the one expected.",
         })
         .toEqual(expected);
@@ -78,7 +79,7 @@ test.describe("canvas element Layer order [Test Case ID 840]", () => {
     test("builds a canvas page with two overlapping bubbles and a picture", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Canvas");
         await dragPaletteItemOntoCanvas(page, "speech", {

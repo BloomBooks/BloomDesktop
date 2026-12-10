@@ -10,6 +10,8 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { cssColorToHex } from "./cssValues";
+import { chooseLinkTarget, type LinkTarget } from "./linkTargetChooser";
+import { slowed } from "../fixtures/slowMode";
 
 /** The toolbar's buttons that turn one kind of formatting on or off for the selection. */
 export type SelectionToolbarButton =
@@ -45,7 +47,7 @@ export async function selectLastWordIn(
     await expect(
         shownToolbar(frame),
         `Bloom did not show the selection toolbar although "${selected}" is selected.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     return selected;
 }
 
@@ -82,7 +84,7 @@ export async function selectTextIn(
     await expect(
         shownToolbar(frame),
         `Bloom did not show the selection toolbar although "${selected}" is selected.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
 }
 
 /**
@@ -188,11 +190,42 @@ export async function toggleSelectionFormatting(
     await clickSelectionToolbarButton(page, button);
     await expect
         .poll(() => isSelectionToolbarButtonOn(frame, button), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `Clicking the selection toolbar's ${button} button did not turn it ${wasOn ? "off" : "on"}.`,
         })
         .toBe(!wasOn);
     return !wasOn;
+}
+
+/**
+ * Make the text selected in `box` a hyperlink to `target`, the way a person does: click the
+ * selection toolbar's hyperlink button, which opens the Choose Link Target dialog, choose the
+ * target there and press OK. Something in `box` must be selected (selectTextIn), so that the
+ * toolbar is showing. Returns the link Bloom made around the text, once it is in the box.
+ */
+export async function setUpHyperlinkOnSelection(
+    page: Page,
+    box: Locator,
+    target: LinkTarget,
+): Promise<Locator> {
+    const frame = editablePageFrame(page);
+    const selected = await frame.evaluate(
+        () => document.getSelection()?.toString() ?? "",
+    );
+    if (!selected)
+        throw new Error(
+            "Nothing is selected, so there is no text to make a hyperlink of.",
+        );
+    // The button that CKEditor makes for Bloom's "SetupLink" (BloomField.ts).
+    await shownToolbar(frame).locator(".cke_button__setuplink").click();
+    const address = await chooseLinkTarget(page, target);
+    const link = box.locator("a", { hasText: selected });
+    await expect(
+        link,
+        `Bloom did not make "${selected}" a hyperlink after the Choose Link Target dialog closed.`,
+    ).toHaveCount(1, { timeout: slowed(15000) });
+    await expect(link).toHaveAttribute("href", address);
+    return link;
 }
 
 /**
@@ -213,7 +246,9 @@ export async function chooseSelectionTextColor(
         .contentFrame()
         .locator(".cke_colorblock");
     const swatches = panel.locator("a.cke_colorbox > span.cke_colorbox");
-    await swatches.first().waitFor({ state: "visible", timeout: 15000 });
+    await swatches
+        .first()
+        .waitFor({ state: "visible", timeout: slowed(15000) });
     const colors = (
         await swatches.evaluateAll((elements) =>
             elements.map((e) => getComputedStyle(e).backgroundColor),
@@ -228,7 +263,7 @@ export async function chooseSelectionTextColor(
     await expect(
         frame.locator(".cke_panel:visible"),
         "The selection toolbar's color panel did not close after a color was clicked.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** How a run of text in a text box is drawn. */

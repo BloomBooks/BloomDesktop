@@ -33,6 +33,7 @@ import { chooseImageFile, makeJpegFile } from "../helpers/images";
 import { selectPublishDestination, stageBloomPub } from "../helpers/publish";
 import { enableToolForBook, expandTool } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -68,7 +69,7 @@ async function motionBookCheckbox(page: Page) {
 
 async function getMotionBookRow(page: Page): Promise<IMotionBookRow> {
     const box = await motionBookCheckbox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     return { checked: await box.isChecked(), enabled: await box.isEnabled() };
 }
 
@@ -83,7 +84,7 @@ async function expectMotionBookRow(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(() => getMotionBookRow(page), { timeout: 30000, message })
+        .poll(() => getMotionBookRow(page), { timeout: slowed(30000), message })
         .toEqual(expected);
 }
 
@@ -112,7 +113,7 @@ async function openBloomPubScreen(page: Page): Promise<IMotionBookAnswers> {
             (response) =>
                 response.request().method() === "GET" &&
                 response.url().includes(endpoint),
-            { timeout: 60000 },
+            { timeout: slowed(60000) },
         );
     const answers = Promise.all([
         answerTo("publish/canHaveMotionMode"),
@@ -217,7 +218,7 @@ test("the Motion Book row goes off when the book's only motion is turned off [Te
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const page = bloomApp.page;
     const picturePath = testInfo.outputPath("tc553-picture.jpg");
 
@@ -239,7 +240,9 @@ test("the Motion Book row goes off when the book's only motion is turned off [Te
             await expect(
                 editablePageFrame(page).locator(".bloom-canvas").first(),
                 "The Motion tool should give the picture a start rectangle.",
-            ).toHaveAttribute("data-initialrect", /\S/, { timeout: 30000 });
+            ).toHaveAttribute("data-initialrect", /\S/, {
+                timeout: slowed(30000),
+            });
             return id;
         },
     );
@@ -269,7 +272,7 @@ test("the Motion Book row goes off when the book's only motion is turned off [Te
         );
         await expect
             .poll(() => apiGetJson<boolean>(page, "publish/motionBookMode"), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "Bloom should have saved Motion Book as ticked.",
             })
             .toBe(true);
@@ -307,7 +310,7 @@ test("the Motion Book row goes off when the book's only motion is turned off [Te
         await expect(
             editablePageFrame(page).locator(".bloom-canvas[data-initialrect]"),
             "With motion off, the picture should have no start rectangle.",
-        ).toHaveCount(0, { timeout: 30000 });
+        ).toHaveCount(0, { timeout: slowed(30000) });
     });
 
     await step(

@@ -886,6 +886,11 @@
         <note>ID: EditTab.Table.CellMenu.Split</note>
         <note>In the Cell menu, which opens when the user right-clicks a cell of a table. Separates a merged cell back into its original cells.</note>
       </trans-unit>
+      <trans-unit id="EditTab.Table.Menu.DragHandle.Tooltip" translate="no">
+        <source xml:lang="en">Click and drag to move the menu out of the way</source>
+        <note>ID: EditTab.Table.Menu.DragHandle.Tooltip</note>
+        <note>Tooltip on the small grip of six dots at the top of each table menu (Table, Row, Column and Cell). Dragging the grip moves the menu aside so the user can see the cells under it.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Table.PaintFormat.Command">
         <source xml:lang="en">Paint format</source>
         <note>ID: EditTab.Table.PaintFormat.Command</note>
@@ -906,25 +911,35 @@
         <note>ID: EditTab.Table.Size.Label</note>
         <note>Label of the control in the Row and Column menus of a table that chooses how the row's height or the column's width is decided.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Grow">
-        <source xml:lang="en">Grow</source>
-        <note>ID: EditTab.Table.Size.Grow</note>
-        <note>Tooltip on a button in the Size control of the Row and Column menus of a table: the row or column grows to share the space the table has.</note>
+      <trans-unit id="EditTab.Table.Size.Expand" translate="no">
+        <source xml:lang="en">Expand</source>
+        <note>ID: EditTab.Table.Size.Expand</note>
+        <note>Name of a button in the Size control of the Row and Column menus of a table: the row or column expands to share the space the table has. Shown in small text under the button's icon.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Hug">
-        <source xml:lang="en">Hug</source>
-        <note>ID: EditTab.Table.Size.Hug</note>
-        <note>Tooltip on a button in the Size control of the Row and Column menus of a table: the row or column shrinks to fit closely around its contents.</note>
+      <trans-unit id="EditTab.Table.Size.Expand.Tooltip" translate="no">
+        <source xml:lang="en">Grow if possible</source>
+        <note>ID: EditTab.Table.Size.Expand.Tooltip</note>
+        <note>Tooltip on the Expand button in the Size control of a table's Row and Column menus. Says what the button does: the row or column grows to fill whatever space the table has left.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Fixed">
-        <source xml:lang="en">Fixed size</source>
-        <note>ID: EditTab.Table.Size.Fixed</note>
-        <note>Tooltip on a button in the Size control of the Row and Column menus of a table: the row or column keeps a fixed size, given in millimetres.</note>
+      <trans-unit id="EditTab.Table.Size.Shrink" translate="no">
+        <source xml:lang="en">Shrink</source>
+        <note>ID: EditTab.Table.Size.Shrink</note>
+        <note>Name of a button in the Size control of the Row and Column menus of a table: the row or column stays as small as its contents allow. Shown in small text under the button's icon.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.FixedButton">
-        <source xml:lang="en">mm</source>
-        <note>ID: EditTab.Table.Size.FixedButton</note>
-        <note>The text on the button that gives a table row or column a fixed size. "mm" is the abbreviation for millimetres; use your language's usual abbreviation.</note>
+      <trans-unit id="EditTab.Table.Size.Shrink.Tooltip" translate="no">
+        <source xml:lang="en">Fit to contents</source>
+        <note>ID: EditTab.Table.Size.Shrink.Tooltip</note>
+        <note>Tooltip on the Shrink button in the Size control of a table's Row and Column menus. Says what the button does: the row or column becomes just big enough for its contents.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize" translate="no">
+        <source xml:lang="en">Drag to size</source>
+        <note>ID: EditTab.Table.Size.DragToSize</note>
+        <note>Name of a button in the Size control of the Row and Column menus of a table: the row or column keeps the size the user sets by dragging the line between rows or columns. Shown in small text under the button, above which the button shows a drag icon, or the size once one is set.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize.Tooltip" translate="no">
+        <source xml:lang="en">Drag the divider to change the size</source>
+        <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
+        <note>Tooltip on the Drag to size button in the Size control of a table's Row and Column menus. "The divider" is the line between two rows or two columns of the table.</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Units.Pixels">
         <source xml:lang="en">{0}px</source>
@@ -1318,9 +1333,14 @@
         <note>"Windows" and "Linux" are operating system names which may not translate.</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.PauseAfterNarration" translate="no">
-        <source xml:lang="en">Pause after narration before turning the page:</source>
+        <source xml:lang="en">After playing narration on a page, pause for:</source>
         <note>ID: PublishTab.RecordVideo.PauseAfterNarration</note>
-        <note>Label above a slider in the Audio/Video publish screen's options. It sets how many seconds a recorded video or MP3 stays on a page after the page's narration has finished, before going to the next page. A line below it shows the number of seconds.</note>
+        <note>Label above a slider in the Audio/Video publish screen's options. It sets how many seconds a recorded video or MP3 stays on a page after the page's narration has finished, before going to the next page. A line below the slider shows the number of seconds, which completes the sentence ("... pause for: 3 seconds").</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.RecordVideo.TurnPageAfterNoNarration" translate="no">
+        <source xml:lang="en">If a page does not have any narration, turn after:</source>
+        <note>ID: PublishTab.RecordVideo.TurnPageAfterNoNarration</note>
+        <note>Label above a slider in the Audio/Video publish screen's options, shown for video formats. It sets how many seconds a recorded video stays on a page that has no recorded narration before going to the next page. A line below the slider shows the number of seconds, which completes the sentence ("... turn after: 3 seconds").</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.WhyShareOnBlorg" sil:dynamic="true">
         <source xml:lang="en">Why you should publish on the Web</source>
@@ -2121,22 +2141,9 @@
         <source xml:lang="en">Sorry, there was a problem adding the image.</source>
         <note>ID: ImageLibrary.FailedToAddImage</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.AboutOpenVerse">
-        <source xml:lang="en">About Openverse</source>
-        <note>ID: ImageLibrary.AboutOpenVerse</note>
-      </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
         <note>ID: ImageLibrary.Disclaimer</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.MoreInfo">
-        <source xml:lang="en">More info</source>
-        <note>ID: ImageLibrary.MoreInfo</note>
-        <note>Link text that opens the Openverse about page, shown in the "About Openverse" section of the image library.</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.OpenVerseDescription">
-        <source xml:lang="en">Openverse searches multiple public repositories for CC-licensed and public domain works.</source>
-        <note>ID: ImageLibrary.OpenVerseDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading">
         <source xml:lang="en">About Art of Reading</source>
@@ -2499,9 +2506,16 @@
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Tooltip on one row of the list of AI models the user chooses from. 'Gemini 3 Pro' is the name of another model and stays as it is.</note>
+        <note>Obsolete as of Bloom 6.5</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+        <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on the row for the Nano Banana 2.1 model in the list of AI models the user chooses from. 'GPT Image 2.5 Sunburst' is the name of another model and stays as it is.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
-        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
+        <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Tooltip on one row of the list of AI models the user chooses from.</note>

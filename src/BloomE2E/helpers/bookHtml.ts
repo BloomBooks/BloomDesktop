@@ -11,6 +11,7 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * What one page of a book holds, reduced to the things the tests measure: what a copy should have
@@ -86,6 +87,54 @@ export async function readSavedTextBoxStyles(
             return styles;
         },
         { source: html, id: pageId },
+    );
+}
+
+/**
+ * The text of each language's box in the translation groups that `groupSelector` picks on one page
+ * of the book saved in `bookFolder`, as the saved file has it: e.g. {en: "I cried a lot.", fr: ""},
+ * with its paragraphs joined by one space and each run of white space made one space. A language with a box in more than one of those
+ * groups gets the text of the first. `page` is used only as a DOM parser. Throws if the file has
+ * no page with that id.
+ */
+export async function readSavedTextBoxTexts(
+    page: Page,
+    bookFolder: string,
+    pageId: string,
+    groupSelector: string,
+): Promise<Record<string, string>> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate(
+        ({ source, id, group }) => {
+            const document = new DOMParser().parseFromString(
+                source,
+                "text/html",
+            );
+            const pageDiv = document.getElementById(id);
+            if (!pageDiv)
+                throw new Error(`The saved book has no page with id ${id}.`);
+            const texts: Record<string, string> = {};
+            for (const box of pageDiv.querySelectorAll(
+                `${group} .bloom-editable[lang]`,
+            )) {
+                const lang = box.getAttribute("lang")!;
+                // A group keeps template boxes ("z", "*") that are never shown; skip those.
+                if (lang === "z" || lang === "*" || lang in texts) continue;
+                // The file's formatting decides what white space lies between a box's paragraphs,
+                // so each paragraph is read on its own and they are joined with one space.
+                const paragraphs = box.querySelectorAll("p");
+                const parts =
+                    paragraphs.length > 0 ? Array.from(paragraphs) : [box];
+                texts[lang] = parts
+                    .map((part) =>
+                        (part.textContent ?? "").replace(/\s+/g, " ").trim(),
+                    )
+                    .filter((part) => part !== "")
+                    .join(" ");
+            }
+            return texts;
+        },
+        { source: html, id: pageId, group: groupSelector },
     );
 }
 
@@ -287,6 +336,23 @@ export interface IBookContents {
 /** The path of a book folder's own .htm file, which Bloom names after the folder. */
 export function bookHtmlPath(bookFolder: string): string {
     return Path.join(bookFolder, `${Path.basename(bookFolder)}.htm`);
+}
+
+/**
+ * The path of the book's .htm in `folder`: a book's own folder (bookHtmlPath), or a folder whose
+ * one .htm need not be named after it, such as a staged BloomPUB (stageBloomPub).
+ */
+export function findBookHtmlPath(folder: string): string {
+    const ownName = bookHtmlPath(folder);
+    if (fs.existsSync(ownName)) return ownName;
+    const htmFiles = fs
+        .readdirSync(folder)
+        .filter((name) => name.toLowerCase().endsWith(".htm"));
+    if (htmFiles.length !== 1)
+        throw new Error(
+            `Expected one .htm in ${folder}, found ${htmFiles.length}: ${htmFiles.join(", ")}.`,
+        );
+    return Path.join(folder, htmFiles[0]);
 }
 
 /** One page of a book's HTML file on disk, front and back matter included. */
@@ -602,7 +668,7 @@ export async function waitForBookWithPageCount(
     page: Page,
     bookFolder: string,
     count: number,
-    timeoutMs = 60000,
+    timeoutMs = slowed(60000),
 ): Promise<IBookContents> {
     // Return the very read that satisfied the check. A second read after the poll could catch
     // Bloom mid-write and hand back a different, half-written file.
@@ -660,6 +726,29 @@ export function xmatterPackInBookHtml(html: string): string {
     return packs[0];
 }
 
+/**
+ * The content languages of the book saved in `bookFolder`, as its data div records them
+ * (contentLanguage1, then 2 and 3 when it has them). `page` is used only as a DOM parser.
+ */
+export async function readContentLanguages(
+    page: Page,
+    bookFolder: string,
+): Promise<string[]> {
+    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return page.evaluate((source) => {
+        const doc = new DOMParser().parseFromString(source, "text/html");
+        return [1, 2, 3]
+            .map((n) =>
+                doc
+                    .querySelector(
+                        `#bloomDataDiv [data-book="contentLanguage${n}"]`,
+                    )
+                    ?.textContent?.trim(),
+            )
+            .filter((tag): tag is string => !!tag);
+    }, html);
+}
+
 /** The front/back matter pack of the book saved in `bookFolder`; see xmatterPackInBookHtml. */
 export function readXmatterPackOfBook(bookFolder: string): string {
     return xmatterPackInBookHtml(
@@ -677,7 +766,28 @@ export async function readBookIgnoringOrder(
     page: Page,
     bookFolder: string,
 ): Promise<string> {
-    const html = fs.readFileSync(bookHtmlPath(bookFolder), "utf8");
+    return (await readBookHtmlIgnoringOrder(page, bookHtmlPath(bookFolder)))
+        .whole;
+}
+
+/**
+ * Each page of the book saved in the HTML file at `htmPath`, by page id, normalized as
+ * readBookIgnoringOrder normalizes the whole book, so that two reads can be compared page by page.
+ */
+export async function readPagesIgnoringOrder(
+    page: Page,
+    htmPath: string,
+): Promise<Map<string, string>> {
+    return new Map((await readBookHtmlIgnoringOrder(page, htmPath)).pages);
+}
+
+// The normalization readBookIgnoringOrder describes, of the file at `htmPath`: the whole document,
+// and each page with an id.
+async function readBookHtmlIgnoringOrder(
+    page: Page,
+    htmPath: string,
+): Promise<{ whole: string; pages: [string, string][] }> {
+    const html = fs.readFileSync(htmPath, "utf8");
     return page.evaluate((source) => {
         const document = new DOMParser().parseFromString(source, "text/html");
         for (const element of [...document.querySelectorAll("*")]) {
@@ -696,7 +806,12 @@ export async function readBookIgnoringOrder(
             });
             for (const entry of entries) dataDiv.appendChild(entry);
         }
-        return document.documentElement.outerHTML;
+        return {
+            whole: document.documentElement.outerHTML,
+            pages: [...document.querySelectorAll(".bloom-page[id]")].map(
+                (p) => [p.id, p.outerHTML] as [string, string],
+            ),
+        };
     }, html);
 }
 

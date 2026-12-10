@@ -58,6 +58,7 @@ import {
     waitForSentencesMarked,
 } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -95,7 +96,7 @@ test("a flowable ePUB reads a picture's description aloud with its own recording
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const described = await step(
         "Make a book with a page that has a picture with a description, and text, and record both",

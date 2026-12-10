@@ -20,6 +20,7 @@ import {
     typeLanguage2OnCoverPages,
 } from "../helpers/bloomPubCoverContent";
 import { restartWithCollectionSettings } from "../helpers/collectionSettings";
+import { slowed } from "../fixtures/slowMode";
 
 const LANGUAGES = ["fr", "de"];
 const [L1, L2] = LANGUAGES;
@@ -55,7 +56,7 @@ test("Language 2 text on the inside and back covers is in the BloomPUB whether o
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const page = await step(
         "Give the collection the Traditional front/back matter",

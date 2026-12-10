@@ -148,11 +148,8 @@
     // dragged low, a newly added image ends up below the text block itself. Stacking on
     // one side cannot make images overlap, and it behaves the same in every renderer.
     //
-    // The 0.5em bottom margin keeps the text below a left or right image from touching it. The
-    // block counts the margin as content, so an image dragged to the bottom of its block stops
-    // half a line above the bottom, where a middle image rests on the bottom itself. John chose
-    // to keep it that way: dropping the margin only at the bottom would need a state on the
-    // wrapper that has to stay right whenever the block changes size.
+    // The normal line spacing works both above and below the image to keep text from touching
+    // the image.
     //
     // The gap between a side image and the text beside it shrinks as the image nears the full
     // width of the text, where no text fits beside it, so that the image and its gap never
@@ -163,14 +160,14 @@
         float: left;
         clear: left;
         width: var(--inline-image-width, 40%);
-        margin: 0 @inlineImageTextSideGap 0.5em 0;
+        margin: 0 @inlineImageTextSideGap 0 0;
     }
 
     &.bloom-inlineImageRight {
         float: right;
         clear: right;
         width: var(--inline-image-width, 40%);
-        margin: 0 0 0.5em @inlineImageTextSideGap;
+        margin: 0 0 0 @inlineImageTextSideGap;
     }
 
     // A middle-docked image has text above and below it. The wrapper spans the whole

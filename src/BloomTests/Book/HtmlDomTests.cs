@@ -37,6 +37,54 @@ namespace BloomTests.Book
             Assert.AreEqual("one1", dom.Title);
         }
 
+        // The names of the head's elements, in order: the name attribute of a style, else the tag.
+        private static string[] HeadOrder(SafeXmlDocument dom)
+        {
+            return dom
+                .Head.ChildNodes.OfType<SafeXmlElement>()
+                .Select(e => e.GetAttribute("name") is string n && n != "" ? n : e.Name)
+                .ToArray();
+        }
+
+        [Test]
+        public void AddOrReplaceStyleElement_ExistingElement_KeepsItsPlaceAndTakesNewContent()
+        {
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(
+                "<html><head><style name='first'>a{}</style><style name='mine'>old{}</style><style name='last'>b{}</style></head><body></body></html>"
+            );
+            var last = dom.SelectSingleNode("//style[@name='last']");
+            Assert.That(HeadOrder(dom), Is.EqualTo(new[] { "first", "mine", "last" })); // sanity
+
+            // Asked to put it after 'last', which would move it if it were new.
+            HtmlDom.AddOrReplaceStyleElement(dom, "mine", "new{}", last);
+
+            Assert.That(HeadOrder(dom), Is.EqualTo(new[] { "first", "mine", "last" }));
+            Assert.That(
+                dom.SelectSingleNode("//style[@name='mine']").InnerXml,
+                Is.EqualTo("new{}")
+            );
+        }
+
+        [Test]
+        public void AddOrReplaceStyleElement_NewElement_GoesAfterTheGivenNode()
+        {
+            var dom = SafeXmlDocument.Create();
+            dom.LoadXml(
+                "<html><head><style name='first'>a{}</style><style name='last'>b{}</style></head><body></body></html>"
+            );
+
+            HtmlDom.AddOrReplaceStyleElement(
+                dom,
+                "mine",
+                "new{}",
+                dom.SelectSingleNode("//style[@name='first']")
+            );
+            HtmlDom.AddOrReplaceStyleElement(dom, "start", "s{}", null);
+
+            Assert.That(HeadOrder(dom), Is.EqualTo(new[] { "start", "first", "mine", "last" }));
+        }
+
         [Test]
         public void RemovePageBackgroundColorStyles_RemovesOnlyPageBackgroundColor()
         {

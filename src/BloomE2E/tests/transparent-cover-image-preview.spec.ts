@@ -44,6 +44,7 @@ import {
     type IPicturePoint,
 } from "../helpers/paintedPixels";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "transparent-cover-image", languages: ["en"] },
@@ -70,7 +71,7 @@ test("a line-art picture on a coloured cover shows the cover's colour through it
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const picturePath = testInfo.outputPath("tc259-line-art.png");
     let pictureFileName = "";
