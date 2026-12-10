@@ -15,6 +15,7 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { apiPost, getUiString } from "./api";
 import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The Bloom whose wizard a helper drives: its page (for Bloom's API) and its process id. */
 export interface IWizardBloom {
@@ -24,71 +25,24 @@ export interface IWizardBloom {
 
 // PowerShell shared by every call: UI Automation, FindWizard, which returns the wizard window of
 // the Bloom whose process id is $env:BLOOM_E2E_PID, or $null when it is not open, and the
-// functions that find the wizard's controls.
-//
-// Every window and control is found by its window handle, never by walking UI Automation's tree:
-// each WinForms control is a window of its own, so Win32 (EnumWindows, EnumChildWindows) lists
-// them, and AutomationElement.FromHandle gives the UI Automation element of each. On a busy
-// machine the tree leaves things out while they are showing: the root element's children lack the
-// open wizard, and the wizard's descendants lack its name box and its Next button, sometimes for a
-// minute and more, while FromHandle finds each of them at once (BL-17421).
+// functions that find the wizard's controls. The wizard and its controls are found by window
+// handle (uiaWindowsByHandle.ts), never by walking UI Automation's tree, which on a busy machine
+// leaves out the open wizard and its name box and Next button (BL-17421).
 const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-Add-Type @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices;
-public static class BloomWizardWindows {
-  delegate bool EnumProc(IntPtr h, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
-  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumProc f, IntPtr l);
-  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int p);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
-  // The visible top-level windows of the process pid, owned or not.
-  public static List<IntPtr> TopLevel(int pid) {
-    var found = new List<IntPtr>();
-    EnumWindows((h, l) => {
-      int p; GetWindowThreadProcessId(h, out p);
-      if (p == pid && IsWindowVisible(h)) found.Add(h);
-      return true;
-    }, IntPtr.Zero);
-    return found;
-  }
-  // The visible windows inside the window parent, at any depth. A window is visible only when
-  // every window that contains it is, so the controls of the wizard's pages that are not showing,
-  // which WinForms keeps hidden, are left out.
-  public static List<IntPtr> Inside(IntPtr parent) {
-    var found = new List<IntPtr>();
-    EnumChildWindows(parent, (h, l) => {
-      if (IsWindowVisible(h)) found.Add(h);
-      return true;
-    }, IntPtr.Zero);
-    return found;
-  }
-}
-'@
+${kUiaWindowsByHandle}
 $A = [System.Windows.Automation.AutomationElement]
 $CT = [System.Windows.Automation.ControlType]
-# The UI Automation element of the window handle, or $null when the window has closed since it was
-# listed.
-function ElementOf($handle) {
-  try { $element = $A::FromHandle($handle); $null = $element.Current.AutomationId; return $element }
-  catch [System.Windows.Automation.ElementNotAvailableException] { return $null }
-}
 function FindWizard {
-  foreach ($handle in [BloomWizardWindows]::TopLevel([int]$env:BLOOM_E2E_PID)) {
-    $window = ElementOf $handle
-    if ($window -and $window.Current.AutomationId -eq 'NewCollectionWizard') { return $window }
+  foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
+    if ($window.Current.AutomationId -eq 'NewCollectionWizard') { return $window }
   }
   return $null
 }
 # The UI Automation elements of the wizard's showing controls, which the Find functions below
 # search. A script that looks for several controls lists them once.
-function ControlsOf($wizard) {
-  foreach ($handle in [BloomWizardWindows]::Inside([IntPtr]$wizard.Current.NativeWindowHandle)) {
-    $control = ElementOf $handle
-    if ($control) { $control }
-  }
-}
+function ControlsOf($wizard) { WindowsInside $wizard }
 # The control in $controls whose UI Automation id (its designer Name) is $id, and, when
 # $controlType is given, whose control type is that one; or $null.
 function FindControl($controls, $id, $controlType = $null) {

@@ -12,10 +12,13 @@
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
 import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 // PowerShell shared by both: UI Automation with the Win32 client-side proxies, the foreground
-// helpers, and FindDialogs, which lists the Bloom's #32770 dialogs, whether UI Automation shows them
-// at the top level or inside the Bloom window that owns them.
+// helpers, and FindDialogs, which lists the Bloom's #32770 dialogs, found by window handle
+// (uiaWindowsByHandle.ts), owned or not. A message box's text and button are windows inside it,
+// found by handle too. A file dialog has parts with no window of their own, which only UI
+// Automation's tree reaches, so its controls are still searched for in the tree.
 const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
@@ -53,14 +56,12 @@ $A = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
 $CT = [System.Windows.Automation.ControlType]
 $bloomPid = [int]$env:BLOOM_E2E_PID
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $bloomPid)
-$isDialog = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, '#32770')
 function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
+${kUiaWindowsByHandle}
 function FindDialogs {
   $found = @()
-  foreach ($top in $A::RootElement.FindAll($Scope::Children, $byPid)) {
+  foreach ($top in @(TopLevelWindowsOf $bloomPid)) {
     if ($top.Current.ClassName -eq '#32770') { $found += $top }
-    foreach ($d in $top.FindAll($Scope::Children, $isDialog)) { $found += $d }
   }
   return $found
 }
@@ -222,12 +223,13 @@ export async function readAndCloseMessageBox(
 ): Promise<string> {
     const output = await runUiaScript(
         `
-$isButton = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Button)
-# A message box is the dialog with a text of id 65535; a Save As dialog has none.
+# A message box is the dialog with a text of id 65535; a Save As dialog has none. Returns the box
+# with its text and its buttons (the windows inside it; the title bar's Close is not one), or $null.
 function FindBox {
   foreach ($d in (FindDialogs)) {
-    $text = $d.FindFirst($Scope::Children, (ById '65535'))
-    if ($text) { return $d }
+    $controls = @(WindowsInside $d)
+    $text = @($controls | Where-Object { $_.Current.AutomationId -eq '65535' })[0]
+    if ($text) { return @{ text = $text; buttons = @($controls | Where-Object { $_.Current.ControlType -eq $CT::Button }) } }
   }
   return $null
 }
@@ -235,9 +237,8 @@ do {
   $box = FindBox
   if ($box) {
     # Read before the button is pressed: the box is gone once it has been.
-    $message = $box.FindFirst($Scope::Children, (ById '65535')).Current.Name
-    # The box's own buttons are its children; the title bar's Close is inside its TitleBar.
-    $buttons = @($box.FindAll($Scope::Children, $isButton))
+    $message = $box.text.Current.Name
+    $buttons = $box.buttons
     if ($buttons.Count -ne 1) { throw "The message box has $($buttons.Count) buttons, not one: $message" }
     PressAndWaitForClose $buttons[0] { [bool](FindBox) }
     @{ message = $message } | ConvertTo-Json -Compress
