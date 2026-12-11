@@ -4,8 +4,9 @@ import * as React from "react";
 
 type l10nDefinition = {
     l10nKey: string;
-    // Probably we should just stop sticking the english in at all, but for now it's optional
-    // so as not to break existing code. It gets ignored as long as we find the l10nKey.
+    // What the tip shows until Bloom answers the request for the translation. MUI mounts a
+    // tip only when it opens, so every opening asks again; a tip without its English opens
+    // as an empty strip and stays empty for as long as Bloom takes to answer.
     english?: string;
 };
 export type TipContent = l10nDefinition | React.ReactElement | string;

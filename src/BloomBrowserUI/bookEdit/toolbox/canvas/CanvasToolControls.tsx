@@ -1182,9 +1182,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         <BloomTooltip
                                             id="tablePaletteItem"
                                             placement="top-end"
-                                            tip={
-                                                <Div l10nKey="EditTab.Toolbox.CanvasTool.Table"></Div>
-                                            }
+                                            tip={{
+                                                l10nKey:
+                                                    "EditTab.Toolbox.CanvasTool.Table",
+                                                english:
+                                                    "A table whose cells can hold text or pictures",
+                                            }}
                                         >
                                             <CanvasElementTableItem />
                                         </BloomTooltip>
@@ -1245,9 +1248,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         <BloomTooltip
                                             id="navButtons"
                                             placement="top-end"
-                                            tip={
-                                                <Div l10nKey="EditTab.Toolbox.CanvasTool.NavButtons"></Div>
-                                            }
+                                            tip={{
+                                                l10nKey:
+                                                    "EditTab.Toolbox.CanvasTool.NavButtons",
+                                                english:
+                                                    "A button that jumps you to a page or book in your app",
+                                            }}
                                         >
                                             <CanvasElementItemRow extraCss="margin-top:0; height: 80px;">
                                                 <>
@@ -1262,9 +1268,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                             <BloomTooltip
                                                 id="navButtons"
                                                 placement="top-end"
-                                                tip={
-                                                    <Div l10nKey="EditTab.Toolbox.CanvasTool.BookGrid"></Div>
-                                                }
+                                                tip={{
+                                                    l10nKey:
+                                                        "EditTab.Toolbox.CanvasTool.BookGrid",
+                                                    english:
+                                                        "A grid of buttons that jump you to books in your app",
+                                                }}
                                             >
                                                 <CanvasElementLinkGridItem />
                                             </BloomTooltip>
