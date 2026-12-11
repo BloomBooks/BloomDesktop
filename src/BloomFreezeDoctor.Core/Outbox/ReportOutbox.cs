@@ -254,7 +254,11 @@ public sealed class ReportOutbox
         // Uploading counts as a candidate, not just Pending. It is the case that matters: the merge will
         // be refused (nothing may be written to a bundle mid-send) and we need to have identified the
         // bundle anyway, so that this report can be told whose card it belongs on and wait for it.
-        var candidates = List().Where(b => IsAwaitingOrDuringSend(b.Metadata.State)).ToList();
+        // A report that may not be filed joins nothing: its body and files would go out with the
+        // bundle it joined, and even its count would appear on that bundle's card.
+        var candidates = report.MayFile
+            ? List().Where(b => IsAwaitingOrDuringSend(b.Metadata.State)).ToList()
+            : new List<QueuedBundle>();
         // Where this report belongs if it cannot be merged after all. Same fingerprint needs no note - the
         // submitter finds that card by searching for the fingerprint - but a follow-on's card can only be
         // found by way of the sibling that owns it.

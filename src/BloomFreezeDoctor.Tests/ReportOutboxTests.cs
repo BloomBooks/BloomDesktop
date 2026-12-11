@@ -228,6 +228,41 @@ public class ReportOutboxTests
     }
 
     /// <summary>
+    /// A report that may not be filed (a simulated freeze, or one under a debugger) joins no pending
+    /// bundle, whether it is the same problem again or more about the same Bloom: what it carries would
+    /// otherwise be filed with that bundle. It gets a bundle of its own that is never filed.
+    /// </summary>
+    [TestCase(false, TestName = "Enqueue_MayNotFile_SameFingerprint_StaysApart")]
+    [TestCase(true, TestName = "Enqueue_MayNotFile_SameBloom_StaysApart")]
+    public void Enqueue_ReportThatMayNotBeFiled_JoinsNoPendingBundle(bool sameBloom)
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(Report("samefingerprint"), "BL", "Release", "Frozen", processId: 42);
+        _now = _now.AddSeconds(30);
+        var picture = MakeArtifact("picture-bbbb-second.png");
+
+        outbox.Enqueue(
+            Report(
+                sameBloom ? "otherfingerprint" : "samefingerprint",
+                mayFile: false,
+                artifacts: new[] { picture }
+            ),
+            "BL",
+            "Release",
+            "Frozen",
+            processId: sameBloom ? 42 : 7
+        );
+
+        var pending = outbox.Pending();
+        Assert.That(pending, Has.Count.EqualTo(1), "only the first report may be filed");
+        Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(1));
+        Assert.That(pending[0].Metadata.Artifacts, Is.Empty);
+        var kept = outbox.List().Where(b => b.Metadata.State == BundleState.NotForFiling).ToList();
+        Assert.That(kept, Has.Count.EqualTo(1), "the second report is kept on disk by itself");
+        Assert.That(kept[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-bbbb-second.png" }));
+    }
+
+    /// <summary>
     /// A recurrence that joins a pending bundle brings the picture Bloom was working on when the bundle
     /// lacks it, and leaves its other artifacts behind as near-duplicates.
     /// </summary>
