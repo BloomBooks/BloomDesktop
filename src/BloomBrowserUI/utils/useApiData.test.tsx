@@ -3,7 +3,7 @@ import { act } from "react";
 import axios from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoot, unmountRoot } from "./reactRender";
-import { useApiData, useWatchApiData } from "./bloomApi";
+import { useApiData, useWatchApiData, useWatchApiObject } from "./bloomApi";
 import WebSocketManager from "./WebSocketManager";
 
 const ShowApiData: React.FunctionComponent<{ url: string }> = (props) => {
@@ -51,13 +51,21 @@ async function answer(request: PendingRequest, data: string) {
         request.answer(data);
     });
 }
-async function fireWatchedEvent() {
+async function sendWebSocketMessage(
+    clientContext: string,
+    id: string,
+    payload: Record<string, unknown> = {},
+) {
     await act(async () => {
-        WebSocketManager.mockSend(watchedContext, {
-            clientContext: watchedContext,
-            id: watchedEventId,
+        WebSocketManager.mockSend(clientContext, {
+            clientContext,
+            id,
+            ...payload,
         });
     });
+}
+async function fireWatchedEvent() {
+    await sendWebSocketMessage(watchedContext, watchedEventId);
 }
 
 beforeEach(() => {
@@ -115,5 +123,79 @@ describe("useWatchApiData", () => {
 
         await answer(earlierAsk, "facts after the first change");
         expect(shown()).toBe("facts after the second change");
+    });
+});
+
+// The login state, which useLoginState watches this way: an answer to account/status, kept up to
+// date by "loginStateChanged" on the "account" websocket.
+const loginContext = "account";
+const loginEventId = "loginStateChanged";
+const statusUrl = "account/status";
+
+const ShowWatchedApiObject: React.FunctionComponent<{ url: string }> = (
+    props,
+) => {
+    const value = useWatchApiObject<{ email: string }>(
+        props.url,
+        { email: "nobody yet" },
+        loginContext,
+        loginEventId,
+    );
+    return <div data-testid="value">{value.email}</div>;
+};
+
+async function answerWithEmail(request: PendingRequest, email: string) {
+    await answer(request, JSON.stringify({ email }));
+}
+
+describe("useWatchApiObject", () => {
+    it("shows the answer to its request when no websocket message has come", async () => {
+        await render(ShowWatchedApiObject, statusUrl);
+        await answerWithEmail(
+            requestsFor(statusUrl)[0],
+            "signed-in@example.com",
+        );
+        expect(shown()).toBe("signed-in@example.com");
+    });
+
+    it("keeps a websocket message's value when the answer to an earlier request comes after it", async () => {
+        await render(ShowWatchedApiObject, statusUrl);
+        await sendWebSocketMessage(loginContext, loginEventId, {
+            email: "signed-in@example.com",
+        });
+        expect(shown()).toBe("signed-in@example.com");
+
+        await answerWithEmail(requestsFor(statusUrl)[0], "");
+        expect(shown()).toBe("signed-in@example.com");
+    });
+
+    it("shows the answer to the latest request when an earlier answer comes last", async () => {
+        await render(ShowWatchedApiObject, statusUrl);
+        // A reconnected websocket makes the hook ask again.
+        await sendWebSocketMessage(
+            loginContext,
+            `websocket/open/${loginContext}`,
+        );
+        expect(requestsFor(statusUrl)).toHaveLength(2);
+        const [earlierAsk, latestAsk] = requestsFor(statusUrl);
+
+        await answerWithEmail(latestAsk, "after@example.com");
+        await answerWithEmail(earlierAsk, "before@example.com");
+        expect(shown()).toBe("after@example.com");
+    });
+
+    it("shows the answer for its current url when the answer for an earlier url comes last", async () => {
+        await render(ShowWatchedApiObject, "account/status?id=first");
+        await render(ShowWatchedApiObject, "account/status?id=second");
+
+        await answerWithEmail(
+            requestsFor("account/status?id=second")[0],
+            "second@example.com",
+        );
+        await answerWithEmail(
+            requestsFor("account/status?id=first")[0],
+            "first@example.com",
+        );
+        expect(shown()).toBe("second@example.com");
     });
 });
