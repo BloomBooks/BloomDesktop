@@ -1007,29 +1007,22 @@ export default class OverflowChecker {
     ) {
         const overflows = overflowX > 0 || overflowY > 0;
         const last = OverflowChecker.seenByLastRebuild.get(editable);
-        const mayLackScrollBar =
-            overflows &&
-            !editable.classList.contains("scrolling-bubble") &&
-            !!editable.closest(kCanvasElementSelector);
         const rebuild =
             !last ||
             (last.overflowX > 0 || last.overflowY > 0) !== overflows ||
             !!OverflowChecker.fixScrollBarsTimeout ||
-            (mayLackScrollBar &&
-                (overflowX > last.overflowX || overflowY > last.overflowY));
+            // Overflowing further than the last rebuild saw, in a box that may lack a scroll bar.
+            (overflows &&
+                (overflowX > last.overflowX || overflowY > last.overflowY) &&
+                !editable.classList.contains("scrolling-bubble") &&
+                !!editable.closest(kCanvasElementSelector));
         if (!rebuild) {
             return;
         }
-        // While a rebuild waits, every check of every box comes here, so reuse the record.
-        if (last) {
-            last.overflowX = overflowX;
-            last.overflowY = overflowY;
-        } else {
-            OverflowChecker.seenByLastRebuild.set(editable, {
-                overflowX,
-                overflowY,
-            });
-        }
+        OverflowChecker.seenByLastRebuild.set(editable, {
+            overflowX,
+            overflowY,
+        });
         const page = editable.closest(".bloom-page");
         if (page) {
             OverflowChecker.fixScrollBarsSoon(page);
