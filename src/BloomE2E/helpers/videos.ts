@@ -279,6 +279,25 @@ export async function recordWithOpenSignLanguageTool(
 }
 
 /**
+ * Click `videoBox`, which opens the Sign Language tool on its video, and wait for the tool's Trim
+ * slider. Returns the slider's start handle, which the arrow keys move a tenth of a second a step.
+ */
+export async function openTrimSliderOnVideoBox(
+    page: Page,
+    videoBox: Locator,
+): Promise<Locator> {
+    await openSignLanguageToolOnVideoBox(page, videoBox);
+    const startHandle = toolboxFrame(page).locator(
+        ".videoTrimSlider .rc-slider-handle-1",
+    );
+    await expect(
+        startHandle,
+        "The Sign Language tool never showed its Trim slider. It shows one only once it has read the selected video's length.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    return startHandle;
+}
+
+/**
  * Trim the start of the video in `videoBox` with the Sign Language tool's Trim slider: click the
  * box, which opens the tool on that video, then move the slider's start handle `tenthsOfASecond`
  * steps to the right with the arrow key (one step is a tenth of a second). Waits until the box's
@@ -290,14 +309,7 @@ export async function trimVideoStart(
     tenthsOfASecond: number,
 ): Promise<IVideoTrim> {
     const startBefore = (await getVideoTrim(videoBox))?.start ?? 0;
-    await openSignLanguageToolOnVideoBox(page, videoBox);
-    const startHandle = toolboxFrame(page).locator(
-        ".videoTrimSlider .rc-slider-handle-1",
-    );
-    await expect(
-        startHandle,
-        "The Sign Language tool never showed its Trim slider. It shows one only once it has read the selected video's length.",
-    ).toBeVisible({ timeout: slowed(30000) });
+    const startHandle = await openTrimSliderOnVideoBox(page, videoBox);
     for (let i = 0; i < tenthsOfASecond; i++)
         await startHandle.press("ArrowRight");
     const expectedStart = startBefore + tenthsOfASecond / 10;
