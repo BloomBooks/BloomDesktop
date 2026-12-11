@@ -620,27 +620,28 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         ).toBe(false);
     });
 
-    // A row drag in a table that is a canvas element changes how far its cells overflow, back
-    // and forth, without changing their content.
-    it("does not ask for a rebuild when a table cell's text runs further past it only because the cell got smaller", () => {
-        const editable = setUpOverflowingCellOfCanvasTable();
-        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+    // Resizing a bubble by hand, or dragging a row of a table that is a canvas element, can push
+    // more of the box's text out of sight without changing the text.
+    it.each([
+        { box: "a bubble", setUp: setUpOverflowingBubble },
+        {
+            box: "a cell of a canvas table",
+            setUp: setUpOverflowingCellOfCanvasTable,
+        },
+    ])(
+        "asks for a rebuild when the text of $box runs further past it because the box got smaller",
+        ({ setUp }) => {
+            const editable = setUp();
+            expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
 
-        editable.style.height = "10px";
-        expect(
-            rebuildIsWaitingAfterCheck(editable),
-            "The content is as it was at the last rebuild, so the drag should not ask for another.",
-        ).toBe(false);
-    });
-
-    // Resizing a bubble by hand can push more of its text out of sight.
-    it("asks for a rebuild when a bubble's text runs further past it because the bubble got smaller", () => {
-        const editable = setUpOverflowingBubble();
-        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
-
-        editable.style.height = "10px";
-        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
-    });
+            editable.style.height = "10px";
+            expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+            expect(
+                rebuildIsWaitingAfterCheck(editable),
+                "A box whose size is as it was at the last rebuild should not ask for another.",
+            ).toBe(false);
+        },
+    );
 
     // Typing and deleting while a rebuild waits: the rebuild runs on the shorter text.
     it("asks for a rebuild when a bubble's text grows back after a rebuild that saw less of it", () => {
