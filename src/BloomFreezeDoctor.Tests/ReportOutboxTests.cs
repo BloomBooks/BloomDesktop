@@ -263,6 +263,155 @@ public class ReportOutboxTests
     }
 
     /// <summary>
+    /// Two reports that may not be filed, from the same Bloom, are one freeze told in two instalments, as
+    /// they are for a filed freeze: the later one folds into the earlier, so a simulated freeze that
+    /// someone then closes leaves one report.
+    /// </summary>
+    [Test]
+    public void Enqueue_MayNotFile_SameBloomAsAnUnfiledReport_FoldsIn()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("freezefingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            processId: 42
+        );
+        _now = _now.AddSeconds(5);
+        var dump = MakeArtifact("bloom-42.dmp");
+
+        outbox.Enqueue(
+            Report("deathfingerprint", mayFile: false, artifacts: new[] { dump }),
+            "BL",
+            "Developer/Debug",
+            "DiedWhileFrozen",
+            processId: 42
+        );
+
+        var bundles = outbox.List();
+        Assert.That(bundles, Has.Count.EqualTo(1), "one freeze, one report");
+        Assert.That(bundles[0].Metadata.State, Is.EqualTo(BundleState.NotForFiling));
+        Assert.That(bundles[0].Metadata.Fingerprint, Is.EqualTo("freezefingerprint"));
+        Assert.That(bundles[0].Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+        Assert.That(bundles[0].Metadata.Artifacts, Does.Contain("bloom-42.dmp"));
+        Assert.That(outbox.Pending(), Is.Empty, "neither may be filed");
+    }
+
+    /// <summary>
+    /// Two developer runs that fail alike are two runs: a report that may not be filed is not counted as
+    /// a recurrence of another Bloom's unfiled report, and notes no card it belongs on.
+    /// </summary>
+    [Test]
+    public void Enqueue_MayNotFile_SameFingerprintOtherBloom_StaysApart()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("samefingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            processId: 42
+        );
+        _now = _now.AddSeconds(5);
+
+        outbox.Enqueue(
+            Report("samefingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            processId: 7
+        );
+
+        var bundles = outbox.List();
+        Assert.That(bundles, Has.Count.EqualTo(2));
+        Assert.That(bundles.Select(b => b.Metadata.Occurrences), Is.All.EqualTo(1));
+        Assert.That(bundles.Select(b => b.Metadata.FollowOnNotes.Count), Is.All.EqualTo(0));
+        Assert.That(bundles.Select(b => b.Metadata.CommentOnFingerprint), Is.All.Null);
+        Assert.That(outbox.Pending(), Is.Empty);
+    }
+
+    /// <summary>
+    /// An unfiled report that is promoted for sending while a later report from its Bloom is being
+    /// folded in is no longer unfiled, so the later report, which may not be filed, does not go out with
+    /// it. It keeps a bundle of its own that notes the card it belongs on, as any follow-on that cannot
+    /// be folded in does.
+    /// </summary>
+    [Test]
+    public void Enqueue_MayNotFile_SameBloomPromotedMidFold_StaysApart()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("firstfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            processId: 42
+        );
+        outbox.BeforeAFollowOnIsRecorded = directory =>
+            Assert.That(outbox.SendThisAfterAll(directory), Is.True, "setup: promote it");
+        _now = _now.AddSeconds(5);
+
+        var later = outbox.Enqueue(
+            Report("laterfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "DiedWhileFrozen",
+            processId: 42
+        );
+
+        Assert.That(later.Directory, Is.Not.EqualTo(first.Directory));
+        Assert.That(later.Metadata.State, Is.EqualTo(BundleState.NotForFiling));
+        Assert.That(later.Metadata.CommentOnFingerprint, Is.EqualTo("firstfingerprint"));
+        var promoted = outbox.Pending();
+        Assert.That(
+            promoted,
+            Has.Count.EqualTo(1),
+            "only the promoted report is waiting to be sent"
+        );
+        Assert.That(promoted[0].Metadata.FollowOnNotes, Is.Empty);
+    }
+
+    /// <summary>
+    /// A request to send an unfiled report, made while a later report from its Bloom is being written
+    /// into it, waits for the bundle's lock and is refused when it cannot have it. It never reports
+    /// success for a promotion that the fold then overwrites, and it never overwrites the fold.
+    /// The wait here is the lock's own deadline, since the fold holds the lock throughout.
+    /// </summary>
+    [Test]
+    public void SendThisAfterAll_WhileAFollowOnIsBeingWritten_IsRefusedAndKeepsTheFollowOn()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("firstfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            processId: 42
+        );
+        bool? promotedDuringTheFold = null;
+        outbox.WhileRecordingAFollowOn = directory =>
+            promotedDuringTheFold = outbox.SendThisAfterAll(directory);
+        _now = _now.AddSeconds(5);
+
+        var later = outbox.Enqueue(
+            Report("laterfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "DiedWhileFrozen",
+            processId: 42
+        );
+
+        Assert.That(later.Directory, Is.EqualTo(first.Directory), "setup: the report folded in");
+        Assert.That(promotedDuringTheFold, Is.False, "the promotion could not have the lock");
+        var bundle = outbox.List().Single();
+        Assert.That(bundle.Metadata.State, Is.EqualTo(BundleState.NotForFiling));
+        Assert.That(bundle.Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+        Assert.That(outbox.SendThisAfterAll(first.Directory), Is.True, "once the fold is done");
+        Assert.That(outbox.Pending().Single().Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
     /// A recurrence that joins a pending bundle brings the picture Bloom was working on when the bundle
     /// lacks it, and leaves its other artifacts behind as near-duplicates.
     /// </summary>

@@ -239,6 +239,10 @@ public sealed class ReportOutbox
     /// **Anything more about the same Bloom, moments later,** folds in too, and that is not a variation
     /// on the first — see <see cref="FoldInAFollowOnProblem"/> for why one process gets one card. This
     /// wins over a matching fingerprint, so the later instalment's evidence is kept.
+    ///
+    /// A report that may not be filed (a simulated freeze, a Bloom under a debugger) joins only an
+    /// earlier report from the same Bloom that may not be filed either, and is never counted as a
+    /// recurrence.
     /// </summary>
     public QueuedBundle Enqueue(
         GatheredReport report,
@@ -251,14 +255,23 @@ public sealed class ReportOutbox
     {
         Directory.CreateDirectory(_root);
 
-        // Uploading counts as a candidate, not just Pending. It is the case that matters: the merge will
-        // be refused (nothing may be written to a bundle mid-send) and we need to have identified the
-        // bundle anyway, so that this report can be told whose card it belongs on and wait for it.
-        // A report that may not be filed joins nothing: its body and files would go out with the
-        // bundle it joined, and even its count would appear on that bundle's card.
-        var candidates = report.MayFile
-            ? List().Where(b => IsAwaitingOrDuringSend(b.Metadata.State)).ToList()
-            : new List<QueuedBundle>();
+        // For a report that may be filed, Uploading counts as a candidate, not just Pending. It is the
+        // case that matters: the merge will be refused (nothing may be written to a bundle mid-send) and
+        // we need to have identified the bundle anyway, so that this report can be told whose card it
+        // belongs on and wait for it.
+        //
+        // A report that may not be filed has only unfiled bundles as candidates. Joining one that will be
+        // filed would send its body and files out with that bundle, and even its count would appear on
+        // that bundle's card. Joining an unfiled one from the same Bloom is what lets a simulated freeze
+        // show one freeze as one report, as a real one is.
+        var state = StateFor(report);
+        var candidates = List()
+            .Where(b =>
+                report.MayFile
+                    ? IsAwaitingOrDuringSend(b.Metadata.State)
+                    : b.Metadata.State == state
+            )
+            .ToList();
         // Where this report belongs if it cannot be merged after all. Same fingerprint needs no note - the
         // submitter finds that card by searching for the fingerprint - but a follow-on's card can only be
         // found by way of the sibling that owns it.
@@ -288,7 +301,9 @@ public sealed class ReportOutbox
             belongsOnTheCardFor = sameBloom.Metadata.Fingerprint;
             followsOn = true;
         }
-        else
+        // Only a report that may be filed is counted as a recurrence: one that may not is a developer's
+        // run, and two runs that happen to fail alike are still two runs.
+        else if (report.MayFile)
         {
             var existing = candidates.FirstOrDefault(b =>
                 b.Metadata.Fingerprint == report.Fingerprint
@@ -306,7 +321,6 @@ public sealed class ReportOutbox
             }
         }
 
-        var state = report.MayFile ? BundleState.Pending : BundleState.NotForFiling;
         var now = _now();
         var name = $"{now:yyyyMMdd-HHmmss}-{report.Fingerprint}";
 
@@ -392,6 +406,10 @@ public sealed class ReportOutbox
     ///
     /// Only NotForFiling is promoted. Anything already Pending, Uploading or Filed is left exactly as it
     /// is: this is for lifting a deliberate refusal, not for re-sending or for jogging a stuck queue.
+    ///
+    /// The promotion happens under the bundle's metadata lock, because a later report from the same
+    /// Bloom may be folding into this bundle at the same moment. Without the lock, one write would
+    /// overwrite the other, losing either the follow-on report or the promotion.
     /// </summary>
     public bool SendThisAfterAll(string bundleDirectory)
     {
@@ -399,10 +417,18 @@ public sealed class ReportOutbox
             .FirstOrDefault(b =>
                 string.Equals(b.Directory, bundleDirectory, StringComparison.OrdinalIgnoreCase)
             );
-        if (bundle == null || bundle.Metadata.State != BundleState.NotForFiling)
+        if (bundle == null)
             return false;
-        WriteMetadata(bundle.Directory, bundle.Metadata with { State = BundleState.Pending });
-        return true;
+        return WhileHoldingTheMetadata(
+                bundle.Directory,
+                current =>
+                    current.State == BundleState.NotForFiling
+                        ? current with
+                        {
+                            State = BundleState.Pending,
+                        }
+                        : null
+            ) != null;
     }
 
     /// <summary>Every bundle currently on disk, newest first. Never throws for one unreadable bundle.</summary>
@@ -724,6 +750,13 @@ public sealed class ReportOutbox
         state == BundleState.Pending || state == BundleState.Uploading;
 
     /// <summary>
+    /// The state a report's own bundle starts in, which is also the state a bundle must be in for the
+    /// report to join it: Pending for a report that may be filed, NotForFiling for one that may not.
+    /// </summary>
+    private static BundleState StateFor(GatheredReport report) =>
+        report.MayFile ? BundleState.Pending : BundleState.NotForFiling;
+
+    /// <summary>
     /// Whether a bundle should be sent on this pass.
     ///
     /// Nearly always yes. The exception is a bundle that belongs on a sibling's card — it exists because
@@ -868,9 +901,11 @@ public sealed class ReportOutbox
         string? reason
     )
     {
+        // The state the bundle must still be in: a report joins only a bundle of its own kind.
+        var joinable = StateFor(report);
         // A cheap early refusal. The decision that counts is taken again under the lock below. See
         // StillMergeable.
-        if (StillMergeable(bundle) == null)
+        if (StillMergeable(bundle, joinable) == null)
             return null;
 
         var note =
@@ -878,16 +913,16 @@ public sealed class ReportOutbox
             + $"{reason ?? "reason not recorded"}. {report.Summary}";
         BeforeAFollowOnIsRecorded?.Invoke(bundle.Directory);
         // The files go in under the same lock as the metadata that lists them, after the check that the
-        // bundle is still Pending. A drain claims a bundle under this lock before it reads any of its
-        // files, so it either sees the follow-on complete or claims first, and then nothing is moved and
-        // the caller's own bundle takes the files. If the metadata cannot then be written, the files go
+        // bundle is still in the state it was joined in. A drain claims a bundle under this lock before
+        // it reads any of its files, so it either sees the follow-on complete or claims first, and then
+        // nothing is moved and the caller's own bundle takes the files. If the metadata cannot then be written, the files go
         // back where they came from for that bundle to take, since this one sends only what it lists.
         List<(string? From, string Name)>? added = null;
         var written = WhileHoldingTheMetadata(
             bundle.Directory,
             current =>
             {
-                if (current.State != BundleState.Pending)
+                if (current.State != joinable)
                     return null;
                 added = AddTheFollowOnsFiles(bundle.Directory, report, current.Artifacts);
                 WhileRecordingAFollowOn?.Invoke(bundle.Directory);
@@ -1034,12 +1069,15 @@ public sealed class ReportOutbox
     /// time: the exact duplicate card that merging exists to prevent.
     ///
     /// Refusing here sends the caller back to making a bundle of its own, which is the right answer — the
-    /// card it would have joined has already gone out.
+    /// card it would have joined has already gone out. A bundle that may not be filed is refused in the
+    /// same way once it has been promoted for sending (SendThisAfterAll), so that a report that may not
+    /// be filed never goes out with it.
     /// </summary>
-    private QueuedBundle? StillMergeable(QueuedBundle bundle)
+    /// <param name="joinable">The state the bundle must still be in to be merged into.</param>
+    private QueuedBundle? StillMergeable(QueuedBundle bundle, BundleState joinable)
     {
         var current = TryReadMetadata(bundle.Directory);
-        if (current == null || current.State != BundleState.Pending)
+        if (current == null || current.State != joinable)
             return null;
         // The disk's copy, not ours: it carries any attempt count or occurrence another thread recorded
         // while we were deciding, and dropping those is a lost update in its own right.
