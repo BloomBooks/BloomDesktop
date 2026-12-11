@@ -541,6 +541,13 @@ export class SignLanguageToolControls extends React.Component<
                             ) as string;
                         }
                     }
+                    // The answer has no trim. Take it from the video's src as it is now: the
+                    // user may have moved the Trim slider while the tool waited for the answer.
+                    const timing = SignLanguageTool.parseVideoSrcAttribute(
+                        SignLanguageTool.getSelectedVideoPathAndTiming() ?? "",
+                    );
+                    result.data.startSeconds = timing.start;
+                    result.data.endSeconds = timing.end;
                     this.setState({
                         videoStatistics: result.data,
                         haveRecording: true,
