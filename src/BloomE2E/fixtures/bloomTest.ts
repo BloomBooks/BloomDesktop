@@ -817,13 +817,19 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // a second error on top of the real one. Each step is contained on its own, and the
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
+            //
+            // The log is copied to test-results/<test>/bloom-log.txt and attached by path, because
+            // an attachment's body is reachable only inside the HTML report's embedded data.
             try {
                 const logPath = bloomLogPath(_launchedApp);
-                if (fs.existsSync(logPath))
+                if (fs.existsSync(logPath)) {
+                    const keptLogPath = testInfo.outputPath("bloom-log.txt");
+                    fs.copyFileSync(logPath, keptLogPath);
                     await testInfo.attach("bloom-log", {
-                        body: fs.readFileSync(logPath),
+                        path: keptLogPath,
                         contentType: "text/plain",
                     });
+                }
             } catch (error) {
                 console.warn(`Could not keep Bloom's log: ${error}`);
             }

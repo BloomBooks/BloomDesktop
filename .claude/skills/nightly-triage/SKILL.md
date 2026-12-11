@@ -94,10 +94,14 @@ in shards (the e2e job's matrix in `nightly.yml` sets how many), each a job of i
 the shard that ran it. `bloom-diagnostics` is uploaded
 on every run that reached the visual-regression suite, green ones included. It holds Bloom's own
 logs (`Log*.txt` from `%TEMP%\SIL\Bloom`, one per Bloom the visual-regression suite launched),
-the Windows application event log, and the hung-Bloom watchdog's samples; each shard's
-`e2e-bloom-logs-shard-<n>` holds the same logs for the Blooms that shard launched. Neither holds
-anything from the C# tests: they point `TEMP` at a folder of their own, which the nightly does
-not upload.
+the Windows application event log, and the hung-Bloom watchdog's samples. Each shard's
+`e2e-bloom-logs-shard-<n>` holds the log of the last Bloom that shard launched, not one log per
+test, because each Bloom starts `Log.txt` afresh. Neither holds anything from the C# tests: they
+point `TEMP` at a folder of their own, which the nightly does not upload.
+
+A failed e2e test's own Bloom log is `test-results/<test folder>/bloom-log.txt` in
+`e2e-report-shard-<n>`, beside the `collection/` copy, the screenshot and the trace; read that
+one.
 
 ```
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>
