@@ -4,22 +4,20 @@ namespace BloomFreezeDoctor;
 /// One still-running Bloom the Doctor is watching, the state it is in, and whether it holds the
 /// single-instance token.
 /// </summary>
-/// <param name="ProcessId">The process id.</param>
+/// <param name="Bloom">
+/// Which process it is. A caller that holds one of these across a pause, such as a dialog, passes this
+/// identity back rather than the bare id, because the id alone can have passed to another process in
+/// the meantime.
+/// </param>
 /// <param name="State">What the detector currently makes of it.</param>
 /// <param name="HoldsSingleInstanceToken">
 /// From the Bloom's own session file. **Null means it did not say**, which is not the same as no - see
 /// <see cref="RestartBlockers"/>.
 /// </param>
-/// <param name="StartTime">
-/// When the process started. With the id this is the process's identity (see <see cref="ProcessIdentity"/>):
-/// a caller that holds one of these across a pause, such as a dialog, compares both before acting on it,
-/// because the id alone can have passed to another Bloom in the meantime.
-/// </param>
 public readonly record struct LiveBloom(
-    int ProcessId,
+    ProcessIdentity Bloom,
     TargetState State,
-    bool? HoldsSingleInstanceToken,
-    DateTime StartTime = default
+    bool? HoldsSingleInstanceToken
 );
 
 /// <summary>
@@ -74,6 +72,6 @@ public static class RestartBlockers
             bloom.HoldsSingleInstanceToken == true
                 ? ""
                 : ", which left no report saying whether it is the one blocking a restart";
-        return $"process {bloom.ProcessId} ({state}{certainty})";
+        return $"process {bloom.Bloom.Id} ({state}{certainty})";
     }
 }

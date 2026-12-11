@@ -23,6 +23,9 @@ public sealed record BloomTargetFacts
     /// <summary>When the process started, used to identify its log file.</summary>
     public required DateTime StartTime { get; init; }
 
+    /// <summary>The process id and start time together, which identify this Bloom.</summary>
+    public ProcessIdentity Identity => new(ProcessId, StartTime);
+
     /// <summary>
     /// True when this Bloom must never produce a filed report: a developer build, or a headless job
     /// run. We still gather (and write to disk), because that is how we test the gatherer.
@@ -117,6 +120,13 @@ public sealed class BloomTargetWatcher : IDisposable
     /// <summary>The detector's current opinion.</summary>
     public TargetState State => _detector.State;
 
+    /// <summary>
+    /// The detector's opinion at the last reading taken while the Bloom was alive. Unlike
+    /// <see cref="State"/>, it stays put once the Bloom dies, so whichever path notices a death can tell
+    /// whether the Bloom was frozen when it died.
+    /// </summary>
+    public TargetState LastStateSeenAlive { get; private set; } = TargetState.Healthy;
+
     /// <summary>True once this target has been seen under a debugger and can never be reported.</summary>
     public bool IsPoisonedByDebugger => _detector.IsPoisonedByDebugger;
 
@@ -206,6 +216,17 @@ public sealed class BloomTargetWatcher : IDisposable
     public DateTimeOffset? ZombieSince { get; private set; }
 
     /// <summary>
+    /// When this target most recently went from responding to looking frozen (Suspect, then perhaps
+    /// Frozen), or null if it never has. Not cleared when Bloom recovers or dies, because the reports
+    /// about those come after the freeze and still need to know when it began.
+    /// </summary>
+    public DateTimeOffset? TroubleBeganUtc { get; private set; }
+
+    /// <summary>True for the states in which Bloom looks frozen.</summary>
+    private static bool IsTrouble(TargetState state) =>
+        state is TargetState.Suspect or TargetState.Frozen;
+
+    /// <summary>
     /// Takes one reading and acts on it. Public so a test can drive the watcher deterministically
     /// instead of waiting on a timer.
     /// </summary>
@@ -218,6 +239,10 @@ public sealed class BloomTargetWatcher : IDisposable
         {
             var observation = _probe.Observe(_monotonic.Elapsed);
             var verdict = _detector.Observe(observation);
+            if (IsTrouble(verdict.State) && !IsTrouble(LastStateSeenAlive))
+                TroubleBeganUtc = DateTimeOffset.UtcNow;
+            if (verdict.State != TargetState.Exited)
+                LastStateSeenAlive = verdict.State;
             Observed?.Invoke(this, verdict);
 
             // Remember when the zombie state began, so the grace period in ZombieEnder measures from the
@@ -227,7 +252,10 @@ public sealed class BloomTargetWatcher : IDisposable
             else
                 ZombieSince = null;
 
-            if (!verdict.ShouldReport)
+            // A death is never a report wanted here, even one that ended a freeze: the supervisor's exit
+            // examination, started from Observed, is the one path that reports a death, so that one death
+            // makes one report.
+            if (!verdict.ShouldReport || verdict.State == TargetState.Exited)
                 return;
 
             var mayFile = MayFileAReport();

@@ -228,7 +228,7 @@ public sealed class WindowsTargetProbe : ITargetProbe, IDisposable
     /// intervals — far beyond ordinary scheduling jitter, and it costs nothing to be generous because the
     /// detector needs a full minute of staleness before it reports anything.
     /// </summary>
-    private static readonly TimeSpan StaleHeartbeatThreshold = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan StaleHeartbeatThreshold = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Asks the window to acknowledge a do-nothing message. <c>IsHungAppWindow</c> needs about five

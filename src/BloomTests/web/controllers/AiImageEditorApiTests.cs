@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using Bloom;
 using Bloom.Book;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
@@ -216,6 +217,92 @@ namespace BloomTests.web.controllers
                 File.Exists(Path.Combine(_bookFolder.Path, newName)),
                 Is.True,
                 "the bytes must actually land in the book folder"
+            );
+        }
+
+        /// <summary>
+        /// The Freeze Doctor's record of the picture names the AI editor's file and the book's copy
+        /// under its final "ai-image" name, and is finished when the work ends.
+        /// </summary>
+        [Test]
+        public void BringReplacementIntoBookFolder_RecordsThePictureForTheFreezeDoctor()
+        {
+            var source = MakeSourcePng("result.png", 10, 10);
+
+            var newName = AiImageEditorApi.BringReplacementIntoBookFolder(
+                source,
+                _bookFolder.Path,
+                oldSrc: "",
+                isGeneratedResult: true
+            );
+
+            var recorded = FreezeDoctorSupport.RecentPicture;
+            Assert.That(recorded.SourcePath, Is.EqualTo(source));
+            Assert.That(recorded.BookCopyPath, Is.EqualTo(Path.Combine(_bookFolder.Path, newName)));
+            Assert.That(recorded.FinishedAtUtc, Is.Not.Null);
+        }
+
+        /// <summary>
+        /// When a generated PNG is re-encoded as a JPEG after the import, the record stays open through
+        /// that step and names the JPEG, the file the book ends up with.
+        /// </summary>
+        [Test]
+        public void BringReplacementIntoBookFolder_PngBecomesJpeg_RecordsTheJpeg()
+        {
+            var oldSrc = CopyTestImageIntoBookFolder("man.jpg", "old-photo.jpg");
+            var sourceFolder = Path.Combine(_bookFolder.Path, "source");
+            Directory.CreateDirectory(sourceFolder);
+            var source = Path.Combine(sourceFolder, "result.png");
+            RobustFile.Copy(
+                FileLocationUtilities.GetFileDistributedWithApplication(
+                    _pathToTestImages,
+                    "man.png"
+                ),
+                source
+            );
+
+            var newName = AiImageEditorApi.BringReplacementIntoBookFolder(
+                source,
+                _bookFolder.Path,
+                oldSrc,
+                isGeneratedResult: true
+            );
+
+            Assert.That(
+                Path.GetExtension(newName),
+                Is.EqualTo(".jpg"),
+                "setup: the PNG should have been re-encoded as a JPEG"
+            );
+            var recorded = FreezeDoctorSupport.RecentPicture;
+            Assert.That(recorded.BookCopyPath, Is.EqualTo(Path.Combine(_bookFolder.Path, newName)));
+            Assert.That(recorded.FinishedAtUtc, Is.Not.Null);
+        }
+
+        /// <summary>
+        /// A picture that Bloom cannot even decode is on record too, because the record starts before
+        /// the picture is read.
+        /// </summary>
+        [Test]
+        public void BringReplacementIntoBookFolder_CorruptPicture_IsStillRecorded()
+        {
+            var sourceFolder = Path.Combine(_bookFolder.Path, "source");
+            Directory.CreateDirectory(sourceFolder);
+            var source = Path.Combine(sourceFolder, "corrupt.png");
+            File.WriteAllText(source, "these bytes are not a picture");
+
+            var newName = AiImageEditorApi.BringReplacementIntoBookFolder(
+                source,
+                _bookFolder.Path,
+                oldSrc: "",
+                isGeneratedResult: true
+            );
+
+            var recorded = FreezeDoctorSupport.RecentPicture;
+            Assert.That(recorded.SourcePath, Is.EqualTo(source));
+            Assert.That(
+                recorded.BookCopyPath,
+                Is.EqualTo(Path.Combine(_bookFolder.Path, newName)),
+                "the unprocessed copy is what went into the book"
             );
         }
 

@@ -106,10 +106,7 @@ public sealed record GatherContext
     /// reassurance - still uses IsAboutAFreeze.
     /// </summary>
     public bool IsAboutTheUiBeingStuck =>
-        Verdict.Report
-            is ReportReason.Frozen
-                or ReportReason.RecoveredFromFreeze
-                or ReportReason.DiedWhileFrozen;
+        ReportFingerprint.FamilyOf(Verdict.Report) == ReportFingerprint.FreezeFamily;
 
     /// <summary>True if the process was still running when gathering began.</summary>
     public required bool ProcessWasAlive { get; init; }
@@ -125,6 +122,28 @@ public sealed record GatherContext
     /// failed. See <see cref="EarlyFreezeDump.Claim"/>.
     /// </summary>
     public Task<EarlyFreezeDump.Taken?>? EarlyDump { get; init; }
+
+    /// <summary>
+    /// This Bloom's wait chains, read when it first looked frozen, just before the early dump, or null if
+    /// no read was started. They are what a report about a Bloom that has since gone shows of what it was
+    /// waiting on. The task completes as soon as the read does, without waiting for the dump, and gives
+    /// null if the read failed. See <see cref="EarlyFreezeDump.WaitChains"/>.
+    /// </summary>
+    public Task<EarlyFreezeDump.EarlyWaitChains?>? EarlyWaitChains { get; init; }
+
+    /// <summary>
+    /// When the watcher first saw this Bloom looking frozen in its most recent freeze, or null if it never
+    /// did (or no watcher was involved). Only meaningful for a report about a freeze; see
+    /// <see cref="IsAboutTheUiBeingStuck"/>.
+    /// </summary>
+    public DateTimeOffset? TroubleBeganUtc { get; init; }
+
+    /// <summary>
+    /// When this gather began, which for a death is moments after the Doctor noticed it. Collectors that
+    /// judge times use this rather than the clock, because earlier collectors (a dump, above all) can
+    /// take minutes.
+    /// </summary>
+    public DateTimeOffset GatherStartedUtc { get; init; } = DateTimeOffset.UtcNow;
 
     /// <summary>The log file we identified as this Bloom's, if we found one.</summary>
     public string? BloomLogPath { get; init; }
