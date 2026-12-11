@@ -210,8 +210,11 @@ async function switchToZoomOfMode(
 // it is not (to a whole step of 10%, and no further than Bloom allows). The full height of the
 // spread does not have to fit. Returns the zoom Bloom is left at.
 async function zoomOutToFitASpread(zoomInfo: ZoomInfo): Promise<number> {
-    const frame = document.getElementById("page") as HTMLIFrameElement;
-    const pageDocument = frame.contentDocument!;
+    // There is no page frame to measure when the user left the Edit tab while Bloom's answer about
+    // the zoom was on its way, since leaving the tab takes the frame away.
+    const frame = document.getElementById("page") as HTMLIFrameElement | null;
+    const pageDocument = frame?.contentDocument;
+    if (!pageDocument) return zoomInfo.zoom;
     const page = pageDocument.querySelector(
         ".bloom-page",
     ) as HTMLElement | null;
