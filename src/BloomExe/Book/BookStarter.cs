@@ -703,6 +703,11 @@ namespace Bloom.Book
             //			}
         }
 
+        /// <summary>
+        /// Give childPageDiv a new page id, record parentPageDiv in its lineage, and give the ids in
+        /// its bubble drawing the new page id (RenameComicalSvgIdsForPage). Every route that makes a
+        /// page from another one comes through here, which is why the rename belongs here.
+        /// </summary>
         public static void SetupIdAndLineage(
             SafeXmlElement parentPageDiv,
             SafeXmlElement childPageDiv
@@ -712,6 +717,7 @@ namespace Bloom.Book
             //but not when we're adding an individual template page. (Later: Huh?)
 
             childPageDiv.SetAttribute("id", Guid.NewGuid().ToString());
+            RenameComicalSvgIdsForPage(childPageDiv);
 
             if (parentPageDiv != null) //until we get the xmatter also coming in, xmatter pages will have no parentDiv available
             {
@@ -861,6 +867,79 @@ namespace Bloom.Book
             {
                 element.SetAttribute("id", Guid.NewGuid().ToString());
             }
+        }
+
+        // An id in the drawing Comical makes of a page's speech bubbles, as editorChromeCleanup.ts
+        // names it when the page is saved: "comical-<page id>-<hash of the element's content>",
+        // with "-<n>" for a repeat. Group 1 is the part after the page id.
+        private static readonly Regex ComicalSvgIdPattern = new Regex(
+            "^comical-.+-([0-9a-f]{32}(?:-[0-9]+)?)$"
+        );
+
+        // A reference to an id inside an attribute value, as url(#id); group 1 is the id.
+        private static readonly Regex UrlIdReferencePattern = new Regex(@"url\(#([^)]+)\)");
+
+        /// <summary>
+        /// Give the ids in a page's bubble drawing (svg.comical-generated) the page's own (new) id, and
+        /// rename every url(#id) and href="#id" that refers to them. Otherwise a page made from another
+        /// one, until it is edited and saved, shares those ids with the page it came from. Preview and
+        /// publishing put every page in one document, where a reference finds the first element with
+        /// its id: the copy's bubble would draw with the original's gradient, and with no fill at all
+        /// when the original page is hidden.
+        /// </summary>
+        internal static void RenameComicalSvgIdsForPage(SafeXmlElement pageDiv)
+        {
+            var pageId = pageDiv.GetAttribute("id");
+            foreach (SafeXmlElement svg in pageDiv.SafeSelectNodes("." + BookStorage.ComicalXpath))
+            {
+                var newIds = new Dictionary<string, string>();
+                foreach (SafeXmlElement element in svg.SafeSelectNodes(".//*[@id]"))
+                {
+                    var id = element.GetAttribute("id");
+                    var match = ComicalSvgIdPattern.Match(id);
+                    if (!match.Success)
+                        continue;
+                    var newId = $"comical-{pageId}-{match.Groups[1].Value}";
+                    newIds[id] = newId;
+                    element.SetAttribute("id", newId);
+                }
+                if (newIds.Count == 0)
+                    continue;
+
+                foreach (SafeXmlElement element in svg.SafeSelectNodes("descendant-or-self::*"))
+                {
+                    foreach (var attr in element.AttributePairs)
+                    {
+                        var renamed = RenameIdReferences(attr.Name, attr.Value, newIds);
+                        if (renamed != attr.Value)
+                            element.SetAttribute(attr.Name, renamed);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The attribute value with each reference to an id in newIds renamed: url(#id) anywhere in
+        /// the value (fill, stroke, clip-path, style), or a whole "#id" in an href or xlink:href.
+        /// </summary>
+        private static string RenameIdReferences(
+            string name,
+            string value,
+            Dictionary<string, string> newIds
+        )
+        {
+            if (
+                name.EndsWith("href", StringComparison.Ordinal)
+                && value.StartsWith("#", StringComparison.Ordinal)
+            )
+                return newIds.TryGetValue(value.Substring(1), out var newId) ? "#" + newId : value;
+            return UrlIdReferencePattern.Replace(
+                value,
+                m =>
+                    newIds.TryGetValue(m.Groups[1].Value, out var renamedId)
+                        ? $"url(#{renamedId})"
+                        : m.Value
+            );
         }
     }
 }

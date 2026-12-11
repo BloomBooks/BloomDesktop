@@ -2250,4 +2250,86 @@ namespace BloomTests.Spreadsheet
                 );
         }
     }
+
+    public class SpreadsheetImportClonesPageWithBubbleDrawingTests
+    {
+        /// <summary>
+        /// The importer makes a page for each extra row by cloning the book's last content page,
+        /// bubble drawing and all. Each clone's drawing ids must carry its own page id, or the
+        /// imported pages share gradient ids and a reader may draw one page's bubble from another's
+        /// gradient.
+        /// </summary>
+        [Test]
+        public async Task EachImportedPageHasItsOwnDrawingIds()
+        {
+            const string hash = "0123456789abcdef0123456789abcdef";
+            // The page id PageWithJustText writes.
+            var oldId = $"comical-dc90dbe0-7584-4d9f-bc06-0e0326060054-{hash}";
+            var drawing =
+                "<div class=\"bubble-holder\"><svg class=\"comical-generated\"><defs>"
+                + $"<linearGradient id=\"{oldId}\"><stop offset=\"0\" stop-color=\"#ffffff\"></stop></linearGradient>"
+                + $"</defs><path d=\"M0,0h1v1z\" fill=\"url(#{oldId})\"></path></svg></div>";
+            var page = SpreadsheetImageAndTextImportTests
+                .PageWithJustText(1, 1)
+                .Replace(
+                    "<div class=\"split-pane-component marginBox\" style=\"\">",
+                    "<div class=\"split-pane-component marginBox\" style=\"\">" + drawing
+                );
+            Assert.That(
+                page,
+                Does.Contain(oldId),
+                "sanity check: the drawing went into the page with the page's id in its ids"
+            );
+            var dom = new HtmlDom(
+                string.Format(
+                    SpreadsheetImageAndTextImportTests.templateDom,
+                    SpreadsheetImageAndTextImportTests.coverPage
+                        + page
+                        + SpreadsheetImageAndTextImportTests.insideBackCoverPage
+                        + SpreadsheetImageAndTextImportTests.backCoverPage
+                ),
+                true
+            );
+            var ss = new InternalSpreadsheet();
+            var columnForEn = ss.AddColumnForLang("en", "English");
+            for (var i = 1; i <= 3; i++)
+            {
+                var row = new ContentRow(ss);
+                row.AddCell(InternalSpreadsheet.PageContentRowLabel);
+                row.SetCell(columnForEn, $"this is page {i}");
+            }
+
+            using (var testFolder = SpreadsheetTestFolders.MakeFolderFor(this))
+            using (var bookFolder = new TemporaryFolder(testFolder, "Book"))
+            {
+                var importer = new TestSpreadsheetImporter(null, dom, null, bookFolder.FolderPath);
+                await importer.ImportAsync(ss);
+            }
+
+            var contentPages = dom.SafeSelectNodes(
+                    "//div[contains(@class, 'bloom-page') and contains(@class, 'numberedPage')]"
+                )
+                .Cast<SafeXmlElement>()
+                .ToList();
+            Assert.That(
+                contentPages.Count,
+                Is.EqualTo(3),
+                "sanity check: the importer made a page for each row, two of them clones"
+            );
+            Assert.That(
+                contentPages.Select(p => p.GetAttribute("id")).Distinct().Count(),
+                Is.EqualTo(3),
+                "each imported page has its own page id"
+            );
+            foreach (var contentPage in contentPages)
+            {
+                var expectedId = $"comical-{contentPage.GetAttribute("id")}-{hash}";
+                var gradient = (SafeXmlElement)
+                    contentPage.SafeSelectNodes(".//linearGradient").Single();
+                Assert.That(gradient.GetAttribute("id"), Is.EqualTo(expectedId));
+                var path = (SafeXmlElement)contentPage.SafeSelectNodes(".//path").Single();
+                Assert.That(path.GetAttribute("fill"), Is.EqualTo($"url(#{expectedId})"));
+            }
+        }
+    }
 }
