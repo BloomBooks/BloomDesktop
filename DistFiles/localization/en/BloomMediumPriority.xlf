@@ -1780,6 +1780,12 @@
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Name of an art style, listed in the 'Choose an Art Style' window. It names a way of drawing or painting, not something the user does, so render it as a noun phrase naming a look.</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.ArtStyle.print-black-and-white.Name">
+        <source xml:lang="en">Black &amp; White for Printing</source>
+        <note>ID: AiImageEditor.ArtStyle.print-black-and-white.Name</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Name of an art style, listed in the 'Choose an Art Style' window. It names a way of drawing or painting, not something the user does, so render it as a noun phrase naming a look. The style is black ink on white paper, with hatching in place of grey shading, so that a colored picture prints cleanly on an ordinary black-and-white office printer or photocopier.</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.ArtStyle.realistic-illustration.Name">
         <source xml:lang="en">Realistic Illustration Style</source>
         <note>ID: AiImageEditor.ArtStyle.realistic-illustration.Name</note>
@@ -1923,6 +1929,7 @@
         <note>ID: AiImageEditor.Model.Badge.GreatButExpensive</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Small badge beside a model's name in the menu for choosing which AI model makes the picture. It is our own rating: the model makes good pictures but costs more than the others.</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-1-flash-image.Description">
         <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It does not follow your instructions quite as well as Gemini 3 Pro.</source>
@@ -1936,18 +1943,32 @@
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Tooltip on the row for the Nano Banana 2.1 model in the list of AI models the user chooses from. 'GPT Image 2.5 Sunburst' is the name of another model and stays as it is.</note>
+        <note>Obsolete as of Bloom 6.5</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-3.Description">
+        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It can make a background truly transparent.</source>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-3.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on the row for the Nano Banana 3 model in the list of AI models the user chooses from. 'Truly transparent' means the background is removed, so that whatever is behind the picture on the page shows through.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
         <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Tooltip on one row of the list of AI models the user chooses from.</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description">
-        <source xml:lang="en">Good with small details. Slower than the Gemini models.</source>
+        <source xml:lang="en">Good with small details. Slower than Nano Banana 3.</source>
         <note>ID: AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
-        <note>Tooltip on one row of the list of AI models the user chooses from. 'Gemini' is the name of a family of models and stays as it is.</note>
+        <note>Tooltip on one row of the list of AI models the user chooses from. 'Nano Banana 3' is the name of another model and stays as it is.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description">
+        <source xml:lang="en">Makes animated GIFs itself. Good with small details.</source>
+        <note>ID: AiImageEditor.Model.openai-gpt-image-2-6-sunburst.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on the row for the GPT Image 2.6 Sunburst model in the list of AI models the user chooses from. 'GIF' is a file format for short animated pictures and stays as it is. 'Itself' means this model returns the finished animation, where the other models return separate frames that the AI Image Editor puts together.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.OpenRouter.AccountLink">
         <source xml:lang="en">OpenRouter account</source>
@@ -2489,35 +2510,81 @@
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>One-line explanation of the 'Improve Quality' tool, shown under its name once the user picks it.</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount">
+        <source xml:lang="en">How Much to Do</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Small label above a menu in the 'Improve Quality' tool. The menu sets how much the AI may change the picture, from least to most: 'Just sharpen', 'Sharpen and clean up', 'Recreate'. Keep it short.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen">
+        <source xml:lang="en">Just sharpen</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>First of three choices in the 'How Much to Do' menu, read one above another: the one that changes the picture least. The picture comes back larger and sharper, and nothing else about it changes: stains, specks and yellowed paper stay too. Keep it as short as a menu item.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description">
+        <source xml:lang="en">Makes the picture larger and sharper, and changes nothing else. Stains, specks and paper color stay as they are.</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Just sharpen.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on 'Just sharpen' in the 'How Much to Do' menu of 'Improve Quality'. 'Paper color' is the tint of old or scanned paper, such as yellowing; the colors of the picture itself are not meant.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up">
+        <source xml:lang="en">Sharpen and clean up</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Second of three choices in the 'How Much to Do' menu, and the one picked at first. 'Clean up' means removing damage that printing, scanning or copying added: paper tint, grain, stains, specks, dots and blur. It does not mean tidying or simplifying the drawing, which stays as it is. Keep it as short as a menu item.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description">
+        <source xml:lang="en">Sharpens the picture and removes what printing or scanning added, such as specks, stains, yellowed paper and blur. Keeps everything in the picture as it is.</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Sharpen and clean up.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on 'Sharpen and clean up' in the 'How Much to Do' menu of 'Improve Quality'. 'Everything in the picture' is what the artist drew: every line, color, face and object stays where it is. Only the damage from copying goes.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate">
+        <source xml:lang="en">Recreate</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Third of three choices in the 'How Much to Do' menu: the one that changes the picture most. The AI draws this same picture again, cleanly, in the same style, with the same people, poses and objects in the same places. It is not a new or different picture, and the style does not change. Keep it as short as a menu item.</note>
+      </trans-unit>
+      <trans-unit id="AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description">
+        <source xml:lang="en">Makes the picture again, clean and crisp, in the same style. Best for very rough or tiny pictures. Check faces and small details afterward.</source>
+        <note>ID: AiImageEditor.Tool.improve_quality.Param.changeAmount.Option.Recreate.Description</note>
+        <note>This is part of the interface for the Bloom AI Image Editor.</note>
+        <note>Tooltip on 'Recreate' in the 'How Much to Do' menu of 'Improve Quality'. 'Makes the picture again' means the AI redraws every line of this same picture. Because every line is redrawn, a face or a small detail can come out a little different, so the user is told to check them.</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind">
         <source xml:lang="en">Image Kind</source>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.imageKind</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>Label on a setting of the 'Improve Quality' tool, above the menu the user picks from. It asks what sort of picture this is, so that the tool knows how to treat it.</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind.Option.Illustration">
         <source xml:lang="en">Illustration</source>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.imageKind.Option.Illustration</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>One choice in the 'Image Kind' menu of the 'Improve Quality' tool: a drawn or painted picture. Only this menu text is translated; the word the tool sends to the AI stays English.</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind.Option.Line Drawing">
         <source xml:lang="en">Line Drawing</source>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.imageKind.Option.Line Drawing</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>One choice in the 'Image Kind' menu of the 'Improve Quality' tool: a picture made of lines, with no shading. Only this menu text is translated; the words the tool sends to the AI stay English.</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Param.imageKind.Option.Photo">
         <source xml:lang="en">Photo</source>
         <note>ID: AiImageEditor.Tool.improve_quality.Param.imageKind.Option.Photo</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
         <note>One choice in the 'Image Kind' menu of the 'Improve Quality' tool: a photograph. Only this menu text is translated; the word the tool sends to the AI stays English.</note>
+        <note>Obsolete as of Bloom 6.5</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.improve_quality.Title">
         <source xml:lang="en">Improve Quality</source>
         <note>ID: AiImageEditor.Tool.improve_quality.Title</note>
         <note>This is part of the interface for the Bloom AI Image Editor.</note>
-        <note>Name of one of the AI tools, in the list the user picks from. It redraws the picture sharper and with more pixels in it, so avoid a word that means 'enlarge' or 'zoom'. Keep it short: it is a single line on a small card.</note>
+        <note>Name of one of the AI tools, in the list the user picks from. It makes the picture sharper and gives it more pixels, and can also clean up or redraw it, so avoid a word that means 'enlarge' or 'zoom'. Keep it short: it is a single line on a small card.</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.make_gif.Param.animationDescription">
         <source xml:lang="en">Describe the Animation</source>
