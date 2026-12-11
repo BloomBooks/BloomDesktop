@@ -36,7 +36,6 @@ import {
     writeSecondSampleNarration,
 } from "../helpers/talkingBook";
 import { slowed } from "../fixtures/slowMode";
-import { toolboxFrame } from "../helpers/toolbox";
 
 test.use({
     collectionSpec: {
@@ -85,58 +84,16 @@ let releaseHeldRecordingStatus: (() => void) | undefined;
  * function is called; questions asked after that are answered at once.
  */
 async function holdRecordingStatus(page: Page): Promise<() => void> {
-    let isReleased = false;
-    let resolveReleased!: () => void;
+    let release!: () => void;
     const released = new Promise<void>((resolve) => {
-        resolveReleased = resolve;
+        release = resolve;
     });
-    const release = () => {
-        isReleased = true;
-        resolveReleased();
-    };
     releaseHeldRecordingStatus = release;
     await page.context().route(kRecordingStatusUrl, async (route) => {
-        if (!isReleased) await released;
+        await released;
         await route.fallback();
     });
     return release;
-}
-
-/**
- * Hold back Bloom's answers to the tool's "has this box a recording?" question until the person
- * presses Import Recording, so that the tool's buttons are out of date when they press it.
- */
-async function holdRecordingStatusUntilImportIsPressed(
-    page: Page,
-): Promise<void> {
-    const release = await holdRecordingStatus(page);
-    const frame = toolboxFrame(page);
-    await frame.evaluate(() => {
-        const marker = "bloomE2EImportRecordingPressed";
-        (window as unknown as Record<string, boolean>)[marker] = false;
-        document.addEventListener(
-            "click",
-            (event) => {
-                if (
-                    event.target instanceof Element &&
-                    event.target.closest("#import-recording-button")
-                )
-                    (window as unknown as Record<string, boolean>)[marker] =
-                        true;
-            },
-            true,
-        );
-    });
-    void frame
-        .waitForFunction(
-            () =>
-                (window as unknown as Record<string, boolean>)
-                    .bloomE2EImportRecordingPressed,
-            undefined,
-            { timeout: 0 },
-        )
-        .catch(() => undefined)
-        .finally(release);
 }
 
 // The tests share one Bloom and its browser context, so a test's hold would otherwise outlive it.
@@ -163,12 +120,22 @@ test("imports into a box without a recording without asking to replace one, even
         })
         .toBe(true);
 
-    await holdRecordingStatusUntilImportIsPressed(page);
+    // Hold the answers until Import Recording is pressed, so that the tool's buttons are out of
+    // date when it is pressed.
+    const releaseRecordingStatus = await holdRecordingStatus(page);
     const second = testInfo.outputPath("second.mp3");
     writeSecondSampleNarration(second);
     // importNarration waits for the file that the import leaves; it fails if Bloom asks to
     // replace audio instead, since nothing answers that question.
-    await importNarration(page, folder, kGroup, L1, second, 1);
+    await importNarration(
+        page,
+        folder,
+        kGroup,
+        L1,
+        second,
+        1,
+        releaseRecordingStatus,
+    );
     const secondId =
         (await groupTextBox(page, kGroup, L1, 1).getAttribute("id")) ?? "";
     expect(
@@ -209,9 +176,16 @@ test("asks before replacing a box's recording, even before the tool knows which 
         page,
         testInfo,
     );
-    await holdRecordingStatusUntilImportIsPressed(page);
+    const releaseRecordingStatus = await holdRecordingStatus(page);
     // Fails unless Bloom asks before replacing the first box's recording.
-    await replaceNarrationByImport(page, folder, kGroup, L1, replacement);
+    await replaceNarrationByImport(
+        page,
+        folder,
+        kGroup,
+        L1,
+        replacement,
+        releaseRecordingStatus,
+    );
 });
 
 test("asks about the box the import will write to when the person moves to it while Bloom is still answering", async ({

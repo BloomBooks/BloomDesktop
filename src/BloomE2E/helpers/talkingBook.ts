@@ -334,6 +334,7 @@ export function getNarratedLanguages(
  *
  * `bookFolder` is needed to wait for the import to finish -- see the comment on the wait below.
  * `groupIndex` picks the box when `groupSelector` matches more than one group on the page.
+ * `afterPressingImport` runs straight after the button is pressed, before the import is waited for.
  */
 export async function importNarration(
     page: Page,
@@ -342,6 +343,7 @@ export async function importNarration(
     languageTag: string,
     mp3Path: string = sampleNarrationFile,
     groupIndex = 0,
+    afterPressingImport?: () => void,
 ): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
     const before = new Set(narrationFilesIn(audioFolder));
@@ -352,6 +354,7 @@ export async function importNarration(
         languageTag,
         mp3Path,
         groupIndex,
+        afterPressingImport,
     );
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
@@ -418,7 +421,8 @@ export async function waitForWholeBoxRecording(
  *
  * The box must already hold a whole-text-box recording (see importNarration), and the same
  * subscription rule applies. Waits until the box's narration file holds the bytes of `mp3Path`, so
- * `mp3Path` has to differ from what is there.
+ * `mp3Path` has to differ from what is there. `afterPressingImport` runs straight after the button
+ * is pressed, before Bloom's question is waited for.
  */
 export async function replaceNarrationByImport(
     page: Page,
@@ -426,6 +430,7 @@ export async function replaceNarrationByImport(
     groupSelector: string,
     languageTag: string,
     mp3Path: string,
+    afterPressingImport?: () => void,
 ): Promise<string> {
     const box = await clickInGroup(page, groupSelector, languageTag);
     const id = await box.evaluate((element) =>
@@ -444,7 +449,14 @@ export async function replaceNarrationByImport(
         })
         .toBe(false);
 
-    await clickImportRecording(page, groupSelector, languageTag, mp3Path);
+    await clickImportRecording(
+        page,
+        groupSelector,
+        languageTag,
+        mp3Path,
+        0,
+        afterPressingImport,
+    );
 
     // Bloom asks before an import replaces a box's recording (handleImportRecordingClick in
     // audioRecording.ts), and the file must stay as it was until the question is answered.
@@ -473,7 +485,8 @@ export async function replaceNarrationByImport(
 /**
  * Click in one language's box, put the tool in whole-text-box mode, and press its Import Recording
  * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
- * import; each caller waits for the result it expects.
+ * import; each caller waits for the result it expects. `afterPressingImport` runs straight after the
+ * press, for a test that holds something back until then.
  */
 export async function clickImportRecording(
     page: Page,
@@ -481,6 +494,7 @@ export async function clickImportRecording(
     languageTag: string,
     mp3Path: string,
     groupIndex = 0,
+    afterPressingImport?: () => void,
 ): Promise<void> {
     await clickInGroup(page, groupSelector, languageTag, groupIndex);
     await setRecordingMode(page, "By Whole Text Box");
@@ -496,6 +510,7 @@ export async function clickImportRecording(
     // Answer the chooser before opening it: once a native dialog is up, nothing here can close it.
     await armFileChooser(page, Path.resolve(mp3Path));
     await importButton.click();
+    afterPressingImport?.();
 }
 
 /**
