@@ -18,6 +18,7 @@ import { ProgressDialog } from "../../react_components/Progress/ProgressDialog";
 import HelpLink from "../../react_components/helpLink";
 import { RequiresSubscriptionDialog } from "../../react_components/requiresSubscription";
 import { useMountEffect } from "../../utils/useMountEffect";
+import { whenPdfViewerHasLoaded } from "./pdfViewerLoaded";
 
 // The common behavior of the Print and Save buttons.
 // There is probably some way to get this look out of BloomButton,
@@ -56,14 +57,17 @@ const PrintSaveButton: React.FunctionComponent<{
 
 export const PDFPrintPublishScreen = () => {
     const [path, setPath] = useState("");
-    // True once the preview's iframe has loaded the PDF at `path`. Printing calls the iframe's
-    // print(), and a print() while the preview is still loading the PDF opens no print dialog
+    // True once the preview's PDF viewer has loaded the PDF at `path`. Printing calls the
+    // iframe's print(), and a print() before the viewer has loaded the PDF opens no print dialog
     // and leaves the preview blank, so Print waits for this.
     const [isPreviewLoaded, setIsPreviewLoaded] = useState(false);
+    // Stops waiting for the viewer to load the PDF that the preview had before.
+    const stopWaitingForViewer = useRef<() => void>(() => {});
     // Every change of the PDF goes through here, so that each new PDF starts out not loaded.
     // Bloom may give a new PDF the path of one that the preview loaded earlier (after a
     // cancelled PDF, for example), so the path alone cannot tell.
     const showPdf = (newPath: string) => {
+        stopWaitingForViewer.current();
         setPath(newPath);
         setIsPreviewLoaded(false);
     };
@@ -109,7 +113,14 @@ export const PDFPrintPublishScreen = () => {
                                     border-style: solid;
                                 `}
                                 src={path}
-                                onLoad={() => setIsPreviewLoaded(true)}
+                                onLoad={(e) => {
+                                    stopWaitingForViewer.current();
+                                    stopWaitingForViewer.current =
+                                        whenPdfViewerHasLoaded(
+                                            e.currentTarget,
+                                            () => setIsPreviewLoaded(true),
+                                        );
+                                }}
                             />
                         )}
                     </ThemeProvider>
@@ -152,7 +163,10 @@ export const PDFPrintPublishScreen = () => {
     );
 
     // If the user leaves this screen while the print instructions window is open, close it.
-    useMountEffect(() => () => post("publish/pdf/closePrintInstructions"));
+    useMountEffect(() => () => {
+        post("publish/pdf/closePrintInstructions");
+        stopWaitingForViewer.current();
+    });
 
     const printNow = () => {
         if (iframeRef.current) {
