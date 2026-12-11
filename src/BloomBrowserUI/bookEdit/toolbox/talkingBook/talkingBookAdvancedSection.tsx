@@ -14,13 +14,12 @@ import { RequiresSubscriptionAdjacentIconWrapper } from "../../../react_componen
 import { useGetFeatureStatus } from "../../../react_components/featureStatus";
 
 export const TalkingBookAdvancedSection: React.FunctionComponent<{
-    hasAudio: boolean;
     //enableRecordingModeControl: boolean;
     recordingMode: RecordingMode;
     // this will differ from recordingMode if we changed to textbox mode but
     // haven't yet recorded anything or imported audio. It is used to let someone go back to sentence mode before committing to textbox mode.
     haveACurrentTextboxModeRecording: boolean;
-    hasRecordableDivs: boolean;
+    cursorIsInRecordableBox: boolean;
     handleImportRecordingClick: () => void;
     setRecordingMode: (recordingMode: RecordingMode) => Promise<void>;
     inShowPlaybackOrderMode: boolean;
@@ -39,20 +38,26 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
     const enabledImportRecordingButton =
         props.recordingMode === RecordingMode.TextBox &&
         !!wholeTextBoxAudioFeatureStatus?.enabled &&
-        props.hasRecordableDivs;
+        props.cursorIsInRecordableBox;
     // The "By Sentence" radio and the tooltip wrapped around it must agree about when the
     // option is unavailable. They used to test different things, so the tooltip could explain
     // a disabled state the user was not actually in: it went by whether the page had any audio
     // at all, while the radio went by whether there was a whole-text-box recording in the way.
     // The radio's rule is the correct one, so both now read it from here (BL-16639).
     const sentenceModeDisabled =
-        !props.hasRecordableDivs ||
+        !props.cursorIsInRecordableBox ||
         // we don't allow you to go from textbox to sentence mode if you have a recording of the whole box
         props.haveACurrentTextboxModeRecording;
     // The toolbox is currently its own iframe, so we can't spill out to the left yet.
     // Unfortunately, we can't spill out the bottom without bad side effects either (BL-12366), so we go topside.
     const commonTooltipProps = {
         placement: "top-start" as TooltipProps["placement"],
+    };
+    // Why a control that acts on the box with the cursor is disabled when that box has
+    // nothing to record (or there is no such box on the page).
+    const needCursorInRecordableBoxTip = {
+        l10nKey:
+            "EditTab.Toolbox.TalkingBookTool.NeedCursorInRecordableThingDisabledTip",
     };
 
     // Originally, this string was just the first part without the final sentence. When we added the final sentence,
@@ -78,11 +83,8 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
         >
             <BloomTooltip
                 tip={insertSegmentMarkerTooltipText}
-                showDisabled={!props.hasRecordableDivs}
-                tipWhenDisabled={{
-                    l10nKey:
-                        "EditTab.Toolbox.TalkingBookTool.NeedCursorInRecordableThingDisabledTip",
-                }}
+                showDisabled={!props.cursorIsInRecordableBox}
+                tipWhenDisabled={needCursorInRecordableBoxTip}
                 {...commonTooltipProps}
             >
                 <BloomButton
@@ -93,21 +95,15 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
                     hasText={true}
                     variant="outlined"
                     size="small"
-                    enabled={props.hasRecordableDivs}
+                    enabled={props.cursorIsInRecordableBox}
                     l10nKey="EditTab.Toolbox.TalkingBookTool.InsertSegmentMarker"
                     onClick={props.insertSegmentMarker}
                 />
             </BloomTooltip>
             <Divider />
             <BloomTooltip
-                showDisabled={!props.hasAudio}
-                tipWhenDisabled={
-                    (!props.hasRecordableDivs && {
-                        l10nKey:
-                            "EditTab.Toolbox.TalkingBookTool.NeedCursorInRecordableThingDisabledTip",
-                    }) ||
-                    ""
-                }
+                showDisabled={!props.cursorIsInRecordableBox}
+                tipWhenDisabled={needCursorInRecordableBoxTip}
                 {...commonTooltipProps}
             >
                 <Typography variant="h2">
@@ -135,12 +131,12 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
                                 "EditTab.Toolbox.TalkingBookTool.RecordingModeSentenceTip",
                         }}
                         showDisabled={sentenceModeDisabled}
-                        // When there is nothing recordable on this page, the tooltip around the
+                        // When the cursor is not in a box with something to record, the tooltip around the
                         // whole Recording Mode group already explains that. Adding a tip here too
                         // would leave two tooltips overlapping on the same hover, and this one
                         // would be telling the user the wrong reason anyway (BL-16639).
                         tipWhenDisabled={
-                            props.hasRecordableDivs
+                            props.cursorIsInRecordableBox
                                 ? {
                                       l10nKey: `EditTab.Toolbox.TalkingBookTool.RecordingModeDisabledBecauseHasAudioTip`,
                                   }
@@ -156,7 +152,7 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
                         />
                     </BloomTooltip>
                     <BloomTooltip
-                        showDisabled={!props.hasRecordableDivs}
+                        showDisabled={!props.cursorIsInRecordableBox}
                         tip={{
                             l10nKey:
                                 "EditTab.Toolbox.TalkingBookTool.RecordingModeTextBoxTip",
@@ -165,7 +161,7 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
                     >
                         <RequiresSubscriptionAdjacentIconWrapper featureName="WholeTextBoxAudio">
                             <MuiRadio
-                                disabled={!props.hasRecordableDivs}
+                                disabled={!props.cursorIsInRecordableBox}
                                 value={RecordingMode.TextBox}
                                 label="By Whole Text Box"
                                 l10nKey="EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox"
@@ -188,10 +184,16 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
                         l10nKey:
                             "EditTab.Toolbox.TalkingBookTool.ImportRecordingTip",
                     }}
-                    tipWhenDisabled={{
-                        l10nKey:
-                            "EditTab.Toolbox.TalkingBookTool.ImportRecordingDisabledTip",
-                    }}
+                    // Without a box to record, the recording mode is not why this is
+                    // disabled (BL-17221).
+                    tipWhenDisabled={
+                        props.cursorIsInRecordableBox
+                            ? {
+                                  l10nKey:
+                                      "EditTab.Toolbox.TalkingBookTool.ImportRecordingDisabledTip",
+                              }
+                            : needCursorInRecordableBoxTip
+                    }
                     {...commonTooltipProps}
                 >
                     <BloomButton
@@ -219,7 +221,6 @@ export const TalkingBookAdvancedSection: React.FunctionComponent<{
             >
                 <BloomSwitch
                     size="small"
-                    // disabled={!props.hasRecordableDivs}
                     checked={props.inShowPlaybackOrderMode}
                     onChange={() =>
                         props.setShowPlaybackOrder(
