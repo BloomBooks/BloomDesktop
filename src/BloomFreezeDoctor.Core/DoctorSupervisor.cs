@@ -18,7 +18,14 @@ namespace BloomFreezeDoctor;
 /// </summary>
 /// <param name="IssueId">The card, if the tracker accepted it there and then.</param>
 /// <param name="Queued">True if it is safely on disk and will be sent later.</param>
-public readonly record struct ReportNowResult(string? IssueId, bool Queued);
+/// <param name="BloomHadGone">
+/// True if nothing was gathered because the Bloom the person asked about is no longer the one running.
+/// </param>
+public readonly record struct ReportNowResult(
+    string? IssueId,
+    bool Queued,
+    bool BloomHadGone = false
+);
 
 /// <summary>What the window needs to render, published by the supervisor as things change.</summary>
 public sealed record DoctorStatus
@@ -367,18 +374,16 @@ public sealed class DoctorSupervisor : IDisposable
     /// is recorded as our own doing and is not then reported as a problem; see
     /// <see cref="_weAskedItToStop"/>.
     /// </summary>
-    public ZombieEndOutcome EndBloomAtSomebodysRequest(int processId)
+    public ZombieEndOutcome EndBloomAtSomebodysRequest(ProcessIdentity bloom)
     {
-        // The identity comes from the watcher rather than the caller, and an id we are NOT watching is
-        // refused outright. This is the one path in the Doctor that kills a process a person named, and by
-        // the time the click arrives the Bloom may already have gone - so "no watcher" means "we cannot say
-        // what this id is any more", and killing on that basis is how you end somebody's unrelated program.
-        ProcessIdentity bloom;
+        // A Bloom we are NOT watching is refused outright. This is the one path in the Doctor that kills a
+        // process a person named, and by the time the click arrives the Bloom may already have gone - and
+        // its id passed to another process, even one the Doctor has since adopted, which the person was
+        // never asked about. Killing on that basis is how you end somebody's unrelated program.
         lock (_lock)
         {
-            if (_watcher == null || _watcher.Target.ProcessId != processId)
+            if (!IsWatching(bloom))
                 return ZombieEndOutcome.AlreadyGone;
-            bloom = _watcher.Target.Identity;
             _weAskedItToStop = true;
         }
         return ZombieEnder.End(bloom);
@@ -397,26 +402,25 @@ public sealed class DoctorSupervisor : IDisposable
         // A list, though it holds at most one: the callers want "is anything in my way", which reads the
         // same whether the answer can be several or only ever one, and RestartBlockers takes a sequence.
         //
-        // Two steps, and the split is deliberate: whether a Bloom holds the single-instance token comes
-        // from its session file, and reading files under the supervisor lock is how the watchdog ends up
-        // waiting on a disk. Snapshot under the lock, read outside it.
-        List<(int ProcessId, TargetState State, DateTime StartTime)> snapshot = new();
+        // Two steps, and the split is deliberate: asking Windows whether the process is still running and
+        // reading the Bloom's session file (whether it holds the single-instance token) both wait on
+        // the system, and waiting under the supervisor lock stalls the watchdog. Snapshot under the
+        // lock, ask outside it.
+        List<(ProcessIdentity Bloom, TargetState State)> snapshot = new();
         lock (_lock)
         {
-            if (_watcher != null && _watcher.Target.Identity.IsStillRunning())
-                snapshot.Add(
-                    (_watcher.Target.ProcessId, _watcher.State, _watcher.Target.StartTime)
-                );
+            if (_watcher != null)
+                snapshot.Add((_watcher.Target.Identity, _watcher.State));
         }
 
         return snapshot
-            .Select(bloom => new LiveBloom(
-                bloom.ProcessId,
-                bloom.State,
+            .Where(watched => watched.Bloom.IsStillRunning())
+            .Select(watched => new LiveBloom(
+                watched.Bloom,
+                watched.State,
                 // Null when the Bloom wrote no session file, which RestartBlockers reads as possibly
                 // blocking - see there for why that is the safe direction.
-                Protocol.DoctorSessionStore.TryRead(bloom.ProcessId)?.OwnsSingleInstanceToken,
-                bloom.StartTime
+                Protocol.DoctorSessionStore.TryRead(watched.Bloom.Id)?.OwnsSingleInstanceToken
             ))
             .ToList();
     }
@@ -526,24 +530,64 @@ public sealed class DoctorSupervisor : IDisposable
     /// for why that is deliberate — so this exists to let the window say what is being overridden before
     /// it happens, rather than to prevent it.
     /// </summary>
-    public IReadOnlyList<string> WhyFilingWouldNormallyBeBlocked(int processId)
+    public IReadOnlyList<string> WhyFilingWouldNormallyBeBlocked(ProcessIdentity bloom)
     {
         lock (_lock)
         {
-            return _watcher != null && _watcher.Target.ProcessId == processId
-                ? _watcher.ReasonsFilingWouldNormallyBeBlocked()
+            return IsWatching(bloom)
+                ? _watcher!.ReasonsFilingWouldNormallyBeBlocked()
                 : Array.Empty<string>();
         }
     }
 
     /// <summary>
-    /// Gathers and files a report for a process right now, whatever state it is in. This is the "Report
-    /// now" button of the card, and it is also how support gets a snapshot of a Bloom that is merely slow
-    /// rather than frozen.
+    /// Whether <paramref name="bloom"/> is the process we are watching. Callers hold <see cref="_lock"/>,
+    /// and usually go on to act on the watcher under the same lock.
     /// </summary>
-    public async Task<ReportNowResult> ReportNowAsync(int processId, CancellationToken cancellation)
+    private bool IsWatching(ProcessIdentity bloom) =>
+        _watcher != null && _watcher.Target.Identity == bloom;
+
+    /// <summary>
+    /// Gathers and files a report for a process right now, whatever state it is in. This is how support
+    /// gets a snapshot of a Bloom that is merely slow rather than frozen (<c>--report-now</c>), where all
+    /// anyone has to name the process is its id.
+    /// </summary>
+    public Task<ReportNowResult> ReportNowAsync(int processId, CancellationToken cancellation) =>
+        ReportNowAsync(GatherContextBuilder.DescribeRunningProcess(processId), cancellation);
+
+    /// <summary>
+    /// As above, for the "Report now" button, which names the Bloom it asked the person about. The
+    /// confirmation dialog can stay open for as long as the person likes, so gathers nothing, and says
+    /// <see cref="ReportNowResult.BloomHadGone"/>, unless that same process is still the one we watch: by
+    /// now its id may belong to another process, even a Bloom we have since adopted, which the person
+    /// was not asked about.
+    /// </summary>
+    public Task<ReportNowResult> ReportNowAsync(
+        ProcessIdentity bloom,
+        CancellationToken cancellation
+    )
     {
-        var facts = GatherContextBuilder.DescribeRunningProcess(processId);
+        bool watching;
+        lock (_lock)
+            watching = IsWatching(bloom);
+        var hadGone = new ReportNowResult(null, Queued: false, BloomHadGone: true);
+        if (!watching)
+            return Task.FromResult(hadGone);
+        // Compared again on the facts, because the watcher can still hold a Bloom that has just died.
+        // No facts at all is "could not be gathered", not "gone": the process may be running but
+        // unreadable.
+        var facts = GatherContextBuilder.DescribeRunningProcess(bloom.Id);
+        if (facts != null && facts.Identity != bloom)
+            return Task.FromResult(hadGone);
+        return ReportNowAsync(facts, cancellation);
+    }
+
+    /// <summary>Files a person-requested report about <paramref name="facts"/>; nothing when null.</summary>
+    private async Task<ReportNowResult> ReportNowAsync(
+        BloomTargetFacts? facts,
+        CancellationToken cancellation
+    )
+    {
         if (facts == null)
             return new ReportNowResult(null, Queued: false);
         var verdict = new DetectorVerdict
@@ -737,7 +781,7 @@ public sealed class DoctorSupervisor : IDisposable
                 {
                     // Still the same one we checked; a tick that swapped the target underneath us must not
                     // have its watcher taken away on the strength of a check about a different process.
-                    if (_watcher != null && _watcher.Target.Identity == watched)
+                    if (IsWatching(watched.Value))
                     {
                         departed = _watcher;
                         departedProbe = _probe;
@@ -975,7 +1019,7 @@ public sealed class DoctorSupervisor : IDisposable
                     // Only if it is still the same Bloom. By the time this answers, that Bloom may have
                     // gone and another been adopted, and dropping THAT one would leave the Doctor watching
                     // nothing while believing it had done the right thing.
-                    if (_watcher != null && _watcher.Target.Identity == facts.Identity)
+                    if (IsWatching(facts.Identity))
                     {
                         letGo = _watcher;
                         _watcher = null;

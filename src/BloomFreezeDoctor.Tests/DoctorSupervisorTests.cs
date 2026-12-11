@@ -152,7 +152,7 @@ public class DoctorSupervisorTests
         // Deliberately NOT asserting WHICH process. The sweep looks up by name, and another of these can be
         // running - a second test host, or somebody's own ping - so pinning the id would make this fail for
         // a reason the test is not about.
-        Assert.That(afterFirstTick[0].ProcessId, Is.GreaterThan(0));
+        Assert.That(afterFirstTick[0].Bloom.Id, Is.GreaterThan(0));
 
         // A second tick, which takes the other branch - we now have a target, so it checks rather than
         // adopts. It must leave a live process alone.
@@ -191,9 +191,66 @@ public class DoctorSupervisorTests
         var watched = supervisor.LiveWatchedBlooms();
         Assert.That(watched, Has.Count.EqualTo(1), "a second Bloom must not be adopted");
         Assert.That(
-            watched[0].ProcessId,
+            watched[0].Bloom.Id,
             Is.EqualTo(first.Id),
             "and the one already being watched is the one we keep"
         );
+    }
+
+    /// <summary>
+    /// The identity of a process with <paramref name="standIn"/>'s id that started a second earlier: what
+    /// a dialog would be holding if the Bloom it asked about had died and Windows had handed its id to
+    /// the stand-in.
+    /// </summary>
+    private static ProcessIdentity AnEarlierOwnerOfTheSameId(Process standIn) =>
+        new(standIn.Id, standIn.StartTime.AddSeconds(-1));
+
+    [Test]
+    public void EndBloomAtSomebodysRequest_SameIdOtherStartTime_RefusesAndLeavesItRunning()
+    {
+        // "Restart Bloom" asks before ending anything, and the dialog can stay open while the Bloom it
+        // named dies and its id passes to another process - even one the Doctor then adopts. Ending the
+        // process that holds the id now would end a program nobody was asked about.
+        var standIn = StartAStandIn();
+        using var supervisor = WatchingOnly(standIn.ProcessName);
+        supervisor.Adopt(standIn.Id);
+        var watched = supervisor.LiveWatchedBlooms();
+        Assert.That(watched, Has.Count.EqualTo(1), "setup: watching the stand-in");
+        Assert.That(
+            watched[0].Bloom,
+            Is.EqualTo(new ProcessIdentity(standIn.Id, standIn.StartTime)),
+            "setup: the watched identity must be the stand-in's own, so the one below differs only in start time"
+        );
+
+        var outcome = supervisor.EndBloomAtSomebodysRequest(AnEarlierOwnerOfTheSameId(standIn));
+
+        Assert.That(outcome, Is.EqualTo(ZombieEndOutcome.AlreadyGone));
+        Assert.That(standIn.HasExited, Is.False, "the stand-in must not have been ended");
+    }
+
+    [Test]
+    public async Task ReportNowAsync_SameIdOtherStartTime_GathersNothing()
+    {
+        // The "Report now" dialog has the same pause, and gathering would dump and file a report about
+        // the process now holding the id.
+        var standIn = StartAStandIn();
+        using var supervisor = WatchingOnly(standIn.ProcessName);
+        supervisor.Adopt(standIn.Id);
+        Assert.That(
+            supervisor.LiveWatchedBlooms(),
+            Has.Count.EqualTo(1),
+            "setup: watching the stand-in"
+        );
+
+        var result = await supervisor.ReportNowAsync(
+            AnEarlierOwnerOfTheSameId(standIn),
+            CancellationToken.None
+        );
+
+        Assert.That(
+            result,
+            Is.EqualTo(new ReportNowResult(null, Queued: false, BloomHadGone: true))
+        );
+        Assert.That(supervisor.Outbox.List(), Is.Empty, "nothing may have been queued");
     }
 }
