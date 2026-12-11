@@ -39,6 +39,7 @@ import {
     showEpubPreview,
     showEpubPreviewPage,
     type EpubReadAlongEvent,
+    type IEpubReadAloudClip,
 } from "../helpers/epubPublish";
 import {
     kImageDescriptionGroup,
@@ -316,17 +317,34 @@ async function expectDescriptionReadAndHighlighted(
         events.some((e) => e.kind === "playing"),
         `pressing Play on ${where} should play its audio. What happened: ${log}`,
     ).toBe(true);
-    expect(
-        highlightedWhilePlaying(events),
-        `while it reads ${where} aloud, the preview should highlight its description and its ` +
-            `other text, each while its audio plays. What happened: ${log}`,
-    ).toEqual(expect.arrayContaining(expectedIds));
+    for (const clip of clips)
+        expect(
+            highlightedDuringClip(events, clip),
+            `while it reads ${where} aloud, the preview should highlight ${clip.textId} while ` +
+                `its own clip (${clip.audioUrl} from ${clip.clipBegin} s to ${clip.clipEnd} s) ` +
+                `plays. What happened: ${log}`,
+        ).toBe(true);
 }
 
-/** The ids of the elements that the read-aloud highlighted while its audio was playing. */
-function highlightedWhilePlaying(events: EpubReadAlongEvent[]): string[] {
-    return events.flatMap((e) =>
-        e.kind === "highlighted" && e.audioPlaying ? [e.id] : [],
+/** How far, in seconds, the reader may be from a clip's edges when it puts the highlight on. */
+const kHighlightAllowance = 0.3;
+
+/**
+ * Whether the read-aloud highlighted the text that `clip` reads while that clip was playing: with
+ * its audio playing, from the clip's own file, at a time within the clip.
+ */
+function highlightedDuringClip(
+    events: EpubReadAlongEvent[],
+    clip: IEpubReadAloudClip,
+): boolean {
+    return events.some(
+        (e) =>
+            e.kind === "highlighted" &&
+            e.id === clip.textId &&
+            e.audioPlaying &&
+            e.audioUrl === clip.audioUrl &&
+            e.audioTime >= clip.clipBegin - kHighlightAllowance &&
+            e.audioTime <= clip.clipEnd + kHighlightAllowance,
     );
 }
 
