@@ -233,7 +233,9 @@ function isProcessRunning(pid: number): boolean {
  * dialog, holding one of the connections that the dialog needs for its message (see
  * helpers/api.ts). After a tab switch Bloom's own pages leave only one connection free, so a
  * dialog raised by a tab switch may never get its message: raise such a dialog with clickTab, and
- * wait for the tab afterwards.
+ * wait for the tab afterwards. Let the tab that shows before the switch finish loading first, or its
+ * own unanswered requests can take every connection (fake-error-reports.spec.ts,
+ * switchToLoadedCollectionsTab).
  *
  * `bloomQuitsWithPid` is the process id of a Bloom that is expected to quit once the dialog is
  * closed, as it does after a fatal problem; this then waits for that process to end, and the
