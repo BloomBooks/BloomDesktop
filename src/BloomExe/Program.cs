@@ -2413,7 +2413,11 @@ namespace Bloom
                     server?.ApiHandler.HasProjectLevelHandlers != true,
                     "ProjectContext.Dispose should already have removed the failed project's API endpoint handlers (BL-16678)"
                 );
-                ProjectContext.ReleaseApplicationLevelProjectState(server);
+                ProjectContext.ReleaseApplicationLevelProjectState(
+                    server,
+                    _applicationContainer?.BookSelection,
+                    _applicationContainer?.BookRenamedEvent
+                );
             }
             catch (Exception e)
             {
