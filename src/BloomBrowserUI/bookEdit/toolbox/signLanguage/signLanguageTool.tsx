@@ -541,6 +541,13 @@ export class SignLanguageToolControls extends React.Component<
                             ) as string;
                         }
                     }
+                    // The answer has no trim. Take it from the video's src as it is now: the
+                    // user may have moved the Trim slider while the tool waited for the answer.
+                    const timing = SignLanguageTool.parseVideoSrcAttribute(
+                        SignLanguageTool.getSelectedVideoPathAndTiming() ?? "",
+                    );
+                    result.data.startSeconds = timing.start;
+                    result.data.endSeconds = timing.end;
                     this.setState({
                         videoStatistics: result.data,
                         haveRecording: true,
@@ -1376,20 +1383,19 @@ export class SignLanguageTool extends ToolboxToolReactAdaptor {
 
     // Returns an Object containing the results of executing a regexp on the src attribute of the source element.
     // url: the url without timings
-    // start: the start time in seconds, or default of 0.0
-    // end: the end time in seconds, or default of 0.0
+    // start: the start time in seconds with one decimal place, or default of 0.0
+    // end: the end time in seconds with one decimal place, or default of 0.0
+    // Like Bloom's server (SignLanguageApi.ConvertRawTimingsToDecimalArray), it accepts whole
+    // seconds ("#t=2,4") and a start with no end ("#t=2"), which the slider writes as "2.0,4.0".
     public static parseVideoSrcAttribute(srcAttr: string): UrlTimingObject {
-        const re = /(.*)#t=([0-9]*[.][0-9]+)[,]([0-9]*[.][0-9]+)+/;
+        const re = /(.*)#t=([0-9]*\.?[0-9]+)(?:,([0-9]*\.?[0-9]+))?/;
         const matches = re.exec(srcAttr);
-        // The matches object returned above is a RegExpExecArray. We create a specialized object to return.
         const result: UrlTimingObject = new UrlTimingObject();
         if (matches) {
             result.url = matches[1];
-            if (matches.length > 2) {
-                result.start = matches[2];
-            }
-            if (matches.length > 3) {
-                result.end = matches[3];
+            result.start = parseFloat(matches[2]).toFixed(1);
+            if (matches[3] !== undefined) {
+                result.end = parseFloat(matches[3]).toFixed(1);
             }
         } else {
             result.url = srcAttr;
