@@ -179,7 +179,8 @@ namespace Bloom
             // First, before anything below blocks or exits. Both fatal routes - Application.ThreadException
             // and AppDomain.UnhandledException - funnel through here, so this is the one place that catches
             // every crash and still runs ahead of the modal dialog, which does not return. When no Doctor is
-            // watching it returns immediately, so the ordinary user's crash pays nothing.
+            // watching it returns as soon as the session file is up to date, so the ordinary user's crash
+            // pays at most a write that was already due.
             FreezeDoctor.FreezeDoctorSupport.RequestDumpBeforeDying();
 
             if (Program.RunningE2eTests)

@@ -92,8 +92,44 @@ namespace Bloom.FreezeDoctor
         /// before the note was applied and wrote its copy afterwards, the note would vanish — from memory and
         /// from disk. That note is the only thing stopping the Doctor filing a second report about a problem
         /// the user has already reported themselves.
+        ///
+        /// Nothing but composing the session in memory and queuing it happens under this lock: the UI thread
+        /// takes it for every picture, so anything that can wait (the disk, settings, another lock) is done
+        /// before taking it. See <see cref="UpdateSession"/>.
         /// </summary>
         private static readonly object _sessionLock = new object();
+
+        /// <summary>
+        /// Writes <see cref="_session"/> to disk off the thread that changed it; set with the session, at
+        /// startup. Every change to the session is queued here under <see cref="_sessionLock"/>, and no
+        /// thread holding that lock waits for the disk.
+        /// </summary>
+        private static SessionFileWriter _sessionWriter;
+
+        /// <summary>
+        /// Changes the session and queues it to be written, unless there is no session (the Doctor support
+        /// was never started) or the change leaves it as it was. With <paramref name="waitTillWritten"/>, waits
+        /// until the file is written, for the moments when Bloom may be about to stop; the wait is after the
+        /// lock is released, so no other thread waits with it.
+        /// </summary>
+        private static void UpdateSession(
+            Func<DoctorSession, DoctorSession> change,
+            bool waitTillWritten = false
+        )
+        {
+            lock (_sessionLock)
+            {
+                if (_session == null)
+                    return;
+                var changed = change(_session);
+                if (changed == _session)
+                    return;
+                _session = changed;
+                _sessionWriter.Write(_session);
+            }
+            if (waitTillWritten)
+                _sessionWriter.Flush();
+        }
 
         /// <summary>
         /// What Bloom's own code last said it was doing, via <see cref="SetActivity"/>. Kept separately from
@@ -445,23 +481,19 @@ namespace Bloom.FreezeDoctor
         {
             try
             {
-                lock (_sessionLock)
-                {
-                    if (_session == null)
-                        return;
-                    // On the session itself, NOT inside an Exit record. A user can file a problem report and
-                    // then carry on working for hours; writing an exit here would describe a running Bloom as
-                    // finished, which a later reader would take as proof it shut down properly.
-                    _session = _session with
+                // On the session itself, NOT inside an Exit record. A user can file a problem report and
+                // then carry on working for hours; writing an exit here would describe a running Bloom as
+                // finished, which a later reader would take as proof it shut down properly.
+                UpdateSession(session =>
+                    session with
                     {
                         BloomAlreadyReported = true,
                         ReportedId = reportedId,
                         // The Doctor stops filing for a few minutes after this, not for the rest of the
                         // run, so it needs to know when rather than only whether.
                         ReportedAtUtc = DateTimeOffset.UtcNow,
-                    };
-                    DoctorSessionStore.TryWrite(_session);
-                }
+                    }
+                );
             }
             catch (Exception) { }
         }
@@ -480,13 +512,11 @@ namespace Bloom.FreezeDoctor
         {
             try
             {
-                lock (_sessionLock)
-                {
-                    if (_session == null)
-                        return;
-                    _session = _session with { SimulatedFailure = kind };
-                    DoctorSessionStore.TryWrite(_session);
-                }
+                // On disk before the failure goes off: `failfast` leaves nothing but the file.
+                UpdateSession(
+                    session => session with { SimulatedFailure = kind },
+                    waitTillWritten: true
+                );
             }
             catch (Exception) { }
         }
@@ -566,7 +596,10 @@ namespace Bloom.FreezeDoctor
             }
         }
 
-        /// <summary>Keeps the picture record, and writes it into the session file when there is one.</summary>
+        /// <summary>
+        /// Keeps the picture record, and queues it to be written into the session file when there is one.
+        /// The caller is often the UI thread, which must not wait for the disk; see SessionFileWriter.
+        /// </summary>
         private static void NotePicture(DoctorSessionPicture picture)
         {
             try
@@ -574,10 +607,7 @@ namespace Bloom.FreezeDoctor
                 lock (_sessionLock)
                 {
                     RecentPicture = picture;
-                    if (_session == null)
-                        return;
-                    _session = _session with { RecentPicture = picture };
-                    DoctorSessionStore.TryWrite(_session);
+                    UpdateSession(session => session with { RecentPicture = picture });
                 }
             }
             catch (Exception) { }
@@ -619,9 +649,12 @@ namespace Bloom.FreezeDoctor
                 };
                 lock (_sessionLock)
                 {
+                    _sessionWriter = new SessionFileWriter(s => DoctorSessionStore.TryWrite(s));
                     _session = session;
-                    DoctorSessionStore.TryWrite(_session);
+                    _sessionWriter.Write(_session);
                 }
+                // On disk before startup goes on, so a Bloom that dies during startup is still described.
+                _sessionWriter.Flush();
                 // Note what is NOT done here: pruning old session files. This method runs on the UI thread
                 // during startup, and enumerating and deleting a directory's worth of files is exactly the
                 // sort of synchronous I/O that has no business on Bloom's startup path. The watchdog thread
@@ -641,27 +674,26 @@ namespace Bloom.FreezeDoctor
         {
             try
             {
-                lock (_sessionLock)
-                {
-                    if (_session == null)
-                        return;
-                    // Always recorded, even when Bloom has already reported a problem: "the user reported
-                    // something" and "we then shut down properly" are independent facts, both worth
-                    // knowing, and they live in separate fields.
-                    _session = _session with
-                    {
-                        Exit = new DoctorSessionExit
+                // Always recorded, even when Bloom has already reported a problem: "the user reported
+                // something" and "we then shut down properly" are independent facts, both worth
+                // knowing, and they live in separate fields. Written before returning, because the process
+                // is ending and the writer's thread ends with it.
+                UpdateSession(
+                    session =>
+                        session with
                         {
-                            AtUtc = DateTimeOffset.UtcNow,
-                            // Two independent facts, recorded as such: how far shutdown got, and whether
-                            // it was our idea. Combining them here would produce a flag that lies about one
-                            // of its meanings, and each reader wants a different combination anyway.
-                            ShutdownPhase = _shutdownPhase,
-                            EndedAtDoctorsRequest = _endedAtDoctorsRequest,
+                            Exit = new DoctorSessionExit
+                            {
+                                AtUtc = DateTimeOffset.UtcNow,
+                                // Two independent facts, recorded as such: how far shutdown got, and whether
+                                // it was our idea. Combining them here would produce a flag that lies about
+                                // one of its meanings, and each reader wants a different combination anyway.
+                                ShutdownPhase = _shutdownPhase,
+                                EndedAtDoctorsRequest = _endedAtDoctorsRequest,
+                            },
                         },
-                    };
-                    DoctorSessionStore.TryWrite(_session);
-                }
+                    waitTillWritten: true
+                );
             }
             catch (Exception) { }
         }
@@ -887,43 +919,39 @@ namespace Bloom.FreezeDoctor
         {
             try
             {
-                lock (_sessionLock)
-                {
-                    if (_session == null)
-                        return;
-                    var httpPort = Api.BloomServer.portForHttp;
-                    // Composed on the CURRENT value inside the lock, so a note written by another thread a
-                    // moment ago is carried forward rather than overwritten.
-                    // The requests in flight right now. This is the only part of the session that goes
-                    // stale, and it is here rather than on the shared page because the page has room for one
-                    // line. A freeze is not reported until the UI has been unresponsive for a minute (five
-                    // during a long operation), so by then this has been rewritten several times over and
-                    // the list describes requests that have been stuck for most of the freeze.
-                    //
-                    // It is also the one field that makes the write below fire regularly: while anything has
-                    // been running more than a second or two, the list differs each time and the session is
-                    // rewritten every ten seconds. That is the point — it is worth a small write while
-                    // something is slow — and an idle Bloom still writes nothing at all.
-                    var inFlight = ApiActivityTracker.DescribeStuckRequests();
-                    var refreshed = _session with
+                var logPath = Logger.LogPath;
+                var httpPort = Api.BloomServer.portForHttp;
+                var cdpPort = httpPort > 0 ? Api.BloomServer.RemoteDebuggingPort : 0;
+                var collectionName = SafeCollectionName();
+                // The requests in flight right now. This is the only part of the session that goes
+                // stale, and it is here rather than on the shared page because the page has room for one
+                // line. A freeze is not reported until the UI has been unresponsive for a minute (five
+                // during a long operation), so by then this has been rewritten several times over and
+                // the list describes requests that have been stuck for most of the freeze.
+                //
+                // It is also the one field that makes the file get written regularly: while anything has
+                // been running more than a second or two, the list differs each time and the session is
+                // rewritten every ten seconds. That is the point — it is worth a small write while
+                // something is slow — and an idle Bloom still writes nothing at all, because UpdateSession
+                // writes only a session that changed.
+                var inFlight = ApiActivityTracker.DescribeStuckRequests();
+                // Left null when there is nothing in flight, so that an idle Bloom compares equal to its
+                // own last state and nothing is written.
+                var inFlightAtUtc =
+                    inFlight.Length > 0 ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
+                // Applied to the CURRENT session, so a note written by another thread a moment ago is
+                // carried forward rather than overwritten.
+                UpdateSession(session =>
+                    session with
                     {
-                        LogPath = Logger.LogPath ?? _session.LogPath,
+                        LogPath = logPath ?? session.LogPath,
                         HttpPort = httpPort,
-                        CdpPort = httpPort > 0 ? Api.BloomServer.RemoteDebuggingPort : 0,
-                        CollectionName = SafeCollectionName(),
+                        CdpPort = cdpPort,
+                        CollectionName = collectionName,
                         InFlightRequests = inFlight,
-                        // Left null when there is nothing in flight, so that an idle Bloom compares equal to
-                        // its own last state and the write below is skipped.
-                        InFlightRequestsAtUtc =
-                            inFlight.Length > 0 ? DateTimeOffset.UtcNow : (DateTimeOffset?)null,
-                    };
-                    // Only touch the disk when something actually changed: this runs every ten seconds for
-                    // the life of the process, and a pointless write every ten seconds is a pointless write.
-                    if (refreshed == _session)
-                        return;
-                    _session = refreshed;
-                    DoctorSessionStore.TryWrite(_session);
-                }
+                        InFlightRequestsAtUtc = inFlightAtUtc,
+                    }
+                );
             }
             catch (Exception) { }
         }
@@ -986,9 +1014,14 @@ namespace Bloom.FreezeDoctor
                 return;
             try
             {
+                // Whether or not a Doctor is watching: one started later reads this dying Bloom's file, and
+                // the picture it was working on may be the last change still waiting to be written. This
+                // waits only when a version is waiting or being written: normally a few milliseconds, longer
+                // only while the Doctor or antivirus holds the file.
+                _sessionWriter?.Flush();
                 var pid = Process.GetCurrentProcess().Id;
                 if (!DoctorSignals.Exists(DoctorSignals.WatchingName(pid)))
-                    return; // No Doctor. Do not delay this crash by even a millisecond.
+                    return; // No Doctor. Do not delay this crash any further.
 
                 // Past that check a Doctor is there, so the logging below costs only the few users who have
                 // one - and on a path whose entire purpose is gathering diagnostics, silence is the one
