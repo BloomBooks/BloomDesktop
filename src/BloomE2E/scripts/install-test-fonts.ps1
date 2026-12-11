@@ -98,12 +98,24 @@ $HWND_BROADCAST = [IntPtr] 0xffff
 $WM_FONTCHANGE = 0x001D
 [TestFonts.Native]::PostMessage($HWND_BROADCAST, $WM_FONTCHANGE, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
 
-# Prove it the way Bloom will see it: GDI+'s installed-font families.
-$families = (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }
-$missing = @()
-foreach ($file in $files) {
-    $family = Get-FontFamilyName $file.FullName
-    if ($families -notcontains $family) { $missing += "$family ($($file.Name))" }
+# Prove it the way Bloom will see it: GDI+'s installed-font families, as a new process lists them.
+# This process's own InstalledFontCollection is no proof either way: it can lack a font that this
+# script just registered, and a new InstalledFontCollection built in this process does not pick it
+# up later, while a new process lists the font at once. A few tries a second apart allow for a
+# session that is slow to take a registration in.
+$wanted = foreach ($file in $files) {
+    [pscustomobject]@{ Family = (Get-FontFamilyName $file.FullName); File = $file.Name }
+}
+$listFamilies = 'Add-Type -AssemblyName System.Drawing; (New-Object System.Drawing.Text.InstalledFontCollection).Families | ForEach-Object { $_.Name }'
+$encodedListFamilies = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($listFamilies))
+$powershell = (Get-Process -Id $PID).Path
+$maxTries = 5
+for ($try = 1; ; $try++) {
+    $families = & $powershell -NoProfile -NonInteractive -EncodedCommand $encodedListFamilies
+    if ($LASTEXITCODE -ne 0) { throw "Listing GDI+'s installed fonts in a new process failed (exit code $LASTEXITCODE)." }
+    $missing = @($wanted | Where-Object { $families -notcontains $_.Family } | ForEach-Object { "$($_.Family) ($($_.File))" })
+    if ($missing.Count -eq 0 -or $try -ge $maxTries) { break }
+    Start-Sleep -Seconds 1
 }
 if ($missing.Count -gt 0) {
     throw "Installed the files, but GDI+ does not list: $($missing -join ', '). Bloom will not offer them."
