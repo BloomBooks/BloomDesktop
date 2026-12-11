@@ -2324,6 +2324,78 @@ namespace BloomTests.Publish.BloomPub
         }
 
         [Test]
+        public void EmbedFonts_FontFileAlreadyInBookFolder_ReplacesIt()
+        {
+            // A book imported from a .bloompub keeps the font files that the BloomPUB embedded
+            // (BL-17453: ABeeZee-Regular.woff2), and the BloomPUB preview copies them into its
+            // staging folder with the rest of the book before it embeds the book's fonts.
+            var bookHeadContent =
+                @"
+						<style type='text/css' title='userModifiedStyles'>
+							/*<![CDATA[*/
+							.Normal-style[lang='en'] { font-family: ABeeZee ! important; }
+							/*]]>*/
+						</style>";
+            var bookBodyContent =
+                @"
+					<div class='bloom-page' id='guid1'></div>";
+            var testBook = CreateBookWithPhysicalFile(
+                bookBodyContent,
+                bookHeadContent,
+                bringBookUpToDate: false
+            );
+            var fontFileFinder = new StubFontFinder();
+            FontsApi.AvailableFontMetadataDictionary.Clear();
+            using (
+                var tempFontFolder = new TemporaryFolder(
+                    "EmbedFonts_FontFileAlreadyInBookFolder_ReplacesIt"
+                )
+            )
+            {
+                var fontFileName = "ABeeZee-Regular.woff2";
+                var fontPath = Path.Combine(tempFontFolder.Path, fontFileName);
+                File.WriteAllText(fontPath, "This is Bloom's phony ABeeZee");
+                var group = new FontGroup { Normal = fontPath };
+                var meta = new FontMetadata("ABeeZee", group);
+                meta.SetSuitabilityForTest(FontMetadata.kOK);
+                FontsApi.AvailableFontMetadataDictionary.Add("ABeeZee", meta);
+                fontFileFinder.FontGroups["ABeeZee"] = group;
+                fontFileFinder.FilesForFont["ABeeZee"] = fontPath;
+                PublishHelper.ClearFontMetadataMapForTests();
+
+                var fontInBook = Path.Combine(testBook.FolderPath, fontFileName);
+                File.WriteAllText(fontInBook, "This is the imported BloomPUB's phony ABeeZee");
+
+                var fontsWanted = new HashSet<PublishHelper.FontInfo>
+                {
+                    new PublishHelper.FontInfo
+                    {
+                        fontFamily = "ABeeZee",
+                        fontStyle = "normal",
+                        fontWeight = "400",
+                    },
+                };
+
+                Assert.DoesNotThrow(() =>
+                    BloomPubMaker.EmbedFonts(
+                        testBook,
+                        new StubProgress(),
+                        fontsWanted,
+                        fontFileFinder
+                    )
+                );
+                Assert.That(
+                    File.ReadAllText(fontInBook),
+                    Is.EqualTo("This is Bloom's phony ABeeZee")
+                );
+                Assert.That(
+                    File.ReadAllText(Path.Combine(testBook.FolderPath, "fonts.css")),
+                    Does.Contain("ABeeZee")
+                );
+            }
+        }
+
+        [Test]
         public void EmbedFonts_GenericCssFontFamily_LeftAloneAndNotReported()
         {
             // A book that asks for the CSS generic keyword "serif" (as some brandings do, e.g.
