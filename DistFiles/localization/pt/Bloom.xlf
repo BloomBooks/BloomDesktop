@@ -3713,7 +3713,7 @@
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayOwnApiKeyInstructions" approved="yes">
         <source xml:lang="en">This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:</source>
-        <target xml:lang="pt-PT" state="final">Esta pesquisa utiliza normalmente a chave API da Bloom. Se tiver algum problema, pode optar por pesquisar na Pixabay utilizando a sua própria chave API:</target>
+        <target xml:lang="pt-PT" state="final">Esta pesquisa normalmente utiliza a chave API do Bloom. Se tiver algum problema, pode optar por pesquisar no Pixabay utilizando a sua própria chave API:</target>
         <note>ID: ImageLibrary.PixabayOwnApiKeyInstructions</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayApiKeyLabel" approved="yes">
