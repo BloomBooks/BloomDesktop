@@ -239,7 +239,7 @@ public class ReportOutboxTests
         var outbox = NewOutbox();
         outbox.Enqueue(Report("samefingerprint"), "BL", "Release", "Frozen", processId: 42);
         _now = _now.AddSeconds(30);
-        var picture = MakeArtifact("picture-bbbb-second.png");
+        var picture = MakeArtifact("picture-bbbb.png");
 
         outbox.Enqueue(
             Report(
@@ -259,7 +259,7 @@ public class ReportOutboxTests
         Assert.That(pending[0].Metadata.Artifacts, Is.Empty);
         var kept = outbox.List().Where(b => b.Metadata.State == BundleState.NotForFiling).ToList();
         Assert.That(kept, Has.Count.EqualTo(1), "the second report is kept on disk by itself");
-        Assert.That(kept[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-bbbb-second.png" }));
+        Assert.That(kept[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-bbbb.png" }));
     }
 
     /// <summary>
@@ -271,13 +271,13 @@ public class ReportOutboxTests
     {
         var outbox = NewOutbox();
         outbox.Enqueue(
-            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa-first.png") }),
+            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa.png") }),
             "BL",
             "Release",
             "Frozen"
         );
         _now = _now.AddMinutes(10);
-        var secondPicture = MakeArtifact("picture-bbbb-second.png");
+        var secondPicture = MakeArtifact("picture-bbbb.png");
         var secondDump = MakeArtifact("bloom-2.dmp");
 
         outbox.Enqueue(
@@ -292,10 +292,10 @@ public class ReportOutboxTests
         Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(2));
         Assert.That(
             pending[0].Metadata.Artifacts,
-            Is.EquivalentTo(new[] { "picture-aaaa-first.png", "picture-bbbb-second.png" })
+            Is.EquivalentTo(new[] { "picture-aaaa.png", "picture-bbbb.png" })
         );
         Assert.That(
-            File.Exists(Path.Combine(pending[0].Directory, "picture-bbbb-second.png")),
+            File.Exists(Path.Combine(pending[0].Directory, "picture-bbbb.png")),
             Is.True,
             "the picture must have been moved into the bundle"
         );
@@ -311,13 +311,13 @@ public class ReportOutboxTests
     {
         var outbox = NewOutbox();
         outbox.Enqueue(
-            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa-bird.png") }),
+            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa.png") }),
             "BL",
             "Release",
             "Frozen"
         );
         _now = _now.AddMinutes(10);
-        var samePicture = MakeArtifact("picture-aaaa-bird.png");
+        var samePicture = MakeArtifact("picture-aaaa.png");
 
         outbox.Enqueue(
             Report("samefingerprint", artifacts: new[] { samePicture }),
@@ -328,7 +328,7 @@ public class ReportOutboxTests
 
         var pending = outbox.Pending();
         Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(2), "sanity check: it merged");
-        Assert.That(pending[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-aaaa-bird.png" }));
+        Assert.That(pending[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-aaaa.png" }));
         Assert.That(File.Exists(samePicture), Is.True, "the duplicate is left where it was");
     }
 

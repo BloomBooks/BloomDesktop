@@ -140,19 +140,19 @@ public class YouTrackSubmitterTests
     [Test]
     public void BuildRecurrenceComment_ContributingAPicture_SaysItIsAttached()
     {
-        var bundle = CommentBundle(new[] { "picture-0123456789ab-bird.png" });
+        var bundle = CommentBundle(new[] { "picture-0123456789ab.png" });
 
         var text = YouTrackSubmitter.BuildRecurrenceComment(
             bundle,
             contributingADump: false,
-            contributedPictures: new[] { "picture-0123456789ab-bird.png" }
+            contributedPictures: new[] { "picture-0123456789ab.png" }
         );
 
         Assert.That(
             text,
             Does.Contain(
                 "The picture Bloom was working on is added to this card** (attached, or linked from the next comment if it is too large to attach), because the card did not have it: "
-                    + "`picture-0123456789ab-bird.png`."
+                    + "`picture-0123456789ab.png`."
             )
         );
     }
@@ -161,7 +161,7 @@ public class YouTrackSubmitterTests
     [Test]
     public void BuildRecurrenceComment_NoPictureContributed_SaysNothingOfAPicture()
     {
-        var bundle = CommentBundle(new[] { "picture-0123456789ab-bird.png" });
+        var bundle = CommentBundle(new[] { "picture-0123456789ab.png" });
 
         var text = YouTrackSubmitter.BuildRecurrenceComment(bundle, contributingADump: false);
 

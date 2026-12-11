@@ -247,15 +247,17 @@ public sealed class RecentPictureCollector : IEvidenceCollector
 
     /// <summary>
     /// The name to attach a picture under: <see cref="ArtifactPrefix"/>, a short hash of the picture's
-    /// bytes, and its own name. Two copies of the same picture therefore share a name, which is how a
-    /// recurrence knows not to attach a picture that its card, or the report it joins, already has
-    /// (see RecurrenceArtifacts.WorthAttaching).
+    /// bytes, and the original file's extension, so the tracker still shows it as a picture. Two copies of
+    /// the same picture therefore share a name whatever their files were called (the image chooser gives
+    /// each download a fresh name), which is how a recurrence knows not to attach a picture that its card,
+    /// or the report it joins, already has (see RecurrenceArtifacts.WorthAttaching). The report names the
+    /// original file.
     /// </summary>
     internal static string ArtifactName(string copyPath, string originalName)
     {
         using var stream = RobustFile.OpenRead(copyPath);
         var hash = Convert.ToHexString(SHA256.HashData(stream))[..12].ToLowerInvariant();
-        return $"{ArtifactPrefix}{hash}-{originalName}";
+        return $"{ArtifactPrefix}{hash}{Path.GetExtension(originalName)}";
     }
 
     private static string Relative(DateTimeOffset when, Reference reference)

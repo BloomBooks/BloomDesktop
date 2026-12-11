@@ -279,7 +279,7 @@ public class RecentPictureCollectorTests
         var expectedName =
             "picture-"
             + Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant()
-            + "-photo.png";
+            + ".png";
         Assert.That(section.Artifacts, Has.Count.EqualTo(1));
         Assert.That(Path.GetFileName(section.Artifacts[0]), Is.EqualTo(expectedName));
         Assert.That(File.ReadAllBytes(section.Artifacts[0]), Is.EqualTo(bytes));
@@ -289,8 +289,9 @@ public class RecentPictureCollectorTests
     }
 
     /// <summary>
-    /// Two copies of the same picture get the same name, so a recurrence can tell that a card already
-    /// has it; a different picture of the same name gets a different one.
+    /// Two copies of the same picture get the same name, even from files with different names (the image
+    /// chooser names each download afresh), so a recurrence can tell that a card already has it; a
+    /// different picture of the same name gets a different one.
     /// </summary>
     [Test]
     public void ArtifactName_DependsOnThePicturesBytes()
@@ -305,8 +306,13 @@ public class RecentPictureCollectorTests
 
         var name = ArtifactName(first, "bird.png");
 
-        Assert.That(name, Does.StartWith(ArtifactPrefix).And.EndWith("-bird.png"));
+        Assert.That(name, Does.StartWith(ArtifactPrefix).And.EndWith(".png"));
         Assert.That(ArtifactName(same, "bird.png"), Is.EqualTo(name));
+        Assert.That(
+            ArtifactName(same, "3f2a9c1e-download.png"),
+            Is.EqualTo(name),
+            "the same picture from a file with another name"
+        );
         Assert.That(ArtifactName(different, "bird.png"), Is.Not.EqualTo(name));
     }
 

@@ -36,7 +36,7 @@ public class RecurrenceArtifactsTests
             new[] { APicture },
             cardAlreadyHasADump: false,
             NoAttachments,
-            new[] { "- [picture-0123456789ab-bird.png](https://bucket/abc) (12.0 MB)" }
+            new[] { "- [picture-0123456789ab.png](https://bucket/abc) (12.0 MB)" }
         );
 
         Assert.That(worth, Is.Empty);
@@ -47,15 +47,15 @@ public class RecurrenceArtifactsTests
     /// tracker refused the upload, and in a recurrence comment whose attachment then failed. A later
     /// recurrence still supplies that picture.
     /// </summary>
-    [TestCase("- `picture-0123456789ab-bird.png` (2.0 MB) — the tracker refused the upload.")]
+    [TestCase("- `picture-0123456789ab.png` (2.0 MB) — the tracker refused the upload.")]
     [TestCase(
-        "**The picture Bloom was working on is added to this card**: `picture-0123456789ab-bird.png`."
+        "**The picture Bloom was working on is added to this card**: `picture-0123456789ab.png`."
     )]
     public void WorthAttaching_PictureOnlyNamedOnTheCard_ReturnsIt(string cardText)
     {
         Assert.That(
             cardText,
-            Does.Contain("picture-0123456789ab-bird.png"),
+            Does.Contain("picture-0123456789ab.png"),
             "sanity check: the card's text names the picture"
         );
 
@@ -92,7 +92,7 @@ public class RecurrenceArtifactsTests
     }
 
     /// <summary>A picture the Doctor attached, named after a hash of its bytes.</summary>
-    private const string APicture = @"C:\outbox\20260831-191534-abc\picture-0123456789ab-bird.png";
+    private const string APicture = @"C:\outbox\20260831-191534-abc\picture-0123456789ab.png";
 
     /// <summary>
     /// A recurrence adds the picture Bloom was working on when the card does not have it, whatever the
@@ -105,8 +105,8 @@ public class RecurrenceArtifactsTests
         var worth = RecurrenceArtifacts.WorthAttaching(
             new[] { APicture, @"C:\outbox\20260831-191534-abc\bloom-log.txt" },
             cardHasADump,
-            new[] { "picture-ba9876543210-bird.png", "bloom-1.dmp" },
-            new[] { "A comment linking [picture-ba9876543210-bird.png](https://example.com)" }
+            new[] { "picture-ba9876543210.png", "bloom-1.dmp" },
+            new[] { "A comment linking [picture-ba9876543210.png](https://example.com)" }
         );
 
         Assert.That(worth, Is.EqualTo(new[] { APicture }));
@@ -121,7 +121,7 @@ public class RecurrenceArtifactsTests
         var worth = RecurrenceArtifacts.WorthAttaching(
             new[] { APicture },
             cardAlreadyHasADump: false,
-            new[] { "picture-0123456789ab-bird.png" },
+            new[] { "picture-0123456789ab.png" },
             NoText
         );
 
