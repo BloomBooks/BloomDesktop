@@ -124,11 +124,10 @@ export function restoreSelectionAfterMarkup(
     if (!editor) {
         return;
     }
-    const selection = editor.getSelection();
     if (editableDiv.contains(editableDiv.ownerDocument.activeElement)) {
-        selection.selectBookmarks(saved.bookmarks);
+        editor.getSelection().selectBookmarks(saved.bookmarks);
     } else {
-        removeMarkersFromUnfocusedBox(editor, selection, saved.bookmarks);
+        removeMarkersFromUnfocusedBox(editor, saved.bookmarks);
     }
 }
 
@@ -136,32 +135,23 @@ export function restoreSelectionAfterMarkup(
  * Take the marker spans out of a box that has lost the focus, without selecting anything.
  *
  * CKEditor keeps a copy of that box's selection: it locked one when the box lost the focus, to put
- * the caret back when the box gets it again. The copy was taken while the marker spans were in the
- * box, so once they are gone its ranges point at children that are no longer there, and CKEditor's
- * next undo snapshot of the box throws when the person clicks back in it (BL-17447). So the locked
- * copy's ranges are moved to where the caret was, as selecting the bookmarks would have left them.
+ * the caret back when the box gets it again without a click. The copy was taken while the marker
+ * spans were in the box, so once they are gone its ranges point at children that are no longer
+ * there, and CKEditor's next undo snapshot of the box throws when the person clicks back in it
+ * (BL-17447). Nor could the copy be moved to the caret's place and kept: the caller then merges the
+ * text nodes that the spans split (mergeAdjacentTextNodes), and CKEditor's ranges do not follow such
+ * changes. So the copy is dropped. A click back in the box puts the caret where the person clicks,
+ * as it always did; a box that gets the focus back without a click (Tab) gets the caret where the
+ * browser puts it.
  */
 function removeMarkersFromUnfocusedBox(
     editor: CKEDITOR.editor,
-    selection: CKEDITOR.dom.selection | null,
     bookmarks: unknown[],
 ): void {
-    const caretPlaces = bookmarks.map((bookmark) => {
-        const place = editor.createRange();
-        place.moveToBookmark(bookmark as object); // removes its marker spans
-        return place;
-    });
-    if (!selection?.isLocked || caretPlaces.length === 0) {
-        return;
+    for (const bookmark of bookmarks) {
+        editor.createRange().moveToBookmark(bookmark as object); // removes its marker spans
     }
-    // A locked selection's getRanges() gives the ranges that the lock holds. The lock and the
-    // bookmarks both come from the caret, so they normally pair one to one; a range left over
-    // takes the last caret place.
-    selection.getRanges().forEach((locked: CKEDITOR.dom.range, i: number) => {
-        const place = caretPlaces[i] ?? caretPlaces[caretPlaces.length - 1];
-        locked.setStart(place.startContainer, place.startOffset);
-        locked.setEnd(place.endContainer, place.endOffset);
-    });
+    editor.unlockSelection(false); // drops the copy without selecting anything
 }
 
 /**
