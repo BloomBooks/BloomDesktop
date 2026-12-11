@@ -19,9 +19,9 @@ import {
 import { setBookAppearance } from "../helpers/bookSettings";
 import {
     getUpdateBookProgressCount,
+    isUpdateBookProgressShowing,
     readPageLayoutUpdateLevel,
     startCountingUpdateBookProgress,
-    waitForPageLayoutUpdateRecorded,
 } from "../helpers/pageLayoutUpdate";
 import { setPageSize } from "../helpers/pageSize";
 import {
@@ -59,6 +59,25 @@ async function waitForBookToNeedUpdate(bookFolder: string): Promise<void> {
         .toBe("0");
 }
 
+/**
+ * Check, at the moment a Publish tool has just opened, that the page layout update had already
+ * finished: its progress dialog is gone, and the saved book records the update. Bloom saves the
+ * book at the end of the update, before the dialog closes, and opens the tool only once the dialog
+ * has closed, so neither of these needs a wait.
+ */
+async function expectUpdateFinishedBeforeToolOpened(
+    page: Page,
+    bookFolder: string,
+): Promise<void> {
+    expect(
+        await isUpdateBookProgressShowing(page),
+        "The Publish tool opened while the Update Book dialog was still showing.",
+    ).toBe(false);
+    expect(
+        Number(readPageLayoutUpdateLevel(bookFolder)),
+        "The Publish tool opened before the saved book recorded that its pages were brought up to date.",
+    ).toBeGreaterThan(0);
+}
 test("a page size change makes PDF & Print update the book first, and Web then does not [Test Case ID 834]", async ({
     page,
 }) => {
@@ -70,7 +89,7 @@ test("a page size change makes PDF & Print update the book first, and Web then d
         await choosePublishToolCountingUpdates(page, "PDF & Print"),
         "PDF & Print should have brought the book's pages up to date, behind the Update Book dialog, before it opened.",
     ).toBeGreaterThan(0);
-    await waitForPageLayoutUpdateRecorded(bookFolder);
+    await expectUpdateFinishedBeforeToolOpened(page, bookFolder);
 
     expect(
         await choosePublishToolCountingUpdates(page, "Web"),
@@ -89,7 +108,7 @@ test("a theme change makes PDF & Print update the book first [Test Case ID 834]"
         await choosePublishToolCountingUpdates(page, "PDF & Print"),
         "PDF & Print should have brought the book's pages up to date, behind the Update Book dialog, before it opened.",
     ).toBeGreaterThan(0);
-    await waitForPageLayoutUpdateRecorded(bookFolder);
+    await expectUpdateFinishedBeforeToolOpened(page, bookFolder);
 });
 
 for (const source of [
