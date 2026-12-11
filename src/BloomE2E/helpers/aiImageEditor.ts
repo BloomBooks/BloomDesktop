@@ -10,7 +10,7 @@ import {
     type Locator,
     type Page,
 } from "@playwright/test";
-import { getUiString } from "./api";
+import { apiPost, getUiString } from "./api";
 import { editablePageFrame } from "./bookMaking";
 import {
     clickCanvasElementMenuItem,
@@ -389,6 +389,105 @@ export async function readDummyBanner(
                 white++;
         return { darkShare: dark / count, whiteShare: white / width, width };
     });
+}
+
+/** How Bloom answered aiImageEditor/launch. */
+export interface IAiImageEditorLaunch {
+    status: number;
+    /** Where the editor app is served, relative to Bloom's own origin. */
+    editorUrl?: string;
+    /** The token that every later call of the editor to Bloom's file endpoint presents. */
+    sessionToken?: string;
+    /** The whole reply, so that a failure can say what Bloom sent. */
+    body: string;
+}
+
+/**
+ * Ask Bloom to open an AI image editor session for the selected book, as the overlay does first
+ * when a person chooses "Edit with AI...". Throws when Bloom refuses, with its status and message:
+ * the refusal worth knowing is 503 "The AI Image Editor is not included in this build of Bloom",
+ * which means the build did not stage the editor app into browser/aiImageEditor. Each call ends
+ * the previous session, as reopening the editor does.
+ */
+export async function launchAiImageEditorSession(
+    page: Page,
+): Promise<IAiImageEditorLaunch> {
+    const reply = await apiPost(page, "aiImageEditor/launch");
+    const launchData = JSON.parse(reply.body) as {
+        editorUrl?: string;
+        sessionToken?: string;
+    };
+    return {
+        status: reply.status,
+        editorUrl: launchData.editorUrl,
+        sessionToken: launchData.sessionToken,
+        body: reply.body,
+    };
+}
+
+/**
+ * Load the editor app at `editorUrl` in an iframe, as the overlay does (aiImageEditorOverlay.ts
+ * adds ?mode=bloom-iframe), and wait for the app's own "ready" message on the
+ * "bloom-ai-image-tools" channel. The app posts it only once its HTML and scripts have loaded and
+ * its host component has mounted, so it shows that the app booted, where an iframe that loaded a
+ * 404 page would stay silent. Returns rather than throws, so that the caller's assertion says why
+ * it gave up. The iframe is off-screen and is removed again either way.
+ *
+ * This stops short of the overlay: it answers no "ready" with "init", so the editor shows no book.
+ * Opening the editor the way a person does is openAiImageEditorFromPicture.
+ */
+export async function bootAiImageEditorInIframe(
+    page: Page,
+    editorUrl: string,
+    timeoutMs = slowed(30000),
+): Promise<{ booted: boolean; detail: string }> {
+    return page.evaluate(
+        async (args: { editorUrl: string; timeoutMs: number }) => {
+            const iframeUrl = new URL(args.editorUrl, window.location.href);
+            iframeUrl.searchParams.set("mode", "bloom-iframe");
+            return new Promise<{ booted: boolean; detail: string }>(
+                (resolve) => {
+                    const iframe = document.createElement("iframe");
+                    iframe.style.cssText =
+                        "position:fixed;left:-99999px;top:0;width:1024px;height:768px;border:0;";
+                    let settled = false;
+                    const finish = (booted: boolean, detail: string) => {
+                        if (settled) return;
+                        settled = true;
+                        window.removeEventListener("message", onMessage);
+                        clearTimeout(timer);
+                        iframe.remove();
+                        resolve({ booted, detail });
+                    };
+                    const onMessage = (event: MessageEvent) => {
+                        if (event.source !== iframe.contentWindow) return;
+                        const data = event.data as {
+                            channel?: string;
+                            type?: string;
+                        };
+                        if (
+                            data?.channel === "bloom-ai-image-tools" &&
+                            data?.type === "ready"
+                        )
+                            finish(true, "the editor posted its ready message");
+                    };
+                    const timer = setTimeout(
+                        () =>
+                            finish(
+                                false,
+                                `The editor app at ${iframeUrl.pathname} posted no ready message within ` +
+                                    `${args.timeoutMs} ms, so it did not boot.`,
+                            ),
+                        args.timeoutMs,
+                    );
+                    window.addEventListener("message", onMessage);
+                    iframe.src = iframeUrl.toString();
+                    document.body.appendChild(iframe);
+                },
+            );
+        },
+        { editorUrl, timeoutMs },
+    );
 }
 
 /** Close the editor with its own Cancel button, and wait until Bloom has taken its overlay down. */

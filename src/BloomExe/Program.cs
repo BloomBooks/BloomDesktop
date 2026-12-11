@@ -376,6 +376,8 @@ namespace Bloom
                     }
                 }
 
+                ReportStartupProblemIfAnE2eTestAsked();
+
 #if DEBUG
                 if (args.Length > 0)
                 {
@@ -2411,7 +2413,11 @@ namespace Bloom
                     server?.ApiHandler.HasProjectLevelHandlers != true,
                     "ProjectContext.Dispose should already have removed the failed project's API endpoint handlers (BL-16678)"
                 );
-                ProjectContext.ReleaseApplicationLevelProjectState(server);
+                ProjectContext.ReleaseApplicationLevelProjectState(
+                    server,
+                    _applicationContainer?.BookSelection,
+                    _applicationContainer?.BookRenamedEvent
+                );
             }
             catch (Exception e)
             {
@@ -3550,6 +3556,30 @@ Anyone looking specifically at our issue tracking system can read what you sent 
         // dialog nobody can dismiss and hanging the whole run. See NonFatalProblem.Report,
         // FatalExceptionHandler, and BloomAssertListener (which does the same for Debug.Assert).
         public static bool RunningE2eTests { get; set; }
+
+        /// <summary>The variable that <see cref="ReportStartupProblemIfAnE2eTestAsked"/> reads.</summary>
+        private const string kReportStartupProblemVariable = "BLOOM_E2E_REPORT_STARTUP_PROBLEM";
+
+        /// <summary>
+        /// Under --e2e, reports a problem that a person would see as a dialog when the test that
+        /// launched Bloom set <see cref="kReportStartupProblemVariable"/> to 1, so that the e2e
+        /// fixture's startup check can be tested (would-be-dialog-startup.spec.ts). Bloom reads the
+        /// variable only under --e2e, so nothing in a user's environment can make it report one.
+        /// </summary>
+        private static void ReportStartupProblemIfAnE2eTestAsked()
+        {
+            if (
+                !RunningE2eTests
+                || Environment.GetEnvironmentVariable(kReportStartupProblemVariable) != "1"
+            )
+                return;
+            NonFatalProblem.Report(
+                ModalIf.All,
+                PassiveIf.None,
+                "Test of a problem reported while Bloom starts.",
+                skipSentryReport: true
+            );
+        }
 
         // Show UI for development and testing which isn't shown to the user.
         // e.g. the gfx/wv2 labels and the experimental feature checkbox for wv2.

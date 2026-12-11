@@ -4353,8 +4353,12 @@ namespace Bloom.Book
             // book had it. Comparing OuterXml would report a change on every visit to such a page.
             var pageAsTheBookHadIt = pageToSaveToDisk.GetXmlIgnoringAttributeOrder();
 
+            // On the page as the browser sent it, before anything is taken from it: the browser
+            // gives every picture an alt saying it is missing or loading slowly, and a full save
+            // gathers the data div from this page (a custom cover's whole marginBox among it), not
+            // from the copy that goes into the book.
+            HtmlDom.SetImageAltAttrsFromDescriptions(pageFromEditedDom, Language1Tag);
             HtmlDom.ProcessPageAfterEditing(pageToSaveToDisk, pageFromEditedDom);
-            HtmlDom.SetImageAltAttrsFromDescriptions(pageToSaveToDisk, Language1Tag);
             // The user's permission to edit the sentence about the original book was good for
             // one look at the page, so the copy that goes back into the book holds their wording
             // as text they cannot type in. Before the comparison, because the book's copy is

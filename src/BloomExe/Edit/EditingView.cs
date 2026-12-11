@@ -44,6 +44,7 @@ namespace Bloom.Edit
         private readonly PasteCommand _pasteCommand;
         private readonly UndoCommand _undoCommand;
         private readonly ControlKeyEvent _controlKeyEvent;
+        private readonly BookRenamedEvent _bookRenamedEvent;
         private readonly SignLanguageApi _signLanguageApi;
         private readonly CopyrightAndLicenseApi _copyrightAndLicenseApi;
         private Color _enabledToolbarColor = Palette.DarkTextAgainstBackgroundColor;
@@ -130,6 +131,7 @@ namespace Bloom.Edit
             _pasteCommand = pasteCommand;
             _undoCommand = undoCommand;
             _controlKeyEvent = controlKeyEvent;
+            _bookRenamedEvent = bookRenamedEvent;
             _webSocketServer = model.EditModelSocketServer;
             _pageListApi = pageListApi;
             _editButtonsUpdateTimer = new Timer();
@@ -1493,8 +1495,16 @@ namespace Bloom.Edit
             );
         }
 
+        /// <summary>
+        /// Called when the collection this view belongs to closes (its ProjectContext disposes the
+        /// scope that made it). Stops the timers and takes back every hook this view put on objects
+        /// that outlive it, such as the application-wide BookRenamedEvent: a view left subscribed
+        /// after a reopen (a UI language change does one) would go on answering renames.
+        /// </summary>
         public void Dispose()
         {
+            _bookRenamedEvent.Unsubscribe(HandleBookRenamedOnUiThread);
+
             if (_hostFormForEvents != null)
             {
                 _hostFormForEvents.Activated -= ParentForm_Activated;

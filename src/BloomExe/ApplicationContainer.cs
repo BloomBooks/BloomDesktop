@@ -22,6 +22,10 @@ namespace Bloom
     {
         private IContainer _container;
 
+        // The one BookRenamedEvent: every lifetime scope, each collection's included, resolves this
+        // same instance.
+        private readonly BookRenamedEvent _bookRenamedEvent = new BookRenamedEvent();
+
         public ApplicationContainer()
         {
             var builder = new ContainerBuilder();
@@ -57,12 +61,11 @@ namespace Bloom
                 .Register<BookThumbNailer>(c => new BookThumbNailer(c.Resolve<HtmlThumbNailer>()))
                 .SingleInstance();
 
-            var bookRenameEvent = new BookRenamedEvent();
-            builder.Register(c => bookRenameEvent).AsSelf().InstancePerLifetimeScope();
+            builder.Register(c => _bookRenamedEvent).AsSelf().InstancePerLifetimeScope();
             builder.Register<BookSelection>(c => new BookSelection()).SingleInstance();
             builder
                 .Register<BloomServer>(c => new BloomServer(
-                    new RuntimeImageProcessor(bookRenameEvent),
+                    new RuntimeImageProcessor(_bookRenamedEvent),
                     c.Resolve<BookSelection>()
                 ))
                 .SingleInstance();
@@ -142,6 +145,14 @@ namespace Bloom
             // are static and know nothing about a project.
             ExternalLinkController.RegisterWithApiHandler(server.ApiHandler);
             server.ApiHandler.RecordApplicationLevelHandlers();
+
+            // BookSelection and BookRenamedEvent outlast every collection, but objects that belong to
+            // one collection subscribe to them, and some never unsubscribe. Record our own subscribers
+            // (BloomServer and its image cache, which subscribed as the server was resolved above), so
+            // that ProjectContext.ReleaseApplicationLevelProjectState can remove everyone else's when
+            // a collection closes. (BL-17439)
+            BookSelection.RecordApplicationLevelSubscribers();
+            _bookRenamedEvent.RecordApplicationLevelSubscribers();
         }
 
         /// <summary>
@@ -162,6 +173,16 @@ namespace Bloom
         internal ProblemReportApi ProblemReportApi => _container.Resolve<ProblemReportApi>();
 
         public BloomServer BloomServer => _container.Resolve<BloomServer>();
+
+        /// <summary>
+        /// The one BookSelection, shared by every collection opened in this run.
+        /// </summary>
+        public BookSelection BookSelection => _container.Resolve<BookSelection>();
+
+        /// <summary>
+        /// The one BookRenamedEvent, shared by every collection opened in this run.
+        /// </summary>
+        public BookRenamedEvent BookRenamedEvent => _bookRenamedEvent;
 
         public void Dispose()
         {

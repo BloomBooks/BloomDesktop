@@ -19,6 +19,11 @@ House rules:
 
 ---
 
+## 2026-12-10 — `connectToBloom` can't reconnect after a workspace reopen
+
+- **Cut:** After a UI language change reopened the workspace in the same process, the new WebView2 listened for CDP only on `[::1]:8091`. `driveCollectionSettings.mjs` `connectToBloom` connects to `127.0.0.1:<httpPort+2>`, got ECONNREFUSED for 90 s, and reported "No Bloom main window", although `webview2Targets.mjs` (which uses `localhost`) found the page.
+- **Idea:** have `connectToBloom` (and the other run-bloom scripts that hard-code `127.0.0.1`) connect to `localhost`, or try both addresses.
+
 ## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
 
 - **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
@@ -116,19 +121,6 @@ House rules:
   an assertion or delete them. A lint rule (`vitest/expect-expect`) would make it permanent.
 - **Context:** Found while fixing BL-16873; I repaired the shared mock but left that test's
   commented-out assertions alone, so the cut is still open.
-
-## 2026-09-11 — The Bloom log an e2e failure keeps is only reachable by unzipping the trace
-
-- **Cut:** #8343's `keepEvidenceOnFailure` attaches Bloom's `Log.txt` with `testInfo.attach({body})`.
-  The collection copy lands as real files under `test-results/<test>/collection/`, but the log does
-  not land anywhere you can open: it is not in `test-results/<test>/`, not in
-  `playwright-report/data/`, and the run's console prints only its truncated first line. Reading it
-  from the nightly's `e2e-report` artifact meant unzipping `trace.zip` and guessing which
-  `resources/<40-hex>` blob it was.
-- **Idea:** write it with `testInfo.outputPath("bloom-log.txt")` and attach by `path`, so it sits
-  beside `collection/` as a plain file in the artifact.
-- **Context:** hit while reading the 2026-09-11 nightly for the cover-title failure
-  (`src/BloomE2E/AUTOMATION-DEBT.md`); cost about ten minutes of hunting.
 
 ## 2026-09-11 — switchWorkspaceTab.mjs drives whichever Bloom page it happens to find first
 
