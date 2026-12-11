@@ -686,7 +686,25 @@ window.showWorkspaceInitializationFailure = function(message) {
             _webSocketServer.SendString("book-selection", "changed", result);
         }
 
-        string _tempBookInfoHtmlPath;
+        InMemoryHtmlFile _bookInfoHtmlFile;
+
+        /// <summary>
+        /// Make the page that the Collections tab shows for a book's ReadMe-xx.md. The server
+        /// serves it as if it were a file in the book's folder, so that the Markdown's relative
+        /// links, such as a picture in a template's ReadMeImages folder, find their files there.
+        /// </summary>
+        public static InMemoryHtmlFile MakeAboutBookHtmlFile(string mdPath, string bookFolderPath)
+        {
+            var html = string.Format(
+                "<html><head><meta charset=\"utf-8\"/></head><body>{0}</body></html>",
+                Markdig.Markdown.ToHtml(RobustFile.ReadAllText(mdPath))
+            );
+            return BloomServer.MakeInMemoryHtmlFileInFolder(
+                bookFolderPath,
+                Path.GetFileNameWithoutExtension(mdPath),
+                html
+            );
+        }
 
         public string GetCurrentSelectedBookInfo(bool forceNotSaveable = false)
         {
@@ -707,19 +725,12 @@ window.showWorkspaceInitializationFailure = function(message) {
                 }
                 else if (RobustFile.Exists(book.AboutBookMdPath))
                 {
-                    var mdContent = RobustFile.ReadAllText(book.AboutBookMdPath);
-                    var htmlContent = string.Format(
-                        "<html><head><meta charset=\"utf-8\"/></head><body>{0}</body></html>",
-                        Markdig.Markdown.ToHtml(mdContent)
-                    );
-                    if (_tempBookInfoHtmlPath != null && RobustFile.Exists(_tempBookInfoHtmlPath))
-                        RobustFile.Delete(_tempBookInfoHtmlPath);
-                    _tempBookInfoHtmlPath = Path.Combine(
-                        Path.GetTempPath(),
-                        Path.GetFileNameWithoutExtension(book.AboutBookMdPath) + ".html"
-                    );
-                    RobustFile.WriteAllText(_tempBookInfoHtmlPath, htmlContent);
-                    aboutBookInfoUrl = _tempBookInfoHtmlPath.ToLocalhost();
+                    var file = MakeAboutBookHtmlFile(book.AboutBookMdPath, book.FolderPath);
+                    // The same ReadMe gets the same address, which must stay served.
+                    if (_bookInfoHtmlFile != null && _bookInfoHtmlFile.Key != file.Key)
+                        _bookInfoHtmlFile.Dispose();
+                    _bookInfoHtmlFile = file;
+                    aboutBookInfoUrl = file.Key;
                 }
             }
 
