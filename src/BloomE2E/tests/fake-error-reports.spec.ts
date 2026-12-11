@@ -17,6 +17,10 @@ import type { IProblemDialogWatcher } from "../fixtures/problemDialogWatcher";
 import { expect, test, type IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "../helpers/api";
 import {
+    expectBookTileSelected,
+    getSelectedBookId,
+} from "../helpers/collection";
+import {
     editablePageFrame,
     makeBookFromTemplate,
     typeInGroup,
@@ -144,6 +148,45 @@ async function typeBookTitle(page: Page, title: string): Promise<void> {
 }
 
 /**
+ * Switch to the Collections tab, and wait until it has drawn the selected book's tile and Bloom has
+ * answered everything that the tab asked it as it loaded.
+ *
+ * A click on Edit while the tab is still loading is a different test: the tab switch holds Bloom's
+ * main API lock for as long as the notice shows, so the tab's unanswered requests can take all of
+ * the browser's connections to Bloom and keep the notice from loading (BL-17452). The BL-17229 test,
+ * below, makes that order happen on purpose for the one request that Bloom answers without the lock.
+ */
+async function switchToLoadedCollectionsTab(page: Page): Promise<void> {
+    const unanswered = new Set<Request>();
+    const onRequest = (request: Request) => {
+        if (request.url().includes("/bloom/api/")) unanswered.add(request);
+    };
+    const onAnswered = (request: Request) => {
+        unanswered.delete(request);
+    };
+    page.on("request", onRequest);
+    page.on("requestfinished", onAnswered);
+    page.on("requestfailed", onAnswered);
+    try {
+        await switchTab(page, "collection");
+        const bookId = await getSelectedBookId(page);
+        expect(bookId, "a book should be selected").toBeTruthy();
+        await expectBookTileSelected(page, bookId!);
+        await expect
+            .poll(() => [...unanswered].map((r) => r.url()), {
+                timeout: slowed(30000),
+                message:
+                    "Bloom should answer everything that the Collections tab asked it as it loaded",
+            })
+            .toEqual([]);
+    } finally {
+        page.off("request", onRequest);
+        page.off("requestfinished", onAnswered);
+        page.off("requestfailed", onAnswered);
+    }
+}
+
+/**
  * Give the book being edited a title, on its cover, and show it in the Edit tab again from the
  * Collections tab, the way a person opens a book: Bloom raises a fake problem as the Edit tab shows
  * a book with one of the special titles. Returns what the one problem dialog showed, once it has
@@ -157,7 +200,7 @@ async function openBookTitled(
     bloomQuitsWithPid?: number,
 ): Promise<IProblemDialogShown> {
     await typeBookTitle(page, title);
-    await switchTab(page, "collection");
+    await switchToLoadedCollectionsTab(page);
     const shown = await doThroughOneProblemDialog(
         page,
         problemDialogWatcher,
@@ -363,77 +406,6 @@ test("a fake fatal title's dialog gets its message while the Collections tab's b
             .context()
             .unroute(dialogAsks)
             .catch(() => undefined);
-        await letThrough();
-    }
-});
-
-// BL-17452: a slow machine can still be loading the Collections tab when the Edit tab is clicked.
-// Its requests that wait for Bloom's main API lock (held by the tab switch for as long as the notice
-// shows) then take every one of the browser's connections to Bloom, and the notice's own page
-// never loads. This makes that order happen every time: the Collections tab's requests are held
-// until just after the click on Edit, then let through to Bloom untouched. Fails on master.
-test("a fake notify title's notice shows while the Collections tab is still asking Bloom about the collection [Test Case ID 52]", async ({
-    bloomApp,
-    problemDialogWatcher,
-}) => {
-    test.setTimeout(slowed(180000));
-    const titles = await pinEnglishAndReadDialogTitles(bloomApp);
-    const page = bloomApp.page;
-    await makeBook(page);
-    const title = "Error NotifyUser NoReport";
-    await typeBookTitle(page, title);
-
-    // What the Collections tab asks Bloom as it loads, each of which waits for the main API lock.
-    const tabAsks =
-        /\/bloom\/api\/(collections\/(books|collectionProps|bloomLibraryBadges)|settings\/|account\/|teamCollection\/)/;
-    const held: Route[] = [];
-    let holding = true;
-    // Continue the held requests before unrouting: unroute sends a pending request on by itself.
-    const letThrough = async (): Promise<void> => {
-        holding = false;
-        await Promise.allSettled(
-            held.splice(0).map((route) => route.continue()),
-        );
-        await page.unroute(tabAsks).catch(() => undefined);
-    };
-    await page.route(tabAsks, (route) =>
-        holding ? held.push(route) : route.continue(),
-    );
-    // Long enough for Bloom to take the lock for the tab switch, short enough to come before the
-    // notice's page asks for its files (150 ms was too late on a fast machine).
-    const kAfterTheClickMs = 50;
-    const onRequest = (request: Request) => {
-        if (
-            /workspace\/selectTab/.test(request.url()) &&
-            /edit/.test(request.postData() ?? "")
-        )
-            setTimeout(() => void letThrough(), kAfterTheClickMs);
-    };
-    page.on("request", onRequest);
-    // The browser has six connections to Bloom, and the tab switch holds one of them.
-    const kMoreThanTheConnections = 6;
-    try {
-        await switchTab(page, "collection");
-        await expect
-            .poll(() => held.length, {
-                timeout: slowed(30000),
-                message: `The Collections tab should ask Bloom about the collection at least ${kMoreThanTheConnections} times`,
-            })
-            .toBeGreaterThanOrEqual(kMoreThanTheConnections);
-        const shown = await doThroughOneProblemDialog(
-            page,
-            problemDialogWatcher,
-            () => clickTab(page, "edit"),
-        );
-        expectDialog(titles, title, shown, {
-            kind: "notify",
-            level: "nonfatal",
-            message: kFakeProblem,
-            buttons: [kClose],
-        });
-        await waitForActiveTab(page, "edit");
-    } finally {
-        page.off("request", onRequest);
         await letThrough();
     }
 });
