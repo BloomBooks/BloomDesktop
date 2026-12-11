@@ -465,6 +465,10 @@ public sealed class YouTrackSubmitter : IReportSubmitter
         if (!string.IsNullOrWhiteSpace(bundle.Metadata.RecurrenceNote))
             text.AppendLine(bundle.Metadata.RecurrenceNote);
         text.AppendLine();
+        // Later reports about the same Bloom that were folded into this one are news to the card even
+        // when the problem itself is not, and their files stay in the folder named below, so these
+        // notes are all the card learns of them.
+        var hasFollowOns = AppendFollowOnNotes(text, bundle.Metadata);
         var keptUntil = bundle.Metadata.GatheredAtUtc + ReportOutbox.MaxAge;
         // Two quite different things to say, and saying the wrong one is how a reader gets sent looking
         // for a dump that is not there - or told a dump is "near enough a copy" of nothing at all.
@@ -501,14 +505,19 @@ public sealed class YouTrackSubmitter : IReportSubmitter
             );
             text.AppendLine();
         }
+        // Only a recurrence repeats what the card already says; a follow-on is new information.
+        string whyNotAttached;
+        if (isFollowOn)
+            whyNotAttached = ".";
+        else if (hasFollowOns)
+            whyNotAttached =
+                ", with the full reports of what happened next. The report itself is near enough a copy "
+                + "of the one already on this card.";
+        else
+            whyNotAttached = " - it is near enough a copy of the report already on this card.";
         text.AppendLine(
             $"{whatIsInTheFolder} is on that machine at `{bundle.Directory}` and is not attached"
-                // Only a recurrence repeats what the card already says; a follow-on is new information.
-                + (
-                    isFollowOn
-                        ? "."
-                        : " - it is near enough a copy of the report already on this card."
-                )
+                + whyNotAttached
         );
         text.AppendLine();
         text.AppendLine(
@@ -516,6 +525,22 @@ public sealed class YouTrackSubmitter : IReportSubmitter
                 + $"than {ReportOutbox.MaxBundles} reports before then, so ask sooner rather than later.*"
         );
         return text.ToString();
+    }
+
+    /// <summary>
+    /// Writes the "What happened next to this same Bloom" list of the bundle's follow-on notes, followed
+    /// by a blank line. Writes nothing and returns false when the bundle has none.
+    /// </summary>
+    private static bool AppendFollowOnNotes(StringBuilder text, BundleMetadata metadata)
+    {
+        if (metadata.FollowOnNotes.Count == 0)
+            return false;
+        text.AppendLine("**What happened next to this same Bloom**");
+        text.AppendLine();
+        foreach (var note in metadata.FollowOnNotes)
+            text.AppendLine($"- {note}");
+        text.AppendLine();
+        return true;
     }
 
     /// <summary>
@@ -768,13 +793,8 @@ public sealed class YouTrackSubmitter : IReportSubmitter
 
         // What else went wrong with this same Bloom afterwards. Without this the fold would be worse than
         // the two cards it replaces: the death would be on disk as an attachment and nowhere in the text.
-        if (metadata.FollowOnNotes.Count > 0)
+        if (AppendFollowOnNotes(text, metadata))
         {
-            text.AppendLine("**What happened next to this same Bloom**");
-            text.AppendLine();
-            foreach (var note in metadata.FollowOnNotes)
-                text.AppendLine($"- {note}");
-            text.AppendLine();
             text.AppendLine(
                 "*Each of those was gathered as its own report and is attached, rather than filed as a "
                     + "separate card: they are instalments of one Bloom's failure, not separate problems.*"

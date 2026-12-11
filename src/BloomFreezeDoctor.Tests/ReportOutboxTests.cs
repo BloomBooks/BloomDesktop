@@ -332,6 +332,46 @@ public class ReportOutboxTests
     }
 
     /// <summary>
+    /// Windows reuses process ids, so a report from a later Bloom that was given the id of one that has
+    /// exited is not folded into that Bloom's report: the start times differ. A report from the same
+    /// Bloom, whose start time is read back from the saved metadata, still is.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Enqueue_SameProcessId_FoldsOnlyWhenTheStartTimeMatches(bool mayFile)
+    {
+        var outbox = NewOutbox();
+        var started = new DateTime(2026, 12, 11, 16, 30, 15, 123, DateTimeKind.Utc);
+        QueuedBundle EnqueueFor42(string fingerprint, string reason, DateTime startedUtc) =>
+            outbox.Enqueue(
+                Report(fingerprint, mayFile: mayFile),
+                "BL",
+                "Alpha",
+                reason,
+                processId: 42,
+                processStartedUtc: startedUtc
+            );
+        var first = EnqueueFor42("freezefingerprint", "Frozen", started);
+        _now = _now.AddSeconds(5);
+
+        var sameBloom = EnqueueFor42("deathfingerprint", "DiedWhileFrozen", started);
+        _now = _now.AddSeconds(5);
+        var laterBloom = EnqueueFor42("otherfingerprint", "Frozen", started.AddMinutes(3));
+
+        Assert.That(sameBloom.Directory, Is.EqualTo(first.Directory), "the same Bloom folds in");
+        Assert.That(laterBloom.Directory, Is.Not.EqualTo(first.Directory));
+        Assert.That(laterBloom.Metadata.CommentOnFingerprint, Is.Null);
+        Assert.That(laterBloom.Metadata.FollowOnNotes, Is.Empty);
+        var bundles = outbox.List();
+        Assert.That(bundles, Has.Count.EqualTo(2));
+        Assert.That(
+            bundles.Single(b => b.Directory == first.Directory).Metadata.FollowOnNotes,
+            Has.Count.EqualTo(1),
+            "only the same Bloom's report was folded in"
+        );
+    }
+
+    /// <summary>
     /// An unfiled report that is promoted for sending while a later report from its Bloom is being
     /// folded in is no longer unfiled, so the later report, which may not be filed, does not go out with
     /// it. It keeps a bundle of its own that notes the card it belongs on, as any follow-on that cannot

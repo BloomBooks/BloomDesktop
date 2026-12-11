@@ -126,6 +126,12 @@ public sealed record BundleMetadata
     public int? ProcessId { get; init; }
 
     /// <summary>
+    /// When the Bloom in <see cref="ProcessId"/> started, in UTC. Windows reuses process ids, so a later
+    /// Bloom can get the id of one that has exited; the start time is what tells the two apart.
+    /// </summary>
+    public DateTime? ProcessStartedUtc { get; init; }
+
+    /// <summary>
     /// One line per *further, different* problem the same Bloom had after this report was gathered — the
     /// freeze that then became a death, the crash whose exit was examined afterwards.
     ///

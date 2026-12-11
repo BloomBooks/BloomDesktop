@@ -125,6 +125,32 @@ public class YouTrackSubmitterTests
         Assert.That(text, Does.Not.Contain("No crash dump"));
     }
 
+    /// <summary>
+    /// A recurrence whose report had later reports about the same Bloom folded into it says what happened
+    /// next, since those reports' files stay on the user's machine.
+    /// </summary>
+    [Test]
+    public void BuildRecurrenceComment_BundleHasFollowOns_SaysWhatHappenedNext()
+    {
+        var plain = CommentBundle(new[] { "bloom-log.txt" });
+        var bundle = plain with
+        {
+            Metadata = plain.Metadata with
+            {
+                FollowOnNotes = new[] { "the same Bloom then had a further problem: it died" },
+            },
+        };
+
+        var text = YouTrackSubmitter.BuildRecurrenceComment(bundle, contributingADump: false);
+        var plainText = YouTrackSubmitter.BuildRecurrenceComment(plain, contributingADump: false);
+
+        Assert.That(text, Does.Contain("**This happened again.**"), "setup: a recurrence");
+        Assert.That(text, Does.Contain("What happened next to this same Bloom"));
+        Assert.That(text, Does.Contain("- the same Bloom then had a further problem: it died"));
+        Assert.That(text, Does.Contain("with the full reports of what happened next"));
+        Assert.That(plainText, Does.Not.Contain("What happened next"));
+    }
+
     [Test]
     public void BuildRecurrenceComment_ContributingADump_SaysItIsAttached()
     {

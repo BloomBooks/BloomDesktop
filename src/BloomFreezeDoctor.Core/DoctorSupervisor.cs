@@ -1122,7 +1122,8 @@ public sealed class DoctorSupervisor : IDisposable
             facts.ProcessId,
             // Taken from the verdict rather than from a flag threaded through every caller: this reason is
             // set in exactly one place, ReportNowAsync, and it is set precisely because a person asked.
-            userRequested: verdict.Report == ReportReason.RequestedByPerson
+            userRequested: verdict.Report == ReportReason.RequestedByPerson,
+            processStartedUtc: facts.StartTime.ToUniversalTime()
         );
         // Ending a zombie is only allowed once its evidence is safely on disk, so this is the moment that
         // unlocks it.
