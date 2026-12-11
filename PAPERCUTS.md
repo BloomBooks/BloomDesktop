@@ -19,6 +19,11 @@ House rules:
 
 ---
 
+## 2026-12-10 — `connectToBloom` can't reconnect after a workspace reopen
+
+- **Cut:** After a UI language change reopened the workspace in the same process, the new WebView2 listened for CDP only on `[::1]:8091`. `driveCollectionSettings.mjs` `connectToBloom` connects to `127.0.0.1:<httpPort+2>`, got ECONNREFUSED for 90 s, and reported "No Bloom main window", although `webview2Targets.mjs` (which uses `localhost`) found the page.
+- **Idea:** have `connectToBloom` (and the other run-bloom scripts that hard-code `127.0.0.1`) connect to `localhost`, or try both addresses.
+
 ## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
 
 - **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.

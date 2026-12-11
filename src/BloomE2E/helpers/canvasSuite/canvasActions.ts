@@ -163,6 +163,31 @@ export const getCanvasElementCount = async (
         .count();
 };
 
+/**
+ * Runs `addElement` (an action that adds one canvas element, such as Add Child Bubble)
+ * and returns the index of the element that it added, once that element is the active one.
+ * Bloom appends a new element, so its index is the count before the action. Bloom adds a
+ * child bubble with its parent active and makes the child active only after a short delay
+ * (SetupElements focuses it in a timeout), so right after the count grows the parent is
+ * still the active element.
+ */
+export const addCanvasElementAndWaitForItToBeActive = async (
+    canvasContext: ICanvasTestContext,
+    addElement: () => Promise<void>,
+): Promise<number> => {
+    const elements = canvasContext.pageFrame.locator(
+        canvasSelectors.page.canvasElements,
+    );
+    const newIndex = await elements.count();
+    await addElement();
+    await expect(elements).toHaveCount(newIndex + 1);
+    await expect(
+        elements.nth(newIndex),
+        "the canvas element that was just added should become the active one",
+    ).toHaveAttribute("data-bloom-active", "true", { timeout: slowed(5000) });
+    return newIndex;
+};
+
 export const createCanvasElementWithRetry = async (params: {
     canvasContext: ICanvasPageContext;
     paletteItem: CanvasPaletteItemKey;

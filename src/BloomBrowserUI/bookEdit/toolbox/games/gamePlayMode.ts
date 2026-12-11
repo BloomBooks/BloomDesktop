@@ -1,4 +1,9 @@
-import { prepareActivity, undoPrepareActivity } from "bloom-player";
+import {
+    prepareActivity,
+    setDefaultSoundUrls,
+    setPlayerUrlPrefixFromWindowLocationHref,
+    undoPrepareActivity,
+} from "bloom-player";
 
 // Putting a game page into the Play tab's play mode, and taking it, or a copy of it, out again.
 //
@@ -17,6 +22,13 @@ import { prepareActivity, undoPrepareActivity } from "bloom-player";
 // runtime keeps its play state (including where the author put each draggable) in module variables,
 // and so does this file, so every call has to reach the same copy of both.
 
+// The sounds a game plays for a right or wrong answer when the page does not name its own.
+const defaultGameSoundsBaseUrl = "/bloom/bookEdit/toolbox/games/";
+export const defaultCorrectSoundUrl =
+    defaultGameSoundsBaseUrl + "right_answer.mp3";
+export const defaultWrongSoundUrl =
+    defaultGameSoundsBaseUrl + "wrong_answer.mp3";
+
 // The live page that prepareActivity() has put into play mode, if any.
 let pagePreparedForPlay: HTMLElement | undefined;
 
@@ -33,6 +45,14 @@ export function preparePageForPlay(page: HTMLElement): boolean {
     if (page === pagePreparedForPlay) {
         return false;
     }
+    // prepareActivity starts loading the right- and wrong-answer sounds, so first tell bloom-player's
+    // runtime where the page's book is, which is where it finds the sounds the page names
+    // (data-correct-sound and the like), and which sounds to play when the page names none. Play
+    // works with any tool open, so this cannot be left to the Game tool.
+    setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
+    setPlayerUrlPrefixFromWindowLocationHref(
+        page.ownerDocument.defaultView!.location.href,
+    );
     prepareActivity(page, (_next) => {
         /* nothing to do */
     });
