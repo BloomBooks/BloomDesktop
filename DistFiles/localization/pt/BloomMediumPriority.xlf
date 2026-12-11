@@ -955,6 +955,11 @@
         <target xml:lang="pt-PT" state="final">Dividir</target>
         <note>ID: EditTab.Table.CellMenu.Split</note>
       </trans-unit>
+      <trans-unit id="EditTab.Table.Menu.DragHandle.Tooltip" translate="no">
+        <source xml:lang="en">Click and drag to move the menu out of the way</source>
+        <target xml:lang="pt-PT" state="needs-translation">Click and drag to move the menu out of the way</target>
+        <note>ID: EditTab.Table.Menu.DragHandle.Tooltip</note>
+      </trans-unit>
       <trans-unit id="EditTab.Table.PaintFormat.Command" approved="yes">
         <source xml:lang="en">Paint format</source>
         <target xml:lang="pt-PT" state="final">Pincel de formatação</target>
@@ -975,25 +980,35 @@
         <target xml:lang="pt-PT" state="final">Tamanho</target>
         <note>ID: EditTab.Table.Size.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Grow" approved="yes">
-        <source xml:lang="en">Grow</source>
-        <target xml:lang="pt-PT" state="final">Expandir</target>
-        <note>ID: EditTab.Table.Size.Grow</note>
+      <trans-unit id="EditTab.Table.Size.Expand" translate="no">
+        <source xml:lang="en">Expand</source>
+        <target xml:lang="pt-PT" state="needs-translation">Expand</target>
+        <note>ID: EditTab.Table.Size.Expand</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Hug" approved="yes">
-        <source xml:lang="en">Hug</source>
-        <target xml:lang="pt-PT" state="final">Ajustar ao conteúdo</target>
-        <note>ID: EditTab.Table.Size.Hug</note>
+      <trans-unit id="EditTab.Table.Size.Expand.Tooltip" translate="no">
+        <source xml:lang="en">Grow if possible</source>
+        <target xml:lang="pt-PT" state="needs-translation">Grow if possible</target>
+        <note>ID: EditTab.Table.Size.Expand.Tooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Fixed" approved="yes">
-        <source xml:lang="en">Fixed size</source>
-        <target xml:lang="pt-PT" state="final">Tamanho fixo</target>
-        <note>ID: EditTab.Table.Size.Fixed</note>
+      <trans-unit id="EditTab.Table.Size.Shrink" translate="no">
+        <source xml:lang="en">Shrink</source>
+        <target xml:lang="pt-PT" state="needs-translation">Shrink</target>
+        <note>ID: EditTab.Table.Size.Shrink</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.FixedButton" approved="yes">
-        <source xml:lang="en">mm</source>
-        <target xml:lang="pt-PT" state="final">mm</target>
-        <note>ID: EditTab.Table.Size.FixedButton</note>
+      <trans-unit id="EditTab.Table.Size.Shrink.Tooltip" translate="no">
+        <source xml:lang="en">Fit to contents</source>
+        <target xml:lang="pt-PT" state="needs-translation">Fit to contents</target>
+        <note>ID: EditTab.Table.Size.Shrink.Tooltip</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize" translate="no">
+        <source xml:lang="en">Drag to size</source>
+        <target xml:lang="pt-PT" state="needs-translation">Drag to size</target>
+        <note>ID: EditTab.Table.Size.DragToSize</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize.Tooltip" translate="no">
+        <source xml:lang="en">Drag the divider to change the size</source>
+        <target xml:lang="pt-PT" state="needs-translation">Drag the divider to change the size</target>
+        <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Units.Pixels" approved="yes">
         <source xml:lang="en">{0}px</source>
@@ -2209,34 +2224,34 @@
         <target xml:lang="pt-PT" state="final">Aplicativos têm um tamanho máximo de aproximadamente %1. A estimativa atual para este aplicativo é %0.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.Total</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates" approved="yes">
         <source xml:lang="en">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</source>
-        <target xml:lang="pt-PT" state="needs-translation">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</target>
+        <target xml:lang="pt-PT" state="final">Esta estimativa está acima do limite de tamanho do aplicativo %0 para Android, mas alguns dos tamanhos dos livros são apenas estimativas. Conheça os livros e não escolha menos livros ou livros menores.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverLimitWithEstimates</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount" approved="yes">
         <source xml:lang="en">%0 of %1 books have been measured. The striped ones are estimates.</source>
-        <target xml:lang="pt-PT" state="needs-translation">%0 of %1 books have been measured. The striped ones are estimates.</target>
+        <target xml:lang="pt-PT" state="final">Foram medidos %0 de %1 livros. Os que têm riscas são estimativas.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.MeasuredCount</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix" approved="yes">
         <source xml:lang="en">(actual)</source>
-        <target xml:lang="pt-PT" state="translated">(atual)</target>
+        <target xml:lang="pt-PT" state="final">(atual)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.ActualSuffix</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix">
+      <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix" approved="yes">
         <source xml:lang="en">(estimate)</source>
-        <target xml:lang="pt-PT" state="translated">(estimado)</target>
+        <target xml:lang="pt-PT" state="final">(estimado)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.EstimateSuffix</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.MeasureBooks">
+      <trans-unit id="PublishTab.Apps.MeasureBooks" approved="yes">
         <source xml:lang="en">Measure exact sizes</source>
-        <target xml:lang="pt-PT" state="translated">Medir tamanhos exatos</target>
+        <target xml:lang="pt-PT" state="final">Medir tamanhos exatos</target>
         <note>ID: PublishTab.Apps.MeasureBooks</note>
       </trans-unit>
-      <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip">
+      <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip" approved="yes">
         <source xml:lang="en">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</source>
-        <target xml:lang="pt-PT" state="needs-translation">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</target>
+        <target xml:lang="pt-PT" state="final">Faça os arquivos do BloomPUB para os livros do aplicativo agora, para que os seus tamanhos exatos sejam mostrados. Build também os utilizará.</target>
         <note>ID: PublishTab.Apps.MeasureBooks.Tooltip</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.FailedToAddImage" approved="yes">
@@ -2244,25 +2259,10 @@
         <target xml:lang="pt-PT" state="final">Desculpe, houve um problema ao adicionar a imagem.</target>
         <note>ID: ImageLibrary.FailedToAddImage</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.AboutOpenVerse" approved="yes">
-        <source xml:lang="en">About Openverse</source>
-        <target xml:lang="pt-PT" state="final">Sobre Openverse</target>
-        <note>ID: ImageLibrary.AboutOpenVerse</note>
-      </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer" approved="yes">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
         <target xml:lang="pt-PT" state="final">Estas imagens não são de Bloom ou da SIL. Esta ferramenta solicita imagens adequadas para públicos gerais. No entanto, não podemos garantir que todas as imagens serão inofensivas.</target>
         <note>ID: ImageLibrary.Disclaimer</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.MoreInfo" approved="yes">
-        <source xml:lang="en">More info</source>
-        <target xml:lang="pt-PT" state="final">Mais informação</target>
-        <note>ID: ImageLibrary.MoreInfo</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.OpenVerseDescription" approved="yes">
-        <source xml:lang="en">Openverse searches multiple public repositories for CC-licensed and public domain works.</source>
-        <target xml:lang="pt-PT" state="final">O Openverse pesquisa vários repositórios públicos para trabalhos de domínio público ou licenciado por CC.</target>
-        <note>ID: ImageLibrary.OpenVerseDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading" approved="yes">
         <source xml:lang="en">About Art of Reading</source>
@@ -2584,8 +2584,13 @@
         <target xml:lang="pt-PT" state="final">Funciona bem para alterar uma imagem. Preserva as partes que você não pediu para mudar. Não segue as suas instruções tão bem quanto o Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description" approved="yes">
+        <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
+        <target xml:lang="pt-PT" state="final">Mais rápido que o GPT Image 2.5 Sunburst, mas custa mais.</target>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description" approved="yes">
-        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
+        <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
         <target xml:lang="pt-PT" state="final">Funciona bem para alterar uma imagem. Preserve as partes que você não pediu para mudar. Segue as suas instruções melhor do que as outras opções, mas custa mais.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
       </trans-unit>

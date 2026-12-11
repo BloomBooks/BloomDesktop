@@ -955,6 +955,11 @@
         <target xml:lang="pbu" state="needs-translation">Split</target>
         <note>ID: EditTab.Table.CellMenu.Split</note>
       </trans-unit>
+      <trans-unit id="EditTab.Table.Menu.DragHandle.Tooltip" translate="no">
+        <source xml:lang="en">Click and drag to move the menu out of the way</source>
+        <target xml:lang="pbu" state="needs-translation">Click and drag to move the menu out of the way</target>
+        <note>ID: EditTab.Table.Menu.DragHandle.Tooltip</note>
+      </trans-unit>
       <trans-unit id="EditTab.Table.PaintFormat.Command">
         <source xml:lang="en">Paint format</source>
         <target xml:lang="pbu" state="needs-translation">Paint format</target>
@@ -975,25 +980,35 @@
         <target xml:lang="pbu" state="needs-translation">Size</target>
         <note>ID: EditTab.Table.Size.Label</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Grow">
-        <source xml:lang="en">Grow</source>
-        <target xml:lang="pbu" state="needs-translation">Grow</target>
-        <note>ID: EditTab.Table.Size.Grow</note>
+      <trans-unit id="EditTab.Table.Size.Expand" translate="no">
+        <source xml:lang="en">Expand</source>
+        <target xml:lang="pbu" state="needs-translation">Expand</target>
+        <note>ID: EditTab.Table.Size.Expand</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Hug">
-        <source xml:lang="en">Hug</source>
-        <target xml:lang="pbu" state="needs-translation">Hug</target>
-        <note>ID: EditTab.Table.Size.Hug</note>
+      <trans-unit id="EditTab.Table.Size.Expand.Tooltip" translate="no">
+        <source xml:lang="en">Grow if possible</source>
+        <target xml:lang="pbu" state="needs-translation">Grow if possible</target>
+        <note>ID: EditTab.Table.Size.Expand.Tooltip</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.Fixed">
-        <source xml:lang="en">Fixed size</source>
-        <target xml:lang="pbu" state="needs-translation">Fixed size</target>
-        <note>ID: EditTab.Table.Size.Fixed</note>
+      <trans-unit id="EditTab.Table.Size.Shrink" translate="no">
+        <source xml:lang="en">Shrink</source>
+        <target xml:lang="pbu" state="needs-translation">Shrink</target>
+        <note>ID: EditTab.Table.Size.Shrink</note>
       </trans-unit>
-      <trans-unit id="EditTab.Table.Size.FixedButton">
-        <source xml:lang="en">mm</source>
-        <target xml:lang="pbu" state="needs-translation">mm</target>
-        <note>ID: EditTab.Table.Size.FixedButton</note>
+      <trans-unit id="EditTab.Table.Size.Shrink.Tooltip" translate="no">
+        <source xml:lang="en">Fit to contents</source>
+        <target xml:lang="pbu" state="needs-translation">Fit to contents</target>
+        <note>ID: EditTab.Table.Size.Shrink.Tooltip</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize" translate="no">
+        <source xml:lang="en">Drag to size</source>
+        <target xml:lang="pbu" state="needs-translation">Drag to size</target>
+        <note>ID: EditTab.Table.Size.DragToSize</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.DragToSize.Tooltip" translate="no">
+        <source xml:lang="en">Drag the divider to change the size</source>
+        <target xml:lang="pbu" state="needs-translation">Drag the divider to change the size</target>
+        <note>ID: EditTab.Table.Size.DragToSize.Tooltip</note>
       </trans-unit>
       <trans-unit id="EditTab.Table.Units.Pixels">
         <source xml:lang="en">{0}px</source>
@@ -2244,25 +2259,10 @@
         <target xml:lang="pbu" state="needs-translation">Sorry, there was a problem adding the image.</target>
         <note>ID: ImageLibrary.FailedToAddImage</note>
       </trans-unit>
-      <trans-unit id="ImageLibrary.AboutOpenVerse">
-        <source xml:lang="en">About Openverse</source>
-        <target xml:lang="pbu" state="needs-translation">About Openverse</target>
-        <note>ID: ImageLibrary.AboutOpenVerse</note>
-      </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
         <target xml:lang="pbu" state="needs-translation">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</target>
         <note>ID: ImageLibrary.Disclaimer</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.MoreInfo">
-        <source xml:lang="en">More info</source>
-        <target xml:lang="pbu" state="needs-translation">More info</target>
-        <note>ID: ImageLibrary.MoreInfo</note>
-      </trans-unit>
-      <trans-unit id="ImageLibrary.OpenVerseDescription">
-        <source xml:lang="en">Openverse searches multiple public repositories for CC-licensed and public domain works.</source>
-        <target xml:lang="pbu" state="needs-translation">Openverse searches multiple public repositories for CC-licensed and public domain works.</target>
-        <note>ID: ImageLibrary.OpenVerseDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading">
         <source xml:lang="en">About Art of Reading</source>
@@ -2584,9 +2584,14 @@
         <target xml:lang="pbu" state="needs-translation">Good for changing an image. It leaves alone the parts you did not ask it to change. It does not follow your instructions quite as well as Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
+      <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
+        <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
+        <target xml:lang="pbu" state="needs-translation">Faster than GPT Image 2.5 Sunburst, but costs more.</target>
+        <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
+      </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
-        <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
-        <target xml:lang="pbu" state="needs-translation">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</target>
+        <source xml:lang="en">Follows your instructions better than the others here, but costs more.</source>
+        <target xml:lang="pbu" state="needs-translation">Follows your instructions better than the others here, but costs more.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description">
