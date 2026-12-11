@@ -5218,7 +5218,9 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // Whether the element that importRecordingAsync will name its file after already has a
-    // recording.
+    // recording. This does not use audioExistsForIdsAsync, which answers false when the request
+    // fails: here that would replace a recording without asking, so a failed request rejects
+    // and the import does not start.
     private async doesImportTargetHaveRecordingAsync(): Promise<boolean> {
         await this.ensureHighlightIsOnTheCurrentPageAsync();
         const targetId = this.getCurrentAudioSentence()?.id;

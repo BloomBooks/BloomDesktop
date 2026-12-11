@@ -475,7 +475,7 @@ export async function replaceNarrationByImport(
  * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
  * import; each caller waits for the result it expects.
  */
-export async function clickImportRecording(
+async function clickImportRecording(
     page: Page,
     groupSelector: string,
     languageTag: string,
