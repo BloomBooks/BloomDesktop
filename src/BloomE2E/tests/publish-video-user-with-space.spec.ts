@@ -10,6 +10,14 @@
 // Bloom puts the files it records, mixes and merges the video in. It records a short narrated
 // book as a video, the way a person does with the Record button, and checks that Bloom finished
 // it there.
+//
+// The same test automates the manual test "Comma Decimal Video Recording" (Test Case ID 240),
+// which records a short video with Windows set to a regional format whose decimal separator is a
+// comma. Bloom runs in the invariant culture whatever the machine's regional format is
+// (UserCulture.UseInvariantCulture, BL-16981), and no code on the way to a video reads the user's
+// format (UserCulture.Current), so the numbers that Bloom writes into ffmpeg's arguments are the
+// same on a comma machine as in this test. The test therefore does not change the machine's
+// culture, which would change it for everything else the developer runs.
 
 import * as fs from "fs";
 import * as Path from "path";
@@ -58,7 +66,7 @@ function filesUnder(folder: string): string[] {
         .map((entry) => Path.join(entry.parentPath, entry.name));
 }
 
-test("Bloom records a narrated book as a video when its temp folder's path has a space [Test Case ID 239]", async ({
+test("Bloom records a narrated book as a video when its temp folder's path has a space [Test Case ID 239] [Test Case ID 240]", async ({
     bloomApp,
 }) => {
     test.setTimeout(slowed(600000));

@@ -96,7 +96,8 @@ export interface ILaunchedBloom {
      * Return the messages of the problems that the Bloom running now reported with
      * NonFatalProblem since the last call, and forget them. Under --e2e Bloom shows such a
      * problem to nobody and writes it to stderr instead, so this is the only place a test can see
-     * it. Each restart starts a new, empty list.
+     * it. Each restart starts a new, empty list. A problem that a person would have seen as a
+     * dialog is not here: see takeWouldBeDialogProblems.
      */
     takeNonFatalProblems: () => string[];
 }
@@ -131,9 +132,10 @@ export interface IRelaunchChanges {
     path?: string;
     /**
      * Environment variables the restarted Bloom runs with besides the test runner's own, replacing
-     * whatever the last restart gave. Bloom passes its environment on to the programs it runs, so
-     * this is how a test points one of them somewhere: helpers/accessibilityChecker.ts points npm
-     * at a copy of Ace by DAISY the test installed (aceByDaisyEnvironment).
+     * whatever the launch (ILaunchBloomOptions.environment) or the last restart gave. Bloom passes
+     * its environment on to the programs it runs, so this is how a test points one of them
+     * somewhere: helpers/accessibilityChecker.ts points npm at a copy of Ace by DAISY the test
+     * installed (aceByDaisyEnvironment).
      */
     environment?: Record<string, string>;
 }
@@ -182,6 +184,12 @@ export interface ICollectionSpec {
      * Andika.
      */
     fonts?: string[];
+    /**
+     * The "Font size when displayed in tools" of Language1, Language2 and Language3, in points,
+     * as the More box of the Languages page of the Settings dialog sets it. 0, or a language this
+     * leaves out, is Auto.
+     */
+    toolFontSizes?: number[];
 }
 
 /** Options for launchBloom. Give exactly one of collectionName and collectionSpec. */
@@ -229,6 +237,13 @@ export interface ILaunchBloomOptions {
      * runner's temp folder.
      */
     tempFolderName?: string;
+    /**
+     * Environment variables this Bloom runs with besides the test runner's own, from its first
+     * launch, as IRelaunchChanges.environment gives them to a restart (which replaces these). A
+     * test that needs Bloom to do something while it starts, before any test runs, asks for it
+     * here: would-be-dialog-startup.spec.ts sets BLOOM_E2E_REPORT_STARTUP_PROBLEM.
+     */
+    environment?: Record<string, string>;
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
     /**
@@ -593,9 +608,9 @@ const PROBE_TIMEOUT_MS = slowed(30000);
  * BLOOM_AUTOMATION_MONITOR, and Bloom reads it itself (see AutomationWindowPlacement.cs):
  * "headless" puts every window off every monitor, a monitor number puts them on that monitor, and
  * anything else, the variable being unset included, leaves Bloom to place its windows as it always
- * does. So the child inherits this process's environment, with three exceptions: BloomSandbox and
- * FEEDBACK, which the function's own comments explain, and BLOOM_AUTOMATION_MONITOR under
- * Playwright's --debug.
+ * does. So the child inherits this process's environment, with four exceptions: BloomSandbox,
+ * FEEDBACK and BLOOM_E2E_REPORT_STARTUP_PROBLEM, which the function's own comments explain, and
+ * BLOOM_AUTOMATION_MONITOR under Playwright's --debug.
  *
  * That last exception is Playwright's --debug (which sets PWDEBUG): stepping through a test whose window
  * nobody can see is pointless, so a debug session clears a "headless" setting, or the "0" that says
@@ -613,10 +628,14 @@ export function environmentForBloom(): NodeJS.ProcessEnv {
     // anyway; a Release Bloom, which is what CI builds, sends them unless FEEDBACK says otherwise
     // (see Program.IsFeedbackOn). Bloom still writes each event to its log, marked as not sent,
     // which is where a test of an event reads it (helpers/analytics.ts).
+    //
+    // BLOOM_E2E_REPORT_STARTUP_PROBLEM is cleared, so that a value left in the shell cannot fail
+    // every worker; a launch that wants it sets it through ILaunchBloomOptions.environment.
     const env: NodeJS.ProcessEnv = {
         ...process.env,
         BloomSandbox: "true",
         FEEDBACK: "off",
+        BLOOM_E2E_REPORT_STARTUP_PROBLEM: "",
     };
     const asked = process.env.BLOOM_AUTOMATION_MONITOR?.trim().toLowerCase();
     if (process.env.PWDEBUG && (asked === "headless" || asked === "0")) {
@@ -822,6 +841,8 @@ export interface ICollectionXmlExtras {
     booksOnWebGoal?: number;
     /** See ICollectionSpec.fonts. */
     fonts?: string[];
+    /** See ICollectionSpec.toolFontSizes. */
+    toolFontSizes?: number[];
 }
 
 /**
@@ -860,6 +881,9 @@ export function makeCollectionXml(
                 `  <DefaultLanguage${index + 1}FontName>${escapeXmlText(extras.fonts?.[index] ?? "Andika")}</DefaultLanguage${index + 1}FontName>` +
                 (extras.rightToLeftLanguages?.includes(tag)
                     ? `\n  <IsLanguage${index + 1}Rtl>true</IsLanguage${index + 1}Rtl>`
+                    : "") +
+                (extras.toolFontSizes?.[index]
+                    ? `\n  <Language${index + 1}BaseUIFontSizeInPoints>${extras.toolFontSizes[index]}</Language${index + 1}BaseUIFontSizeInPoints>`
                     : ""),
         )
         .join("\n");
@@ -1067,8 +1091,40 @@ interface IRunningBloom {
 }
 
 // What Bloom writes to stderr, under --e2e, in place of showing a problem that it reports with
-// NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
+// NonFatalProblem (NonFatalProblem.Report), when a person would at most have seen a toast. The
+// message follows it on the same line.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
+
+// What Bloom writes to stderr, under --e2e, in place of a NonFatalProblem that a person on this
+// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The message and
+// its details follow it on the same line, each of their lines joined to the next by " | ".
+const WOULD_BE_DIALOG_MARKER = "Nonfatal problem (e2e, would show a dialog): ";
+
+// Every would-be dialog from any Bloom this worker started, kept apart from takeNonFatalProblems
+// so that a test that takes its own problems and ignores them cannot swallow one, and kept across
+// restarts, since a Bloom reports problems as it goes down too. A copy that Bloom relaunched itself
+// is not our child, so its reports never reach this list. The fixture fails a test that leaves
+// any, or the worker's setup when Bloom reports one while it starts; a test that expects one takes
+// it with takeWouldBeDialogProblems.
+const wouldBeDialogProblems: string[] = [];
+
+/**
+ * The messages of the problems that Bloom reported with NonFatalProblem since the last call, and
+ * that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom shows them
+ * to nobody, so the fixture fails a test that leaves any, and the worker's setup when Bloom
+ * reports one while it starts.
+ */
+export function takeWouldBeDialogProblems(): string[] {
+    return wouldBeDialogProblems.splice(0);
+}
+
+/**
+ * A copy of the would-be dialogs that no one has taken yet, which stay untaken. For a test of the
+ * fixture itself, which must wait for one to arrive while leaving it for the fixture to find.
+ */
+export function peekWouldBeDialogProblems(): string[] {
+    return [...wouldBeDialogProblems];
+}
 
 // What Bloom writes to stderr, under --e2e, when it finds a change to the book that it held in
 // memory but never wrote (EditingModel.ReportUnwrittenBookChanges), which is lost work whatever
@@ -1091,10 +1147,12 @@ export function takeUnwrittenBookChangeReports(): string[] {
 
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
- * which arrives in chunks that need not end at a line's end. Each problem is kept as the line
- * that carries the marker: the short message that Bloom would show the person. Any details that
- * Bloom writes on the lines after it are left out, because nothing marks where they end among
- * the rest of Bloom's output. A problem whose short message is empty is still kept, as "".
+ * which arrives in chunks that need not end at a line's end. A problem that would have been a
+ * dialog goes to wouldBeDialogProblems, with its details on the same line, instead of the list
+ * that take() returns. Any other problem is kept as the line that carries the marker: the short
+ * message that Bloom would show the person. Any details that Bloom writes on the lines after it
+ * are left out, because nothing marks where they end among the rest of Bloom's output. A
+ * problem whose short message is empty is still kept, as "".
  */
 function makeNonFatalProblemCollector(): {
     addStderr: (chunk: string) => void;
@@ -1102,29 +1160,23 @@ function makeNonFatalProblemCollector(): {
 } {
     let unread = "";
     const problems: string[] = [];
+    // Each marker that Bloom writes, and the list that keeps the text after it.
+    const markedLists: [string, string[]][] = [
+        [UNWRITTEN_BOOK_CHANGES_MARKER, unwrittenBookChangeReports],
+        [WOULD_BE_DIALOG_MARKER, wouldBeDialogProblems],
+        [NON_FATAL_PROBLEM_MARKER, problems],
+    ];
     return {
         addStderr: (chunk) => {
             unread += chunk;
             const lastNewline = unread.lastIndexOf("\n");
             if (lastNewline < 0) return;
             for (const line of unread.substring(0, lastNewline).split("\n")) {
-                const unwrittenAt = line.indexOf(UNWRITTEN_BOOK_CHANGES_MARKER);
-                if (unwrittenAt >= 0)
-                    unwrittenBookChangeReports.push(
-                        line
-                            .substring(
-                                unwrittenAt +
-                                    UNWRITTEN_BOOK_CHANGES_MARKER.length,
-                            )
-                            .trim(),
-                    );
-                const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
-                if (at >= 0)
-                    problems.push(
-                        line
-                            .substring(at + NON_FATAL_PROBLEM_MARKER.length)
-                            .trim(),
-                    );
+                for (const [marker, list] of markedLists) {
+                    const at = line.indexOf(marker);
+                    if (at >= 0)
+                        list.push(line.substring(at + marker.length).trim());
+                }
             }
             unread = unread.substring(lastNewline + 1);
         },
@@ -1228,8 +1280,9 @@ async function startBloomOn(
             if (name.toUpperCase() === "PATH") delete env[name];
         env.PATH = path;
     }
-    // Variables for the programs Bloom runs (IRelaunchChanges.environment). As for PATH, replace
-    // every spelling of each: Windows treats them as one variable.
+    // Variables for Bloom and the programs it runs (ILaunchBloomOptions.environment,
+    // IRelaunchChanges.environment). As for PATH, replace every spelling of each: Windows treats
+    // them as one variable.
     for (const [name, value] of Object.entries(environment ?? {})) {
         for (const existing of Object.keys(env))
             if (existing.toUpperCase() === name.toUpperCase())
@@ -1684,11 +1737,11 @@ export async function launchBloom(
     // The experimental features the Bloom running now was given. A restart may replace them
     // (ILaunchedBloom.restart), so this is a variable rather than a read of the options.
     let experimentalFeatures = options.experimentalFeatures;
-    // Likewise the proxy for Bloom's own internet traffic, the PATH Bloom runs with, and the
-    // variables it passes on to the programs it runs, which only a restart sets.
+    // Likewise the proxy for Bloom's own internet traffic and the PATH Bloom runs with, which only
+    // a restart sets, and the extra environment variables, which a restart may replace.
     let proxy: string | undefined;
     let path: string | undefined;
-    let environment: Record<string, string> | undefined;
+    let environment = options.environment;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -1711,7 +1764,7 @@ export async function launchBloom(
             options.fakeCamera,
             undefined,
             undefined,
-            undefined,
+            environment,
             tempDir,
             options.displayScaling,
         );

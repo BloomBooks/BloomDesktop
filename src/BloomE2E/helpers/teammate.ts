@@ -48,6 +48,7 @@ import {
     createTeamCollection,
     registerTestUser,
     teamCollectionFolderIn,
+    waitForTeamCollectionSyncSince,
     type ITestUser,
 } from "./teamCollection";
 import { switchTab } from "./workspace";
@@ -121,9 +122,10 @@ export function linkToTeamCollection(
  * `sharedFolder`, registered to `user`. `collectionSpec` names the teammate's folder, which should
  * have the Team Collection's name, as joining gives it; its languages are replaced by the Team
  * Collection's settings. The teammate opens the collection twice: the first start registers the
- * user, and the second opens the collection as that user. The first start also syncs the
- * collection with the Team Collection as it opens it, copying the books in. Returns once the
- * teammate's shell page is ready.
+ * user, and the second opens the collection as that user. Each start syncs the collection with the
+ * Team Collection as it opens it, copying in the books that the teammate lacks; the first start may
+ * copy none, since it opens the collection disconnected until the user is registered. Returns once
+ * the second start's sync has ended, so that the teammate's collection holds every book.
  */
 export async function startTeammate(
     sharedFolder: string,
@@ -160,12 +162,18 @@ export async function startTeammate(
             launched.userSettingsDir,
             options.user ?? kTeammateUser,
         );
-        // restart() kills Bloom. Killed in the middle of copying a book in, the first start would
-        // leave a book folder with some of its files and no TeamCollection.status, which the second
-        // start takes for a new local book with the same name as one in the Team Collection. Bloom
-        // says the collection is ready only once its startup sync has ended.
+        // restart() kills Bloom, so let the first start finish opening the collection first. Until
+        // the user is registered it opens the collection disconnected and copies no books in.
         await waitForCollectionReady(firstStart);
+        const restartedAt = new Date();
         await launched.restart();
+        // The second start shows the collection before its sync has copied every book in. A book
+        // listed while it is still being copied can show under an id of Bloom's own making, so a
+        // test that reads the books then sees one of them missing.
+        await waitForTeamCollectionSyncSince(
+            launched.collectionDir,
+            restartedAt,
+        );
         const teammate: ITeammate = {
             page: await attach(),
             collectionDir: launched.collectionDir,

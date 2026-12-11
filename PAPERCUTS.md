@@ -19,6 +19,11 @@ House rules:
 
 ---
 
+## 2026-12-10 — `connectToBloom` can't reconnect after a workspace reopen
+
+- **Cut:** After a UI language change reopened the workspace in the same process, the new WebView2 listened for CDP only on `[::1]:8091`. `driveCollectionSettings.mjs` `connectToBloom` connects to `127.0.0.1:<httpPort+2>`, got ECONNREFUSED for 90 s, and reported "No Bloom main window", although `webview2Targets.mjs` (which uses `localhost`) found the page.
+- **Idea:** have `connectToBloom` (and the other run-bloom scripts that hard-code `127.0.0.1`) connect to `localhost`, or try both addresses.
+
 ## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
 
 - **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
@@ -30,13 +35,6 @@ House rules:
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
 - **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
 - **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
-
-## 2026-12-01 — Reloading Bloom's main WebView2 page over CDP leaves it blank
-
-- **Cut:** Bloom's main view is a temp `.htm` (`/bloom/C%3A/.../Temp/bloomXXXX.htm`) that is gone once loaded, so `page.reload()` over CDP gets a 404 and a blank window, and `switchWorkspaceTab.mjs` then can't find the tabs. Only `launcherControl.mjs --restart` recovers it.
-- **Idea:** Say so in run-bloom's `reference.md`: to reset the UI, switch tabs or `--restart`, never reload. Also note that a background (`--dont-disturb`) Bloom freezes MUI menu fade-outs, so screenshots taken after choosing from a menu show the menu.
-- **Context:** BL-16844 follow-up preflight, taking PR screenshots. Claude Opus 5.5.
-- seen again 2026-12-01: a Vite full reload after a `.tsx` edit does the same ("File not found"), so the AGENTS.md promise that edits reach a running Bloom without a restart doesn't hold for edits that trigger a full reload.
 
 ## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
 

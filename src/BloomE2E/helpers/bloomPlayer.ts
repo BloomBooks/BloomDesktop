@@ -158,6 +158,39 @@ export async function isPreviewOnLastPage(player: Frame): Promise<boolean> {
 }
 
 /**
+ * The link on the page Bloom Player is showing that goes to `address`: a hyperlink in the text
+ * (href), or a navigation button or a book grid's book button (data-href). Bloom Player follows
+ * both kinds alike (handlePageClick in its bloom-player.tsx).
+ */
+export function previewLink(player: Frame, address: string): Locator {
+    return activePreviewPage(player).locator(
+        `[href="${address}"], [data-href="${address}"]`,
+    );
+}
+
+/**
+ * Click `link` on the page Bloom Player is showing, as a reader taps it, and return the id of the
+ * page that Bloom Player then shows, once it has moved there and stopped sliding. A link to
+ * another book makes Bloom Player open that book in the same frame, so the id can be a page of
+ * another book. Fails when the click takes Bloom Player nowhere.
+ */
+export async function followPreviewLink(
+    player: Frame,
+    link: Locator,
+): Promise<string> {
+    const before = await getActivePreviewPageId(player);
+    await link.click();
+    await expect
+        .poll(() => getActivePreviewPageId(player), {
+            timeout: slowed(60000),
+            message: `Clicking the link on page "${before}" did not take Bloom Player to another page.`,
+        })
+        .not.toBe(before);
+    await waitForPreviewTurnToFinish(player);
+    return getActivePreviewPageId(player);
+}
+
+/**
  * Click Bloom Player's Next or Previous arrow once, as a reader does, and return once the page
  * has turned and stopped sliding. Fails when the click does not turn the page.
  */

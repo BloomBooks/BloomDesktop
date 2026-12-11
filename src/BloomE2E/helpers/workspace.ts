@@ -108,7 +108,7 @@ export async function clickTab(
     await waitForBloomToHavePageAsItIs(page);
     const target = page.getByTestId(tabTestId(tab));
     await target.waitFor({ state: "visible", timeout: timeoutMs });
-    await target.click();
+    await target.click({ timeout: timeoutMs });
 }
 
 /**

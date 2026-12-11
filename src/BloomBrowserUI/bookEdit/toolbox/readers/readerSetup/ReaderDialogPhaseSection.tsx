@@ -5,7 +5,11 @@ import { Button } from "@mui/material";
 import * as React from "react";
 import { kBloomBlue } from "../../../../utils/colorUtils";
 import { ReaderSettings, ReaderStage } from "../ReaderSettings";
-import { updateSettings } from "./readerDialogShared";
+import {
+    updateSettings,
+    ILanguageFont,
+    languageTextStyles,
+} from "./readerDialogShared";
 import { cleanSpaceDelimitedList } from "./readerToolsShared";
 import {
     closestCenter,
@@ -33,7 +37,7 @@ const DraggablePhaseRow: React.FunctionComponent<{
     stage: ReaderStage;
     isSelected: boolean;
     useAllowedWords: boolean;
-    fontName: string;
+    languageFont: ILanguageFont;
     onSelect: () => void;
 }> = (props) => {
     const {
@@ -106,7 +110,7 @@ const DraggablePhaseRow: React.FunctionComponent<{
                         line-height: 18px;
                         overflow-wrap: break-word;
                         color: #4a4a4a;
-                        font-family: ${props.fontName};
+                        font-family: ${props.languageFont.name};
                     `}
                 >
                     {props.stage.allowedWordsFile}
@@ -122,7 +126,7 @@ const DraggablePhaseRow: React.FunctionComponent<{
                             line-height: 18px;
                             overflow-wrap: break-word;
                             color: #202020;
-                            font-family: ${props.fontName};
+                            ${languageTextStyles(props.languageFont)}
                         `}
                     >
                         {props.stage.letters}
@@ -135,7 +139,7 @@ const DraggablePhaseRow: React.FunctionComponent<{
                             line-height: 18px;
                             overflow-wrap: break-word;
                             color: #4a4a4a;
-                            font-family: ${props.fontName};
+                            ${languageTextStyles(props.languageFont)}
                         `}
                     >
                         {cleanSpaceDelimitedList(props.stage.sightWords)}
@@ -159,7 +163,7 @@ export const ReaderDialogPhaseSection: React.FunctionComponent<{
     setSettings: (value: ReaderSettings) => void;
     selectedStageIndex: number;
     setSelectedStageIndex: (value: number) => void;
-    fontName: string;
+    languageFont: ILanguageFont;
 }> = (props) => {
     const nextStageId = React.useRef(0);
     const [stageIds, setStageIds] = React.useState(() =>
@@ -298,7 +302,7 @@ export const ReaderDialogPhaseSection: React.FunctionComponent<{
                                 useAllowedWords={
                                     props.settings.useAllowedWords === 1
                                 }
-                                fontName={props.fontName}
+                                languageFont={props.languageFont}
                                 onSelect={() =>
                                     props.setSelectedStageIndex(index)
                                 }

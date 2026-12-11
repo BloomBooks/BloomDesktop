@@ -93,7 +93,9 @@ has Bloom's WebView2 load the UI from it (not from a `vite build --watch`). Two 
   reload); a `.tsx` edit often triggers a Vite full page reload (React Fast Refresh falls back
   to it), and for app-shell / entry components that reload briefly blanks the view until Bloom
   re-navigates. So when observing over CDP, wait for the page to settle (or switch tabs and
-  back) before concluding an edit "didn't apply". (A few entry points aren't served by the dev
+  back) before concluding an edit "didn't apply". If the view stays blank with "File not
+  found", restart Bloom with the `run-bloom` skill's `launcherControl.mjs --restart` (see
+  "Never reload the workspace page" in its `reference.md`). (A few entry points aren't served by the dev
   server and rely on a separate `pnpm watch` = `vite build --watch`; if the developer is
   running that instead, your edits are still rebuilt for you — you still don't build.)
 - **Don't run `pnpm build` here** (see below): it wipes and repopulates the shared

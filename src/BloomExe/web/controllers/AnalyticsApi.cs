@@ -104,7 +104,7 @@ namespace Bloom.web.controllers
         /// there.
         /// </summary>
         /// <param name="source">Where the picture came from: an image-gallery ISearchProvider id
-        /// ("pixabay", "openverse", or a local collection's slug such as "art-of-reading"),
+        /// ("pixabay" or a local collection's slug such as "art-of-reading"),
         /// "local-disk", "clipboard", or "ai-editor".
         ///
         /// One field rather than the route and the provider separately, because every provider

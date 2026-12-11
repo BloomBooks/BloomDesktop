@@ -215,6 +215,10 @@ test("A Team Collection recovers from a missing shared folder, an expired code a
                     bloomApp.takeNonFatalProblems(),
                     "Sanity check: nothing should be reported before the link is clicked",
                 ).toEqual([]);
+                expect(
+                    bloomApp.takeWouldBeDialogProblems(),
+                    "Sanity check: no dialog-level problem should be reported before the link is clicked",
+                ).toEqual([]);
             },
         );
 
@@ -226,8 +230,9 @@ test("A Team Collection recovers from a missing shared folder, an expired code a
                 await realClick(
                     dialog.getByRole("link", { name: "here", exact: true }),
                 );
+                // A person sees this report as a dialog.
                 await expect
-                    .poll(() => bloomApp.takeNonFatalProblems(), {
+                    .poll(() => bloomApp.takeWouldBeDialogProblems(), {
                         timeout: slowed(30000),
                         message:
                             "the link should bring Bloom's problem report about the damaged book",

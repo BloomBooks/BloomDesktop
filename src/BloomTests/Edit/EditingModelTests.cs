@@ -1,6 +1,9 @@
+using System;
 using System.Linq;
 using System.Reflection;
 using Bloom;
+using Bloom.Book;
+using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.SafeXml;
 using NUnit.Framework;
@@ -202,6 +205,75 @@ namespace BloomTests.Edit
                 Scope(discardingForExternalChange: true, havePageToSave: false),
                 Is.EqualTo(EditingModel.SaveScope.Nothing)
             );
+        }
+
+        /// <summary>
+        /// An EditingModel built from fresh collaborators, listening to <paramref name="bookSelection"/>.
+        /// It has no servers: neither the model's nor the view's constructor uses them, and making
+        /// one would replace the server that the static BloomServer and BloomWebSocketServer
+        /// references give to later tests.
+        /// </summary>
+        internal static EditingModel CreateModel(BookSelection bookSelection)
+        {
+            return new EditingModel(
+                bookSelection,
+                new PageSelection(),
+                new TemplateInsertionCommand(),
+                new PageListChangedEvent(),
+                new RelocatePageEvent(),
+                new BookRefreshEvent(),
+                new PageRefreshEvent(),
+                new SelectedTabChangedEvent(),
+                new SelectedTabAboutToChangeEvent(),
+                new CollectionClosing(),
+                new LocalizationChangedEvent(),
+                new CollectionSettings(),
+                null,
+                null,
+                null
+            );
+        }
+
+        /// <summary>
+        /// BookSelection outlives the collection an EditingModel belongs to (BL-17411).
+        /// </summary>
+        [Test]
+        public void Dispose_StopsListeningToTheApplicationWideBookSelection()
+        {
+            var bookSelection = new BookSelection();
+            var model = CreateModel(bookSelection);
+            Assert.That(
+                SelectionChangedSubscribers(bookSelection),
+                Has.Some.Matches<Delegate>(d => d.Target == model),
+                "test setup: a new EditingModel should listen for book selection changes"
+            );
+
+            model.Dispose();
+
+            Assert.That(
+                SelectionChangedSubscribers(bookSelection),
+                Has.None.Matches<Delegate>(d => d.Target == model),
+                "a disposed EditingModel must not go on reacting to book selection"
+            );
+        }
+
+        /// <summary>
+        /// The handlers subscribed to bookSelection.SelectionChanged. The event has no public way to
+        /// list them, so this reads the compiler-generated field behind it.
+        /// </summary>
+        private static Delegate[] SelectionChangedSubscribers(BookSelection bookSelection)
+        {
+            var field = typeof(BookSelection).GetField(
+                nameof(BookSelection.SelectionChanged),
+                BindingFlags.Instance | BindingFlags.NonPublic
+            );
+            Assert.That(
+                field,
+                Is.Not.Null,
+                "test setup: expected SelectionChanged to be a field-like event"
+            );
+            var handlers = (Delegate)field.GetValue(bookSelection);
+            return handlers?.GetInvocationList() ?? Array.Empty<Delegate>();
         }
     }
 }
