@@ -831,8 +831,7 @@ namespace Bloom.web.controllers
             lock (request)
             {
                 string videoFilePath;
-                decimal[] timings;
-                if (!GetVideoDetailsFromRequest(request, false, out videoFilePath, out timings))
+                if (!GetVideoDetailsFromRequest(request, false, out videoFilePath, out _))
                     return; // request.Failed was called inside the above method
 
                 if (!RobustFile.Exists(videoFilePath))
@@ -852,9 +851,9 @@ namespace Bloom.web.controllers
 
                 var output = RunFfmpegOnVideoToGetStatistics(request, videoFilePath);
 
+                // The trim is not part of the answer: the tool takes it from the video's src,
+                // which may have changed while ffmpeg ran.
                 var statistics = ParseFfmpegStatistics(output, sizeInBytes);
-                statistics.Add("startSeconds", timings[0].ToString("F1"));
-                statistics.Add("endSeconds", timings[1].ToString("F1"));
                 request.ReplyWithJson(statistics);
             }
         }
