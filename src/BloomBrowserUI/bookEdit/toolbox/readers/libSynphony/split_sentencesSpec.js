@@ -167,6 +167,23 @@ describe("Splitting text into sentences", function () {
         );
     });
 
+    it("a fragment closes its tags in the order they were opened (BL-17203)", function () {
+        // The red span opens after <strong> closes, so it is the one left open at the "|".
+        const inputText =
+            'Two <strong>swam <span style="color:#ff1616;">far</span></strong><span style="color:#ff1616;"> | away.</span> Three.';
+        const fragments = theOneLibSynphony.stringToSentences(inputText);
+
+        // The empty interphrase fragment after the "|" is not what this test is about.
+        expect(
+            fragments.map((f) => f.text).filter((text) => text !== ""),
+        ).toEqual([
+            'Two <strong>swam <span style="color:#ff1616;">far</span></strong><span style="color:#ff1616;"> |</span>',
+            '<span style="color:#ff1616;"> away.</span>',
+            " ",
+            "Three.",
+        ]);
+    });
+
     it(" Tags close in empty segment", function () {
         const inputText =
             'This is <span class="test">sentence <em>1. This is sentence 2|</em></span>';

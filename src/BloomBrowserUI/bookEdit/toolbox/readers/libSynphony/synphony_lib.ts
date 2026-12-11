@@ -1193,26 +1193,27 @@ export class LibSynphony {
                         emptyTags.shift(),
                     );
 
-                // put the opening html tags back in
-                while (fragment.indexOf(openingTagReplacement) > -1) {
-                    const tag = openTags.shift();
-                    fragment = fragment.replace(
-                        new RegExp(openingTagReplacement),
-                        tag,
-                    );
-                    unclosedTags.push(tag);
-                }
-
-                // put the closing html tags back in
-                // (unless this is an empty segment...then just leave them out; already closed at end of previous segment)
-                while (fragment.indexOf(closingTagReplacement) > -1) {
-                    const closeTag = closeTags.shift();
-                    fragment = fragment.replace(
-                        new RegExp(closingTagReplacement),
-                        closeTag,
-                    );
-                    unclosedTags.pop();
-                }
+                // put the opening and closing html tags back in, in the order they come in the
+                // fragment, so that unclosedTags stays the stack of the tags open at each point
+                // and a closing tag pops the tag that it closes.
+                fragment = fragment.replace(
+                    new RegExp(
+                        "[" +
+                            openingTagReplacement +
+                            closingTagReplacement +
+                            "]",
+                        "g",
+                    ),
+                    (replacement) => {
+                        if (replacement === openingTagReplacement) {
+                            const tag = openTags.shift();
+                            unclosedTags.push(tag);
+                            return tag;
+                        }
+                        unclosedTags.pop();
+                        return closeTags.shift();
+                    },
+                );
 
                 // If some tags are still unclosed, close them. (Will reopen next fragment).
                 // For example, if <span...> was opened, and later <em>, and neither has been
