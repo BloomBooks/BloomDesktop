@@ -75,44 +75,6 @@ The wizard makes and checks collections in the real Documents\Bloom, so a test o
 collection there and deletes it. Fix direction: let `--e2e` give it a parent folder.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
-## Native OS dialogs hang automation
-
-File pickers and video capture open native windows that Playwright cannot see or dismiss; a
-test that triggers one unprepared hangs the run. (The WinForms Image Toolbox this entry used
-to name is gone: choosing an image is a web dialog now, and only its "Open File..." button
-under "This Computer", and changing a GIF, reach a native file picker.) Since 2026-09-16 the
-picker itself is no longer undrivable: `.claude/skills/run-bloom/winformsUia.ps1`
-fills its "File name:" box and presses Open over UI Automation, proven against Bloom's own
-image picker. A test should still prefer `e2e/nextFileToChoose` (below), which never shows
-the dialog; UIA is the fallback for whatever that hook does not cover, and for reading a
-message box a test did not expect. Tests must avoid them (the
-`add-e2e-test` skill forbids it). Fix direction: `--e2e`-mode alternatives via
-`E2eTestingApi` for the common cases (choose image file, choose video), so journeys
-that need them become automatable.
-
-The save dialog and recording from a microphone have entries of their own: "Save commands ask
-for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer" and "Recording
-audio needs a real microphone".
-
-seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
-picture, a recording, and a video on a page. The picture has a route: the image chooser is a
-web dialog now, and once a file is chosen it posts `imageGallery/imageGalleryResult` and then
-applies the answer with the page bundle's `changeImageByElement`, so `helpers/images.ts` does
-those two steps for a file the test supplies and never opens the picker. The video has one too,
-since 2026-09-04: `e2e/nextFileToChoose` arms the answer the Sign Language tool's file picker
-would have given, and `helpers/videos.ts` drives the rest of the import through the real UI.
-
-fixed for file and folder CHOOSERS 2026-09-04 (Test Case ID 170, `import-recording.spec.ts`,
-and `helpers/videos.ts`): a test can now pre-answer the next native "choose a file" or "choose a
-folder" dialog, so a UI path that opens one is drivable instead of hanging. POST
-`e2e/nextFileToChoose` with the path as the body arms a single answer; `BloomOpenFileDialog` and
-`BloomFolderChooser`, which every chooser in Bloom goes through, answer with it in place of
-showing the dialog, and Bloom goes back to showing the real one afterwards.
-`helpers/talkingBook.ts` (`armFileChooser`) is the wrapper. `FileIOApi.SelectFileUsingDialog`
-deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
-machine-wide settings shared with the developer's own Bloom. (See "The file chooser does not
-remember its folder under `--e2e`" for whether that reason holds.)
-
 ## Recording audio needs a real microphone
 
 The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
@@ -663,13 +625,28 @@ collected is a wasted one.
 The second occurrence (2026-10-27, `bookgridsetup-extended.uitest.ts:365`) left a trace. It
 failed about 15 ms into the navigation, which is too fast to be a refused connect on Windows.
 Chromium uses ERR_CONNECTION_FAILED for a socket error it has no specific name for, and the trace
-doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. So
-`setTestComponent` now catches a failed `net::ERR_` navigation and adds to its message what
-`describeConnectionFailure.ts` finds: a raw TCP connect and an HTTP GET to the dev server from
-Node, and netstat's count of TCP connections by state. If Node gets through, look inside Chromium
-next: run it with `--log-net-log` (about 425 MB for a full suite, before compression). If Node
-fails too, or TIME_WAIT is huge, look at the runner: trace Windows' TCPIP provider into a ring
-buffer.
+doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. The
+2026-11-28 nightly lost the connection on a module (`/component-harness.tsx`) after the page
+itself had loaded, so nothing threw: the test only timed out ten seconds later.
+
+What the next occurrence leaves:
+
+- **In the nightly log, beside the test, and as `dev-server-request-failures.txt` in the test's
+  folder of the `component-tester-traces` artifact:** every request to the dev server that failed
+  with a `net::ERR_` other than `ERR_ABORTED` (URL, resource type, time, Chromium's timing), and
+  what `describeConnectionFailure.ts` found at the first one: a raw TCP connect and an HTTP GET to
+  the dev server from Node, and netstat's count of TCP connections by state. Every component test
+  gets this from the `test` of `component-tester/playwrightTest.ts`
+  (`watchDevServerRequestFailures.ts`).
+- **In the `component-tester-net-logs` artifact:** each worker's Chromium net log, which the
+  nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for a full suite, 23 MB
+  compressed). Open the file that the report names (the net log of the worker that ran the
+  test) in https://netlog-viewer.appspot.com and find the failed URL's socket events: they name the OS
+  error that Chromium reports as ERR_CONNECTION_FAILED.
+
+Both artifacts are uploaded when the suite fails and kept 14 days. If Node got through and the net
+log names the error, that error is the place to start. If Node failed too, or TIME_WAIT is huge,
+look at the runner: trace Windows' TCPIP provider into a ring buffer.
 (Found 2026-09-21.)
 
 ## The suites test Bloom run from the source tree, not the app a user installs
@@ -902,8 +879,8 @@ Save As dialog), the many Show in Explorer commands, and the page that the Sign 
 
 `FileIOApi.SelectFileUsingDialog` remembers the folder that a file was chosen from
 (`FilePathMemory.RememberFolderPath`), so that the next chooser of that kind opens there. Under
-`--e2e` it skips that, because (says the comment there, and "Native OS dialogs hang automation")
-`FilePathMemory` is machine-wide settings shared with the developer's own Bloom. However,
+`--e2e` it skips that because, says the comment there, `FilePathMemory` is machine-wide settings
+shared with the developer's own Bloom. However,
 `FilePathMemory` keeps its folders only in static fields, in the running Bloom's memory, so that
 reason does not seem to hold. Besides, a test that arms `e2e/nextFileToChoose` never sees the
 folder that the chooser would have opened in. So no test can check that a chooser opens where the

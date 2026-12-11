@@ -24,12 +24,6 @@ House rules:
 - **Cut:** After a UI language change reopened the workspace in the same process, the new WebView2 listened for CDP only on `[::1]:8091`. `driveCollectionSettings.mjs` `connectToBloom` connects to `127.0.0.1:<httpPort+2>`, got ECONNREFUSED for 90 s, and reported "No Bloom main window", although `webview2Targets.mjs` (which uses `localhost`) found the page.
 - **Idea:** have `connectToBloom` (and the other run-bloom scripts that hard-code `127.0.0.1`) connect to `localhost`, or try both addresses.
 
-## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
-
-- **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
-- **Idea:** a `launcherControl.mjs --show` (or a `showBloomWindow.ps1`) that moves this worktree's Bloom shell window onto a named monitor and activates it; mention it in the run-bloom SKILL.md.
-- seen again 2026-12-07: turning on an experimental feature (Tables, `[RequiresRestart]`) reopened the Shell window in the same process, off-screen again, so the developer lost Bloom a second time mid-test.
-
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.

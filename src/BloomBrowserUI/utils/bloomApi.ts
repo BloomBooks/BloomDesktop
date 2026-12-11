@@ -333,9 +333,16 @@ export function useWatchApiObject<T>(
     eventId: string,
 ): T {
     const [val, setVal] = useState<T>(defaultValue);
+    // Each request and each websocket message takes the next number. An answer is used only if
+    // nothing has taken a number since its request went out: an answer and a websocket message
+    // can reach the page in either order, so an answer that left Bloom before the event must not
+    // replace the value that the event brought.
+    const latestSource = React.useRef(0);
 
     const refreshFromApi = React.useCallback(() => {
+        const thisRequest = ++latestSource.current;
         get(urlSuffix, (result) => {
+            if (thisRequest !== latestSource.current) return;
             if (typeof result.data === "string") {
                 setVal(JSON.parse(result.data) as T);
             } else {
@@ -351,6 +358,7 @@ export function useWatchApiObject<T>(
     }, [refreshFromApi, JSON.stringify(defaultValue)]);
 
     useSubscribeToWebSocketForObject<T>(clientContext, eventId, (message) => {
+        latestSource.current++;
         setVal(message);
     });
 
