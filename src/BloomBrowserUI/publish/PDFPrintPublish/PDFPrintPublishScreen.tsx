@@ -56,10 +56,10 @@ const PrintSaveButton: React.FunctionComponent<{
 
 export const PDFPrintPublishScreen = () => {
     const [path, setPath] = useState("");
-    // True once the preview's iframe has loaded the PDF at `path`. Printing calls the iframe's
+    // The PDF that the preview's iframe has finished loading. Printing calls the iframe's
     // print(), and a print() while the preview is still loading the PDF opens no print dialog
-    // and leaves the preview blank, so Print waits for this.
-    const [previewLoaded, setPreviewLoaded] = useState(false);
+    // and leaves the preview blank, so Print waits until this is `path`.
+    const [loadedPath, setLoadedPath] = useState("");
     const [bookletMode, setBookletMode] = useState("");
     // We need a ref to the real DOM object of the iframe that holds the print preview
     // so we can actually tell it to print.
@@ -102,7 +102,7 @@ export const PDFPrintPublishScreen = () => {
                                     border-style: solid;
                                 `}
                                 src={path}
-                                onLoad={() => setPreviewLoaded(true)}
+                                onLoad={() => setLoadedPath(path)}
                             />
                         )}
                     </ThemeProvider>
@@ -122,7 +122,6 @@ export const PDFPrintPublishScreen = () => {
                 }}
                 onGotPdf={(path) => {
                     setPath(path);
-                    setPreviewLoaded(false);
                     setIsProgressDialogOpen(false);
                 }}
             />
@@ -175,7 +174,7 @@ export const PDFPrintPublishScreen = () => {
         <React.Fragment>
             <PrintSaveButton
                 onClick={handlePrint}
-                enabled={!!path && previewLoaded && !isPlaygroundBook}
+                enabled={!!path && loadedPath === path && !isPlaygroundBook}
                 l10nId="PublishTab.PrintButton"
                 imgSrc="/bloom/publish/PDFPrintPublish/Print.png"
                 label="Print..."
