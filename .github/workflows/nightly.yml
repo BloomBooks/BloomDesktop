@@ -674,9 +674,10 @@ jobs:
             # What explains an e2e failure: Playwright's HTML report, plus the trace and failure
             # screenshot its config keeps (trace: retain-on-failure, screenshot: only-on-failure),
             # and what the fixture keeps beside them for a failed test (fixtures/bloomTest.ts,
-            # keepEvidenceOnFailure): Bloom's Log.txt and a copy of the collection folder as Bloom
-            # left it. Not the user-settings folder: this artifact is public, and user.config holds
-            # the Bloom Library login of a Bloom that signed in for real.
+            # keepEvidenceOnFailure): Bloom's Log.txt, as test-results/<test>/bloom-log.txt, and a
+            # copy of the collection folder as Bloom left it. Not the user-settings folder: this
+            # artifact is public, and user.config holds the Bloom Library login of a Bloom that
+            # signed in for real.
             # On failure only: a green run's report says nothing a green check has not already said,
             # the same reason the visual-regression screenshots go up only on failure.
             #
@@ -695,11 +696,13 @@ jobs:
                   retention-days: 4
                   if-no-files-found: ignore
 
-            # The logs of every Bloom this shard launched, green nights included, as build-and-test
-            # keeps them for visual regression (see its "Collect Bloom diagnostics"). Bloom writes
-            # them to %TEMP%\SIL\Bloom, which on the runner is ~/AppData/Local/Temp/SIL/Bloom (the
-            # env context does not hold the machine's TEMP, and runner.temp is a different folder).
-            # Not the user-settings folders, for the reason given above.
+            # Bloom's log as the shard ended, green nights included, as build-and-test keeps its
+            # logs for visual regression (see its "Collect Bloom diagnostics"). Bloom writes it to
+            # %TEMP%\SIL\Bloom, which on the runner is ~/AppData/Local/Temp/SIL/Bloom (the env
+            # context does not hold the machine's TEMP, and runner.temp is a different folder).
+            # Each Bloom starts Log.txt afresh, so this is the log of the shard's last Bloom, not one
+            # per test; a failed test's own log is in the report artifact above. Not the
+            # user-settings folders, for the reason given above.
             - name: Upload Bloom logs
               if: ${{ !cancelled() && steps.e2e_tests.outcome != 'skipped' }}
               uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
