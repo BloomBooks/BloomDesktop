@@ -9,7 +9,7 @@ import {
 } from "./toolbox";
 import {
     scheduleMarkupUpdateAfterPaste,
-    updateMarkupAfterUndoOrRedo,
+    updateMarkupAfterEditorAction,
 } from "./pageEditingMarkup";
 import { simulateBlurOnPageFrameMouseDown } from "../../utils/menuCloseOnBlur";
 import { getTheOneReaderToolsModel } from "./readers/readerToolsModel";
@@ -77,7 +77,7 @@ export interface IToolboxFrameExports {
     getTheOneToolbox(): ToolBox;
 
     scheduleMarkupUpdateAfterPaste(): void;
-    updateMarkupAfterUndoOrRedo(): void;
+    updateMarkupAfterEditorAction(): void;
 
     canUndo(): boolean;
     undo(): void;
@@ -124,7 +124,7 @@ export { activateLongPressFor } from "../js/longPressSetup";
 export { TalkingBookTool }; // one function is called by CSharp.
 
 export { getTheOneToolbox };
-export { scheduleMarkupUpdateAfterPaste, updateMarkupAfterUndoOrRedo };
+export { scheduleMarkupUpdateAfterPaste, updateMarkupAfterEditorAction };
 
 // Import the functions we're re-exporting so we can use them in the bundle
 import {
@@ -197,7 +197,7 @@ registerAllToolboxTools();
 const toolboxBundle: ToolboxBundleApi = {
     getTheOneToolbox,
     scheduleMarkupUpdateAfterPaste,
-    updateMarkupAfterUndoOrRedo,
+    updateMarkupAfterEditorAction,
     applyToolboxStateToPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
