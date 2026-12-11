@@ -258,7 +258,42 @@ namespace BloomTests.TeamCollection
 
         // TODO: HandleAttemptLockOfCurrentBook
 
-        // TODO: HandleCheckInCurrentBook
+        #region HandleCheckInCurrentBook
+        [Test]
+        public void HandleCheckInCurrentBook_AnotherBookSelectedSince_ChecksInNothing()
+        {
+            var apiBuilder = new TeamCollectionApiBuilder().WithDefaultMocks();
+            var bookInfo = new Mock<BookInfo>();
+            bookInfo.SetupGet(b => b.Id).Returns("selected-book");
+            var storage = new Mock<IBookStorage>();
+            storage.SetupGet(s => s.BookInfo).Returns(bookInfo.Object);
+            var book = new Mock<Bloom.Book.Book>();
+            book.SetupGet(b => b.Storage).Returns(storage.Object);
+            apiBuilder.MockBookSelection.SetupGet(s => s.CurrentSelection).Returns(book.Object);
+            apiBuilder.Build().RegisterWithApiHandler(_server.ApiHandler);
+            Assert.That(book.Object.ID, Is.EqualTo("selected-book"), "test setup");
+
+            ApiTest.PostString(
+                _server,
+                "teamCollection/checkInCurrentBook?bookId=book-the-user-clicked",
+                "",
+                ApiTest.ContentType.Text
+            );
+
+            apiBuilder.MockTeamCollectionManager.Verify(m => m.CheckConnection(), Times.Never);
+
+            // Sanity check: for the selected book itself, the check-in goes on past the guard.
+            // Book.Save is not virtual, so on this mock it fails, and with it the request.
+            Assert.Catch(() =>
+                ApiTest.PostString(
+                    _server,
+                    "teamCollection/checkInCurrentBook?bookId=selected-book",
+                    "",
+                    ApiTest.ContentType.Text
+                )
+            );
+        }
+        #endregion
 
         // TODO: HandleChooseFolderLoaction
 

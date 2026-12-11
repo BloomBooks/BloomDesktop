@@ -175,23 +175,22 @@ namespace Bloom.web.controllers
             // the update starts after this request has returned and let go of both, and then runs
             // on the progress dialog's background worker (BookProcessor.UpdatePageLayoutIfNeededThen).
             apiHandler.RegisterEndpointHandler(
-                "editView/updatePageLayoutForAllPages",
-                HandleUpdatePageLayoutForAllPages,
+                "editView/updatePageLayoutIfNeeded",
+                HandleUpdatePageLayoutIfNeeded,
                 true
             );
         }
 
         /// <summary>
-        /// The All Pages view is showing the other pages of the book: if the book needs its page
-        /// layout update, run it now and come back to the page (EditingModel.UpdatePageLayoutForAllPagesIfNeeded).
+        /// The Edit tab has finished showing a page, and posts whether the All Pages view is showing
+        /// the other pages around it: run the page layout update now if it is due, and come back to the
+        /// page (EditingModel.UpdatePageLayoutAfterPageShownIfNeeded).
         /// </summary>
-        private void HandleUpdatePageLayoutForAllPages(ApiRequest request)
+        private void HandleUpdatePageLayoutIfNeeded(ApiRequest request)
         {
             if (request.HttpMethod != HttpMethods.Post)
-                throw new ArgumentException(
-                    "editView/updatePageLayoutForAllPages only supports POST"
-                );
-            View.Model.UpdatePageLayoutForAllPagesIfNeeded();
+                throw new ArgumentException("editView/updatePageLayoutIfNeeded only supports POST");
+            View.Model.UpdatePageLayoutAfterPageShownIfNeeded(request.RequiredPostBooleanAsJson());
             request.PostSucceeded();
         }
 

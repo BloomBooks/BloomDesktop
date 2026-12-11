@@ -365,6 +365,74 @@ namespace BloomTests.Book
             Assert.That(css, Does.Contain("--pageNumber-outline-color: #FFFFFF;"));
         }
 
+        [TestCase("left", "right", true)]
+        [TestCase("automatic", "center", true)]
+        [TestCase("left", "hidden", false)]
+        [TestCase("hidden", "automatic", false)]
+        public void PropertiesThatPlaceThingsOnThePage_PageNumberPosition_ChangesOnlyWhenShownOrHidden(
+            string before,
+            string after,
+            bool expectSame
+        )
+        {
+            AppearanceSettings Make(string position)
+            {
+                var settings = new AppearanceSettings();
+                settings.UpdateFromJson(
+                    $@"{{""cssThemeName"": ""default"", ""pageNumber-position"": ""{position}""}}"
+                );
+                return settings;
+            }
+
+            var first = Make(before);
+            var second = Make(after);
+            Assert.That(
+                first.GetStringPropertyValueOrDefault("pageNumber-position", ""),
+                Is.EqualTo(before),
+                "SANITY: the settings should hold the position we gave"
+            );
+            Assert.That(
+                first.PropertiesThatPlaceThingsOnThePage
+                    == second.PropertiesThatPlaceThingsOnThePage,
+                Is.EqualTo(expectSame)
+            );
+        }
+
+        [Test]
+        public void PropertiesThatPlaceThingsOnThePage_NewColor_DoesNotChange()
+        {
+            var first = new AppearanceSettings();
+            first.UpdateFromJson(
+                @"{""cssThemeName"": ""default"", ""cover-background-color"": ""#123456""}"
+            );
+            var second = new AppearanceSettings();
+            second.UpdateFromJson(
+                @"{""cssThemeName"": ""default"", ""cover-background-color"": ""#654321""}"
+            );
+            Assert.That(
+                first.GetStringPropertyValueOrDefault("cover-background-color", ""),
+                Is.EqualTo("#123456"),
+                "SANITY: the settings should hold the color we gave"
+            );
+            Assert.That(
+                first.PropertiesThatPlaceThingsOnThePage,
+                Is.EqualTo(second.PropertiesThatPlaceThingsOnThePage)
+            );
+        }
+
+        [Test]
+        public void PropertiesThatPlaceThingsOnThePage_NewTheme_Changes()
+        {
+            var first = new AppearanceSettings();
+            first.UpdateFromJson(@"{""cssThemeName"": ""default""}");
+            var second = new AppearanceSettings();
+            second.UpdateFromJson(@"{""cssThemeName"": ""zero-margin-ebook""}");
+            Assert.That(
+                first.PropertiesThatPlaceThingsOnThePage,
+                Is.Not.EqualTo(second.PropertiesThatPlaceThingsOnThePage)
+            );
+        }
+
         [TestCase(@"""pageNumber-position"": ""automatic""", true)]
         [TestCase(@"""pageNumber-position"": ""left""", true)]
         [TestCase(@"""pageNumber-position"": ""center""", true)]

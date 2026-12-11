@@ -91,6 +91,11 @@ namespace Bloom.TeamCollection
                 true
             );
             apiHandler.RegisterEndpointHandler(
+                "teamCollection/updateCurrentBookBeforeCheckIn",
+                HandleUpdateCurrentBookBeforeCheckIn,
+                false
+            );
+            apiHandler.RegisterEndpointHandler(
                 "teamCollection/checkInCurrentBook",
                 HandleCheckInCurrentBook,
                 true
@@ -885,8 +890,40 @@ namespace Bloom.TeamCollection
             }
         }
 
+        /// <summary>
+        /// The status panel asks this before it checks the current book in. A book that records a
+        /// page layout change is brought up to date first (BookProcessor.UpdateChangedPageLayoutThen),
+        /// behind its own dialog, so the other members of the team do not get pages laid out for
+        /// the old size or theme. The "pagesUpToDate" event tells the panel that the check-in can
+        /// go ahead: at once when no update is needed, otherwise when the update's dialog has
+        /// closed, whether or not the update succeeded. The event carries the book's ID, which the
+        /// panel passes back to checkInCurrentBook.
+        /// </summary>
+        public void HandleUpdateCurrentBookBeforeCheckIn(ApiRequest request)
+        {
+            var book = _bookSelection.CurrentSelection;
+            BookProcessor.UpdateChangedPageLayoutThen(
+                book,
+                _socketServer,
+                () => _socketServer.SendString("teamCollection", "pagesUpToDate", book.ID)
+            );
+            request.PostSucceeded();
+        }
+
+        /// <summary>
+        /// Check in the current book. The bookId parameter names the book the user asked to check
+        /// in (see HandleUpdateCurrentBookBeforeCheckIn). If the user has selected another book
+        /// since then, nothing is checked in: the selected book is not the one they chose, and the
+        /// one they chose stays checked out for them to check in again.
+        /// </summary>
         public void HandleCheckInCurrentBook(ApiRequest request)
         {
+            if (request.RequiredParam("bookId") != _bookSelection.CurrentSelection.ID)
+            {
+                request.PostSucceeded();
+                return;
+            }
+
             // Make sure the user can't switch to edit while we're checking in
             // This is a bit of a hack, and I wish this class didn't even know about the
             // WorkspaceView. But it takes time to save the book and check it in, and until

@@ -1,7 +1,9 @@
 // The page layout update (BookProcessor.UpdatePageLayoutIfNeededThen in Bloom): Bloom brings every
 // page of a book up to its current page layout, behind an "Update Book" progress box in the Edit
-// tab, and then shows the page it was on again. The All Pages view runs it whenever a page is shown
-// in a book that needs it.
+// tab, and then shows the page it was on again. The Edit tab runs it straight after the save that
+// records a page layout change (a new page size or theme), before showing the page again; for a
+// book that was already behind when first shown, only the All Pages view runs it, once a page has
+// been shown (Bloom's PageLayoutUpdateTrigger decides).
 //
 // The saved book records how far it is up to date in a meta element, pageLayoutUpdateLevel, which
 // is missing in a book from an older Bloom. Removing it makes a book look like one of those, which
@@ -9,9 +11,9 @@
 
 import * as fs from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import { bookHtmlPath } from "./bookHtml";
+import { apiGet } from "./api";
+import { bookHtmlPath, readMetaInHtml } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
-import { getPageSizeChoices, setPageSize } from "./pageSize";
 import { slowed } from "../fixtures/slowMode";
 
 // The title of the progress box: BookProcessor.MakeUpdateBookProgressProps.
@@ -33,42 +35,7 @@ export function readPageLayoutUpdateLevel(bookFolder: string): string {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
         return "being saved";
     }
-    const meta = /<meta\b[^>]*\bname="pageLayoutUpdateLevel"[^>]*>/.exec(html);
-    const level = meta ? /\bcontent="([^"]*)"/.exec(meta[0]) : null;
-    return level ? level[1] : "missing";
-}
-
-/**
- * Make the book open in the Edit tab need the page layout update, the way a user does it while
- * Bloom runs: change its page size, which Bloom records by setting the saved level to "0". It picks
- * another size of the same orientation when the book offers one, since changing the orientation
- * also rebuilds the front and back matter. Returns once the saved book records the change.
- * (makeBookLookOlder does the same job for a Bloom that is stopped.)
- */
-export async function makeBookNeedPageLayoutUpdate(
-    page: Page,
-    bookFolder: string,
-): Promise<void> {
-    const { choices, currentLayoutChoiceId } = await getPageSizeChoices(page);
-    const orientation = /(Portrait|Landscape|Square)$/.exec(
-        currentLayoutChoiceId,
-    )?.[1];
-    const others = choices.filter((c) => c.id !== currentLayoutChoiceId);
-    const target =
-        others.find((c) => orientation && c.id.endsWith(orientation)) ??
-        others[0];
-    if (!target)
-        throw new Error(
-            `This book offers no page size other than ${currentLayoutChoiceId}.`,
-        );
-    await setPageSize(page, target.id);
-    await expect
-        .poll(() => readPageLayoutUpdateLevel(bookFolder), {
-            timeout: slowed(30000),
-            message:
-                "After a change of page size the saved book should record that it needs the page layout update.",
-        })
-        .toBe("0");
+    return readMetaInHtml(html, "pageLayoutUpdateLevel") ?? "missing";
 }
 
 /**
@@ -104,6 +71,19 @@ export function makeBookLookOlder(bookFolder: string): void {
             `The book in ${bookFolder} records no pageLayoutUpdateLevel to remove.`,
         );
     fs.writeFileSync(path, changed, "utf8");
+}
+
+/**
+ * Whether the page layout update is running on the book in the Edit tab, or is due to start
+ * (EditingModel.IsPageLayoutUpdateUnderwayOrDue in Bloom).
+ */
+export async function isPageLayoutUpdateUnderwayOrDue(
+    page: Page,
+): Promise<boolean> {
+    return (
+        (await apiGet(page, "e2e/isPageLayoutUpdateUnderwayOrDue")).body ===
+        "true"
+    );
 }
 
 /**
@@ -194,15 +174,15 @@ export async function holdPageLayoutUpdate(page: Page): Promise<IHeldRequest> {
 }
 
 /**
- * From now on, hold the All Pages view's next request to Bloom to run the page layout update if
- * the book needs it (editView/updatePageLayoutForAllPages, which every page shown in All Pages
- * makes), so that something the person does next reaches Bloom first.
+ * From now on, hold the Edit tab's next request to Bloom to run the page layout update if it is due
+ * (editView/updatePageLayoutIfNeeded, which every page shown makes), so that something the person
+ * does next reaches Bloom first.
  */
-export async function holdAllPagesRequestForPageLayoutUpdate(
+export async function holdRequestForPageLayoutUpdate(
     page: Page,
 ): Promise<IHeldRequest> {
     return holdNextRequest(
         page,
-        "**/bloom/api/editView/updatePageLayoutForAllPages*",
+        "**/bloom/api/editView/updatePageLayoutIfNeeded*",
     );
 }

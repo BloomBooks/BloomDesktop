@@ -18,6 +18,23 @@ using SIL.Progress;
 namespace Bloom.Book
 {
     /// <summary>
+    /// What a book's recorded page layout update level says about its pages
+    /// (BookProcessor.RecordedPageLayoutState).
+    /// </summary>
+    public enum PageLayoutState
+    {
+        /// <summary>The update has run at our level, and nothing has changed the layout since.</summary>
+        UpToDate,
+
+        /// <summary>The update has not run at our level: an older Bloom last saved the book.</summary>
+        Behind,
+
+        /// <summary>The pages' layout has changed since the update last ran (a new page size,
+        /// orientation or appearance). The book is behind, too.</summary>
+        Changed,
+    }
+
+    /// <summary>
     /// Runs, off-screen, the same page layout update that a user gets by opening a book in the Edit
     /// tab and visiting every page, but without disturbing the live UI. It is driven by the
     /// external/process-book API and used by BloomBridge to finish a freshly-generated
@@ -57,22 +74,18 @@ namespace Bloom.Book
 
         // A <meta> in the book's HTML recording the BookStorage.kPageLayoutUpdateLevel this book's
         // pages have successfully been brought to, alongside maintenanceLevel and
-        // mediaMaintenanceLevel. Anything that changes the pages' layout sets it back to 0
-        // (RecordPageLayoutChanged), so it also says whether the recorded measurements still fit.
-        // See NeedsPageLayoutUpdate.
+        // mediaMaintenanceLevel. Anything that changes the pages' layout sets it to
+        // kPageLayoutChangedLevel (RecordPageLayoutChanged), so it also says whether the recorded
+        // measurements still fit. See NeedsPageLayoutUpdate.
         internal const string kPageLayoutUpdateLevelMeta = "pageLayoutUpdateLevel";
 
-        // How many times, in this Bloom session, anything has recorded that a book's page layout
-        // changed (RecordPageLayoutChanged). See PageLayoutChangeCount.
-        private static int s_pageLayoutChangeCount;
-
-        /// <summary>
-        /// How many times, in this Bloom session, anything has recorded that a book's page layout
-        /// changed. A caller that remembers this when it runs the page layout update can tell, later,
-        /// whether a book still needing the update has changed since (and is worth another try) or
-        /// is one whose update failed (see EditingModel.UpdatePageLayoutForAllPagesIfNeeded).
-        /// </summary>
-        public static int PageLayoutChangeCount => Volatile.Read(ref s_pageLayoutChangeCount);
+        // The page layout update level recorded when something changes the pages' layout (a new page
+        // size or orientation, a new appearance, a spreadsheet import), until the update has run.
+        // It is below every real level, so every Bloom, older ones and the harvester included, sees
+        // that the book needs the update. Unlike a missing level or 0, which a book from an older
+        // Bloom has, it says that the book's layout changed, so the book must be brought up to date
+        // before it is shown with all its pages or sent anywhere (IsPageLayoutChangeRecorded).
+        internal const int kPageLayoutChangedLevel = -1;
 
         /// <summary>
         /// True while an automatic page layout update (UpdatePageLayoutIfNeededThen) is rewriting
@@ -274,7 +287,7 @@ namespace Bloom.Book
         /// this book before it is edited or published. A book records the page layout update level
         /// its pages have been brought to; this catches the books that are behind: old books, books
         /// from before an update we have since added, and books whose pages' layout has changed since
-        /// (a new page size or appearance sets the recorded level back to 0; see
+        /// (a new page size or appearance records kPageLayoutChangedLevel; see
         /// RecordPageLayoutChanged).
         ///
         /// It is "needed" when the recorded level is missing, unreadable, or below
@@ -296,32 +309,56 @@ namespace Bloom.Book
             if (!string.IsNullOrEmpty(book.CheckForErrors()))
                 return false;
 
-            return RecordsPageLayoutUpdateLevelBelowOurs(book.OurHtmlDom);
+            return RecordsPageLayoutNotUpToDate(book.OurHtmlDom);
         }
 
         /// <summary>
-        /// True if the page layout update level that <paramref name="dom"/> records is missing,
-        /// unreadable, or below BookStorage.kPageLayoutUpdateLevel. This reads one meta element, so
-        /// a caller that runs often can ask it before the more expensive checks in
+        /// True if <paramref name="dom"/> records that its pages are not up to date: either their
+        /// layout has changed since the update last ran (PageLayoutState.Changed), or the update has
+        /// not run at our level, because the level is missing, unreadable or below
+        /// BookStorage.kPageLayoutUpdateLevel (PageLayoutState.Behind). This reads one meta element,
+        /// so a caller that runs often can ask it before the more expensive checks in
         /// NeedsPageLayoutUpdate; when it is false, NeedsPageLayoutUpdate is false too.
         /// </summary>
-        internal static bool RecordsPageLayoutUpdateLevelBelowOurs(HtmlDom dom)
+        internal static bool RecordsPageLayoutNotUpToDate(HtmlDom dom) =>
+            RecordedPageLayoutState(dom) != PageLayoutState.UpToDate;
+
+        /// <summary>
+        /// What the page layout update level that <paramref name="dom"/> records says about its
+        /// pages, read from its one meta element. A missing or unreadable level counts as never
+        /// done (Behind).
+        /// </summary>
+        internal static PageLayoutState RecordedPageLayoutState(HtmlDom dom)
         {
             if (!int.TryParse(dom.GetMetaValue(kPageLayoutUpdateLevelMeta, "0"), out var level))
-                level = 0; // missing or unreadable: treat as never done
-            return level < BookStorage.kPageLayoutUpdateLevel;
+                level = 0;
+            if (level == kPageLayoutChangedLevel)
+                return PageLayoutState.Changed;
+            return level < BookStorage.kPageLayoutUpdateLevel
+                ? PageLayoutState.Behind
+                : PageLayoutState.UpToDate;
         }
 
         /// <summary>
         /// Record in <paramref name="dom"/> that the pages' layout has changed (a new page size or
         /// orientation, or a new appearance), so the measurements the page layout update records no
-        /// longer fit and the book needs the update again. Sets the recorded level to 0.
+        /// longer fit and the book needs the update again. Records kPageLayoutChangedLevel.
         /// </summary>
         internal static void RecordPageLayoutChanged(HtmlDom dom)
         {
-            dom.UpdateMetaElement(kPageLayoutUpdateLevelMeta, "0");
-            Interlocked.Increment(ref s_pageLayoutChangeCount);
+            dom.UpdateMetaElement(
+                kPageLayoutUpdateLevelMeta,
+                kPageLayoutChangedLevel.ToString(CultureInfo.InvariantCulture)
+            );
         }
+
+        /// <summary>
+        /// True if <paramref name="dom"/> records that its pages' layout has changed since the page
+        /// layout update last ran (RecordPageLayoutChanged), as opposed to a book that is behind only
+        /// because an older Bloom last saved it.
+        /// </summary>
+        internal static bool IsPageLayoutChangeRecorded(HtmlDom dom) =>
+            RecordedPageLayoutState(dom) == PageLayoutState.Changed;
 
         /// <summary>
         /// True if the book records a page layout update level higher than this Bloom knows how to
@@ -416,19 +453,19 @@ namespace Bloom.Book
         /// <summary>
         /// Run the page layout update on <paramref name="book"/> if NeedsPageLayoutUpdate says it
         /// needs it, behind the top-level progress dialog, and then run <paramref name="doAfter"/>. Called
-        /// when the AI image editor is launched (EditingModel.UpdatePageLayoutIfNeededThen) and
-        /// when a Publish tool is chosen (PublishApi, publish/switchingPublishMode).
+        /// from the Edit tab (EditingModel.RunPageLayoutUpdateThenReturnToPage), when a Publish tool
+        /// is chosen (PublishApi, publish/switchingPublishMode), and before a book is sent out of
+        /// Bloom (UpdateChangedPageLayoutThen).
         ///
         /// <paramref name="doAfter"/> runs whether or not there was anything to do -- the caller has
         /// a page to get back to either way. The one exception is a call made while a pass on this
         /// book is already running: that call does nothing, and only the running pass's doAfter
-        /// runs. When the pass does run, doAfter runs when the dialog closes, which is on one of the
-        /// API server's threads: a caller that touches the UI must marshal for itself (EditingModel
-        /// does that with RunOffTheApiLock). When there was nothing to do it runs immediately, on
-        /// whatever thread called us.
+        /// runs. It always runs on the UI thread, after the API request that called us has returned
+        /// (BloomApiHandler.RunOffTheApiLock): when the dialog closes if the pass runs, otherwise at
+        /// once.
         ///
         /// Returns true if a pass on this book is now running, whether this call started it or an
-        /// earlier one did; false if there was nothing to do (and doAfter has already run).
+        /// earlier one did; false if there was nothing to do.
         ///
         /// Nothing here blocks. The heavy work is on the dialog's background worker, because
         /// ProcessBook drives its own off-screen browser thread and the pages it loads call back
@@ -441,6 +478,10 @@ namespace Bloom.Book
             Action doAfter
         )
         {
+            // The dialog reports itself closed on one of the API server's threads, and our callers
+            // go on to touch the UI.
+            void DoAfterOnUiThread() => BloomApiHandler.RunOffTheApiLock(doAfter);
+
             // A pass on this book is already running (a second click on a Publish tool, say). Leave
             // it to that pass, whose own doAfter brings its caller back when it is done. Check this
             // before anything reads the book: that pass is rewriting it on another thread.
@@ -454,7 +495,7 @@ namespace Bloom.Book
             // are transient.
             if (!NeedsPageLayoutUpdate(book))
             {
-                doAfter();
+                DoAfterOnUiThread();
                 return false;
             }
             lock (s_automaticPageLayoutUpdateLock)
@@ -501,20 +542,30 @@ namespace Bloom.Book
                                 "Automatic page update failed for " + book.NameBestForUserDisplay,
                                 e
                             );
-                            throw;
+                            // doAfter still runs when the user closes the dialog: whatever they
+                            // were doing (editing, publishing, sending the book) goes ahead with
+                            // the book as it is, so tell them what that may mean.
+                            progress.MessageWithoutLocalizing(
+                                "Something went wrong: " + e.Message,
+                                ProgressKind.Error
+                            );
+                            progress.MessageWithoutLocalizing(
+                                UpdateFailedMessage,
+                                ProgressKind.Warning
+                            );
                         }
                         finally
                         {
                             NoteAutomaticPageLayoutUpdateFinished(book);
                         }
-                        // A warning or error can reach the dialog as a message, without stopping the run
-                        // (HaveProblemsBeenReported covers Warning, Error and Fatal alike). Nothing on
-                        // this path does that today, but the dialog shows such a message if it comes, and
-                        // returning false here would close the dialog the instant the work finished -- so
-                        // the user would never get to read it. Keep the dialog up instead.
+                        // A warning or error can reach the dialog as a message, without stopping the
+                        // run (HaveProblemsBeenReported covers Warning, Error and Fatal alike), and a
+                        // failure above reports both. Returning false here would close the dialog the
+                        // instant the work finished, so the user would never get to read them. Keep
+                        // the dialog up instead.
                         return Task.FromResult(progress.HaveProblemsBeenReported);
                     },
-                    doWhenDialogCloses: doAfter
+                    doWhenDialogCloses: DoAfterOnUiThread
                 )
                 .ContinueWith(
                     t =>
@@ -525,11 +576,51 @@ namespace Bloom.Book
                         );
                         // Get the user's page back rather than leaving the editor empty.
                         NoteAutomaticPageLayoutUpdateFinished(book);
-                        doAfter();
+                        DoAfterOnUiThread();
                     },
                     TaskContinuationOptions.OnlyOnFaulted
                 );
             return true;
+        }
+
+        /// <summary>
+        /// Shown under the error when the automatic page layout update fails. Whatever started the
+        /// update still goes ahead once the dialog closes, so the user needs to know that the book's
+        /// pages, and anything made from them, may not look right.
+        /// </summary>
+        internal static string UpdateFailedMessage =>
+            LocalizationManager.GetString(
+                "BookProcessor.UpdateFailedContinuing",
+                "Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later."
+            );
+
+        /// <summary>
+        /// Before <paramref name="book"/> is sent out of Bloom (a BloomPack, a .bloomSource, a Team
+        /// Collection check-in), bring its pages up to date if it records that their layout has
+        /// changed since the update last ran (IsPageLayoutChangeRecorded), then run
+        /// <paramref name="doAfter"/>. A book that is behind only because an older Bloom last saved
+        /// it is sent as it is, as it always has been; the Bloom that receives it updates it when it
+        /// needs to.
+        ///
+        /// The update runs as UpdatePageLayoutIfNeededThen runs it, and doAfter runs as described
+        /// there: on the UI thread, at once when there is nothing to do, otherwise when the dialog
+        /// closes. doAfter runs even if the update failed, so a failure never stops
+        /// the book being sent; the dialog has told the user what that may mean (UpdateFailedMessage).
+        ///
+        /// Returns true if an update is now running.
+        /// </summary>
+        public static bool UpdateChangedPageLayoutThen(
+            Book book,
+            BloomWebSocketServer webSocketServer,
+            Action doAfter
+        )
+        {
+            if (!IsPageLayoutChangeRecorded(book.OurHtmlDom))
+            {
+                BloomApiHandler.RunOffTheApiLock(doAfter);
+                return false;
+            }
+            return UpdatePageLayoutIfNeededThen(book, webSocketServer, doAfter);
         }
 
         private static void NoteAutomaticPageLayoutUpdateFinished(Book book)
