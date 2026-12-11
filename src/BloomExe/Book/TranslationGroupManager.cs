@@ -29,6 +29,13 @@ namespace Bloom.Book
     public static class TranslationGroupManager
     {
         /// <summary>
+        /// The prefix of the language-role classes (bloom-content1, bloom-contentNational1,
+        /// bloom-contentCL1, bloom-contentFirst and the like). Each box's are worked out from where
+        /// the box is: every class with this prefix is removed and the ones that fit are added back.
+        /// </summary>
+        public const string kLanguageRoleClassPrefix = "bloom-content";
+
+        /// <summary>
         /// For each group of editable elements in the div which have lang attributes  (normally, a .bloom-translationGroup div),
         /// make sure we have child elements with the lang codes we need (most often, a .bloom-editable in the vernacular
         /// is added).
@@ -528,7 +535,7 @@ namespace Bloom.Book
             string[] dataDefaultLanguages
         )
         {
-            HtmlDom.RemoveClassesBeginningWith(editable, "bloom-content");
+            HtmlDom.RemoveClassesBeginningWith(editable, kLanguageRoleClassPrefix);
             if (editable.ParentWithClass("bloom-customLayout") != null)
             {
                 // On a custom layout page, assign bloom-contentFirst/Second/Third based on the

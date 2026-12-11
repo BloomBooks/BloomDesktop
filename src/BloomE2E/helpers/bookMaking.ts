@@ -101,7 +101,7 @@ export async function makeBookFromTemplateWithItsButton(
 }
 
 /** Show the Collections tab and select one book of a source collection there. */
-async function selectSourceBook(
+export async function selectSourceBook(
     page: Page,
     sourceCollectionName: string,
     bookTitle: string,
