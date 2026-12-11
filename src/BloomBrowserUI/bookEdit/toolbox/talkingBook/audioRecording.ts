@@ -5221,12 +5221,20 @@ export default class AudioRecording implements IAudioRecorder {
     // recording. This does not use audioExistsForIdsAsync, which answers false when the request
     // fails: here that would replace a recording without asking, so a failed request rejects
     // and the import does not start.
+    // The page stays live while the server answers, so the user may move to another text box in
+    // the meantime; the answer counts only if the import would still write to the element it was
+    // asked about, and otherwise the server is asked about the new one.
     private async doesImportTargetHaveRecordingAsync(): Promise<boolean> {
-        await this.ensureHighlightIsOnTheCurrentPageAsync();
-        const targetId = this.getCurrentAudioSentence()?.id;
-        if (!targetId) return false;
-        const response = await axios.get(`${kAnyRecordingApiUrl}${targetId}`);
-        return doesNarrationExist(response);
+        for (;;) {
+            await this.ensureHighlightIsOnTheCurrentPageAsync();
+            const targetId = this.getCurrentAudioSentence()?.id;
+            if (!targetId) return false;
+            const response = await axios.get(
+                `${kAnyRecordingApiUrl}${targetId}`,
+            );
+            if (this.getCurrentAudioSentence()?.id === targetId)
+                return doesNarrationExist(response);
+        }
     }
 
     public async importRecordingAsync(): Promise<void> {
