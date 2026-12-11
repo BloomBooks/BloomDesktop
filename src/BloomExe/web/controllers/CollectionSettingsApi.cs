@@ -22,6 +22,7 @@ using Newtonsoft.Json.Serialization;
 using SIL.Code;
 using SIL.IO;
 using SIL.Progress;
+using SIL.Reporting;
 
 namespace Bloom.web.controllers
 {
@@ -314,16 +315,32 @@ namespace Bloom.web.controllers
             var saveRequest = JsonConvert.DeserializeObject<CollectionSettingsSaveRequest>(
                 request.RequiredPostJson()
             );
-            CollectionSettingsUpdater.Apply(
-                saveRequest.Values,
-                _collectionSettings,
-                CurrentCollectionIsTeamCollection,
-                _xmatterPackFinder,
-                newName => _queueRenameOfCollection.Raise(newName),
-                // Making a Team Collection changes a restart path, so the reopen below follows.
-                repoFolderParentPath =>
-                    TeamCollectionApi.TheOneInstance.CreateTeamCollection(repoFolderParentPath)
-            );
+            try
+            {
+                CollectionSettingsUpdater.Apply(
+                    saveRequest.Values,
+                    _collectionSettings,
+                    CurrentCollectionIsTeamCollection,
+                    _xmatterPackFinder,
+                    newName => _queueRenameOfCollection.Raise(newName),
+                    // Making a Team Collection changes a restart path, so the reopen below follows.
+                    repoFolderParentPath =>
+                        TeamCollectionApi.TheOneInstance.CreateTeamCollection(repoFolderParentPath)
+                );
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                // A read-only .bloomCollection file, or one that Windows won't let Bloom change.
+                // The dialog shows Windows's own message, which names the file, then the link to
+                // the help page on file permissions (as BL-15282's error report did), and stays
+                // open, so the user can Cancel or try again; nothing is restarted.
+                Logger.WriteError("Collection Settings dialog: saving failed", e);
+                request.Failed(
+                    System.Net.HttpStatusCode.Forbidden,
+                    e.Message + " " + BookStorage.GetHelpLinkForFilePermissionsAsTextWithLink()
+                );
+                return;
+            }
             request.PostSucceeded();
             if (saveRequest.RestartRequired)
                 WorkspaceApi.ReopenCollectionWhenIdle();
