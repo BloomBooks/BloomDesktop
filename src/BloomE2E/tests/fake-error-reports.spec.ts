@@ -16,10 +16,7 @@ import type { Page, Request, Route } from "@playwright/test";
 import type { IProblemDialogWatcher } from "../fixtures/problemDialogWatcher";
 import { expect, test, type IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "../helpers/api";
-import {
-    expectBookTileSelected,
-    getSelectedBookId,
-} from "../helpers/collection";
+import { getSelectedBookId, scrollToBookTile } from "../helpers/collection";
 import {
     editablePageFrame,
     makeBookFromTemplate,
@@ -151,10 +148,10 @@ async function typeBookTitle(page: Page, title: string): Promise<void> {
  * Switch to the Collections tab, and wait until it has drawn the selected book's tile and Bloom has
  * answered everything that the tab asked it as it loaded.
  *
- * A click on Edit while the tab is still loading is a different test: the tab switch holds Bloom's
- * main API lock for as long as the notice shows, so the tab's unanswered requests can take all of
- * the browser's connections to Bloom and keep the notice from loading (BL-17452). The BL-17229 test,
- * below, makes that order happen on purpose for the one request that Bloom answers without the lock.
+ * The tests that use this check which notice each title raises, not what a click on Edit does while
+ * the tab is still loading: the tab switch holds Bloom's main API lock for as long as the notice
+ * shows, so the tab's unanswered requests can take all of the browser's connections to Bloom and
+ * keep the notice from loading (BL-17459).
  */
 async function switchToLoadedCollectionsTab(page: Page): Promise<void> {
     const unanswered = new Set<Request>();
@@ -170,8 +167,11 @@ async function switchToLoadedCollectionsTab(page: Page): Promise<void> {
     try {
         await switchTab(page, "collection");
         const bookId = await getSelectedBookId(page);
-        expect(bookId, "a book should be selected").toBeTruthy();
-        await expectBookTileSelected(page, bookId!);
+        if (!bookId) throw new Error("a book should be selected");
+        await expect(
+            (await scrollToBookTile(page, bookId)).locator(".bookButton"),
+            "the selected book's tile should be drawn as the selected one",
+        ).toHaveClass(/\bselected\b/, { timeout: slowed(15000) });
         await expect
             .poll(() => [...unanswered].map((r) => r.url()), {
                 timeout: slowed(30000),
