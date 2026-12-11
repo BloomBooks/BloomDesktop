@@ -11,12 +11,18 @@
 //
 // The test holds the markup pass until it has selected the picture, so that the pass always comes
 // after the selection, as it did for that quick person.
+//
+// Then it clicks back in the caption and types. The pass takes its marker spans out of a caption
+// that has lost the focus, and CKEditor's locked copy of the caption's selection still pointed
+// past them, so the click back made CKEditor throw "Cannot read properties of null (reading
+// 'type')" (BL-17447).
 
 import { expect, test } from "../fixtures/bloomTest";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import {
     addCanvasPageWithElement,
     canvasElement,
+    canvasElementTextBox,
     dragPaletteItemOntoCanvas,
     expectCanvasElementSelected,
     getCanvasElementText,
@@ -25,6 +31,7 @@ import {
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { holdMarkupPass } from "../helpers/heldPageTimers";
+import { realClick } from "../helpers/realClick";
 import { slowed } from "../fixtures/slowMode";
 
 test.use({
@@ -37,6 +44,7 @@ test.use({
 });
 
 const CAPTION_TEXT = "A house in the hills.";
+const MORE_TEXT = " And a river.";
 
 /** What the person does with the picture straight after the typing. */
 const kWays: { name: string; clickAfterDrop: boolean }[] = [
@@ -47,6 +55,7 @@ const kWays: { name: string; clickAfterDrop: boolean }[] = [
 for (const way of kWays) {
     test(`a picture ${way.name} straight after typing in a caption stays selected`, async ({
         page,
+        bloomApp,
         step,
     }) => {
         test.setTimeout(slowed(240000));
@@ -109,6 +118,30 @@ for (const way of kWays) {
                     await getCanvasElementText(page, caption),
                     "The caption should keep its words through the markup pass.",
                 ).toBe(CAPTION_TEXT);
+            },
+        );
+
+        await step(
+            "Click back in the caption and type, and check that Bloom reported no problem",
+            async () => {
+                // Only what the click back and the typing bring counts.
+                bloomApp.takeNonFatalProblems();
+                await selectCanvasElement(page, caption);
+                await realClick(canvasElementTextBox(page, caption));
+                // Ctrl+End, not End: the caption may wrap, and End only goes to the end of a line.
+                await page.keyboard.press("Control+End");
+                await page.keyboard.type(MORE_TEXT);
+                await expect
+                    .poll(() => getCanvasElementText(page, caption), {
+                        message:
+                            "The words typed after clicking back in the caption should follow its first words.",
+                    })
+                    .toBe(CAPTION_TEXT + MORE_TEXT);
+                // Under --e2e Bloom reports a JavaScript error with NonFatalProblem only on stderr.
+                expect(
+                    bloomApp.takeNonFatalProblems(),
+                    "Clicking back in the caption and typing should not make CKEditor throw.",
+                ).toEqual([]);
             },
         );
     });

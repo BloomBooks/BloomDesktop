@@ -112,6 +112,13 @@ export function saveSelectionForMarkup(
  * Selecting the bookmarks would focus the box, and a focused box in a canvas element makes that
  * element the selected one, taking the selection from whatever the person selected since they
  * typed (BL-17244). The person has left the box, so there is no caret in it to keep.
+ *
+ * CKEditor does keep a copy of that box's selection, though: it locked one when the box lost the
+ * focus, to put the caret back when the box gets it again. The copy was taken while the marker
+ * spans were in the box, so once they are gone its ranges point at children that are no longer
+ * there, and CKEditor's next undo snapshot of the box throws when the person clicks back in it
+ * (BL-17447). So the locked copy's ranges are moved to where the caret was, as selecting the
+ * bookmarks would have left them.
  */
 export function restoreSelectionAfterMarkup(
     editableDiv: HTMLElement,
@@ -125,9 +132,22 @@ export function restoreSelectionAfterMarkup(
         return;
     }
     if (!editableDiv.contains(editableDiv.ownerDocument.activeElement)) {
-        const range = editor.createRange();
-        for (const bookmark of saved.bookmarks) {
-            range.moveToBookmark(bookmark); // removes its marker spans
+        const caretPlaces = saved.bookmarks.map((bookmark) => {
+            const place = editor.createRange();
+            place.moveToBookmark(bookmark); // removes its marker spans
+            return place;
+        });
+        const selection = editor.getSelection();
+        if (selection?.isLocked) {
+            // A locked selection's getRanges() gives the ranges that the lock holds.
+            selection
+                .getRanges()
+                .forEach((locked: CKEDITOR.dom.range, i: number) => {
+                    const place =
+                        caretPlaces[Math.min(i, caretPlaces.length - 1)];
+                    locked.setStart(place.startContainer, place.startOffset);
+                    locked.setEnd(place.endContainer, place.endOffset);
+                });
         }
         return;
     }
