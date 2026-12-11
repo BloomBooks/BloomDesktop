@@ -68,6 +68,7 @@ import {
 } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -98,7 +99,7 @@ test("on a page recorded By Sentence, the picture's pan and zoom lasts as long a
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     // The Talking Book helpers find the recording modes and buttons by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -151,7 +152,7 @@ test("on a page recorded By Sentence, the picture's pan and zoom lasts as long a
             await clickTalkingBookButton(page, "Next");
             await expect
                 .poll(() => getCurrentAudioSegmentText(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Next never made the second sentence the Talking Book tool's current one.",
                 })
@@ -168,7 +169,7 @@ test("on a page recorded By Sentence, the picture's pan and zoom lasts as long a
                 await expect(
                     sentence,
                     `The Talking Book tool never noted how long the recording of "${SENTENCES[index].text}" lasts.`,
-                ).toHaveCount(1, { timeout: 60000 });
+                ).toHaveCount(1, { timeout: slowed(60000) });
                 durations.push(
                     Number(await sentence.getAttribute("data-duration")),
                 );
@@ -240,7 +241,7 @@ test("on a page recorded By Sentence, the picture's pan and zoom lasts as long a
                         return { checked, enabled };
                     },
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "the BloomPUB screen should publish the book as a Motion Book: its Motion Book row ticked and enabled",
                     },

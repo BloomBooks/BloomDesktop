@@ -29,6 +29,7 @@ import {
 } from "./fileExplorer";
 import { realClick } from "./realClick";
 import { selectPublishDestination } from "./publish";
+import { slowed } from "../fixtures/slowMode";
 
 /** The dialog's title, which is also the label of the command that opens it. */
 const DIALOG_TITLE = "Make All BloomPUBs from Collection";
@@ -57,12 +58,12 @@ export async function openMakeAllBloomPubsDialog(page: Page): Promise<void> {
     // narrow window its text wraps onto two lines, and the middle of its box is then off the text,
     // so it is clicked with Playwright's click, which aims at the text itself.
     const command = page.getByText(DIALOG_TITLE, { exact: true });
-    await command.waitFor({ state: "visible", timeout: 60000 });
+    await command.waitFor({ state: "visible", timeout: slowed(60000) });
     await command.click();
     await expect(
         bulkBloomPubDialog(page).getByLabel(BLOOM_BUNDLE_LABEL),
         `"${DIALOG_TITLE}" did not open with its options`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** One of the dialog's check boxes, by which option it is. */
@@ -155,7 +156,7 @@ async function makeAllBloomPubsInto(
     const progressLog = page.getByTestId("progress-box-log");
     await expect
         .poll(async () => (await getProgressMessages(progressLog)).at(-1), {
-            timeout: 180000,
+            timeout: slowed(180000),
             message: "Make All BloomPUBs never said it was done",
         })
         .toBe("Done.");
@@ -184,7 +185,7 @@ async function makeAllBloomPubsInto(
     await closeNewExplorerWindowsOnFolder(
         fs.realpathSync.native(OUTPUT_FOLDER),
         explorerWindowsBefore,
-        15000,
+        slowed(15000),
     );
 
     const progressDialog = page

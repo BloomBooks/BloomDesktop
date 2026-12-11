@@ -18,7 +18,13 @@ import {
     waitForEditTabSettled,
     type IBookPage,
 } from "./bookMaking";
-import { runPageMenuCommand, selectPage } from "./pageThumbnails";
+import {
+    pageMenuItem,
+    runPageMenuCommand,
+    selectPage,
+    type PageMenuCommand,
+} from "./pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 /** The Edit tab's frame holding the page thumbnails. Throws if the Edit tab is not showing. */
 export function pageListFrame(page: Page): Frame {
@@ -59,7 +65,7 @@ async function waitForOneNewPage(
                 return after.length;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom never added a page after ${action}.`,
             },
         )
@@ -78,11 +84,11 @@ export async function duplicatePageWithButton(page: Page): Promise<IBookPage> {
     await waitForEditTabSettled(page);
     const before = await getPages(page);
     const button = pageListFrame(page).getByTestId("duplicate-page-button");
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         button,
         "The Duplicate button is disabled, so this page cannot be duplicated.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
     return waitForOneNewPage(page, before, "clicking the Duplicate button");
 }
@@ -99,20 +105,7 @@ export async function duplicatePageWithContextMenu(
     // still loading one. See waitForEditTabSettled.
     await waitForEditTabSettled(page);
     const before = await getPages(page);
-    const target = thumbnail(page, pageId);
-    await target.waitFor({ state: "visible", timeout: 30000 });
-    await target.click({ button: "right" });
-    // The menu is portaled into the shell document, not the page list's own frame.
-    const item = page.getByRole("menuitem", {
-        name: "Duplicate Page",
-        exact: true,
-    });
-    await item.waitFor({ state: "visible", timeout: 30000 });
-    await expect(
-        item,
-        "Duplicate Page is disabled in the page's right-click menu.",
-    ).toBeEnabled();
-    await item.click();
+    await rightClickAndChoose(page, pageId, "Duplicate Page");
     return waitForOneNewPage(
         page,
         before,
@@ -128,15 +121,25 @@ export async function duplicatePageWithContextMenu(
 export async function clickPageMenuItem(
     page: Page,
     pageId: string,
-    itemName: string,
+    itemName: PageMenuCommand,
 ): Promise<void> {
     await waitForEditTabSettled(page);
+    await rightClickAndChoose(page, pageId, itemName);
+}
+
+// Right-click a page's thumbnail and click an item of its menu. The caller has already waited for
+// the Edit tab to settle.
+async function rightClickAndChoose(
+    page: Page,
+    pageId: string,
+    itemName: PageMenuCommand,
+): Promise<void> {
     const target = thumbnail(page, pageId);
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     await target.click({ button: "right" });
     // The menu is portaled into the shell document, not the page list's own frame.
-    const item = page.getByRole("menuitem", { name: itemName, exact: true });
-    await item.waitFor({ state: "visible", timeout: 30000 });
+    const item = pageMenuItem(page, itemName);
+    await item.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         item,
         `${itemName} is disabled in the page's right-click menu.`,
@@ -148,8 +151,9 @@ export async function clickPageMenuItem(
  * Move a page by dragging its thumbnail onto another page's slot, the way a person reorders
  * pages, and wait until Bloom lists the moved page in that slot.
  *
- * Both pages must be content pages: Bloom refuses to move front or back matter with a WinForms
- * message box, which a test cannot dismiss.
+ * Both pages must be content pages: Bloom refuses to move front or back matter, with a WinForms
+ * message box. A test of that refusal drags with dragPageOntoSlotOf and answers the box with
+ * readAndCloseMessageBox (nativeDialogs.ts).
  */
 export async function movePageToSlotOf(
     page: Page,
@@ -175,10 +179,57 @@ export async function movePageToSlotOf(
             );
     }
 
+    await dragPageOntoSlotOf(page, pageId, targetPageId);
+
+    await expect
+        .poll(async () => (await getPages(page))[targetIndex]?.id, {
+            timeout: slowed(60000),
+            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
+        })
+        .toBe(pageId);
+    await waitForEditTabSettled(page);
+}
+
+/**
+ * The ids of the pages that the page list shows, in the order a person sees them: row by row,
+ * left to right. A drag moves thumbnails on screen without moving them in the document, so this,
+ * and not the document's order, tells whether the list put the thumbnails back after a drag that
+ * Bloom refused.
+ */
+export async function getPageListOrderOnScreen(page: Page): Promise<string[]> {
+    return pageListFrame(page)
+        .locator("#pageGridWrapper .gridItem[id]:not(.placeholder)")
+        .evaluateAll((elements) =>
+            elements
+                .map((element) => {
+                    const box = element.getBoundingClientRect();
+                    return {
+                        id: element.id,
+                        top: Math.round(box.top),
+                        left: Math.round(box.left),
+                    };
+                })
+                .sort((a, b) => a.top - b.top || a.left - b.left)
+                .map((item) => item.id),
+        );
+}
+
+/**
+ * Drag a page's thumbnail onto another page's slot, the way a person reorders pages, and return
+ * as soon as the mouse button is released, without waiting for Bloom to move the page. Either
+ * page may be front or back matter, so a test can make the drags that Bloom refuses; Bloom then
+ * shows a WinForms message box, which readAndCloseMessageBox (nativeDialogs.ts) answers.
+ * movePageToSlotOf is the drag that is meant to move a page, and waits until it has.
+ */
+export async function dragPageOntoSlotOf(
+    page: Page,
+    pageId: string,
+    targetPageId: string,
+): Promise<void> {
     const source = thumbnail(page, pageId);
     const target = thumbnail(page, targetPageId);
-    await source.waitFor({ state: "visible", timeout: 30000 });
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await source.waitFor({ state: "visible", timeout: slowed(30000) });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     // In a small window the page list scrolls, and a thumbnail Playwright calls visible may be
     // only partly on screen. A person scrolls until both pages show, so we do too: the target
     // first, then the source, which scrolls no further than it must. The drag presses and
@@ -226,14 +277,6 @@ export async function movePageToSlotOf(
     await page.mouse.move(startX + 5, startY + 5, { steps: 2 });
     await page.mouse.move(endX, endY, { steps: 15 });
     await page.mouse.up();
-
-    await expect
-        .poll(async () => (await getPages(page))[targetIndex]?.id, {
-            timeout: 60000,
-            message: `Bloom never listed page ${pageId} in the slot of ${targetPageId}.`,
-        })
-        .toBe(pageId);
-    await waitForEditTabSettled(page);
 }
 
 /**
@@ -265,7 +308,7 @@ export async function duplicateCurrentPage(
     );
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "Bloom never added the duplicated page(s).",
         })
         .toBe(before + times);
@@ -284,7 +327,7 @@ export async function openDuplicatePageManyTimes(
     await selectPage(page, pageId);
     await runPageMenuCommand(page, pageId, "Duplicate Page Many Times...");
     const dialog = page.getByRole("dialog");
-    await dialog.waitFor({ state: "visible", timeout: 30000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(30000) });
     return dialog;
 }
 
@@ -301,10 +344,10 @@ export async function finishDuplicatePageManyTimes(
     // The number box is the dialog's one text input (SmallNumberPicker).
     await dialog.locator("input").fill(String(times));
     await dialog.getByTestId("dialog-ok").click();
-    await expect(dialog).toBeHidden({ timeout: 30000 });
+    await expect(dialog).toBeHidden({ timeout: slowed(30000) });
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never had ${times} more pages after Duplicate Page Many Times.`,
         })
         .toBe(before + times);
@@ -316,7 +359,7 @@ export async function cancelDuplicatePageManyTimes(
     dialog: Locator,
 ): Promise<void> {
     await dialog.getByTestId("dialog-cancel").click();
-    await expect(dialog).toBeHidden({ timeout: 30000 });
+    await expect(dialog).toBeHidden({ timeout: slowed(30000) });
 }
 
 /** The dialog Bloom shows to confirm removing a page, in the shell document. */
@@ -331,16 +374,16 @@ function removePageDialog(page: Page) {
  */
 export async function openRemovePageDialog(page: Page): Promise<void> {
     const button = pageListFrame(page).getByTestId("remove-page-button");
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await expect(
         button,
         "The Remove button is disabled, so this page cannot be removed.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
     await expect(
         removePageDialog(page),
         "Clicking the Remove button never brought up the dialog asking to confirm.",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /** Click Cancel in the dialog that confirms removing a page, and wait for the dialog to close. */
@@ -350,7 +393,7 @@ export async function cancelRemovePageDialog(page: Page): Promise<void> {
     await expect(
         dialog,
         "The dialog asking to confirm removing a page did not close after Cancel.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -364,10 +407,10 @@ export async function confirmRemovePageDialog(page: Page): Promise<void> {
     await expect(
         dialog,
         "The dialog asking to confirm removing a page did not close after Remove.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "Bloom never removed the page.",
         })
         .toBe(before - 1);
@@ -381,7 +424,7 @@ export async function escapeRemovePageDialog(page: Page): Promise<void> {
     await expect(
         dialog,
         "The dialog asking to confirm removing a page did not close after Escape.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /**
@@ -554,7 +597,7 @@ async function waitForPageListToStopScrolling(
                 return still;
             },
             {
-                timeout: 10000,
+                timeout: slowed(10000),
                 intervals: [100],
                 message: "The page list never stopped scrolling.",
             },

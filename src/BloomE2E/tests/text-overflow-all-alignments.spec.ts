@@ -49,6 +49,7 @@ import {
     waitForVerticalAlignment,
     type VerticalAlignment,
 } from "../helpers/textBoxScrollBars";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "text-overflow-alignments", languages: ["en"] },
@@ -121,7 +122,7 @@ async function makeSmallChange(page: Page, box: Locator): Promise<void> {
     await expect(
         box,
         "test setup: typing a space and deleting it should leave the text as it was",
-    ).toHaveText(textBefore, { useInnerText: true, timeout: 15000 });
+    ).toHaveText(textBefore, { useInnerText: true, timeout: slowed(15000) });
 }
 
 /**
@@ -162,7 +163,7 @@ async function expectMarkedAsOverflowing(
             label.lineY,
             `${what}, the "Overflowing" label should be on the box`,
         ).toBeLessThanOrEqual(view.rect.y + view.rect.height + kEdgeTolerance);
-    }).toPass({ timeout: 15000 });
+    }).toPass({ timeout: slowed(15000) });
 }
 
 /**
@@ -311,7 +312,7 @@ async function setParagraphAlignment(
                 (await getTextBoxFormatting(page)).find((b) => b.lang === LANG)
                     ?.alignment,
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `The box's paragraphs did not get the ${alignment} alignment.`,
             },
         )
@@ -327,7 +328,7 @@ async function setVerticalAlignment(
     const frame = editablePageFrame(page);
     await frame.locator(".textBox-identifier .formatButton").first().click();
     const dialog = frame.locator("#text-properties-dialog");
-    await dialog.waitFor({ state: "visible", timeout: 15000 });
+    await dialog.waitFor({ state: "visible", timeout: slowed(15000) });
     // The dialog opens on its Language tab; the alignment buttons are on the next one. The tab is
     // found by its localization id, so the UI language does not matter.
     await dialog
@@ -339,7 +340,7 @@ async function setVerticalAlignment(
     );
     // A click outside the dialog closes it.
     await frame.locator("body").click({ position: { x: 2, y: 2 } });
-    await expect(dialog).toBeHidden({ timeout: 15000 });
+    await expect(dialog).toBeHidden({ timeout: slowed(15000) });
     await setChangeLayoutMode(page, false);
     // The text fits, so the box has no scroll bar and the alignment is in force. (A box with a
     // scroll bar keeps the choice only as bloom-vertical-align-<alignment>-removed; see
@@ -356,7 +357,7 @@ test.describe("Text Overflow All Alignments", () => {
     test("builds an A5 book with a Basic Text & Image page", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         [textPage] = await getContentPages(page);

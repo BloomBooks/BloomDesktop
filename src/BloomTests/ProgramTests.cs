@@ -22,6 +22,42 @@ namespace BloomTests
             Program.ParseStartupPortArguments(System.Array.Empty<string>(), out _);
         }
 
+        /// <summary>
+        /// L10NSharp reports an in-use localization file in two ways that hide the in-use error:
+        /// a read failure wrapped in an InvalidOperationException, and a save failure replaced by a
+        /// new IOException. SetUpLocalization waits for the file on both (BL-17383).
+        /// </summary>
+        [Test]
+        public void IsLocalizationFileInUseError_RecognizesL10NSharpsReportsOfAFileInUse()
+        {
+            var inUse = RobustFileIOTests.InUseErrorFromHeldFile();
+            Assert.That(
+                Program.IsLocalizationFileInUseError(
+                    new System.InvalidOperationException(
+                        "DefaultXliffDocument could not be loaded",
+                        inUse
+                    )
+                ),
+                Is.True,
+                "A read failure that L10NSharp wraps"
+            );
+            Assert.That(
+                Program.IsLocalizationFileInUseError(
+                    new System.IO.IOException(
+                        "Failed to save localization changes in the following files:\r\n\r\nFile: Bloom.xlf\r\nMessage: "
+                            + inUse.Message
+                    )
+                ),
+                Is.True,
+                "A save failure that L10NSharp replaces"
+            );
+            Assert.That(
+                Program.IsLocalizationFileInUseError(new System.IO.IOException("disk full")),
+                Is.False,
+                "Another IO error"
+            );
+        }
+
         [Test]
         public void ParseStartupPortArguments_RemovesPortsAndStoresExplicitValues()
         {
@@ -200,7 +236,8 @@ namespace BloomTests
         }
 
         /// <summary>
-        /// An ordinary Bloom (no --automation, no --e2e) restarts exactly as it always has.
+        /// An ordinary Bloom (no --automation, no --e2e, no --user-settings-folder) restarts exactly
+        /// as it always has.
         /// </summary>
         [Test]
         public void StartupArgumentsToForward_IsEmptyForAnOrdinaryBloom()
@@ -214,6 +251,30 @@ namespace BloomTests
             Assert.That(Program.RunningE2eTests, Is.False);
 
             Assert.That(Program.StartupArgumentsToForward(), Is.EqualTo(""));
+        }
+
+        /// <summary>
+        /// A Bloom given --user-settings-folder without --automation or --e2e keeps that folder
+        /// when it restarts itself, so the copy reads the same user settings and registration
+        /// rather than the user's own (BL-17201).
+        /// </summary>
+        [Test]
+        public void StartupArgumentsToForward_KeepsTheUserSettingsFolderOfAnOtherwiseOrdinaryBloom()
+        {
+            var settingsFolder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "Own settings"
+            );
+            Program.ParseStartupPortArguments(
+                new[] { "--user-settings-folder", settingsFolder },
+                out var firstError
+            );
+            Assert.That(firstError, Is.Null, "Sanity check: the original options parse");
+
+            Assert.That(
+                Program.StartupArgumentsToForward(),
+                Is.EqualTo("--user-settings-folder " + Program.QuoteArgument(settingsFolder))
+            );
         }
 
         [Test]

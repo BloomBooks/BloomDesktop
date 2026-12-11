@@ -34,6 +34,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { slowed } from "./slowMode";
+import { registrationFileOf } from "../helpers/registration";
+import type { ITestUser } from "../helpers/teamCollection";
+import { copyFolder } from "../helpers/folders";
+import { runPowerShell } from "../helpers/fileExplorer";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -91,7 +96,8 @@ export interface ILaunchedBloom {
      * Return the messages of the problems that the Bloom running now reported with
      * NonFatalProblem since the last call, and forget them. Under --e2e Bloom shows such a
      * problem to nobody and writes it to stderr instead, so this is the only place a test can see
-     * it. Each restart starts a new, empty list.
+     * it. Each restart starts a new, empty list. A problem that a person would have seen as a
+     * dialog is not here: see takeWouldBeDialogProblems.
      */
     takeNonFatalProblems: () => string[];
 }
@@ -126,9 +132,10 @@ export interface IRelaunchChanges {
     path?: string;
     /**
      * Environment variables the restarted Bloom runs with besides the test runner's own, replacing
-     * whatever the last restart gave. Bloom passes its environment on to the programs it runs, so
-     * this is how a test points one of them somewhere: helpers/accessibilityChecker.ts points npm
-     * at a copy of Ace by DAISY the test installed (aceByDaisyEnvironment).
+     * whatever the launch (ILaunchBloomOptions.environment) or the last restart gave. Bloom passes
+     * its environment on to the programs it runs, so this is how a test points one of them
+     * somewhere: helpers/accessibilityChecker.ts points npm at a copy of Ace by DAISY the test
+     * installed (aceByDaisyEnvironment).
      */
     environment?: Record<string, string>;
 }
@@ -177,6 +184,12 @@ export interface ICollectionSpec {
      * Andika.
      */
     fonts?: string[];
+    /**
+     * The "Font size when displayed in tools" of Language1, Language2 and Language3, in points,
+     * as the More box of the Languages page of the Settings dialog sets it. 0, or a language this
+     * leaves out, is Auto.
+     */
+    toolFontSizes?: number[];
 }
 
 /** Options for launchBloom. Give exactly one of collectionName and collectionSpec. */
@@ -208,11 +221,12 @@ export interface ILaunchBloomOptions {
     fakeCamera?: boolean;
     /**
      * The display scaling this Bloom's browser draws at, as Windows' Scale setting gives it (1.25
-     * for 125%), whatever the monitor's own scaling. Passed as Chromium's
-     * --force-device-scale-factor in WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, which WebView2 adds to
-     * the browser arguments Bloom gives it. Unlike CDP's device-metrics emulation, this lays the
-     * page out as a scaled monitor does, font metrics rounded to whole device pixels included.
-     * Left out, the browser draws at the monitor's scaling.
+     * for 125%), whatever the monitor's own scaling. Passed as BLOOM_E2E_DEVICE_SCALE_FACTOR, which
+     * Bloom reads only under --e2e and turns into Chromium's --force-device-scale-factor among its
+     * own browser arguments (WebView2Browser.DeviceScaleFactorSwitchForE2eTests says why it does
+     * not go through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS). Unlike CDP's device-metrics
+     * emulation, this lays the page out as a scaled monitor does, font metrics rounded to whole
+     * device pixels included. Left out, the browser draws at the monitor's scaling.
      */
     displayScaling?: number;
     /**
@@ -223,8 +237,21 @@ export interface ILaunchBloomOptions {
      * runner's temp folder.
      */
     tempFolderName?: string;
+    /**
+     * Environment variables this Bloom runs with besides the test runner's own, from its first
+     * launch, as IRelaunchChanges.environment gives them to a restart (which replaces these). A
+     * test that needs Bloom to do something while it starts, before any test runs, asks for it
+     * here: would-be-dialog-startup.spec.ts sets BLOOM_E2E_REPORT_STARTUP_PROBLEM.
+     */
+    environment?: Record<string, string>;
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
+    /**
+     * Change the collection folder after it is made and before Bloom first opens it, such as
+     * linking it to a Team Collection that another Bloom made (helpers/teammate.ts). Only for a
+     * folder of this launch's own: it runs on the temp copy, never on a prepared fixture.
+     */
+    prepareCollection?: (collectionDir: string) => void;
 }
 
 // This file lives in <repoRoot>/src/BloomE2E/fixtures. Resolve paths from the file itself rather
@@ -352,7 +379,6 @@ const FOLDERS_THAT_ARE_NOT_SOURCE = new Set([
     ".storybook",
     "__tests__",
     "component-tests",
-    "canvas-e2e-tests",
     "inline-images-e2e",
     "test",
     // Playwright's own output. Every Playwright run in src/BloomBrowserUI (the component tests,
@@ -407,7 +433,8 @@ let freshnessChecked = false;
  * the run, naming the newer source file, before a single test can misreport.
  *
  * The bundle check is skipped when BLOOM_E2E_VITE_PORT is set, because then the dev server serves
- * the working tree and the bundle is not what the run tests. Checked once per worker process.
+ * the React controls and the editable page from the working tree (but not bookPreviewBundle.js; see
+ * README.md, "Testing a front-end change"). Checked once per worker process.
  */
 function assertBuildIsNotStale(exe: string): void {
     if (freshnessChecked) return;
@@ -473,7 +500,10 @@ function assertBuildIsNotStale(exe: string): void {
         complaints.push(
             `${dll} is older than the C# source: ${csSource.path} was modified ` +
                 `${new Date(csSource.mtimeMs).toISOString()}, Bloom.dll was built ` +
-                `${new Date(dllBuilt).toISOString()}. Rebuild Bloom, then re-run.`,
+                `${new Date(dllBuilt).toISOString()}. Rebuild it with ` +
+                `"dotnet build src/BloomExe/BloomExe.csproj" from ${repoRoot}, not ` +
+                "build/agent-dotnet.sh, after stopping any Bloom that runs from this tree, then " +
+                're-run (see README.md, "Testing a front-end change").',
         );
     }
 
@@ -564,23 +594,23 @@ export function launchWithDontDisturb(): boolean {
  * the moment Bloom answers. The launching fixture's own timeout (bloomTest.ts) is longer, so a
  * launch that does give up reports why.
  */
-export const LAUNCH_DEADLINE_MS = 300000;
+export const LAUNCH_DEADLINE_MS = slowed(300000);
 
 /**
  * How long one probe of a port's instanceInfo may take. A probe that times out is simply sent
  * again on the next pass, so this never fails a launch by itself; it only keeps one unanswered
  * request from holding up the whole wait.
  */
-const PROBE_TIMEOUT_MS = 30000;
+const PROBE_TIMEOUT_MS = slowed(30000);
 
 /**
  * The environment the Bloom we launch runs in. One variable decides where its windows go,
  * BLOOM_AUTOMATION_MONITOR, and Bloom reads it itself (see AutomationWindowPlacement.cs):
  * "headless" puts every window off every monitor, a monitor number puts them on that monitor, and
  * anything else, the variable being unset included, leaves Bloom to place its windows as it always
- * does. So the child inherits this process's environment, with three exceptions: BloomSandbox and
- * FEEDBACK, which the function's own comments explain, and BLOOM_AUTOMATION_MONITOR under
- * Playwright's --debug.
+ * does. So the child inherits this process's environment, with four exceptions: BloomSandbox,
+ * FEEDBACK and BLOOM_E2E_REPORT_STARTUP_PROBLEM, which the function's own comments explain, and
+ * BLOOM_AUTOMATION_MONITOR under Playwright's --debug.
  *
  * That last exception is Playwright's --debug (which sets PWDEBUG): stepping through a test whose window
  * nobody can see is pointless, so a debug session clears a "headless" setting, or the "0" that says
@@ -598,10 +628,14 @@ export function environmentForBloom(): NodeJS.ProcessEnv {
     // anyway; a Release Bloom, which is what CI builds, sends them unless FEEDBACK says otherwise
     // (see Program.IsFeedbackOn). Bloom still writes each event to its log, marked as not sent,
     // which is where a test of an event reads it (helpers/analytics.ts).
+    //
+    // BLOOM_E2E_REPORT_STARTUP_PROBLEM is cleared, so that a value left in the shell cannot fail
+    // every worker; a launch that wants it sets it through ILaunchBloomOptions.environment.
     const env: NodeJS.ProcessEnv = {
         ...process.env,
         BloomSandbox: "true",
         FEEDBACK: "off",
+        BLOOM_E2E_REPORT_STARTUP_PROBLEM: "",
     };
     const asked = process.env.BLOOM_AUTOMATION_MONITOR?.trim().toLowerCase();
     if (process.env.PWDEBUG && (asked === "headless" || asked === "0")) {
@@ -734,13 +768,38 @@ async function findBloomAtChooserUsingSettings(
 }
 
 /**
+ * Find the Bloom that keeps its user settings in `wantFolder` and has a browser that answers CDP,
+ * whatever collection it reports: the one we started on a .JoinBloomTC file, which serves a
+ * stand-in collection in a temp folder while it shows its join dialogs. As for the chooser, the
+ * settings folder is unique to one launch. A Bloom has no CDP port until its first browser opens,
+ * so this waits for the first dialog. `deadline` is when the launch gives up.
+ */
+async function findBloomJoiningWithSettings(
+    wantFolder: string,
+    deadline: number,
+): Promise<{ httpPort: number; info: IInstanceInfo } | undefined> {
+    for (const httpPort of CANDIDATE_PORTS) {
+        const info = await readInstanceInfo(
+            httpPort,
+            probeTimeoutBefore(deadline),
+        );
+        if (
+            info?.cdpPort &&
+            info.userSettingsFolder &&
+            samePath(info.userSettingsFolder, wantFolder)
+        )
+            return { httpPort, info };
+    }
+    return undefined;
+}
+
+/**
  * Copy one source collection into `destination`. The screenshots/ folders are left out: they are
  * visual-regression baselines, read and written in the source tree, and copying them would only
  * slow the run down.
  */
 function copyCollection(source: string, destination: string): void {
-    fs.cpSync(source, destination, {
-        recursive: true,
+    copyFolder(source, destination, {
         filter: (from) => Path.basename(from) !== "screenshots",
     });
 }
@@ -782,6 +841,8 @@ export interface ICollectionXmlExtras {
     booksOnWebGoal?: number;
     /** See ICollectionSpec.fonts. */
     fonts?: string[];
+    /** See ICollectionSpec.toolFontSizes. */
+    toolFontSizes?: number[];
 }
 
 /**
@@ -820,6 +881,9 @@ export function makeCollectionXml(
                 `  <DefaultLanguage${index + 1}FontName>${escapeXmlText(extras.fonts?.[index] ?? "Andika")}</DefaultLanguage${index + 1}FontName>` +
                 (extras.rightToLeftLanguages?.includes(tag)
                     ? `\n  <IsLanguage${index + 1}Rtl>true</IsLanguage${index + 1}Rtl>`
+                    : "") +
+                (extras.toolFontSizes?.[index]
+                    ? `\n  <Language${index + 1}BaseUIFontSizeInPoints>${extras.toolFontSizes[index]}</Language${index + 1}BaseUIFontSizeInPoints>`
                     : ""),
         )
         .join("\n");
@@ -972,7 +1036,7 @@ public static class BloomE2eClose {
             execFileSync(
                 "powershell",
                 ["-NoProfile", "-NonInteractive", "-Command", script],
-                { encoding: "utf8", timeout: 30000 },
+                { encoding: "utf8", timeout: slowed(30000) },
             ).trim(),
         );
     } catch {
@@ -1008,7 +1072,7 @@ public static class BloomE2eWindows {
         const titles = execFileSync(
             "powershell",
             ["-NoProfile", "-NonInteractive", "-Command", script],
-            { encoding: "utf8", timeout: 30000 },
+            { encoding: "utf8", timeout: slowed(30000) },
         ).trim();
         return titles || "none";
     } catch {
@@ -1027,15 +1091,68 @@ interface IRunningBloom {
 }
 
 // What Bloom writes to stderr, under --e2e, in place of showing a problem that it reports with
-// NonFatalProblem (NonFatalProblem.Report). The message follows it on the same line.
+// NonFatalProblem (NonFatalProblem.Report), when a person would at most have seen a toast. The
+// message follows it on the same line.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
+
+// What Bloom writes to stderr, under --e2e, in place of a NonFatalProblem that a person on this
+// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The message and
+// its details follow it on the same line, each of their lines joined to the next by " | ".
+const WOULD_BE_DIALOG_MARKER = "Nonfatal problem (e2e, would show a dialog): ";
+
+// Every would-be dialog from any Bloom this worker started, kept apart from takeNonFatalProblems
+// so that a test that takes its own problems and ignores them cannot swallow one, and kept across
+// restarts, since a Bloom reports problems as it goes down too. A copy that Bloom relaunched itself
+// is not our child, so its reports never reach this list. The fixture fails a test that leaves
+// any, or the worker's setup when Bloom reports one while it starts; a test that expects one takes
+// it with takeWouldBeDialogProblems.
+const wouldBeDialogProblems: string[] = [];
+
+/**
+ * The messages of the problems that Bloom reported with NonFatalProblem since the last call, and
+ * that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom shows them
+ * to nobody, so the fixture fails a test that leaves any, and the worker's setup when Bloom
+ * reports one while it starts.
+ */
+export function takeWouldBeDialogProblems(): string[] {
+    return wouldBeDialogProblems.splice(0);
+}
+
+/**
+ * A copy of the would-be dialogs that no one has taken yet, which stay untaken. For a test of the
+ * fixture itself, which must wait for one to arrive while leaving it for the fixture to find.
+ */
+export function peekWouldBeDialogProblems(): string[] {
+    return [...wouldBeDialogProblems];
+}
+
+// What Bloom writes to stderr, under --e2e, when it finds a change to the book that it held in
+// memory but never wrote (EditingModel.ReportUnwrittenBookChanges), which is lost work whatever
+// the test is about. The differences follow it on the same line.
+const UNWRITTEN_BOOK_CHANGES_MARKER = "Unwritten book changes (e2e): ";
+
+// Every unwritten-changes report from any Bloom this worker started (a teammate's included), kept
+// apart from takeNonFatalProblems so that a test that takes its own problems cannot swallow one,
+// and kept across restarts, since a Bloom that quits writes its last report as it exits. A copy
+// that Bloom relaunched itself is not our child, so its reports never reach this list.
+const unwrittenBookChangeReports: string[] = [];
+
+/**
+ * The reports of book changes that Bloom never wrote (EditingModel.ReportUnwrittenBookChanges)
+ * since the last call, which it then forgets. The fixture fails a test that leaves any.
+ */
+export function takeUnwrittenBookChangeReports(): string[] {
+    return unwrittenBookChangeReports.splice(0);
+}
 
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
- * which arrives in chunks that need not end at a line's end. Each problem is kept as the line
- * that carries the marker: the short message that Bloom would show the person. Any details that
- * Bloom writes on the lines after it are left out, because nothing marks where they end among
- * the rest of Bloom's output. A problem whose short message is empty is still kept, as "".
+ * which arrives in chunks that need not end at a line's end. A problem that would have been a
+ * dialog goes to wouldBeDialogProblems, with its details on the same line, instead of the list
+ * that take() returns. Any other problem is kept as the line that carries the marker: the short
+ * message that Bloom would show the person. Any details that Bloom writes on the lines after it
+ * are left out, because nothing marks where they end among the rest of Bloom's output. A
+ * problem whose short message is empty is still kept, as "".
  */
 function makeNonFatalProblemCollector(): {
     addStderr: (chunk: string) => void;
@@ -1043,19 +1160,23 @@ function makeNonFatalProblemCollector(): {
 } {
     let unread = "";
     const problems: string[] = [];
+    // Each marker that Bloom writes, and the list that keeps the text after it.
+    const markedLists: [string, string[]][] = [
+        [UNWRITTEN_BOOK_CHANGES_MARKER, unwrittenBookChangeReports],
+        [WOULD_BE_DIALOG_MARKER, wouldBeDialogProblems],
+        [NON_FATAL_PROBLEM_MARKER, problems],
+    ];
     return {
         addStderr: (chunk) => {
             unread += chunk;
             const lastNewline = unread.lastIndexOf("\n");
             if (lastNewline < 0) return;
             for (const line of unread.substring(0, lastNewline).split("\n")) {
-                const at = line.indexOf(NON_FATAL_PROBLEM_MARKER);
-                if (at >= 0)
-                    problems.push(
-                        line
-                            .substring(at + NON_FATAL_PROBLEM_MARKER.length)
-                            .trim(),
-                    );
+                for (const [marker, list] of markedLists) {
+                    const at = line.indexOf(marker);
+                    if (at >= 0)
+                        list.push(line.substring(at + marker.length).trim());
+                }
             }
             unread = unread.substring(lastNewline + 1);
         },
@@ -1072,16 +1193,21 @@ function isPid(pid: number | undefined): pid is number {
  * Spawn Bloom.exe on an existing collection folder and wait until it is serving that folder.
  * Both the first launch and restart() go through here, so the two cannot drift apart.
  *
- * With collectionDir undefined, Bloom is started with no collection named, and this waits until
+ * With target undefined, Bloom is started with no collection named, and this waits until
  * that Bloom is serving with no collection open: at the Choose Collection dialog, provided the
  * settings folder has no collection for it to reopen (see launchBloomIntoChooser).
+ *
+ * With target { joinFile }, Bloom is started on a Team Collection's .JoinBloomTC file, and this
+ * waits until the Bloom keeping its settings in userSettingsDir is serving, whatever collection it
+ * reports: before its main window, a joining Bloom serves a stand-in collection in a temp folder
+ * of its own while it shows its join dialogs (see launchBloomOnJoinFile).
  *
  * Throws with Bloom's own captured output when the launch fails, so a broken run says WHY instead
  * of just timing out. Cleaning up the temp folder is the caller's job: this function does not
  * know whether the folder is worth keeping.
  */
 async function startBloomOn(
-    collectionDir: string | undefined,
+    target: string | undefined | { joinFile: string },
     userSettingsDir: string,
     readyTimeoutMs: number,
     experimentalFeatures?: string[],
@@ -1092,6 +1218,8 @@ async function startBloomOn(
     tempDir?: string,
     displayScaling?: number,
 ): Promise<IRunningBloom> {
+    const collectionDir = typeof target === "string" ? target : undefined;
+    const joinFile = typeof target === "object" ? target.joinFile : undefined;
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
     // a stray Release or x64 build silently becoming the Bloom under test is otherwise invisible.
@@ -1117,6 +1245,7 @@ async function startBloomOn(
     // let BLOOM_AUTOMATION_MONITOR say where its windows go (see environmentForBloom).
     const args = [
         ...(collectionDir ? [findCollectionFile(collectionDir)] : []),
+        ...(joinFile ? [joinFile] : []),
         "--e2e",
         "--automation",
     ];
@@ -1151,8 +1280,9 @@ async function startBloomOn(
             if (name.toUpperCase() === "PATH") delete env[name];
         env.PATH = path;
     }
-    // Variables for the programs Bloom runs (IRelaunchChanges.environment). As for PATH, replace
-    // every spelling of each: Windows treats them as one variable.
+    // Variables for Bloom and the programs it runs (ILaunchBloomOptions.environment,
+    // IRelaunchChanges.environment). As for PATH, replace every spelling of each: Windows treats
+    // them as one variable.
     for (const [name, value] of Object.entries(environment ?? {})) {
         for (const existing of Object.keys(env))
             if (existing.toUpperCase() === name.toUpperCase())
@@ -1164,15 +1294,11 @@ async function startBloomOn(
         env.TEMP = tempDir;
         env.TMP = tempDir;
     }
-    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling).
-    if (displayScaling) {
-        env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = [
-            env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS,
-            `--force-device-scale-factor=${displayScaling}`,
-        ]
-            .filter(Boolean)
-            .join(" ");
-    }
+    // The display scaling its browser draws at (ILaunchBloomOptions.displayScaling). Always set,
+    // so a value left in the shell never reaches a Bloom that did not ask for it.
+    env.BLOOM_E2E_DEVICE_SCALE_FACTOR = displayScaling
+        ? String(displayScaling)
+        : "";
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
     bloomProcess.stdout?.on("data", (d) => recordOutput(String(d)));
@@ -1197,15 +1323,30 @@ async function startBloomOn(
     // for a successor; only when none appears do we treat the exit as a failure.
     let spawnedExitedAt: number | undefined;
     const handOffGraceMs = 10000;
-    // What a failure message says we were waiting for.
-    const wanted =
-        collectionDir ??
-        `the Choose Collection dialog, with settings in ${userSettingsDir}`;
     const deadline = startTime + readyTimeoutMs;
+    // How to find the Bloom we started, what a failure message says we were waiting for, and what
+    // it says Bloom did not do.
+    let findStartedBloom: () => Promise<typeof found>;
+    let wanted: string;
+    let notDone: string;
+    if (collectionDir) {
+        findStartedBloom = () =>
+            findBloomServingCollection(collectionDir, deadline);
+        wanted = collectionDir;
+        notDone = "open the collection";
+    } else if (joinFile) {
+        findStartedBloom = () =>
+            findBloomJoiningWithSettings(userSettingsDir, deadline);
+        wanted = `a Bloom joining ${joinFile}, with settings in ${userSettingsDir}`;
+        notDone = "start joining the Team Collection";
+    } else {
+        findStartedBloom = () =>
+            findBloomAtChooserUsingSettings(userSettingsDir, deadline);
+        wanted = `the Choose Collection dialog, with settings in ${userSettingsDir}`;
+        notDone = "reach the Choose Collection dialog";
+    }
     while (!found && Date.now() < deadline) {
-        found = collectionDir
-            ? await findBloomServingCollection(collectionDir, deadline)
-            : await findBloomAtChooserUsingSettings(userSettingsDir, deadline);
+        found = await findStartedBloom();
         if (found) break;
         if (exitStatus) {
             spawnedExitedAt ??= Date.now();
@@ -1226,13 +1367,13 @@ async function startBloomOn(
         // Quick probes: the deadline has passed, and this is only for the message.
         const seen: string[] = [];
         for (const port of CANDIDATE_PORTS) {
-            const info = await readInstanceInfo(port, 2000);
+            const info = await readInstanceInfo(port, slowed(2000));
             if (info?.editableCollectionFolder)
                 seen.push(`${port} -> ${info.editableCollectionFolder}`);
         }
         killProcessTree([bloomProcess.pid].filter(isPid));
         throw new Error(
-            `Bloom did not ${collectionDir ? "open the collection" : "reach the Choose Collection dialog"} within ${readyTimeoutMs / 1000}s.\n` +
+            `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s.\n` +
                 `  exe: ${exe}\n  wanted: ${wanted}\n` +
                 `  still running: ${exitStatus ? "no (already exited)" : "yes"}\n` +
                 `  Bloom instances seen: ${seen.length ? seen.join("; ") : "none"}\n` +
@@ -1321,7 +1462,7 @@ async function waitForRelaunchedBloom(
     const seen: string[] = [];
     // Quick probes: the deadline has passed.
     for (const port of CANDIDATE_PORTS) {
-        const info = await readInstanceInfo(port, 2000);
+        const info = await readInstanceInfo(port, slowed(2000));
         if (!info) continue;
         seen.push(
             `${port} -> ${info.editableCollectionFolder ?? "no collection"}`,
@@ -1351,6 +1492,139 @@ function isProcessAlive(pid: number): boolean {
     }
 }
 
+/** The Bloom that describeBloomProcess describes: every launched Bloom has these. */
+export type IBloomProcessRef = Pick<
+    ILaunchedBloom,
+    "bloomPid" | "httpPort" | "cdpPort"
+>;
+
+/**
+ * What a launched Bloom was doing when a wait on it gave up, for that wait's error message: whether
+ * its process is alive, busy, responding and showing a window or dialog, whether its WebView2
+ * processes exist, whether its HTTP server answers, and which targets its CDP endpoint lists. A
+ * Bloom that is still starting is alive and using processor time, and its WebView2 has targets
+ * that are not yet the shell; a Bloom that never got there has exited, sits idle, or has no
+ * WebView2 at all. Each part is best effort and says so when it cannot tell.
+ */
+export async function describeBloomProcess(
+    bloom: IBloomProcessRef,
+): Promise<string> {
+    const [processState, http, cdp] = await Promise.all([
+        describeProcessState(bloom.bloomPid),
+        describeHttpServer(bloom.httpPort),
+        describeCdpTargets(bloom.cdpPort),
+    ]);
+    const windows = processState.alive
+        ? `\n  Its visible windows: ${visibleWindowTitles(bloom.bloomPid)}.`
+        : "";
+    return (
+        `Bloom's process (pid ${bloom.bloomPid}): ${processState.text}${windows}\n` +
+        `  Its HTTP server on port ${bloom.httpPort}: ${http}\n` +
+        `  Its CDP endpoint on 127.0.0.1:${bloom.cdpPort} lists: ${cdp}`
+    );
+}
+
+// How long describeBloomProcess watches the process's processor time, to tell busy from idle.
+const PROCESS_SAMPLE_MS = 2000;
+
+/**
+ * Part of describeBloomProcess: the process's own state, from Windows. `alive` is false only when
+ * Windows says that the process has exited, not when its state could not be read.
+ */
+async function describeProcessState(
+    pid: number,
+): Promise<{ alive: boolean; text: string }> {
+    // Get-Process's Responding is false when the window's thread has not pumped messages for five
+    // seconds, which is what Windows shows as "Not Responding". The WebView2 browser process is a
+    // child of the process that hosts it, so the children say whether WebView2 started at all.
+    // The comma keeps the list an array when it comes out of the try: without it, PowerShell
+    // unrolls an empty list to $null, which would read as a list that could not be read.
+    const script = `
+$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
+if (-not $p) { '{"alive":false}'; exit }
+$children = try { ,@(Get-CimInstance Win32_Process -Filter "ParentProcessId=${pid}" -ErrorAction Stop | ForEach-Object { $_.Name }) } catch { $null }
+$before = $p.TotalProcessorTime.TotalSeconds
+Start-Sleep -Milliseconds ${PROCESS_SAMPLE_MS}
+$p.Refresh()
+if ($p.HasExited) { '{"alive":false}'; exit }
+[pscustomobject]@{
+  alive = $true
+  responding = $p.Responding
+  cpuUsedSeconds = $p.TotalProcessorTime.TotalSeconds - $before
+  workingSetMb = [math]::Round($p.WorkingSet64 / 1MB)
+  startedSecondsAgo = [math]::Round(((Get-Date) - $p.StartTime).TotalSeconds)
+  children = $children
+} | ConvertTo-Json -Compress`;
+    try {
+        const state = JSON.parse(
+            await runPowerShell(script, {}, slowed(30000)),
+        ) as
+            | { alive: false }
+            | {
+                  alive: true;
+                  responding: boolean;
+                  cpuUsedSeconds: number;
+                  workingSetMb: number;
+                  startedSecondsAgo: number;
+                  // null when Windows could not list them, which is not the same as none
+                  children: string[] | null;
+              };
+        if (!state.alive) return { alive: false, text: "it has exited." };
+        const webView2 = state.children
+            ? `${state.children.filter((name) => /^msedgewebview2\.exe$/i.test(name)).length} ` +
+              `WebView2 child process(es) (children: ${state.children.join(", ") || "none"})`
+            : "its child processes could not be listed";
+        return {
+            alive: true,
+            text:
+                `alive, started ${state.startedSecondsAgo}s ago, ` +
+                `${state.responding ? "responding" : "NOT responding"}, ` +
+                `used ${state.cpuUsedSeconds.toFixed(2)}s of processor time in the last ` +
+                `${PROCESS_SAMPLE_MS / 1000}s, working set ${state.workingSetMb} MB, ` +
+                `${webView2}.`,
+        };
+    } catch (error) {
+        // Not known to have exited, so the caller still lists its windows.
+        return {
+            alive: true,
+            text: `(could not read its state: ${(error as Error).message.replace(/\s+/g, " ").trim()})`,
+        };
+    }
+}
+
+/** Part of describeBloomProcess: whether Bloom's HTTP server answers, and as which process. */
+async function describeHttpServer(httpPort: number): Promise<string> {
+    const info = await readInstanceInfo(httpPort, slowed(5000));
+    if (!info) return "did not answer common/instanceInfo within 5s.";
+    return (
+        `answered common/instanceInfo as pid ${info.processId ?? "(not reported)"}, ` +
+        `collection ${info.editableCollectionFolder ?? "none"}.`
+    );
+}
+
+/**
+ * Part of describeBloomProcess: every target that the CDP endpoint itself lists, of every type.
+ * Playwright's connection shows only the pages it attached to, so a target listed here and missing
+ * from the "Targets seen" of a wait is one that the connection never learned about.
+ */
+async function describeCdpTargets(cdpPort: number): Promise<string> {
+    try {
+        const response = await fetch(`http://127.0.0.1:${cdpPort}/json/list`, {
+            signal: AbortSignal.timeout(slowed(5000)),
+        });
+        if (!response.ok) return `(it answered ${response.status}).`;
+        const targets = (await response.json()) as {
+            type: string;
+            url: string;
+        }[];
+        return targets.length
+            ? targets.map((target) => `${target.type} ${target.url}`).join(", ")
+            : "no targets.";
+    } catch (error) {
+        return `(it did not answer: ${(error as Error).message}).`;
+    }
+}
+
 /**
  * Kill a running Bloom and wait until its HTTP port really goes dark and its processes have
  * exited. Shared by stop() and restart(): a survivor holds file handles on the collection, which
@@ -1361,7 +1635,7 @@ async function killAndWaitForBloomToExit(
 ): Promise<void> {
     killProcessTree(running.pids);
     // Confirm rather than assume: taskkill has been seen to under-kill.
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + slowed(15000);
     // "Dark" means OUR Bloom no longer answers there. Another run's Bloom, started side by side with
     // this one, can take the port the moment ours lets it go, and that is no survivor of ours. A
     // Bloom that does not report its process id is taken to be ours.
@@ -1422,7 +1696,7 @@ function removeTempRoot(tempRoot: string): void {
 
 // How long a teardown keeps trying to delete a temp folder that a process other than Bloom
 // still holds after Bloom has exited. Such holds seen on CI ended within 2 seconds (BL-17100).
-const HELD_TEMP_FOLDER_WAIT_MS = 15000;
+const HELD_TEMP_FOLDER_WAIT_MS = slowed(15000);
 
 export async function launchBloom(
     options: ILaunchBloomOptions,
@@ -1450,6 +1724,7 @@ export async function launchBloom(
         collectionDir = options.collectionSpec
             ? writeNewCollection(tempRoot, options.collectionSpec)
             : copyPreparedCollection(tempRoot, options.collectionName!);
+        options.prepareCollection?.(collectionDir);
         fs.mkdirSync(userSettingsDir);
         if (tempDir) fs.mkdirSync(tempDir);
     } catch (error) {
@@ -1462,11 +1737,11 @@ export async function launchBloom(
     // The experimental features the Bloom running now was given. A restart may replace them
     // (ILaunchedBloom.restart), so this is a variable rather than a read of the options.
     let experimentalFeatures = options.experimentalFeatures;
-    // Likewise the proxy for Bloom's own internet traffic, the PATH Bloom runs with, and the
-    // variables it passes on to the programs it runs, which only a restart sets.
+    // Likewise the proxy for Bloom's own internet traffic and the PATH Bloom runs with, which only
+    // a restart sets, and the extra environment variables, which a restart may replace.
     let proxy: string | undefined;
     let path: string | undefined;
-    let environment: Record<string, string> | undefined;
+    let environment = options.environment;
 
     // The Bloom running right now. restart() replaces it, so everything that kills or reports on
     // Bloom reads this variable rather than capturing the first launch.
@@ -1489,7 +1764,7 @@ export async function launchBloom(
             options.fakeCamera,
             undefined,
             undefined,
-            undefined,
+            environment,
             tempDir,
             options.displayScaling,
         );
@@ -1551,7 +1826,7 @@ export async function launchBloom(
             launched.bloomPid = running.servingPid;
         },
 
-        quitAndRestart: async (timeoutMs = 60000) => {
+        quitAndRestart: async (timeoutMs = slowed(60000)) => {
             await quitAndWaitForExit(running!, timeoutMs);
             // As for restart(): Bloom releases its file handles slightly after it exits.
             await delay(1000);
@@ -1669,6 +1944,156 @@ export async function launchBloomIntoChooser(
             process.removeListener("exit", cleanUpOnExit);
         },
     };
+}
+
+export interface ILaunchedJoiningBloom {
+    /** The HTTP port that Bloom serves on now. followToCollection() updates it. */
+    httpPort: number;
+    /** The port that Bloom's browser answers CDP on now. followToCollection() updates it. */
+    cdpPort: number;
+    /** The process id of the Bloom that is joining. */
+    bloomPid: number;
+    /** The folder this Bloom keeps its user settings in, as for ILaunchedBloom. */
+    userSettingsDir: string;
+    /** The log that this Bloom keeps, in a temp folder of its own. */
+    logPath: string;
+    /**
+     * Wait until this Bloom, once its join dialogs are done, is serving `collectionDir` (the
+     * collection that joining made or opened, in Documents\Bloom), and return its ports then.
+     */
+    followToCollection: (
+        collectionDir: string,
+    ) => Promise<{ httpPort: number; cdpPort: number }>;
+    /** See ILaunchedBloom.takeNonFatalProblems. */
+    takeNonFatalProblems: () => string[];
+    /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
+    stop: () => Promise<void>;
+}
+
+/** Options for launchBloomOnJoinFile. */
+export interface ILaunchJoinOptions {
+    /** Experimental features to turn on, as for ILaunchBloomOptions.experimentalFeatures. */
+    experimentalFeatures?: string[];
+    /**
+     * Start Bloom as if a person had Bloom open: its single-instance token, a file named
+     * bloom.locktoken in its temp folder (libpalaso's UniqueToken and SimpleFileLock), names a
+     * running process, this test's own. Joining then says "Please close Bloom before joining a Team
+     * Collection" and goes no further.
+     */
+    asIfAnotherBloomRuns?: boolean;
+    /**
+     * The person this Bloom is registered to, written into the Registration.json of its new
+     * user-settings folder before it starts. Without it, nobody is registered, and joining shows
+     * the registration dialog first.
+     */
+    registeredAs?: ITestUser;
+}
+
+/**
+ * Launch Bloom on a Team Collection's "Join this Team Collection.JoinBloomTC" file, as a person
+ * does who opens that file to join their team, and return as soon as Bloom shows its first dialog
+ * (the Join dialog, or the registration dialog when nobody is registered). Those dialogs come
+ * before Bloom's main window, in browsers that answer CDP like any other.
+ *
+ * Joining takes Bloom's single-instance token, which an e2e launch otherwise skips. The token is a
+ * file in Bloom's temp folder, and this Bloom gets a temp folder of its own, so a Bloom that the
+ * developer has open does not stop it. Joining makes or opens the collection in Documents\Bloom,
+ * named after the Team Collection: give the Team Collection a name of its own and delete that
+ * folder after the test.
+ */
+export async function launchBloomOnJoinFile(
+    joinFile: string,
+    options: ILaunchJoinOptions = {},
+): Promise<ILaunchedJoiningBloom> {
+    const tempRoot = canonicalPath(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-join-")),
+    );
+    const userSettingsDir = Path.join(tempRoot, "user-settings");
+    const tempDir = Path.join(tempRoot, "temp");
+    fs.mkdirSync(userSettingsDir);
+    fs.mkdirSync(tempDir);
+    if (options.asIfAnotherBloomRuns)
+        fs.writeFileSync(
+            Path.join(tempDir, "bloom.locktoken"),
+            JSON.stringify({
+                PID: process.pid,
+                ProcessName: Path.parse(process.execPath).name,
+                Timestamp: 0,
+            }),
+        );
+    if (options.registeredAs)
+        // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
+        // filled in keep Bloom from asking again, or from looking for an older registration.
+        fs.writeFileSync(
+            registrationFileOf(userSettingsDir),
+            JSON.stringify({
+                Email: options.registeredAs.email,
+                FirstName: options.registeredAs.firstName,
+                Surname: options.registeredAs.surname,
+                Organization: "SIL",
+                HowUsing: "Testing",
+                LaunchCount: 1,
+            }),
+        );
+
+    let running: IRunningBloom | undefined;
+    // Tear down even if the run is aborted before the test's own teardown runs.
+    const cleanUpOnExit = () => {
+        if (running) killProcessTree(running.pids);
+        removeTempRoot(tempRoot);
+    };
+    process.once("exit", cleanUpOnExit);
+
+    try {
+        running = await startBloomOn(
+            { joinFile },
+            userSettingsDir,
+            LAUNCH_DEADLINE_MS,
+            options.experimentalFeatures,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            tempDir,
+        );
+    } catch (error) {
+        process.removeListener("exit", cleanUpOnExit);
+        removeTempRoot(tempRoot);
+        throw error;
+    }
+
+    const launched: ILaunchedJoiningBloom = {
+        httpPort: running.httpPort,
+        cdpPort: running.cdpPort,
+        bloomPid: running.servingPid,
+        userSettingsDir,
+        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        followToCollection: async (collectionDir) => {
+            // The same process goes on to open the collection, on a server and a browser of its
+            // own, so look for it again as for a Bloom that relaunched itself.
+            const joined = await waitForRelaunchedBloom(
+                collectionDir,
+                userSettingsDir,
+                LAUNCH_DEADLINE_MS,
+            );
+            running = {
+                ...joined,
+                pids: [...new Set([...running!.pids, ...joined.pids])],
+                takeNonFatalProblems: running!.takeNonFatalProblems,
+            };
+            launched.httpPort = running.httpPort;
+            launched.cdpPort = running.cdpPort;
+            launched.bloomPid = running.servingPid;
+            return { httpPort: running.httpPort, cdpPort: running.cdpPort };
+        },
+        takeNonFatalProblems: () => running!.takeNonFatalProblems(),
+        stop: async () => {
+            await killAndWaitForBloomToExit(running!);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
+            process.removeListener("exit", cleanUpOnExit);
+        },
+    };
+    return launched;
 }
 
 /**

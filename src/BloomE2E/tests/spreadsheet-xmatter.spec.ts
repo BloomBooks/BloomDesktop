@@ -57,6 +57,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const kLanguages = ["en"];
 
@@ -133,7 +134,7 @@ async function expectCreditsNameHolder(
             last = await readCreditsShown(page).catch(() => undefined);
             return last?.copyright ?? "";
         },
-        { timeout: 30000, message },
+        { timeout: slowed(30000), message },
     );
     if (exactly !== undefined) await poll.toBe(exactly);
     else await poll.toMatch(new RegExp(`^Copyright © \\d{4},? ${kHolder}$`));
@@ -212,7 +213,7 @@ test("front matter from a Paper Saver book lands on a Traditional book's own pag
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await useEnglishUi(bloomApp);
     let page = bloomApp.page;
 
@@ -370,7 +371,10 @@ test("front matter from a Paper Saver book lands on a Traditional book's own pag
                     '.bookTitle .bloom-editable[lang="en"]',
                 ),
                 "the new book's cover should have the title from the spreadsheet",
-            ).toHaveText(kTitle, { timeout: 30000, useInnerText: true });
+            ).toHaveText(kTitle, {
+                timeout: slowed(30000),
+                useInnerText: true,
+            });
 
             const contentPages = await readContentPages(page, imported);
             expect(contentPages.map((p) => p.texts)).toEqual([[kText]]);

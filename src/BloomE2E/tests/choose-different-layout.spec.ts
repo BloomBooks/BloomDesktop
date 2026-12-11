@@ -41,6 +41,7 @@ import {
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import { setPageSize } from "../helpers/pageSize";
 import { runPageMenuCommand, selectPage } from "../helpers/pageThumbnails";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "choose-different-layout", languages: ["en"] },
@@ -130,7 +131,7 @@ async function expectNoLossWarning(dialog: Locator, label: string) {
 test("Choose Different Layout keeps a page's text and picture, and warns before losing the picture [Test Case ID 352]", async ({
     page,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text", 1, "Basic Book");
     const [contentPage] = await getContentPages(page);
@@ -272,7 +273,7 @@ async function readSavedPages(
 test("Change all similar pages turns every page like the selected one into Image on Left [Test Case ID 352]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromSourceBook(
         page,
         "Sample Shells",
@@ -319,7 +320,7 @@ test("Change all similar pages turns every page like the selected one into Image
                     (p) => p.id === contentIds[0],
                 )?.imageOnLeft,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The saved book never showed page 1 as Image on Left.",
             },
         )

@@ -8,11 +8,12 @@ import { kBloomBlue } from "../../../../utils/colorUtils";
 import { LettersTab } from "./LettersTab";
 import { SampleWordsTab } from "./SampleWordsTab";
 import { StagesTab } from "./StagesTab";
+import { ILanguageFont } from "./readerDialogShared";
 
 export const DecodableStagesSetup: React.FunctionComponent<{
     settings: ReaderSettings;
     setSettings: React.Dispatch<React.SetStateAction<ReaderSettings>>;
-    fontName: string;
+    languageFont: ILanguageFont;
     maxAllowedWords: number;
     // The tab lives in the dialog above us because the Help button, which is down in the
     // dialog's button row, has to open the help page for whichever tab is showing.
@@ -40,7 +41,7 @@ export const DecodableStagesSetup: React.FunctionComponent<{
             <LettersTab
                 settings={props.settings}
                 setSettings={props.setSettings}
-                fontName={props.fontName}
+                languageFont={props.languageFont}
             />
         );
     } else if (curTab === 1) {
@@ -48,7 +49,7 @@ export const DecodableStagesSetup: React.FunctionComponent<{
             <SampleWordsTab
                 settings={props.settings}
                 setSettings={props.setSettings}
-                fontName={props.fontName}
+                languageFont={props.languageFont}
             />
         );
     } else {
@@ -57,7 +58,7 @@ export const DecodableStagesSetup: React.FunctionComponent<{
                 settings={props.settings}
                 setSettings={props.setSettings}
                 setCurTab={setCurTab}
-                fontName={props.fontName}
+                languageFont={props.languageFont}
                 curStageIndex={selectedStageIndex}
                 setCurStageIndex={setSelectedStageIndex}
                 maxAllowedWords={props.maxAllowedWords}

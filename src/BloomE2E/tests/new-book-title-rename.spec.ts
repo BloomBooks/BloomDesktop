@@ -31,6 +31,7 @@ import {
     selectPage,
 } from "../helpers/pageThumbnails";
 import type { Page, Response } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "new-book-title-rename", languages: ["en"] },
@@ -117,7 +118,7 @@ async function expectRenamed(oldFolder: string, title: string) {
 test("going to another page after typing a new book's title asks for nothing under the old folder [BL-17055]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const title = "How Airplanes Fly";
     const { oldFolder, contentPageId } = await makeUntitledBook(page);
 
@@ -137,7 +138,7 @@ test("closing the cover picture's Copyright and License dialog after typing a ti
     // The reporter's steps: title, a picture on the cover, the picture's Copyright and License
     // dialog, then another page. Closing the dialog saves the book, so the rename happens there,
     // while the cover is still showing.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const title = "How Kites Fly";
     const { oldFolder, contentPageId } = await makeUntitledBook(page);
 
@@ -192,7 +193,7 @@ test("closing the cover picture's Copyright and License dialog after typing a ti
                         : "(not loaded)";
                 },
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The cover picture never showed after the dialog closed.",
                 },
@@ -212,7 +213,7 @@ test("a save that stays on the page after typing a title leaves the page working
     // renames the folder, the page on screen was loaded from the old one. Bloom must show it again
     // from the new folder: otherwise a picture chosen on it afterwards is looked for in the old
     // folder and shows as missing.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const title = "How Boats Float";
     const { oldFolder } = await makeUntitledBook(page);
     await chooseImageFile(page, fixtureImage("bird.png"));
@@ -244,7 +245,7 @@ test("a save that stays on the page after typing a title leaves the page working
                             ).__bloomAiImageEditorCleanup === "function",
                     ),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: "The AI image editor never opened.",
                 },
             )
@@ -278,7 +279,7 @@ test("a save that stays on the page after typing a title leaves the page working
                         })
                         .catch(() => false),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The page list's cover thumbnail never showed the cover picture.",
                 },

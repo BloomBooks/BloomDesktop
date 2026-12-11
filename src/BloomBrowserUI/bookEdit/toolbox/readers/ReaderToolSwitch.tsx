@@ -12,16 +12,17 @@ import { getTheOneReaderToolsModel } from "./readerToolsModel";
 
 export const ReaderToolSwitch: React.FunctionComponent<{
     isForLeveled: boolean;
-    changeDisplayFunc?: () => void;
+    // Re-renders the panel that holds this switch, and so the switch itself, after a toggle.
+    changeDisplayFunc: () => void;
 }> = (props) => {
     const prefix = props.isForLeveled ? "leveled" : "decodable";
 
     // The page body will have a copy of the classes from the book's body.
     // So that is our record of whether the book is a reader.
     // Note, we could ask the server, but thankfully we don't need to.
-    const [checked, setChecked] = React.useState<boolean>(() =>
-        isReaderToolEnabledOnCurrentPage(props.isForLeveled),
-    );
+    // Read it on every render rather than keeping a copy: the toolbox can mount this switch
+    // before the page has loaded, and its panel re-renders once the page is ready (BL-17436).
+    const checked = isReaderToolEnabledOnCurrentPage(props.isForLeveled);
     return (
         <BloomSwitch
             size="small"
@@ -52,10 +53,9 @@ export const ReaderToolSwitch: React.FunctionComponent<{
             // Keep this controlled so rerenders can sync state without forcing an unmount/remount.
             checked={checked}
             onChange={(_, checked) => {
-                setChecked(checked);
-
                 // Set the class on the page we are currently working with in edit mode.
-                // This just ensures our display is correct while editing. Persisting the value is done below.
+                // This just ensures our display is correct while editing (and it is what
+                // this switch shows). Persisting the value is done below.
                 getPageIframeBody()?.classList.toggle(
                     `${prefix}-reader`,
                     checked,
@@ -77,9 +77,7 @@ export const ReaderToolSwitch: React.FunctionComponent<{
                 //  and I don't know if adding such an update is safe.)
                 postBoolean(`toolbox/${prefix}`, checked);
 
-                if (props.changeDisplayFunc !== undefined) {
-                    props.changeDisplayFunc();
-                }
+                props.changeDisplayFunc();
             }}
         />
     );

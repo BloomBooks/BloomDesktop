@@ -54,6 +54,32 @@ namespace Bloom.web.controllers
             return imageFiles;
         }
 
+        /// <summary>
+        /// Whether the image file at pathInBook is one of the GIFs that the Games template ships
+        /// (smiling-flowers.gif and sad-face.gif, which show when an answer is right or wrong),
+        /// as a game page copied it into the book. Paste Image Credits leaves those out
+        /// (BL-14610, BL-17182). The file must have the name of a GIF in the Games template
+        /// folder and credit the same creator as that GIF does. Comparing the creator rather than
+        /// the bytes also recognizes the copies that older versions of the template put in books,
+        /// whose embedded license text differs; and a GIF of the user's own is still credited,
+        /// whether it replaced a stock one or merely shares its name.
+        /// Internal for testing.
+        /// </summary>
+        internal static bool IsGamesTemplateStockGif(string pathInBook)
+        {
+            if (!Path.GetExtension(pathInBook).Equals(".gif", StringComparison.OrdinalIgnoreCase))
+                return false;
+            var templateFile = Path.Combine(
+                BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
+                Path.GetFileName(pathInBook)
+            );
+            if (!RobustFile.Exists(templateFile))
+                return false;
+            var stockCreator = RobustFileIO.MetadataFromFile(templateFile).Creator;
+            return !string.IsNullOrEmpty(stockCreator)
+                && RobustFileIO.MetadataFromFile(pathInBook).Creator == stockCreator;
+        }
+
         private static bool IsSvgOrPng(string filename)
         {
             var lcFilename = filename.ToLowerInvariant();
@@ -136,7 +162,7 @@ namespace Bloom.web.controllers
             foreach (var kvp in imageNameToPages)
             {
                 var path = currentSelectionFolderPath.CombineForPath(kvp.Key);
-                if (!RobustFile.Exists(path))
+                if (!RobustFile.Exists(path) || IsGamesTemplateStockGif(path))
                     continue;
 
                 var meta = RobustFileIO.MetadataFromFile(path);

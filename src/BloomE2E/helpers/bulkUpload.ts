@@ -17,6 +17,7 @@ import { expect, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { acceptAllAgreements, openPublishToWeb } from "./libraryPublish";
+import { slowed } from "../fixtures/slowMode";
 
 /** The name of the log the bulk-upload child process writes into the collection folder. */
 const BULK_UPLOAD_LOG = "BloomBulkUploadLog.txt";
@@ -91,7 +92,7 @@ export async function startCollectionUpload(page: Page): Promise<void> {
     const primary = buttons.getByRole("button", {
         name: /upload this collection/i,
     });
-    await expect(primary).toBeEnabled({ timeout: 15000 });
+    await expect(primary).toBeEnabled({ timeout: slowed(15000) });
     await primary.click();
 }
 
@@ -108,7 +109,7 @@ export async function startCollectionUpload(page: Page): Promise<void> {
  * headroom: a round that approaches this is far more likely to be hung than slow. Read the
  * `[bulk upload] finished in Ns` line from a recent green run before changing the number.
  */
-const kBulkUploadTimeoutMs = 300000;
+const kBulkUploadTimeoutMs = slowed(300000);
 
 /**
  * Wait until the bulk-upload child process has finished and return what it did. It writes its
@@ -196,7 +197,7 @@ export async function uploadCollectionExpectingBookshelfWarning(
     const progress = page.getByTestId("progress-box-log");
     await expect(progress).toContainText("bookshelf", {
         ignoreCase: true,
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     return (await progress.innerText()).trim();
 }

@@ -28,6 +28,7 @@ import {
 } from "../helpers/origami";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
 import { dragTailTip, readTail } from "../helpers/speechBubbleTail";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -49,7 +50,7 @@ test("A speech bubble whose tail Change Layout pushed off the canvas comes back 
     page,
     step,
 }) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

@@ -13,6 +13,7 @@ import { editablePageFrame, typeInGroup } from "./bookMaking";
 import { bottom, kEdgeTolerance, right, type IRect } from "./geometry";
 import { chooseImageFile } from "./images";
 import type { ChoiceRole } from "./bloomPlayer";
+import { slowed } from "../fixtures/slowMode";
 
 /** The words or pictures for a choice activity: the right answer, and the wrong ones. */
 export interface IChoiceAnswers {
@@ -33,7 +34,7 @@ export async function getChoiceRolesInEditOrder(
     await expect(
         buttons.first(),
         "The page being edited has no answer buttons; is it a choice activity page?",
-    ).toBeAttached({ timeout: 30000 });
+    ).toBeAttached({ timeout: slowed(30000) });
     return buttons.evaluateAll((elements) =>
         elements.map(
             (e) =>
@@ -57,7 +58,7 @@ export async function getChoicePicturesInEditOrder(
     await expect(
         buttons.first(),
         "The page being edited has no answer buttons; is it a choice activity page?",
-    ).toBeAttached({ timeout: 30000 });
+    ).toBeAttached({ timeout: slowed(30000) });
     return buttons.evaluateAll((elements) =>
         elements.map((button) =>
             decodeURIComponent(
@@ -172,7 +173,7 @@ export async function getChoicePageLayout(
     await expect(
         prompt,
         "The page being edited has no choice activity prompt (picture or word to match).",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     const toRect = (
         box: { x: number; y: number; width: number; height: number } | null,
         what: string,

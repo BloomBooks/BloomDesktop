@@ -42,7 +42,9 @@ node .claude/skills/run-bloom/launcherControl.mjs --restart --wait-ready --json
 
 The only way: never ask the human to quit and restart, never kill and relaunch by hand. It
 returns the fresh ports. Front-end (`.ts`/`.tsx`/`.less`) edits need no restart; the Vite dev
-server pushes them into the running Bloom.
+server pushes them into the running Bloom. If a Vite full reload leaves the window blank ("File
+not found"), use `--restart`, and never reload the page yourself (`reference.md`, "Never reload
+the workspace page").
 
 ## 3. Drive it
 
@@ -73,7 +75,23 @@ If a **"Bloom had a problem"** dialog appears, never leave it or click past it:
 underlying exception and closes it without submitting a report. A problem that reappears after
 being closed is a real bug in the code under test.
 
-## 4. Stop it
+## 4. Show it to the developer
+
+```bash
+node .claude/skills/run-bloom/launcherControl.mjs --show [--monitor <n>] --json
+```
+
+When the developer asks to see the Bloom that you started, run this. With
+`BLOOM_AUTOMATION_MONITOR=0` (or `headless`), Bloom's window sits below the primary monitor, off
+every screen and out of the task bar, and SetForegroundWindow alone returns true and leaves it
+there. `--show` moves the window onto a monitor, maximizes it and brings it to the front
+(`showBloomWindow.ps1`). `--monitor 0`, the default, is the primary monitor; 1, 2, ... count left
+to right, as `BLOOM_AUTOMATION_MONITOR` does. The window stays out of the task bar and Alt-Tab, so
+once the developer clicks away, run `--show` again to bring it back. Bloom opens a new window, off-screen again, when it
+reopens the collection in the same process (turning on an experimental feature marked
+`[RequiresRestart]`, for one): run `--show` again then.
+
+## 5. Stop it
 
 ```bash
 node .claude/skills/run-bloom/launcherControl.mjs --quit-bloom   # Bloom off (graceful); launcher parked for --start/--restart

@@ -47,18 +47,31 @@ The log is large, so filter it:
 
 Ignore errors from passing suites, such as `AggregateError` stacks in the vitest output.
 
+Account for every job and every step that `--json jobs` shows as failed, not only the failed
+tests: a step that runs no test, such as a step of the report job, fails the nightly too. Each
+such failure gets a card like a failed test (steps 3 and 4), whose `**Test:**` line names the job
+and the step, or the summary (step 5) says in one line why it needs none.
+
 ## 3. Find each failure's card
 
-Every card's description has a `**Test:**` line naming each test it covers, as the spec file (or
-C# class) and the test's title. Search the tagged cards, closed ones included, for the test's
-title, then for its spec file or class:
+Every card has a `**Test:**` line naming each test it covers, as the spec file (or C# class) and
+the test's title. The line is usually in the description but can be in a comment, so read both;
+when a card has more than one `**Test:**` line, the newest one is the one that counts. Search the
+tagged cards, closed ones included, for the test's title, then for its spec file or class:
 
 ```
-/issues?query=tag:%20%7BNightly%20Failure%7D%20%22<words from the test title>%22&fields=idReadable,summary,description,customFields(name,value(name))
+/issues?query=tag:%20%7BNightly%20Failure%7D%20%22<words from the test title>%22&fields=idReadable,summary,description,comments(text,created),customFields(name,value(name))
 ```
 
 A failure that is not tied to one test (a whole suite crashed, a step's teardown failed) has a
-card whose `**Test:**` line names the suite or step; search for that.
+card whose `**Test:**` line names the suite, or the job and step; search for that.
+
+When the tagged search finds nothing, search all BL cards for the test's title and for its
+`[Test Case ID n]`, because a developer may have filed the failure as an ordinary bug. When an
+untagged card clearly covers the failure, use it instead of making a new card: tag it Nightly
+Failure (POST `{"id":"104-289"}` to `/issues/<id>/tags`), add the `**Test:**` line to its
+description after the attribution line if it has none, and comment on it as for "Seen again".
+Without the tag, the card stays out of the Greenhouse's fix order.
 
 Then decide which of these it is:
 
@@ -73,6 +86,26 @@ Then decide which of these it is:
 One cause can break several tests at once; give them one card and list each test on its
 `**Test:**` line.
 
+**A card that had been accepted is accepted no longer.** A card can have been accepted as
+something to live with: its Bot Recommendation is "Live with for now", or its Kanban Board is
+"Issues We'll Live With for now". When you comment on, tag or reopen such a card because its
+failure failed the nightly (step 2), take the acceptance away, because a person sorting the board
+with the Card Sorter reads those fields and could park a card that is breaking the nightly. Clear
+Bot Recommendation, and when the card is on "Issues We'll Live With for now", move it to the
+current sprint of the Bloom Kanban board, read as for a new card (step 4). One POST to
+`/issues/<id>` does both; leave out the Kanban Board entry when the card is on another board:
+
+```
+{"customFields":[
+  {"name":"Bot Recommendation","$type":"SingleEnumIssueCustomField","value":null},
+  {"name":"Kanban Board","$type":"SingleVersionIssueCustomField","value":{"name":"<current sprint>"}}]}
+```
+
+Then add a sentence to the card's comment, such as: "It had been accepted as one to live with,
+but it now fails the nightly, so this triage cleared its Bot Recommendation and moved it to
+<current sprint>." A test that is marked to fail (`test.fail()`) and passed instead does not count
+here: leave that card's acceptance as it is.
+
 A first look means about one level down, no deeper. Usually that is the error and the trace,
 plus the screenshot or the Bloom log from the run's artifacts (`e2e-report-shard-<n>`,
 `component-tester-traces`, `bloom-diagnostics`, `e2e-bloom-logs-shard-<n>`). The e2e suite runs
@@ -81,10 +114,14 @@ in shards (the e2e job's matrix in `nightly.yml` sets how many), each a job of i
 the shard that ran it. `bloom-diagnostics` is uploaded
 on every run that reached the visual-regression suite, green ones included. It holds Bloom's own
 logs (`Log*.txt` from `%TEMP%\SIL\Bloom`, one per Bloom the visual-regression suite launched),
-the Windows application event log, and the hung-Bloom watchdog's samples; each shard's
-`e2e-bloom-logs-shard-<n>` holds the same logs for the Blooms that shard launched. Neither holds
-anything from the C# tests: they point `TEMP` at a folder of their own, which the nightly does
-not upload.
+the Windows application event log, and the hung-Bloom watchdog's samples. Each shard's
+`e2e-bloom-logs-shard-<n>` holds the log of the last Bloom that shard launched, not one log per
+test, because each Bloom starts `Log.txt` afresh. Neither holds anything from the C# tests: they
+point `TEMP` at a folder of their own, which the nightly does not upload.
+
+A failed e2e test's own Bloom log is `test-results/<test folder>/bloom-log.txt` in
+`e2e-report-shard-<n>`, beside the `collection/` copy, the screenshot and the trace; read that
+one.
 
 ```
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>
@@ -175,7 +212,8 @@ applies from its first failure.
 A card tagged Nightly Failure that is not resolved is closed when its test passed in every
 nightly after the last one that failed it or could not show a pass, and there is at
 least one such nightly, unless someone is at work on the card: it is In Progress, or a pull
-request that it links is open. When its `**Test:**` line names several tests, every one of them
+request that it links is open. When its `**Test:**` line (the newest one, in its description or a
+comment, as step 3 says) names several tests, every one of them
 must have passed in each of those nightlies. A nightly that cannot show a pass is no failure, so it
 does not reopen anything; it only means that the count of passing nightlies starts after it. Every
 earlier failure is already a comment on the card.

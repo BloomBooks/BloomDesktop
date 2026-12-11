@@ -9,8 +9,8 @@
 //
 // Recording needs a microphone, which a test has not got: the test imports a recording for the
 // whole text box through the Talking Book tool's Import Recording button, which Bloom offers in
-// its By Whole Text Box mode. Bloom learns a recording's length (data-duration) when it plays it,
-// so the test listens to the page once, as a person checking the recording does.
+// its By Whole Text Box mode. Bloom learns a recording's length (data-duration) when it loads or
+// plays it; the test listens to the page once, as a person checking the recording does.
 //
 // What a test can see of the motion: the animated copy of the picture, whose transform changes on
 // each frame while it moves. The test notes when it first moves and when it last changes.
@@ -41,6 +41,7 @@ import { getMotionPreviewOffered } from "../helpers/subscriptionFeatures";
 import {
     clickTalkingBookButton,
     getTextBoxRecordingMode,
+    getWholeBoxRecordedLength,
     importNarration,
     openToolboxWithTalkingBook,
     sampleNarrationFile,
@@ -56,6 +57,7 @@ import {
 } from "../helpers/uiLanguage";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -158,22 +160,12 @@ async function waitForMotionToEnd(
                 return times !== null && times.stillFor > 1.5;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `${where}: the picture should move and then come to rest.`,
             },
         )
         .toBe(true);
     return (times as unknown as IMotionTimes).seconds;
-}
-
-/** The length, in seconds, that Bloom noted for the page's text box recording. */
-async function getRecordedLength(page: Page): Promise<number | null> {
-    const value = await editablePageFrame(page)
-        .locator(TEXT_GROUP)
-        .first()
-        .locator('.bloom-editable[lang="en"]')
-        .getAttribute("data-duration");
-    return value ? parseFloat(value) : null;
 }
 
 async function getFrontCoverId(page: Page): Promise<string> {
@@ -187,7 +179,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's screens are found by their English names, and a fresh Bloom takes the
     // operating system's UI language. Switching it replaces the page.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")
@@ -236,11 +228,19 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await clickTalkingBookButton(page, "Listen");
             let length: number | null = null;
             await expect
-                .poll(async () => (length = await getRecordedLength(page)), {
-                    timeout: 30000,
-                    message:
-                        "Listening to the page should note the recording's length.",
-                })
+                .poll(
+                    async () =>
+                        (length = await getWholeBoxRecordedLength(
+                            page,
+                            TEXT_GROUP,
+                            "en",
+                        )),
+                    {
+                        timeout: slowed(30000),
+                        message:
+                            "Listening to the page should note the recording's length.",
+                    },
+                )
                 .not.toBeNull();
             // The recording is whole copies of a sample of about a second.
             expect(
@@ -258,7 +258,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
         await expect(
             editablePageFrame(page).locator(".bloom-canvas[data-initialrect]"),
             "Opening the Motion tool on a page with a picture should turn motion on for it.",
-        ).toHaveCount(1, { timeout: 30000 });
+        ).toHaveCount(1, { timeout: slowed(30000) });
     });
 
     await step(
@@ -274,7 +274,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await expect(
                 preview,
                 "The Motion tool's Preview button should show that it is playing.",
-            ).toHaveClass(/playing/, { timeout: 10000 });
+            ).toHaveClass(/playing/, { timeout: slowed(10000) });
             const seconds = await waitForMotionToEnd(
                 frame,
                 "Motion tool preview",
@@ -304,7 +304,7 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await expect(
                 page.locator(".deviceFrame.fullSize.landscape"),
                 "Clicking the landscape button should turn the preview sideways.",
-            ).toHaveCount(1, { timeout: 10000 });
+            ).toHaveCount(1, { timeout: slowed(10000) });
             await startTimingMotion(
                 player,
                 ".swiper-slide-active .bloom-ui-animationWrapper .bloom-canvas",

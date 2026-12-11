@@ -3,7 +3,11 @@ using System.Drawing.Imaging;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Bloom;
+using Bloom.Book;
 using Bloom.Edit;
+using Bloom.web;
+using Bloom.web.controllers;
+using BloomTests.web.controllers;
 using NUnit.Framework;
 using SIL.TestUtilities;
 using SIL.Windows.Forms.ClearShare;
@@ -142,6 +146,48 @@ namespace BloomTests.Edit
                 bitmap.SetPropertyItem(xmpItem);
                 bitmap.Save(path, ImageFormat.Tiff);
             }
+        }
+
+        /// <summary>
+        /// BookRenamedEvent outlives the collection an EditingView belongs to (BL-17411).
+        /// </summary>
+        [Test]
+        public void Dispose_UnsubscribesFromTheApplicationWideBookRenamedEvent()
+        {
+            var bookRenamedEvent = new BookRenamedEvent();
+            var bookSelection = new BookSelection();
+            var view = new EditingView(
+                EditingModelTests.CreateModel(bookSelection),
+                null,
+                new CutCommand(),
+                new CopyCommand(),
+                new PasteCommand(),
+                new UndoCommand(),
+                new ControlKeyEvent(),
+                new SignLanguageApi(bookSelection, new PageSelection()),
+                new CommonApi(bookSelection),
+                new EditingViewApi(),
+                new AiImageEditorApi(bookSelection),
+                new ImageGalleryApi(),
+                new PageListApi(bookSelection, null),
+                bookRenamedEvent,
+                new CopyrightAndLicenseApi(),
+                new ToolboxApi(bookSelection),
+                new LocalizationChangedEvent()
+            );
+            Assert.That(
+                bookRenamedEvent.HasSubscribers,
+                Is.True,
+                "test setup: a new EditingView should listen for book renames"
+            );
+
+            view.Dispose();
+
+            Assert.That(
+                bookRenamedEvent.HasSubscribers,
+                Is.False,
+                "a disposed EditingView must not go on answering renames"
+            );
         }
     }
 }

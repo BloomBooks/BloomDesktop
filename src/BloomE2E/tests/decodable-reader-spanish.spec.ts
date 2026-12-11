@@ -13,10 +13,6 @@
 //   the pack's path, and writes the pack's collection into the machine's own
 //   %LOCALAPPDATA%\SIL\Bloom\Collections, which the developer's Bloom shares.
 // - The word count. The Decodable Reader tool shows none; only the Leveled Reader counts words.
-//
-// One test, because the setup dialog is saved twice: a save costs the next test in the same file
-// its shell document ("Saving the reader settings costs the next test in the file its shell
-// document" in AUTOMATION-DEBT.md).
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -60,6 +56,7 @@ import {
 } from "../helpers/readerTools";
 import { expectExpandedTool } from "../helpers/toolbox";
 import { getUiStrings } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "spanish-decodable", languages: ["es"] },
@@ -94,7 +91,7 @@ async function expectMarkedNotDecodable(
     page: Page,
     words: string[],
     message: string,
-    timeout = 15000,
+    timeout = slowed(15000),
 ): Promise<void> {
     await expect
         .poll(async () => getWordsMarkedNotDecodable(page), {
@@ -119,7 +116,7 @@ test("a Spanish decodable reader built from scratch marks, sorts and remembers i
         );
         await expect
             .poll(async () => isReaderSwitchOn(page, "decodableReader"), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "A book made from the Decodable Reader template should be decodable from the start.",
             })
@@ -167,7 +164,7 @@ test("a Spanish decodable reader built from scratch marks, sorts and remembers i
         await setReaderPhase(page, "decodableReader", 1);
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "At stage 1, the panel should list the sample-text words that need only " +
                     "a, m, s, e and l, the typed word aaa, and the sight word uno.",
@@ -187,7 +184,7 @@ test("a Spanish decodable reader built from scratch marks, sorts and remembers i
         await setReaderPhase(page, "decodableReader", 4);
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "At stage 4, which teaches b, the panel should list bbb.",
             })
@@ -217,7 +214,7 @@ test("a Spanish decodable reader built from scratch marks, sorts and remembers i
         await clickDecodableSortButton(page, "alphabetic");
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Sorting alphabetically should put the stage's words in alphabetical order.",
             })
@@ -226,7 +223,7 @@ test("a Spanish decodable reader built from scratch marks, sorts and remembers i
         await clickDecodableSortButton(page, "by-length");
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Sorting by word length should put the shortest words first, alphabetically " +
                     "among words of the same length.",
@@ -238,7 +235,7 @@ test("a Spanish decodable reader built from scratch marks, sorts and remembers i
             .poll(
                 async () => (await getDecodableStageWords(page)).slice(0, 2),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Sorting by frequency should put mesa (four times in the sample texts) " +
                         "first, then sala (twice).",

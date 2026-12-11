@@ -12,12 +12,13 @@ import { expect, type Page } from "@playwright/test";
 import { bookHtmlPath } from "./bookHtml";
 import { holdNextRequest, type IHeldRequest } from "./heldRequest";
 import { getPageSizeChoices, setPageSize } from "./pageSize";
+import { slowed } from "../fixtures/slowMode";
 
 // The title of the progress box: BookProcessor.MakeUpdateBookProgressProps.
 const kUpdateBookTitle = "Update Book";
 
 // How long the update may take: it loads every page of the book off-screen.
-export const kPageLayoutUpdateTimeout = 120_000;
+export const kPageLayoutUpdateTimeout = slowed(120_000);
 
 /**
  * The page layout update level the saved book records, "missing" when it records none, or "being
@@ -63,7 +64,7 @@ export async function makeBookNeedPageLayoutUpdate(
     await setPageSize(page, target.id);
     await expect
         .poll(() => readPageLayoutUpdateLevel(bookFolder), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "After a change of page size the saved book should record that it needs the page layout update.",
         })
@@ -164,7 +165,7 @@ export async function waitForUpdateBookProgressToShow(
 ): Promise<void> {
     await expect
         .poll(() => isUpdateBookProgressShowing(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: "The Update Book progress box never appeared.",
         })
         .toBe(true);

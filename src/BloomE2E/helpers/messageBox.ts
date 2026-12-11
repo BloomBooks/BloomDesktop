@@ -1,10 +1,12 @@
 // Read and close a plain WinForms MessageBox that Bloom shows, such as the "Warning" box the
 // PDF & Print screen raises when it refuses to make a PDF. A MessageBox is a native window, out of
 // CDP's reach, so this goes through Windows UI Automation, which reads and presses its controls
-// with no pointer, keystroke or focus change. A modal box owned by the Shell is a descendant of
-// the Shell's window in UI Automation, not a child of the desktop, so the search covers both.
+// with no pointer, keystroke or focus change. The box and its text and buttons are found by window
+// handle (uiaWindowsByHandle.ts), which finds a box that the Shell owns as well as one it does not.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** What a MessageBox said. */
 export interface IMessageBox {
@@ -27,38 +29,31 @@ export async function readAndCloseMessageBox(
     const script = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
-$CT = [System.Windows.Automation.ControlType]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]$env:BLOOM_E2E_PID)
-$isWindow = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Window)
+${kUiaWindowsByHandle}
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
-  foreach ($top in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    $candidates = @($top) + @($top.FindAll($Scope::Descendants, $isWindow))
-    foreach ($window in $candidates) {
-      if ($window.Current.Name -ne $env:BLOOM_E2E_TITLE) { continue }
-      # Read before the box is closed: it is gone once it has been. A MessageBox shown off the UI
-      # thread exposes its text and its OK button as plain Panes, so take every named element,
-      # and the OK button by its name whatever its type.
-      $texts = @()
-      $ok = $null
-      foreach ($el in $window.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-        $name = $el.Current.Name
-        if (-not $name) { continue }
-        if ($name -eq 'OK') { $ok = $el; continue }
-        $texts += $name
-      }
-      $invoke = $null
-      if ($ok -and $ok.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
-        $invoke.Invoke()
-      } else {
-        # A box with only an OK button closes the same way when its window is closed.
-        $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
-      }
-      @{ title = $env:BLOOM_E2E_TITLE; texts = @($texts) } | ConvertTo-Json -Compress
-      exit 0
+  foreach ($window in @(TopLevelWindowsOf $env:BLOOM_E2E_PID)) {
+    if ($window.Current.Name -ne $env:BLOOM_E2E_TITLE) { continue }
+    # Read before the box is closed: it is gone once it has been. A MessageBox shown off the UI
+    # thread exposes its text and its OK button as plain Panes, so take every named element,
+    # and the OK button by its name whatever its type.
+    $texts = @()
+    $ok = $null
+    foreach ($el in @(WindowsInside $window)) {
+      $name = $el.Current.Name
+      if (-not $name) { continue }
+      if ($name -eq 'OK') { $ok = $el; continue }
+      $texts += $name
     }
+    $invoke = $null
+    if ($ok -and $ok.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+      $invoke.Invoke()
+    } else {
+      # A box with only an OK button closes the same way when its window is closed.
+      $window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    }
+    @{ title = $env:BLOOM_E2E_TITLE; texts = @($texts) } | ConvertTo-Json -Compress
+    exit 0
   }
   # The pause between scans of a wait that ends as soon as the box appears or the deadline
   # passes. The box belongs to another process, so there is no event to wait on instead.
@@ -79,7 +74,7 @@ do {
                     BLOOM_E2E_TITLE: title,
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                 },
-                timeout: timeoutMs + 30000,
+                timeout: timeoutMs + slowed(30000),
             },
             (error, stdout, stderr) =>
                 error

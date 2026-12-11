@@ -171,8 +171,8 @@ namespace Bloom.web.controllers
             data.TryGetValue("license", out string license);
             data.TryGetValue("licenseUrl", out string licenseUrl);
             data.TryGetValue("creator", out string galleryCreator);
-            // The image-gallery provider the picture came from ("pixabay", "openverse", a local
-            // collection slug, or "local-disk"). Analytics only.
+            // The image-gallery provider the picture came from ("pixabay", a local collection
+            // slug, or "local-disk"). Analytics only.
             data.TryGetValue("provider", out string provider);
             string sourceFilePath;
             string downloadedFilePath = null; // a temp file we must delete when done
@@ -296,6 +296,26 @@ namespace Bloom.web.controllers
 
                 using (var palasoImage = PalasoImage.FromFileRobustly(sourceFilePath))
                 {
+                    // A JPEG that looks like line art gets the same JPEG Warning as Paste image
+                    // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
+                    // A WebP that we converted to a JPEG above gets no box, since the box would
+                    // tell the person that the file they chose is a JPEG.
+                    if (
+                        convertedFilePath == null
+                        && (bool)
+                            View.Invoke(
+                                (Func<bool>)(
+                                    () =>
+                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                                )
+                            )
+                    )
+                    {
+                        // The person cancelled the import, and the caller leaves the picture as it was.
+                        request.ReplyWithJson(new { cancelled = true });
+                        return;
+                    }
+
                     var info = PageEditingModel.ChangePicture(
                         View.Model.CurrentBook.FolderPath,
                         "",

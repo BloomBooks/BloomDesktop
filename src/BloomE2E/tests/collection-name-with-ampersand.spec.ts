@@ -56,6 +56,7 @@ import {
 import { goToTitlePage } from "../helpers/titlePage";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const kCollectionName = "Rivers & Hills Books";
 const kPlaces = {
@@ -81,7 +82,7 @@ test("a collection named with an ampersand, in a place named with ampersands, sa
     bloomApp,
     step,
 }) => {
-    test.setTimeout(480000);
+    test.setTimeout(slowed(480000));
 
     // The helpers find the Settings dialog's pages and fields by their English names. Switching
     // the UI language can replace the shell page, so the page is read from bloomApp after it.

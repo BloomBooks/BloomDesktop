@@ -81,6 +81,75 @@ namespace BloomTests.Book
                 .HasSpecifiedNumberOfMatchesForXpath("//video[@preload='none']", 1);
         }
 
+        // A book's head with its user styles and both named cover-color rules, the legacy one
+        // first, which is not where a newly made rule would go, so a rule that moves shows.
+        private const string kHeadWithBothCoverColorRules =
+            @"<style type='text/css' title='userModifiedStyles'></style>
+            <style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #B2CC7D !important;}</style>
+            <style type='text/css' name='appearanceCoverBackgroundColor'>.bloom-page { --cover-background-color: #B2CC7D; }</style>";
+
+        private static string[] NamesOfCoverColorRulesInOrder(Bloom.Book.Book book)
+        {
+            return book
+                .RawDom.SafeSelectNodes("//head/style[@name]")
+                .Cast<SafeXmlElement>()
+                .Select(e => e.GetAttribute("name"))
+                .ToArray();
+        }
+
+        [Test]
+        public void SetCoverColor_NewColor_KeepsTheRulesWhereTheyWere()
+        {
+            SetDom("", kHeadWithBothCoverColorRules);
+            var book = CreateBook();
+            var orderBefore = NamesOfCoverColorRulesInOrder(book);
+            Assert.That(
+                orderBefore,
+                Is.EqualTo(new[] { "legacyCoverBackgroundColor", "appearanceCoverBackgroundColor" })
+            ); // sanity: creating the book left them as they were
+
+            book.SetCoverColor("#777777");
+
+            Assert.That(NamesOfCoverColorRulesInOrder(book), Is.EqualTo(orderBefore));
+            Assert.That(GetLegacyCoverColorStyleNode(book).InnerText, Does.Contain("#777777"));
+            Assert.That(
+                GetAppearanceCoverBackgroundFallbackStyleNode(book).InnerText,
+                Does.Contain("#777777")
+            );
+        }
+
+        [Test]
+        public void SetCoverColor_SameColorAgain_LeavesTheHeadAsItWas()
+        {
+            SetDom("", kHeadWithBothCoverColorRules);
+            var book = CreateBook();
+            book.SetCoverColor("#777777");
+            var headBefore = book.OurHtmlDom.Head.OuterXml;
+
+            book.SetCoverColor("#777777");
+
+            Assert.That(book.OurHtmlDom.Head.OuterXml, Is.EqualTo(headBefore));
+        }
+
+        [Test]
+        public void SetCoverColor_SecondCopyOfTheLegacyRule_IsRemoved()
+        {
+            SetDom(
+                "",
+                kHeadWithBothCoverColorRules
+                    + "<style type='text/css' name='legacyCoverBackgroundColor'>DIV.bloom-page.coverColor { background-color: #000000 !important;}</style>"
+            );
+            var book = CreateBook();
+
+            book.SetCoverColor("#777777");
+
+            var legacyRules = book
+                .RawDom.SafeSelectNodes("//style[@name='legacyCoverBackgroundColor']")
+                .ToArray();
+            Assert.That(legacyRules.Length, Is.EqualTo(1));
+            Assert.That(legacyRules[0].InnerText, Does.Contain("#777777"));
+        }
+
         [Test]
         public void SetCoverColor_UpdatesEverything()
         {
@@ -381,6 +450,93 @@ namespace BloomTests.Book
                 editImg.HasClass("bloom-opaque"),
                 Is.True,
                 "the page prepared for editing should keep the Opaque choice"
+            );
+        }
+
+        /// <summary>
+        /// BL-17341: in some books the cover image's data-div entry carries canvas classes, either as a
+        /// book from before 6.0 left them (bloom-imageContainer bloom-backgroundImage) or as the
+        /// bloom-canvas migration renamed them (bloom-backgroundImage bloom-canvas). Bringing the book
+        /// up to date ends with a Save, which updates every data-div entry and so removes them from
+        /// the entry, and only from the entry: the cover page's own canvas and background canvas
+        /// element keep theirs, the entry keeps its other classes, and the cover image is still
+        /// restored from it.
+        /// </summary>
+        [TestCase(
+            "bloom-backgroundImage bloom-canvas bloom-opaque",
+            14,
+            TestName = "migrated entry"
+        )]
+        [TestCase(
+            " bloom-imageContainer bloom-backgroundImage bloom-opaque",
+            6,
+            TestName = "entry from before the bloom-canvas migration"
+        )]
+        public void BringBookUpToDate_CoverImageDataDivEntryHasCanvasClasses_RemovesThemFromEntryOnly(
+            string entryClasses,
+            int maintenanceLevel
+        )
+        {
+            // Must use CreateBookWithPhysicalFile, not CreateBook, lest we get a mock BookStorage,
+            // which does no migrations.
+            var book = CreateBookWithPhysicalFile(
+                @"<div id='bloomDataDiv'>
+						<div data-book='coverImage' lang='*' src='aor.png' data-canvas-element-style='width: 468px; height: 479px; top: 31px; left: 0px;' data-canvas-imgsizebasedon='469,545' class='"
+                    + entryClasses
+                    + @"' data-copyright='Copyright SIL International 2009' data-creator='' data-license='cc-by-sa'>aor.png</div>
+					</div>
+					<div class='bloom-page cover coverColor bloom-frontMatter frontCover outsideFrontCover side-right A5Portrait' data-page='required singleton' data-xmatter-page='frontCover' id='cover' lang='en'>
+						<div class='marginBox'>
+							<div class='bloom-canvas bloom-has-canvas-element' data-imgsizebasedon='469,545'>
+								<div class='bloom-canvas-element bloom-backgroundImage' style='width: 468px; height: 479px; top: 31px; left: 0px;'>
+									<div class='bloom-imageContainer'>
+										<img data-book='coverImage' src='aor.png' data-copyright='Copyright SIL International 2009' data-creator='' data-license='cc-by-sa' class='bloom-opaque' alt='' />
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>",
+                $"<meta name='maintenanceLevel' content='{maintenanceLevel}' />"
+            );
+            var dom = book.RawDom;
+            const string entryXpath = "//div[@id='bloomDataDiv']/div[@data-book='coverImage']";
+            Assert.That(
+                ((SafeXmlElement)dom.SelectSingleNodeHonoringDefaultNS(entryXpath)).HasClass(
+                    "bloom-backgroundImage"
+                ),
+                Is.True,
+                "sanity check: the entry starts out with a canvas class"
+            );
+
+            book.BringBookUpToDate(new NullProgress());
+
+            Assert.That(
+                int.Parse(book.OurHtmlDom.GetMetaValue("maintenanceLevel", "0")),
+                Is.GreaterThanOrEqualTo(7),
+                "sanity check: the book went through the bloom-canvas migration"
+            );
+            var entry = (SafeXmlElement)dom.SelectSingleNodeHonoringDefaultNS(entryXpath);
+            Assert.That(
+                entry.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-opaque" }),
+                "the entry loses its canvas classes and keeps its others"
+            );
+
+            var pageImage = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[contains(@class,'bloom-page')]//img[@data-book='coverImage']"
+                );
+            Assert.That(pageImage.GetAttribute("src"), Is.EqualTo("aor.png"));
+            var backgroundCanvasElement = pageImage.ParentElement.ParentElement;
+            Assert.That(
+                backgroundCanvasElement.HasClass("bloom-backgroundImage"),
+                Is.True,
+                "the cover page's background canvas element keeps its class"
+            );
+            Assert.That(
+                backgroundCanvasElement.ParentElement.HasClass("bloom-canvas"),
+                Is.True,
+                "the cover page's canvas keeps its class"
             );
         }
 
@@ -1016,6 +1172,152 @@ namespace BloomTests.Book
             book.UpdateDomFromEditedPage(dom, out _, needToDoFullSave: false, out var changed);
 
             Assert.That(changed, Is.True);
+        }
+
+        [Test]
+        public void UpdateDomFromEditedPage_NotesTheLengthOfARecordingThatLacksOne()
+        {
+            // The Talking Book tool misses the length of a recording that finishes loading after
+            // its page was left (BL-17361); saving the page fills it in from the recording.
+            SetDom(
+                @"<div class='bloom-page numberedPage' id='pageSaved'>
+					<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence'>One.</span></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            RobustFile.Copy(
+                Path.Combine(
+                    FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                        "src/BloomTests/Publish"
+                    ),
+                    "sample_audio.mp3"
+                ),
+                Path.Combine(audioFolder, "a.mp3")
+            );
+
+            book.UpdateDomFromEditedPage(
+                book.GetEditableHtmlDomForPage(book.GetPage("pageSaved")),
+                out var pageToSaveToDisk,
+                needToDoFullSave: false,
+                out var changed
+            );
+
+            var span = (SafeXmlElement)pageToSaveToDisk.SelectSingleNode(".//span[@id='a']");
+            Assert.That(span.HasAttribute("data-duration"), Is.True, "the saved page's length");
+            // ffprobe gives sample_audio.mp3 1.646 seconds.
+            Assert.That(
+                double.Parse(span.GetAttribute("data-duration"), CultureInfo.InvariantCulture),
+                Is.EqualTo(1.646).Within(0.02)
+            );
+            Assert.That(changed, Is.True, "a length filled in counts as a change, so it is saved");
+        }
+
+        [Test]
+        public void UpdateDomFromEditedPage_LeavesThePicturesOfOtherPagesAlone()
+        {
+            // Saving a page writes that one page to disk when nothing book-wide changed, so the
+            // save may change nothing in memory outside the page. A picture's alt is set from its
+            // description as the page is saved (BL-17400); a picture on another page must keep
+            // the alt that it has, here none.
+            SetDom(
+                @"<div class='bloom-page numberedPage' id='pageSaved'>
+					<div class='bloom-canvas'><img id='imgSaved' src='saved.png'/></div>
+				</div>
+				<div class='bloom-page numberedPage' id='pageNotSaved'>
+					<div class='bloom-canvas'><img id='imgNotSaved' src='other.png'/></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var otherImg = (SafeXmlElement)
+                book.OurHtmlDom.SelectSingleNode("//img[@id='imgNotSaved']");
+            Assert.That(
+                otherImg.HasAttribute("alt"),
+                Is.False,
+                "test setup: the other page's picture should start with no alt"
+            );
+
+            book.UpdateDomFromEditedPage(
+                book.GetEditableHtmlDomForPage(book.GetPage("pageSaved")),
+                out var pageToSaveToDisk,
+                needToDoFullSave: false,
+                out _
+            );
+
+            // GetAttribute answers "" for a missing attribute too, so the alt's presence is checked
+            // on its own.
+            var savedImg = (SafeXmlElement)
+                pageToSaveToDisk.SelectSingleNode(".//img[@id='imgSaved']");
+            Assert.That(
+                savedImg.HasAttribute("alt") ? savedImg.GetAttribute("alt") : null,
+                Is.EqualTo(""),
+                "The saved page's own picture, which has no description, should get an empty alt."
+            );
+            Assert.That(
+                otherImg.HasAttribute("alt"),
+                Is.False,
+                "Saving one page gave a picture on another page an alt. Only the saved page is "
+                    + "written to disk, so that change stays in memory and is never written."
+            );
+        }
+
+        [Test]
+        public void UpdateDomFromEditedPage_FullSaveOfCustomCover_KeepsTheBrowsersMissingImageAltOutOfTheDataDiv()
+        {
+            // The browser's missing-picture alt must not reach the data div that a full save
+            // gathers from a custom cover (BL-17411).
+            const string missingAlt =
+                "This image, cover.png, is missing or was loading too slowly.";
+            SetDom(
+                @"<div id='bloomDataDiv'>
+					<div data-book='customOutsideFrontCover' lang='*'>
+						<div class='marginBox'><img id='coverImg' src='cover.png'/></div>
+					</div>
+				</div>
+				<div class='bloom-page bloom-customLayout' data-custom-layout-id='customOutsideFrontCover' id='customCover1'>
+					<div class='marginBox'><img id='coverImg' src='cover.png'/></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var dom = book.GetEditableHtmlDomForPage(book.GetPage("customCover1"));
+            var editedImg = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS("//img[@id='coverImg']");
+            Assert.That(
+                editedImg,
+                Is.Not.Null,
+                "test setup: expected the cover's picture on the edited page"
+            );
+            editedImg.SetAttribute("alt", missingAlt);
+
+            book.UpdateDomFromEditedPage(
+                dom,
+                out var pageToSaveToDisk,
+                needToDoFullSave: true,
+                out _
+            );
+
+            var dataDivImg = (SafeXmlElement)
+                book.OurHtmlDom.SelectSingleNode(
+                    "//div[@id='bloomDataDiv']/div[@data-book='customOutsideFrontCover']//img"
+                );
+            Assert.That(
+                dataDivImg,
+                Is.Not.Null,
+                "the data div should still hold the custom cover's picture"
+            );
+            Assert.That(
+                dataDivImg.GetOptionalStringAttribute("alt", null),
+                Is.EqualTo(""),
+                "The data div's copy of the custom cover took the browser's missing-picture alt."
+            );
+            var savedImg = (SafeXmlElement)
+                pageToSaveToDisk.SelectSingleNode(".//img[@id='coverImg']");
+            Assert.That(
+                savedImg.GetOptionalStringAttribute("alt", null),
+                Is.EqualTo(""),
+                "The saved page's picture, which has no description, should get an empty alt."
+            );
         }
 
         [Test]
@@ -6014,6 +6316,56 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void AddMissingAudioDurations_NotesTheLengthOfEachRecordingThatLacksOne()
+        {
+            // a: an .mp3 and a .wav, no length (the .mp3's length is noted)
+            // b: only a .wav, no length
+            // c: no recording, no length (stays without one)
+            // d: an .mp3 and a length already (keeps its length)
+            _bookDom = new HtmlDom(
+                @"
+					<html><head></head><body>
+						<div class='bloom-page numberedPage' id='guid1' data-page-number='1'>
+							<div class='bloom-canvas' data-initialrect='0.0,0.0,0.5,0.5' data-finalrect='0.5,0.5,0.5,0.5'></div>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on'><span id='a' class='audio-sentence'>One.</span> <span id='b' class='audio-sentence'>Two.</span> <span id='c' class='audio-sentence'>Three.</span></div>
+							<div class='bloom-editable bloom-content1 bloom-visibility-code-on audio-sentence' id='d' data-duration='9.5'>Four.</div>
+						</div>
+					</body></html>"
+            );
+            var book = CreateBook();
+            var sampleFolder = FileLocationUtilities.GetDirectoryDistributedWithApplication(
+                "src/BloomTests/Publish"
+            );
+            var audioFolder = Path.Combine(book.FolderPath, "audio");
+            Directory.CreateDirectory(audioFolder);
+            foreach (
+                var (id, ext) in new[] { ("a", "mp3"), ("a", "wav"), ("b", "wav"), ("d", "mp3") }
+            )
+            {
+                RobustFile.Copy(
+                    Path.Combine(sampleFolder, "sample_audio." + ext),
+                    Path.Combine(audioFolder, id + "." + ext)
+                );
+            }
+            AssertThatXmlIn
+                .Dom(book.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath("//*[@data-duration]", 1);
+
+            book.AddMissingAudioDurations(book.RawDom.DocumentElement);
+
+            double DurationOf(string id) =>
+                double.Parse(
+                    book.RawDom.SelectSingleNode($"//*[@id='{id}']").GetAttribute("data-duration"),
+                    CultureInfo.InvariantCulture
+                );
+            // ffprobe gives sample_audio.mp3 1.646 seconds and sample_audio.wav 1.700.
+            Assert.That(DurationOf("a"), Is.EqualTo(1.646).Within(0.02), "a: the .mp3's length");
+            Assert.That(DurationOf("b"), Is.EqualTo(1.700).Within(0.02), "b: the .wav's length");
+            AssertThatXmlIn.Dom(book.RawDom).HasNoMatchForXpath("//*[@id='c' and @data-duration]");
+            Assert.That(DurationOf("d"), Is.EqualTo(9.5), "d keeps the length it had");
+        }
+
+        [Test]
         public void SetAnimationDurationsFromAudioDurations_AudioSentenceDiv_SetsExpectedDuration()
         {
             // page 2 is left with no image to test that it doesn't choke on that.
@@ -6818,6 +7170,164 @@ namespace BloomTests.Book
             AssertThatXmlIn
                 .Dom(bookDom.RawDom)
                 .HasSpecifiedNumberOfMatchesForXpath(hashTimingsXpath, 1);
+        }
+
+        /// <summary>
+        /// Makes a book whose one page shows the test video <paramref name="fileName"/> trimmed to
+        /// 0.5 s to 1.5 s, copying the video into the book's video folder (whose path it returns in
+        /// <paramref name="videoPath"/>). Returns the page's video container.
+        /// </summary>
+        private SafeXmlElement SetUpBookWithTrimmedTestVideo(
+            string fileName,
+            out Bloom.Book.Book book,
+            out string videoPath
+        )
+        {
+            SetDom(
+                $@"<div id='bloomDataDiv'></div>
+				<div class='bloom-page'>
+					<div class='marginBox'>
+						<div class='bloom-videoContainer'>
+							<video>
+								<source src='video/{Uri.EscapeDataString(fileName)}#t=0.5,1.5'></source>
+							</video>
+						</div>
+					</div>
+				</div>"
+            );
+            book = CreateBook();
+            var videoFolder = Path.Combine(book.FolderPath, "video");
+            Directory.CreateDirectory(videoFolder);
+            videoPath = Path.Combine(videoFolder, fileName);
+            RobustFile.Copy(
+                FileLocationUtilities.GetFileDistributedWithApplication(
+                    _pathToTestVideos,
+                    fileName
+                ),
+                videoPath
+            );
+            return book.OurHtmlDom.SafeSelectNodes(
+                    ".//div[contains(@class, 'bloom-videoContainer')]"
+                )[0] as SafeXmlElement;
+        }
+
+        /// <summary>
+        /// The brightness (0 to 255) of the frame of the video at <paramref name="videoPath"/> that shows at
+        /// <paramref name="seconds"/>, averaged over the whole frame by Bloom's ffmpeg.
+        /// </summary>
+        private static int BrightnessOfFrameAt(string videoPath, double seconds)
+        {
+            using var rawFrame = TempFile.WithExtension(".raw");
+            var result = SIL.CommandLineProcessing.CommandLineRunner.Run(
+                SignLanguageApi.FfmpegProgram,
+                $"-hide_banner -y -i \"{videoPath}\" -ss {seconds.ToString(CultureInfo.InvariantCulture)} -frames:v 1 -vf scale=1:1 -pix_fmt gray -f rawvideo \"{rawFrame.Path}\"",
+                "",
+                60,
+                new NullProgress()
+            );
+            Assert.That(result.ExitCode, Is.EqualTo(0), result.StandardError);
+            return RobustFile.ReadAllBytes(rawFrame.Path)[0];
+        }
+
+        /// <summary>
+        /// A trimmed video publishes as the stretch that the user kept (BL-17253). Each test video lasts
+        /// 2 s at 10 fps and gets brighter with each frame, so the brightness of a frame tells when it
+        /// shows:
+        /// - "One keyframe.mp4" (H.264) has a keyframe only at its start. A cut that only copies the
+        ///   video stream can start only on a keyframe, so it would publish an empty video.
+        /// - "Odd size.mp4" (H.264, 161x121, one keyframe) cannot be re-encoded to H.264 at its own size.
+        /// They were made with a full ffmpeg:
+        /// ffmpeg -f lavfi -i "color=c=black:s=160x120:r=10:d=2,format=yuv420p,geq=lum='N*12':cb=128:cr=128" -c:v libx264 -pix_fmt yuv420p -g 100 -crf 10 -an "One keyframe.mp4"
+        /// ffmpeg -f lavfi -i "color=c=black:s=161x121:r=10:d=2,format=yuv444p,geq=lum='N*12':cb=128:cr=128" -c:v libx264 -pix_fmt yuv444p -g 100 -crf 10 -an "Odd size.mp4"
+        /// </summary>
+        [TestCase("One keyframe.mp4")]
+        [TestCase("Odd size.mp4")]
+        public void PrepareBookVideoForPublishing_TrimmedVideo_PublishesTheTrimmedStretch(
+            string fileName
+        )
+        {
+            var videoContainer = SetUpBookWithTrimmedTestVideo(
+                fileName,
+                out var book,
+                out var originalPath
+            );
+            Assert.That(
+                SignLanguageApi
+                    .GetVideoDuration(SignLanguageApi.GetVideoCharacteristicsOutput(originalPath))
+                    .TotalSeconds,
+                Is.EqualTo(2.0).Within(0.1),
+                "test setup: the test video should last 2 seconds"
+            );
+            var brightnessAtTrimStart = BrightnessOfFrameAt(originalPath, 0.5);
+            Assert.That(
+                BrightnessOfFrameAt(originalPath, 0.4) + 12,
+                Is.LessThan(brightnessAtTrimStart),
+                "test setup: each frame of the test video should be clearly brighter than the one before"
+            );
+
+            var publishedPath = SignLanguageApi.PrepareVideoForPublishing(
+                videoContainer,
+                book.FolderPath,
+                videoControls: false
+            );
+
+            Assert.That(publishedPath, Is.Not.EqualTo(originalPath), "the video should be trimmed");
+            var publishedDescription = SignLanguageApi.GetVideoCharacteristicsOutput(publishedPath);
+            Assert.That(
+                publishedDescription,
+                Does.Contain("Video: h264"),
+                "the published video should be H.264"
+            );
+            Assert.That(
+                SignLanguageApi.GetVideoDuration(publishedDescription).TotalSeconds,
+                Is.EqualTo(1.0).Within(0.15),
+                "the published video should be the stretch from 0.5 s to 1.5 s"
+            );
+            Assert.That(
+                BrightnessOfFrameAt(publishedPath, 0),
+                Is.EqualTo(brightnessAtTrimStart).Within(6),
+                "the published video should start with the frame at 0.5 s"
+            );
+            var src = videoContainer.SelectSingleNode("video/source").GetAttribute("src");
+            Assert.That(src, Is.EqualTo($"video/{Path.GetFileName(publishedPath)}"));
+        }
+
+        /// <summary>
+        /// A trimmed video that ffmpeg cannot trim into a video that plays publishes whole, keeping its
+        /// timings, rather than as a broken file. Our ffmpeg cannot decode VP9, and copying a VP9 stream
+        /// into an MP4 writes a file that cannot be read. "VP9.webm" was made with a full ffmpeg:
+        /// ffmpeg -f lavfi -i "testsrc=size=160x120:rate=10:duration=2" -c:v libvpx-vp9 -b:v 50k -g 5 -keyint_min 5 -an VP9.webm
+        /// </summary>
+        [Test]
+        public void PrepareBookVideoForPublishing_TrimThatFfmpegCannotMake_PublishesTheWholeVideo()
+        {
+            var videoContainer = SetUpBookWithTrimmedTestVideo(
+                "VP9.webm",
+                out var book,
+                out var originalPath
+            );
+            Assert.That(
+                SignLanguageApi.GetVideoCharacteristicsOutput(originalPath),
+                Does.Contain("Video: vp9"),
+                "test setup: the test video should be VP9"
+            );
+
+            var publishedPath = SignLanguageApi.PrepareVideoForPublishing(
+                videoContainer,
+                book.FolderPath,
+                videoControls: false
+            );
+
+            Assert.That(publishedPath, Is.EqualTo(originalPath));
+            Assert.That(
+                Directory.GetFiles(Path.GetDirectoryName(originalPath)).Select(Path.GetFileName),
+                Is.EquivalentTo(new[] { "VP9.webm" }),
+                "the failed trim should leave no file behind"
+            );
+            Assert.That(
+                videoContainer.SelectSingleNode("video/source").GetAttribute("src"),
+                Is.EqualTo("video/VP9.webm#t=0.5,1.5")
+            );
         }
 
         /// <summary>
