@@ -1118,9 +1118,43 @@ export async function openTableMenu(
     const pill = frame.locator(`button[data-btable-menu-pill="${which}"]`);
     await pill.waitFor({ state: "visible", timeout: kTableWaitMs });
     await clickChrome(pill, `the ${which} pill`);
-    await frame
-        .locator(`[data-btable-menu="${which}"]`)
-        .waitFor({ state: "visible", timeout: kTableWaitMs });
+    const menu = frame.locator(`[data-btable-menu="${which}"]`);
+    await menu.waitFor({ state: "visible", timeout: kTableWaitMs });
+    await movePointerOffMenu(page, menu);
+}
+
+/**
+ * Where the window has too little room below a pill for its menu, the table library moves the
+ * menu up (positionMenuAtPoint), so that the menu can cover the pill that was just clicked. The
+ * pointer then rests on one of the menu's items, and the Languages item opens its submenu when the
+ * pointer is on it. So when the pointer is on the menu, move it just beside the menu, as a person
+ * would who had not chosen anything yet, and wait for a submenu that the pointer opened to close.
+ * Then a caller reads the menu as the click alone showed it.
+ */
+async function movePointerOffMenu(page: Page, menu: Locator): Promise<void> {
+    // A point beside the menu and beside its submenu, which is inside the menu's element but can
+    // stand to either side of it, in the page frame's own coordinates; the left side when there
+    // is room for it inside the frame, so that the page sees the pointer leave the menu. Null when
+    // the pointer is not on the menu.
+    const beside = await menu.evaluate((element) => {
+        if (!element.matches(":hover")) return null;
+        const boxes = [element, ...element.querySelectorAll("[role='menu']")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((box) => box.width > 0);
+        const left = Math.min(...boxes.map((box) => box.left));
+        const rightEdge = Math.max(...boxes.map((box) => box.right));
+        const menuBox = element.getBoundingClientRect();
+        return {
+            x: left - 10 > 0 ? left - 10 : rightEdge + 10,
+            y: menuBox.top + Math.min(menuBox.height, 40) / 2,
+        };
+    });
+    if (!beside) return;
+    const frame = await pageFrameOffset(page);
+    await page.mouse.move(frame.x + beside.x, frame.y + beside.y);
+    await menu
+        .locator("[data-table-cell-languages-submenu]")
+        .waitFor({ state: "hidden", timeout: kTableWaitMs });
 }
 
 /**
