@@ -86,6 +86,26 @@ Then decide which of these it is:
 One cause can break several tests at once; give them one card and list each test on its
 `**Test:**` line.
 
+**A card that had been accepted is accepted no longer.** A card can have been accepted as
+something to live with: its Bot Recommendation is "Live with for now", or its Kanban Board is
+"Issues We'll Live With for now". When you comment on, tag or reopen such a card because its
+failure failed the nightly (step 2), take the acceptance away, because a person sorting the board
+with the Card Sorter reads those fields and could park a card that is breaking the nightly. Clear
+Bot Recommendation, and when the card is on "Issues We'll Live With for now", move it to the
+current sprint of the Bloom Kanban board, read as for a new card (step 4). One POST to
+`/issues/<id>` does both; leave out the Kanban Board entry when the card is on another board:
+
+```
+{"customFields":[
+  {"name":"Bot Recommendation","$type":"SingleEnumIssueCustomField","value":null},
+  {"name":"Kanban Board","$type":"SingleVersionIssueCustomField","value":{"name":"<current sprint>"}}]}
+```
+
+Then add a sentence to the card's comment, such as: "It had been accepted as one to live with,
+but it now fails the nightly, so this triage cleared its Bot Recommendation and moved it to
+<current sprint>." A test that is marked to fail (`test.fail()`) and passed instead does not count
+here: leave that card's acceptance as it is.
+
 A first look means about one level down, no deeper. Usually that is the error and the trace,
 plus the screenshot or the Bloom log from the run's artifacts (`e2e-report-shard-<n>`,
 `component-tester-traces`, `bloom-diagnostics`, `e2e-bloom-logs-shard-<n>`). The e2e suite runs
