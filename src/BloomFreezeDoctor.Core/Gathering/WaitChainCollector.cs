@@ -16,30 +16,76 @@ namespace BloomFreezeDoctor.Gathering;
 /// </summary>
 public sealed class WaitChainCollector : IEvidenceCollector
 {
+    private const string SectionTitle = "Wait chains";
+
     /// <inheritdoc />
-    public string Title => "Wait chains";
+    public string Title => SectionTitle;
 
     /// <inheritdoc />
     public TimeSpan Budget => TimeSpan.FromSeconds(20);
 
     /// <inheritdoc />
-    public bool AppliesTo(GatherContext context) => context.ProcessWasAlive;
+    public bool AppliesTo(GatherContext context) =>
+        context.ProcessWasAlive || context.EarlyWaitChains != null;
 
     /// <inheritdoc />
-    public Task<ReportSection> CollectAsync(GatherContext context, CancellationToken cancellation)
+    public async Task<ReportSection> CollectAsync(
+        GatherContext context,
+        CancellationToken cancellation
+    )
     {
         var timer = Stopwatch.StartNew();
+        if (context.ProcessWasAlive)
+        {
+            var live = Read(context.Target.ProcessId, cancellation) with
+            {
+                Duration = timer.Elapsed,
+            };
+            // A live read fails when Bloom was closed while the collectors before this one ran, and the
+            // chains read when it first stopped responding are then the best there are.
+            if (live.Failure == null || context.EarlyWaitChains == null)
+                return live;
+        }
+
+        // Bloom has gone, so the only wait chains there can be are the ones read when it first stopped
+        // responding. See EarlyFreezeDump.
+        var early = await context.EarlyWaitChains!.WaitAsync(cancellation).ConfigureAwait(false);
+        if (early == null)
+            return ReportSection.Failed(
+                Title,
+                "the process had already exited, and no wait chains were read when it first stopped "
+                    + "responding",
+                timer.Elapsed
+            );
+        var section = early.Section with { Duration = timer.Elapsed };
+        if (section.Failure != null)
+            return section;
+        var before = DateTimeOffset.UtcNow - early.ReadAtUtc;
+        return section with
+        {
+            Body =
+                $"*Read at {early.ReadAtUtc:HH:mm:ss}Z, when Bloom had first stopped responding "
+                + $"({before.TotalSeconds:F0}s before this report): Bloom had gone by the time this report "
+                + "was gathered.*\n\n"
+                + section.Body,
+        };
+    }
+
+    /// <summary>
+    /// Reads every thread's wait chain in one process, as this collector's section. Quick, and it neither
+    /// suspends nor otherwise disturbs the process, so it can be done the moment Bloom first looks frozen.
+    /// Never throws except to honour <paramref name="cancellation"/>.
+    /// </summary>
+    public static ReportSection Read(int processId, CancellationToken cancellation)
+    {
         var text = new StringBuilder();
         string? headline = null;
 
         var session = OpenThreadWaitChainSession(0, IntPtr.Zero);
         if (session == IntPtr.Zero)
-            return Task.FromResult(
-                ReportSection.Failed(
-                    Title,
-                    $"could not open a wait-chain session (win32 error {Marshal.GetLastWin32Error()})",
-                    timer.Elapsed
-                )
+            return ReportSection.Failed(
+                SectionTitle,
+                $"could not open a wait-chain session (win32 error {Marshal.GetLastWin32Error()})"
             );
 
         try
@@ -47,13 +93,11 @@ public sealed class WaitChainCollector : IEvidenceCollector
             Process process;
             try
             {
-                process = Process.GetProcessById(context.Target.ProcessId);
+                process = Process.GetProcessById(processId);
             }
             catch (ArgumentException)
             {
-                return Task.FromResult(
-                    ReportSection.Failed(Title, "the process had already exited", timer.Elapsed)
-                );
+                return ReportSection.Failed(SectionTitle, "the process had already exited");
             }
 
             var described = 0;
@@ -152,14 +196,19 @@ public sealed class WaitChainCollector : IEvidenceCollector
                         "Windows reports a deadlock cycle between threads (see the wait chains).";
             }
 
-            return Task.FromResult(
-                new ReportSection
-                {
-                    Title = Title,
-                    Body = text.ToString(),
-                    Duration = timer.Elapsed,
-                    Headline = headline,
-                }
+            return new ReportSection
+            {
+                Title = SectionTitle,
+                Body = text.ToString(),
+                Headline = headline,
+            };
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Most likely the process went while we were walking its threads.
+            return ReportSection.Failed(
+                SectionTitle,
+                $"failed with {e.GetType().Name}: {e.Message}"
             );
         }
         finally

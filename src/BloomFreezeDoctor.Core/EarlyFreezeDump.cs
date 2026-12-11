@@ -12,7 +12,8 @@ namespace BloomFreezeDoctor;
 /// minute-long freeze (BL-17092) produced a card with no dump at all, and so no way to tell what Bloom was
 /// stuck in. So when a watched Bloom becomes <see cref="TargetState.Suspect"/> we dump it at once and hold
 /// the file. A report gathered later about the same Bloom claims it, and uses it if it cannot take a fresh
-/// one; if Bloom starts responding again before anything is reported, the dump is thrown away.
+/// one; if Bloom starts responding again before anything is reported, the dump is thrown away. The process's
+/// wait chains are read at the same moment and kept with the dump, for the same reason.
 ///
 /// One dump per episode: staying Suspect, or going on to Frozen, takes no more. Taking it costs the target
 /// a second or two of being suspended while its runtime writes the file, which a Bloom that has not
@@ -24,6 +25,8 @@ public sealed class EarlyFreezeDump : IDisposable
     private readonly Action<int, string> _writeDump;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<Func<Taken?>, Task<Taken?>> _inBackground;
+    private readonly Func<int, ReportSection>? _readWaitChains;
+    private readonly TimeSpan _waitChainsDeadline;
     private readonly object _lock = new();
 
     /// <summary>
@@ -40,15 +43,34 @@ public sealed class EarlyFreezeDump : IDisposable
     private bool _dumpedThisEpisode;
 
     /// <summary>
-    /// What a successful early dump left behind: the file, and when it was written, so a report can say how
-    /// long before it was gathered the dump was taken.
+    /// The wait chains read in this episode, or null when this episode has none or reads none. Separate from
+    /// the dump, and complete as soon as they are read, so that a report about a Bloom that has gone gets
+    /// them even when the dump is slow or fails. Started in <see cref="Observe"/> rather than by the dump's
+    /// background work, so that this is set as soon as the episode begins.
+    /// </summary>
+    private Task<EarlyWaitChains?>? _waitChains;
+
+    /// <summary>
+    /// What an early dump left behind: the file, and when it was written, so a report can say how long
+    /// before it was gathered the dump was taken.
     /// </summary>
     public sealed record Taken(string DumpPath, DateTimeOffset TakenAtUtc);
 
-    /// <summary>The Bloom this dumps.</summary>
-    public int ProcessId { get; }
+    /// <summary>
+    /// The process's wait chains as read when it first looked frozen, and when that was. A dump shows what
+    /// each of Bloom's threads was running, but not clearly what another process was holding it up with: a
+    /// UI thread stuck in a SendMessage to a hung WebView2 process looks, in the dump, like a thread in a
+    /// native call. The wait chain names the other process.
+    /// </summary>
+    public sealed record EarlyWaitChains(ReportSection Section, DateTimeOffset ReadAtUtc);
 
-    /// <param name="processId">The Bloom to dump.</param>
+    /// <summary>
+    /// The Bloom this dumps. A gather claims the dump of its own Bloom by this identity, not by the process
+    /// id alone, because a restarted Bloom can be given the id of the one that just died.
+    /// </summary>
+    public ProcessIdentity Bloom { get; }
+
+    /// <param name="bloom">The Bloom to dump.</param>
     /// <param name="directoryRoot">
     /// Where to put the dump. Each one goes in a folder of its own beneath this, which is deleted with it.
     /// </param>
@@ -58,19 +80,33 @@ public sealed class EarlyFreezeDump : IDisposable
     /// Runs the slow file work - writing a dump, and deleting one - off the calling thread, which is the
     /// watcher's timer. A test passes one that runs it at once, so that what follows is deterministic.
     /// </param>
+    /// <param name="readWaitChains">
+    /// Reads the process's wait chains (first argument), done just before the dump. Null to read none. May
+    /// throw, and may take as long as it likes: see <paramref name="waitChainsDeadline"/>.
+    /// </param>
+    /// <param name="waitChainsDeadline">
+    /// How long the dump waits for the wait chains before going ahead without them; five seconds unless a
+    /// test says otherwise. The read is a native call that nothing can interrupt, and the dump matters
+    /// more: a person closing Bloom while it waited would cost the report its only dump. A read that
+    /// finishes later still publishes its chains.
+    /// </param>
     public EarlyFreezeDump(
-        int processId,
+        ProcessIdentity bloom,
         string directoryRoot,
         Action<int, string> writeDump,
         Func<DateTimeOffset>? now = null,
-        Func<Func<Taken?>, Task<Taken?>>? inBackground = null
+        Func<Func<Taken?>, Task<Taken?>>? inBackground = null,
+        Func<int, ReportSection>? readWaitChains = null,
+        TimeSpan? waitChainsDeadline = null
     )
     {
-        ProcessId = processId;
+        Bloom = bloom;
         _directoryRoot = directoryRoot;
         _writeDump = writeDump;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _inBackground = inBackground ?? (work => Task.Run(work));
+        _readWaitChains = readWaitChains;
+        _waitChainsDeadline = waitChainsDeadline ?? TimeSpan.FromSeconds(5);
     }
 
     /// <summary>
@@ -84,11 +120,16 @@ public sealed class EarlyFreezeDump : IDisposable
             if (state == TargetState.Suspect && !_dumpedThisEpisode)
             {
                 _dumpedThisEpisode = true;
-                _current = _inBackground(Take);
+                // Before the dump, which suspends the process while it is written: what the threads are
+                // waiting on is what we want, not what they wait on while the runtime is dumping them.
+                var waitChains = _readWaitChains == null ? null : StartReadingWaitChains();
+                _waitChains = waitChains;
+                _current = _inBackground(() => Take(waitChains));
             }
             else if (state == TargetState.Healthy)
             {
                 _dumpedThisEpisode = false;
+                _waitChains = null;
                 if (_current != null)
                     DeleteWhenDone(_current);
                 _current = null;
@@ -111,6 +152,20 @@ public sealed class EarlyFreezeDump : IDisposable
             var claimed = _current;
             _current = null;
             return claimed;
+        }
+    }
+
+    /// <summary>
+    /// The wait chains read when this episode began, for a report that is being gathered: null at once if
+    /// this episode read none, otherwise the reading, which may still be in progress, and gives null if it
+    /// failed. Unlike the dump these need no claiming, as there is no file to clean up.
+    /// </summary>
+    public Task<EarlyWaitChains?>? WaitChains
+    {
+        get
+        {
+            lock (_lock)
+                return _waitChains;
         }
     }
 
@@ -140,17 +195,31 @@ public sealed class EarlyFreezeDump : IDisposable
         }
     }
 
-    private Taken? Take()
+    /// <summary>
+    /// Reads the wait chains on a task of their own, which gives null if the read fails. Never faults.
+    /// </summary>
+    private Task<EarlyWaitChains?> StartReadingWaitChains() =>
+        Task.Run(() => _readWaitChains!(Bloom.Id))
+            .ContinueWith(
+                read =>
+                    read.IsCompletedSuccessfully ? new EarlyWaitChains(read.Result, _now()) : null,
+                TaskScheduler.Default
+            );
+
+    private Taken? Take(Task<EarlyWaitChains?>? waitChains)
     {
+        // The dump waits for the wait chains, but only so long: see the constructor's waitChainsDeadline.
+        waitChains?.Wait(_waitChainsDeadline);
+
         var path = Path.Combine(
             _directoryRoot,
-            $"early-{ProcessId}-{Guid.NewGuid():N}",
-            ManagedStacksCollector.DumpFileName(ProcessId)
+            $"early-{Bloom.Id}-{Guid.NewGuid():N}",
+            ManagedStacksCollector.DumpFileName(Bloom.Id)
         );
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            _writeDump(ProcessId, path);
+            _writeDump(Bloom.Id, path);
             return new Taken(path, _now());
         }
         catch (Exception)

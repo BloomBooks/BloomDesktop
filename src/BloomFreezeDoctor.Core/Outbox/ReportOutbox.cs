@@ -236,69 +236,92 @@ public sealed class ReportOutbox
     /// freeze producing twenty cards: the count goes up, the artifacts are not duplicated (they would be
     /// near-identical dumps of the same problem), and one good card gets filed when the network returns.
     ///
-    /// **A different problem with the same Bloom** folds in too, and that is not a variation on the
-    /// first — see <see cref="FoldInAFollowOnProblem"/> for why one process gets one card.
+    /// **Anything more about the same Bloom, moments later,** folds in too, and that is not a variation
+    /// on the first — see <see cref="FoldInAFollowOnProblem"/> for why one process gets one card. This
+    /// wins over a matching fingerprint, so the later instalment's evidence is kept.
+    ///
+    /// A report that may not be filed (a simulated freeze, a Bloom under a debugger) joins only an
+    /// earlier report from the same Bloom that may not be filed either, and is never counted as a
+    /// recurrence.
     /// </summary>
     public QueuedBundle Enqueue(
         GatheredReport report,
         string project,
         string? channel,
         string? reason,
-        int? processId = null,
+        ProcessIdentity? bloom = null,
         bool userRequested = false
     )
     {
         Directory.CreateDirectory(_root);
 
-        // Uploading counts as a candidate, not just Pending. It is the case that matters: the merge will
-        // be refused (nothing may be written to a bundle mid-send) and we need to have identified the
-        // bundle anyway, so that this report can be told whose card it belongs on and wait for it.
-        var existing = List()
-            .FirstOrDefault(b =>
-                IsAwaitingOrDuringSend(b.Metadata.State)
-                && b.Metadata.Fingerprint == report.Fingerprint
-            );
+        // For a report that may be filed, Uploading counts as a candidate, not just Pending. It is the
+        // case that matters: the merge will be refused (nothing may be written to a bundle mid-send) and
+        // we need to have identified the bundle anyway, so that this report can be told whose card it
+        // belongs on and wait for it.
+        //
+        // A report that may not be filed has only unfiled bundles as candidates. Joining one that will be
+        // filed would send its body and files out with that bundle, and even its count would appear on
+        // that bundle's card. Joining an unfiled one from the same Bloom is what lets a simulated freeze
+        // show one freeze as one report, as a real one is.
+        var state = StateFor(report);
+        var candidates = List()
+            .Where(b =>
+                report.MayFile
+                    ? IsAwaitingOrDuringSend(b.Metadata.State)
+                    : b.Metadata.State == state
+            )
+            .ToList();
         // Where this report belongs if it cannot be merged after all. Same fingerprint needs no note - the
         // submitter finds that card by searching for the fingerprint - but a follow-on's card can only be
         // found by way of the sibling that owns it.
         string? belongsOnTheCardFor = null;
+        var followsOn = false;
 
-        if (existing != null)
-        {
-            // Null means it stopped being mergeable while we were deciding - most likely it went out, or
-            // is going out this second - so fall through and make a bundle of our own, which the submitter
-            // will turn into a comment on the card once that card exists. See StillMergeable.
-            var merged = RecordAnotherOccurrence(existing);
-            if (merged != null)
-                return merged;
-            belongsOnTheCardFor = existing.Metadata.Fingerprint;
-        }
-
-        // A different problem, but the same Bloom, moments ago. See FoldInAFollowOnProblem.
-        // List() is newest-first, so Last is the EARLIEST such bundle - the original report, and the one
-        // whose card everything about this Bloom should end up on.
-        if (processId != null)
-        {
-            var sameBloom = List()
-                .LastOrDefault(b =>
-                    IsAwaitingOrDuringSend(b.Metadata.State)
-                    && b.Metadata.ProcessId == processId
+        // The same Bloom, moments ago, comes first: even when the fingerprints match, as the instalments
+        // of one freeze's do, the later report carries evidence that the first could not, which counting
+        // it as a recurrence would throw away. See FoldInAFollowOnProblem. List() is newest-first, so Last
+        // is the EARLIEST such bundle - the original report, and the one whose card everything about this
+        // Bloom should end up on. "The same Bloom" is the same process identity, not just the same id,
+        // because a later Bloom can be given the process id of one that has exited.
+        var sameBloom =
+            bloom == null
+                ? null
+                : candidates.LastOrDefault(b =>
+                    b.Metadata.Bloom == bloom
                     && _now() - (b.Metadata.LastOccurrenceUtc ?? b.Metadata.GatheredAtUtc)
                         <= FollowOnWindow
                 );
-            if (sameBloom != null)
+        if (sameBloom != null)
+        {
+            var folded = FoldInAFollowOnProblem(sameBloom, report, reason);
+            if (folded != null)
+                return folded;
+            // It was the right bundle to join and we could not join it, so remember whose card this
+            // belongs on, and that it is what happened next rather than the same thing again.
+            belongsOnTheCardFor = sameBloom.Metadata.Fingerprint;
+            followsOn = true;
+        }
+        // Only a report that may be filed is counted as a recurrence: one that may not is a developer's
+        // run, and two runs that happen to fail alike are still two runs.
+        else if (report.MayFile)
+        {
+            var existing = candidates.FirstOrDefault(b =>
+                b.Metadata.Fingerprint == report.Fingerprint
+            );
+            if (existing != null)
             {
-                var folded = FoldInAFollowOnProblem(sameBloom, report, reason);
-                if (folded != null)
-                    return folded;
-                // It was the right bundle to join and we could not join it, so remember whose card this
-                // belongs on. Nothing else could work it out later: the fingerprints differ, which is what
-                // made this a follow-on rather than a recurrence in the first place.
-                belongsOnTheCardFor = sameBloom.Metadata.Fingerprint;
+                // Null means it stopped being mergeable while we were deciding - most likely it went out,
+                // or is going out this second - so fall through and make a bundle of our own, which the
+                // submitter will turn into a comment on the card once that card exists. See
+                // StillMergeable.
+                var merged = RecordAnotherOccurrence(existing, report);
+                if (merged != null)
+                    return merged;
+                belongsOnTheCardFor = existing.Metadata.Fingerprint;
             }
         }
 
-        var state = report.MayFile ? BundleState.Pending : BundleState.NotForFiling;
         var now = _now();
         var name = $"{now:yyyyMMdd-HHmmss}-{report.Fingerprint}";
 
@@ -348,9 +371,10 @@ public sealed class ReportOutbox
             Artifacts = artifactNames,
             BloomChannel = channel,
             Reason = reason,
-            ProcessId = processId,
+            Bloom = bloom,
             UserRequested = userRequested,
             CommentOnFingerprint = belongsOnTheCardFor,
+            FollowsOnFromTheSameBloom = followsOn,
             RecurrenceNote = report.RecurrenceNote,
         };
         WriteMetadata(staging, metadata);
@@ -383,6 +407,10 @@ public sealed class ReportOutbox
     ///
     /// Only NotForFiling is promoted. Anything already Pending, Uploading or Filed is left exactly as it
     /// is: this is for lifting a deliberate refusal, not for re-sending or for jogging a stuck queue.
+    ///
+    /// The promotion happens under the bundle's metadata lock, because a later report from the same
+    /// Bloom may be folding into this bundle at the same moment. Without the lock, one write would
+    /// overwrite the other, losing either the follow-on report or the promotion.
     /// </summary>
     public bool SendThisAfterAll(string bundleDirectory)
     {
@@ -390,10 +418,18 @@ public sealed class ReportOutbox
             .FirstOrDefault(b =>
                 string.Equals(b.Directory, bundleDirectory, StringComparison.OrdinalIgnoreCase)
             );
-        if (bundle == null || bundle.Metadata.State != BundleState.NotForFiling)
+        if (bundle == null)
             return false;
-        WriteMetadata(bundle.Directory, bundle.Metadata with { State = BundleState.Pending });
-        return true;
+        return WhileHoldingTheMetadata(
+                bundle.Directory,
+                current =>
+                    current.State == BundleState.NotForFiling
+                        ? current with
+                        {
+                            State = BundleState.Pending,
+                        }
+                        : null
+            ) != null;
     }
 
     /// <summary>Every bundle currently on disk, newest first. Never throws for one unreadable bundle.</summary>
@@ -715,6 +751,13 @@ public sealed class ReportOutbox
         state == BundleState.Pending || state == BundleState.Uploading;
 
     /// <summary>
+    /// The state a report's own bundle starts in, which is also the state a bundle must be in for the
+    /// report to join it: Pending for a report that may be filed, NotForFiling for one that may not.
+    /// </summary>
+    private static BundleState StateFor(GatheredReport report) =>
+        report.MayFile ? BundleState.Pending : BundleState.NotForFiling;
+
+    /// <summary>
     /// Whether a bundle should be sent on this pass.
     ///
     /// Nearly always yes. The exception is a bundle that belongs on a sibling's card — it exists because
@@ -820,13 +863,28 @@ public sealed class ReportOutbox
     }
 
     /// <summary>
-    /// Folds a report about a **different** problem into the bundle for a report about the same Bloom.
+    /// For tests: runs, with the bundle's folder, after a follow-on has decided to fold into that bundle
+    /// and before it takes the bundle's lock, which is where a drain that starts mid-fold lands.
+    /// </summary>
+    internal Action<string>? BeforeAFollowOnIsRecorded { get; set; }
+
+    /// <summary>
+    /// For tests: runs, with the bundle's folder, under the bundle's lock after a follow-on's files are in
+    /// the folder and before its metadata is written. Throwing an IOException from it stands in for a
+    /// metadata write that fails.
+    /// </summary>
+    internal Action<string>? WhileRecordingAFollowOn { get; set; }
+
+    /// <summary>
+    /// Folds a later report about the same Bloom into the bundle for its first report.
     ///
     /// One Bloom's collapse is one story, and the Doctor tends to see it in instalments: the UI stops
     /// responding, so we report a freeze; then the process dies, and the exit examination finds no proof
-    /// of an orderly shutdown and reports that. Two reports, different reasons, therefore different
-    /// fingerprints - so nothing else recognises them as related, and without this two cards would be
-    /// filed about one event. For a crashing Bloom that is the normal case, since the dump handshake
+    /// of an orderly shutdown and reports that. Two reports, often with different fingerprints - so
+    /// nothing else recognises them as related, and without this two cards would be filed about one
+    /// event. When the fingerprints match (a freeze, then the same freeze ended by the person), the
+    /// later report still carries evidence that the first could not, so it is kept here too rather than
+    /// counted as a recurrence. For a crashing Bloom that is the normal case, since the dump handshake
     /// gathers once while Bloom is alive and once after it has gone.
     ///
     /// So the tie is the process, not the fingerprint. The fingerprint's job is recognising this problem
@@ -844,28 +902,71 @@ public sealed class ReportOutbox
         string? reason
     )
     {
-        // Checked here, before writing anything, and again before the metadata write below. See
+        // The state the bundle must still be in: a report joins only a bundle of its own kind.
+        var joinable = StateFor(report);
+        // A cheap early refusal. The decision that counts is taken again under the lock below. See
         // StillMergeable.
-        var fresh = StillMergeable(bundle);
-        if (fresh == null)
+        if (StillMergeable(bundle, joinable) == null)
             return null;
 
-        var added = new List<string>();
-        var artifacts = fresh.Metadata.Artifacts.ToList();
-        var followOnNumber = artifacts.Count(n =>
+        var note =
+            $"{_now():yyyy-MM-dd HH:mm}Z — the same Bloom then had a further problem: "
+            + $"{reason ?? "reason not recorded"}. {report.Summary}";
+        BeforeAFollowOnIsRecorded?.Invoke(bundle.Directory);
+        // The files go in under the same lock as the metadata that lists them, after the check that the
+        // bundle is still in the state it was joined in. A drain claims a bundle under this lock before
+        // it reads any of its files, so it either sees the follow-on complete or claims first, and then
+        // nothing is moved and the caller's own bundle takes the files. If the metadata cannot then be written, the files go
+        // back where they came from for that bundle to take, since this one sends only what it lists.
+        List<(string? From, string Name)>? added = null;
+        var written = WhileHoldingTheMetadata(
+            bundle.Directory,
+            current =>
+            {
+                if (current.State != joinable)
+                    return null;
+                added = AddTheFollowOnsFiles(bundle.Directory, report, current.Artifacts);
+                WhileRecordingAFollowOn?.Invoke(bundle.Directory);
+                return current with
+                {
+                    // NOT Occurrences: see FollowOnNotes. LastOccurrenceUtc is still right, though - it is
+                    // the last time we saw anything wrong with this Bloom, which is what a reader wants.
+                    LastOccurrenceUtc = _now(),
+                    Artifacts = current.Artifacts.Concat(added.Select(a => a.Name)).ToList(),
+                    FollowOnNotes = current.FollowOnNotes.Append(note).ToList(),
+                };
+            }
+        );
+        if (written != null)
+            return bundle with { Metadata = written };
+        PutTheFilesBack(bundle.Directory, added ?? new());
+        return null;
+    }
+
+    /// <summary>
+    /// Writes a follow-on report's body into a bundle's folder and moves its artifacts there, and returns
+    /// each file that arrived: where it came from (null for the body, which was written) and its name
+    /// in the folder, renamed where <paramref name="existing"/> already has one of that name. Never
+    /// throws: a file that cannot be written or moved is one the report does without, and the follow-on
+    /// note still records that the problem happened, which is the part that must not be lost.
+    /// </summary>
+    private static List<(string? From, string Name)> AddTheFollowOnsFiles(
+        string directory,
+        GatheredReport report,
+        IReadOnlyList<string> existing
+    )
+    {
+        var added = new List<(string? From, string Name)>();
+        var followOnNumber = existing.Count(n =>
             n.StartsWith(FollowOnReportPrefix, StringComparison.Ordinal)
         );
         var bodyName = $"{FollowOnReportPrefix}{followOnNumber + 1}.md";
         try
         {
-            RobustFile.WriteAllText(Path.Combine(bundle.Directory, bodyName), report.Body);
-            added.Add(bodyName);
-            artifacts.Add(bodyName);
+            RobustFile.WriteAllText(Path.Combine(directory, bodyName), report.Body);
+            added.Add((null, bodyName));
         }
-        catch (Exception)
-        {
-            // The note below still records that it happened, which is the part that must not be lost.
-        }
+        catch (Exception) { }
 
         foreach (var artifact in report.Artifacts)
         {
@@ -874,65 +975,87 @@ public sealed class ReportOutbox
                 var fileName = Path.GetFileName(artifact);
                 // A follow-on can easily carry a file named like one already here (both collectors name
                 // the log after the process). Renaming keeps both rather than overwriting the first.
-                if (artifacts.Contains(fileName))
+                if (existing.Contains(fileName) || added.Any(a => a.Name == fileName))
                     fileName =
                         Path.GetFileNameWithoutExtension(fileName)
                         + $"-followon{followOnNumber + 1}"
                         + Path.GetExtension(fileName);
-                RobustFile.Move(artifact, Path.Combine(bundle.Directory, fileName));
-                added.Add(fileName);
-                artifacts.Add(fileName);
+                RobustFile.Move(artifact, Path.Combine(directory, fileName));
+                added.Add((artifact, fileName));
             }
-            catch (Exception)
-            {
-                // As in Enqueue: an artifact we cannot move is one the report does without.
-            }
+            catch (Exception) { }
         }
+        return added;
+    }
 
-        // Writing the report body and moving a minidump takes long enough for a drain to start in the
-        // meantime, so the decision is re-taken against the disk here, under the lock, immediately before
-        // the only write that could undo one. If the bundle has gone out or is going out, the files just
-        // written stay in its folder as harmless spare copies and the caller makes a bundle of its own.
-        var note =
-            $"{_now():yyyy-MM-dd HH:mm}Z — the same Bloom then had a further problem: "
-            + $"{reason ?? "reason not recorded"}. {report.Summary}";
+    /// <summary>
+    /// Counts the report as another occurrence of the pending bundle's problem. Its artifacts are
+    /// dropped as near-duplicates, except a picture the bundle does not have yet (see
+    /// RecurrenceArtifacts.WorthAttaching), which moves into the bundle. Pictures are named after a
+    /// hash of their bytes, so one with a name the bundle already has is the same picture.
+    /// </summary>
+    private QueuedBundle? RecordAnotherOccurrence(QueuedBundle bundle, GatheredReport report)
+    {
+        // Moved under the same lock as the metadata that lists them, as in FoldInAFollowOnProblem.
+        var moved = new List<(string? From, string Name)>();
         var written = WhileHoldingTheMetadata(
             bundle.Directory,
             current =>
             {
                 if (current.State != BundleState.Pending)
-                    return null;
-                var notes = current.FollowOnNotes.ToList();
-                notes.Add(note);
+                    return null; // gone out, or going out right now; see WhileHoldingTheMetadata
+                // The bundle's dump, or lack of one, stays as it is; see the summary.
+                foreach (
+                    var artifact in RecurrenceArtifacts.WorthAttaching(
+                        report.Artifacts,
+                        cardAlreadyHasADump: true,
+                        current.Artifacts,
+                        Array.Empty<string>()
+                    )
+                )
+                {
+                    var name = Path.GetFileName(artifact);
+                    try
+                    {
+                        RobustFile.Move(artifact, Path.Combine(bundle.Directory, name));
+                        moved.Add((artifact, name));
+                    }
+                    catch (Exception) { }
+                }
                 return current with
                 {
-                    // NOT Occurrences: see FollowOnNotes. LastOccurrenceUtc is still right, though - it is
-                    // the last time we saw anything wrong with this Bloom, which is what a reader wants.
+                    Occurrences = current.Occurrences + 1,
                     LastOccurrenceUtc = _now(),
-                    // Union of what the disk says and what we added, so an artifact another thread
-                    // recorded while we were writing is not dropped.
-                    Artifacts = current.Artifacts.Concat(added).Distinct().ToList(),
-                    FollowOnNotes = notes,
+                    Artifacts = current.Artifacts.Concat(moved.Select(m => m.Name)).ToList(),
                 };
             }
         );
-        return written == null ? null : bundle with { Metadata = written };
+        if (written != null)
+            return bundle with { Metadata = written };
+        PutTheFilesBack(bundle.Directory, moved);
+        return null;
     }
 
-    private QueuedBundle? RecordAnotherOccurrence(QueuedBundle bundle)
+    /// <summary>
+    /// Moves files that were moved into a bundle back where they came from, after the metadata that
+    /// would have listed them could not be written, so that the caller's own bundle can take them.
+    /// A file with no origin (a follow-on's body, which was written there) stays.
+    /// </summary>
+    private static void PutTheFilesBack(
+        string directory,
+        IEnumerable<(string? From, string Name)> moved
+    )
     {
-        var written = WhileHoldingTheMetadata(
-            bundle.Directory,
-            current =>
-                current.State != BundleState.Pending
-                    ? null // gone out, or going out right now; see WhileHoldingTheMetadata
-                    : current with
-                    {
-                        Occurrences = current.Occurrences + 1,
-                        LastOccurrenceUtc = _now(),
-                    }
-        );
-        return written == null ? null : bundle with { Metadata = written };
+        foreach (var (from, name) in moved)
+        {
+            if (from == null)
+                continue;
+            try
+            {
+                RobustFile.Move(Path.Combine(directory, name), from);
+            }
+            catch (Exception) { }
+        }
     }
 
     /// <summary>
@@ -947,12 +1070,15 @@ public sealed class ReportOutbox
     /// time: the exact duplicate card that merging exists to prevent.
     ///
     /// Refusing here sends the caller back to making a bundle of its own, which is the right answer — the
-    /// card it would have joined has already gone out.
+    /// card it would have joined has already gone out. A bundle that may not be filed is refused in the
+    /// same way once it has been promoted for sending (SendThisAfterAll), so that a report that may not
+    /// be filed never goes out with it.
     /// </summary>
-    private QueuedBundle? StillMergeable(QueuedBundle bundle)
+    /// <param name="joinable">The state the bundle must still be in to be merged into.</param>
+    private QueuedBundle? StillMergeable(QueuedBundle bundle, BundleState joinable)
     {
         var current = TryReadMetadata(bundle.Directory);
-        if (current == null || current.State != BundleState.Pending)
+        if (current == null || current.State != joinable)
             return null;
         // The disk's copy, not ours: it carries any attempt count or occurrence another thread recorded
         // while we were deciding, and dropping those is a lost update in its own right.
@@ -1018,7 +1144,8 @@ public sealed class ReportOutbox
     /// <summary>
     /// Runs one read-modify-write of a bundle's metadata with nobody else doing the same thing.
     ///
-    /// The lock is held for a handful of file operations and **never across the upload**, which is the
+    /// The lock is held for a handful of file operations (a follow-on's moves among them, which are
+    /// renames within one volume) and **never across the upload**, which is the
     /// whole design: the drain marks a bundle <see cref="BundleState.Uploading"/> under this lock, lets it
     /// go, does the network round trip, then takes it again to record the answer. A gather that arrives in
     /// between therefore waits microseconds, not the length of an upload on a bad connection — and what it
@@ -1034,6 +1161,35 @@ public sealed class ReportOutbox
         Func<BundleMetadata, BundleMetadata?> change
     )
     {
+        using var held = TakeTheMetadataLock(directory);
+        if (held == null)
+            return null;
+        // Once, never retried: a change may do more than compute (a follow-on moves its files here), and
+        // retrying would mean letting the lock go in between. RobustFile already retries a transient
+        // failure to write; one that outlasts that counts as declining.
+        try
+        {
+            var current = TryReadMetadata(directory);
+            if (current == null)
+                return null;
+            var updated = change(current);
+            if (updated == null)
+                return null;
+            WriteMetadata(directory, updated);
+            return updated;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens a bundle's lock file exclusively, waiting up to <see cref="MetadataLockWait"/> for whoever
+    /// holds it. Returns the open lock, which is released by disposing it, or null if it could not be had.
+    /// </summary>
+    private static FileStream? TakeTheMetadataLock(string directory)
+    {
         var lockPath = Path.Combine(directory, MetadataLockFileName);
         // Real elapsed time, deliberately not the injectable clock, which tests freeze.
         var waited = Stopwatch.StartNew();
@@ -1043,20 +1199,12 @@ public sealed class ReportOutbox
             {
                 // robustfile-hook: allow FileStream - the exclusive share mode IS the lock, which is
                 // precisely what RobustFile's retrying wrapper cannot express.
-                using var held = new FileStream(
+                return new FileStream(
                     lockPath,
                     FileMode.OpenOrCreate,
                     FileAccess.ReadWrite,
                     FileShare.None
                 );
-                var current = TryReadMetadata(directory);
-                if (current == null)
-                    return null;
-                var updated = change(current);
-                if (updated == null)
-                    return null;
-                WriteMetadata(directory, updated);
-                return updated;
             }
             catch (IOException)
             {
@@ -1076,7 +1224,7 @@ public sealed class ReportOutbox
     /// Writes metadata by temp-then-rename, because this file is rewritten on every attempt and a
     /// power cut mid-write would otherwise lose the whole bundle rather than one attempt's record.
     /// </summary>
-    private static void WriteMetadata(string directory, BundleMetadata metadata)
+    internal static void WriteMetadata(string directory, BundleMetadata metadata)
     {
         var path = Path.Combine(directory, MetadataFileName);
         var temp = path + ".tmp";

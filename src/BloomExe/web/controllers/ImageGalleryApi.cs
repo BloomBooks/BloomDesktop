@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Edit;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.Utils;
@@ -245,6 +246,8 @@ namespace Bloom.web.controllers
                 return;
             }
 
+            // From here on Bloom reads the picture, so a freeze or death report can carry it.
+            using var pictureWork = FreezeDoctorSupport.WorkingOnPicture(sourceFilePath);
             TemporaryFolder conversionFolder = null;
             try
             {
@@ -260,23 +263,14 @@ namespace Bloom.web.controllers
                 if (convertedFilePath != null)
                     sourceFilePath = convertedFilePath;
 
-                // GIF files must be copied byte-for-byte to preserve animation.
-                // PalasoImage / ProcessAndSaveImageIntoFolder will strip the animation frames.
                 if (
                     Path.GetExtension(sourceFilePath)
                         .Equals(".gif", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    var baseName = Path.GetFileNameWithoutExtension(sourceFilePath);
-                    var destName = ImageUtils.GetUnusedFilename(
-                        View.Model.CurrentBook.FolderPath,
-                        baseName,
-                        ".gif",
-                        "gif"
-                    );
-                    RobustFile.Copy(
+                    var destName = ImageUtils.CopyGifIntoBookFolder(
                         sourceFilePath,
-                        Path.Combine(View.Model.CurrentBook.FolderPath, destName)
+                        View.Model.CurrentBook.FolderPath
                     );
                     TrackPictureChosenFromGallery(provider);
                     request.ReplyWithJson(

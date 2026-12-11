@@ -39,6 +39,10 @@ public class ReportOutboxTests
 
     private ReportOutbox NewOutbox() => new(_root, () => _now);
 
+    /// <summary>A Bloom with this process id, all started at one moment unless a test says otherwise.</summary>
+    private static ProcessIdentity Bloom(int processId) =>
+        new(processId, new DateTime(2026, 12, 11, 8, 0, 0, DateTimeKind.Utc));
+
     /// <summary>
     /// An outbox that gives up on the drain gate almost at once, so the test below need not wait out the
     /// real twenty seconds.
@@ -111,6 +115,10 @@ public class ReportOutboxTests
             Duration = TimeSpan.FromSeconds(6),
             MayFile = mayFile,
         };
+
+    /// <summary>Writes a bundle's metadata the way the outbox does, to set up a state by hand.</summary>
+    private static void WriteMetadata(string directory, BundleMetadata metadata) =>
+        ReportOutbox.WriteMetadata(directory, metadata);
 
     /// <summary>Makes a throwaway file to stand in for a dump.</summary>
     private string MakeArtifact(string name)
@@ -221,6 +229,299 @@ public class ReportOutboxTests
             Is.EqualTo(_now),
             "the card should be able to say when it last happened"
         );
+    }
+
+    /// <summary>
+    /// A report that may not be filed (a simulated freeze, or one under a debugger) joins no pending
+    /// bundle, whether it is the same problem again or more about the same Bloom: what it carries would
+    /// otherwise be filed with that bundle. It gets a bundle of its own that is never filed.
+    /// </summary>
+    [TestCase(false, TestName = "Enqueue_MayNotFile_SameFingerprint_StaysApart")]
+    [TestCase(true, TestName = "Enqueue_MayNotFile_SameBloom_StaysApart")]
+    public void Enqueue_ReportThatMayNotBeFiled_JoinsNoPendingBundle(bool sameBloom)
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(Report("samefingerprint"), "BL", "Release", "Frozen", bloom: Bloom(42));
+        _now = _now.AddSeconds(30);
+        var picture = MakeArtifact("picture-bbbb.png");
+
+        outbox.Enqueue(
+            Report(
+                sameBloom ? "otherfingerprint" : "samefingerprint",
+                mayFile: false,
+                artifacts: new[] { picture }
+            ),
+            "BL",
+            "Release",
+            "Frozen",
+            bloom: Bloom(sameBloom ? 42 : 7)
+        );
+
+        var pending = outbox.Pending();
+        Assert.That(pending, Has.Count.EqualTo(1), "only the first report may be filed");
+        Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(1));
+        Assert.That(pending[0].Metadata.Artifacts, Is.Empty);
+        var kept = outbox.List().Where(b => b.Metadata.State == BundleState.NotForFiling).ToList();
+        Assert.That(kept, Has.Count.EqualTo(1), "the second report is kept on disk by itself");
+        Assert.That(kept[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-bbbb.png" }));
+    }
+
+    /// <summary>
+    /// Two reports that may not be filed, from the same Bloom, are one freeze told in two instalments, as
+    /// they are for a filed freeze: the later one folds into the earlier, so a simulated freeze that
+    /// someone then closes leaves one report.
+    /// </summary>
+    [Test]
+    public void Enqueue_MayNotFile_SameBloomAsAnUnfiledReport_FoldsIn()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("freezefingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            bloom: Bloom(42)
+        );
+        _now = _now.AddSeconds(5);
+        var dump = MakeArtifact("bloom-42.dmp");
+
+        outbox.Enqueue(
+            Report("deathfingerprint", mayFile: false, artifacts: new[] { dump }),
+            "BL",
+            "Developer/Debug",
+            "DiedWhileFrozen",
+            bloom: Bloom(42)
+        );
+
+        var bundles = outbox.List();
+        Assert.That(bundles, Has.Count.EqualTo(1), "one freeze, one report");
+        Assert.That(bundles[0].Metadata.State, Is.EqualTo(BundleState.NotForFiling));
+        Assert.That(bundles[0].Metadata.Fingerprint, Is.EqualTo("freezefingerprint"));
+        Assert.That(bundles[0].Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+        Assert.That(bundles[0].Metadata.Artifacts, Does.Contain("bloom-42.dmp"));
+        Assert.That(outbox.Pending(), Is.Empty, "neither may be filed");
+    }
+
+    /// <summary>
+    /// Two developer runs that fail alike are two runs: a report that may not be filed is not counted as
+    /// a recurrence of another Bloom's unfiled report, and notes no card it belongs on.
+    /// </summary>
+    [Test]
+    public void Enqueue_MayNotFile_SameFingerprintOtherBloom_StaysApart()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("samefingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            bloom: Bloom(42)
+        );
+        _now = _now.AddSeconds(5);
+
+        outbox.Enqueue(
+            Report("samefingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            bloom: Bloom(7)
+        );
+
+        var bundles = outbox.List();
+        Assert.That(bundles, Has.Count.EqualTo(2));
+        Assert.That(bundles.Select(b => b.Metadata.Occurrences), Is.All.EqualTo(1));
+        Assert.That(bundles.Select(b => b.Metadata.FollowOnNotes.Count), Is.All.EqualTo(0));
+        Assert.That(bundles.Select(b => b.Metadata.CommentOnFingerprint), Is.All.Null);
+        Assert.That(outbox.Pending(), Is.Empty);
+    }
+
+    /// <summary>
+    /// Windows reuses process ids, so a report from a later Bloom that was given the id of one that has
+    /// exited is not folded into that Bloom's report: the start times differ. A report from the same
+    /// Bloom, whose start time is read back from the saved metadata, still is.
+    /// </summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Enqueue_SameProcessId_FoldsOnlyWhenTheStartTimeMatches(bool mayFile)
+    {
+        var outbox = NewOutbox();
+        var started = new DateTime(2026, 12, 11, 16, 30, 15, 123, DateTimeKind.Utc);
+        QueuedBundle EnqueueFor42(string fingerprint, string reason, DateTime startedUtc) =>
+            outbox.Enqueue(
+                Report(fingerprint, mayFile: mayFile),
+                "BL",
+                "Alpha",
+                reason,
+                bloom: new ProcessIdentity(42, startedUtc)
+            );
+        var first = EnqueueFor42("freezefingerprint", "Frozen", started);
+        _now = _now.AddSeconds(5);
+
+        var sameBloom = EnqueueFor42("deathfingerprint", "DiedWhileFrozen", started);
+        _now = _now.AddSeconds(5);
+        var laterBloom = EnqueueFor42("otherfingerprint", "Frozen", started.AddMinutes(3));
+
+        Assert.That(sameBloom.Directory, Is.EqualTo(first.Directory), "the same Bloom folds in");
+        Assert.That(laterBloom.Directory, Is.Not.EqualTo(first.Directory));
+        Assert.That(laterBloom.Metadata.CommentOnFingerprint, Is.Null);
+        Assert.That(laterBloom.Metadata.FollowOnNotes, Is.Empty);
+        var bundles = outbox.List();
+        Assert.That(bundles, Has.Count.EqualTo(2));
+        Assert.That(
+            bundles.Single(b => b.Directory == first.Directory).Metadata.FollowOnNotes,
+            Has.Count.EqualTo(1),
+            "only the same Bloom's report was folded in"
+        );
+    }
+
+    /// <summary>
+    /// An unfiled report that is promoted for sending while a later report from its Bloom is being
+    /// folded in is no longer unfiled, so the later report, which may not be filed, does not go out with
+    /// it. It keeps a bundle of its own that notes the card it belongs on, as any follow-on that cannot
+    /// be folded in does.
+    /// </summary>
+    [Test]
+    public void Enqueue_MayNotFile_SameBloomPromotedMidFold_StaysApart()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("firstfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            bloom: Bloom(42)
+        );
+        outbox.BeforeAFollowOnIsRecorded = directory =>
+            Assert.That(outbox.SendThisAfterAll(directory), Is.True, "setup: promote it");
+        _now = _now.AddSeconds(5);
+
+        var later = outbox.Enqueue(
+            Report("laterfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "DiedWhileFrozen",
+            bloom: Bloom(42)
+        );
+
+        Assert.That(later.Directory, Is.Not.EqualTo(first.Directory));
+        Assert.That(later.Metadata.State, Is.EqualTo(BundleState.NotForFiling));
+        Assert.That(later.Metadata.CommentOnFingerprint, Is.EqualTo("firstfingerprint"));
+        var promoted = outbox.Pending();
+        Assert.That(
+            promoted,
+            Has.Count.EqualTo(1),
+            "only the promoted report is waiting to be sent"
+        );
+        Assert.That(promoted[0].Metadata.FollowOnNotes, Is.Empty);
+    }
+
+    /// <summary>
+    /// A request to send an unfiled report, made while a later report from its Bloom is being written
+    /// into it, waits for the bundle's lock and is refused when it cannot have it. It never reports
+    /// success for a promotion that the fold then overwrites, and it never overwrites the fold.
+    /// The wait here is the lock's own deadline, since the fold holds the lock throughout.
+    /// </summary>
+    [Test]
+    public void SendThisAfterAll_WhileAFollowOnIsBeingWritten_IsRefusedAndKeepsTheFollowOn()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("firstfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "Frozen",
+            bloom: Bloom(42)
+        );
+        bool? promotedDuringTheFold = null;
+        outbox.WhileRecordingAFollowOn = directory =>
+            promotedDuringTheFold = outbox.SendThisAfterAll(directory);
+        _now = _now.AddSeconds(5);
+
+        var later = outbox.Enqueue(
+            Report("laterfingerprint", mayFile: false),
+            "BL",
+            "Developer/Debug",
+            "DiedWhileFrozen",
+            bloom: Bloom(42)
+        );
+
+        Assert.That(later.Directory, Is.EqualTo(first.Directory), "setup: the report folded in");
+        Assert.That(promotedDuringTheFold, Is.False, "the promotion could not have the lock");
+        var bundle = outbox.List().Single();
+        Assert.That(bundle.Metadata.State, Is.EqualTo(BundleState.NotForFiling));
+        Assert.That(bundle.Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+        Assert.That(outbox.SendThisAfterAll(first.Directory), Is.True, "once the fold is done");
+        Assert.That(outbox.Pending().Single().Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// A recurrence that joins a pending bundle brings the picture Bloom was working on when the bundle
+    /// lacks it, and leaves its other artifacts behind as near-duplicates.
+    /// </summary>
+    [Test]
+    public void Enqueue_RecurrenceWithANewPicture_AddsThePictureToTheBundle()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa.png") }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+        _now = _now.AddMinutes(10);
+        var secondPicture = MakeArtifact("picture-bbbb.png");
+        var secondDump = MakeArtifact("bloom-2.dmp");
+
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { secondPicture, secondDump }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+
+        var pending = outbox.Pending();
+        Assert.That(pending, Has.Count.EqualTo(1), "sanity check: the recurrence merged");
+        Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(2));
+        Assert.That(
+            pending[0].Metadata.Artifacts,
+            Is.EquivalentTo(new[] { "picture-aaaa.png", "picture-bbbb.png" })
+        );
+        Assert.That(
+            File.Exists(Path.Combine(pending[0].Directory, "picture-bbbb.png")),
+            Is.True,
+            "the picture must have been moved into the bundle"
+        );
+        Assert.That(File.Exists(secondDump), Is.True, "the dump is not taken");
+    }
+
+    /// <summary>
+    /// A recurrence carrying a picture the bundle already has (the same name, so the same bytes) adds
+    /// nothing.
+    /// </summary>
+    [Test]
+    public void Enqueue_RecurrenceWithTheSamePicture_DoesNotAddItAgain()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { MakeArtifact("picture-aaaa.png") }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+        _now = _now.AddMinutes(10);
+        var samePicture = MakeArtifact("picture-aaaa.png");
+
+        outbox.Enqueue(
+            Report("samefingerprint", artifacts: new[] { samePicture }),
+            "BL",
+            "Release",
+            "Frozen"
+        );
+
+        var pending = outbox.Pending();
+        Assert.That(pending[0].Metadata.Occurrences, Is.EqualTo(2), "sanity check: it merged");
+        Assert.That(pending[0].Metadata.Artifacts, Is.EqualTo(new[] { "picture-aaaa.png" }));
+        Assert.That(File.Exists(samePicture), Is.True, "the duplicate is left where it was");
     }
 
     [Test]
@@ -393,10 +694,7 @@ public class ReportOutboxTests
             State = BundleState.Uploading,
             LastAttemptUtc = _now,
         };
-        File.WriteAllText(
-            Path.Combine(oldest.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(uploading, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(oldest.Directory, uploading);
         for (var i = 1; i < ReportOutbox.MaxBundles + 3; i++)
         {
             _now = _now.AddMinutes(1);
@@ -441,7 +739,13 @@ public class ReportOutboxTests
         var outbox = NewOutbox();
         var dump = MakeArtifact("dump-from-the-death.dmp");
 
-        var first = outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var first = outbox.Enqueue(
+            Report("frozen-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
         Assert.That(outbox.List(), Has.Count.EqualTo(1), "setup: the freeze report is queued");
         Assert.That(
             first.Metadata.FollowOnNotes,
@@ -454,7 +758,7 @@ public class ReportOutboxTests
             "AUT",
             "Alpha",
             "DiedWhileFrozen",
-            processId: 4242
+            bloom: Bloom(4242)
         );
 
         Assert.That(outbox.List(), Has.Count.EqualTo(1), "still one card's worth, not two");
@@ -496,6 +800,43 @@ public class ReportOutboxTests
         );
     }
 
+    /// <summary>A second freeze report from the same Bloom with the same fingerprint folds into the first and keeps the later evidence.</summary>
+    [Test]
+    public void Enqueue_SameFreezeSameProcessSameFingerprint_KeepsTheLaterReport()
+    {
+        // The instalments of one freeze share a fingerprint (see ReportFingerprint.FamilyOf), and the
+        // later one, gathered after the person closed Bloom, carries what the first could not: the wait
+        // chains read when it first stopped responding, and the early dump. Counting it as a recurrence
+        // would throw all of that away.
+        var outbox = NewOutbox();
+        var dump = MakeArtifact("bloom-4242-early.dmp");
+        var first = outbox.Enqueue(
+            Report("freeze-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
+
+        var second = outbox.Enqueue(
+            Report("freeze-fp", artifacts: new[] { dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            bloom: Bloom(4242)
+        );
+
+        Assert.That(second.Directory, Is.EqualTo(first.Directory), "still one card's worth");
+        Assert.That(second.Metadata.Occurrences, Is.EqualTo(1), "not counted as a recurrence");
+        Assert.That(second.Metadata.FollowOnNotes, Has.Count.EqualTo(1));
+        Assert.That(
+            second.Metadata.Artifacts,
+            Has.Some.StartsWith(ReportOutbox.FollowOnReportPrefix),
+            "the later report's body is kept"
+        );
+        Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
+    }
+
     [Test]
     public void Enqueue_DifferentProcess_SeparateBundle()
     {
@@ -503,8 +844,8 @@ public class ReportOutboxTests
         // must still produce two cards however close together it happens.
         var outbox = NewOutbox();
 
-        outbox.Enqueue(Report("fp-one"), "AUT", "Alpha", "Frozen", processId: 111);
-        outbox.Enqueue(Report("fp-two"), "AUT", "Alpha", "Frozen", processId: 222);
+        outbox.Enqueue(Report("fp-one"), "AUT", "Alpha", "Frozen", bloom: Bloom(111));
+        outbox.Enqueue(Report("fp-two"), "AUT", "Alpha", "Frozen", bloom: Bloom(222));
 
         Assert.That(outbox.List(), Has.Count.EqualTo(2), "two Blooms, two problems, two cards");
     }
@@ -516,10 +857,10 @@ public class ReportOutboxTests
         // ids, so without a time bound a report still queued from a Bloom that died this morning could
         // swallow this afternoon's report about whatever process inherited its number.
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("this-morning"), "AUT", "Alpha", "Frozen", processId: 4242);
+        outbox.Enqueue(Report("this-morning"), "AUT", "Alpha", "Frozen", bloom: Bloom(4242));
 
         _now = _now + ReportOutbox.FollowOnWindow + TimeSpan.FromMinutes(1);
-        outbox.Enqueue(Report("this-afternoon"), "AUT", "Alpha", "Frozen", processId: 4242);
+        outbox.Enqueue(Report("this-afternoon"), "AUT", "Alpha", "Frozen", bloom: Bloom(4242));
 
         Assert.That(
             outbox.List(),
@@ -537,7 +878,7 @@ public class ReportOutboxTests
         // a filed bundle would restore Pending and drop its IssueId, and the queue would file the same
         // report a second time: the exact duplicate card that merging exists to prevent.
         var outbox = NewOutbox();
-        var first = outbox.Enqueue(Report("shared-fp"), "AUT", "Alpha", "Frozen", processId: 77);
+        var first = outbox.Enqueue(Report("shared-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(77));
         Assert.That(
             first.Metadata.State,
             Is.EqualTo(BundleState.Pending),
@@ -550,14 +891,17 @@ public class ReportOutboxTests
             State = BundleState.Filed,
             IssueId = "AUT-1",
         };
-        File.WriteAllText(
-            Path.Combine(first.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(filed, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(first.Directory, filed);
 
         // Same fingerprint, so this would have merged; and same process, so the follow-on path would
         // have too.
-        var second = outbox.Enqueue(Report("shared-fp"), "AUT", "Alpha", "Frozen", processId: 77);
+        var second = outbox.Enqueue(
+            Report("shared-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(77)
+        );
 
         Assert.That(
             second.Directory,
@@ -571,6 +915,98 @@ public class ReportOutboxTests
             "and the filed bundle must still be filed"
         );
         Assert.That(reread.Metadata.IssueId, Is.EqualTo("AUT-1"), "with its card still recorded");
+    }
+
+    /// <summary>
+    /// A follow-on whose first bundle starts uploading while the follow-on is being folded in keeps its
+    /// files: they end up listed in the bundle that it makes of its own.
+    /// </summary>
+    [Test]
+    public void Enqueue_FirstBundleStartsUploadingMidFold_TheFollowOnKeepsItsDump()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("freeze-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
+        var dump = MakeArtifact("bloom-4242-early.dmp");
+        outbox.BeforeAFollowOnIsRecorded = directory =>
+        {
+            // What a drain that claims the first bundle at this moment leaves behind.
+            var uploading = first.Metadata with
+            {
+                State = BundleState.Uploading,
+            };
+            WriteMetadata(directory, uploading);
+        };
+
+        var second = outbox.Enqueue(
+            Report("freeze-fp", artifacts: new[] { dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            bloom: Bloom(4242)
+        );
+
+        Assert.That(
+            second.Directory,
+            Is.Not.EqualTo(first.Directory),
+            "setup: the fold was refused, so the follow-on has a bundle of its own"
+        );
+        Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
+        Assert.That(
+            File.Exists(Path.Combine(second.Directory, "bloom-4242-early.dmp")),
+            Is.True,
+            "the dump is in the bundle that lists it, so it will be sent"
+        );
+    }
+
+    /// <summary>
+    /// A follow-on whose metadata cannot be written after its files were moved in keeps its dump: the
+    /// dump goes into a bundle of its own that lists it.
+    /// </summary>
+    [Test]
+    public void Enqueue_FollowOnMetadataWriteFails_TheFollowOnKeepsItsDump()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("freeze-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
+        var dump = MakeArtifact("bloom-4242-early.dmp");
+        var failedWrites = 0;
+        outbox.WhileRecordingAFollowOn = _ =>
+        {
+            failedWrites++;
+            throw new IOException("stands in for a metadata write that fails");
+        };
+
+        var second = outbox.Enqueue(
+            Report("freeze-fp", artifacts: new[] { dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            bloom: Bloom(4242)
+        );
+
+        Assert.That(failedWrites, Is.EqualTo(1), "setup: one write failed, and was not retried");
+        Assert.That(
+            second.Directory,
+            Is.Not.EqualTo(first.Directory),
+            "setup: the fold failed, so the follow-on has a bundle of its own"
+        );
+        Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
+        Assert.That(
+            File.Exists(Path.Combine(second.Directory, "bloom-4242-early.dmp")),
+            Is.True,
+            "the dump is in the bundle that lists it, so it will be sent"
+        );
     }
 
     /// <summary>
@@ -612,7 +1048,7 @@ public class ReportOutboxTests
         // be sent" from "going out right now", and those need opposite treatment. Marked afterwards it
         // would be useless, and there is no way to tell the two apart except from inside the upload.
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("fp"), "AUT", "Alpha", "Frozen", processId: 500);
+        outbox.Enqueue(Report("fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(500));
         var submitter = new NosySubmitter(outbox);
 
         await outbox.DrainAsync(submitter, CancellationToken.None);
@@ -637,11 +1073,11 @@ public class ReportOutboxTests
         // already going out - that is what would either be lost or overwrite the card id coming back - so
         // it takes a bundle of its own, remembers whose card it belongs on, and waits.
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 501);
+        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(501));
 
         var submitter = new NosySubmitter(outbox);
         submitter.EnqueueDuringUpload = () =>
-            outbox.Enqueue(Report("died-fp"), "AUT", "Alpha", "DiedWhileFrozen", processId: 501);
+            outbox.Enqueue(Report("died-fp"), "AUT", "Alpha", "DiedWhileFrozen", bloom: Bloom(501));
 
         await outbox.DrainAsync(submitter, CancellationToken.None);
 
@@ -678,15 +1114,18 @@ public class ReportOutboxTests
         // mechanism exists to prevent. The waiting one is deliberately the OLDER of the two, because the
         // queue drains oldest first - so it is reached while its sibling is still merely pending.
         var outbox = NewOutbox();
-        var waiting = outbox.Enqueue(Report("orphan-fp"), "AUT", "Alpha", "Died", processId: 503);
-        var meta = waiting.Metadata with { CommentOnFingerprint = "frozen-fp" };
-        File.WriteAllText(
-            Path.Combine(waiting.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(meta, BundleMetadata.JsonOptions)
+        var waiting = outbox.Enqueue(
+            Report("orphan-fp"),
+            "AUT",
+            "Alpha",
+            "Died",
+            bloom: Bloom(503)
         );
+        var meta = waiting.Metadata with { CommentOnFingerprint = "frozen-fp" };
+        WriteMetadata(waiting.Directory, meta);
 
         _now = _now + TimeSpan.FromMinutes(1);
-        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 502);
+        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(502));
 
         var submitter = new FakeSubmitter();
         await outbox.DrainAsync(submitter, CancellationToken.None);
@@ -717,7 +1156,7 @@ public class ReportOutboxTests
             "AUT",
             "Alpha",
             "Frozen",
-            processId: 600
+            bloom: Bloom(600)
         );
 
         // Exactly what a killed Doctor leaves on disk.
@@ -726,10 +1165,7 @@ public class ReportOutboxTests
             State = BundleState.Uploading,
             LastAttemptUtc = _now,
         };
-        File.WriteAllText(
-            Path.Combine(bundle.Directory, ReportOutbox.MetadataFileName),
-            System.Text.Json.JsonSerializer.Serialize(abandoned, BundleMetadata.JsonOptions)
-        );
+        WriteMetadata(bundle.Directory, abandoned);
         Assert.That(
             outbox.Pending(),
             Is.Empty,
@@ -809,7 +1245,7 @@ public class ReportOutboxTests
             "BL",
             "Release",
             "RequestedByPerson",
-            processId: 900,
+            bloom: Bloom(900),
             userRequested: true
         );
         var second = new FakeSubmitter();
@@ -839,7 +1275,7 @@ public class ReportOutboxTests
 
         // A second report of a problem whose card this machine has already filed: it can only ever add a
         // comment, and the outbox can see that locally.
-        outbox.Enqueue(Report("automatic0"), "BL", "Release", "Frozen", processId: 901);
+        outbox.Enqueue(Report("automatic0"), "BL", "Release", "Frozen", bloom: Bloom(901));
         var second = new FakeSubmitter { CommentsOnly = true };
         await outbox.DrainAsync(second);
 
@@ -859,7 +1295,7 @@ public class ReportOutboxTests
         var submitter = new FakeSubmitter { CommentsOnly = true };
         for (var i = 0; i < ReportOutbox.MaxFilingsPerDay + 3; i++)
         {
-            outbox.Enqueue(Report($"comment{i}"), "BL", "Release", "Frozen", processId: 950 + i);
+            outbox.Enqueue(Report($"comment{i}"), "BL", "Release", "Frozen", bloom: Bloom(950 + i));
             _now = _now.AddMinutes(1);
             await outbox.DrainAsync(submitter);
         }
@@ -870,7 +1306,7 @@ public class ReportOutboxTests
             "comments must not consume an allowance that exists to bound new cards"
         );
 
-        outbox.Enqueue(Report("something-new"), "BL", "Release", "Frozen", processId: 999);
+        outbox.Enqueue(Report("something-new"), "BL", "Release", "Frozen", bloom: Bloom(999));
         var opener = new FakeSubmitter();
         await outbox.DrainAsync(opener);
         Assert.That(

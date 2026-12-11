@@ -19,10 +19,124 @@ public class RecurrenceArtifactsTests
         @"C:\outbox\20260831-191534-abc\bloom-log.txt",
     };
 
+    /// <summary>The attachment names of a card that has none.</summary>
+    private static readonly string[] NoAttachments = Array.Empty<string>();
+
+    /// <summary>The description and comments of a card that has none.</summary>
+    private static readonly string[] NoText = Array.Empty<string>();
+
+    /// <summary>
+    /// A picture too large to attach went to the support bucket and is linked, under its name, from
+    /// the card's text; a recurrence does not add it again.
+    /// </summary>
+    [Test]
+    public void WorthAttaching_PictureLinkedFromTheCard_ReturnsNothing()
+    {
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            new[] { APicture },
+            cardAlreadyHasADump: false,
+            NoAttachments,
+            new[] { "- [picture-0123456789ab.png](https://bucket/abc) (12.0 MB)" }
+        );
+
+        Assert.That(worth, Is.Empty);
+    }
+
+    /// <summary>
+    /// The card's text also names a picture where the card does not have it: in a note that the
+    /// tracker refused the upload, and in a recurrence comment whose attachment then failed. A later
+    /// recurrence still supplies that picture.
+    /// </summary>
+    [TestCase("- `picture-0123456789ab.png` (2.0 MB) — the tracker refused the upload.")]
+    [TestCase(
+        "**The picture Bloom was working on is added to this card**: `picture-0123456789ab.png`."
+    )]
+    public void WorthAttaching_PictureOnlyNamedOnTheCard_ReturnsIt(string cardText)
+    {
+        Assert.That(
+            cardText,
+            Does.Contain("picture-0123456789ab.png"),
+            "sanity check: the card's text names the picture"
+        );
+
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            new[] { APicture },
+            cardAlreadyHasADump: false,
+            NoAttachments,
+            new[] { cardText }
+        );
+
+        Assert.That(worth, Is.EqualTo(new[] { APicture }));
+    }
+
+    /// <summary>
+    /// A picture too large to attach is uploaded rather than dropped, while a dump too large to attach
+    /// is left in the user's folder as before; what fits is attached.
+    /// </summary>
+    [Test]
+    public void WhatToAdd_TooLargeToAttach_UploadsThePictureButNotTheDump()
+    {
+        const string bigDump = @"C:\outbox\b\bloom-2.dmp";
+        const string smallDump = @"C:\outbox\b\bloom-3.dmp";
+
+        var (attach, upload) = RecurrenceArtifacts.WhatToAdd(
+            new[] { smallDump },
+            new[] { APicture, bigDump },
+            cardAlreadyHasADump: false,
+            NoAttachments,
+            NoText
+        );
+
+        Assert.That(attach, Is.EqualTo(new[] { smallDump }));
+        Assert.That(upload, Is.EqualTo(new[] { APicture }));
+    }
+
+    /// <summary>A picture the Doctor attached, named after a hash of its bytes.</summary>
+    private const string APicture = @"C:\outbox\20260831-191534-abc\picture-0123456789ab.png";
+
+    /// <summary>
+    /// A recurrence adds the picture Bloom was working on when the card does not have it, whatever the
+    /// card has in the way of a dump.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void WorthAttaching_PictureTheCardLacks_ReturnsIt(bool cardHasADump)
+    {
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            new[] { APicture, @"C:\outbox\20260831-191534-abc\bloom-log.txt" },
+            cardHasADump,
+            new[] { "picture-ba9876543210.png", "bloom-1.dmp" },
+            new[] { "A comment linking [picture-ba9876543210.png](https://example.com)" }
+        );
+
+        Assert.That(worth, Is.EqualTo(new[] { APicture }));
+    }
+
+    /// <summary>
+    /// A picture whose name, and so whose bytes, the card already has is not attached again.
+    /// </summary>
+    [Test]
+    public void WorthAttaching_PictureTheCardHas_ReturnsNothing()
+    {
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            new[] { APicture },
+            cardAlreadyHasADump: false,
+            new[] { "picture-0123456789ab.png" },
+            NoText
+        );
+
+        Assert.That(worth, Is.Empty);
+    }
+
     [Test]
     public void WorthAttaching_CardHasNoDump_ReturnsDump()
     {
-        var worth = RecurrenceArtifacts.WorthAttaching(ADumpAndALog, cardAlreadyHasADump: false);
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            ADumpAndALog,
+            cardAlreadyHasADump: false,
+            NoAttachments,
+            NoText
+        );
 
         Assert.That(worth, Has.Count.EqualTo(1), "the dump is the one thing worth adding");
         Assert.That(worth[0], Does.EndWith("bloom-103828.dmp"));
@@ -33,7 +147,12 @@ public class RecurrenceArtifactsTests
     {
         // The case for attaching nothing: a second dump for the same fingerprint is a near-duplicate at
         // some 16 MB, and a machine crashing repeatedly would bury the card.
-        var worth = RecurrenceArtifacts.WorthAttaching(ADumpAndALog, cardAlreadyHasADump: true);
+        var worth = RecurrenceArtifacts.WorthAttaching(
+            ADumpAndALog,
+            cardAlreadyHasADump: true,
+            NoAttachments,
+            NoText
+        );
 
         Assert.That(
             worth,
@@ -50,7 +169,9 @@ public class RecurrenceArtifactsTests
         // log to all of them.
         var worth = RecurrenceArtifacts.WorthAttaching(
             new[] { @"C:\outbox\20260831-191534-abc\bloom-log.txt" },
-            cardAlreadyHasADump: false
+            cardAlreadyHasADump: false,
+            NoAttachments,
+            NoText
         );
 
         Assert.That(worth, Is.Empty);

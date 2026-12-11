@@ -15,6 +15,7 @@ using Bloom.Api;
 using Bloom.Book;
 using Bloom.CollectionTab;
 using Bloom.ErrorReporter;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.Properties;
@@ -726,7 +727,15 @@ namespace Bloom.Edit
         )
         {
             var pictureChanged = false;
+            var (fileDropPaths, clipboardText) = ReadClipboardPaths();
             using (var measure = PerformanceMeasurement.Global.Measure("Paste Image"))
+            // Before the clipboard is decoded, which a bad picture can hang, so that a freeze or death
+            // report can carry the picture.
+            using (
+                FreezeDoctorSupport.WorkingOnPicture(
+                    ClipboardPictureFile(fileDropPaths, clipboardText)
+                )
+            )
             {
                 PalasoImage clipboardImage = null;
                 try
@@ -781,7 +790,7 @@ namespace Bloom.Edit
                         // image file whose path no longer exists, or text that looks like a path
                         // or URL to an image file), the "failed to interpret" message is more
                         // helpful than telling the user to go copy an image.
-                        if (ClipboardContentsSuggestImage())
+                        if (ClipboardContentsSuggestImage(fileDropPaths, clipboardText))
                         {
                             throw new InvalidOperationException(
                                 LocalizationManager.GetString(
@@ -940,11 +949,12 @@ namespace Bloom.Edit
         };
 
         /// <summary>
-        /// True if the clipboard holds something that was probably intended as an image
-        /// even though we could not load it as one: a copied file with an image extension,
-        /// or text that looks like a path or URL to an image file.
+        /// Reads the clipboard's copied files and its text; either may be null. Both are null when the
+        /// clipboard cannot be read, which can happen at any moment (another process may hold it).
+        /// Only the Freeze Doctor's record of the picture and the choice between two error messages
+        /// depend on what this returns, so a failed read only loses those.
         /// </summary>
-        private static bool ClipboardContentsSuggestImage()
+        private static (string[] FileDropPaths, string Text) ReadClipboardPaths()
         {
             try
             {
@@ -952,20 +962,18 @@ namespace Bloom.Edit
                     ? BloomClipboard.GetFileDropList()
                     : null;
                 var text = BloomClipboard.ContainsText() ? BloomClipboard.GetText() : null;
-                return ClipboardContentsSuggestImage(fileDropPaths, text);
+                return (fileDropPaths, text);
             }
             catch (Exception)
             {
-                // Clipboard reads can genuinely fail at any moment (another process may hold
-                // the clipboard). This method only chooses between two error messages, so
-                // failing to read just means we fall back to the generic one.
-                return false;
+                return (null, null);
             }
         }
 
         /// <summary>
-        /// The testable core of ClipboardContentsSuggestImage(): decides from the clipboard's
-        /// file-drop paths and/or text whether the user probably intended to paste an image.
+        /// True if the clipboard's file-drop paths or text show something that was probably intended
+        /// as an image even though we could not load it as one: a copied file with an image
+        /// extension, or text that looks like a path or URL to an image file.
         /// </summary>
         internal static bool ClipboardContentsSuggestImage(
             IEnumerable<string> fileDropPaths,
@@ -976,6 +984,19 @@ namespace Bloom.Edit
                 return true;
             return HasProbableImageExtension(clipboardText);
         }
+
+        /// <summary>
+        /// The picture file the clipboard names: the first existing file, among the copied files and
+        /// then the text, whose extension marks it as a picture. Null when it names none (a
+        /// screenshot, say).
+        /// </summary>
+        internal static string ClipboardPictureFile(
+            IEnumerable<string> fileDropPaths,
+            string clipboardText
+        ) =>
+            (fileDropPaths ?? Enumerable.Empty<string>())
+                .Append(clipboardText?.Trim().Trim('"'))
+                .FirstOrDefault(path => HasProbableImageExtension(path) && RobustFile.Exists(path));
 
         private static bool HasProbableImageExtension(string path)
         {
@@ -1088,15 +1109,10 @@ namespace Bloom.Edit
 
         private void SetGifImage(string imageId, UrlPathString priorImageSrc, string sourcePath)
         {
-            var baseName = Path.GetFileNameWithoutExtension(sourcePath);
-            var destName = ImageUtils.GetUnusedFilename(
-                _model.CurrentBook.FolderPath,
-                baseName,
-                ".gif",
-                "gif"
+            var destName = ImageUtils.CopyGifIntoBookFolder(
+                sourcePath,
+                _model.CurrentBook.FolderPath
             );
-            var dest = Path.Combine(_model.CurrentBook.FolderPath, destName);
-            RobustFile.Copy(sourcePath, dest);
             var args = new PageEditingModel.ImageInfoForJavascript()
             {
                 imageId = imageId,
