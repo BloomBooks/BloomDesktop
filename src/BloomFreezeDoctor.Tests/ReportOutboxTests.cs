@@ -39,6 +39,10 @@ public class ReportOutboxTests
 
     private ReportOutbox NewOutbox() => new(_root, () => _now);
 
+    /// <summary>A Bloom with this process id, all started at one moment unless a test says otherwise.</summary>
+    private static ProcessIdentity Bloom(int processId) =>
+        new(processId, new DateTime(2026, 12, 11, 8, 0, 0, DateTimeKind.Utc));
+
     /// <summary>
     /// An outbox that gives up on the drain gate almost at once, so the test below need not wait out the
     /// real twenty seconds.
@@ -237,7 +241,7 @@ public class ReportOutboxTests
     public void Enqueue_ReportThatMayNotBeFiled_JoinsNoPendingBundle(bool sameBloom)
     {
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("samefingerprint"), "BL", "Release", "Frozen", processId: 42);
+        outbox.Enqueue(Report("samefingerprint"), "BL", "Release", "Frozen", bloom: Bloom(42));
         _now = _now.AddSeconds(30);
         var picture = MakeArtifact("picture-bbbb.png");
 
@@ -250,7 +254,7 @@ public class ReportOutboxTests
             "BL",
             "Release",
             "Frozen",
-            processId: sameBloom ? 42 : 7
+            bloom: Bloom(sameBloom ? 42 : 7)
         );
 
         var pending = outbox.Pending();
@@ -276,7 +280,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "Frozen",
-            processId: 42
+            bloom: Bloom(42)
         );
         _now = _now.AddSeconds(5);
         var dump = MakeArtifact("bloom-42.dmp");
@@ -286,7 +290,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "DiedWhileFrozen",
-            processId: 42
+            bloom: Bloom(42)
         );
 
         var bundles = outbox.List();
@@ -311,7 +315,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "Frozen",
-            processId: 42
+            bloom: Bloom(42)
         );
         _now = _now.AddSeconds(5);
 
@@ -320,7 +324,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "Frozen",
-            processId: 7
+            bloom: Bloom(7)
         );
 
         var bundles = outbox.List();
@@ -348,8 +352,7 @@ public class ReportOutboxTests
                 "BL",
                 "Alpha",
                 reason,
-                processId: 42,
-                processStartedUtc: startedUtc
+                bloom: new ProcessIdentity(42, startedUtc)
             );
         var first = EnqueueFor42("freezefingerprint", "Frozen", started);
         _now = _now.AddSeconds(5);
@@ -386,7 +389,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "Frozen",
-            processId: 42
+            bloom: Bloom(42)
         );
         outbox.BeforeAFollowOnIsRecorded = directory =>
             Assert.That(outbox.SendThisAfterAll(directory), Is.True, "setup: promote it");
@@ -397,7 +400,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "DiedWhileFrozen",
-            processId: 42
+            bloom: Bloom(42)
         );
 
         Assert.That(later.Directory, Is.Not.EqualTo(first.Directory));
@@ -427,7 +430,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "Frozen",
-            processId: 42
+            bloom: Bloom(42)
         );
         bool? promotedDuringTheFold = null;
         outbox.WhileRecordingAFollowOn = directory =>
@@ -439,7 +442,7 @@ public class ReportOutboxTests
             "BL",
             "Developer/Debug",
             "DiedWhileFrozen",
-            processId: 42
+            bloom: Bloom(42)
         );
 
         Assert.That(later.Directory, Is.EqualTo(first.Directory), "setup: the report folded in");
@@ -736,7 +739,13 @@ public class ReportOutboxTests
         var outbox = NewOutbox();
         var dump = MakeArtifact("dump-from-the-death.dmp");
 
-        var first = outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var first = outbox.Enqueue(
+            Report("frozen-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
         Assert.That(outbox.List(), Has.Count.EqualTo(1), "setup: the freeze report is queued");
         Assert.That(
             first.Metadata.FollowOnNotes,
@@ -749,7 +758,7 @@ public class ReportOutboxTests
             "AUT",
             "Alpha",
             "DiedWhileFrozen",
-            processId: 4242
+            bloom: Bloom(4242)
         );
 
         Assert.That(outbox.List(), Has.Count.EqualTo(1), "still one card's worth, not two");
@@ -801,14 +810,20 @@ public class ReportOutboxTests
         // would throw all of that away.
         var outbox = NewOutbox();
         var dump = MakeArtifact("bloom-4242-early.dmp");
-        var first = outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var first = outbox.Enqueue(
+            Report("freeze-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
 
         var second = outbox.Enqueue(
             Report("freeze-fp", artifacts: new[] { dump }),
             "AUT",
             "Alpha",
             "DiedWhileFrozen",
-            processId: 4242
+            bloom: Bloom(4242)
         );
 
         Assert.That(second.Directory, Is.EqualTo(first.Directory), "still one card's worth");
@@ -829,8 +844,8 @@ public class ReportOutboxTests
         // must still produce two cards however close together it happens.
         var outbox = NewOutbox();
 
-        outbox.Enqueue(Report("fp-one"), "AUT", "Alpha", "Frozen", processId: 111);
-        outbox.Enqueue(Report("fp-two"), "AUT", "Alpha", "Frozen", processId: 222);
+        outbox.Enqueue(Report("fp-one"), "AUT", "Alpha", "Frozen", bloom: Bloom(111));
+        outbox.Enqueue(Report("fp-two"), "AUT", "Alpha", "Frozen", bloom: Bloom(222));
 
         Assert.That(outbox.List(), Has.Count.EqualTo(2), "two Blooms, two problems, two cards");
     }
@@ -842,10 +857,10 @@ public class ReportOutboxTests
         // ids, so without a time bound a report still queued from a Bloom that died this morning could
         // swallow this afternoon's report about whatever process inherited its number.
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("this-morning"), "AUT", "Alpha", "Frozen", processId: 4242);
+        outbox.Enqueue(Report("this-morning"), "AUT", "Alpha", "Frozen", bloom: Bloom(4242));
 
         _now = _now + ReportOutbox.FollowOnWindow + TimeSpan.FromMinutes(1);
-        outbox.Enqueue(Report("this-afternoon"), "AUT", "Alpha", "Frozen", processId: 4242);
+        outbox.Enqueue(Report("this-afternoon"), "AUT", "Alpha", "Frozen", bloom: Bloom(4242));
 
         Assert.That(
             outbox.List(),
@@ -863,7 +878,7 @@ public class ReportOutboxTests
         // a filed bundle would restore Pending and drop its IssueId, and the queue would file the same
         // report a second time: the exact duplicate card that merging exists to prevent.
         var outbox = NewOutbox();
-        var first = outbox.Enqueue(Report("shared-fp"), "AUT", "Alpha", "Frozen", processId: 77);
+        var first = outbox.Enqueue(Report("shared-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(77));
         Assert.That(
             first.Metadata.State,
             Is.EqualTo(BundleState.Pending),
@@ -880,7 +895,13 @@ public class ReportOutboxTests
 
         // Same fingerprint, so this would have merged; and same process, so the follow-on path would
         // have too.
-        var second = outbox.Enqueue(Report("shared-fp"), "AUT", "Alpha", "Frozen", processId: 77);
+        var second = outbox.Enqueue(
+            Report("shared-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(77)
+        );
 
         Assert.That(
             second.Directory,
@@ -904,7 +925,13 @@ public class ReportOutboxTests
     public void Enqueue_FirstBundleStartsUploadingMidFold_TheFollowOnKeepsItsDump()
     {
         var outbox = NewOutbox();
-        var first = outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var first = outbox.Enqueue(
+            Report("freeze-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
         var dump = MakeArtifact("bloom-4242-early.dmp");
         outbox.BeforeAFollowOnIsRecorded = directory =>
         {
@@ -921,7 +948,7 @@ public class ReportOutboxTests
             "AUT",
             "Alpha",
             "DiedWhileFrozen",
-            processId: 4242
+            bloom: Bloom(4242)
         );
 
         Assert.That(
@@ -945,7 +972,13 @@ public class ReportOutboxTests
     public void Enqueue_FollowOnMetadataWriteFails_TheFollowOnKeepsItsDump()
     {
         var outbox = NewOutbox();
-        var first = outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", processId: 4242);
+        var first = outbox.Enqueue(
+            Report("freeze-fp"),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
         var dump = MakeArtifact("bloom-4242-early.dmp");
         var failedWrites = 0;
         outbox.WhileRecordingAFollowOn = _ =>
@@ -959,7 +992,7 @@ public class ReportOutboxTests
             "AUT",
             "Alpha",
             "DiedWhileFrozen",
-            processId: 4242
+            bloom: Bloom(4242)
         );
 
         Assert.That(failedWrites, Is.EqualTo(1), "setup: one write failed, and was not retried");
@@ -1015,7 +1048,7 @@ public class ReportOutboxTests
         // be sent" from "going out right now", and those need opposite treatment. Marked afterwards it
         // would be useless, and there is no way to tell the two apart except from inside the upload.
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("fp"), "AUT", "Alpha", "Frozen", processId: 500);
+        outbox.Enqueue(Report("fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(500));
         var submitter = new NosySubmitter(outbox);
 
         await outbox.DrainAsync(submitter, CancellationToken.None);
@@ -1040,11 +1073,11 @@ public class ReportOutboxTests
         // already going out - that is what would either be lost or overwrite the card id coming back - so
         // it takes a bundle of its own, remembers whose card it belongs on, and waits.
         var outbox = NewOutbox();
-        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 501);
+        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(501));
 
         var submitter = new NosySubmitter(outbox);
         submitter.EnqueueDuringUpload = () =>
-            outbox.Enqueue(Report("died-fp"), "AUT", "Alpha", "DiedWhileFrozen", processId: 501);
+            outbox.Enqueue(Report("died-fp"), "AUT", "Alpha", "DiedWhileFrozen", bloom: Bloom(501));
 
         await outbox.DrainAsync(submitter, CancellationToken.None);
 
@@ -1081,12 +1114,18 @@ public class ReportOutboxTests
         // mechanism exists to prevent. The waiting one is deliberately the OLDER of the two, because the
         // queue drains oldest first - so it is reached while its sibling is still merely pending.
         var outbox = NewOutbox();
-        var waiting = outbox.Enqueue(Report("orphan-fp"), "AUT", "Alpha", "Died", processId: 503);
+        var waiting = outbox.Enqueue(
+            Report("orphan-fp"),
+            "AUT",
+            "Alpha",
+            "Died",
+            bloom: Bloom(503)
+        );
         var meta = waiting.Metadata with { CommentOnFingerprint = "frozen-fp" };
         WriteMetadata(waiting.Directory, meta);
 
         _now = _now + TimeSpan.FromMinutes(1);
-        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", processId: 502);
+        outbox.Enqueue(Report("frozen-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(502));
 
         var submitter = new FakeSubmitter();
         await outbox.DrainAsync(submitter, CancellationToken.None);
@@ -1117,7 +1156,7 @@ public class ReportOutboxTests
             "AUT",
             "Alpha",
             "Frozen",
-            processId: 600
+            bloom: Bloom(600)
         );
 
         // Exactly what a killed Doctor leaves on disk.
@@ -1206,7 +1245,7 @@ public class ReportOutboxTests
             "BL",
             "Release",
             "RequestedByPerson",
-            processId: 900,
+            bloom: Bloom(900),
             userRequested: true
         );
         var second = new FakeSubmitter();
@@ -1236,7 +1275,7 @@ public class ReportOutboxTests
 
         // A second report of a problem whose card this machine has already filed: it can only ever add a
         // comment, and the outbox can see that locally.
-        outbox.Enqueue(Report("automatic0"), "BL", "Release", "Frozen", processId: 901);
+        outbox.Enqueue(Report("automatic0"), "BL", "Release", "Frozen", bloom: Bloom(901));
         var second = new FakeSubmitter { CommentsOnly = true };
         await outbox.DrainAsync(second);
 
@@ -1256,7 +1295,7 @@ public class ReportOutboxTests
         var submitter = new FakeSubmitter { CommentsOnly = true };
         for (var i = 0; i < ReportOutbox.MaxFilingsPerDay + 3; i++)
         {
-            outbox.Enqueue(Report($"comment{i}"), "BL", "Release", "Frozen", processId: 950 + i);
+            outbox.Enqueue(Report($"comment{i}"), "BL", "Release", "Frozen", bloom: Bloom(950 + i));
             _now = _now.AddMinutes(1);
             await outbox.DrainAsync(submitter);
         }
@@ -1267,7 +1306,7 @@ public class ReportOutboxTests
             "comments must not consume an allowance that exists to bound new cards"
         );
 
-        outbox.Enqueue(Report("something-new"), "BL", "Release", "Frozen", processId: 999);
+        outbox.Enqueue(Report("something-new"), "BL", "Release", "Frozen", bloom: Bloom(999));
         var opener = new FakeSubmitter();
         await outbox.DrainAsync(opener);
         Assert.That(

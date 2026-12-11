@@ -117,7 +117,7 @@ public static class ZombieEnder
     /// shutdown is written. Killing is the fallback for a Bloom too far gone to answer — which, since we
     /// only do this to a zombie, is a real possibility.
     /// </summary>
-    public static ZombieEndOutcome End(int processId, DateTime startedAt)
+    public static ZombieEndOutcome End(ProcessIdentity bloom)
     {
         // Before anything else, prove this id is still the Bloom we mean. Windows reuses process ids, and
         // everything below acts on the id alone: the quit signal is named after it, and the kill takes it
@@ -126,14 +126,14 @@ public static class ZombieEnder
         // This is not theoretical for the quit signal in particular. A NEW Bloom handed the dead one's id
         // would be listening on exactly that event name and would dutifully shut itself down - the user
         // watching their working Bloom close for no reason they could see.
-        if (!ProcessIdentity.IsStillTheSameProcess(processId, startedAt))
+        if (!bloom.IsStillRunning())
             return ZombieEndOutcome.AlreadyGone;
 
         // Ask first. Bloom's watchdog thread waits on this, and that thread is still running even when the
         // UI thread has been gone for minutes.
-        if (DoctorSignals.TrySignal(DoctorSignals.QuitRequestName(processId)))
+        if (DoctorSignals.TrySignal(DoctorSignals.QuitRequestName(bloom.Id)))
         {
-            if (WaitForExit(processId, startedAt, SelfExitTimeout))
+            if (WaitForExit(bloom, SelfExitTimeout))
                 return ZombieEndOutcome.ExitedOnRequest;
         }
 
@@ -142,11 +142,11 @@ public static class ZombieEnder
         // handed on in the meantime, which is precisely the window that makes this worth doing twice.
         try
         {
-            if (!ProcessIdentity.IsStillTheSameProcess(processId, startedAt))
+            if (!bloom.IsStillRunning())
                 return ZombieEndOutcome.AlreadyGone;
-            using var process = Process.GetProcessById(processId);
+            using var process = Process.GetProcessById(bloom.Id);
             process.Kill();
-            return WaitForExit(processId, startedAt, TimeSpan.FromSeconds(10))
+            return WaitForExit(bloom, TimeSpan.FromSeconds(10))
                 ? ZombieEndOutcome.Killed
                 : ZombieEndOutcome.CouldNotEnd;
         }
@@ -166,27 +166,13 @@ public static class ZombieEnder
     /// reused would otherwise read as "still running" for ever, and we would report CouldNotEnd about a
     /// Bloom that died on request.
     /// </summary>
-    private static bool WaitForExit(int processId, DateTime startedAt, TimeSpan timeout)
+    private static bool WaitForExit(ProcessIdentity bloom, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
-            try
-            {
-                if (!ProcessIdentity.IsStillTheSameProcess(processId, startedAt))
-                    return true;
-                using var process = Process.GetProcessById(processId);
-                if (process.HasExited)
-                    return true;
-            }
-            catch (ArgumentException)
-            {
-                return true; // gone
-            }
-            catch (Exception)
-            {
-                return false;
-            }
+            if (!bloom.IsStillRunning())
+                return true;
             Thread.Sleep(250);
         }
         return false;

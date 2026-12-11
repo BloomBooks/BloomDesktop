@@ -249,9 +249,8 @@ public sealed class ReportOutbox
         string project,
         string? channel,
         string? reason,
-        int? processId = null,
-        bool userRequested = false,
-        DateTime? processStartedUtc = null
+        ProcessIdentity? bloom = null,
+        bool userRequested = false
     )
     {
         Directory.CreateDirectory(_root);
@@ -283,14 +282,13 @@ public sealed class ReportOutbox
         // of one freeze's do, the later report carries evidence that the first could not, which counting
         // it as a recurrence would throw away. See FoldInAFollowOnProblem. List() is newest-first, so Last
         // is the EARLIEST such bundle - the original report, and the one whose card everything about this
-        // Bloom should end up on. The start time must match too, because a later Bloom can be given the
-        // process id of one that has exited.
+        // Bloom should end up on. "The same Bloom" is the same process identity, not just the same id,
+        // because a later Bloom can be given the process id of one that has exited.
         var sameBloom =
-            processId == null
+            bloom == null
                 ? null
                 : candidates.LastOrDefault(b =>
-                    b.Metadata.ProcessId == processId
-                    && b.Metadata.ProcessStartedUtc == processStartedUtc
+                    b.Metadata.Bloom == bloom
                     && _now() - (b.Metadata.LastOccurrenceUtc ?? b.Metadata.GatheredAtUtc)
                         <= FollowOnWindow
                 );
@@ -373,8 +371,7 @@ public sealed class ReportOutbox
             Artifacts = artifactNames,
             BloomChannel = channel,
             Reason = reason,
-            ProcessId = processId,
-            ProcessStartedUtc = processStartedUtc,
+            Bloom = bloom,
             UserRequested = userRequested,
             CommentOnFingerprint = belongsOnTheCardFor,
             FollowsOnFromTheSameBloom = followsOn,

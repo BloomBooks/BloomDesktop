@@ -13,6 +13,12 @@ public class FreezeEvidenceExtrasTests
 {
     private string _root = null!;
 
+    /// <summary>The Bloom these keepers dump.</summary>
+    private static readonly ProcessIdentity TestBloom = new(
+        4242,
+        new DateTime(2026, 12, 11, 8, 0, 0, DateTimeKind.Utc)
+    );
+
     /// <summary>Gives each test a temp folder of its own.</summary>
     [SetUp]
     public void SetUp() =>
@@ -127,7 +133,7 @@ public class FreezeEvidenceExtrasTests
     {
         var events = new List<string>();
         using var keeper = new EarlyFreezeDump(
-            4242,
+            TestBloom,
             _root,
             (processId, path) =>
             {
@@ -158,7 +164,7 @@ public class FreezeEvidenceExtrasTests
     public async Task EarlyFreezeDump_DumpFails_KeepsTheWaitChains()
     {
         using var keeper = new EarlyFreezeDump(
-            4242,
+            TestBloom,
             _root,
             (processId, path) => throw new IOException("the diagnostics pipe did not answer"),
             inBackground: work => Task.FromResult(work()),
@@ -177,7 +183,7 @@ public class FreezeEvidenceExtrasTests
     {
         using var finishTheDump = new ManualResetEventSlim();
         using var keeper = new EarlyFreezeDump(
-            4242,
+            TestBloom,
             _root,
             (processId, path) => finishTheDump.Wait(),
             readWaitChains: processId => Chains("the chains")
@@ -209,7 +215,7 @@ public class FreezeEvidenceExtrasTests
     {
         using var finishTheRead = new ManualResetEventSlim();
         using var keeper = new EarlyFreezeDump(
-            4242,
+            TestBloom,
             _root,
             (processId, path) => File.WriteAllText(path, "a dump"),
             inBackground: work => Task.FromResult(work()),
@@ -251,7 +257,7 @@ public class FreezeEvidenceExtrasTests
     public void EarlyFreezeDump_NoWaitChainReader_HasNoWaitChains()
     {
         using var keeper = new EarlyFreezeDump(
-            4242,
+            TestBloom,
             _root,
             (processId, path) => File.WriteAllText(path, "a dump"),
             inBackground: work => Task.FromResult(work())

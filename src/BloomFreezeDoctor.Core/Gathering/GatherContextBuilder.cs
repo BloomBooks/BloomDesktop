@@ -44,7 +44,7 @@ public static class GatherContextBuilder
         if (string.IsNullOrEmpty(target.CommandLine))
             target = target with
             {
-                CommandLine = WebView2Processes.ReadCommandLine(target.ProcessId, target.StartTime),
+                CommandLine = WebView2Processes.ReadCommandLine(target.Identity),
             };
 
         return new GatherContext

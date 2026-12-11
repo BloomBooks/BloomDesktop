@@ -23,6 +23,9 @@ public sealed record BloomTargetFacts
     /// <summary>When the process started, used to identify its log file.</summary>
     public required DateTime StartTime { get; init; }
 
+    /// <summary>The process id and start time together, which identify this Bloom.</summary>
+    public ProcessIdentity Identity => new(ProcessId, StartTime);
+
     /// <summary>
     /// True when this Bloom must never produce a filed report: a developer build, or a headless job
     /// run. We still gather (and write to disk), because that is how we test the gatherer.

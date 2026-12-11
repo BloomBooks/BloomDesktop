@@ -373,15 +373,15 @@ public sealed class DoctorSupervisor : IDisposable
         // refused outright. This is the one path in the Doctor that kills a process a person named, and by
         // the time the click arrives the Bloom may already have gone - so "no watcher" means "we cannot say
         // what this id is any more", and killing on that basis is how you end somebody's unrelated program.
-        DateTime startedAt;
+        ProcessIdentity bloom;
         lock (_lock)
         {
             if (_watcher == null || _watcher.Target.ProcessId != processId)
                 return ZombieEndOutcome.AlreadyGone;
-            startedAt = _watcher.Target.StartTime;
+            bloom = _watcher.Target.Identity;
             _weAskedItToStop = true;
         }
-        return ZombieEnder.End(processId, startedAt);
+        return ZombieEnder.End(bloom);
     }
 
     /// <summary>
@@ -403,7 +403,7 @@ public sealed class DoctorSupervisor : IDisposable
         List<(int ProcessId, TargetState State, DateTime StartTime)> snapshot = new();
         lock (_lock)
         {
-            if (_watcher != null && IsAlive(_watcher.Target.ProcessId, _watcher.Target.StartTime))
+            if (_watcher != null && _watcher.Target.Identity.IsStillRunning())
                 snapshot.Add(
                     (_watcher.Target.ProcessId, _watcher.State, _watcher.Target.StartTime)
                 );
@@ -633,22 +633,15 @@ public sealed class DoctorSupervisor : IDisposable
             // for Blooms we would refuse to adopt anyway would be work for nothing, every five seconds,
             // for as long as the Doctor lives.
             var watchedIsStillWithUs = false;
-            int watchedId;
-            DateTime watchedStart;
+            ProcessIdentity? watched;
             lock (_lock)
-            {
-                watchedId = _watcher?.Target.ProcessId ?? 0;
-                watchedStart = _watcher?.Target.StartTime ?? default;
-            }
+                watched = _watcher?.Target.Identity;
 
-            if (watchedId != 0)
+            if (watched != null)
             {
                 // By identity, not merely by id: an id we are holding can have been handed to something
                 // else, and "still running" would then be about a stranger. See ProcessIdentity.
-                watchedIsStillWithUs = ProcessIdentity.IsStillTheSameProcess(
-                    watchedId,
-                    watchedStart
-                );
+                watchedIsStillWithUs = watched.Value.IsStillRunning();
             }
             else
             {
@@ -738,13 +731,13 @@ public sealed class DoctorSupervisor : IDisposable
             // never runs - we took the other branch - so the flag is still false; guarding on
             // `watchedIsStillWithUs` alone would treat the Bloom just adopted as departed, and every
             // adopting tick would un-adopt.
-            if (watchedId != 0 && !watchedIsStillWithUs)
+            if (watched != null && !watchedIsStillWithUs)
             {
                 lock (_lock)
                 {
                     // Still the same one we checked; a tick that swapped the target underneath us must not
                     // have its watcher taken away on the strength of a check about a different process.
-                    if (_watcher != null && _watcher.Target.ProcessId == watchedId)
+                    if (_watcher != null && _watcher.Target.Identity == watched)
                     {
                         departed = _watcher;
                         departedProbe = _probe;
@@ -759,7 +752,7 @@ public sealed class DoctorSupervisor : IDisposable
                     }
                 }
             }
-            else if (watchedId != 0)
+            else if (watched != null)
             {
                 lock (_lock)
                     _lastBloomSeenAt = DateTimeOffset.UtcNow;
@@ -891,7 +884,7 @@ public sealed class DoctorSupervisor : IDisposable
             var probe = new WindowsTargetProbe(process);
             var watcher = new BloomTargetWatcher(facts, probe);
             var earlyDump = new EarlyFreezeDump(
-                facts.ProcessId,
+                facts.Identity,
                 TempRoot,
                 ManagedStacksCollector.WriteDump,
                 readWaitChains: processId =>
@@ -972,10 +965,7 @@ public sealed class DoctorSupervisor : IDisposable
         {
             try
             {
-                var commandLine = WebView2Processes.ReadCommandLine(
-                    facts.ProcessId,
-                    facts.StartTime
-                );
+                var commandLine = WebView2Processes.ReadCommandLine(facts.Identity);
                 if (!BloomChannel.IsHeadlessRun(commandLine))
                     return;
 
@@ -985,7 +975,7 @@ public sealed class DoctorSupervisor : IDisposable
                     // Only if it is still the same Bloom. By the time this answers, that Bloom may have
                     // gone and another been adopted, and dropping THAT one would leave the Doctor watching
                     // nothing while believing it had done the right thing.
-                    if (_watcher != null && _watcher.Target.ProcessId == facts.ProcessId)
+                    if (_watcher != null && _watcher.Target.Identity == facts.Identity)
                     {
                         letGo = _watcher;
                         _watcher = null;
@@ -1079,14 +1069,14 @@ public sealed class DoctorSupervisor : IDisposable
         DateTimeOffset? troubleBeganUtc = null
     )
     {
-        var alive = IsAlive(facts.ProcessId, facts.StartTime);
+        var alive = facts.Identity.IsStillRunning();
         var artifacts = Path.Combine(TempRoot, $"gather-{facts.ProcessId}-{Guid.NewGuid():N}");
         // Claimed by every gather about this Bloom, alive or not: a fresh dump is still preferred, but a
         // Bloom that is alive as we start can be gone by the time we ask it for one. Not awaited here: only
         // a report that cannot take a fresh dump waits for this one.
         EarlyFreezeDump? keeper;
         lock (_lock)
-            keeper = _earlyDumps.LastOrDefault(k => k.ProcessId == facts.ProcessId);
+            keeper = EarlyDumpOf(_earlyDumps, facts.Identity);
         var earlyDump = keeper?.Claim();
         var context = GatherContextBuilder.Build(
             facts,
@@ -1119,11 +1109,10 @@ public sealed class DoctorSupervisor : IDisposable
             _project,
             facts.Channel,
             verdict.Report.ToString(),
-            facts.ProcessId,
+            facts.Identity,
             // Taken from the verdict rather than from a flag threaded through every caller: this reason is
             // set in exactly one place, ReportNowAsync, and it is set precisely because a person asked.
-            userRequested: verdict.Report == ReportReason.RequestedByPerson,
-            processStartedUtc: facts.StartTime.ToUniversalTime()
+            userRequested: verdict.Report == ReportReason.RequestedByPerson
         );
         // Ending a zombie is only allowed once its evidence is safely on disk, so this is the moment that
         // unlocks it.
@@ -1536,7 +1525,7 @@ public sealed class DoctorSupervisor : IDisposable
                 _weAskedItToStop = true;
             _ = Task.Run(() =>
             {
-                var outcome = ZombieEnder.End(watcher.Target.ProcessId, watcher.Target.StartTime);
+                var outcome = ZombieEnder.End(watcher.Target.Identity);
                 Note($"stuck Bloom {watcher.Target.ProcessId}: {Describe(outcome)}");
                 ZombieEnded?.Invoke(this, outcome);
             });
@@ -1776,11 +1765,14 @@ public sealed class DoctorSupervisor : IDisposable
     }
 
     /// <summary>
-    /// Whether the Bloom we mean is still running. Takes the start time as well as the id because an id on
-    /// its own can have been handed to somebody else; see <see cref="ProcessIdentity"/>.
+    /// The newest of the kept early dumps that was taken of this Bloom, or null. Matched by identity, not
+    /// by process id alone: the kept dumps outlive a quick restart, and the restarted Bloom can have been
+    /// given the id of the one that died, whose late reports must not claim the new Bloom's dump.
     /// </summary>
-    internal static bool IsAlive(int processId, DateTime startedAt) =>
-        ProcessIdentity.IsStillTheSameProcess(processId, startedAt);
+    internal static EarlyFreezeDump? EarlyDumpOf(
+        IEnumerable<EarlyFreezeDump> keepers,
+        ProcessIdentity bloom
+    ) => keepers.LastOrDefault(k => k.Bloom == bloom);
 
     private static void TryDeleteDirectory(string path)
     {

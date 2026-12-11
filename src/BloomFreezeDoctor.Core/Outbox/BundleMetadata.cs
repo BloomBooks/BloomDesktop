@@ -121,15 +121,10 @@ public sealed record BundleMetadata
     /// <summary>
     /// Which Bloom this was about. Not for identifying the *problem* — a process id means nothing on
     /// anyone else's machine, which is why the fingerprint exists — but for recognising that two reports
-    /// are about one Bloom's last few seconds and belong on one card.
+    /// are about one Bloom's last few seconds and belong on one card. The id together with the start time,
+    /// because Windows reuses process ids; see <see cref="ProcessIdentity"/>.
     /// </summary>
-    public int? ProcessId { get; init; }
-
-    /// <summary>
-    /// When the Bloom in <see cref="ProcessId"/> started, in UTC. Windows reuses process ids, so a later
-    /// Bloom can get the id of one that has exited; the start time is what tells the two apart.
-    /// </summary>
-    public DateTime? ProcessStartedUtc { get; init; }
+    public ProcessIdentity? Bloom { get; init; }
 
     /// <summary>
     /// One line per *further, different* problem the same Bloom had after this report was gathered — the

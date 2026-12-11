@@ -64,10 +64,13 @@ public sealed class EarlyFreezeDump : IDisposable
     /// </summary>
     public sealed record EarlyWaitChains(ReportSection Section, DateTimeOffset ReadAtUtc);
 
-    /// <summary>The Bloom this dumps.</summary>
-    public int ProcessId { get; }
+    /// <summary>
+    /// The Bloom this dumps. A gather claims the dump of its own Bloom by this identity, not by the process
+    /// id alone, because a restarted Bloom can be given the id of the one that just died.
+    /// </summary>
+    public ProcessIdentity Bloom { get; }
 
-    /// <param name="processId">The Bloom to dump.</param>
+    /// <param name="bloom">The Bloom to dump.</param>
     /// <param name="directoryRoot">
     /// Where to put the dump. Each one goes in a folder of its own beneath this, which is deleted with it.
     /// </param>
@@ -88,7 +91,7 @@ public sealed class EarlyFreezeDump : IDisposable
     /// finishes later still publishes its chains.
     /// </param>
     public EarlyFreezeDump(
-        int processId,
+        ProcessIdentity bloom,
         string directoryRoot,
         Action<int, string> writeDump,
         Func<DateTimeOffset>? now = null,
@@ -97,7 +100,7 @@ public sealed class EarlyFreezeDump : IDisposable
         TimeSpan? waitChainsDeadline = null
     )
     {
-        ProcessId = processId;
+        Bloom = bloom;
         _directoryRoot = directoryRoot;
         _writeDump = writeDump;
         _now = now ?? (() => DateTimeOffset.UtcNow);
@@ -196,7 +199,7 @@ public sealed class EarlyFreezeDump : IDisposable
     /// Reads the wait chains on a task of their own, which gives null if the read fails. Never faults.
     /// </summary>
     private Task<EarlyWaitChains?> StartReadingWaitChains() =>
-        Task.Run(() => _readWaitChains!(ProcessId))
+        Task.Run(() => _readWaitChains!(Bloom.Id))
             .ContinueWith(
                 read =>
                     read.IsCompletedSuccessfully ? new EarlyWaitChains(read.Result, _now()) : null,
@@ -210,13 +213,13 @@ public sealed class EarlyFreezeDump : IDisposable
 
         var path = Path.Combine(
             _directoryRoot,
-            $"early-{ProcessId}-{Guid.NewGuid():N}",
-            ManagedStacksCollector.DumpFileName(ProcessId)
+            $"early-{Bloom.Id}-{Guid.NewGuid():N}",
+            ManagedStacksCollector.DumpFileName(Bloom.Id)
         );
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            _writeDump(ProcessId, path);
+            _writeDump(Bloom.Id, path);
             return new Taken(path, _now());
         }
         catch (Exception)
