@@ -75,44 +75,6 @@ The wizard makes and checks collections in the real Documents\Bloom, so a test o
 collection there and deletes it. Fix direction: let `--e2e` give it a parent folder.
 (Found 2026-11-28 while automating Test Case ID 654, `collection-duplicate-name.spec.ts`.)
 
-## Native OS dialogs hang automation
-
-File pickers and video capture open native windows that Playwright cannot see or dismiss; a
-test that triggers one unprepared hangs the run. (The WinForms Image Toolbox this entry used
-to name is gone: choosing an image is a web dialog now, and only its "Open File..." button
-under "This Computer", and changing a GIF, reach a native file picker.) Since 2026-09-16 the
-picker itself is no longer undrivable: `.claude/skills/run-bloom/winformsUia.ps1`
-fills its "File name:" box and presses Open over UI Automation, proven against Bloom's own
-image picker. A test should still prefer `e2e/nextFileToChoose` (below), which never shows
-the dialog; UIA is the fallback for whatever that hook does not cover, and for reading a
-message box a test did not expect. Tests must avoid them (the
-`add-e2e-test` skill forbids it). Fix direction: `--e2e`-mode alternatives via
-`E2eTestingApi` for the common cases (choose image file, choose video), so journeys
-that need them become automatable.
-
-The save dialog and recording from a microphone have entries of their own: "Save commands ask
-for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer" and "Recording
-audio needs a real microphone".
-
-seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual test puts a
-picture, a recording, and a video on a page. The picture has a route: the image chooser is a
-web dialog now, and once a file is chosen it posts `imageGallery/imageGalleryResult` and then
-applies the answer with the page bundle's `changeImageByElement`, so `helpers/images.ts` does
-those two steps for a file the test supplies and never opens the picker. The video has one too,
-since 2026-09-04: `e2e/nextFileToChoose` arms the answer the Sign Language tool's file picker
-would have given, and `helpers/videos.ts` drives the rest of the import through the real UI.
-
-fixed for file and folder CHOOSERS 2026-09-04 (Test Case ID 170, `import-recording.spec.ts`,
-and `helpers/videos.ts`): a test can now pre-answer the next native "choose a file" or "choose a
-folder" dialog, so a UI path that opens one is drivable instead of hanging. POST
-`e2e/nextFileToChoose` with the path as the body arms a single answer; `BloomOpenFileDialog` and
-`BloomFolderChooser`, which every chooser in Bloom goes through, answer with it in place of
-showing the dialog, and Bloom goes back to showing the real one afterwards.
-`helpers/talkingBook.ts` (`armFileChooser`) is the wrapper. `FileIOApi.SelectFileUsingDialog`
-deliberately does NOT remember the chosen folder in `FilePathMemory` under `--e2e`, which is
-machine-wide settings shared with the developer's own Bloom. (See "The file chooser does not
-remember its folder under `--e2e`" for whether that reason holds.)
-
 ## Recording audio needs a real microphone
 
 The Talking Book tool records through `AudioRecording` in C#, from a real microphone, so a test
@@ -902,8 +864,8 @@ Save As dialog), the many Show in Explorer commands, and the page that the Sign 
 
 `FileIOApi.SelectFileUsingDialog` remembers the folder that a file was chosen from
 (`FilePathMemory.RememberFolderPath`), so that the next chooser of that kind opens there. Under
-`--e2e` it skips that, because (says the comment there, and "Native OS dialogs hang automation")
-`FilePathMemory` is machine-wide settings shared with the developer's own Bloom. However,
+`--e2e` it skips that because, says the comment there, `FilePathMemory` is machine-wide settings
+shared with the developer's own Bloom. However,
 `FilePathMemory` keeps its folders only in static fields, in the running Bloom's memory, so that
 reason does not seem to hold. Besides, a test that arms `e2e/nextFileToChoose` never sees the
 folder that the chooser would have opened in. So no test can check that a chooser opens where the

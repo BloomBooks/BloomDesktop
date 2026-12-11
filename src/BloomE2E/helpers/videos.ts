@@ -5,8 +5,8 @@
 // Bloom then copies and re-encodes the file into the book's video folder behind a progress dialog,
 // and puts the result in the box.
 //
-// A test can drive all of that except the picker, which no automation can (AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). So instead of skipping the route, the picker alone is
+// A test can drive all of that except the picker, which would hang the run (see E2eTestingApi's
+// nextFileToChoose). So instead of skipping the route, the picker alone is
 // removed: e2e/nextFileToChoose arms Bloom with the path the picker would have returned, and the
 // next file chooser Bloom opens (here, the Sign Language tool's) answers with it rather than
 // putting up a dialog. Everything after that -- the re-encode, the progress dialog, the copy into
