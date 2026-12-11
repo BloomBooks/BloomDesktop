@@ -448,6 +448,11 @@
         <note>ID: ImageLibrary.More</note>
         <note>Heading of a collapsed section at the bottom of an online source's information panel in the image chooser; clicking it shows less common settings, such as the user's own Pixabay API key.</note>
       </trans-unit>
+      <trans-unit id="ImageLibrary.ProblemReachingSource">
+        <source xml:lang="en">There was a problem reaching {0}. If this continues, use the option under "More" on the right.</source>
+        <note>ID: ImageLibrary.ProblemReachingSource</note>
+        <note>Error shown below the search box of the image chooser when Bloom's server refuses to search an online image source for the BloomLibrary.org account the user is signed in with. {0} is replaced with the name of the source, such as "Pixabay", which must not be translated. "More" is the heading of a collapsed section in the panel on the right (ImageLibrary.More) and should match its translation; the option there is entering the user's own API key for the source.</note>
+      </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle">
         <source xml:lang="en">Book Title</source>
         <note>ID: EditTab.CustomCover.FieldType.BookTitle</note>
