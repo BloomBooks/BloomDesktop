@@ -446,21 +446,21 @@ export async function replaceNarrationByImport(
 
     await clickImportRecording(page, groupSelector, languageTag, mp3Path);
 
-    // Bloom asks before replacing a recording, but only when the tool's cached Play-button state
-    // says the selection has one (see handleImportRecordingClick in audioRecording.ts), so wait
-    // for whichever comes first: the question, or the import having gone ahead without it.
+    // Bloom asks before an import replaces a box's recording (handleImportRecordingClick in
+    // audioRecording.ts), and the file must stay as it was until the question is answered.
     const replaceButton = page.getByRole("button", {
         name: "Replace",
         exact: true,
     });
-    await expect
-        .poll(async () => isReplaced() || (await replaceButton.isVisible()), {
-            timeout: slowed(30000),
-            message:
-                "Import Recording neither asked whether to replace the audio nor replaced it.",
-        })
-        .toBe(true);
-    if (!isReplaced()) await replaceButton.click();
+    await expect(
+        replaceButton,
+        "Import Recording did not ask whether to replace the box's recording.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    expect(
+        isReplaced(),
+        `${narrationFile} was replaced before Bloom's question was answered.`,
+    ).toBe(false);
+    await replaceButton.click();
     await expect
         .poll(isReplaced, {
             timeout: slowed(60000),
@@ -475,7 +475,7 @@ export async function replaceNarrationByImport(
  * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
  * import; each caller waits for the result it expects.
  */
-async function clickImportRecording(
+export async function clickImportRecording(
     page: Page,
     groupSelector: string,
     languageTag: string,

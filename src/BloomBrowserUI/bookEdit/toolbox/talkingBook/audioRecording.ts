@@ -5203,23 +5203,28 @@ export default class AudioRecording implements IAudioRecorder {
         },
     };
 
-    // KNOWN LIMITATION: doesRecordingExistForCurrentSelection() reads the CACHED Play-button
-    // status, not whether the element the import is about to write to actually has a recording. So
-    // when that status is out of date with respect to the current selection, the "replace this
-    // recording?" warning is skipped and an existing recording is replaced without the user being
-    // asked.
-    //
-    // Settling the selection before this point does not help: the cached value is stale whenever
-    // it is read, whatever the selection is. Fixing it properly means asking the server about the
-    // element being written to.
-    public handleImportRecordingClick(): void {
-        if (this.doesRecordingExistForCurrentSelection()) {
+    // Whether to ask before importing is decided by asking the server about the element that the
+    // import will write to, not from the Play button's status: that status is updated only once
+    // the server answers for the element just selected, so for a moment after the user moves to
+    // another text box it still describes the box they left.
+    public async handleImportRecordingClick(): Promise<void> {
+        if (await this.doesImportTargetHaveRecordingAsync()) {
             getWorkspaceBundleExports().showConfirmDialog(
                 this.confirmReplaceProps,
             );
         } else {
             this.importRecordingAsync();
         }
+    }
+
+    // Whether the element that importRecordingAsync will name its file after already has a
+    // recording.
+    private async doesImportTargetHaveRecordingAsync(): Promise<boolean> {
+        await this.ensureHighlightIsOnTheCurrentPageAsync();
+        const targetId = this.getCurrentAudioSentence()?.id;
+        if (!targetId) return false;
+        const response = await axios.get(`${kAnyRecordingApiUrl}${targetId}`);
+        return doesNarrationExist(response);
     }
 
     public async importRecordingAsync(): Promise<void> {
