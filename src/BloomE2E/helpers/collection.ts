@@ -114,6 +114,11 @@ export async function listEditableBooks(page: Page): Promise<IBookInfo[]> {
     );
 }
 
+/** The ids of the books in the collection Bloom has open, sorted. */
+export async function listEditableBookIds(page: Page): Promise<string[]> {
+    return (await listEditableBooks(page)).map((b) => b.id).sort();
+}
+
 /** The two ways a person opens the selected book's menu on the Collections tab. */
 export type BookMenuOpener = "right-click" | "triangle";
 
@@ -163,6 +168,11 @@ export async function scrollToBookTile(
         )
         .toBe(true);
     return page.locator(tileSelector);
+}
+
+/** The words under the tile of the book with id `bookId` on the Collections tab. */
+export function bookTileLabel(page: Page, bookId: string): Locator {
+    return page.locator(`.book-button[data-book-id="${bookId}"] .bookButton`);
 }
 
 /**
