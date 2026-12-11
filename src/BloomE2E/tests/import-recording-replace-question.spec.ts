@@ -3,8 +3,8 @@
 //
 // When a person clicks in another text box, the tool asks Bloom whether that box has a recording
 // and then enables or disables its Check button. Until Bloom answers, the buttons still describe
-// the box that the person left. These tests hold Bloom's answers back for a few seconds, so that
-// Import Recording is pressed while the buttons are still out of date. A person who presses it
+// the box that the person left. These tests hold Bloom's answers back until Import Recording is
+// pressed, so that it is pressed while the buttons are still out of date. A person who presses it
 // within a moment of moving to another box sees the same thing.
 
 import * as fs from "node:fs";
@@ -36,6 +36,7 @@ import {
     writeSecondSampleNarration,
 } from "../helpers/talkingBook";
 import { slowed } from "../fixtures/slowMode";
+import { toolboxFrame } from "../helpers/toolbox";
 
 test.use({
     collectionSpec: {
@@ -48,9 +49,6 @@ test.use({
 
 const L1 = "en";
 const kGroup = ".bloom-translationGroup";
-
-/** How long Bloom's answers to "has this box a recording?" are held back. */
-const kStatusDelayMs = 5000;
 
 /**
  * Make a Basic Book with an "Image in Middle" page, whose two text boxes each get two sentences,
@@ -80,17 +78,71 @@ async function makeTwoBoxPage(page: Page): Promise<string> {
 
 const kRecordingStatusUrl = "**/audio/checkForAnyRecording*";
 
-/** Hold back every answer Bloom gives to the tool's "has this box a recording?" question. */
-async function delayRecordingStatus(page: Page): Promise<void> {
+let releaseHeldRecordingStatus: (() => void) | undefined;
+
+/**
+ * Hold back Bloom's answers to the tool's "has this box a recording?" question until the returned
+ * function is called; questions asked after that are answered at once.
+ */
+async function holdRecordingStatus(page: Page): Promise<() => void> {
+    let isReleased = false;
+    let resolveReleased!: () => void;
+    const released = new Promise<void>((resolve) => {
+        resolveReleased = resolve;
+    });
+    const release = () => {
+        isReleased = true;
+        resolveReleased();
+    };
+    releaseHeldRecordingStatus = release;
     await page.context().route(kRecordingStatusUrl, async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, kStatusDelayMs));
+        if (!isReleased) await released;
         await route.fallback();
     });
+    return release;
 }
 
-// The tests share one Bloom and its browser context, so a test's delay would otherwise add to
-// the next test's.
+/**
+ * Hold back Bloom's answers to the tool's "has this box a recording?" question until the person
+ * presses Import Recording, so that the tool's buttons are out of date when they press it.
+ */
+async function holdRecordingStatusUntilImportIsPressed(
+    page: Page,
+): Promise<void> {
+    const release = await holdRecordingStatus(page);
+    const frame = toolboxFrame(page);
+    await frame.evaluate(() => {
+        const marker = "bloomE2EImportRecordingPressed";
+        (window as unknown as Record<string, boolean>)[marker] = false;
+        document.addEventListener(
+            "click",
+            (event) => {
+                if (
+                    event.target instanceof Element &&
+                    event.target.closest("#import-recording-button")
+                )
+                    (window as unknown as Record<string, boolean>)[marker] =
+                        true;
+            },
+            true,
+        );
+    });
+    void frame
+        .waitForFunction(
+            () =>
+                (window as unknown as Record<string, boolean>)
+                    .bloomE2EImportRecordingPressed,
+            undefined,
+            { timeout: 0 },
+        )
+        .catch(() => undefined)
+        .finally(release);
+}
+
+// The tests share one Bloom and its browser context, so a test's hold would otherwise outlive it.
 test.afterEach(async ({ page }) => {
+    releaseHeldRecordingStatus?.();
+    releaseHeldRecordingStatus = undefined;
     await page.context().unroute(kRecordingStatusUrl);
 });
 
@@ -111,7 +163,7 @@ test("imports into a box without a recording without asking to replace one, even
         })
         .toBe(true);
 
-    await delayRecordingStatus(page);
+    await holdRecordingStatusUntilImportIsPressed(page);
     const second = testInfo.outputPath("second.mp3");
     writeSecondSampleNarration(second);
     // importNarration waits for the file that the import leaves; it fails if Bloom asks to
@@ -126,9 +178,8 @@ test("imports into a box without a recording without asking to replace one, even
 });
 
 /**
- * Record the first box, stand in the second box (which has no recording) until the tool says so,
- * then hold back the tool's status answers. Returns the book folder and a second recording to
- * import.
+ * Record the first box, stand in the second box (which has no recording) until the tool says so.
+ * Returns the book folder and a second recording to import.
  */
 async function recordFirstBoxThenStandInSecond(
     page: Page,
@@ -145,7 +196,6 @@ async function recordFirstBoxThenStandInSecond(
         })
         .toBe(false);
 
-    await delayRecordingStatus(page);
     const replacement = testInfo.outputPath("replacement.mp3");
     writeSecondSampleNarration(replacement);
     return { folder, replacement };
@@ -159,6 +209,7 @@ test("asks before replacing a box's recording, even before the tool knows which 
         page,
         testInfo,
     );
+    await holdRecordingStatusUntilImportIsPressed(page);
     // Fails unless Bloom asks before replacing the first box's recording.
     await replaceNarrationByImport(page, folder, kGroup, L1, replacement);
 });
@@ -176,8 +227,10 @@ test("asks about the box the import will write to when the person moves to it wh
 
     // Press Import Recording in the second box, and move to the first box, which has a
     // recording, while Bloom is still answering whether the second box has one.
+    const releaseRecordingStatus = await holdRecordingStatus(page);
     await clickImportRecording(page, kGroup, L1, replacement, 1);
     await clickInGroup(page, kGroup, L1, 0);
+    releaseRecordingStatus();
 
     const cancelButton = page.getByRole("button", {
         name: "Cancel",
