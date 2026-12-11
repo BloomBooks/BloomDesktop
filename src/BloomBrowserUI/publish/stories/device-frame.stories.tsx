@@ -12,7 +12,7 @@ type Story = StoryObj<typeof DeviceAndControls>;
 export const DeviceFrameDefaultPortraitRotateAble: Story = {
     name: "DeviceFrame Default Portrait, rotate-able",
     render: () => (
-        <DeviceAndControls defaultLandscape={false} canRotate={true} url="">
+        <DeviceAndControls landscape={false} canRotate={true} url="">
             Portrait
         </DeviceAndControls>
     ),
@@ -22,7 +22,7 @@ export const DeviceFrameLandscapeOnlyWithRefreshButton: Story = {
     name: "DeviceFrame Landscape only with Refresh button",
     render: () => (
         <DeviceAndControls
-            defaultLandscape={true}
+            landscape={true}
             canRotate={false}
             url=""
             showPreviewButton={true}
@@ -36,7 +36,7 @@ export const DeviceFrameLandscapeOnlyWithHighlightedRefreshButton: Story = {
     name: "DeviceFrame Landscape only with highlighted Refresh button",
     render: () => (
         <DeviceAndControls
-            defaultLandscape={true}
+            landscape={true}
             canRotate={false}
             url=""
             showPreviewButton={true}
@@ -50,7 +50,7 @@ export const DeviceFrameLandscapeOnlyWithHighlightedRefreshButton: Story = {
 export const DeviceFrameLandscapeRotateAble: Story = {
     name: "DeviceFrame Landscape, rotate-able",
     render: () => (
-        <DeviceAndControls defaultLandscape={true} canRotate={true} url="">
+        <DeviceAndControls landscape={true} canRotate={true} url="">
             Landscape
         </DeviceAndControls>
     ),

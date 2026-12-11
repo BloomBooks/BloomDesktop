@@ -222,7 +222,7 @@ const EPUBPublishScreenInternal: React.FunctionComponent<{
             </PublishPanel>
             <PreviewPanel>
                 <DeviceAndControls
-                    defaultLandscape={landscape}
+                    landscape={landscape}
                     canRotate={false}
                     url={bookUrl}
                     showPreviewButton={true}
