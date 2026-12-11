@@ -4,8 +4,8 @@
 // (Test Case ID 810). duplicate-page.spec.ts does the same for a picture, and
 // duplicate-page-many-times.spec.ts covers that card's last line.
 //
-// A test cannot record from a microphone (AUTOMATION-DEBT.md, "Native OS dialogs hang
-// automation"), so "recording" here is the Talking Book tool's Import Recording button, which
+// A test cannot record from a microphone (AUTOMATION-DEBT.md, "Recording audio needs a real
+// microphone"), so "recording" here is the Talking Book tool's Import Recording button, which
 // writes the same file a recording would, and "redoing the recording" is importing a different
 // file over it. The first recording is imported too, rather than seeded with addNarration: only
 // Bloom's own import leaves the text box marked as holding a whole-text-box recording, which is

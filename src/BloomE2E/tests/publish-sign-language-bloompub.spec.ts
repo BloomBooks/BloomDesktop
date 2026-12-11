@@ -5,7 +5,8 @@
 //
 // Test Case ID 594 ("Publish SL To BloomPUB"). Two lines of the card are not checked as written.
 // "Save to disk": the Save button opens a native save dialog, which no test can answer
-// (AUTOMATION-DEBT.md, "Native OS dialogs hang automation"). The test makes the .bloompub with
+// (AUTOMATION-DEBT.md, "Save commands ask for the file in a plain SaveFileDialog that
+// `nextFileToChoose` does not answer"). The test makes the .bloompub with
 // "Make All BloomPUBs from Collection" instead, which writes the same file with no dialog; that
 // command needs an enterprise subscription, which is why the collection has one. "Verify in
 // BloomPUB Viewer": that is another product, with no end-to-end suite; the test reads the
