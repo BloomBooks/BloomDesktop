@@ -6380,9 +6380,9 @@ is mostly status, which shows on the Collection Tab -->
         <target xml:lang="pt-PT" state="final">Livro Nivelado</target>
         <note>ID: TemplateBooks.BookName.Leveled Reader</note>
       </trans-unit>
-      <trans-unit id="TemplateBooks.BookName.Paper Comic Book" sil:dynamic="true">
+      <trans-unit id="TemplateBooks.BookName.Paper Comic Book" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Paper Comic Book</source>
-        <target xml:lang="pt-PT" state="translated">Quadrinhos (banda desenhada) para imprimir</target>
+        <target xml:lang="pt-PT" state="final">Quadrinhos (banda desenhada) para imprimir</target>
         <note>ID: TemplateBooks.BookName.Paper Comic Book</note>
       </trans-unit>
       <trans-unit id="TemplateBooks.BookName.Paper Comic Book Pages" sil:dynamic="true" approved="yes">
