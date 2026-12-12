@@ -83,9 +83,7 @@ export async function applyRightAnswerAnimation(
     setCorrectSound: (soundId: string) => void,
 ): Promise<void> {
     const pageExports = getEditablePageBundleExports()!;
-    const delayId = "applyRightAnswerAnimation";
-    pageExports.addRequestPageContentDelay(delayId);
-    try {
+    await pageExports.wrapWithRequestPageContentDelay(async () => {
         const response = await postString(
             "image/addGamesTemplateGif",
             animation.gifFileName,
@@ -115,9 +113,7 @@ export async function applyRightAnswerAnimation(
             img.closest<HTMLElement>(kCanvasElementSelector)!,
         );
         setCorrectSound(animation.soundId);
-    } finally {
-        pageExports.removeRequestPageContentDelay(delayId);
-    }
+    }, "applyRightAnswerAnimation");
 }
 
 // Bloom fits a new picture inside the box of the old one, keeping its center

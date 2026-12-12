@@ -1,6 +1,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    getActiveDelayIds,
+    wrapWithRequestPageContentDelay,
+} from "../../js/pageContentDelays";
 
 // The Correct tab's right-answer animations: telling which one a page shows, and choosing one,
 // which must put its GIF on the page and set the sound that goes with it.
@@ -8,8 +12,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
     postString: vi.fn(),
     changeImageByElement: vi.fn(),
-    addRequestPageContentDelay: vi.fn(),
-    removeRequestPageContentDelay: vi.fn(),
     forgetAllImageOperationUndoFor: vi.fn(),
     addPictureCanvasElementToCanvas: vi.fn(),
 }));
@@ -23,8 +25,7 @@ vi.mock("../../js/workspaceFrames", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../js/workspaceFrames")>()),
     getEditablePageBundleExports: () => ({
         changeImageByElement: mocks.changeImageByElement,
-        addRequestPageContentDelay: mocks.addRequestPageContentDelay,
-        removeRequestPageContentDelay: mocks.removeRequestPageContentDelay,
+        wrapWithRequestPageContentDelay,
         forgetAllImageOperationUndoFor: mocks.forgetAllImageOperationUndoFor,
     }),
 }));
@@ -135,8 +136,10 @@ describe("applyRightAnswerAnimation", () => {
             ".bloom-canvas-element",
         )!;
         let boxWhenPictureChanged = "";
+        let delaysWhenPictureChanged: string[] = [];
         mocks.changeImageByElement.mockImplementation(() => {
             boxWhenPictureChanged = box.getAttribute("style")!;
+            delaysWhenPictureChanged = getActiveDelayIds();
         });
         const setCorrectSound = vi.fn();
 
@@ -173,10 +176,8 @@ describe("applyRightAnswerAnimation", () => {
         );
         expect(mocks.addPictureCanvasElementToCanvas).not.toHaveBeenCalled();
         // A save must wait while the change is under way, and not after.
-        expect(mocks.addRequestPageContentDelay).toHaveBeenCalledTimes(1);
-        expect(mocks.removeRequestPageContentDelay).toHaveBeenCalledWith(
-            mocks.addRequestPageContentDelay.mock.calls[0][0],
-        );
+        expect(delaysWhenPictureChanged).toEqual(["applyRightAnswerAnimation"]);
+        expect(getActiveDelayIds()).toEqual([]);
     });
 
     it("restores the Games template's sound with the flowers", async () => {
@@ -237,7 +238,7 @@ describe("applyRightAnswerAnimation", () => {
 
         expect(mocks.changeImageByElement).not.toHaveBeenCalled();
         expect(setCorrectSound).not.toHaveBeenCalled();
-        expect(mocks.removeRequestPageContentDelay).toHaveBeenCalledTimes(1);
+        expect(getActiveDelayIds()).toEqual([]);
     });
 });
 
