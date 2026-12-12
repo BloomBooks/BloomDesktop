@@ -471,7 +471,7 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
                         savedSelection = resaved;
 
                         const actualUpdateFunc =
-                            await runningTool.updateMarkupAsync();
+                            await runningTool.updateMarkupAsync(editableDiv);
                         if (
                             keydownEventCounter ===
                             counterValueThatIdentifiesThisKeyDown

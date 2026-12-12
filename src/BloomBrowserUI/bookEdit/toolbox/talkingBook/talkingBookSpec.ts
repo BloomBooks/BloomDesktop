@@ -93,13 +93,54 @@ describe("talking book tests", () => {
             div2Element.focus();
 
             // System under test - TalkingBook.updateMarkupAsync() is called after typing
-            const doUpdate = await tbTool.updateMarkupAsync();
+            const doUpdate = await tbTool.updateMarkupAsync(div2Element);
             doUpdate();
 
             // Verification
             const currentTextBox = theOneAudioRecorder.getCurrentTextBox();
             const currentId = currentTextBox?.getAttribute("id");
             expect(currentId).toBe("div2");
+        });
+
+        // BL-17462: the markup pass runs half a second after the typing stops, and by then the
+        // focus may have moved on, such as to the Format dialog that the box's gear opens. The
+        // pass must still mark up the box that was typed in, or its text is never offered for
+        // recording.
+        it("marks up the box that was typed in after the focus has moved out of it", async () => {
+            setNoAudioFilesPresent();
+            const recordedBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">This page was recorded.</span></p></div></div>';
+            const typedInBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div2" lang="fr"><p>Cette page a été enregistrée.</p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id='page1'>${recordedBox}${typedInBox}<button id="elsewhere">Format</button></div>`,
+            );
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+                "The tool should start on the recorded box, the only one with markup.",
+            ).toBe("div1");
+
+            expect(
+                getAudioSentenceSpans("div2"),
+                "The typed-in box should start with no markup.",
+            ).toHaveLength(0);
+            getFrameElementById("page", "elsewhere")!.focus();
+
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "div2")!,
+            );
+            doUpdate();
+
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+            ).toBe("div2");
+            expect(
+                getAudioSentenceSpans("div2").map(
+                    (sentence) => sentence.textContent,
+                ),
+            ).toEqual(["Cette page a été enregistrée."]);
         });
     });
 
@@ -859,7 +900,9 @@ describe("talking book tests", () => {
 
             getFrameElementById("page", "1.1")!.innerText = "Phrase 1";
             const tbTool = new TalkingBookTool();
-            const doUpdate = await tbTool.updateMarkupAsync();
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "div1")!,
+            );
             doUpdate();
 
             // Verify - That splits were unchanged.
