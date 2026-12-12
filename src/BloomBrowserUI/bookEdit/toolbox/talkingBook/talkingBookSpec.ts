@@ -93,7 +93,10 @@ describe("talking book tests", () => {
             div2Element.focus();
 
             // System under test - TalkingBook.updateMarkupAsync() is called after typing
-            const doUpdate = await tbTool.updateMarkupAsync(div2Element);
+            // The focus decides only when the edited box is not a recordable text box.
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "page1")!,
+            );
             doUpdate();
 
             // Verification
