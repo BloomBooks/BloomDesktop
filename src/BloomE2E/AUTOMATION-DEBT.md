@@ -576,59 +576,49 @@ learned about. Add what that says to this entry, and judge the fix from it.
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
 file across runs as a real problem in that file rather than this entry.
 
-## A component test lost its connection to the dev server, and we cannot say why
+## A component test lost its connection to the dev server, because Windows refused one connect
 
-On 2026-09-21 the nightly failed on one component test — `registration-validation.uitest.ts:279`
-("Handles mixed tabs and spaces in multiline field") — with
-`page.goto: net::ERR_CONNECTION_FAILED at http://127.0.0.1:5183/`, raised from
-`setTestComponent.ts:56` on the very first navigation of the test.
+About once in twenty nightlies, one component test lost its connection to the tests' Vite dev
+server on 127.0.0.1:5183 (2026-09-21, 10-27, 11-09, 11-28, 12-12): a request to the dev server
+failed at once with `net::ERR_CONNECTION_FAILED`, either the test's first `page.goto` or a module
+that the page loads (`/component-harness.tsx`, `utils/reactRender.tsx`). The dev server was up the
+whole time: the browser's other connects at the same moment succeeded, and a raw TCP connect and
+an HTTP GET from Node 2 ms earlier succeeded too. 2,988 local runs never showed it.
 
-**The dev server did not go down.** Five more tests navigated to the same URL in the twenty
-seconds after the failure and all passed, and Vite logged no restart, reload or dependency
-re-optimisation anywhere in the run. A single TCP connect to localhost failed and nothing else
-did. 144 of 145 tests passed. It is the first occurrence in ten nightlies.
+**The cause is the runner's operating system.** The Chromium net log of the 2026-12-12 nightly
+(run 48926489577) shows the socket's `TCP_CONNECT_ATTEMPT` ending with `os_error` 10055,
+WSAENOBUFS ("no buffer space available"), which Chromium reports as `ERR_CONNECTION_FAILED` and
+does not retry. It was the only OS error in the three workers' logs, among about 1,000 connects.
+netstat showed 765 TIME_WAIT connections, far fewer than the ephemeral ports Windows has, so why
+the runner ran out of buffers at that instant is still not known. Nothing in Bloom or in the
+component is involved.
 
-The cost is a whole red nightly for one test, and — until now — nothing to look at afterwards.
-The config asked for `trace: "on-first-retry"` while setting no `retries`, so Playwright's
-default of 0 applied and no trace was ever written; the nightly also uploaded only that suite's
-JUnit XML. PR #8383 changed the trace to `retain-on-failure` and added an "Upload
-component-tester traces" step, so the next occurrence leaves a trace to download.
+**What the tests do about it:** the `page` of `component-tester/playwrightTest.ts` gets over one
+such refused connect per test (`recoverFromRefusedDevServerConnect.ts`): a navigation that failed
+with `ERR_CONNECTION_FAILED` is made again, and a page whose script or stylesheet failed that way
+is reloaded. This is deliberately narrower than a Playwright retry, which `src/BloomE2E` keeps at
+`retries: 0` because it hides flakiness worth seeing: it retries nothing but that one error, only
+once, only on the dev server, and the failure is still reported as below. A second refused
+connect in the same test, or any other error, fails the test as before.
 
-Fix direction: unknown, and deliberately not "add a retry" — `playwright.config.ts` in
-`src/BloomE2E` keeps `retries: 0` on purpose, because a retry hides exactly the flakiness worth
-seeing. Start from the trace the next occurrence leaves. Worth checking there whether the
-failure is a refused connect or a reset, and what else the runner was doing at that instant.
-
-How to react meanwhile: **do not re-run and move on without first looking for the trace
-artifact** (`component-tester-traces` on the nightly run). A second occurrence with no trace
-collected is a wasted one.
-
-The second occurrence (2026-10-27, `bookgridsetup-extended.uitest.ts:365`) left a trace. It
-failed about 15 ms into the navigation, which is too fast to be a refused connect on Windows.
-Chromium uses ERR_CONNECTION_FAILED for a socket error it has no specific name for, and the trace
-doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. The
-2026-11-28 nightly lost the connection on a module (`/component-harness.tsx`) after the page
-itself had loaded, so nothing threw: the test only timed out ten seconds later.
-
-What the next occurrence leaves:
+**What every occurrence leaves**, whether or not the test got over it:
 
 - **In the nightly log, beside the test, and as `dev-server-request-failures.txt` in the test's
-  folder of the `component-tester-traces` artifact:** every request to the dev server that failed
-  with a `net::ERR_` other than `ERR_ABORTED` (URL, resource type, time, Chromium's timing), and
-  what `describeConnectionFailure.ts` found at the first one: a raw TCP connect and an HTTP GET to
-  the dev server from Node, and netstat's count of TCP connections by state. Every component test
-  gets this from the `test` of `component-tester/playwrightTest.ts`
-  (`watchDevServerRequestFailures.ts`).
-- **In the `component-tester-net-logs` artifact:** each worker's Chromium net log, which the
-  nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for a full suite, 23 MB
-  compressed). Open the file that the report names (the net log of the worker that ran the
-  test) in https://netlog-viewer.appspot.com and find the failed URL's socket events: they name the OS
-  error that Chromium reports as ERR_CONNECTION_FAILED.
+  folder of the test results:** every request to the dev server that failed with a `net::ERR_`
+  other than `ERR_ABORTED` (URL, resource type, time, Chromium's timing), and what
+  `describeConnectionFailure.ts` found at the first one: a raw TCP connect and an HTTP GET to the
+  dev server from Node, and netstat's count of TCP connections by state
+  (`watchDevServerRequestFailures.ts`). Search the log for `A request to the dev server failed`.
+- **In the `component-tester-net-logs` artifact, when the suite fails:** each worker's Chromium
+  net log, which the nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for
+  a full suite, 23 MB compressed). The failed URL's `TCP_CONNECT_ATTEMPT` event names the OS
+  error.
 
-Both artifacts are uploaded when the suite fails and kept 14 days. If Node got through and the net
-log names the error, that error is the place to start. If Node failed too, or TIME_WAIT is huge,
-look at the runner: trace Windows' TCPIP provider into a ring buffer.
-(Found 2026-09-21.)
+How to react: when a test still fails this way, the report says whether it was a second refused
+connect in the same test or another error. If refused connects become frequent in the log of
+passing nightlies, look at the runner: trace Windows' TCPIP provider into a ring buffer at the
+moment of the failure.
+(Found 2026-09-21; cause found 2026-12-12.)
 
 ## The suites test Bloom run from the source tree, not the app a user installs
 
