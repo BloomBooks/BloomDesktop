@@ -744,9 +744,8 @@ test of those commands in `collection-menu.spec.ts` (Test Case ID 660) skips its
 checks depends on those windows. Cost: no unattended local run, and windows left open on the
 machine it ran on. Fix direction: for the logs and the folder, the `--e2e` recorder in
 `ProcessExtra` that "Help menu commands and links open the system browser, and nothing records it"
-proposes; and let `e2e/nextFileToChoose` (or a twin) answer
-`MiscUtils.GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no
-native window. (Found 2026-11-26 while automating Test Case ID 660.)
+proposes; and for the Bloom Packs' Save As dialog, arm `e2e/nextFileToChoose`, which
+`MiscUtils.GetOutputFilePathOutsideCollectionFolder` takes in place of the dialog under `--e2e`. (Found 2026-11-26 while automating Test Case ID 660.)
 
 ## The fake notices' Report and extra buttons are not pressed
 
