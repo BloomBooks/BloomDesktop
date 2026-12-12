@@ -9,13 +9,12 @@
 //
 // Automates the manual test "Collection Dropdown Menu" (Test Case ID 660).
 //
-// Several of these commands still show plain Windows dialogs (a message box at the end of each
-// Troubleshooting command, Save As for a Bloom Pack), which helpers/nativeDialogs.ts answers over
-// UI Automation. The commands that save a file or open a log are in a test of their own: Windows
-// gives Bloom's Save As dialog the foreground whatever --dont-disturb says, and Bloom opens the
-// log in Notepad and the Bloom Pack in File Explorer, so that test does not run where it would
-// take a developer's keyboard; see "Collection menu commands open Notepad and File Explorer" in
-// AUTOMATION-DEBT.md.
+// Each Troubleshooting command still ends with a plain Windows message box, which
+// helpers/nativeDialogs.ts reads and closes over UI Automation. The commands that save a Bloom Pack
+// or open a log are in a test of their own: it arms the Bloom Pack's Save As answer through
+// e2e/nextFileToChoose, and has Bloom record the log and the Bloom Pack that it would open, in the
+// program that opens .txt files and in File Explorer, instead of opening them
+// (helpers/programStarts.ts).
 
 import { createHash, randomUUID } from "node:crypto";
 import * as fs from "node:fs";
@@ -23,7 +22,6 @@ import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import {
     findBookFolder,
     makeBookFromTemplate,
@@ -40,10 +38,14 @@ import {
 } from "../helpers/collection";
 import { chooseImageFile, getImagePlacement } from "../helpers/images";
 import {
-    answerSaveAsDialog,
     getForegroundWindow,
     readAndCloseMessageBox,
 } from "../helpers/nativeDialogs";
+import {
+    getRecordedProgramStarts,
+    type IRecordedProgramStart,
+    recordProgramStarts,
+} from "../helpers/programStarts";
 import { writeZip } from "../helpers/spreadsheetEditing";
 import { armFileChooser } from "../helpers/talkingBook";
 import { switchTab } from "../helpers/workspace";
@@ -51,6 +53,12 @@ import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "collection-menu", languages: ["en"] },
+});
+
+// The fixture's Bloom outlives a test, and other tests check the File Explorer window that Bloom
+// really opens, so recording stops at the end of every test here.
+test.afterEach(async ({ page }) => {
+    await recordProgramStarts(page, false);
 });
 
 // The menu's entries, by their test ids (their localization ids), as CollectionsTabPane.tsx lists
@@ -136,6 +144,31 @@ function doChecksOfAllBooks(page: Page, bloomPid: number): Promise<string> {
             );
         },
     );
+}
+
+/**
+ * What Bloom asked other programs to open since recording was last turned on (see
+ * helpers/programStarts.ts), turning it on again, so that the next call sees only what came after.
+ */
+async function takeProgramStarts(page: Page): Promise<IRecordedProgramStart[]> {
+    const starts = await getRecordedProgramStarts(page);
+    await recordProgramStarts(page, true);
+    return starts;
+}
+
+/**
+ * The text of the log that `starts` shows Bloom opening, as the Troubleshooting commands open
+ * theirs; fails unless Bloom opened exactly one .txt file.
+ */
+function readOpenedLog(starts: IRecordedProgramStart[]): string {
+    expect(
+        starts.map((s) => s.kind),
+        "Bloom should have opened one log",
+    ).toEqual(["start"]);
+    expect(starts[0].target, "Bloom's log should be a .txt file").toMatch(
+        /\.txt$/i,
+    );
+    return fs.readFileSync(starts[0].target, "utf8");
 }
 
 /** The files of a Bloom Pack, by their path in it, once Bloom has written all of it. */
@@ -352,11 +385,8 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
     bloomApp,
     step,
 }, testInfo) => {
-    test.skip(
-        launchWithDontDisturb(),
-        "Save As takes the foreground, and Bloom opens Notepad and File Explorer, so this runs only " +
-            "where Bloom may take the foreground: on CI, or with BLOOM_E2E_DONT_DISTURB=0.",
-    );
+    // Bloom records the log and the Bloom Pack that it would open, and the test reads them.
+    await recordProgramStarts(page, true);
     let bookFolder = "";
     let pictureFile = "";
     await step("Make a book with a picture on its cover", async () => {
@@ -377,19 +407,18 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
         async () => {
             const packPath = testInfo.outputPath("Shell books.BloomPack");
             fs.mkdirSync(Path.dirname(packPath), { recursive: true });
+            await armFileChooser(page, packPath);
             await runCollectionCommand(
                 page,
                 "collections/makeShellBooksBloompack",
-                async (foregroundBefore) => {
+                async () => {
                     await chooseFromCollectionMenu(page, [kMakeShellBloomPack]);
-                    return answerSaveAsDialog(
-                        bloomApp.bloomPid,
-                        packPath,
-                        slowed(60000),
-                        foregroundBefore,
-                    );
                 },
             );
+            expect(
+                await takeProgramStarts(page),
+                "Bloom should show the new Bloom Pack in File Explorer",
+            ).toEqual([{ kind: "showInExplorer", target: packPath }]);
             const pack = readBloomPack(packPath);
             const meta = bloomPackMetaJson(pack, bookFolder);
             const metaOnDisk = JSON.parse(
@@ -434,19 +463,18 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             ).toBeDisabled();
             await checkbox.check();
             await expect(save).toBeEnabled();
+            await armFileChooser(page, packPath);
             await runCollectionCommand(
                 page,
                 "collections/makeBloompack",
-                async (foregroundBefore) => {
+                async () => {
                     await save.click();
-                    await answerSaveAsDialog(
-                        bloomApp.bloomPid,
-                        packPath,
-                        slowed(60000),
-                        foregroundBefore,
-                    );
                 },
             );
+            expect(
+                await takeProgramStarts(page),
+                "Bloom should show the new Bloom Pack in File Explorer",
+            ).toEqual([{ kind: "showInExplorer", target: packPath }]);
             const meta = bloomPackMetaJson(readBloomPack(packPath), bookFolder);
             expect(meta.suitableForMakingShells).toBe(true);
             await expect(dialog).toBeHidden();
@@ -463,11 +491,20 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                 await doChecksOfAllBooks(page, bloomApp.bloomPid),
                 "Sanity check: Do Checks should find no problem while the picture is there",
             ).toBe(kNoProblems);
+            expect(
+                await takeProgramStarts(page),
+                "Bloom should open no list of problems when it found none",
+            ).toEqual([]);
             fs.mkdirSync(Path.dirname(savedPicture), { recursive: true });
             fs.copyFileSync(bookPicture, savedPicture);
             fs.rmSync(bookPicture);
             const message = await doChecksOfAllBooks(page, bloomApp.bloomPid);
             expect(message).toBe(kProblemsFound);
+            const log = readOpenedLog(await takeProgramStarts(page));
+            expect(
+                log,
+                "The list of problems should name the missing picture",
+            ).toContain(pictureFile);
         },
     );
 
@@ -501,6 +538,11 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                 "The picture should be back in the book",
             ).toBe(true);
             expect(hashFile(bookPicture)).toBe(hashFile(savedPicture));
+            const log = readOpenedLog(await takeProgramStarts(page));
+            expect(
+                log,
+                "The log of the rescue should name the picture it put back",
+            ).toContain(pictureFile);
         },
     );
 });

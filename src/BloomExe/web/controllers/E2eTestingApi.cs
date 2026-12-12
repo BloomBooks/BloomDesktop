@@ -201,7 +201,9 @@ namespace Bloom.web.controllers
             // which hangs a run (see AUTOMATION-DEBT.md, "Native OS dialogs hang automation").
             // Every one of Bloom's choosers goes through BloomOpenFileDialog or
             // BloomFolderChooser, and both consume the same armed path, so this covers choosing a
-            // video, an image file, a spreadsheet, a reader file or a folder alike. Arming the
+            // video, an image file, a spreadsheet, a reader file or a folder alike. The Save As
+            // dialog of MiscUtils.GetOutputFilePathOutsideCollectionFolder (a Bloom Pack, a PDF,
+            // an ePUB, a BloomPUB) takes it too. Arming the
             // answer rather than short-circuiting the feature means the test still drives the real
             // UI and Bloom still runs all of its post-dialog code: for a video, the copy into the
             // book folder, the ffmpeg re-encode, the progress dialog and the update of the video
@@ -209,6 +211,19 @@ namespace Bloom.web.controllers
             apiHandler.RegisterEndpointHandler(
                 kApiUrlPart + "nextFileToChoose",
                 HandleSetNextFileToChoose,
+                false // does not need the UI thread
+            );
+
+            // POST "true" makes ProcessExtra.SafeStartInFront and ShowFileInExplorerInFront record
+            // what they were asked to open (a log in the program that opens .txt files, a Bloom
+            // Pack in File Explorer) instead of opening another program's window, which a test
+            // cannot see and which takes the foreground; POST "false" opens them again as usual.
+            // Either drops what was recorded. GET replies with the calls recorded since recording
+            // was turned on, as JSON: [{kind, target}], kind being "start" or "showInExplorer".
+            // Off the UI thread: it only reads or replaces a list.
+            apiHandler.RegisterEndpointHandler(
+                kApiUrlPart + "recordProgramStarts",
+                HandleRecordProgramStarts,
                 false // does not need the UI thread
             );
 
@@ -276,6 +291,30 @@ namespace Bloom.web.controllers
                     picturePath = contents.PicturePath,
                     files = contents.Files,
                 }
+            );
+        }
+
+        /// <summary>
+        /// GET or POST e2e/recordProgramStarts (see the registration above).
+        /// </summary>
+        private void HandleRecordProgramStarts(ApiRequest request)
+        {
+            if (request.HttpMethod == HttpMethods.Post)
+            {
+                var body = request.RequiredPostString();
+                if (body != "true" && body != "false")
+                    throw new ArgumentException(
+                        $"e2e/recordProgramStarts takes \"true\" or \"false\", not \"{body}\""
+                    );
+                ToPalaso.ProcessExtra.SetRecordingStartsInE2eTests(body == "true");
+                request.PostSucceeded();
+                return;
+            }
+            request.ReplyWithJson(
+                ToPalaso
+                    .ProcessExtra.GetRecordedStartsInE2eTests()
+                    .Select(s => new { kind = s.Kind, target = s.Target })
+                    .ToArray()
             );
         }
 

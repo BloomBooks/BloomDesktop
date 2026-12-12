@@ -96,11 +96,75 @@ namespace Bloom.ToPalaso
         }
 
         /// <summary>
+        /// What one call to SafeStartInFront or ShowFileInExplorerInFront asked for, while an e2e test
+        /// had Bloom record such calls instead of opening another program (see
+        /// SetRecordingStartsInE2eTests). Kind is "start" for SafeStartInFront and "showInExplorer"
+        /// for ShowFileInExplorerInFront; Target is the URL, command or path that it was given.
+        /// </summary>
+        public class E2eRecordedStart
+        {
+            public string Kind { get; set; }
+            public string Target { get; set; }
+        }
+
+        private static readonly object _e2eRecordedStartsLock = new object();
+
+        /// <summary>
+        /// The calls recorded since an e2e test turned recording on, or null while Bloom opens other
+        /// programs as it always does. An e2e test sets it through e2e/recordProgramStarts, an
+        /// endpoint that exists only under --e2e; nothing else writes it. Recording is off unless a
+        /// test turns it on, because some tests check the File Explorer window that Bloom opens.
+        /// </summary>
+        private static List<E2eRecordedStart> _e2eRecordedStarts;
+
+        /// <summary>
+        /// Under --e2e, make SafeStartInFront and ShowFileInExplorerInFront record what they were
+        /// asked to open instead of opening it (true), or open it again as usual (false). Either way,
+        /// what was recorded until now is dropped.
+        /// </summary>
+        public static void SetRecordingStartsInE2eTests(bool record)
+        {
+            lock (_e2eRecordedStartsLock)
+                _e2eRecordedStarts = record ? new List<E2eRecordedStart>() : null;
+        }
+
+        /// <summary>
+        /// The calls recorded since recording was turned on, oldest first; empty when recording is off.
+        /// </summary>
+        public static E2eRecordedStart[] GetRecordedStartsInE2eTests()
+        {
+            lock (_e2eRecordedStartsLock)
+                return _e2eRecordedStarts?.ToArray() ?? Array.Empty<E2eRecordedStart>();
+        }
+
+        /// <summary>
+        /// Record the call and return true when an e2e test has Bloom record such calls (only under
+        /// --e2e); otherwise return false, and the caller opens the program as usual.
+        /// </summary>
+        private static bool TryRecordStartForE2eTests(string kind, string target)
+        {
+            if (!Bloom.Program.RunningE2eTests)
+                return false;
+            lock (_e2eRecordedStartsLock)
+            {
+                if (_e2eRecordedStarts == null)
+                    return false;
+                _e2eRecordedStarts.Add(new E2eRecordedStart { Kind = kind, Target = target });
+            }
+            LogDebugInfo(
+                $"DEBUG recorded {kind} of \"{target}\" for an e2e test instead of opening it"
+            );
+            return true;
+        }
+
+        /// <summary>
         /// Safely start the process when the program code merely supplies the URL (or a command).
         /// </summary>
         public static void SafeStartInFront(string urlOrCmd)
         {
             LogDebugInfo($"DEBUG SafeStartInFront(\"{urlOrCmd}\")");
+            if (TryRecordStartForE2eTests("start", urlOrCmd))
+                return;
             var windowMap = GetAllWindows();
             var processList = Process.GetProcesses();
 
@@ -143,6 +207,8 @@ namespace Bloom.ToPalaso
         public static void ShowFileInExplorerInFront(string path)
         {
             LogDebugInfo($"DEBUG ShowFileInExplorerInFront(\"{path}\")");
+            if (TryRecordStartForE2eTests("showInExplorer", path))
+                return;
             var processList = Process.GetProcesses();
             var windowMap = GetAllWindows();
             // Before the request, so that it can tell the window that the request opens from the others.
