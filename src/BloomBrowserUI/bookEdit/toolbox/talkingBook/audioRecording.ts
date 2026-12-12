@@ -2924,17 +2924,9 @@ export default class AudioRecording implements IAudioRecorder {
         return currToExamine;
     }
 
-    // Determines which text box should receive the Current Highlight after an edit: the box that
-    // the user edited if it is recordable, else the focused box if that is recordable, else the
-    // current box, else the default one. The edited box comes before the focus because the
-    // markup pass runs a moment after the typing stops, and by then the focus may have moved on,
-    // such as to the Format dialog (BL-17462).
-    private async getWhichTextBoxShouldReceiveHighlightAsync(
-        editedBox: HTMLElement,
-    ): Promise<HTMLElement | null> {
-        if (this.isRecordableDiv(editedBox)) {
-            return editedBox;
-        }
+    // Determines which element should receive the Current Highlight
+    //   (Notably, checks to see if we should move from the existing Current Highlight (determined via CSS classes) to the actively focused element instead.)
+    private async getWhichTextBoxShouldReceiveHighlightAsync(): Promise<HTMLElement | null> {
         const pageFrame = getPageIFrame();
 
         // Determine which element should receive the current highlight
@@ -3449,8 +3441,9 @@ export default class AudioRecording implements IAudioRecorder {
     ): Promise<() => void> {
         // Basic outline:
         // * This function gets called when the user types something
-        // * First, see if we should move the Current Highlight to the edited box (or else the focused one).
-        // * Then, change the HTML markup with the audio-sentence classes, ids, etc.
+        // * First, see if we should update the Current Highlight to the element with the active focus instead.
+        // * If the edited box is not the current one (after any move to the focus), just bring its markup up to date.
+        // * Otherwise, change the HTML markup with the audio-sentence classes, ids, etc.
         // * Adjust the Current Highlight appropriately.
         const editables = this.getRecordableDivs(true, false);
         if (editables.length === 0) {
@@ -3461,10 +3454,19 @@ export default class AudioRecording implements IAudioRecorder {
             };
         }
 
-        // First, see if we should update the Current Highlight to the edited box, or else to the
-        // element with the active focus.
-        await this.moveCurrentTextboxIfNeededAsync(editedBox);
+        // First, see if we should update the Current Highlight to the element with the active focus instead.
+        await this.moveCurrentTextboxIfNeededAsync();
         const currentTextBox = this.getCurrentTextBox();
+
+        // This runs a moment after the typing stops, and by then the person may have moved on
+        // from the box they edited, such as to the Format dialog or into another box (BL-17462).
+        // The edited box's markup must still catch up, or its text is never offered for
+        // recording; but the highlight, and the focus that moving it would take, stay where the
+        // person now is.
+        if (editedBox !== currentTextBox && editables.includes(editedBox)) {
+            return this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox);
+        }
+
         if (!currentTextBox) {
             return () => {
                 // This could be reached if you create a new page with the talking book tool open.
@@ -3554,16 +3556,12 @@ export default class AudioRecording implements IAudioRecorder {
     // Calling resetCurrentAudioelement() should get us back into a 100% valid state.
     //
     // Returns true if the current text box was moved, false otherwise.
-    private async moveCurrentTextboxIfNeededAsync(
-        editedBox: HTMLElement,
-    ): Promise<boolean> {
+    private async moveCurrentTextboxIfNeededAsync(): Promise<boolean> {
         const currentTextBox = this.getCurrentTextBox();
         let selectedTextBox: HTMLElement | null;
         try {
             selectedTextBox =
-                await this.getWhichTextBoxShouldReceiveHighlightAsync(
-                    editedBox,
-                );
+                await this.getWhichTextBoxShouldReceiveHighlightAsync();
         } catch {
             // Don't bother moving it if there's any errors from awaiting it
             return false;

@@ -115,8 +115,8 @@ export interface ITool {
     // To guard against this, it should make no changes to the document; rather, it returns a function which will,
     // synchronously, make the changes. Toolbox will call this returned function iff no more keystrokes have been received.
     // Note, new implementations of updateMarkupAsync may need to implement something like cleanUpCkEditorHtml() in audioRecording.ts.
-    // editedBox is the .bloom-editable that the user edited. It runs a moment after the edit, so
-    // the focus may be somewhere else by then.
+    // editedBox is the .bloom-editable that the user edited. This is called a moment after the
+    // edit, so the focus may be somewhere else by then.
     updateMarkupAsync(editedBox: HTMLElement): Promise<() => void>;
     isUpdateMarkupAsync(): boolean; // should return true if updateMarkupAsync should be called and awaited instead of updateMarkup.
     // called when a new page is displayed or the tool starts running (called after showTool completes).

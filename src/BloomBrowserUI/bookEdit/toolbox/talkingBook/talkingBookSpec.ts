@@ -93,10 +93,7 @@ describe("talking book tests", () => {
             div2Element.focus();
 
             // System under test - TalkingBook.updateMarkupAsync() is called after typing
-            // The focus decides only when the edited box is not a recordable text box.
-            const doUpdate = await tbTool.updateMarkupAsync(
-                getFrameElementById("page", "page1")!,
-            );
+            const doUpdate = await tbTool.updateMarkupAsync(div2Element);
             doUpdate();
 
             // Verification
@@ -108,8 +105,8 @@ describe("talking book tests", () => {
         // BL-17462: the markup pass runs half a second after the typing stops, and by then the
         // focus may have moved on, such as to the Format dialog that the box's gear opens. The
         // pass must still mark up the box that was typed in, or its text is never offered for
-        // recording.
-        it("marks up the box that was typed in after the focus has moved out of it", async () => {
+        // recording, but it leaves the highlight (and with it the focus) where it is.
+        it("marks up the box that was typed in after the focus has moved out of it, leaving the highlight where it is", async () => {
             setNoAudioFilesPresent();
             const recordedBox =
                 '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">This page was recorded.</span></p></div></div>';
@@ -138,7 +135,8 @@ describe("talking book tests", () => {
 
             expect(
                 theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
-            ).toBe("div2");
+                "The highlight should stay on the box it was on.",
+            ).toBe("div1");
             expect(
                 getAudioSentenceSpans("div2").map(
                     (sentence) => sentence.textContent,
