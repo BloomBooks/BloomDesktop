@@ -228,6 +228,28 @@ export function getCurrentAnswerAnimation(
     return getAnswerAnimations(kind).find((a) => a.gifFileName === stockName);
 }
 
+// On a drag game page, each answer's sound is the one that comes with the page's GIF for that
+// answer: a stock animation's own sound, or, for any other picture or none, Bloom's default sound
+// (no attribute). Whatever sound the page named before is forgotten. Returns the sounds the page
+// names now that it did not name before, which the book needs copies of.
+export function matchAnswerSoundsToGifs(page: HTMLElement): string[] {
+    const newlyNamed: string[] = [];
+    for (const kind of ["correct", "wrong"] as SoundType[]) {
+        const attribute = `data-${kind}-sound`;
+        const soundId = getCurrentAnswerAnimation(page, kind)?.soundId;
+        if (page.getAttribute(attribute) === (soundId ?? null)) {
+            continue;
+        }
+        if (soundId) {
+            page.setAttribute(attribute, soundId);
+            newlyNamed.push(soundId);
+        } else {
+            page.removeAttribute(attribute);
+        }
+    }
+    return newlyNamed;
+}
+
 // Make the page show `animation` for its kind of answer, and play its sound.
 // If the page has a GIF for that answer, its picture changes, and the new one is as big as the
 // old one's longer side; otherwise a new GIF for that answer goes in the middle of the page.

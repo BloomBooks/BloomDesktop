@@ -66,6 +66,7 @@ import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
 import { AnswerAnimationChooser } from "./AnswerAnimationChooser";
+import { matchAnswerSoundsToGifs } from "./answerAnimations";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
@@ -1445,11 +1446,7 @@ const DragActivityControls: React.FunctionComponent<{
                 <CorrectWrongControls
                     soundType="correct"
                     instructionsL10nKey="EditTab.Toolbox.DragActivity.CorrectInstructions"
-                    whenTheAnswerIsSubKey="CorrectSound"
                     classToAddToItems="drag-item-correct"
-                    soundOptions={correctSoundOptions}
-                    currentSound={correctSoundId}
-                    onSoundItemChosen={onSoundItemChosen}
                     setBuiltInSound={setBuiltInSound}
                 />
             )}
@@ -1461,11 +1458,7 @@ const DragActivityControls: React.FunctionComponent<{
                     <CorrectWrongControls
                         soundType="wrong"
                         instructionsL10nKey="EditTab.Toolbox.DragActivity.WrongInstructions"
-                        whenTheAnswerIsSubKey="WrongSound"
                         classToAddToItems="drag-item-wrong"
-                        soundOptions={wrongSoundOptions}
-                        currentSound={wrongSoundId}
-                        onSoundItemChosen={onSoundItemChosen}
                         setBuiltInSound={setBuiltInSound}
                     />
                 )
@@ -1574,11 +1567,7 @@ const SoundControls: React.FunctionComponent<{
 const CorrectWrongControls: React.FunctionComponent<{
     soundType: SoundType;
     instructionsL10nKey: string;
-    whenTheAnswerIsSubKey: string;
     classToAddToItems: string;
-    soundOptions: { label: string; id: string; divider: boolean }[];
-    currentSound: string;
-    onSoundItemChosen: (soundType: SoundType, value: string) => void;
     // Sets the sound to one of Bloom's own (for an answer animation that Bloom ships).
     setBuiltInSound: (soundType: SoundType, soundId: string) => void;
 }> = (props) => {
@@ -1620,16 +1609,10 @@ const CorrectWrongControls: React.FunctionComponent<{
                 >
                     <Instructions l10nKey={props.instructionsL10nKey} />
                 </div>
+                {/* No sound menu here: each answer's sound is the one that comes with its GIF. */}
                 <AnswerAnimationChooser
                     kind={props.soundType}
                     setBuiltInSound={props.setBuiltInSound}
-                />
-                <SoundControls
-                    soundType={props.soundType}
-                    whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}
-                    soundOptions={props.soundOptions}
-                    currentSound={props.currentSound}
-                    onSoundItemChosen={props.onSoundItemChosen}
                 />
             </div>
         </div>
@@ -1991,6 +1974,14 @@ export function setActiveDragActivityTab(tab: number) {
     // Non-drag games can still pass through this API during page setup. Force Start mode there
     // so drag-only positioning logic (for Correct/Wrong/Play) cannot mutate their canvas elements.
     let effectiveTab = isDragActivityPage ? tab : startTabIndex;
+    if (isDragActivityPage) {
+        // A drag game's answer sounds are the ones that come with its answer GIFs. Matching them
+        // here covers the page loading and every tab, Play included; a save matches them on its
+        // copy of the page too (removeToolMarkupFromPageClone).
+        matchAnswerSoundsToGifs(page).forEach(
+            (soundId) => void copyBuiltInSoundAsync(soundId),
+        );
+    }
     // Play is not available while image descriptions are showing (see the note above isGamePageInPlay); this
     // catches a page load that would restore it.
     if (

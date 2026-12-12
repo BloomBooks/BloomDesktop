@@ -47,6 +47,7 @@ import {
     IAnswerAnimation,
     kAnswerAnimations,
     makeSquareAroundCenter,
+    matchAnswerSoundsToGifs,
 } from "./answerAnimations";
 
 function stock(gifFileName: string): IAnswerAnimation {
@@ -312,6 +313,61 @@ describe("applyAnswerAnimation", () => {
     });
 });
 
+describe("matchAnswerSoundsToGifs", () => {
+    it("gives each answer the sound of its stock animation, forgetting the sound chosen before", () => {
+        const page = makePage(
+            gifCanvasElement("alien-sparklers.gif", "drag-item-correct") +
+                gifCanvasElement("owl-falls1.gif", "drag-item-wrong"),
+        );
+        page.setAttribute("data-correct-sound", "correct_yay_pixabay.webm");
+        page.setAttribute("data-wrong-sound", "my own sound.mp3");
+
+        const newlyNamed = matchAnswerSoundsToGifs(page);
+
+        expect(page.getAttribute("data-correct-sound")).toBe(
+            "correct_alienSparklers.mp3",
+        );
+        expect(page.getAttribute("data-wrong-sound")).toBe(
+            "wrong_owlFalls.mp3",
+        );
+        expect(newlyNamed).toEqual([
+            "correct_alienSparklers.mp3",
+            "wrong_owlFalls.mp3",
+        ]);
+    });
+
+    it("leaves Bloom's default sound for the author's own GIF, and for no GIF", () => {
+        const page = makePage(
+            gifCanvasElement("my%20dancing%20goat.gif", "drag-item-correct"),
+        );
+        page.setAttribute("data-correct-sound", "correct_alienSparklers.mp3");
+        page.setAttribute("data-wrong-sound", "wrong_owlFalls.mp3");
+        expect(getAnswerGifImg(page, "wrong")).toBeUndefined();
+
+        const newlyNamed = matchAnswerSoundsToGifs(page);
+
+        expect(page.hasAttribute("data-correct-sound")).toBe(false);
+        expect(page.hasAttribute("data-wrong-sound")).toBe(false);
+        expect(newlyNamed).toEqual([]);
+    });
+
+    it("names nothing new when the sounds already match the GIFs", () => {
+        const page = makePage(
+            gifCanvasElement("smiling-flowers.gif", "drag-item-correct"),
+        );
+        page.setAttribute(
+            "data-correct-sound",
+            "correct_tada-fanfare-a_pixabay.webm",
+        );
+
+        expect(matchAnswerSoundsToGifs(page)).toEqual([]);
+        expect(page.getAttribute("data-correct-sound")).toBe(
+            "correct_tada-fanfare-a_pixabay.webm",
+        );
+        expect(page.hasAttribute("data-wrong-sound")).toBe(false);
+    });
+});
+
 describe("makeSquareAroundCenter", () => {
     it("makes a tall box a square as wide as it is tall, with the same center", () => {
         const box = document.createElement("div");
@@ -361,9 +417,10 @@ describe("kAnswerAnimations", () => {
         }
     });
 
-    // The tab's sound menu lists the sounds folder's files that start with "correct_" or "wrong_"
-    // (getSoundFilesAsync), so a sound named for the other kind would not show as the current one.
-    it("gives each animation a sound that its tab's sound menu lists", () => {
+    // The older quizzes' sound menus list the sounds folder's files that start with "correct_" or
+    // "wrong_" (getSoundFilesAsync), so each animation's sound must be named for its answer to be
+    // offered for that answer there.
+    it("names each animation's sound for its answer, as the quizzes' sound menus expect", () => {
         for (const animation of kAnswerAnimations) {
             expect(animation.soundId, animation.gifFileName).toMatch(
                 new RegExp(`^${animation.kind}_`),

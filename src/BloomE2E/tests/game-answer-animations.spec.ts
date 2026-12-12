@@ -5,7 +5,8 @@
 // correct_alienSparklers.mp3 in the book. Switching to the flowers and back again leaves the
 // alien the size it first had and adds no second copy of its GIF. On the Wrong tab, choosing the
 // dizzy alien puts alien-eye-spins.gif and wrong_alienEyeSpins.mp3 in the book and leaves the
-// right-answer GIF alone. In the BloomPUB preview, which is Bloom Player itself, answering right
+// right-answer GIF alone; deleting that GIF puts the wrong answer back to Bloom's default sound, since
+// a page's answer sounds are the ones its answer GIFs bring. In the BloomPUB preview, which is Bloom Player itself, answering right
 // shows the alien and plays its sound.
 
 import * as fs from "node:fs";
@@ -20,6 +21,10 @@ import {
     waitForPreviewTurnToFinish,
 } from "../helpers/bloomPlayer";
 import { goToPage } from "../helpers/bookMaking";
+import {
+    deleteCanvasElement,
+    selectCanvasElementAt,
+} from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     clickGameTab,
@@ -194,6 +199,30 @@ test("choosing an answer animation brings its sound, in Edit and in the BloomPUB
             expect(
                 await getGameSound(page, "correct"),
                 "Choosing a wrong-answer animation should leave the correct sound as it was",
+            ).toBe(kAlien.sound);
+        },
+    );
+
+    await step(
+        "Delete the wrong-answer GIF: the wrong answer goes back to Bloom's default sound",
+        async () => {
+            await selectCanvasElementAt(
+                gamePageInEditTab(page).locator(answerGifSelector("wrong")),
+                "the wrong-answer GIF",
+            );
+            await deleteCanvasElement(page);
+            // The page's answer sounds follow its GIFs as each game tab is shown.
+            await clickGameTab(page, "Correct");
+            await expect
+                .poll(() => getGameSound(page, "wrong"), {
+                    timeout: slowed(15000),
+                    message:
+                        "With no wrong-answer GIF, the page should play Bloom's default wrong sound.",
+                })
+                .toBe("default");
+            expect(
+                await getGameSound(page, "correct"),
+                "Deleting the wrong-answer GIF should leave the correct sound as it was",
             ).toBe(kAlien.sound);
         },
     );

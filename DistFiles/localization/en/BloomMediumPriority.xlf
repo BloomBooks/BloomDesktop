@@ -386,7 +386,7 @@
       <trans-unit id="EditTab.Toolbox.DragActivity.AnimationSetsSound" translate="no">
         <source xml:lang="en">Each animation comes with its own sound.</source>
         <note>ID: EditTab.Toolbox.DragActivity.AnimationSetsSound</note>
-        <note>Shown under a row of animations in the Game tool. Picking an animation also changes the "Correct Sound" or "Wrong Sound" setting below it.</note>
+        <note>Shown under a row of animations in the Game tool. Picking an animation also sets the sound the game plays for that answer; there is no separate sound setting.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Animation.SmilingFlowers" translate="no">
         <source xml:lang="en">Flowers</source>
