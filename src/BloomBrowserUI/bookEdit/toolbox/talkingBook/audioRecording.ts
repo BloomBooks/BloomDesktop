@@ -155,6 +155,11 @@ export function getAudioRecorder(): IAudioRecorder {
 // Focused: See "actively focused."
 // Selected: Means that the element is selected, e.g. it will be highlighted during the next stable state. However, it might not be currently highlighted YET.
 
+// How far apart two lengths of the same recording may be and still count as the same length
+// (AudioRecording.noteDuration). Bloom's C# and the browser measured the same .mp3 files 0.024 s
+// to 0.051 s apart; an mp3 frame at 44.1 kHz lasts 0.026 s.
+const kDurationToleranceSeconds = 0.06;
+
 // A sentence that was marked up for audio before a text box is split into sentences again:
 // its span's id and recording checksum, and where the span's text starts and ends in the box's text.
 interface SavedRecording {
@@ -1572,12 +1577,39 @@ export default class AudioRecording implements IAudioRecorder {
     // However, for older documents that don't have this, just playing them all will add the new info...
     // or even just stepping through with Next.
     private durationChanged(): void {
+        const isNewRecording = this.awaitingNewRecording;
         this.awaitingNewRecording = false;
 
         const current = this.getCurrentAudioSentence();
         if (current) {
             const player = this.getMediaPlayer();
-            current.setAttribute("data-duration", player.duration.toString());
+            if (isNewRecording) {
+                this.writeDuration(current, player.duration);
+            } else {
+                this.noteDuration(current, player.duration);
+            }
+        }
+    }
+
+    // Writes the length of an element's recording (data-duration), unless the element already has
+    // a length within kDurationToleranceSeconds of it. Bloom's C# fills in a missing length when it
+    // saves the page (Book.AddMissingAudioDurations), and it measures an .mp3 a few hundredths of a
+    // second longer than the browser does, because it counts the encoder's delay and padding.
+    // Writing the browser's length over the C# one would change the page, so that Bloom saves it
+    // again with nothing visible changed.
+    private noteDuration(element: HTMLElement, duration: number): void {
+        const existing = Number(element.getAttribute("data-duration") ?? NaN);
+        if (Math.abs(existing - duration) < kDurationToleranceSeconds) {
+            return;
+        }
+        this.writeDuration(element, duration);
+    }
+
+    private writeDuration(element: HTMLElement, duration: number): void {
+        const value = duration.toString();
+        // Writing the same value again would still make the page send a new snapshot to Bloom.
+        if (element.getAttribute("data-duration") !== value) {
+            element.setAttribute("data-duration", value);
         }
     }
 
@@ -1603,11 +1635,7 @@ export default class AudioRecording implements IAudioRecorder {
         ) {
             return;
         }
-        const duration = player.duration.toString();
-        // Writing the same value again would still make the page send a new snapshot to Bloom.
-        if (current.getAttribute("data-duration") !== duration) {
-            current.setAttribute("data-duration", duration);
-        }
+        this.noteDuration(current, player.duration);
     }
 
     // Returns the audio-sentence corresponding to audio-current
