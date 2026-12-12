@@ -5,6 +5,28 @@ const mocks = vi.hoisted(() => ({
     pageScale: 1,
     // Each call to getFeatureStatusAsync, so a test can choose when it answers.
     featureStatusReplies: [] as Array<(status: { enabled: boolean }) => void>,
+    // Each time something started reading the page's narration aloud.
+    narrationStarts: 0,
+}));
+
+vi.mock("../talkingBook/audioRecording", () => ({
+    // The real one plays the page's recordings through the toolbox's #player.
+    default: class {
+        public setupForListen() {}
+        public stopListen() {}
+        public listenAsync(): Promise<void> {
+            mocks.narrationStarts++;
+            return Promise.resolve();
+        }
+    },
+}));
+
+vi.mock("bloom-player", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("bloom-player")>()),
+    // The real one moves the picture every animation frame.
+    TransformBasedAnimator: class {
+        public startAnimation() {}
+    },
 }));
 
 vi.mock("../../../react_components/featureStatus", () => ({
@@ -43,6 +65,11 @@ vi.mock("../../js/bloomImages", () => ({
 vi.mock("../../../utils/shared", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../utils/shared")>()),
     getPageIframeDocument: () => document,
+    getBloomPageElement: () => document.querySelector(".bloom-page"),
+    getPageIFrame: () => ({
+        src: "http://localhost/bloom/book/page.htm",
+        contentWindow: { scrollX: 0, scrollY: 0, scrollTo: () => {} },
+    }),
     isXmatterPage: () => false,
 }));
 
@@ -101,26 +128,40 @@ async function newPageReadyAndWait(tool: MotionTool) {
     await answerFeatureStatus();
 }
 
+const kCanvas =
+    "<div class='bloom-canvas' data-initialrect='0 0 0.5 0.5' data-finalrect='0.25 0.25 0.5 0.5'><img src='picture.png'></div>";
+
+// Puts pageHtml in the document, with a 400x300 canvas, and makes a tool on it with its control.
+function makeTool(pageHtml: string): {
+    tool: MotionTool;
+    control: FakeMotionControl;
+} {
+    globalThis.ResizeObserver = class {
+        /** Does nothing: these tests change the canvas size themselves. */
+        public observe() {}
+        /** Does nothing, as observe() does. */
+        public disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    mocks.pageScale = 1;
+    mocks.featureStatusReplies.length = 0;
+    mocks.narrationStarts = 0;
+    document.body.innerHTML = pageHtml;
+    setCanvasSize(400, 300);
+    const tool = new MotionTool();
+    const control = new FakeMotionControl();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (tool as any).setRootControl(control);
+    return { tool, control };
+}
+
 describe("MotionTool.newPageReady", () => {
     let tool: MotionTool;
     let control: FakeMotionControl;
 
     beforeEach(() => {
-        globalThis.ResizeObserver = class {
-            /** Does nothing: these tests change the canvas size themselves. */
-            public observe() {}
-            /** Does nothing, as observe() does. */
-            public disconnect() {}
-        } as unknown as typeof ResizeObserver;
-        mocks.pageScale = 1;
-        mocks.featureStatusReplies.length = 0;
-        document.body.innerHTML =
-            "<div class='bloom-page'><div class='bloom-canvas' data-initialrect='0 0 0.5 0.5' data-finalrect='0.25 0.25 0.5 0.5'><img src='picture.png'></div></div>";
-        setCanvasSize(400, 300);
-        tool = new MotionTool();
-        control = new FakeMotionControl();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (tool as any).setRootControl(control);
+        ({ tool, control } = makeTool(
+            `<div class='bloom-page'>${kCanvas}</div>`,
+        ));
     });
 
     afterEach(() => {
@@ -207,5 +248,46 @@ describe("MotionTool.newPageReady", () => {
         const newStartRect = document.getElementById("animationStart");
         expect(newStartRect).not.toBeNull();
         expect(newStartRect).not.toBe(startRect);
+    });
+});
+
+describe("MotionTool's Preview of a page that starts music", () => {
+    let tool: MotionTool;
+    let control: FakeMotionControl;
+
+    beforeEach(async () => {
+        ({ tool, control } = makeTool(
+            `<div class='bloom-page' data-backgroundaudio='song.mp3'>${kCanvas}</div><audio id='pzMusicPlayer'></audio>`,
+        ));
+        await newPageReadyAndWait(tool);
+    });
+
+    afterEach(() => {
+        if (control.state.playing) {
+            // Stops the preview, and the timeout that would stop it later.
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (tool as any).toggleMotionPreviewPlaying();
+        }
+        document.body.innerHTML = "";
+    });
+
+    it("with Voice and Music ticked, plays the music and starts reading the narration once", () => {
+        control.setState({ previewVoice: true, previewMusic: true });
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (tool as any).toggleMotionPreviewPlaying();
+
+        expect(control.state.playing).toBe(true);
+        const music = document.getElementById(
+            "pzMusicPlayer",
+        ) as HTMLMediaElement;
+        expect(
+            music.getAttribute("src"),
+            "the Preview should play the page's music",
+        ).toContain("audio/song.mp3");
+        expect(
+            mocks.narrationStarts,
+            "a second reading would start the first recording over",
+        ).toBe(1);
     });
 });

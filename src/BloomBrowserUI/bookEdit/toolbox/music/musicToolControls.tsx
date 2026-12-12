@@ -279,6 +279,31 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
             setPlayState(false);
             return;
         }
+        MusicToolControls.playMusicFile(player, audioFileName);
+        // Play the audio during animation
+        this.narrationPlayer = new AudioRecording();
+        this.narrationPlayer.setupForListen();
+        this.narrationPlayer.listenAsync();
+        setPlayState(true);
+    }
+
+    /**
+     * Play the page's music from its start in `player`, without the narration that
+     * previewBackgroundMusic reads with it. Does nothing if the page starts no music.
+     */
+    public static playPageMusic(player: HTMLMediaElement) {
+        const audioFileName = ToolboxToolReactAdaptor.getBloomPageAttrDecoded(
+            this.musicAttrName,
+        );
+        if (audioFileName) {
+            MusicToolControls.playMusicFile(player, audioFileName);
+        }
+    }
+
+    private static playMusicFile(
+        player: HTMLMediaElement,
+        audioFileName: string,
+    ) {
         const bookSrc = getPageIFrame().src;
         const index = bookSrc.lastIndexOf("/");
         const bookFolderUrl = bookSrc.substring(0, index + 1);
@@ -292,11 +317,6 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
         );
         player.volume = this.getPlayerVolumeFromAttributeOnPage(audioFileName);
         player.play();
-        // Play the audio during animation
-        this.narrationPlayer = new AudioRecording();
-        this.narrationPlayer.setupForListen();
-        this.narrationPlayer.listenAsync();
-        setPlayState(true);
     }
 
     public pausePlaying() {

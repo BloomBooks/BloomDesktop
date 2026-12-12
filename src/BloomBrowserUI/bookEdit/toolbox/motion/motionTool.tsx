@@ -944,12 +944,19 @@ export class MotionTool extends ToolboxToolReactAdaptor {
             this.narrationPlayer.listenAsync(bloomCanvasToAnimate);
         }
         if (rootControl.state.previewMusic) {
-            MusicToolControls.previewBackgroundMusic(
-                this.getPlayer(),
-                // Enhance: implement pause, by adding playing to state.
-                () => false,
-                (playing) => undefined,
-            );
+            if (rootControl.state.previewVoice) {
+                // The narration started above is the only reading: a second one would share the
+                // toolbox's #player and start the first recording over.
+                MusicToolControls.playPageMusic(this.getPlayer());
+            } else {
+                // The music preview reads the narration too, though Voice is not ticked (BL-6034).
+                MusicToolControls.previewBackgroundMusic(
+                    this.getPlayer(),
+                    // Enhance: implement pause, by adding playing to state.
+                    () => false,
+                    (playing) => undefined,
+                );
+            }
         }
         this.stopPreviewTimeout = window.setTimeout(
             () => {
