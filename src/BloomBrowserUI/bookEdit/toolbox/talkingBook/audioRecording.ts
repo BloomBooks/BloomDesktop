@@ -3442,8 +3442,9 @@ export default class AudioRecording implements IAudioRecorder {
         // Basic outline:
         // * This function gets called when the user types something
         // * First, see if we should update the Current Highlight to the element with the active focus instead.
-        // * If the edited box is not the current one (after any move to the focus), just bring its markup up to date.
-        // * Otherwise, change the HTML markup with the audio-sentence classes, ids, etc.
+        // * If the edited box is not the current one (after any move to the focus), bring its markup up to date;
+        //   if the highlight did not move, that is all.
+        // * Change the current box's HTML markup with the audio-sentence classes, ids, etc.
         // * Adjust the Current Highlight appropriately.
         const editables = this.getRecordableDivs(true, false);
         if (editables.length === 0) {
@@ -3455,17 +3456,22 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         // First, see if we should update the Current Highlight to the element with the active focus instead.
-        await this.moveCurrentTextboxIfNeededAsync();
+        const movedHighlight = await this.moveCurrentTextboxIfNeededAsync();
         const currentTextBox = this.getCurrentTextBox();
 
         // This runs a moment after the typing stops, and by then the person may have moved on
         // from the box they edited, such as to the Format dialog or into another box (BL-17462).
         // The edited box's markup must still catch up, or its text is never offered for
-        // recording; but the highlight, and the focus that moving it would take, stay where the
-        // person now is.
-        if (editedBox !== currentTextBox && editables.includes(editedBox)) {
-            const updateEditedBox =
-                await this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox);
+        // recording, but the highlight is not moved back to it (that would take the focus from
+        // where the person now is). If the highlight did not move in this pass, only Next and
+        // Back are refreshed; if it moved to the focused box, the usual path below handles that
+        // box and brings every button up to date.
+        const editedBoxIsElsewhere =
+            editedBox !== currentTextBox && editables.includes(editedBox);
+        const updateEditedBox = editedBoxIsElsewhere
+            ? await this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox)
+            : () => {};
+        if (editedBoxIsElsewhere && !movedHighlight) {
             return () => {
                 updateEditedBox();
                 // The new sentences may give Next or Back somewhere to go. Only those two are
@@ -3492,6 +3498,7 @@ export default class AudioRecording implements IAudioRecorder {
             await this.tryGetUpdateMarkupForTextBoxActionAsync(currentTextBox);
 
         return async () => {
+            updateEditedBox();
             // Save the index (position) of the highlighted sentence among its siblings
             // before markup changes the DOM.  IDs are regenerated when text changes, so
             // we use ordinal position instead — it survives ordinary edits.
