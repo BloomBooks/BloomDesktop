@@ -199,9 +199,11 @@ namespace Bloom.web.controllers
             // POST body is the full path of a file or folder, and it makes the NEXT file or folder
             // chooser Bloom would open answer with that path instead of showing a native dialog,
             // which hangs a run (see AUTOMATION-DEBT.md, "Native OS dialogs hang automation").
-            // Every one of Bloom's choosers goes through BloomOpenFileDialog or
-            // BloomFolderChooser, and both consume the same armed path, so this covers choosing a
-            // video, an image file, a spreadsheet, a reader file or a folder alike. Arming the
+            // Every one of Bloom's choosers goes through BloomOpenFileDialog, BloomFolderChooser
+            // or the Save File dialog of MiscUtils.GetOutputFilePathOutsideCollectionFolder, and
+            // all of them consume the same armed path, so this covers choosing a video, an image
+            // file, a spreadsheet, a reader file or a folder, and naming the file that a save
+            // command writes, alike. Arming the
             // answer rather than short-circuiting the feature means the test still drives the real
             // UI and Bloom still runs all of its post-dialog code: for a video, the copy into the
             // book folder, the ffmpeg re-encode, the progress dialog and the update of the video
