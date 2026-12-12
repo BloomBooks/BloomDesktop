@@ -257,8 +257,10 @@ export async function doThroughOneProblemDialog(
         action,
         !!bloomQuitsWithPid,
         async ({ page: dialogPage, shown }) => {
+            // Closed through the dialog's own page, which stays open when the action's page does
+            // not (the Choose Collection dialog closes as it opens a collection).
             if (!bloomQuitsWithPid) {
-                await closeReactDialog(page);
+                await closeReactDialog(dialogPage);
                 await waitForProblemDialogToGo(dialogPage, shown);
                 return shown;
             }
@@ -269,7 +271,7 @@ export async function doThroughOneProblemDialog(
             // Bloom quits as soon as the dialog closes, which may be before it answers: a dropped
             // connection is all that may go wrong with the close. Any other failure (an error
             // status, no Bloom listening) means the close did not happen.
-            await closeReactDialog(page).catch((error: unknown) => {
+            await closeReactDialog(dialogPage).catch((error: unknown) => {
                 if (!isDroppedConnection(error)) throw error;
             });
             await expect

@@ -127,6 +127,11 @@ namespace Bloom
         // Only accepted together with --e2e; see ExperimentalFeatures.TokensOfEnabledFeatures.
         internal static string StartupExperimentalFeatures { get; private set; }
 
+        // Dialogs that --e2e otherwise keeps from showing and that an e2e run asked to see, passed
+        // as --e2e-show-dialogs <comma-separated names>, or null when none were asked for. Only
+        // accepted together with --e2e; see E2eShownDialogs for the names.
+        internal static string StartupE2eShownDialogs { get; private set; }
+
         // Control port of the dev launcher (scripts/watchBloomExe.mjs) that started
         // this Bloom, passed as --launcher-port. When present, DevLauncher watches for
         // pending C# changes and offers a dev-only toast that asks the launcher to
@@ -823,6 +828,7 @@ namespace Bloom
             BloomSettingsProvider.SetUserSettingsFolder(null);
             RunningE2eTests = false;
             StartupExperimentalFeatures = null;
+            StartupE2eShownDialogs = null;
 
             // Collected here and handed to BloomSettingsProvider only once the whole command line
             // has been accepted, so a rejected launch never owns a settings folder: Main reports
@@ -890,6 +896,14 @@ namespace Bloom
                         value => StartupExperimentalFeatures = value,
                         out errorMessage
                     )
+                    || TryHandleStartupStringArgument(
+                        args,
+                        ref i,
+                        "--e2e-show-dialogs",
+                        () => StartupE2eShownDialogs,
+                        value => StartupE2eShownDialogs = value,
+                        out errorMessage
+                    )
                     || TryHandleUserSettingsFolderArgument(
                         args,
                         ref i,
@@ -914,6 +928,14 @@ namespace Bloom
                 errorMessage = "Bloom only accepts --experimental-features together with --e2e.";
                 return Array.Empty<string>();
             }
+            if (StartupE2eShownDialogs != null && !RunningE2eTests)
+            {
+                errorMessage = "Bloom only accepts --e2e-show-dialogs together with --e2e.";
+                return Array.Empty<string>();
+            }
+            errorMessage = E2eShownDialogs.FindUnknownName(StartupE2eShownDialogs);
+            if (errorMessage != null)
+                return Array.Empty<string>();
 
             StartupUserSettingsFolder = userSettingsFolder;
             BloomSettingsProvider.SetUserSettingsFolder(userSettingsFolder);
@@ -1621,6 +1643,8 @@ namespace Bloom
                     forwarded.Add(
                         "--experimental-features " + QuoteArgument(StartupExperimentalFeatures)
                     );
+                if (StartupE2eShownDialogs != null)
+                    forwarded.Add("--e2e-show-dialogs " + QuoteArgument(StartupE2eShownDialogs));
             }
             return string.Join(" ", forwarded);
         }
@@ -2451,13 +2475,14 @@ namespace Bloom
                 originalError
             );
 
-            if (RunningE2eTests)
+            if (E2eShownDialogs.IsHidden(E2eShownDialogs.CollectionLoadError))
             {
                 // No human is present during an e2e run to dismiss the dialog below, and each
                 // occurrence would file an error report. Put the cause where the test harness
                 // captures Bloom's output, then quit: without a collection the only thing left
-                // would be the collection chooser, which the harness cannot drive either, and a
-                // Bloom that exits before serving the collection is what fails the test. (BL-16802)
+                // would be the collection chooser, and a Bloom that exits before serving the
+                // collection is what fails the test. (BL-16802) A test of the notice itself asks
+                // for it with --e2e-show-dialogs, and closes it.
                 Console.Error.WriteLine(
                     $"Error loading collection (e2e): {errorFilePath}{Environment.NewLine}{originalError}"
                 );
