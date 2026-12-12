@@ -208,14 +208,15 @@ function describeBlockedLaunch(
     lockPath: string,
     waitedMs: number,
 ): string {
-    const why =
-        live === "not yet"
-            ? `its deadline had passed before it first tried`
-            : live
-              ? `another e2e Bloom on this machine was still starting: ${live.what}, test ` +
-                `process ${live.pid}, starting since ${new Date(live.since).toISOString()}, ` +
-                `giving up at ${new Date(live.until).toISOString()}`
-              : `the machine's startup lock file could not be read or cleared`;
+    let why: string;
+    if (live === "not yet")
+        why = `its deadline had passed before it first tried`;
+    else if (live)
+        why =
+            `another e2e Bloom on this machine was still starting: ${live.what}, test ` +
+            `process ${live.pid}, starting since ${new Date(live.since).toISOString()}, ` +
+            `giving up at ${new Date(live.until).toISOString()}`;
+    else why = `the machine's startup lock file could not be read or cleared`;
     return (
         `This launch waited ${Math.round(waitedMs / 1000)}s for its turn to start Bloom and its ` +
         `deadline came first, so it never started its own Bloom: ${why}. Two Blooms ` +
