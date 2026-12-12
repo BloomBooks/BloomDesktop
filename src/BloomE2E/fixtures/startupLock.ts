@@ -108,41 +108,39 @@ export async function takeStartupLock(
         } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
         }
+        // Undefined when the file vanished since the create, or cannot be read this moment (on
+        // Windows, while another process has it open); either way, look again after the delay.
         const holder = readHolder(lockPath);
-        if (!holder) continue; // it was deleted between our attempt and the read
-        if (isStale(holder, options.isAlive)) {
+        const live =
+            holder && !isStale(holder, options.isAlive) ? holder : undefined;
+        if (holder && !live) {
             // Delete only the lock we judged: another waiter may have replaced it a moment ago.
             // Between this read and the delete there is a window of a few milliseconds in which
             // that can still happen, and then two Blooms start together, which is only slow.
             deleteLockHeldBy(lockPath, holder.token);
-            continue;
+        } else if (live && waitedFor?.token !== live.token) {
+            waitedFor = live;
+            options.onWait?.(live);
         }
-        if (!waitedFor || waitedFor.token !== holder.token) {
-            waitedFor = holder;
-            options.onWait?.(holder);
-        }
-        if (Date.now() >= options.until) {
+        // Every pass, whatever the file did, ends here, so nothing can keep a launch past its
+        // deadline or keep it from yielding. After a stale lock, the next try comes at once.
+        if (Date.now() >= options.until)
             throw new Error(
-                `Another e2e Bloom on this machine was still starting when this launch's ` +
-                    `deadline came, so this launch never started its own Bloom. Two Blooms ` +
-                    `cold-starting together slow each other down, so launches on one machine ` +
-                    `take turns (fixtures/startupLock.ts).\n` +
-                    `  waited ${Math.round((Date.now() - startedWaiting) / 1000)}s for: ` +
-                    `${holder.what}\n` +
-                    `  its test process: ${holder.pid}, starting since ` +
-                    `${new Date(holder.since).toISOString()}, gives up at ` +
-                    `${new Date(holder.until).toISOString()}\n` +
-                    `  lock file: ${lockPath}`,
+                describeBlockedLaunch(
+                    live,
+                    lockPath,
+                    Date.now() - startedWaiting,
+                ),
             );
-        }
-        await delay(pollMs);
+        await delay(holder && !live ? 0 : pollMs);
     }
 }
 
 /**
- * The holder that the lock file names, or undefined when there is no lock file. A file that cannot
- * be read as a holder is one being written this moment (or left half-written by a crash): it counts
- * as held by an unknown process since the file was last written, so it goes stale by age alone.
+ * The holder that the lock file names, or undefined when there is no lock file or it cannot be
+ * read at all. A file that reads but not as a holder is one being written this moment (or left
+ * half-written by a crash): it counts as held by an unknown process since the file was last
+ * written, so it goes stale by age alone.
  */
 function readHolder(lockPath: string): IStartupLockHolder | undefined {
     let text: string;
@@ -193,6 +191,29 @@ function deleteLockHeldBy(lockPath: string, token: string): void {
     try {
         fs.rmSync(lockPath, { force: true });
     } catch {
-        // Another process has it open this moment; it will judge the lock stale itself.
+        // Another process has it open this moment; the next pass judges the lock again.
     }
+}
+
+/**
+ * Why a launch whose deadline came while it waited for the lock never started its Bloom: `live` is
+ * the launch it was waiting for, or undefined when the lock file could not be read or cleared.
+ */
+function describeBlockedLaunch(
+    live: IStartupLockHolder | undefined,
+    lockPath: string,
+    waitedMs: number,
+): string {
+    const why = live
+        ? `another e2e Bloom on this machine was still starting: ${live.what}, test process ` +
+          `${live.pid}, starting since ${new Date(live.since).toISOString()}, giving up at ` +
+          `${new Date(live.until).toISOString()}`
+        : `the machine's startup lock file could not be read or cleared`;
+    return (
+        `This launch waited ${Math.round(waitedMs / 1000)}s for its turn to start Bloom and its ` +
+        `deadline came first, so it never started its own Bloom: ${why}. Two Blooms ` +
+        `cold-starting together slow each other down, so launches on one machine take turns ` +
+        `(fixtures/startupLock.ts).\n` +
+        `  lock file: ${lockPath}`
+    );
 }

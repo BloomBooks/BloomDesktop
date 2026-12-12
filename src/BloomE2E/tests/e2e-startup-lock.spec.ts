@@ -112,10 +112,19 @@ for (const [why, holder] of [
 test("a launch whose deadline comes while it waits fails, naming the launch it waited for", async () => {
     writeOthersLock({});
     await expect(take("mine", { until: Date.now() + 200 })).rejects.toThrow(
-        /Another e2e Bloom on this machine was still starting[\s\S]*C:\/other-worktree\/output\/Debug\/Bloom\.exe/,
+        /another e2e Bloom on this machine was still starting: C:\/other-worktree\/output\/Debug\/Bloom\.exe/,
     );
     // The other launch's lock is left as it was.
     expect(holderInFile().token).toBe("someone-else");
+});
+
+test("a lock file that cannot be read at all still lets the launch's deadline end the wait", async () => {
+    // A folder where the lock file should be: creating it fails as "already exists", and reading
+    // it fails every time, as a file that another process keeps open can on Windows.
+    fs.mkdirSync(lockPath);
+    await expect(take("mine", { until: Date.now() + 200 })).rejects.toThrow(
+        /the machine's startup lock file could not be read or cleared/,
+    );
 });
 
 test("letting go after another launch took the lock over leaves that launch's lock alone", async () => {
@@ -126,7 +135,7 @@ test("letting go after another launch took the lock over leaves that launch's lo
     expect(holderInFile().token).toBe("the-new-holder");
 });
 
-test("a lock file that cannot be read counts as held until it is old", async () => {
+test("a lock file that cannot be parsed counts as held until it is old", async () => {
     fs.writeFileSync(lockPath, "");
     const watch = watchForWaiting();
     const lock = take("mine", { onWait: watch.onWait });
