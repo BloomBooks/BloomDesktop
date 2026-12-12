@@ -72,11 +72,10 @@ export function getCurrentRightAnswerAnimation(
 }
 
 // Make the page show `animation` when the answer is right, and play its sound.
-// If the page has a right-answer GIF, its picture changes (undoably, like any change of picture),
-// and the new one is as big as the old one's longer side; otherwise a new right-answer GIF goes in
-// the middle of the page. setCorrectSound is the Game
-// tool's way of setting the right-answer sound, which also copies the sound into the book and
-// plays it.
+// If the page has a right-answer GIF, its picture changes, and the new one is as big as the old
+// one's longer side; otherwise a new right-answer GIF goes in the middle of the page.
+// setCorrectSound is the Game tool's way of setting the right-answer sound, which also copies the
+// sound into the book and plays it.
 export async function applyRightAnswerAnimation(
     page: HTMLElement,
     animation: IRightAnswerAnimation,
@@ -104,9 +103,11 @@ export async function applyRightAnswerAnimation(
         } else {
             img = addRightAnswerGif(page);
         }
+        // Not undoable: Undo restores only the picture, and would leave the new sound. Choosing
+        // the other animation puts back both.
         pageExports.changeImageByElement(img, {
             ...imageInfo,
-            undoable: "true",
+            undoable: "false",
         });
         setCorrectSound(animation.soundId);
     } finally {
@@ -130,15 +131,19 @@ export function makeSquareAroundCenter(canvasElement: HTMLElement): void {
     style.height = `${side}px`;
 }
 
-// Add a right-answer GIF in the middle of the page's canvas and return its img.
+// Add a right-answer GIF, square and half as big as the page's canvas's shorter side, in the
+// middle of the canvas, and return its img. (The picture that goes in it then sets its shape.)
 function addRightAnswerGif(page: HTMLElement): HTMLImageElement {
     const bloomCanvas = page.querySelector<HTMLElement>(".bloom-canvas")!;
-    const rect = bloomCanvas.getBoundingClientRect();
-    const canvasElement = getCanvasElementManager()!.addCanvasElement(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-        "image",
-    )!;
+    const side =
+        Math.min(bloomCanvas.offsetWidth, bloomCanvas.offsetHeight) / 2;
+    const canvasElement =
+        getCanvasElementManager()!.addPictureCanvasElementToCanvas(
+            bloomCanvas,
+            (bloomCanvas.offsetWidth - side) / 2,
+            (bloomCanvas.offsetHeight - side) / 2,
+            { width: side, height: side },
+        );
     canvasElement.classList.add("bloom-gif", "drag-item-correct");
     return canvasElement.querySelector<HTMLImageElement>(
         ".bloom-imageContainer img",

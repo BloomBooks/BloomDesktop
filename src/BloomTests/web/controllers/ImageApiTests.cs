@@ -456,6 +456,27 @@ namespace BloomTests.web.controllers
                     ImageApi.IsGamesTemplateStockGif(copiedAlien),
                     "A copy of the Games template's alien GIF is stock"
                 );
+                // The numbered copy the Game tool makes when the book already has another file
+                // under the stock name.
+                var numberedAlien = Path.Combine(bookFolder.Path, "alien-sparklers1.gif");
+                File.Copy(stockAlien, numberedAlien);
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(numberedAlien),
+                    "A numbered copy of the Games template's alien GIF is stock"
+                );
+                var numberedSmile = Path.Combine(bookFolder.Path, "smiling-flowers2.gif");
+                File.Copy(stockSmile, numberedSmile);
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(numberedSmile),
+                    "A numbered copy of the Games template's flowers is stock"
+                );
+                var usersNumbered = Path.Combine(usersSadFolder, "alien-sparklers3.gif");
+                using (var bitmap = new Bitmap(4, 4))
+                    bitmap.Save(usersNumbered, ImageFormat.Gif);
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(usersNumbered),
+                    "A GIF of the user's own with a numbered stock name gets credited"
+                );
                 var usersAlien = Path.Combine(usersSadFolder, "alien-sparklers.gif");
                 using (var bitmap = new Bitmap(4, 4))
                     bitmap.Save(usersAlien, ImageFormat.Gif);

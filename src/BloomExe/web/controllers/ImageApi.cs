@@ -66,16 +66,21 @@ namespace Bloom.web.controllers
         /// the bytes also recognizes the copies that older versions of the template put in books,
         /// whose embedded license text differs; and a GIF of the user's own is still credited,
         /// whether it replaced a stock one or merely shares its name. A template GIF that credits
-        /// nobody (alien-sparklers.gif) is recognized by its bytes instead.
+        /// nobody (alien-sparklers.gif) is recognized by its bytes instead, and so is a numbered
+        /// copy (alien-sparklers1.gif) that the Game tool made when the stock name was taken.
         /// Internal for testing.
         /// </summary>
         internal static bool IsGamesTemplateStockGif(string pathInBook)
         {
-            var templateFile = GetGamesTemplateGifPath(Path.GetFileName(pathInBook));
+            var fileName = Path.GetFileName(pathInBook);
+            var stockName = WithoutCopyNumber(fileName);
+            var templateFile = GetGamesTemplateGifPath(stockName);
             if (templateFile == null)
                 return false;
             var stockCreator = RobustFileIO.MetadataFromFile(templateFile).Creator;
-            if (string.IsNullOrEmpty(stockCreator))
+            // A numbered copy is one that AddGamesTemplateGifToBookFolder made because the book
+            // already had a different file under the stock name.
+            if (stockName != fileName || string.IsNullOrEmpty(stockCreator))
                 return HaveSameBytes(pathInBook, templateFile);
             return RobustFileIO.MetadataFromFile(pathInBook).Creator == stockCreator;
         }
@@ -149,16 +154,14 @@ namespace Bloom.web.controllers
             string bookFolderPath
         )
         {
+            var stockName = Path.GetFileName(templatePath);
             var baseName = Path.GetFileNameWithoutExtension(templatePath);
             var extension = Path.GetExtension(templatePath);
-            var namesThisMayHaveGiven = new Regex(
-                "^" + Regex.Escape(baseName) + @"\d*" + Regex.Escape(extension) + "$",
-                RegexOptions.IgnoreCase
-            );
             var existingCopy = Directory
                 .EnumerateFiles(bookFolderPath, baseName + "*" + extension)
                 .FirstOrDefault(path =>
-                    namesThisMayHaveGiven.IsMatch(Path.GetFileName(path))
+                    WithoutCopyNumber(Path.GetFileName(path))
+                        .Equals(stockName, StringComparison.OrdinalIgnoreCase)
                     && HaveSameBytes(path, templatePath)
                 );
             if (existingCopy != null)
@@ -168,6 +171,18 @@ namespace Bloom.web.controllers
             return name;
         }
 
+        /// <summary>
+        /// The name of a GIF without the number that ImageUtils.GetUnusedFilename adds to make a
+        /// copy's name unique: "alien-sparklers1.gif" becomes "alien-sparklers.gif".
+        /// </summary>
+        private static string WithoutCopyNumber(string gifFileName)
+        {
+            return Regex.Replace(gifFileName, @"\d+(\.gif)$", "$1", RegexOptions.IgnoreCase);
+        }
+
+        /// <summary>
+        /// Whether the two files hold the same bytes.
+        /// </summary>
         private static bool HaveSameBytes(string path1, string path2)
         {
             return new FileInfo(path1).Length == new FileInfo(path2).Length

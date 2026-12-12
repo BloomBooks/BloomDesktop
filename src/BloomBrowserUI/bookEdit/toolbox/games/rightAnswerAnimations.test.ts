@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
     changeImageByElement: vi.fn(),
     addRequestPageContentDelay: vi.fn(),
     removeRequestPageContentDelay: vi.fn(),
-    addCanvasElement: vi.fn(),
+    addPictureCanvasElementToCanvas: vi.fn(),
 }));
 
 vi.mock("../../../utils/bloomApi", async (importOriginal) => ({
@@ -32,7 +32,7 @@ vi.mock("../canvas/canvasElementPageBridge", async (importOriginal) => ({
         typeof import("../canvas/canvasElementPageBridge")
     >()),
     getCanvasElementManager: () => ({
-        addCanvasElement: mocks.addCanvasElement,
+        addPictureCanvasElementToCanvas: mocks.addPictureCanvasElementToCanvas,
     }),
 }));
 
@@ -152,7 +152,7 @@ describe("applyRightAnswerAnimation", () => {
                 copyright: "",
                 creator: "",
                 license: "",
-                undoable: "true",
+                undoable: "false",
             },
         );
         expect(setCorrectSound).toHaveBeenCalledWith(
@@ -162,7 +162,7 @@ describe("applyRightAnswerAnimation", () => {
         expect(boxWhenPictureChanged).toBe(
             "left: 221px; top: 70px; width: 230px; height: 230px;",
         );
-        expect(mocks.addCanvasElement).not.toHaveBeenCalled();
+        expect(mocks.addPictureCanvasElementToCanvas).not.toHaveBeenCalled();
         // A save must wait while the change is under way, and not after.
         expect(mocks.addRequestPageContentDelay).toHaveBeenCalledTimes(1);
         expect(mocks.removeRequestPageContentDelay).toHaveBeenCalledWith(
@@ -188,7 +188,11 @@ describe("applyRightAnswerAnimation", () => {
             gifCanvasElement("sad-face.gif", "drag-item-wrong"),
         );
         expect(getRightAnswerGifImg(page)).toBeUndefined();
-        mocks.addCanvasElement.mockImplementation(() => {
+        const bloomCanvas = page.querySelector<HTMLElement>(".bloom-canvas")!;
+        // jsdom does no layout, so give the canvas the size a page would.
+        Object.defineProperty(bloomCanvas, "offsetWidth", { value: 600 });
+        Object.defineProperty(bloomCanvas, "offsetHeight", { value: 400 });
+        mocks.addPictureCanvasElementToCanvas.mockImplementation(() => {
             const holder = document.createElement("div");
             holder.innerHTML = `<div class="bloom-canvas-element"><div class="bloom-imageContainer"><img src="placeHolder.png"></div></div>`;
             const canvasElement = holder.firstElementChild as HTMLElement;
@@ -198,8 +202,14 @@ describe("applyRightAnswerAnimation", () => {
 
         await applyRightAnswerAnimation(page, alien, vi.fn());
 
-        expect(mocks.addCanvasElement).toHaveBeenCalledTimes(1);
-        expect(mocks.addCanvasElement.mock.calls[0][2]).toBe("image");
+        // A square half as big as the canvas's shorter side, in its middle, whether or not that
+        // middle is scrolled into view.
+        expect(mocks.addPictureCanvasElementToCanvas).toHaveBeenCalledWith(
+            bloomCanvas,
+            200,
+            100,
+            { width: 200, height: 200 },
+        );
         const added = getRightAnswerGifImg(page);
         expect(added).toBeDefined();
         expect(mocks.changeImageByElement.mock.calls[0][0]).toBe(added);
