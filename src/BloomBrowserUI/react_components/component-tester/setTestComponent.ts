@@ -11,6 +11,7 @@
 
 import { Page } from "@playwright/test";
 import { ComponentRenderRequest } from "./componentTypes";
+import { gotoDevServer } from "./gotoDevServer";
 import { bypassLocalization } from "../../lib/localizationManager/localizationManager";
 
 bypassLocalization(true);
@@ -52,8 +53,9 @@ export async function setTestComponent<TProps>(
         (window as any).__TEST_ELEMENT__ = JSON.parse(json);
     }, elementJson);
 
-    // Navigate to the dev server. A lost connection is diagnosed by the `test` of playwrightTest.ts.
-    await page.goto("/");
+    // Navigate to the dev server, getting over a connect that the runner refused. A lost connection
+    // is diagnosed by the `test` of playwrightTest.ts.
+    await gotoDevServer(page, "/");
 
     // Wait for React to render
     await page.waitForLoadState("load");
