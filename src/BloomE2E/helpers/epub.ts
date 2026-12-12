@@ -13,9 +13,10 @@
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Frame, type Page } from "@playwright/test";
-import { apiPost, getUiString } from "./api";
+import { getUiString } from "./api";
 import { readZip, type IArchiveEntry } from "./bulkBloomPub";
 import { selectPublishDestination } from "./publish";
+import { armFileChooser } from "./talkingBook";
 import { slowed } from "../fixtures/slowMode";
 
 /** The ePUB screen's preview, and the folder whose ePUB it shows. */
@@ -271,7 +272,8 @@ async function openEpubScreen(page: Page): Promise<void> {
  * Open the ePUB screen, answer Bloom's Save As dialog with `filePath` (through e2e/nextFileToChoose,
  * so the dialog never shows), click its Save... button, and wait until Bloom is done and has
  * written the file. Returns the bytes of the saved ePUB. `filePath` must not exist yet, and its
- * folder must; Bloom checks both, as the dialog would, and fails the save otherwise.
+ * folder must. Bloom checks both, as the dialog would, but a failure there shows here only as a
+ * timeout, so the first is checked here too, before Save... is clicked.
  */
 export async function saveEpub(page: Page, filePath: string): Promise<Buffer> {
     if (fs.existsSync(filePath))
@@ -279,12 +281,7 @@ export async function saveEpub(page: Page, filePath: string): Promise<Buffer> {
             `${filePath} exists already; give saveEpub a new path.`,
         );
     await openEpubScreen(page);
-    await apiPost(
-        page,
-        "e2e/nextFileToChoose",
-        Path.resolve(filePath),
-        "text/plain",
-    );
+    await armFileChooser(page, Path.resolve(filePath));
     await page.getByTestId("PublishTab.Save").click();
     // Bloom writes the zip after the dialog closes (EpubMaker.ZipAndSaveEpub). A zip's directory
     // is the last thing written, so the file is whole once readZip can read it.

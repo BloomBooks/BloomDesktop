@@ -434,37 +434,11 @@ namespace Bloom.Utils
             var repeat = false;
             do
             {
-                if (TryTakeSavePathForE2eTests(filter, out var armedPath))
-                    destFileName = armedPath;
-                else
-                    using (var dlg = new System.Windows.Forms.SaveFileDialog())
-                    {
-                        dlg.AddExtension = true;
-                        dlg.DefaultExt = defaultExtension;
-                        dlg.FileName = initialFilename;
-                        dlg.Filter = filter;
-                        // True so the dialog does not leave the process's current working directory
-                        // wherever the user browsed; see the comment in BloomOpenFileDialog's
-                        // constructor (BL-16577). Where the dialog opens is controlled by
-                        // InitialDirectory below, not by this.
-                        dlg.RestoreDirectory = true;
-                        dlg.OverwritePrompt = true;
-                        dlg.InitialDirectory = initialFolder;
-                        dlg.FileOk += (sender, args) =>
-                        {
-                            // Truly enforce the filter. See BL-12929 and BL-13552.
-                            if (
-                                !MiscUI.BloomOpenFileDialog.DoubleCheckFileFilter(
-                                    dlg.Filter,
-                                    dlg.FileName
-                                )
-                            )
-                                args.Cancel = true;
-                        };
-                        if (DialogResult.Cancel == dlg.ShowDialog())
-                            return null;
-                        destFileName = dlg.FileName;
-                    }
+                destFileName = TryTakeSavePathForE2eTests(filter, out var armedPath)
+                    ? armedPath
+                    : AskForSaveFilePath(initialFolder, initialFilename, defaultExtension, filter);
+                if (destFileName == null)
+                    return null;
                 string collectionFolder;
                 repeat = IsFolderInsideBloomCollection(
                     Path.GetDirectoryName(destFileName),
@@ -486,6 +460,42 @@ namespace Bloom.Utils
         }
 
         /// <summary>
+        /// Show the native Save File dialog, opening in initialFolder with initialFilename
+        /// suggested, and return the path the person chose, or null if they canceled.
+        /// </summary>
+        private static string AskForSaveFilePath(
+            string initialFolder,
+            string initialFilename,
+            string defaultExtension,
+            string filter
+        )
+        {
+            using (var dlg = new System.Windows.Forms.SaveFileDialog())
+            {
+                dlg.AddExtension = true;
+                dlg.DefaultExt = defaultExtension;
+                dlg.FileName = initialFilename;
+                dlg.Filter = filter;
+                // True so the dialog does not leave the process's current working directory
+                // wherever the user browsed; see the comment in BloomOpenFileDialog's
+                // constructor (BL-16577). Where the dialog opens is controlled by
+                // InitialDirectory below, not by this.
+                dlg.RestoreDirectory = true;
+                dlg.OverwritePrompt = true;
+                dlg.InitialDirectory = initialFolder;
+                dlg.FileOk += (sender, args) =>
+                {
+                    // Truly enforce the filter. See BL-12929 and BL-13552.
+                    if (!MiscUI.BloomOpenFileDialog.DoubleCheckFileFilter(dlg.Filter, dlg.FileName))
+                        args.Cancel = true;
+                };
+                if (DialogResult.Cancel == dlg.ShowDialog())
+                    return null;
+                return dlg.FileName;
+            }
+        }
+
+        /// <summary>
         /// Under --e2e, take the path that a test armed through e2e/nextFileToChoose (see
         /// BloomOpenFileDialog.SetNextPathToChooseInE2eTests) as the answer to a Save File dialog,
         /// so that the caller saves there without a native dialog, which would hang the run.
@@ -493,7 +503,7 @@ namespace Bloom.Utils
         /// the filter refuses, a folder that does not exist, or a file that exists already (which
         /// the dialog would have asked about) is a bug in the test, not a chosen file.
         /// </summary>
-        internal static bool TryTakeSavePathForE2eTests(string filter, out string path)
+        private static bool TryTakeSavePathForE2eTests(string filter, out string path)
         {
             if (!MiscUI.BloomOpenFileDialog.TryTakeNextPathToChooseInE2eTests(out path))
                 return false;

@@ -91,6 +91,18 @@ namespace BloomTests.MiscUI
             }
         }
 
+        /// <summary>
+        /// Run the save commands' "Save File" step for an ePUB, as Publish > ePUB's Save... does,
+        /// with suggestedPath as the name that the dialog would suggest.
+        /// </summary>
+        private static string SaveAsEpub(string suggestedPath)
+        {
+            return Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
+                suggestedPath,
+                "ePUB files|*.epub"
+            );
+        }
+
         [Test]
         public void GetOutputFilePath_ArmedUnderE2e_ReturnsThatPathAndDisarms()
         {
@@ -101,10 +113,7 @@ namespace BloomTests.MiscUI
                 BloomOpenFileDialog.SetNextPathToChooseInE2eTests(path);
 
                 Assert.That(
-                    Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
-                        Path.Combine(folder.Path, "Suggested.epub"),
-                        "ePUB files|*.epub"
-                    ),
+                    SaveAsEpub(Path.Combine(folder.Path, "Suggested.epub")),
                     Is.EqualTo(path)
                 );
                 Assert.That(
@@ -125,10 +134,7 @@ namespace BloomTests.MiscUI
                     Path.Combine(folder.Path, "My Book.pdf")
                 );
                 Assert.Throws<ArgumentException>(() =>
-                    Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
-                        Path.Combine(folder.Path, "Suggested.epub"),
-                        "ePUB files|*.epub"
-                    )
+                    SaveAsEpub(Path.Combine(folder.Path, "Suggested.epub"))
                 );
             }
         }
@@ -140,12 +146,7 @@ namespace BloomTests.MiscUI
             using (var file = TempFile.WithExtension(".epub"))
             {
                 BloomOpenFileDialog.SetNextPathToChooseInE2eTests(file.Path);
-                Assert.Throws<ArgumentException>(() =>
-                    Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
-                        file.Path,
-                        "ePUB files|*.epub"
-                    )
-                );
+                Assert.Throws<ArgumentException>(() => SaveAsEpub(file.Path));
             }
         }
 
@@ -157,10 +158,7 @@ namespace BloomTests.MiscUI
                 Path.Combine(Path.GetTempPath(), "BloomOpenFileDialogTests-missing", "My Book.epub")
             );
             Assert.Throws<DirectoryNotFoundException>(() =>
-                Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
-                    Path.Combine(Path.GetTempPath(), "Suggested.epub"),
-                    "ePUB files|*.epub"
-                )
+                SaveAsEpub(Path.Combine(Path.GetTempPath(), "Suggested.epub"))
             );
         }
 
