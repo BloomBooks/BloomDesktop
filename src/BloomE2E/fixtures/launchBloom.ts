@@ -1410,8 +1410,10 @@ async function startBloomOn(
         }
     } catch (error) {
         // Kill the Bloom we started before letting go of the lock, so that another suite's start
-        // never overlaps the end of this failed one. killProcessTree waits for the kill.
-        killProcessTree([bloomProcess.pid].filter(isPid));
+        // never overlaps the end of this failed one. killProcessTree waits for the kill. A Bloom
+        // that has exited is left alone: Windows may already have given its process id to an
+        // unrelated process.
+        if (!exitStatus) killProcessTree([bloomProcess.pid].filter(isPid));
         throw error;
     } finally {
         startupLock.release();
