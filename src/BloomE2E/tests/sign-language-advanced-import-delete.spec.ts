@@ -18,7 +18,7 @@ import {
 } from "../helpers/bookMaking";
 import {
     closeExplorerShowing,
-    closeNewExplorerWindowsOnFolder,
+    closeExplorerWindowsOnFolder,
     openFolderInExplorer,
     wasMovedToRecycleBinSince,
 } from "../helpers/fileExplorer";
@@ -144,6 +144,6 @@ test("the Sign Language tool's Show in Folder selects the video when its folder 
             `With ${explorer.folder} already open in File Explorer, Show in Folder did not select the video in any window showing it`,
         ).toEqual([videoPath.toLowerCase()]);
     } finally {
-        await closeNewExplorerWindowsOnFolder(videoFolder, [], slowed(5000));
+        await closeExplorerWindowsOnFolder(videoFolder, slowed(5000));
     }
 });

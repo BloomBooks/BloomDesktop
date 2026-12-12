@@ -96,11 +96,74 @@ namespace Bloom.ToPalaso
         }
 
         /// <summary>
+        /// One request that Bloom made, under --e2e, to open something outside itself: which method
+        /// was asked (SafeStartInFront, StartInFront, ShowFileInExplorerInFront or
+        /// HelpLauncher.Show), what it was asked to open (an address, a file, a folder, a program
+        /// or a help file), and the arguments or help topic that went with it, if any.
+        /// </summary>
+        public class E2eStart
+        {
+            public string Method { get; set; }
+            public string Target { get; set; }
+            public string Arguments { get; set; }
+        }
+
+        private static readonly object s_e2eStartsLock = new object();
+        private static readonly List<E2eStart> s_e2eStarts = new List<E2eStart>();
+
+        /// <summary>
+        /// Under --e2e (Program.RunningE2eTests), note a request to open something outside Bloom, so
+        /// that a test can read it over the e2e/startedOutsideBloom endpoint (E2eTestingApi). A test
+        /// cannot see the system browser or another program, so this list is the only place where it
+        /// can see where a command or link sent the user. Does nothing in a normal run.
+        /// Returns whether it recorded the request, that is, whether Bloom is running under --e2e.
+        /// </summary>
+        public static bool RecordStartForE2eTests(
+            string method,
+            string target,
+            string arguments = null
+        )
+        {
+            if (!Program.RunningE2eTests)
+                return false;
+            lock (s_e2eStartsLock)
+                s_e2eStarts.Add(
+                    new E2eStart
+                    {
+                        Method = method,
+                        Target = target,
+                        Arguments = arguments,
+                    }
+                );
+            return true;
+        }
+
+        /// <summary>
+        /// Every request that RecordStartForE2eTests noted since Bloom started or since the last
+        /// ClearStartsForE2eTests, oldest first.
+        /// </summary>
+        public static E2eStart[] GetStartsForE2eTests()
+        {
+            lock (s_e2eStartsLock)
+                return s_e2eStarts.ToArray();
+        }
+
+        public static void ClearStartsForE2eTests()
+        {
+            lock (s_e2eStartsLock)
+                s_e2eStarts.Clear();
+        }
+
+        /// <summary>
         /// Safely start the process when the program code merely supplies the URL (or a command).
+        /// Under --e2e, it records the request (RecordStartForE2eTests) and starts nothing, so that
+        /// a test run opens no browser tab or other program on the machine.
         /// </summary>
         public static void SafeStartInFront(string urlOrCmd)
         {
             LogDebugInfo($"DEBUG SafeStartInFront(\"{urlOrCmd}\")");
+            if (RecordStartForE2eTests(nameof(SafeStartInFront), urlOrCmd))
+                return;
             var windowMap = GetAllWindows();
             var processList = Process.GetProcesses();
 
@@ -139,10 +202,14 @@ namespace Bloom.ToPalaso
         /// <summary>
         /// Start the file explorer on the parent folder of the given file/folder, selecting the given
         /// file/folder, and moving the file explorer window to the foreground if possible.
+        /// Under --e2e, it records the request (RecordStartForE2eTests) and still opens File
+        /// Explorer: whether Explorer ends up with the item selected depends on Windows (see
+        /// EnsureSelectedInExplorer), and e2e tests read the real window to check that.
         /// </summary>
         public static void ShowFileInExplorerInFront(string path)
         {
             LogDebugInfo($"DEBUG ShowFileInExplorerInFront(\"{path}\")");
+            RecordStartForE2eTests(nameof(ShowFileInExplorerInFront), path);
             var processList = Process.GetProcesses();
             var windowMap = GetAllWindows();
             // Before the request, so that it can tell the window that the request opens from the others.
@@ -332,11 +399,13 @@ namespace Bloom.ToPalaso
 
         /// <summary>
         /// Safely start the process when the program code explicitly invokes "xdg-open" (on Linux)
-        /// or another command.
+        /// or another command. Under --e2e, it records the request and starts nothing.
         /// </summary>
         public static void SafeStartInFront(string command, string arguments)
         {
             LogDebugInfo($"DEBUG SafeStartInFront(\"{command}\", \"{arguments}\")");
+            if (RecordStartForE2eTests(nameof(SafeStartInFront), command, arguments))
+                return;
             var windowMap = GetAllWindows();
             var processList = Process.GetProcesses();
             SIL.Program.Process.SafeStart(command, arguments);
@@ -344,9 +413,21 @@ namespace Bloom.ToPalaso
             BringDesiredWindowToFront("", processList, windowMap);
         }
 
+        /// <summary>
+        /// Start the process and bring its window to the front. Under --e2e, it records the
+        /// request and starts nothing.
+        /// </summary>
         public static void StartInFront(ProcessStartInfo startInfo)
         {
             LogDebugInfo($"DEBUG StartInFront(\"{startInfo}\")");
+            if (
+                RecordStartForE2eTests(
+                    nameof(StartInFront),
+                    startInfo.FileName,
+                    startInfo.Arguments
+                )
+            )
+                return;
             var processList = Process.GetProcesses();
             var windowMap = GetAllWindows();
             Process.Start(startInfo);

@@ -5,14 +5,21 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 using Bloom.Api;
+using Bloom.ToPalaso;
 using SIL.IO;
 
 namespace Bloom
 {
     public class HelpLauncher
     {
+        /// <summary>
+        /// Open Bloom.chm at its start page. Under --e2e this also records the request
+        /// (ProcessExtra.RecordStartForE2eTests), and still opens the help viewer, whose page an
+        /// e2e test reads to check that the topic exists in the help file.
+        /// </summary>
         public static void Show(Control parent)
         {
+            ProcessExtra.RecordStartForE2eTests("HelpLauncher.Show", "Bloom.chm");
             // Help.ShowHelp() obeys the current environment, which includes LD_LIBRARY_PATH on Linux.
             // This can prevent Bloom Help from displaying web sites if firefox is not the default browser.
             // (External links do exist when viewing help, even though most links are internal to the help
@@ -37,8 +44,13 @@ namespace Bloom
             Show(parent, "Bloom.chm", topic);
         }
 
+        /// <summary>
+        /// Open the help file at the topic. Under --e2e this also records the request, as
+        /// Show(Control) does.
+        /// </summary>
         public static void Show(Control parent, string helpFileName, string topic)
         {
+            ProcessExtra.RecordStartForE2eTests("HelpLauncher.Show", helpFileName, topic);
             // See the comments above related to BL-5993.
             var libpath = Environment.GetEnvironmentVariable("LD_LIBRARY_PATH");
             if (!String.IsNullOrEmpty(libpath))

@@ -10,9 +10,9 @@
 // progress box ("Creating files in <folder>..."). It empties that folder first (TemporaryFolder),
 // and every Bloom of the same Windows user shares it, so a person's own bulk export may still be
 // sitting there. makeAllBloomPubs therefore moves any folder already there aside before Make, reads
-// what Bloom made into memory, and puts the person's folder back. Bloom then opens the folder in
-// File Explorer (BulkBloomPubCreator, also under --e2e), and makeAllBloomPubs closes that window,
-// and no Explorer window that was open before Make, before it touches the folder.
+// what Bloom made into memory, and puts the person's folder back. Bloom then asks to open the
+// folder for the person (BulkBloomPubCreator), which under --e2e opens no window, and
+// makeAllBloomPubs checks that it asked (helpers/startedOutsideBloom.ts).
 //
 // A .bloombundle is an uncompressed tar of the .bloompub files and the .bloomshelf file
 // (BloomTarArchive); a .bloompub is a zip. Bloom Reader reads both, so readBloomBundle and
@@ -23,11 +23,11 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { expect, type Locator, type Page } from "@playwright/test";
-import {
-    closeNewExplorerWindowsOnFolder,
-    listExplorerWindowHandles,
-} from "./fileExplorer";
 import { realClick } from "./realClick";
+import {
+    forgetStartedOutsideBloom,
+    getStartedOutsideBloom,
+} from "./startedOutsideBloom";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
 
@@ -146,7 +146,7 @@ async function makeAllBloomPubsInto(
     page: Page,
 ): Promise<IMakeAllBloomPubsResult> {
     const dialog = bulkBloomPubDialog(page);
-    const explorerWindowsBefore = await listExplorerWindowHandles();
+    await forgetStartedOutsideBloom(page);
     await realClick(dialog.getByRole("button", { name: "Make", exact: true }));
     await expect(
         dialog,
@@ -173,20 +173,29 @@ async function makeAllBloomPubsInto(
     // Compared as real paths: the temp folder may be named in its short 8.3 form on one side.
     const realPath = (path: string) =>
         fs.existsSync(path) ? fs.realpathSync.native(path).toLowerCase() : path;
-    if (realPath(folder) !== realPath(OUTPUT_FOLDER)) {
+    const outputFolder = realPath(OUTPUT_FOLDER);
+    if (realPath(folder) !== outputFolder) {
         throw new Error(
             `Bloom made the files in ${folder}, not in ${OUTPUT_FOLDER}, the folder this helper ` +
                 "protects and reads.",
         );
     }
-    // Bloom opens the folder in File Explorer once it is done: close that window, and only that
-    // one. Explorer names the folder by its long path. This is cleanup, so finding no window
-    // does not fail the export.
-    await closeNewExplorerWindowsOnFolder(
-        fs.realpathSync.native(OUTPUT_FOLDER),
-        explorerWindowsBefore,
-        slowed(15000),
-    );
+    // Once it is done, Bloom asks to open the folder for the person (ProcessExtra.SafeStartInFront),
+    // which under --e2e records the request and opens no window.
+    await expect
+        .poll(
+            async () =>
+                (await getStartedOutsideBloom(page)).some(
+                    (start) =>
+                        start.method === "SafeStartInFront" &&
+                        realPath(start.target) === outputFolder,
+                ),
+            {
+                timeout: slowed(15000),
+                message: `Make All BloomPUBs did not ask to open ${OUTPUT_FOLDER} once it was done`,
+            },
+        )
+        .toBe(true);
 
     const progressDialog = page
         .getByRole("dialog")
