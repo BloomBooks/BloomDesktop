@@ -82,20 +82,29 @@ function runTypeChecker() {
     if (result.error) {
         throw result.error;
     }
-    return (result.stdout || "") + (result.stderr || "");
+    return {
+        output: (result.stdout || "") + (result.stderr || ""),
+        status: result.status,
+    };
 }
 
 // Matches "path/to/file.ts(12,34): error TS1016: message".
 const DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.+)$/;
 
-function main() {
-    const output = runTypeChecker();
+// Returns the blunder-class diagnostics in one run's output, or null when the
+// checker checked nothing. tsgo exits non-zero whenever it reports any error,
+// the tolerated kinds included, so only a non-zero exit with no diagnostic at
+// all means that it did not run (with node_modules missing, the Windows shell
+// only says that tsgo.cmd "is not recognized").
+function findBlunders(output, status) {
+    let sawDiagnostic = false;
     const failures = [];
     for (const rawLine of output.split(/\r?\n/)) {
         const match = DIAGNOSTIC.exec(rawLine.trim());
         if (!match) {
             continue;
         }
+        sawDiagnostic = true;
         const file = match[1].replace(/\\/g, "/");
         if (file.includes("node_modules/")) {
             continue;
@@ -111,6 +120,22 @@ function main() {
             code,
             message: match[5],
         });
+    }
+    if (status !== 0 && !sawDiagnostic) {
+        return null;
+    }
+    return failures;
+}
+
+function main() {
+    const { output, status } = runTypeChecker();
+    const failures = findBlunders(output, status);
+    if (failures === null) {
+        console.error(
+            `The type checker (${tsgoBin}) exited with status ${status} without reporting any diagnostics, so it checked nothing. Its output:\n\n${output}\n` +
+                "If it could not be found, run pnpm install in src/BloomBrowserUI.",
+        );
+        process.exit(1);
     }
 
     if (failures.length === 0) {
@@ -135,4 +160,8 @@ function main() {
     process.exit(1);
 }
 
-main();
+if (require.main === module) {
+    main();
+}
+
+module.exports = { findBlunders };
