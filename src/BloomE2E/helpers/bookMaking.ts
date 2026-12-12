@@ -705,6 +705,25 @@ export async function getPages(page: Page): Promise<IBookPage[]> {
     return apiGetJson<IBookPage[]>(page, "e2e/pages");
 }
 
+/**
+ * The page of the selected book whose page-list caption is `caption`, such as "Title Page" or
+ * "Outside Back Cover". Throws, naming the captions the book has, when none matches.
+ */
+export async function findPageByCaption(
+    page: Page,
+    caption: string,
+): Promise<IBookPage> {
+    const pages = await getPages(page);
+    const found = pages.find((p) => p.caption === caption);
+    if (!found)
+        throw new Error(
+            `The book has no page captioned "${caption}". It has: ` +
+                pages.map((p) => `"${p.caption}"`).join(", ") +
+                ".",
+        );
+    return found;
+}
+
 /** The book's content pages: everything except the front and back matter. */
 export async function getContentPages(page: Page): Promise<IBookPage[]> {
     return (await getPages(page)).filter((p) => p.isContentPage);
