@@ -26,7 +26,7 @@ const kRegistrant: IRegistration = {
     usingFor: "Testing",
 };
 
-// The registration of whoever runs the suite (ProjectContext.AppDataPath).
+// The registration of whoever runs the suite (ProjectContext.MachineAppDataPath).
 const kUsersOwnRegistrationFile = registrationFileOf(
     Path.join(process.env.LOCALAPPDATA ?? "", "SIL", "Bloom"),
 );

@@ -94,6 +94,15 @@ user, and the fixture puts that Bloom's file back after the test (`fixtures/regi
 Bloom that `startJoiningBloom` starts on a join file gets a folder of its own, registered to User B
 unless the test names another user, or nobody.
 
+The folder also holds the rest of the Bloom's per-user data, `ProjectContext.AppDataPath`, which a
+Bloom that is given no folder keeps in `%LOCALAPPDATA%\SIL\Bloom`: the collections that installing a
+BloomPack writes (under `Collections`, which Bloom lists among the sources for new books), the
+xMatter packs installed there, the reader tools' word files and the CMYK color profiles. So a test
+may install a pack, or put a collection in `<userSettingsDir>/Collections`, without changing what
+other Blooms see. Two things stay in the machine's folder, since a run must share them: the user's
+service keys (`ServiceKeyStore`) and the Reading App Builder toolchain, a large download, with the
+signing keystore that is kept beside it.
+
 No Bloom the fixture launches sends analytics. A run is not a person using Bloom, so the fixture
 sets `FEEDBACK=off` for every Bloom it starts, whatever the variable is in your own shell; without
 it a Release build, which the nightly runs, would report every launch and every event of a test.

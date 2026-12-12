@@ -254,6 +254,57 @@ namespace BloomTests
         }
 
         /// <summary>
+        /// An --e2e Bloom given a --user-settings-folder keeps its per-user data (installed
+        /// collections and the rest of ProjectContext.AppDataPath) in that folder, so a test that
+        /// installs a BloomPack changes nothing that the developer's own Bloom or another run sees.
+        /// The user's service keys stay in the machine's folder, which the run must share.
+        /// </summary>
+        [Test]
+        public void ParseStartupPortArguments_E2eBloomKeepsItsAppDataInItsUserSettingsFolder()
+        {
+            var settingsFolder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "bloom-e2e-run-settings"
+            );
+            Program.ParseStartupPortArguments(
+                new[] { "--e2e", "--user-settings-folder", settingsFolder },
+                out var errorMessage
+            );
+            Assert.That(errorMessage, Is.Null, "Sanity check: the options parse");
+
+            Assert.That(ProjectContext.AppDataPath, Is.EqualTo(settingsFolder));
+            Assert.That(
+                ProjectContext.InstalledCollectionsPath,
+                Is.EqualTo(System.IO.Path.Combine(settingsFolder, "Collections"))
+            );
+            Assert.That(
+                System.IO.Path.GetDirectoryName(Bloom.Utils.ServiceKeyStore.FilePath),
+                Is.EqualTo(ProjectContext.MachineAppDataPath),
+                "The user's service keys stay in the machine's folder"
+            );
+        }
+
+        /// <summary>
+        /// A Bloom given a --user-settings-folder without --e2e keeps its per-user data in the
+        /// machine's folder, as every Bloom of every version does.
+        /// </summary>
+        [Test]
+        public void ParseStartupPortArguments_BloomWithoutE2eKeepsTheMachinesAppData()
+        {
+            var settingsFolder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "bloom-run-settings"
+            );
+            Program.ParseStartupPortArguments(
+                new[] { "--user-settings-folder", settingsFolder },
+                out var errorMessage
+            );
+            Assert.That(errorMessage, Is.Null, "Sanity check: the options parse");
+
+            Assert.That(ProjectContext.AppDataPath, Is.EqualTo(ProjectContext.MachineAppDataPath));
+        }
+
+        /// <summary>
         /// A Bloom given --user-settings-folder without --automation or --e2e keeps that folder
         /// when it restarts itself, so the copy reads the same user settings and registration
         /// rather than the user's own (BL-17201).

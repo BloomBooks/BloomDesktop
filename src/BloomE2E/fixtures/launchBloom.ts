@@ -20,6 +20,8 @@
 //     user.config, so a run would start from whatever the developer's Bloom, or the previous run,
 //     saved last, and leave its own changes behind for them. This way it starts from defaults, or
 //     from whatever a test puts in the folder first, and its settings die with the temp folder.
+//     An --e2e Bloom also keeps the rest of its per-user data (ProjectContext.AppDataPath, such
+//     as installed collections) there instead of in the machine's %LOCALAPPDATA%\SIL\Bloom.
 //  5. On a developer's machine every Bloom we launch gets --dont-disturb, so none of its windows
 //     takes the foreground or the keyboard from the developer while the run goes on. On CI it does
 //     not: nobody is at that screen, and a Bloom that activates its windows as it would for a user

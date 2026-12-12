@@ -3735,10 +3735,13 @@ namespace Bloom.Publish.Rab
             return Path.Combine(GetBloomOwnedRabToolchainRoot(), "android-sdk");
         }
 
+        // In the machine's folder even for an --e2e Bloom: the toolchain is a large download that
+        // every Bloom on the machine shares. The shared signing keystore lives under this root, so
+        // an --e2e Bloom shares it too.
         internal virtual string GetBloomOwnedRabToolchainRoot()
         {
             return Path.Combine(
-                Bloom.ProjectContext.GetBloomAppDataFolder(),
+                Bloom.ProjectContext.GetMachineBloomAppDataFolder(),
                 kBloomOwnedRabToolchainFolderName
             );
         }
