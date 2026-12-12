@@ -729,21 +729,18 @@ BL-16179.)
 
 ## Collection menu commands open Notepad and File Explorer
 
-Three commands of the collection's own menu on the Collections tab end by opening a window of
-another program, under `--e2e` and `--dont-disturb` too: Troubleshooting > Do Checks of All Books,
-when it finds a problem, and Rescue Missing Images, always, open their log in the program the
-machine opens `.txt` files with (`ProcessExtra.SafeStartInFront`, in `CollectionModel`), and Make
-Bloom Pack of Shell Books and Make Reader Template Bloom Pack show the new Bloom Pack in File
-Explorer (`ProcessExtra.ShowFileInExplorerInFront`, in `CollectionModel.MakeBloomPackWithUI`). The
-Bloom Packs are also named in Windows' own Save As dialog, which `helpers/nativeDialogs.ts` answers
-over UI Automation, and which Windows brings to the front whatever `--dont-disturb` says. So the
-test of those commands in `collection-menu.spec.ts` (Test Case ID 660) skips itself under
-`--dont-disturb` and runs only where Bloom may take the foreground: on CI, or with
-`BLOOM_E2E_DONT_DISTURB=0`. It reads the Bloom Packs and the book folder from disk, so nothing it
-checks depends on those windows. Cost: no unattended local run, and windows left open on the
-machine it ran on. Fix direction: for the logs and the folder, the `--e2e` recorder in
-`ProcessExtra` that "Help menu commands and links open the system browser, and nothing records it"
-proposes; and let `e2e/nextFileToChoose` (or a twin) answer
+Make Bloom Pack of Shell Books and Make Reader Template Bloom Pack, on the collection's own menu on
+the Collections tab, name the Bloom Pack in Windows' own Save As dialog, which
+`helpers/nativeDialogs.ts` answers over UI Automation, and which Windows brings to the front
+whatever `--dont-disturb` says. They then show the new Bloom Pack in File Explorer
+(`ProcessExtra.ShowFileInExplorerInFront`, in `CollectionModel.MakeBloomPackWithUI`), which still
+opens a window under `--e2e`, though `e2e/startedOutsideBloom` records the request. (The logs of
+Do Checks of All Books and Rescue Missing Images go through `ProcessExtra.SafeStartInFront`, which
+under `--e2e` only records them.) So the test of those commands in `collection-menu.spec.ts` (Test
+Case ID 660) skips itself under `--dont-disturb` and runs only where Bloom may take the foreground:
+on CI, or with `BLOOM_E2E_DONT_DISTURB=0`. It reads the Bloom Packs and the book folder from disk,
+so nothing it checks depends on those windows. Cost: no unattended local run, and windows left open
+on the machine it ran on. Fix direction: let `e2e/nextFileToChoose` (or a twin) answer
 `MiscUtils.GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no
 native window. (Found 2026-11-26 while automating Test Case ID 660.)
 
@@ -858,22 +855,6 @@ that asks for the first-install dialogs, with their buttons reachable over UI Au
 CDP. `LicenseDialog` hosts a browser and is opened in the legacy DPI scope, so it first needs the
 fix in "An `--e2e` Bloom crashes when it opens a legacy-DPI dialog that hosts a browser".
 (Found 2026-12-09 while evaluating Test Case ID 647.)
-
-## Help menu commands and links open the system browser, and nothing records it
-
-Most of the Help menu's commands (the ones that `HelpMenu.tsx` sends as `safeStartInFront`, and
-the training videos), and links such as the one to a YouTrack issue, go through
-`ProcessExtra.SafeStartInFront`, which starts the system browser (or another program) even under
-`--e2e`. The menu's Help item is different: `HelpLauncher.Show` opens
-Bloom.chm through WinForms `Help.ShowHelp`. A test cannot see where any of these went, and each
-run opens windows on the machine. Cost: Test Case IDs 657 ("Help Menu Commands") and 741 ("YouTrack Link Opens
-Browser") stay manual. Fix direction: under `--e2e`, have every method of `ProcessExtra` that
-starts another program (`SafeStartInFront`, `ShowFileInExplorerInFront`, `StartInFront`) record
-what it was asked to open, readable over an `E2eTestingApi` endpoint, instead of opening it, and
-have `HelpLauncher.Show` record the help topic the same way. That one recorder also covers the
-log files and File Explorer of "Collection menu commands open Notepad and File Explorer" (not its
-Save As dialog), the many Show in Explorer commands, and the page that the Sign in button opens.
-(Found 2026-12-09 while evaluating Test Case IDs 657 and 741.)
 
 ## The file chooser does not remember its folder under `--e2e`
 
