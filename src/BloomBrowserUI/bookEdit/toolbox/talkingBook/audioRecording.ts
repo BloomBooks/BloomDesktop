@@ -3466,12 +3466,13 @@ export default class AudioRecording implements IAudioRecorder {
         if (editedBox !== currentTextBox && editables.includes(editedBox)) {
             const updateEditedBox =
                 await this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox);
-            return async () => {
+            return () => {
                 updateEditedBox();
-                // The new sentences may give Next or Back somewhere to go, so refresh the
-                // buttons for the highlight as it stands, without moving it.
+                // The new sentences may give Next or Back somewhere to go. Only those two are
+                // refreshed: the person may already be recording or playing the highlighted
+                // box, and the other buttons show that.
                 if (this.highlightedElement) {
-                    await this.updateButtonStateAsync("record");
+                    this.updateNextAndBackButtons();
                 }
             };
         }
@@ -4498,6 +4499,20 @@ export default class AudioRecording implements IAudioRecorder {
         } else {
             this.setStatus("prev", Status.Disabled);
         }
+    }
+
+    // Brings Next and Back up to date with the sentences on the page, leaving every other button,
+    // and a Next that is already enabled or expected, as it is.
+    private updateNextAndBackButtons(): void {
+        if (!this.getNextAudioElement()) {
+            this.setStatus("next", Status.Disabled);
+        } else if (this.getStatus("next") === Status.Disabled) {
+            this.setStatus("next", Status.Enabled);
+        }
+        this.setStatus(
+            "prev",
+            this.getPreviousAudioElement() ? Status.Enabled : Status.Disabled,
+        );
     }
 
     private async updateListenButtonStateAsync(): Promise<void> {

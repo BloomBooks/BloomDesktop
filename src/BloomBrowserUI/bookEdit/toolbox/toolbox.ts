@@ -113,8 +113,7 @@ export interface ITool {
     // like updateMarkup, but expected to be async. Implement instead of updateMarkup if you need to use async functions.
     // Because it is async, it is not guaranteed that all the async processing will complete before another keystroke is received.
     // To guard against this, it should make no changes to the document; rather, it returns a function which will,
-    // synchronously, make the changes (it may finish follow-up work, such as button state, asynchronously).
-    // Toolbox will call this returned function iff no more keystrokes have been received.
+    // synchronously, make the changes. Toolbox will call this returned function iff no more keystrokes have been received.
     // Note, new implementations of updateMarkupAsync may need to implement something like cleanUpCkEditorHtml() in audioRecording.ts.
     // editedBox is the .bloom-editable that the user edited. This is called a moment after the
     // edit, so the focus may be somewhere else by then.
