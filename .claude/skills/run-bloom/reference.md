@@ -268,7 +268,11 @@ opposite directions:
 1. **CDP wants IPv4.** On Windows, Node resolves `localhost` to `::1` first, but the WebView2 CDP
    port answers on `127.0.0.1`. `http://localhost:<cdpPort>/json` from Node can return an empty
    or wrong target list (often a lone `about:blank`). Use `http://127.0.0.1:<cdpPort>/json` and
-   rewrite the returned `webSocketDebuggerUrl` from `localhost` to `127.0.0.1`.
+   rewrite the returned `webSocketDebuggerUrl` from `localhost` to `127.0.0.1`. However, a web
+   view that Bloom makes when it reopens its workspace in the same process (after a UI language
+   change, for one) may listen only on `[::1]`: when `127.0.0.1` refuses the connection, try
+   `http://[::1]:<cdpPort>`. `cdpOrigins()` in `bloomProcessCommon.mjs` lists both, and
+   `connectToBloom` tries each.
 2. **Bloom's server rejects `Host: 127.0.0.1`** with a 400, because it accepts only `localhost`,
    and `fetch` cannot override the `Host` header.
 
