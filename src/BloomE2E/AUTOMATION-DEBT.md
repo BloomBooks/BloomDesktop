@@ -763,22 +763,19 @@ user with an unlicensed book would want, since they would not have to wait for a
 that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 619,
 `publish-unlicensed-language.spec.ts`.)
 
-## A collection that fails to load quits an `--e2e` Bloom before its notice
+## The Report button of a failed collection load's notice is not pressed
 
-When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` normally shows a
-WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that
-sends a problem report. Under `--e2e` it writes the cause to stderr and calls
-`Environment.Exit(1)` instead, because no one is there to dismiss the notice. So a test can check
-that a corrupt collection fails to load, but not what the user is told, and not what the Report
-button sends. Cost: Test Case IDs 48 ("Handle Corrupt Collection File") and 757 ("Failed
-Collection Load Report") stay manual. Fix direction: under `--e2e`, show the notice and let a test
-close it, or press its Report button, the way `fake-error-reports.spec.ts` does with the fake
-problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do
-not ask for the notice. A report that Report sends would also need somewhere other than the real
-issue tracker to go (see the host override in "Bloom Library's book status always comes from the
-real api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a
-dialog that `--e2e` hides shown again; one startup option that names the hidden dialogs to show
-would serve both, and every later gap of that kind.
+When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` shows a notice, "Bloom
+had a problem loading the ... collection", with a Report button that sends a problem report. An
+`--e2e` Bloom hides the notice and quits, unless the run asks for it with `--e2e-show-dialogs
+collection-load-error` (the fixture's `shownDialogs` option); `collection-load-error-notice.spec.ts`
+asks for it, checks what it says and closes it. Nothing presses Report, because the report that it
+sends would go to the real issue tracker, although `pressNoticeButtonOfOneProblemDialog` in
+`helpers/problemDialogs.ts` could press it. Cost: Test Case ID 757 ("Failed Collection Load Report")
+stays manual. Fix direction: the host override in "Bloom Library's book status always comes from the
+real api.bloomlibrary.org", so that the report goes to a server of the test's own, and a test that
+presses the notice's Report button. "A first-install start cannot be tested" also wants a dialog
+that `--e2e` hides shown again; `E2eShownDialogs.cs` is where such a dialog gets its name.
 (Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
 
 ## Bloom Library's book status always comes from the real api.bloomlibrary.org
@@ -794,9 +791,9 @@ shows for it. Cost: Test Case IDs 106 ("Book Thumbnail Status Badges") and 812 (
 on Book Thumbnails") stay manual. Fix direction: move `kHost` into `UrlLookup`, and give an
 `--e2e` Bloom a command-line option that overrides hosts there, so a test can serve the status
 replies itself. Bloom fetches the statuses as it loads the collection, so a host set over
-`E2eTestingApi` would come too late. The same override would give the problem reports of "A
-collection that fails to load quits an `--e2e` Bloom before its notice" somewhere other than the
-real issue tracker to go, since `YouTrackIssueSubmission` already takes its host from `UrlLookup`.
+`E2eTestingApi` would come too late. The same override would give the problem reports of "The
+Report button of a failed collection load's notice is not pressed" somewhere other than the real
+issue tracker to go, since `YouTrackIssueSubmission` already takes its host from `UrlLookup`.
 (Found 2026-12-09 while evaluating Test Case IDs 106 and 812.)
 
 ## Installed collections go in the machine's shared folder, not one of the run's own
