@@ -101,15 +101,11 @@ namespace Bloom.Spreadsheet
 
         /// <summary>
         /// Show the user the spreadsheet that an export has just written, in whatever program the
-        /// machine opens .xlsx files with, brought to the front.
-        /// An e2e test (--e2e) gets no such window: it reads the file from disk, it cannot close
-        /// another program's window, and that window would take the keyboard from whoever is at
-        /// the machine.
+        /// machine opens .xlsx files with, brought to the front. Under --e2e, SafeStartInFront
+        /// only records the request, so a test gets no such window.
         /// </summary>
         private static void OpenExportedSpreadsheet(string spreadsheetPath)
         {
-            if (Program.RunningE2eTests)
-                return;
             ProcessExtra.SafeStartInFront(spreadsheetPath);
         }
 

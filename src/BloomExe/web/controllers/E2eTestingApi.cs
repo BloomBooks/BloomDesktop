@@ -7,6 +7,7 @@ using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.MiscUI;
 using Bloom.SubscriptionAndFeatures;
+using Bloom.ToPalaso;
 using Bloom.Utils;
 using SIL.IO;
 using SIL.Progress;
@@ -223,6 +224,19 @@ namespace Bloom.web.controllers
                 false // does not need the UI thread
             );
 
+            // GET e2e/startedOutsideBloom: every request Bloom has made to open something outside
+            // itself (a website, a file in another program, a folder in File Explorer, a help
+            // topic), oldest first, as [{method, target, arguments}]. POST (no body): forget
+            // them. Under --e2e, ProcessExtra records these requests, and the ones that would
+            // start the system browser or another program start nothing (see
+            // ProcessExtra.SafeStartInFront), so this list is how a test sees where a command or
+            // link sent the user. Off the UI thread: it only reads or clears a list.
+            apiHandler.RegisterEndpointHandler(
+                kApiUrlPart + "startedOutsideBloom",
+                HandleStartedOutsideBloom,
+                false // does not need the UI thread
+            );
+
             // POST body is the name of a FakeUpdateScenario ("upToDate", "updateAvailable",
             // "cannotConnect", "downloadFails"). From then on the update code asks that fake
             // update server, just as when Bloom starts with BLOOM_E2E_FAKE_UPDATES set to it, so a
@@ -233,6 +247,30 @@ namespace Bloom.web.controllers
                 kApiUrlPart + "fakeUpdates",
                 HandleSetFakeUpdates,
                 false // does not need the UI thread
+            );
+        }
+
+        /// <summary>
+        /// GET or POST e2e/startedOutsideBloom (see the registration above).
+        /// </summary>
+        private void HandleStartedOutsideBloom(ApiRequest request)
+        {
+            if (request.HttpMethod == HttpMethods.Post)
+            {
+                ProcessExtra.ClearStartsForE2eTests();
+                request.PostSucceeded();
+                return;
+            }
+            request.ReplyWithJson(
+                ProcessExtra
+                    .GetStartsForE2eTests()
+                    .Select(start => new
+                    {
+                        method = start.Method,
+                        target = start.Target,
+                        arguments = start.Arguments,
+                    })
+                    .ToArray()
             );
         }
 
