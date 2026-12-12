@@ -6,16 +6,15 @@
 //  - The preview is Readium in an iframe (output/browser/Readium/index.html), given the staged
 //    book's manifest as its `url` parameter, and Readium shows the current page of the book in an
 //    iframe of its own (#page-content).
-//  - Save... asks for the file in the native Save As dialog (MiscUtils.
-//    GetOutputFilePathOutsideCollectionFolder), which CDP cannot see; nativeDialogs'
-//    answerSaveAsDialog answers it.
+//  - Save... asks for the file in a Save As dialog (MiscUtils.
+//    GetOutputFilePathOutsideCollectionFolder), which saveEpub answers before it opens, through
+//    e2e/nextFileToChoose, so no native window shows.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, type Frame, type Page } from "@playwright/test";
-import { getUiString } from "./api";
+import { apiPost, getUiString } from "./api";
 import { readZip, type IArchiveEntry } from "./bulkBloomPub";
-import { answerSaveAsDialog, getForegroundWindow } from "./nativeDialogs";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
 
@@ -269,29 +268,24 @@ async function openEpubScreen(page: Page): Promise<void> {
 }
 
 /**
- * Open the ePUB screen, click its Save... button, answer Bloom's Save As dialog with `filePath`, and wait
- * until Bloom is done and has written the file. Returns the bytes of the saved ePUB. `filePath`
- * must meet answerSaveAsDialog's conditions; that it does not exist yet is checked here, before
- * Save... is clicked.
+ * Open the ePUB screen, answer Bloom's Save As dialog with `filePath` (through e2e/nextFileToChoose,
+ * so the dialog never shows), click its Save... button, and wait until Bloom is done and has
+ * written the file. Returns the bytes of the saved ePUB. `filePath` must not exist yet, and its
+ * folder must; Bloom checks both, as the dialog would, and fails the save otherwise.
  */
-export async function saveEpub(
-    page: Page,
-    bloomPid: number,
-    filePath: string,
-): Promise<Buffer> {
+export async function saveEpub(page: Page, filePath: string): Promise<Buffer> {
     if (fs.existsSync(filePath))
         throw new Error(
             `${filePath} exists already; give saveEpub a new path.`,
         );
     await openEpubScreen(page);
-    const foregroundBefore = await getForegroundWindow();
-    await page.getByTestId("PublishTab.Save").click();
-    await answerSaveAsDialog(
-        bloomPid,
-        filePath,
-        slowed(120000),
-        foregroundBefore,
+    await apiPost(
+        page,
+        "e2e/nextFileToChoose",
+        Path.resolve(filePath),
+        "text/plain",
     );
+    await page.getByTestId("PublishTab.Save").click();
     // Bloom writes the zip after the dialog closes (EpubMaker.ZipAndSaveEpub). A zip's directory
     // is the last thing written, so the file is whole once readZip can read it.
     await expect

@@ -89,17 +89,18 @@ seen again 2026-09-01 (Test Case ID 349, `duplicate-page.spec.ts`): the manual t
 recording on a page, and the recording has no route: the Talking Book tool records from a real
 microphone, so that section of the manual test stays manual.
 
-## Save commands ask for the file in a plain SaveFileDialog that `nextFileToChoose` does not answer
+## A test cannot read the file name that a Save As dialog suggests without the native dialog
 
-Publish > ePUB's Save... asks for the file in a plain `SaveFileDialog`
-(`MiscUtils.GetOutputFilePathOutsideCollectionFolder`, which the PDF, BloomPUB and other save
-commands use too), and `e2e/nextFileToChoose` does not answer it. `helpers/epub.ts` (`saveEpub`)
-answers it over UI Automation instead, by the common dialog's control ids (1001 for the file
-name, 1 for Save), which needs the Win32 client-side proxies registered first. Windows activates
-the dialog whatever `--dont-disturb` says, so `publish-sign-language-epub.spec.ts` skips on a
-developer's machine and runs on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Fix direction: let `nextFileToChoose` (or a twin) answer
-`GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no native
-window.
+`e2e/nextFileToChoose` answers the Save As dialog of `MiscUtils.GetOutputFilePathOutsideCollectionFolder`
+(the ePUB, PDF, BloomPUB, video and other save commands) before it opens, as `saveEpub` in
+`helpers/epub.ts` does, but nothing reports the file name that Bloom would have suggested in it.
+So a test that checks that name (the unsafe-title and book-rename specs, the video specs)
+still answers the native dialog with `answerSaveAsDialog` in `helpers/nativeDialogs.ts`, over UI
+Automation, and Windows activates that dialog whatever `--dont-disturb` says, so those specs skip on
+a developer's machine and run on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Several specs that call
+`answerSaveAsDialog` without reading the name could arm `e2e/nextFileToChoose` instead today.
+Fix direction: have the e2e answer in `GetOutputFilePathOutsideCollectionFolder` record the
+suggested path for a test to read (an `e2e/` endpoint), and move those specs to it.
 (Found 2026-11-25 while automating Test Case ID 595, `publish-sign-language-epub.spec.ts`.)
 
 ## A Playwright worker occasionally dies at startup, before any test runs

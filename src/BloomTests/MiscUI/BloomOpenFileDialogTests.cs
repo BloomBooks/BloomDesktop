@@ -92,6 +92,79 @@ namespace BloomTests.MiscUI
         }
 
         [Test]
+        public void GetOutputFilePath_ArmedUnderE2e_ReturnsThatPathAndDisarms()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out _);
+            using (var folder = new TemporaryFolder("BloomOpenFileDialogTests"))
+            {
+                var path = Path.Combine(folder.Path, "My Book.epub");
+                BloomOpenFileDialog.SetNextPathToChooseInE2eTests(path);
+
+                Assert.That(
+                    Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
+                        Path.Combine(folder.Path, "Suggested.epub"),
+                        "ePUB files|*.epub"
+                    ),
+                    Is.EqualTo(path)
+                );
+                Assert.That(
+                    BloomOpenFileDialog.TryTakeNextPathToChooseInE2eTests(out _),
+                    Is.False,
+                    "The answer is for one dialog only; the next one must show a dialog."
+                );
+            }
+        }
+
+        [Test]
+        public void GetOutputFilePath_ArmedWithPathTheFilterRefuses_Throws()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out _);
+            using (var folder = new TemporaryFolder("BloomOpenFileDialogTests"))
+            {
+                BloomOpenFileDialog.SetNextPathToChooseInE2eTests(
+                    Path.Combine(folder.Path, "My Book.pdf")
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
+                        Path.Combine(folder.Path, "Suggested.epub"),
+                        "ePUB files|*.epub"
+                    )
+                );
+            }
+        }
+
+        [Test]
+        public void GetOutputFilePath_ArmedWithFileThatExists_Throws()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out _);
+            using (var file = TempFile.WithExtension(".epub"))
+            {
+                BloomOpenFileDialog.SetNextPathToChooseInE2eTests(file.Path);
+                Assert.Throws<ArgumentException>(() =>
+                    Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
+                        file.Path,
+                        "ePUB files|*.epub"
+                    )
+                );
+            }
+        }
+
+        [Test]
+        public void GetOutputFilePath_ArmedWithMissingFolder_Throws()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out _);
+            BloomOpenFileDialog.SetNextPathToChooseInE2eTests(
+                Path.Combine(Path.GetTempPath(), "BloomOpenFileDialogTests-missing", "My Book.epub")
+            );
+            Assert.Throws<DirectoryNotFoundException>(() =>
+                Bloom.Utils.MiscUtils.GetOutputFilePathOutsideCollectionFolder(
+                    Path.Combine(Path.GetTempPath(), "Suggested.epub"),
+                    "ePUB files|*.epub"
+                )
+            );
+        }
+
+        [Test]
         public void ChooseFolder_ArmedUnderE2e_ReturnsThatFolder()
         {
             Program.ParseStartupPortArguments(new[] { "--e2e" }, out _);

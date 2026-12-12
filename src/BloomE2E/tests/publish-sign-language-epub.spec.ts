@@ -17,7 +17,6 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import {
     expectPreviewVideosPlayed,
     goToPreviewPage,
@@ -188,13 +187,6 @@ test("a Sign Language book saved as an ePUB carries its video, on a page that pl
     page,
     bloomApp,
 }, testInfo) => {
-    // Save... asks for the file in the native Save As dialog, which Windows activates whatever
-    // --dont-disturb says, so this would take the developer's keyboard. It runs where Bloom
-    // behaves as it does for a user: on CI, or with BLOOM_E2E_DONT_DISTURB=0.
-    test.skip(
-        launchWithDontDisturb(),
-        "The Save As dialog would take the developer's keyboard; set BLOOM_E2E_DONT_DISTURB=0 to run it.",
-    );
     test.setTimeout(slowed(300000));
     const { bookFolder, videoFile } = await makeSignLanguageBook(
         page,
@@ -204,7 +196,7 @@ test("a Sign Language book saved as an ePUB carries its video, on a page that pl
 
     const epubPath = testInfo.outputPath("Sign Language book.epub");
     fs.mkdirSync(Path.dirname(epubPath), { recursive: true });
-    const epub = await saveEpub(page, bloomApp.bloomPid, epubPath);
+    const epub = await saveEpub(page, epubPath);
     const files = readEpub(epub);
     const names = [...files.keys()];
 
