@@ -156,7 +156,6 @@ export const kAnswerAnimations: IAnswerAnimation[] = [
         kind: "wrong",
         gifFileName: "monster-blocks-fall.gif",
         soundId: "wrong_monsterBlocksFall.mp3",
-        placeholderSound: true,
         l10nKey: kLabelKeyPrefix + "Monster",
         englishLabel: "Monster",
     },
