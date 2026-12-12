@@ -244,6 +244,13 @@ export interface ILaunchBloomOptions {
      * here: would-be-dialog-startup.spec.ts sets BLOOM_E2E_REPORT_STARTUP_PROBLEM.
      */
     environment?: Record<string, string>;
+    /**
+     * Dialogs that this Bloom should show although --e2e hides them, by the names that
+     * E2eShownDialogs.cs knows, such as "collection-load-error". Passed as --e2e-show-dialogs,
+     * which Bloom accepts only beside --e2e. The test that asks for a dialog closes it, since
+     * nothing else will.
+     */
+    shownDialogs?: string[];
     /** How long to wait for Bloom to start serving the collection. Default LAUNCH_DEADLINE_MS. */
     readyTimeoutMs?: number;
     /**
@@ -1189,6 +1196,26 @@ function isPid(pid: number | undefined): pid is number {
     return typeof pid === "number";
 }
 
+/** What one start of Bloom.exe is given besides its target and settings folder. */
+interface IStartBloomOptions {
+    /** ILaunchBloomOptions.experimentalFeatures, or what a restart replaced them with. */
+    experimentalFeatures?: string[];
+    /** ILaunchBloomOptions.fakeCamera. */
+    fakeCamera?: boolean;
+    /** IRelaunchChanges.proxy. */
+    proxy?: string;
+    /** IRelaunchChanges.path. */
+    path?: string;
+    /** ILaunchBloomOptions.environment, or what a restart replaced it with. */
+    environment?: Record<string, string>;
+    /** The folder made for ILaunchBloomOptions.tempFolderName. */
+    tempDir?: string;
+    /** ILaunchBloomOptions.displayScaling. */
+    displayScaling?: number;
+    /** ILaunchBloomOptions.shownDialogs. */
+    shownDialogs?: string[];
+}
+
 /**
  * Spawn Bloom.exe on an existing collection folder and wait until it is serving that folder.
  * Both the first launch and restart() go through here, so the two cannot drift apart.
@@ -1210,14 +1237,18 @@ async function startBloomOn(
     target: string | undefined | { joinFile: string },
     userSettingsDir: string,
     readyTimeoutMs: number,
-    experimentalFeatures?: string[],
-    fakeCamera?: boolean,
-    proxy?: string,
-    path?: string,
-    environment?: Record<string, string>,
-    tempDir?: string,
-    displayScaling?: number,
+    launch: IStartBloomOptions = {},
 ): Promise<IRunningBloom> {
+    const {
+        experimentalFeatures,
+        fakeCamera,
+        proxy,
+        path,
+        environment,
+        tempDir,
+        displayScaling,
+        shownDialogs,
+    } = launch;
     const collectionDir = typeof target === "string" ? target : undefined;
     const joinFile = typeof target === "object" ? target.joinFile : undefined;
     const exe = findBloomExe();
@@ -1261,6 +1292,10 @@ async function startBloomOn(
     // ILaunchBloomOptions.experimentalFeatures).
     if (experimentalFeatures?.length)
         args.push("--experimental-features", experimentalFeatures.join(","));
+    // --e2e-show-dialogs: show these dialogs, which --e2e otherwise hides (see
+    // ILaunchBloomOptions.shownDialogs).
+    if (shownDialogs?.length)
+        args.push("--e2e-show-dialogs", shownDialogs.join(","));
     // BLOOM_E2E_FAKE_CAMERA: a camera and microphone made up by Chromium, which Bloom reads only
     // under --e2e (ILaunchBloomOptions.fakeCamera). Always set, so a value left in the shell
     // never reaches a Bloom that did not ask for it.
@@ -1760,13 +1795,14 @@ export async function launchBloom(
             collectionDir,
             userSettingsDir,
             readyTimeoutMs,
-            experimentalFeatures,
-            options.fakeCamera,
-            undefined,
-            undefined,
-            environment,
-            tempDir,
-            options.displayScaling,
+            {
+                experimentalFeatures,
+                fakeCamera: options.fakeCamera,
+                environment,
+                tempDir,
+                displayScaling: options.displayScaling,
+                shownDialogs: options.shownDialogs,
+            },
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -1800,13 +1836,16 @@ export async function launchBloom(
                 collectionDir,
                 userSettingsDir,
                 readyTimeoutMs,
-                experimentalFeatures,
-                options.fakeCamera,
-                proxy,
-                path,
-                environment,
-                tempDir,
-                options.displayScaling,
+                {
+                    experimentalFeatures,
+                    fakeCamera: options.fakeCamera,
+                    proxy,
+                    path,
+                    environment,
+                    tempDir,
+                    displayScaling: options.displayScaling,
+                    shownDialogs: options.shownDialogs,
+                },
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -1834,13 +1873,16 @@ export async function launchBloom(
                 collectionDir,
                 userSettingsDir,
                 readyTimeoutMs,
-                experimentalFeatures,
-                options.fakeCamera,
-                proxy,
-                path,
-                environment,
-                tempDir,
-                options.displayScaling,
+                {
+                    experimentalFeatures,
+                    fakeCamera: options.fakeCamera,
+                    proxy,
+                    path,
+                    environment,
+                    tempDir,
+                    displayScaling: options.displayScaling,
+                    shownDialogs: options.shownDialogs,
+                },
             );
             launched.httpPort = running.httpPort;
             launched.cdpPort = running.cdpPort;
@@ -1882,6 +1924,12 @@ export interface ILaunchedChooserBloom {
     stop: () => Promise<void>;
 }
 
+/** What a launch at the Choose Collection dialog may ask for besides its collection. */
+export interface ILaunchChooserOptions {
+    /** As ILaunchBloomOptions.shownDialogs. */
+    shownDialogs?: string[];
+}
+
 /**
  * Launch Bloom with NO collection, so it opens the Choose Collection dialog — the only way to
  * exercise that dialog's controls, since Bloom otherwise reopens the most recent collection.
@@ -1895,6 +1943,7 @@ export interface ILaunchedChooserBloom {
  */
 export async function launchBloomIntoChooser(
     spec: ICollectionSpec,
+    options: ILaunchChooserOptions = {},
 ): Promise<ILaunchedChooserBloom> {
     const tempRoot = canonicalPath(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-chooser-")),
@@ -1924,6 +1973,9 @@ export async function launchBloomIntoChooser(
             undefined,
             userSettingsDir,
             LAUNCH_DEADLINE_MS,
+            {
+                shownDialogs: options.shownDialogs,
+            },
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
@@ -2049,12 +2101,7 @@ export async function launchBloomOnJoinFile(
             { joinFile },
             userSettingsDir,
             LAUNCH_DEADLINE_MS,
-            options.experimentalFeatures,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            tempDir,
+            { experimentalFeatures: options.experimentalFeatures, tempDir },
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);

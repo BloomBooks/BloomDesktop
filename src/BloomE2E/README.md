@@ -123,6 +123,11 @@ to open from the dialog, and `reattachToChooser()` and `reattachToShell()` find 
 after it is rebuilt, or the workspace once a collection is open. Using the fixture that does not
 match the launch mode fails at once and says which one to use.
 
+An `--e2e` Bloom hides some dialogs that nobody would be there to dismiss. A test of one of them
+names it with `test.use({ shownDialogs: ["collection-load-error"] })`, by the names in
+`E2eShownDialogs.cs`, and closes the dialog itself. The launcher passes the names as
+`--e2e-show-dialogs`, which Bloom accepts only beside `--e2e`.
+
 Teardown kills the process tree, waits for the HTTP port to go dark, and deletes the temp copy.
 
 `step` names one step of a test: `await step("Add a row from the row menu", async () => { ... })`.
