@@ -2,6 +2,7 @@ import { postString } from "../../../utils/bloomApi";
 import { getEditablePageBundleExports } from "../../js/workspaceFrames";
 import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { pxToNumber } from "../canvas/canvasElementCssUtils";
+import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 
 // The right-answer animations that Bloom ships, each with the sound that goes with it. The Game
 // tool's Correct tab offers these; choosing one puts its GIF in the page's right-answer GIF and
@@ -98,17 +99,21 @@ export async function applyRightAnswerAnimation(
         let img = getRightAnswerGifImg(page);
         if (img) {
             makeSquareAroundCenter(
-                img.closest<HTMLElement>(".bloom-canvas-element")!,
+                img.closest<HTMLElement>(kCanvasElementSelector)!,
             );
         } else {
             img = addRightAnswerGif(page);
         }
-        // Not undoable: Undo restores only the picture, and would leave the new sound. Choosing
-        // the other animation puts back both.
+        // "true" only so that Undo of the page's other pictures stays: "false" clears it all.
         pageExports.changeImageByElement(img, {
             ...imageInfo,
-            undoable: "false",
+            undoable: "true",
         });
+        // Image Undo would put back the old picture but not its sound, so Undo must not reach
+        // this GIF's changes. (Choosing the other animation puts back both.)
+        pageExports.forgetAllImageOperationUndoFor(
+            img.closest<HTMLElement>(kCanvasElementSelector)!,
+        );
         setCorrectSound(animation.soundId);
     } finally {
         pageExports.removeRequestPageContentDelay(delayId);

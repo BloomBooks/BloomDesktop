@@ -2913,7 +2913,7 @@ export class CanvasElementManager {
             new Point(
                 left,
                 top,
-                PointScaling.Scaled,
+                PointScaling.Unscaled,
                 "addPictureCanvasElementToCanvas",
             ),
             $(bloomCanvas),

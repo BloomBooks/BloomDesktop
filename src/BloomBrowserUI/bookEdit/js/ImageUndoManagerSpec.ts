@@ -346,6 +346,32 @@ describe("ImageUndoManager rotate and flip", () => {
             "restoreImage",
         ]);
     });
+
+    it("forgetting all of an element's changes drops its picture changes too, and keeps another element's", () => {
+        const other = document.createElement("div");
+        other.className = "bloom-canvas-element";
+        document.querySelector(".bloom-page")!.appendChild(other);
+        // Rotate the other element, then change our element's picture and rotate it.
+        manager.pushUndoForImageTransform(other);
+        setCanvasElementRotation(other, 90);
+        manager.prepareUndoForImageOperation(imgElement);
+        imgElement.setAttribute("src", "new.png");
+        manager.commitPendingImageOperationUndo(imgElement);
+        manager.pushUndoForImageTransform(canvasElement);
+        setCanvasElementRotation(canvasElement, 90);
+        expect(
+            manager["imageOperationUndoStack"].length,
+            "Sanity check: three steps recorded",
+        ).toBe(3);
+
+        manager.forgetAllImageOperationUndoFor(canvasElement);
+
+        // Only the other element's rotation is left to undo.
+        expect(manager.undoImageOperation()).toBe(true);
+        expect(other.style.transform).toBe("");
+        expect(imgElement.getAttribute("src")).toBe("new.png");
+        expect(manager.undoImageOperation()).toBe(false);
+    });
 });
 
 describe("ImageUndoManager rotation handle drag", () => {

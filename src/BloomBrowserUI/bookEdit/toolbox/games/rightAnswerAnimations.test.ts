@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
     changeImageByElement: vi.fn(),
     addRequestPageContentDelay: vi.fn(),
     removeRequestPageContentDelay: vi.fn(),
+    forgetAllImageOperationUndoFor: vi.fn(),
     addPictureCanvasElementToCanvas: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ vi.mock("../../js/workspaceFrames", async (importOriginal) => ({
         changeImageByElement: mocks.changeImageByElement,
         addRequestPageContentDelay: mocks.addRequestPageContentDelay,
         removeRequestPageContentDelay: mocks.removeRequestPageContentDelay,
+        forgetAllImageOperationUndoFor: mocks.forgetAllImageOperationUndoFor,
     }),
 }));
 
@@ -152,11 +154,18 @@ describe("applyRightAnswerAnimation", () => {
                 copyright: "",
                 creator: "",
                 license: "",
-                undoable: "false",
+                undoable: "true",
             },
         );
         expect(setCorrectSound).toHaveBeenCalledWith(
             "correct_alienSparklers.mp3",
+        );
+        // Undo could not put back the old sound, so it must not reach this GIF's picture.
+        expect(mocks.forgetAllImageOperationUndoFor).toHaveBeenCalledWith(box);
+        expect(
+            mocks.forgetAllImageOperationUndoFor.mock.invocationCallOrder[0],
+        ).toBeGreaterThan(
+            mocks.changeImageByElement.mock.invocationCallOrder[0],
         );
         // Bloom fits the new picture inside this box, so it must already be the square.
         expect(boxWhenPictureChanged).toBe(

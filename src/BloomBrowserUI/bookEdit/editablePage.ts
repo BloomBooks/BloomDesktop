@@ -189,6 +189,7 @@ export interface IPageFrameExports {
 
     addRequestPageContentDelay(id: string): void;
     removeRequestPageContentDelay(id: string): void;
+    forgetAllImageOperationUndoFor(canvasElement: HTMLElement): void;
 
     e2eSetActiveCanvasElementByIndex(index: number): boolean;
     e2eSetActivePatriarchBubbleOrFirstCanvasElement(): boolean;
@@ -260,6 +261,7 @@ import {
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
 } from "./js/pageContentDelays";
+import { forgetAllImageOperationUndoFor } from "./js/ImageUndoManager";
 import { showGamePromptDialog } from "./toolbox/games/GameTool";
 import { setChangeLayoutMode } from "./js/origami";
 import { chooseCoverLayout } from "./toolbox/canvas/customXmatterPage";
@@ -299,6 +301,7 @@ export {
     imageOperationUndo,
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
+    forgetAllImageOperationUndoFor,
     getTheOneCanvasElementManager,
     showGamePromptDialog,
     getPageId,
@@ -617,6 +620,7 @@ interface EditablePageBundleApi {
     tableCanUndo: typeof tableCanUndo;
     addRequestPageContentDelay: typeof addRequestPageContentDelay;
     removeRequestPageContentDelay: typeof removeRequestPageContentDelay;
+    forgetAllImageOperationUndoFor: typeof forgetAllImageOperationUndoFor;
     e2eSetActiveCanvasElementByIndex: typeof e2eSetActiveCanvasElementByIndex;
     e2eSetActivePatriarchBubbleOrFirstCanvasElement: typeof e2eSetActivePatriarchBubbleOrFirstCanvasElement;
     e2eDeleteLastCanvasElement: typeof e2eDeleteLastCanvasElement;
@@ -713,6 +717,7 @@ window.editablePageBundle = {
     tableCanUndo,
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
+    forgetAllImageOperationUndoFor,
     e2eSetActiveCanvasElementByIndex,
     e2eSetActivePatriarchBubbleOrFirstCanvasElement,
     e2eDeleteLastCanvasElement,

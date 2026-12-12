@@ -179,6 +179,20 @@ export class ImageUndoManager {
         );
     }
 
+    /**
+     * Forget every recorded change to canvasElement, its changes of picture as well as its turns,
+     * so that Undo cannot reach any of them. Other elements' records stay.
+     */
+    public forgetAllImageOperationUndoFor(canvasElement: HTMLElement): void {
+        this.clearImageOperationUndoOnPageChange();
+        this.imageOperationUndoStack = this.imageOperationUndoStack.filter(
+            (item) =>
+                (item.kind === "restoreImage"
+                    ? this.getCanvasElement(item.element)
+                    : item.canvasElement) !== canvasElement,
+        );
+    }
+
     /** Clear all pending/recorded image operation undo state. */
     public clearImageOperationUndoState(): void {
         this.imageOperationUndoStack = [];
@@ -484,6 +498,12 @@ export function pushUndoForCanvasElementRotation(
 
 export function forgetImageOperationUndoFor(canvasElement: HTMLElement): void {
     getImageUndoManager().forgetImageOperationUndoFor(canvasElement);
+}
+
+export function forgetAllImageOperationUndoFor(
+    canvasElement: HTMLElement,
+): void {
+    getImageUndoManager().forgetAllImageOperationUndoFor(canvasElement);
 }
 
 export function clearImageOperationUndoState(): void {
