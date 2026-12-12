@@ -42,7 +42,7 @@ import {
     readAndCloseMessageBox,
 } from "../helpers/nativeDialogs";
 import {
-    getRecordedProgramStarts,
+    takeRecordedProgramStarts,
     type IRecordedProgramStart,
     recordProgramStarts,
 } from "../helpers/programStarts";
@@ -144,16 +144,6 @@ function doChecksOfAllBooks(page: Page, bloomPid: number): Promise<string> {
             );
         },
     );
-}
-
-/**
- * What Bloom asked other programs to open since recording was last turned on (see
- * helpers/programStarts.ts), turning it on again, so that the next call sees only what came after.
- */
-async function takeProgramStarts(page: Page): Promise<IRecordedProgramStart[]> {
-    const starts = await getRecordedProgramStarts(page);
-    await recordProgramStarts(page, true);
-    return starts;
 }
 
 /**
@@ -411,12 +401,10 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             await runCollectionCommand(
                 page,
                 "collections/makeShellBooksBloompack",
-                async () => {
-                    await chooseFromCollectionMenu(page, [kMakeShellBloomPack]);
-                },
+                () => chooseFromCollectionMenu(page, [kMakeShellBloomPack]),
             );
             expect(
-                await takeProgramStarts(page),
+                await takeRecordedProgramStarts(page),
                 "Bloom should show the new Bloom Pack in File Explorer",
             ).toEqual([{ kind: "showInExplorer", target: packPath }]);
             const pack = readBloomPack(packPath);
@@ -464,15 +452,11 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             await checkbox.check();
             await expect(save).toBeEnabled();
             await armFileChooser(page, packPath);
-            await runCollectionCommand(
-                page,
-                "collections/makeBloompack",
-                async () => {
-                    await save.click();
-                },
+            await runCollectionCommand(page, "collections/makeBloompack", () =>
+                save.click(),
             );
             expect(
-                await takeProgramStarts(page),
+                await takeRecordedProgramStarts(page),
                 "Bloom should show the new Bloom Pack in File Explorer",
             ).toEqual([{ kind: "showInExplorer", target: packPath }]);
             const meta = bloomPackMetaJson(readBloomPack(packPath), bookFolder);
@@ -492,7 +476,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                 "Sanity check: Do Checks should find no problem while the picture is there",
             ).toBe(kNoProblems);
             expect(
-                await takeProgramStarts(page),
+                await takeRecordedProgramStarts(page),
                 "Bloom should open no list of problems when it found none",
             ).toEqual([]);
             fs.mkdirSync(Path.dirname(savedPicture), { recursive: true });
@@ -500,7 +484,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
             fs.rmSync(bookPicture);
             const message = await doChecksOfAllBooks(page, bloomApp.bloomPid);
             expect(message).toBe(kProblemsFound);
-            const log = readOpenedLog(await takeProgramStarts(page));
+            const log = readOpenedLog(await takeRecordedProgramStarts(page));
             expect(
                 log,
                 "The list of problems should name the missing picture",
@@ -538,7 +522,7 @@ test("The collection menu's commands that save a Bloom Pack or open a log do the
                 "The picture should be back in the book",
             ).toBe(true);
             expect(hashFile(bookPicture)).toBe(hashFile(savedPicture));
-            const log = readOpenedLog(await takeProgramStarts(page));
+            const log = readOpenedLog(await takeRecordedProgramStarts(page));
             expect(
                 log,
                 "The log of the rescue should name the picture it put back",

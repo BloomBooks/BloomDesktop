@@ -434,47 +434,11 @@ namespace Bloom.Utils
             var repeat = false;
             do
             {
-                // Under --e2e, a test may have armed the answer (POST e2e/nextFileToChoose), as it
-                // does for Bloom's file choosers: Windows' Save As dialog takes the foreground and
-                // can be answered only over UI Automation. The rest of this method still runs, so
-                // an armed path inside a collection gets the same warning as a chosen one.
-                if (MiscUI.BloomOpenFileDialog.TryTakeNextPathToChooseInE2eTests(out var armedPath))
-                {
-                    if (!MiscUI.BloomOpenFileDialog.DoubleCheckFileFilter(filter, armedPath))
-                        throw new ArgumentException(
-                            $"The e2e test armed the Save As dialog with {armedPath}, which its filter ({filter}) would not have allowed."
-                        );
-                    destFileName = armedPath;
-                }
-                else
-                    using (var dlg = new System.Windows.Forms.SaveFileDialog())
-                    {
-                        dlg.AddExtension = true;
-                        dlg.DefaultExt = defaultExtension;
-                        dlg.FileName = initialFilename;
-                        dlg.Filter = filter;
-                        // True so the dialog does not leave the process's current working directory
-                        // wherever the user browsed; see the comment in BloomOpenFileDialog's
-                        // constructor (BL-16577). Where the dialog opens is controlled by
-                        // InitialDirectory below, not by this.
-                        dlg.RestoreDirectory = true;
-                        dlg.OverwritePrompt = true;
-                        dlg.InitialDirectory = initialFolder;
-                        dlg.FileOk += (sender, args) =>
-                        {
-                            // Truly enforce the filter. See BL-12929 and BL-13552.
-                            if (
-                                !MiscUI.BloomOpenFileDialog.DoubleCheckFileFilter(
-                                    dlg.Filter,
-                                    dlg.FileName
-                                )
-                            )
-                                args.Cancel = true;
-                        };
-                        if (DialogResult.Cancel == dlg.ShowDialog())
-                            return null;
-                        destFileName = dlg.FileName;
-                    }
+                destFileName =
+                    TakeArmedSavePathForE2eTests(filter)
+                    ?? ShowSaveAsDialog(initialFolder, initialFilename, defaultExtension, filter);
+                if (destFileName == null)
+                    return null;
                 string collectionFolder;
                 repeat = IsFolderInsideBloomCollection(
                     Path.GetDirectoryName(destFileName),
@@ -493,6 +457,60 @@ namespace Bloom.Utils
                 }
             } while (repeat);
             return destFileName;
+        }
+
+        /// <summary>
+        /// Under --e2e, the path that a test armed for the next chooser (POST e2e/nextFileToChoose),
+        /// taking it, as Bloom's file choosers do: Windows' Save As dialog takes the foreground and
+        /// can be answered only over UI Automation. Null when nothing is armed or this is not an
+        /// e2e run. Throws when the filter would not have allowed the path, since a test that arms
+        /// such a path has a bug that must not pass as a chosen file.
+        /// </summary>
+        private static string TakeArmedSavePathForE2eTests(string filter)
+        {
+            if (!MiscUI.BloomOpenFileDialog.TryTakeNextPathToChooseInE2eTests(out var armedPath))
+                return null;
+            if (!MiscUI.BloomOpenFileDialog.DoubleCheckFileFilter(filter, armedPath))
+                throw new ArgumentException(
+                    $"The e2e test armed the Save As dialog with {armedPath}, which its filter ({filter}) would not have allowed."
+                );
+            return armedPath;
+        }
+
+        /// <summary>
+        /// Show Windows' Save As dialog, opening in initialFolder with initialFilename suggested.
+        /// </summary>
+        /// <returns>The path chosen, or null if canceled.</returns>
+        private static string ShowSaveAsDialog(
+            string initialFolder,
+            string initialFilename,
+            string defaultExtension,
+            string filter
+        )
+        {
+            using (var dlg = new System.Windows.Forms.SaveFileDialog())
+            {
+                dlg.AddExtension = true;
+                dlg.DefaultExt = defaultExtension;
+                dlg.FileName = initialFilename;
+                dlg.Filter = filter;
+                // True so the dialog does not leave the process's current working directory
+                // wherever the user browsed; see the comment in BloomOpenFileDialog's
+                // constructor (BL-16577). Where the dialog opens is controlled by
+                // InitialDirectory below, not by this.
+                dlg.RestoreDirectory = true;
+                dlg.OverwritePrompt = true;
+                dlg.InitialDirectory = initialFolder;
+                dlg.FileOk += (sender, args) =>
+                {
+                    // Truly enforce the filter. See BL-12929 and BL-13552.
+                    if (!MiscUI.BloomOpenFileDialog.DoubleCheckFileFilter(dlg.Filter, dlg.FileName))
+                        args.Cancel = true;
+                };
+                if (DialogResult.Cancel == dlg.ShowDialog())
+                    return null;
+                return dlg.FileName;
+            }
         }
 
         /// <summary>

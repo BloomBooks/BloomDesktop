@@ -6,8 +6,8 @@
 // only), Bloom records each such call instead of making it.
 //
 // Recording is off unless a test turns it on, because some tests check the File Explorer window that
-// Bloom really opens (helpers/fileExplorer.ts). The fixture's Bloom outlives a test, so a test that
-// turns recording on turns it off again in a finally block.
+// Bloom really opens (helpers/fileExplorer.ts). The fixture's Bloom outlives a test, so a spec that
+// turns recording on turns it off again in test.afterEach.
 
 import type { Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
@@ -31,13 +31,17 @@ export async function recordProgramStarts(
     await apiPost(
         page,
         "e2e/recordProgramStarts",
-        record ? "true" : "false",
-        "text/plain",
+        JSON.stringify(record),
+        "application/json",
     );
 }
 
-/** The calls that Bloom recorded since recording was turned on, oldest first. */
-export async function getRecordedProgramStarts(
+/**
+ * The calls that Bloom recorded since recording was turned on or since the last call to this, oldest
+ * first. Bloom forgets them as it answers, so the next call sees only what came after; recording
+ * stays on.
+ */
+export async function takeRecordedProgramStarts(
     page: Page,
 ): Promise<IRecordedProgramStart[]> {
     return apiGetJson<IRecordedProgramStart[]>(page, "e2e/recordProgramStarts");

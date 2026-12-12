@@ -129,12 +129,17 @@ namespace Bloom.ToPalaso
         }
 
         /// <summary>
-        /// The calls recorded since recording was turned on, oldest first; empty when recording is off.
+        /// The calls recorded since recording was turned on or since the last take, oldest first,
+        /// clearing them; recording stays on. Empty when recording is off.
         /// </summary>
-        public static E2eRecordedStart[] GetRecordedStartsInE2eTests()
+        public static E2eRecordedStart[] TakeRecordedStartsInE2eTests()
         {
             lock (_e2eRecordedStartsLock)
-                return _e2eRecordedStarts?.ToArray() ?? Array.Empty<E2eRecordedStart>();
+            {
+                var starts = _e2eRecordedStarts?.ToArray() ?? Array.Empty<E2eRecordedStart>();
+                _e2eRecordedStarts?.Clear();
+                return starts;
+            }
         }
 
         /// <summary>

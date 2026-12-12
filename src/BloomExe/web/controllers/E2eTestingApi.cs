@@ -214,13 +214,14 @@ namespace Bloom.web.controllers
                 false // does not need the UI thread
             );
 
-            // POST "true" makes ProcessExtra.SafeStartInFront and ShowFileInExplorerInFront record
-            // what they were asked to open (a log in the program that opens .txt files, a Bloom
-            // Pack in File Explorer) instead of opening another program's window, which a test
-            // cannot see and which takes the foreground; POST "false" opens them again as usual.
-            // Either drops what was recorded. GET replies with the calls recorded since recording
-            // was turned on, as JSON: [{kind, target}], kind being "start" or "showInExplorer".
-            // Off the UI thread: it only reads or replaces a list.
+            // POST true (JSON) makes ProcessExtra.SafeStartInFront and ShowFileInExplorerInFront
+            // record what they were asked to open (a log in the program that opens .txt files, a
+            // Bloom Pack in File Explorer) instead of opening another program's window, which a
+            // test cannot see and which takes the foreground; POST false opens them again as
+            // usual. Either drops what was recorded. GET replies with the calls recorded since
+            // recording was turned on or since the last GET, and clears them, as JSON:
+            // [{kind, target}], kind being "start" or "showInExplorer". Off the UI thread: it only
+            // reads or replaces a list.
             apiHandler.RegisterEndpointHandler(
                 kApiUrlPart + "recordProgramStarts",
                 HandleRecordProgramStarts,
@@ -301,18 +302,15 @@ namespace Bloom.web.controllers
         {
             if (request.HttpMethod == HttpMethods.Post)
             {
-                var body = request.RequiredPostString();
-                if (body != "true" && body != "false")
-                    throw new ArgumentException(
-                        $"e2e/recordProgramStarts takes \"true\" or \"false\", not \"{body}\""
-                    );
-                ToPalaso.ProcessExtra.SetRecordingStartsInE2eTests(body == "true");
+                ToPalaso.ProcessExtra.SetRecordingStartsInE2eTests(
+                    request.RequiredPostBooleanAsJson()
+                );
                 request.PostSucceeded();
                 return;
             }
             request.ReplyWithJson(
                 ToPalaso
-                    .ProcessExtra.GetRecordedStartsInE2eTests()
+                    .ProcessExtra.TakeRecordedStartsInE2eTests()
                     .Select(s => new { kind = s.Kind, target = s.Target })
                     .ToArray()
             );

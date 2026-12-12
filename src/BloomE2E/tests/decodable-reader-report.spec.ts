@@ -14,8 +14,8 @@ import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import {
-    getRecordedProgramStarts,
     recordProgramStarts,
+    takeRecordedProgramStarts,
 } from "../helpers/programStarts";
 import {
     changeSavedReaderSettings,
@@ -32,6 +32,12 @@ import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "spanish-decodable-report", languages: ["es"] },
+});
+
+// The fixture's Bloom outlives a test, and other tests check the File Explorer window that Bloom
+// really opens, so recording stops at the end of every test here.
+test.afterEach(async ({ page }) => {
+    await recordProgramStarts(page, false);
 });
 
 const kReportName = "Decodable Books Letters and Words.txt";
@@ -159,15 +165,11 @@ test("Generate Report lists each stage's letters, sight words, new decodable wor
     const reportPath = Path.join(bloomApp.collectionDir, kReportName);
     fs.rmSync(reportPath, { force: true });
     await recordProgramStarts(page, true);
-    try {
-        await generateDecodableReport(page);
-        expect(
-            await getRecordedProgramStarts(page),
-            "Bloom should open the report it wrote",
-        ).toEqual([{ kind: "start", target: reportPath }]);
-    } finally {
-        await recordProgramStarts(page, false);
-    }
+    await generateDecodableReport(page);
+    expect(
+        await takeRecordedProgramStarts(page),
+        "Bloom should open the report it wrote",
+    ).toEqual([{ kind: "start", target: reportPath }]);
     expect(
         fs.existsSync(reportPath),
         `Generate Report did not write ${reportPath}.`,
