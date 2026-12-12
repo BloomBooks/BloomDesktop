@@ -6,30 +6,31 @@ import { Div } from "../../../react_components/l10nComponents";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { getBloomPageElement } from "../../../utils/shared";
 import {
-    applyRightAnswerAnimation,
-    getCurrentRightAnswerAnimation,
-    getRightAnswerAnimationUrl,
-    IRightAnswerAnimation,
-    kRightAnswerAnimations,
-} from "./rightAnswerAnimations";
+    applyAnswerAnimation,
+    getAnswerAnimations,
+    getAnswerAnimationUrl,
+    getCurrentAnswerAnimation,
+    IAnswerAnimation,
+} from "./answerAnimations";
+import type { SoundType } from "./GameTool";
 
-// The row of right-answer animations on the Game tool's Correct tab. Clicking one puts it on the
-// page as the right-answer GIF and sets the right-answer sound that goes with it.
-export const RightAnswerAnimationChooser: React.FunctionComponent<{
-    // Sets the page's right-answer sound (the Game tool's own way, which copies and plays it).
-    setCorrectSound: (soundId: string) => void;
+// The row of answer animations on the Game tool's Correct or Wrong tab. Clicking one puts it on
+// the page as the GIF for that answer and sets the sound for that answer that goes with it.
+export const AnswerAnimationChooser: React.FunctionComponent<{
+    kind: SoundType;
+    // Sets the page's sound for an answer to one of Bloom's own (the Game tool's own way, which
+    // copies and plays it).
+    setBuiltInSound: (kind: SoundType, soundId: string) => void;
 }> = (props) => {
     // Incremented after a choice, so the row shows the new current animation. The current one
     // is read from the page each render, because the author can also change the GIF in other ways.
     const [, setChoiceCount] = useState(0);
     const page = getBloomPageElement();
-    const current = page ? getCurrentRightAnswerAnimation(page) : undefined;
-    const choose = async (animation: IRightAnswerAnimation) => {
-        await applyRightAnswerAnimation(
-            page!,
-            animation,
-            props.setCorrectSound,
-        );
+    const current = page
+        ? getCurrentAnswerAnimation(page, props.kind)
+        : undefined;
+    const choose = async (animation: IAnswerAnimation) => {
+        await applyAnswerAnimation(page!, animation, props.setBuiltInSound);
         setChoiceCount((n) => n + 1);
     };
     return (
@@ -37,22 +38,30 @@ export const RightAnswerAnimationChooser: React.FunctionComponent<{
             css={css`
                 margin-top: 10px;
             `}
-            data-testid="game-correct-animations"
+            data-testid={`game-${props.kind}-animations`}
         >
             <Div
                 css={css`
                     margin-bottom: 5px;
                 `}
-                l10nKey="EditTab.Toolbox.DragActivity.CorrectAnimation"
+                l10nKey={
+                    props.kind === "correct"
+                        ? "EditTab.Toolbox.DragActivity.CorrectAnimation"
+                        : "EditTab.Toolbox.DragActivity.WrongAnimation"
+                }
             />
             <div
                 css={css`
-                    display: flex;
-                    flex-wrap: wrap;
-                    gap: 8px;
+                    display: grid;
+                    // Three across, so that the sound menu below stays in view. A fixed width,
+                    // because the Game tool's content lays out wider than the 200px toolbox (the
+                    // same cause as the overflow-x: hidden on the Start tab in GameTool.tsx);
+                    // 3 x 54px and the gaps fit inside it.
+                    grid-template-columns: repeat(3, 54px);
+                    gap: 4px;
                 `}
             >
-                {kRightAnswerAnimations.map((animation) => (
+                {getAnswerAnimations(props.kind).map((animation) => (
                     <AnimationButton
                         key={animation.gifFileName}
                         animation={animation}
@@ -67,14 +76,14 @@ export const RightAnswerAnimationChooser: React.FunctionComponent<{
                     font-size: smaller;
                     opacity: 0.8;
                 `}
-                l10nKey="EditTab.Toolbox.DragActivity.CorrectAnimationSetsSound"
+                l10nKey="EditTab.Toolbox.DragActivity.AnimationSetsSound"
             />
         </div>
     );
 };
 
 const AnimationButton: React.FunctionComponent<{
-    animation: IRightAnswerAnimation;
+    animation: IAnswerAnimation;
     isCurrent: boolean;
     onClick: () => void;
 }> = (props) => {
@@ -82,6 +91,9 @@ const AnimationButton: React.FunctionComponent<{
         props.animation.englishLabel,
         props.animation.l10nKey,
     );
+    // The animations play once. Browsers do not play a GIF again once it has finished, but they
+    // do play it as a new picture when its URL changes, so hovering gives it a new #fragment.
+    const [timesHovered, setTimesHovered] = useState(0);
     return (
         <button
             type="button"
@@ -89,19 +101,22 @@ const AnimationButton: React.FunctionComponent<{
             data-gif={props.animation.gifFileName}
             title={label}
             onClick={props.onClick}
+            onMouseEnter={() => setTimesHovered((n) => n + 1)}
             css={css`
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                width: 76px;
-                padding: 4px 2px 2px;
+                min-width: 0;
+                padding: 3px 1px 1px;
                 background-color: white;
                 border: 3px solid
                     ${props.isCurrent ? kBloomBlue : "transparent"};
                 border-radius: 6px;
                 cursor: pointer;
                 font-family: inherit;
-                font-size: 11px;
+                font-size: 10px;
+                line-height: 1.1;
+                overflow-wrap: anywhere;
                 color: ${kBloomBlue};
                 // Half-strength blue, so the current one still stands out.
                 &:hover:not([aria-pressed="true"]) {
@@ -110,11 +125,14 @@ const AnimationButton: React.FunctionComponent<{
             `}
         >
             <img
-                src={getRightAnswerAnimationUrl(props.animation)}
+                src={
+                    getAnswerAnimationUrl(props.animation) +
+                    (timesHovered ? `#${timesHovered}` : "")
+                }
                 alt=""
                 css={css`
-                    height: 60px;
-                    width: 66px;
+                    height: 40px;
+                    width: 100%;
                     object-fit: contain;
                 `}
             />

@@ -40,22 +40,41 @@ vi.mock("../canvas/canvasElementPageBridge", async (importOriginal) => ({
 }));
 
 import {
-    applyRightAnswerAnimation,
-    getCurrentRightAnswerAnimation,
-    getRightAnswerGifImg,
-    kRightAnswerAnimations,
+    applyAnswerAnimation,
+    getAnswerAnimations,
+    getAnswerGifImg,
+    getCurrentAnswerAnimation,
+    IAnswerAnimation,
+    kAnswerAnimations,
     makeSquareAroundCenter,
-} from "./rightAnswerAnimations";
+} from "./answerAnimations";
 
-const flowers = kRightAnswerAnimations.find(
-    (a) => a.gifFileName === "smiling-flowers.gif",
-)!;
-const alien = kRightAnswerAnimations.find(
-    (a) => a.gifFileName === "alien-sparklers.gif",
-)!;
+function stock(gifFileName: string): IAnswerAnimation {
+    return kAnswerAnimations.find((a) => a.gifFileName === gifFileName)!;
+}
+const flowers = stock("smiling-flowers.gif");
+const alien = stock("alien-sparklers.gif");
+const sadFace = stock("sad-face.gif");
+const dizzyAlien = stock("alien-eye-spins.gif");
 
 // As the Games template places its right-answer GIF.
 const kGifStyle = "left: 221px; top: 75px; width: 230px; height: 220px;";
+
+// Give the page's canvas the size a page would have (jsdom does no layout), and make adding a
+// picture canvas element to it add an empty one, as Bloom does. Returns the canvas.
+function stubAddingACanvasElement(page: HTMLElement): HTMLElement {
+    const bloomCanvas = page.querySelector<HTMLElement>(".bloom-canvas")!;
+    Object.defineProperty(bloomCanvas, "offsetWidth", { value: 600 });
+    Object.defineProperty(bloomCanvas, "offsetHeight", { value: 400 });
+    mocks.addPictureCanvasElementToCanvas.mockImplementation(() => {
+        const holder = document.createElement("div");
+        holder.innerHTML = `<div class="bloom-canvas-element"><div class="bloom-imageContainer"><img src="placeHolder.png"></div></div>`;
+        const canvasElement = holder.firstElementChild as HTMLElement;
+        bloomCanvas.appendChild(canvasElement);
+        return canvasElement;
+    });
+    return bloomCanvas;
+}
 
 function gifCanvasElement(src: string, answerClass: string): string {
     return `<div class="bloom-canvas-element bloom-gif ${answerClass}" style="${kGifStyle}">
@@ -69,13 +88,13 @@ function makePage(canvasElements: string): HTMLElement {
     return document.body.querySelector(".bloom-page") as HTMLElement;
 }
 
-describe("getCurrentRightAnswerAnimation", () => {
+describe("getCurrentAnswerAnimation", () => {
     it("names the stock animation that the right-answer GIF shows", () => {
         const page = makePage(
             gifCanvasElement("sad-face.gif", "drag-item-wrong") +
                 gifCanvasElement("smiling-flowers.gif", "drag-item-correct"),
         );
-        expect(getCurrentRightAnswerAnimation(page)).toBe(flowers);
+        expect(getCurrentAnswerAnimation(page, "correct")).toBe(flowers);
     });
 
     it("ignores a query on the src", () => {
@@ -85,34 +104,51 @@ describe("getCurrentRightAnswerAnimation", () => {
                 "drag-item-correct",
             ),
         );
-        expect(getCurrentRightAnswerAnimation(page)).toBe(alien);
+        expect(getCurrentAnswerAnimation(page, "correct")).toBe(alien);
     });
 
     it("names the animation of a numbered copy of its GIF", () => {
         const page = makePage(
             gifCanvasElement("alien-sparklers1.gif", "drag-item-correct"),
         );
-        expect(getCurrentRightAnswerAnimation(page)).toBe(alien);
+        expect(getCurrentAnswerAnimation(page, "correct")).toBe(alien);
     });
 
     it("names none when the right-answer GIF is the author's own", () => {
         const page = makePage(
             gifCanvasElement("my%20dancing%20goat.gif", "drag-item-correct"),
         );
-        expect(getRightAnswerGifImg(page)).toBeDefined();
-        expect(getCurrentRightAnswerAnimation(page)).toBeUndefined();
+        expect(getAnswerGifImg(page, "correct")).toBeDefined();
+        expect(getCurrentAnswerAnimation(page, "correct")).toBeUndefined();
+    });
+
+    it("names the wrong-answer animation from the wrong-answer GIF", () => {
+        const page = makePage(
+            gifCanvasElement("smiling-flowers.gif", "drag-item-correct") +
+                gifCanvasElement("alien-eye-spins.gif", "drag-item-wrong"),
+        );
+        expect(getCurrentAnswerAnimation(page, "wrong")).toBe(dizzyAlien);
+        expect(getCurrentAnswerAnimation(page, "correct")).toBe(flowers);
+    });
+
+    it("names none when the wrong-answer GIF shows a right-answer animation", () => {
+        const page = makePage(
+            gifCanvasElement("alien-sparklers.gif", "drag-item-wrong"),
+        );
+        expect(getAnswerGifImg(page, "wrong")).toBeDefined();
+        expect(getCurrentAnswerAnimation(page, "wrong")).toBeUndefined();
     });
 
     it("names none when only the wrong-answer GIF is a stock one", () => {
         const page = makePage(
             gifCanvasElement("smiling-flowers.gif", "drag-item-wrong"),
         );
-        expect(getRightAnswerGifImg(page)).toBeUndefined();
-        expect(getCurrentRightAnswerAnimation(page)).toBeUndefined();
+        expect(getAnswerGifImg(page, "correct")).toBeUndefined();
+        expect(getCurrentAnswerAnimation(page, "correct")).toBeUndefined();
     });
 });
 
-describe("applyRightAnswerAnimation", () => {
+describe("applyAnswerAnimation", () => {
     beforeEach(() => {
         Object.values(mocks).forEach((m) => m.mockReset());
         mocks.postString.mockResolvedValue({
@@ -130,7 +166,7 @@ describe("applyRightAnswerAnimation", () => {
             gifCanvasElement("sad-face.gif", "drag-item-wrong") +
                 gifCanvasElement("smiling-flowers.gif", "drag-item-correct"),
         );
-        const rightAnswerImg = getRightAnswerGifImg(page)!;
+        const rightAnswerImg = getAnswerGifImg(page, "correct")!;
         expect(rightAnswerImg.getAttribute("src")).toBe("smiling-flowers.gif");
         const box = rightAnswerImg.closest<HTMLElement>(
             ".bloom-canvas-element",
@@ -141,9 +177,9 @@ describe("applyRightAnswerAnimation", () => {
             boxWhenPictureChanged = box.getAttribute("style")!;
             delaysWhenPictureChanged = getActiveDelayIds();
         });
-        const setCorrectSound = vi.fn();
+        const setBuiltInSound = vi.fn();
 
-        await applyRightAnswerAnimation(page, alien, setCorrectSound);
+        await applyAnswerAnimation(page, alien, setBuiltInSound);
 
         expect(mocks.postString).toHaveBeenCalledWith(
             "image/addGamesTemplateGif",
@@ -160,7 +196,8 @@ describe("applyRightAnswerAnimation", () => {
                 undoable: "true",
             },
         );
-        expect(setCorrectSound).toHaveBeenCalledWith(
+        expect(setBuiltInSound).toHaveBeenCalledWith(
+            "correct",
             "correct_alienSparklers.mp3",
         );
         // Undo could not put back the old sound, so it must not reach this GIF's picture.
@@ -176,7 +213,7 @@ describe("applyRightAnswerAnimation", () => {
         );
         expect(mocks.addPictureCanvasElementToCanvas).not.toHaveBeenCalled();
         // A save must wait while the change is under way, and not after.
-        expect(delaysWhenPictureChanged).toEqual(["applyRightAnswerAnimation"]);
+        expect(delaysWhenPictureChanged).toEqual(["applyAnswerAnimation"]);
         expect(getActiveDelayIds()).toEqual([]);
     });
 
@@ -184,33 +221,66 @@ describe("applyRightAnswerAnimation", () => {
         const page = makePage(
             gifCanvasElement("alien-sparklers.gif", "drag-item-correct"),
         );
-        const setCorrectSound = vi.fn();
+        const setBuiltInSound = vi.fn();
 
-        await applyRightAnswerAnimation(page, flowers, setCorrectSound);
+        await applyAnswerAnimation(page, flowers, setBuiltInSound);
 
-        expect(setCorrectSound).toHaveBeenCalledWith(
+        expect(setBuiltInSound).toHaveBeenCalledWith(
+            "correct",
             "correct_tada-fanfare-a_pixabay.webm",
         );
+    });
+
+    it("changes only the wrong-answer GIF for a wrong-answer animation, and sets its sound", async () => {
+        const page = makePage(
+            gifCanvasElement("smiling-flowers.gif", "drag-item-correct") +
+                gifCanvasElement("sad-face.gif", "drag-item-wrong"),
+        );
+        const wrongImg = getAnswerGifImg(page, "wrong")!;
+        expect(wrongImg.getAttribute("src")).toBe("sad-face.gif");
+        const setBuiltInSound = vi.fn();
+
+        await applyAnswerAnimation(page, dizzyAlien, setBuiltInSound);
+
+        expect(mocks.postString).toHaveBeenCalledWith(
+            "image/addGamesTemplateGif",
+            "alien-eye-spins.gif",
+        );
+        expect(mocks.changeImageByElement).toHaveBeenCalledTimes(1);
+        expect(mocks.changeImageByElement.mock.calls[0][0]).toBe(wrongImg);
+        expect(setBuiltInSound).toHaveBeenCalledWith(
+            "wrong",
+            "wrong_alienEyeSpins.mp3",
+        );
+        expect(mocks.forgetAllImageOperationUndoFor).toHaveBeenCalledWith(
+            wrongImg.closest(".bloom-canvas-element"),
+        );
+    });
+
+    it("adds a wrong-answer GIF when the page has none", async () => {
+        const page = makePage(
+            gifCanvasElement("smiling-flowers.gif", "drag-item-correct"),
+        );
+        expect(getAnswerGifImg(page, "wrong")).toBeUndefined();
+        stubAddingACanvasElement(page);
+
+        await applyAnswerAnimation(page, sadFace, vi.fn());
+
+        const added = getAnswerGifImg(page, "wrong");
+        expect(added).toBeDefined();
+        expect(mocks.changeImageByElement.mock.calls[0][0]).toBe(added);
+        // The right-answer GIF is still the flowers.
+        expect(getCurrentAnswerAnimation(page, "correct")).toBe(flowers);
     });
 
     it("adds a right-answer GIF when the page has none", async () => {
         const page = makePage(
             gifCanvasElement("sad-face.gif", "drag-item-wrong"),
         );
-        expect(getRightAnswerGifImg(page)).toBeUndefined();
-        const bloomCanvas = page.querySelector<HTMLElement>(".bloom-canvas")!;
-        // jsdom does no layout, so give the canvas the size a page would.
-        Object.defineProperty(bloomCanvas, "offsetWidth", { value: 600 });
-        Object.defineProperty(bloomCanvas, "offsetHeight", { value: 400 });
-        mocks.addPictureCanvasElementToCanvas.mockImplementation(() => {
-            const holder = document.createElement("div");
-            holder.innerHTML = `<div class="bloom-canvas-element"><div class="bloom-imageContainer"><img src="placeHolder.png"></div></div>`;
-            const canvasElement = holder.firstElementChild as HTMLElement;
-            page.querySelector(".bloom-canvas")!.appendChild(canvasElement);
-            return canvasElement;
-        });
+        expect(getAnswerGifImg(page, "correct")).toBeUndefined();
+        const bloomCanvas = stubAddingACanvasElement(page);
 
-        await applyRightAnswerAnimation(page, alien, vi.fn());
+        await applyAnswerAnimation(page, alien, vi.fn());
 
         // A square half as big as the canvas's shorter side, in its middle, whether or not that
         // middle is scrolled into view.
@@ -220,7 +290,7 @@ describe("applyRightAnswerAnimation", () => {
             100,
             { width: 200, height: 200 },
         );
-        const added = getRightAnswerGifImg(page);
+        const added = getAnswerGifImg(page, "correct");
         expect(added).toBeDefined();
         expect(mocks.changeImageByElement.mock.calls[0][0]).toBe(added);
     });
@@ -230,14 +300,14 @@ describe("applyRightAnswerAnimation", () => {
             gifCanvasElement("smiling-flowers.gif", "drag-item-correct"),
         );
         mocks.postString.mockRejectedValue(new Error("400"));
-        const setCorrectSound = vi.fn();
+        const setBuiltInSound = vi.fn();
 
         await expect(
-            applyRightAnswerAnimation(page, alien, setCorrectSound),
+            applyAnswerAnimation(page, alien, setBuiltInSound),
         ).rejects.toThrow("400");
 
         expect(mocks.changeImageByElement).not.toHaveBeenCalled();
-        expect(setCorrectSound).not.toHaveBeenCalled();
+        expect(setBuiltInSound).not.toHaveBeenCalled();
         expect(getActiveDelayIds()).toEqual([]);
     });
 });
@@ -268,7 +338,7 @@ describe("makeSquareAroundCenter", () => {
     });
 });
 
-describe("kRightAnswerAnimations", () => {
+describe("kAnswerAnimations", () => {
     // Choosing an animation copies its GIF from the Games template and its sound from the sounds
     // folder (FileIOApi.CopyFile), so a missing file breaks the choice only when an author makes it.
     it("names a GIF and a sound that Bloom ships", () => {
@@ -277,8 +347,7 @@ describe("kRightAnswerAnimations", () => {
             browserUi,
             "../content/templates/template books/Games",
         );
-        expect(kRightAnswerAnimations.length).toBeGreaterThan(1);
-        for (const animation of kRightAnswerAnimations) {
+        for (const animation of kAnswerAnimations) {
             expect(
                 fs.existsSync(path.join(gamesTemplate, animation.gifFileName)),
                 animation.gifFileName,
@@ -290,5 +359,22 @@ describe("kRightAnswerAnimations", () => {
                 animation.soundId,
             ).toBe(true);
         }
+    });
+
+    // The tab's sound menu lists the sounds folder's files that start with "correct_" or "wrong_"
+    // (getSoundFilesAsync), so a sound named for the other kind would not show as the current one.
+    it("gives each animation a sound that its tab's sound menu lists", () => {
+        for (const animation of kAnswerAnimations) {
+            expect(animation.soundId, animation.gifFileName).toMatch(
+                new RegExp(`^${animation.kind}_`),
+            );
+        }
+    });
+
+    it("offers each GIF on one tab only, the Games template's own GIF first", () => {
+        expect(getAnswerAnimations("correct")[0]).toBe(flowers);
+        expect(getAnswerAnimations("wrong")[0]).toBe(sadFace);
+        const gifs = kAnswerAnimations.map((a) => a.gifFileName);
+        expect(new Set(gifs).size).toBe(gifs.length);
     });
 });

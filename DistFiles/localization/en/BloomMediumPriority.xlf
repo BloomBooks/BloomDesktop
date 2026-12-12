@@ -378,10 +378,15 @@
         <note>ID: EditTab.Toolbox.DragActivity.CorrectAnimation</note>
         <note>Heading over a row of small animated pictures in the Game tool. The one the author picks shows on the game page when the learner gets the answer right.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectAnimationSetsSound" translate="no">
+      <trans-unit id="EditTab.Toolbox.DragActivity.WrongAnimation" translate="no">
+        <source xml:lang="en">Wrong Animation</source>
+        <note>ID: EditTab.Toolbox.DragActivity.WrongAnimation</note>
+        <note>Heading over a row of small animated pictures in the Game tool. The one the author picks shows on the game page when the learner gets the answer wrong.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.AnimationSetsSound" translate="no">
         <source xml:lang="en">Each animation comes with its own sound.</source>
-        <note>ID: EditTab.Toolbox.DragActivity.CorrectAnimationSetsSound</note>
-        <note>Shown under the row of animations in the Game tool. Picking an animation also changes the "Correct Sound" setting below it.</note>
+        <note>ID: EditTab.Toolbox.DragActivity.AnimationSetsSound</note>
+        <note>Shown under a row of animations in the Game tool. Picking an animation also changes the "Correct Sound" or "Wrong Sound" setting below it.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Animation.SmilingFlowers" translate="no">
         <source xml:lang="en">Flowers</source>
@@ -391,7 +396,97 @@
       <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Alien" translate="no">
         <source xml:lang="en">Alien</source>
         <note>ID: EditTab.Toolbox.DragActivity.Animation.Alien</note>
-        <note>Name of an animation of a cute green alien from outer space, shown under its picture in the Game tool.</note>
+        <note>Name of an animation of a cute alien from outer space, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Bird" translate="no">
+        <source xml:lang="en">Bird</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Bird</note>
+        <note>Name of an animation of a baby bird hatching from its egg, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.PaperBoat" translate="no">
+        <source xml:lang="en">Paper Boat</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.PaperBoat</note>
+        <note>Name of an animation of a child sailing a paper boat, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Fireflies" translate="no">
+        <source xml:lang="en">Fireflies</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Fireflies</note>
+        <note>Name of an animation of two fireflies giving each other a high five, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Frog" translate="no">
+        <source xml:lang="en">Frog</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Frog</note>
+        <note>Name of an animation of a frog catching a fly, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Hedgehog" translate="no">
+        <source xml:lang="en">Hedgehog</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Hedgehog</note>
+        <note>Name of an animation of a hedgehog rolling, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Ladybug" translate="no">
+        <source xml:lang="en">Ladybug</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Ladybug</note>
+        <note>Name of an animation of a ladybug throwing confetti, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Monster" translate="no">
+        <source xml:lang="en">Monster</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Monster</note>
+        <note>Name of an animation of a friendly cartoon monster, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Snail" translate="no">
+        <source xml:lang="en">Snail</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Snail</note>
+        <note>Name of an animation of a snail wearing a party hat, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Sunflower" translate="no">
+        <source xml:lang="en">Sunflower</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Sunflower</note>
+        <note>Name of an animation of a grinning sunflower, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.SadFace" translate="no">
+        <source xml:lang="en">Sad Face</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.SadFace</note>
+        <note>Name of an animation of a sad face, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Bee" translate="no">
+        <source xml:lang="en">Bee</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Bee</note>
+        <note>Name of an animation of a bee bumping into a window, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Cat" translate="no">
+        <source xml:lang="en">Cat</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Cat</note>
+        <note>Name of an animation of a cat tangled in yarn, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Caterpillar" translate="no">
+        <source xml:lang="en">Caterpillar</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Caterpillar</note>
+        <note>Name of an animation of a caterpillar dangling from a leaf, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Dandelion" translate="no">
+        <source xml:lang="en">Dandelion</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Dandelion</note>
+        <note>Name of an animation of a dandelion sneezing, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Owl" translate="no">
+        <source xml:lang="en">Owl</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Owl</note>
+        <note>Name of an animation of an owl falling off a branch, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Penguin" translate="no">
+        <source xml:lang="en">Penguin</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Penguin</note>
+        <note>Name of an animation of a penguin slipping on ice, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Puppy" translate="no">
+        <source xml:lang="en">Puppy</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Puppy</note>
+        <note>Name of an animation of a dizzy puppy, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Turtle" translate="no">
+        <source xml:lang="en">Turtle</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Turtle</note>
+        <note>Name of an animation of a turtle hiding in its shell, shown under its picture in the Game tool.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.WrongSound">
         <source xml:lang="en">Wrong Sound</source>

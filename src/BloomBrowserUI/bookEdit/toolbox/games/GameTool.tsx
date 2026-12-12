@@ -65,7 +65,7 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
-import { RightAnswerAnimationChooser } from "./RightAnswerAnimationChooser";
+import { AnswerAnimationChooser } from "./AnswerAnimationChooser";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
@@ -1109,6 +1109,10 @@ const DragActivityControls: React.FunctionComponent<{
         }
     };
 
+    // Each answer animation's sound is one of Bloom's own, which the book needs a copy of.
+    const setBuiltInSound = (soundType: SoundType, soundId: string) =>
+        setSound(soundType, soundId, true);
+
     const toggleAllSameSize = () => {
         const newAllSameSize = !allItemsSameSize;
         setAllItemsSameSize(newAllSameSize);
@@ -1446,10 +1450,7 @@ const DragActivityControls: React.FunctionComponent<{
                     soundOptions={correctSoundOptions}
                     currentSound={correctSoundId}
                     onSoundItemChosen={onSoundItemChosen}
-                    // Each animation's sound is one of Bloom's own, which the book needs a copy of.
-                    setCorrectSound={(soundId) =>
-                        setSound("correct", soundId, true)
-                    }
+                    setBuiltInSound={setBuiltInSound}
                 />
             )}
 
@@ -1465,6 +1466,7 @@ const DragActivityControls: React.FunctionComponent<{
                         soundOptions={wrongSoundOptions}
                         currentSound={wrongSoundId}
                         onSoundItemChosen={onSoundItemChosen}
+                        setBuiltInSound={setBuiltInSound}
                     />
                 )
             }
@@ -1577,8 +1579,8 @@ const CorrectWrongControls: React.FunctionComponent<{
     soundOptions: { label: string; id: string; divider: boolean }[];
     currentSound: string;
     onSoundItemChosen: (soundType: SoundType, value: string) => void;
-    // Given only on the Correct tab, which offers the right-answer animations that Bloom ships.
-    setCorrectSound?: (soundId: string) => void;
+    // Sets the sound to one of Bloom's own (for an answer animation that Bloom ships).
+    setBuiltInSound: (soundType: SoundType, soundId: string) => void;
 }> = (props) => {
     return (
         <div>
@@ -1618,11 +1620,10 @@ const CorrectWrongControls: React.FunctionComponent<{
                 >
                     <Instructions l10nKey={props.instructionsL10nKey} />
                 </div>
-                {props.setCorrectSound && (
-                    <RightAnswerAnimationChooser
-                        setCorrectSound={props.setCorrectSound}
-                    />
-                )}
+                <AnswerAnimationChooser
+                    kind={props.soundType}
+                    setBuiltInSound={props.setBuiltInSound}
+                />
                 <SoundControls
                     soundType={props.soundType}
                     whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}
