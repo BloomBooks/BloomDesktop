@@ -967,11 +967,24 @@ namespace Bloom
         public TeamCollectionManager TeamCollectionManager =>
             _scope.Resolve<TeamCollectionManager>();
 
+        // The folder that stands in for MachineAppDataPath in this process, or null for none.
+        private static string _appDataFolderForThisRun;
+
         /// <summary>
-        /// Where Bloom keeps its per-user data (SIL\Bloom in the user's local app data), worked out
-        /// without making any folder; GetBloomAppDataFolder makes it.
+        /// Keep this process's AppDataPath in this folder; null restores MachineAppDataPath.
         /// </summary>
-        public static string AppDataPath =>
+        internal static void SetAppDataFolderForThisRun(string folder)
+        {
+            _appDataFolderForThisRun = folder;
+        }
+
+        /// <summary>
+        /// Where the machine's Bloom keeps its per-user data (SIL\Bloom in the user's local app
+        /// data), which every Bloom of every version and channel shares, worked out without making
+        /// any folder. Use it only for what an automated run must share with the user's own Bloom,
+        /// such as the user's service keys; everything else goes in AppDataPath.
+        /// </summary>
+        public static string MachineAppDataPath =>
             Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "SIL",
@@ -979,13 +992,29 @@ namespace Bloom
             );
 
         /// <summary>
+        /// Where this Bloom keeps its per-user data, worked out without making any folder;
+        /// GetBloomAppDataFolder makes it. That is MachineAppDataPath, except in an --e2e Bloom
+        /// given a --user-settings-folder, which keeps it in that folder instead, so that what it
+        /// writes there (installed collections, xMatter packs, reader word files, its
+        /// registration) neither changes what the developer's own Bloom and other test runs see,
+        /// nor depends on what they left there.
+        /// </summary>
+        public static string AppDataPath => _appDataFolderForThisRun ?? MachineAppDataPath;
+
+        /// <summary>
         /// AppDataPath, made (with the folders above it) if it isn't there yet.
         /// </summary>
-        public static string GetBloomAppDataFolder()
+        public static string GetBloomAppDataFolder() => MadeFolder(AppDataPath);
+
+        /// <summary>
+        /// MachineAppDataPath, made (with the folders above it) if it isn't there yet.
+        /// </summary>
+        public static string GetMachineBloomAppDataFolder() => MadeFolder(MachineAppDataPath);
+
+        private static string MadeFolder(string folder)
         {
-            var d = AppDataPath;
-            Directory.CreateDirectory(d);
-            return d;
+            Directory.CreateDirectory(folder);
+            return folder;
         }
 
         /// <summary>

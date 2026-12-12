@@ -814,24 +814,6 @@ collection that fails to load quits an `--e2e` Bloom before its notice" somewher
 real issue tracker to go, since `YouTrackIssueSubmission` already takes its host from `UrlLookup`.
 (Found 2026-12-09 while evaluating Test Case IDs 106 and 812.)
 
-## Installed collections go in the machine's shared folder, not one of the run's own
-
-Installing a BloomPack writes its collection under `ProjectContext.InstalledCollectionsPath`,
-which is always `%LOCALAPPDATA%\SIL\Bloom\Collections`, and Bloom lists the source collections
-it finds there. An `--e2e` Bloom has no folder of its own for them, so a test that installs a
-pack changes the collections that the developer's own Bloom, and every other e2e run on the
-machine, sees, and its result depends on what is already there. `helpers/readerToolsPacks.ts`
-explains why it copies what a pack would give a collection instead of installing the pack. Cost:
-Test Case IDs 166 ("ePUB Generation Performance"), 435 ("RTB Reader Settings Transfer"), 602
-("Install Shell Book BloomPack"), 603 ("BloomPack Template Book"), 604 ("BloomPack Shells
-Translate"), 674 ("SBC BloomPack Responsiveness") and 829 ("New Book Inherits Stage", its manual
-portion) wait on it. Fix direction: under `--e2e`, give `ProjectContext.AppDataPath` itself a
-folder of the run's own, beside the settings folder the run already gets. `InstalledCollectionsPath`
-is built from it, and so are the xMatter packs' folder, the reader tools' word files and other
-machine-wide state, so one change covers them all. `ServiceKeyStore`, which reads the developer's
-service keys from that folder, has to keep reading the real one.
-(Found 2026-12-09 while evaluating the BloomPack cases.)
-
 ## A test cannot switch the keyboard or input method
 
 Bloom behaves differently when a Keyman keyboard or another input processor is active: it turns
@@ -903,6 +885,6 @@ give the machine-wide `%ProgramData%\SIL` folder a stand-in of the run's own, so
 small collection (an `index.txt` and an `images` folder) in its `ImageCollections` before Bloom
 starts. Bloom builds two paths from that folder, `LocalCollectionsBaseFolder` and
 `ProjectContext.GetBloomCommonDataFolder()` (the machine's xMatter packs), so one override covers
-both. The fix in "Installed collections go in the machine's shared folder, not one of the run's
-own" redirects only the per-user `ProjectContext.AppDataPath`, which does not reach this folder.
+both. An `--e2e` Bloom keeps only its per-user `ProjectContext.AppDataPath` in a folder of the
+run's own, which does not reach this folder.
 (Found 2026-12-09 while evaluating Test Case ID 801.)

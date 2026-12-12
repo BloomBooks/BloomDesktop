@@ -42,7 +42,7 @@ namespace BloomTests.Publish.Rab
         private static string GetBloomOwnedRabRoot()
         {
             return Path.Combine(
-                Bloom.ProjectContext.GetBloomAppDataFolder(),
+                Bloom.ProjectContext.GetMachineBloomAppDataFolder(),
                 kManualBloomOwnedRabFolderName
             );
         }
