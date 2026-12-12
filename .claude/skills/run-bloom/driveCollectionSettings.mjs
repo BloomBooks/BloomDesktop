@@ -17,6 +17,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cdpOrigins } from "./bloomProcessCommon.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // repo root is three levels up from .claude/skills/run-bloom/
@@ -30,46 +31,48 @@ const { chromium } = createRequire(
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// The page with the workspace tabs: Bloom's main window. Bloom's dialogs that host their own
+// WebView2 (a problem report, for one) are pages here too.
+async function findShellPage(browser) {
+    for (const candidate of browser.contexts().flatMap((c) => c.pages())) {
+        if (candidate.url().startsWith("devtools")) continue;
+        const isShell = await candidate
+            .evaluate(
+                () =>
+                    !!document.querySelector('[data-testid^="workspace-tab-"]'),
+            )
+            .catch(() => false);
+        if (isShell) return candidate;
+    }
+    return undefined;
+}
+
 /**
  * Attach to the Bloom whose HTTP port is `httpPort` (its CDP port is httpPort + 2, as Bloom's
  * port blocks are laid out). Returns the shell page, its HTTP API helpers and close().
  */
 export async function connectToBloom(httpPort) {
-    // Bloom's dialogs that host their own WebView2 (a problem report, for one) are pages here too,
-    // so take the one with the workspace tabs: Bloom's main window.
     // Just after Bloom starts (or restarts) its page is still loading, so keep looking a while,
     // connecting afresh each time: just after a Restart a connection can reach the web view that
     // is closing, and it never learns of the new one.
+    const origins = cdpOrigins(httpPort + 2);
     let browser;
     let page;
     for (let attempt = 0; attempt < 90 && !page; attempt++) {
-        if (attempt > 0) {
-            await browser?.close().catch(() => {});
-            await sleep(1000);
-        }
-        browser = await chromium
-            .connectOverCDP(`http://127.0.0.1:${httpPort + 2}`)
-            .catch(() => undefined);
-        if (!browser) continue;
-        for (const candidate of browser.contexts().flatMap((c) => c.pages())) {
-            if (candidate.url().startsWith("devtools")) continue;
-            const isShell = await candidate
-                .evaluate(
-                    () =>
-                        !!document.querySelector(
-                            '[data-testid^="workspace-tab-"]',
-                        ),
-                )
-                .catch(() => false);
-            if (isShell) {
-                page = candidate;
-                break;
-            }
+        if (attempt > 0) await sleep(1000);
+        for (const origin of origins) {
+            browser = await chromium
+                .connectOverCDP(origin)
+                .catch(() => undefined);
+            if (!browser) continue;
+            page = await findShellPage(browser);
+            if (page) break;
+            await browser.close().catch(() => {});
+            browser = undefined;
         }
     }
     if (!page) {
-        await browser?.close().catch(() => {});
-        throw new Error(`No Bloom main window on CDP port ${httpPort + 2}.`);
+        throw new Error(`No Bloom main window at ${origins.join(" or ")}.`);
     }
     const api = (endpoint) =>
         `http://localhost:${httpPort}/bloom/api/${endpoint}`;

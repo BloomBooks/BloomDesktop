@@ -55,7 +55,8 @@ node .claude/skills/run-bloom/webview2Targets.mjs --http-port <httpPort> --json 
 ```
 
 For arbitrary DOM/console/network work, attach Playwright (loaded from
-`src/BloomBrowserUI/react_components/component-tester`) to `http://127.0.0.1:<cdpPort>` with
+`src/BloomBrowserUI/react_components/component-tester`) to `http://127.0.0.1:<cdpPort>` (or
+`http://[::1]:<cdpPort>` when that refuses, as it can after Bloom reopens its workspace) with
 `chromium.connectOverCDP`; the scripts above are templates. On the Edit tab the page content is
 inside the iframe named `page`. Drive the UI by clicking and typing; use Bloom's HTTP API only for
 scripted batch setup, from inside the page (`reference.md`, "Driving Bloom HTTP APIs over CDP").

@@ -7,6 +7,13 @@ const standardBloomReservedPortBlockLength = 3;
 const standardBloomPortCount = 20;
 
 export const toLocalOrigin = (port) => `http://localhost:${port}`;
+// The addresses to try for a WebView2 CDP port, in order. WebView2 usually listens on 127.0.0.1,
+// but a web view that Bloom makes when it reopens its workspace in the same process (after a UI
+// language change, for one) may listen only on [::1].
+export const cdpOrigins = (cdpPort) => [
+    `http://127.0.0.1:${cdpPort}`,
+    `http://[::1]:${cdpPort}`,
+];
 export const toBloomApiBaseUrl = (port) => `${toLocalOrigin(port)}/bloom/api`;
 export const toWorkspaceTabsEndpoint = (httpPort) =>
     `${toBloomApiBaseUrl(httpPort)}/workspace/tabs`;

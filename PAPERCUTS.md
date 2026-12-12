@@ -19,11 +19,6 @@ House rules:
 
 ---
 
-## 2026-12-10 — `connectToBloom` can't reconnect after a workspace reopen
-
-- **Cut:** After a UI language change reopened the workspace in the same process, the new WebView2 listened for CDP only on `[::1]:8091`. `driveCollectionSettings.mjs` `connectToBloom` connects to `127.0.0.1:<httpPort+2>`, got ECONNREFUSED for 90 s, and reported "No Bloom main window", although `webview2Targets.mjs` (which uses `localhost`) found the page.
-- **Idea:** have `connectToBloom` (and the other run-bloom scripts that hard-code `127.0.0.1`) connect to `localhost`, or try both addresses.
-
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
