@@ -950,6 +950,27 @@ export async function dragDraggableItemOnto(
     ).toBeLessThanOrEqual(1);
 }
 
+/**
+ * Drag each item of `gamePage` that has a target onto its own target, as dragDraggableItemOnto
+ * does, which is the right answer on a page whose items each have their own target. Works in Play
+ * and in the BloomPUB preview. Returns once every item shows on its target.
+ */
+export async function dragEveryItemOntoItsTarget(
+    page: Page,
+    gamePage: Locator,
+): Promise<void> {
+    const ids = await gamePage
+        .locator("[data-target-of]")
+        .evaluateAll((targets) =>
+            targets.map((t) => t.getAttribute("data-target-of")!),
+        );
+    if (ids.length === 0)
+        throw new Error("The game page has no items with targets to drag.");
+    for (const id of ids) {
+        await dragDraggableItemOnto(page, gamePage, id, id);
+    }
+}
+
 /** Which of two overlapping items of a page is drawn in front where they overlap. */
 export interface IDrawnInFront {
     /** False when the two items share no point on screen, so neither can hide the other. */

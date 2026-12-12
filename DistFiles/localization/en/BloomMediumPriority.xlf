@@ -373,6 +373,26 @@
         <source xml:lang="en">Correct Sound</source>
         <note>ID: EditTab.Toolbox.DragActivity.CorrectSound</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectAnimation" translate="no">
+        <source xml:lang="en">Correct Animation</source>
+        <note>ID: EditTab.Toolbox.DragActivity.CorrectAnimation</note>
+        <note>Heading over a row of small animated pictures in the Game tool. The one the author picks shows on the game page when the learner gets the answer right.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.CorrectAnimationSetsSound" translate="no">
+        <source xml:lang="en">Each animation comes with its own sound.</source>
+        <note>ID: EditTab.Toolbox.DragActivity.CorrectAnimationSetsSound</note>
+        <note>Shown under the row of animations in the Game tool. Picking an animation also changes the "Correct Sound" setting below it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.SmilingFlowers" translate="no">
+        <source xml:lang="en">Flowers</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.SmilingFlowers</note>
+        <note>Name of an animation of smiling flowers, shown under its picture in the Game tool.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Alien" translate="no">
+        <source xml:lang="en">Alien</source>
+        <note>ID: EditTab.Toolbox.DragActivity.Animation.Alien</note>
+        <note>Name of an animation of a cute green alien from outer space, shown under its picture in the Game tool.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.WrongSound">
         <source xml:lang="en">Wrong Sound</source>
         <note>ID: EditTab.Toolbox.DragActivity.WrongSound</note>

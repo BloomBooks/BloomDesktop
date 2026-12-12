@@ -65,6 +65,7 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
+import { RightAnswerAnimationChooser } from "./RightAnswerAnimationChooser";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
@@ -1445,6 +1446,10 @@ const DragActivityControls: React.FunctionComponent<{
                     soundOptions={correctSoundOptions}
                     currentSound={correctSoundId}
                     onSoundItemChosen={onSoundItemChosen}
+                    // Each animation's sound is one of Bloom's own, which the book needs a copy of.
+                    setCorrectSound={(soundId) =>
+                        setSound("correct", soundId, true)
+                    }
                 />
             )}
 
@@ -1572,6 +1577,8 @@ const CorrectWrongControls: React.FunctionComponent<{
     soundOptions: { label: string; id: string; divider: boolean }[];
     currentSound: string;
     onSoundItemChosen: (soundType: SoundType, value: string) => void;
+    // Given only on the Correct tab, which offers the right-answer animations that Bloom ships.
+    setCorrectSound?: (soundId: string) => void;
 }> = (props) => {
     return (
         <div>
@@ -1611,6 +1618,11 @@ const CorrectWrongControls: React.FunctionComponent<{
                 >
                     <Instructions l10nKey={props.instructionsL10nKey} />
                 </div>
+                {props.setCorrectSound && (
+                    <RightAnswerAnimationChooser
+                        setCorrectSound={props.setCorrectSound}
+                    />
+                )}
                 <SoundControls
                     soundType={props.soundType}
                     whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}

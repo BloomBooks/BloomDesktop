@@ -14,7 +14,7 @@ import { canvasElement, type PaletteItem } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     clickGameTab,
-    dragDraggableItemOnto,
+    dragEveryItemOntoItsTarget,
     dragGamePaletteItemOntoPage,
     gamePageInEditTab,
     getDrawnInFront,
@@ -293,17 +293,10 @@ test("items added in Correct and Wrong are drawn in front of what was made in St
             frame().locator(".drag-activity-wrong"),
             "Sanity check: Try Again should hide the Wrong items",
         ).toHaveCount(0, { timeout: slowed(10000) });
-        const ids = await frame()
-            .locator("[data-target-of]")
-            .evaluateAll((targets) =>
-                targets.map((t) => t.getAttribute("data-target-of")!),
-            );
         // Pressing the buttons at the foot of the page scrolled it there; the pictures and their
         // targets are at its top, and the mouse can drag only what is in view.
         await frame().evaluate(() => window.scrollTo(0, 0));
-        for (const id of ids) {
-            await dragDraggableItemOnto(page, game, id, id);
-        }
+        await dragEveryItemOntoItsTarget(page, game);
         await realClick(frame().locator(".check-button").first());
         await expect(
             frame().locator(".drag-activity-correct"),

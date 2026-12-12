@@ -19,6 +19,12 @@ House rules:
 
 ---
 
+## 2026-12-12 — A fresh worktree has no BloomE2E dependencies, and the run says only "playwright is not recognized"
+
+- **Cut:** `./init.sh` and `./go.sh` install `src/BloomBrowserUI` but not `src/BloomE2E`, so the first `pnpm exec playwright test` in a new worktree fails with `'playwright' is not recognized` / `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL`, which names neither the folder nor the fix (`pnpm -C src/BloomE2E install`).
+- **Idea:** Have `init.sh` install `src/BloomE2E` too, or have the e2e README's "Running" section start with that install.
+- **Context:** BL-17468, preflight's e2e check. Claude Opus 5.5.
+
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.

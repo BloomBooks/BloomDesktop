@@ -6,9 +6,11 @@ using System.Dynamic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Bloom.Api;
 using Bloom.Book;
+using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using L10NSharp;
 using SIL.Code;
@@ -56,28 +58,120 @@ namespace Bloom.web.controllers
 
         /// <summary>
         /// Whether the image file at pathInBook is one of the GIFs that the Games template ships
-        /// (smiling-flowers.gif and sad-face.gif, which show when an answer is right or wrong),
-        /// as a game page copied it into the book. Paste Image Credits leaves those out
+        /// (smiling-flowers.gif and sad-face.gif, which show when an answer is right or wrong,
+        /// and alien-sparklers.gif, which the Game tool offers for a right answer), as a game page
+        /// or the Game tool copied it into the book. Paste Image Credits leaves those out
         /// (BL-14610, BL-17182). The file must have the name of a GIF in the Games template
         /// folder and credit the same creator as that GIF does. Comparing the creator rather than
         /// the bytes also recognizes the copies that older versions of the template put in books,
         /// whose embedded license text differs; and a GIF of the user's own is still credited,
-        /// whether it replaced a stock one or merely shares its name.
+        /// whether it replaced a stock one or merely shares its name. A template GIF that credits
+        /// nobody (alien-sparklers.gif) is recognized by its bytes instead.
         /// Internal for testing.
         /// </summary>
         internal static bool IsGamesTemplateStockGif(string pathInBook)
         {
-            if (!Path.GetExtension(pathInBook).Equals(".gif", StringComparison.OrdinalIgnoreCase))
-                return false;
-            var templateFile = Path.Combine(
-                BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
-                Path.GetFileName(pathInBook)
-            );
-            if (!RobustFile.Exists(templateFile))
+            var templateFile = GetGamesTemplateGifPath(Path.GetFileName(pathInBook));
+            if (templateFile == null)
                 return false;
             var stockCreator = RobustFileIO.MetadataFromFile(templateFile).Creator;
-            return !string.IsNullOrEmpty(stockCreator)
-                && RobustFileIO.MetadataFromFile(pathInBook).Creator == stockCreator;
+            if (string.IsNullOrEmpty(stockCreator))
+                return HaveSameBytes(pathInBook, templateFile);
+            return RobustFileIO.MetadataFromFile(pathInBook).Creator == stockCreator;
+        }
+
+        /// <summary>
+        /// Puts the Games template GIF that the request posts the file name of (such as
+        /// "alien-sparklers.gif") in the current book's folder, and replies with the src and credits
+        /// that the page's img should get. The Game tool calls this when the author picks one of the
+        /// right-answer animations that Bloom ships.
+        /// </summary>
+        private void HandleAddGamesTemplateGif(ApiRequest request)
+        {
+            var fileName = request.RequiredPostString();
+            var templatePath = GetGamesTemplateGifPath(fileName);
+            if (templatePath == null)
+            {
+                request.Failed(
+                    System.Net.HttpStatusCode.BadRequest,
+                    $"\"{fileName}\" is not a GIF that the Games template ships"
+                );
+                return;
+            }
+            var nameInBook = AddGamesTemplateGifToBookFolder(
+                templatePath,
+                _bookSelection.CurrentSelection.FolderPath
+            );
+            var metadata = RobustFileIO.MetadataFromFile(templatePath);
+            request.ReplyWithJson(
+                new
+                {
+                    // nameInBook is a plain file name, so it must be encoded to become a src.
+                    src = UrlPathString.CreateFromUnencodedString(nameInBook).UrlEncoded,
+                    copyright = metadata.CopyrightNotice ?? "",
+                    creator = metadata.Creator ?? "",
+                    license = metadata.License?.ToString() ?? "",
+                }
+            );
+        }
+
+        /// <summary>
+        /// The full path of the GIF called fileName in the Games template folder, or null if
+        /// fileName is not the bare name of a GIF there.
+        /// Internal for testing.
+        /// </summary>
+        internal static string GetGamesTemplateGifPath(string fileName)
+        {
+            if (
+                string.IsNullOrEmpty(fileName)
+                || Path.GetFileName(fileName) != fileName
+                || !Path.GetExtension(fileName).Equals(".gif", StringComparison.OrdinalIgnoreCase)
+            )
+                return null;
+            var path = Path.Combine(
+                BloomFileLocator.GetFactoryBookTemplateDirectory("Games"),
+                fileName
+            );
+            return RobustFile.Exists(path) ? path : null;
+        }
+
+        /// <summary>
+        /// Copies the Games template GIF at templatePath into bookFolderPath and returns the name it
+        /// has there. A different file with the template's name (the user's own GIF) is left
+        /// alone, and the copy gets an unused name from ImageUtils.GetUnusedFilename
+        /// (alien-sparklers1.gif, alien-sparklers2.gif, ...). A file with one of those names and the
+        /// template's bytes is used as it is, so choosing the same animation again adds nothing to
+        /// the book.
+        /// Internal for testing.
+        /// </summary>
+        internal static string AddGamesTemplateGifToBookFolder(
+            string templatePath,
+            string bookFolderPath
+        )
+        {
+            var baseName = Path.GetFileNameWithoutExtension(templatePath);
+            var extension = Path.GetExtension(templatePath);
+            var namesThisMayHaveGiven = new Regex(
+                "^" + Regex.Escape(baseName) + @"\d*" + Regex.Escape(extension) + "$",
+                RegexOptions.IgnoreCase
+            );
+            var existingCopy = Directory
+                .EnumerateFiles(bookFolderPath, baseName + "*" + extension)
+                .FirstOrDefault(path =>
+                    namesThisMayHaveGiven.IsMatch(Path.GetFileName(path))
+                    && HaveSameBytes(path, templatePath)
+                );
+            if (existingCopy != null)
+                return Path.GetFileName(existingCopy);
+            var name = ImageUtils.GetUnusedFilename(bookFolderPath, baseName, extension, "gif");
+            RobustFile.Copy(templatePath, Path.Combine(bookFolderPath, name));
+            return name;
+        }
+
+        private static bool HaveSameBytes(string path1, string path2)
+        {
+            return new FileInfo(path1).Length == new FileInfo(path2).Length
+                && RobustFile.ReadAllBytes(path1).SequenceEqual(RobustFile.ReadAllBytes(path2));
         }
 
         private static bool IsSvgOrPng(string filename)
@@ -91,6 +185,11 @@ namespace Bloom.web.controllers
         {
             // These are both just retrieving information about files, apart from using _bookSelection.CurrentSelection.FolderPath.
             apiHandler.RegisterEndpointHandler("image/info", HandleImageInfo, false);
+            apiHandler.RegisterEndpointHandler(
+                "image/addGamesTemplateGif",
+                HandleAddGamesTemplateGif,
+                true
+            );
             apiHandler.RegisterEndpointHandler(
                 "image/imageCreditsForWholeBook",
                 HandleCopyImageCreditsForWholeBook,
