@@ -747,21 +747,6 @@ proposes; and let `e2e/nextFileToChoose` (or a twin) answer
 `MiscUtils.GetOutputFilePathOutsideCollectionFolder`, so every save command is drivable with no
 native window. (Found 2026-11-26 while automating Test Case ID 660.)
 
-## The fake notices' Report and extra buttons are not pressed
-
-`fake-error-reports.spec.ts` (Test Case ID 52) checks every fake problem's dialog and closes each
-the way its Close button does. It does not press a notice's Report button or its extra buttons
-(Retry, the legacy interface's own Report label), so nothing checks that Report brings up the
-problem report dialog, that Retry runs its action, or that the legacy interface learns its button
-was pressed. Early attempts hung: a click on a notice's button, or a `common/closeReactDialog` sent
-from a page, sometimes never reached Bloom, most likely because every page of Bloom's browser
-shares one small pool of connections to Bloom's server and requests waiting on the UI thread,
-which the modal dialog holds, fill it. Sending the close from Node (`helpers/problemDialogs.ts`)
-ended that for Close. Pressing the other buttons the same way (with `closedByReportButton` or
-`closedByAlternateButton` as the body) is untried, and needs one more change: after those buttons
-Bloom keeps the notice's page until what follows has ended, so "the notice has gone" has to be
-read from its window rather than its page. (Found 2026-11-27 while automating Test Case ID 52.)
-
 ## The Apps screen installs Reading App Builder before it checks anything
 
 Publish > Apps runs Prepare, and Prepare's first steps make sure Reading App Builder is installed at
@@ -780,18 +765,17 @@ that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 61
 
 ## The Report button of a failed collection load's notice is not pressed
 
-When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` shows a notice,
-"Bloom had a problem loading the ... collection", with a Report button that sends a problem
-report. An `--e2e` Bloom hides the notice and quits, unless the run asks for it with
-`--e2e-show-dialogs collection-load-error` (the fixture's `shownDialogs` option);
-`collection-load-error-notice.spec.ts` asks for it, checks what it says and closes it. Nothing
-presses Report, because the report that it sends would go to the real issue tracker, and pressing
-a notice's other buttons is untried ("The fake notices' Report and extra buttons are not
-pressed"). Cost: Test Case ID 757 ("Failed Collection Load Report") stays manual. Fix direction:
-the host override in "Bloom Library's book status always comes from the real
-api.bloomlibrary.org", so that the report goes to a server of the test's own, and a way to press
-the notice's Report button. "A first-install start cannot be tested" also wants a dialog that
-`--e2e` hides shown again; `E2eShownDialogs.cs` is where such a dialog gets its name.
+When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` shows a notice, "Bloom
+had a problem loading the ... collection", with a Report button that sends a problem report. An
+`--e2e` Bloom hides the notice and quits, unless the run asks for it with `--e2e-show-dialogs
+collection-load-error` (the fixture's `shownDialogs` option); `collection-load-error-notice.spec.ts`
+asks for it, checks what it says and closes it. Nothing presses Report, because the report that it
+sends would go to the real issue tracker, although `pressNoticeButtonOfOneProblemDialog` in
+`helpers/problemDialogs.ts` could press it. Cost: Test Case ID 757 ("Failed Collection Load Report")
+stays manual. Fix direction: the host override in "Bloom Library's book status always comes from the
+real api.bloomlibrary.org", so that the report goes to a server of the test's own, and a test that
+presses the notice's Report button. "A first-install start cannot be tested" also wants a dialog
+that `--e2e` hides shown again; `E2eShownDialogs.cs` is where such a dialog gets its name.
 (Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
 
 ## Bloom Library's book status always comes from the real api.bloomlibrary.org
