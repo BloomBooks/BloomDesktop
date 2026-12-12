@@ -3,7 +3,12 @@ import { act } from "react";
 import axios from "axios";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoot, unmountRoot } from "./reactRender";
-import { useApiData, useWatchApiData, useWatchApiObject } from "./bloomApi";
+import {
+    useApiData,
+    useApiStringState,
+    useWatchApiData,
+    useWatchApiObject,
+} from "./bloomApi";
 import WebSocketManager from "./WebSocketManager";
 
 const ShowApiData: React.FunctionComponent<{ url: string }> = (props) => {
@@ -197,5 +202,41 @@ describe("useWatchApiObject", () => {
             "first@example.com",
         );
         expect(shown()).toBe("second@example.com");
+    });
+});
+
+// A string setting that the user can change, such as the BloomPUB screen's publishing method.
+const settingUrl = "publish/bloompub/method";
+
+const ChooseApiString: React.FunctionComponent<{ url: string }> = (props) => {
+    const [value, setValue] = useApiStringState(props.url, "file");
+    return (
+        <div>
+            <div data-testid="value">{value}</div>
+            <button data-testid="choose" onClick={() => setValue("wifi")} />
+        </div>
+    );
+};
+
+describe("useApiStringState", () => {
+    it("shows the answer to its request when nothing was chosen first", async () => {
+        await render(ChooseApiString, settingUrl);
+        await answer(requestsFor(settingUrl)[0], "usb");
+        expect(shown()).toBe("usb");
+    });
+
+    it("keeps a value chosen before the answer to its request comes", async () => {
+        await render(ChooseApiString, settingUrl);
+        const [ask] = requestsFor(settingUrl);
+        await act(async () => {
+            container
+                .querySelector<HTMLButtonElement>('[data-testid="choose"]')!
+                .click();
+        });
+        expect(shown()).toBe("wifi");
+
+        // Bloom read the setting before it saved the choice, so the answer names the old value.
+        await answer(ask, "file");
+        expect(shown()).toBe("wifi");
     });
 });
