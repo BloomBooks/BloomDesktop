@@ -1,10 +1,11 @@
 import { expect, test } from "../../component-tester/playwrightTest";
+import { gotoDevServer } from "../../component-tester/gotoDevServer";
 
 test.describe("BloomTabs regression", () => {
     test("shows only selected panel and switches on tab click", async ({
         page,
     }) => {
-        await page.goto("/?component=BloomTabsTestHarness");
+        await gotoDevServer(page, "/?component=BloomTabsTestHarness");
 
         const previewContent = page.getByTestId("preview-content");
         const historyContent = page.getByTestId("history-content");
