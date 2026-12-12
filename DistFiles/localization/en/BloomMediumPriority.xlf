@@ -374,12 +374,12 @@
         <note>ID: EditTab.Toolbox.DragActivity.CorrectSound</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.CorrectAnimation" translate="no">
-        <source xml:lang="en">Correct Animation</source>
+        <source xml:lang="en">Correct Answer Animation</source>
         <note>ID: EditTab.Toolbox.DragActivity.CorrectAnimation</note>
         <note>Heading over a row of small animated pictures in the Game tool. The one the author picks shows on the game page when the learner gets the answer right.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.WrongAnimation" translate="no">
-        <source xml:lang="en">Wrong Animation</source>
+        <source xml:lang="en">Wrong Answer Animation</source>
         <note>ID: EditTab.Toolbox.DragActivity.WrongAnimation</note>
         <note>Heading over a row of small animated pictures in the Game tool. The one the author picks shows on the game page when the learner gets the answer wrong.</note>
       </trans-unit>
