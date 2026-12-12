@@ -747,21 +747,6 @@ machine it ran on. Fix direction: for the logs and the folder, the `--e2e` recor
 proposes; and for the Bloom Packs' Save As dialog, arm `e2e/nextFileToChoose`, which
 `MiscUtils.GetOutputFilePathOutsideCollectionFolder` takes in place of the dialog under `--e2e`. (Found 2026-11-26 while automating Test Case ID 660.)
 
-## The fake notices' Report and extra buttons are not pressed
-
-`fake-error-reports.spec.ts` (Test Case ID 52) checks every fake problem's dialog and closes each
-the way its Close button does. It does not press a notice's Report button or its extra buttons
-(Retry, the legacy interface's own Report label), so nothing checks that Report brings up the
-problem report dialog, that Retry runs its action, or that the legacy interface learns its button
-was pressed. Early attempts hung: a click on a notice's button, or a `common/closeReactDialog` sent
-from a page, sometimes never reached Bloom, most likely because every page of Bloom's browser
-shares one small pool of connections to Bloom's server and requests waiting on the UI thread,
-which the modal dialog holds, fill it. Sending the close from Node (`helpers/problemDialogs.ts`)
-ended that for Close. Pressing the other buttons the same way (with `closedByReportButton` or
-`closedByAlternateButton` as the body) is untried, and needs one more change: after those buttons
-Bloom keeps the notice's page until what follows has ended, so "the notice has gone" has to be
-read from its window rather than its page. (Found 2026-11-27 while automating Test Case ID 52.)
-
 ## The Apps screen installs Reading App Builder before it checks anything
 
 Publish > Apps runs Prepare, and Prepare's first steps make sure Reading App Builder is installed at
@@ -787,8 +772,8 @@ sends a problem report. Under `--e2e` it writes the cause to stderr and calls
 that a corrupt collection fails to load, but not what the user is told, and not what the Report
 button sends. Cost: Test Case IDs 48 ("Handle Corrupt Collection File") and 757 ("Failed
 Collection Load Report") stay manual. Fix direction: under `--e2e`, show the notice and let a test
-close it the way `fake-error-reports.spec.ts` closes the fake problems' notices (see "The fake
-notices' Report and extra buttons are not pressed"), and keep the stderr line for runs that do
+close it, or press its Report button, the way `fake-error-reports.spec.ts` does with the fake
+problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do
 not ask for the notice. A report that Report sends would also need somewhere other than the real
 issue tracker to go (see the host override in "Bloom Library's book status always comes from the
 real api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a
