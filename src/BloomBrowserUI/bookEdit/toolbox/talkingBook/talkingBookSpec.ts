@@ -108,6 +108,8 @@ describe("talking book tests", () => {
         // recording, but it leaves the highlight (and with it the focus) where it is.
         it("marks up the box that was typed in after the focus has moved out of it, leaving the highlight where it is", async () => {
             setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
             const recordedBox =
                 '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">This page was recorded.</span></p></div></div>';
             const typedInBox =
@@ -126,12 +128,16 @@ describe("talking book tests", () => {
                 getAudioSentenceSpans("div2"),
                 "The typed-in box should start with no markup.",
             ).toHaveLength(0);
+            expect(
+                theOneAudioRecorder.uiState.buttons.next,
+                "With one sentence on the page, Next should start disabled.",
+            ).toBe(Status.Disabled);
             getFrameElementById("page", "elsewhere")!.focus();
 
             const doUpdate = await tbTool.updateMarkupAsync(
                 getFrameElementById("page", "div2")!,
             );
-            doUpdate();
+            await doUpdate();
 
             expect(
                 theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
@@ -142,6 +148,10 @@ describe("talking book tests", () => {
                     (sentence) => sentence.textContent,
                 ),
             ).toEqual(["Cette page a été enregistrée."]);
+            expect(
+                theOneAudioRecorder.uiState.buttons.next,
+                "Next should now lead to the typed-in sentence.",
+            ).not.toBe(Status.Disabled);
         });
     });
 

@@ -3464,7 +3464,16 @@ export default class AudioRecording implements IAudioRecorder {
         // recording; but the highlight, and the focus that moving it would take, stay where the
         // person now is.
         if (editedBox !== currentTextBox && editables.includes(editedBox)) {
-            return this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox);
+            const updateEditedBox =
+                await this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox);
+            return async () => {
+                updateEditedBox();
+                // The new sentences may give Next or Back somewhere to go, so refresh the
+                // buttons for the highlight as it stands, without moving it.
+                if (this.highlightedElement) {
+                    await this.updateButtonStateAsync("record");
+                }
+            };
         }
 
         if (!currentTextBox) {
