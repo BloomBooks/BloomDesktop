@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
-import { expect, test } from "../fixtures/bloomTest";
+import { expect, test, type IBloomApp } from "../fixtures/bloomTest";
 import { slowed } from "../fixtures/slowMode";
 import {
     addPage,
@@ -55,6 +55,13 @@ const kTextPages = 80;
  * of BL-8376 it was half a minute.
  */
 const kMoreTimeToOpenMs = 4000;
+/**
+ * How many times the test opens each collection, comparing the quickest opens. On the nightly's
+ * runner a single open of the same collection takes anywhere from about 6 to 10.5 seconds, so one
+ * slow open can make up the whole of kMoreTimeToOpenMs. A Bloom that reads every book's HTML is
+ * slow on every open, so the quickest of several still shows it.
+ */
+const kOpens = 3;
 /** How long a book may take to show in the preview, or in the Edit tab, or to be duplicated. */
 const kActionMs = 10000;
 
@@ -95,15 +102,15 @@ function copyBook(bookFolder: string, title: string): string {
 /**
  * Quit Bloom and start it again on the same collection, running `betweenStopAndStart` while no
  * Bloom holds the folder, and return how long Bloom took from starting to show the collection with
- * the tile of the book that was selected and that book in the preview. Then check that the tab
- * draws a tile for every book of the collection, scrolling to each. Returns the new page too.
+ * the tile of the book that was selected and that book in the preview, with the new page and the
+ * collection's books.
  */
-async function reopenAndTime(
-    bloomApp: { restart: (between?: () => void) => Promise<Page> },
+async function reopenOnce(
+    bloomApp: IBloomApp,
     bookCount: number,
     selectedTitle: string,
-    betweenStopAndStart: () => void = () => {},
-): Promise<{ page: Page; ms: number }> {
+    betweenStopAndStart: () => void,
+): Promise<{ page: Page; ms: number; books: IBookInfo[] }> {
     let started = 0;
     const page = await bloomApp.restart(() => {
         betweenStopAndStart();
@@ -119,9 +126,34 @@ async function reopenAndTime(
     // time to open ends when the selected book's tile is drawn and the book is in the preview.
     await scrollToBookTile(page, bookTitled(books, selectedTitle).id);
     await expectBookInPreview(page, selectedTitle);
-    const ms = Date.now() - started;
-    for (const book of books) await scrollToBookTile(page, book.id);
-    return { page, ms };
+    return { page, ms: Date.now() - started, books };
+}
+
+/**
+ * Reopen the collection kOpens times, running `betweenStopAndStart` before the first, and return
+ * the time of the quickest open and of each. Then check that the tab draws a tile for every book
+ * of the collection, scrolling to each. Returns the last page too.
+ */
+async function reopenAndTime(
+    bloomApp: IBloomApp,
+    bookCount: number,
+    selectedTitle: string,
+    betweenStopAndStart: () => void = () => {},
+): Promise<{ page: Page; ms: number; each: number[] }> {
+    const opens: Awaited<ReturnType<typeof reopenOnce>>[] = [];
+    for (let i = 0; i < kOpens; i++)
+        opens.push(
+            await reopenOnce(
+                bloomApp,
+                bookCount,
+                selectedTitle,
+                i === 0 ? betweenStopAndStart : () => {},
+            ),
+        );
+    const last = opens[opens.length - 1];
+    for (const book of last.books) await scrollToBookTile(last.page, book.id);
+    const each = opens.map((o) => o.ms);
+    return { page: last.page, ms: Math.min(...each), each };
 }
 
 /** The book of the collection Bloom has open titled `title`. */
@@ -196,17 +228,17 @@ test("a collection of many long books opens, previews, edits and duplicates book
         },
     );
 
-    let one = { page, ms: 0 };
+    let one = { page, ms: 0, each: [0] };
     await step(
-        "Reopen the collection of one book, and time how long it takes to show",
+        `Reopen the collection of one book ${kOpens} times, and time how long it takes to show`,
         async () => {
             one = await reopenAndTime(bloomApp, 1, kTitle);
         },
     );
 
-    let many = { page, ms: 0 };
+    let many = { page, ms: 0, each: [0] };
     await step(
-        `Copy the book into a collection of ${kBookCount} books, reopen it, and time how long it takes to show`,
+        `Copy the book into a collection of ${kBookCount} books, reopen it ${kOpens} times, and time how long it takes to show`,
         async () => {
             many = await reopenAndTime(bloomApp, kBookCount, kTitle, () => {
                 for (let n = 2; n <= kBookCount; n++)
@@ -238,11 +270,11 @@ test("a collection of many long books opens, previews, edits and duplicates book
     page = many.page;
     test.info().annotations.push({
         type: "time to open",
-        description: `1 book: ${one.ms} ms; ${kBookCount} books: ${many.ms} ms`,
+        description: `1 book: ${one.ms} ms; ${kBookCount} books: ${many.ms} ms (quickest of ${one.each.join(", ")} ms and of ${many.each.join(", ")} ms)`,
     });
     expect(
         many.ms - one.ms,
-        `the collection of ${kBookCount} long books took ${many.ms} ms to open, against ${one.ms} ms for the collection of one`,
+        `the collection of ${kBookCount} long books took at quickest ${many.ms} ms to open (of ${many.each.join(", ")} ms), against ${one.ms} ms for the collection of one (of ${one.each.join(", ")} ms)`,
     ).toBeLessThan(slowed(kMoreTimeToOpenMs));
 
     const books = await listEditableBooks(page);
