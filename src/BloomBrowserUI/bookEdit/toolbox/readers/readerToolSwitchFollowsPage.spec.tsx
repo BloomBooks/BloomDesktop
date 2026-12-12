@@ -83,6 +83,31 @@ function pageBody(): HTMLElement {
     return pageIframe.contentWindow!.document.body;
 }
 
+/**
+ * Make the frame that holds the page being edited; getPageIframeBody() finds it by its id in the
+ * parent window, which in these tests is this window. With a src, the frame is loading that page
+ * and has no page in it yet.
+ */
+function makePageFrame(src?: string): void {
+    pageIframe = document.createElement("iframe");
+    pageIframe.id = "page";
+    if (src) pageIframe.setAttribute("src", src);
+    document.body.appendChild(pageIframe);
+}
+
+/**
+ * Put a Bloom page into the page frame's document, as its load does, with these classes on its
+ * body.
+ */
+function pageArrives(bodyClasses: string): void {
+    const pageDocument = pageIframe.contentWindow!.document;
+    pageDocument.open();
+    pageDocument.write(
+        `<html><body class="${bodyClasses}"><div class="bloom-page"></div></body></html>`,
+    );
+    pageDocument.close();
+}
+
 function switchInput(testId: string): HTMLInputElement {
     const input = container.querySelector<HTMLInputElement>(
         `[data-testid="${testId}"] input`,
@@ -102,11 +127,7 @@ describe.each(kTools)("the $name panel", (t) => {
         model.clearForTest();
         model.setSynphony(makeSynphony());
 
-        // The page being edited; getPageIframeBody() finds it by its id in the parent
-        // window, which in these tests is this window.
-        pageIframe = document.createElement("iframe");
-        pageIframe.id = "page";
-        document.body.appendChild(pageIframe);
+        makePageFrame();
 
         container = document.createElement("div");
         document.body.appendChild(container);
@@ -132,6 +153,46 @@ describe.each(kTools)("the $name panel", (t) => {
 
         expect(switchInput(t.switchTestId).checked).toBe(true);
         expect(isShowing(t.setUpButtonTestId)).toBe(true);
+    });
+
+    it("keeps showing the book as a reader while a page of that book loads (BL-17112)", () => {
+        const expectShown = (shown: boolean, when: string) => {
+            expect(
+                switchInput(t.switchTestId).checked,
+                `the switch ${when}`,
+            ).toBe(shown);
+            expect(isShowing(t.setUpButtonTestId), `the controls ${when}`).toBe(
+                shown,
+            );
+        };
+        // A request that the tool made comes back while a page loads, and the panel renders.
+        const requestComesBack = () =>
+            act(() => getTheOneReaderToolsModel().updateControlContents());
+
+        pageArrives(t.bodyClass);
+        act(() => root.render(t.makeTool().renderPanel()));
+        expectShown(true, "on a page of a reader book (test setup)");
+
+        // Showing one page, Bloom loads the next page into the same frame. Until the new
+        // document has the page, the frame holds a document with no body yet.
+        pageIframe.setAttribute("src", "page-2.htm");
+        expect(
+            pageIframe.contentWindow!.document.body,
+            "test setup: the frame is between documents",
+        ).toBeNull();
+        requestComesBack();
+        expectShown(true, "while a page loads into the same frame");
+
+        // With the other pages showing, Bloom loads the next page into a new frame.
+        pageIframe.remove();
+        makePageFrame("page-3.htm");
+        requestComesBack();
+        expectShown(true, "while a page loads into a new frame");
+
+        // A page that is not a reader's wins over what was said before.
+        pageArrives("");
+        act(() => t.makeTool().newPageReady());
+        expectShown(false, "on a page of a book that is not a reader");
     });
 
     it("hides its controls and turns the book off when the user turns the switch off", () => {
