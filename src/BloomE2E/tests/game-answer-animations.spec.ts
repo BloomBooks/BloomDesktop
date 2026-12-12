@@ -5,9 +5,10 @@
 // correct_alienSparklers.mp3 in the book. Switching to the flowers and back again leaves the
 // alien the size it first had and adds no second copy of its GIF. On the Wrong tab, choosing the
 // dizzy alien puts alien-eye-spins.gif and wrong_alienEyeSpins.mp3 in the book and leaves the
-// right-answer GIF alone; deleting that GIF puts the wrong answer back to Bloom's default sound, since
-// a page's answer sounds are the ones its answer GIFs bring. In the BloomPUB preview, which is Bloom Player itself, answering right
-// shows the alien and plays its sound.
+// right-answer GIF alone. Deleting that GIF brings back the Wrong Sound menu, the dizzy alien's
+// sound goes with it, and a sound file the author then chooses stays through a change of tabs. In
+// the BloomPUB preview, which is Bloom Player itself, answering right shows the alien and plays its
+// sound.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -27,6 +28,7 @@ import {
 } from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
+    chooseGameSoundFile,
     clickGameTab,
     dragEveryItemOntoItsTarget,
     gamePageInEditTab,
@@ -42,6 +44,7 @@ import { realClick } from "../helpers/realClick";
 import { toolboxFrame } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
+import { fileURLToPath } from "node:url";
 
 test.use({
     collectionSpec: {
@@ -74,6 +77,15 @@ const kDizzyAlien: IAnimation = {
     gif: "alien-eye-spins.gif",
     sound: "wrong_alienEyeSpins.mp3",
 };
+
+/** A sound file an author might choose for a picture of their own. */
+const kSampleSound = Path.resolve(
+    Path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "fixtures",
+    "audio",
+    "sample.mp3",
+);
 
 function answerGifSelector(kind: GameSoundType): string {
     return `.bloom-canvas-element.bloom-gif.drag-item-${kind}`;
@@ -204,26 +216,43 @@ test("choosing an answer animation brings its sound, in Edit and in the BloomPUB
     );
 
     await step(
-        "Delete the wrong-answer GIF: the wrong answer goes back to Bloom's default sound",
+        "Delete the wrong-answer GIF: the Wrong Sound menu appears, and a sound of the author's own stays",
         async () => {
             await selectCanvasElementAt(
                 gamePageInEditTab(page).locator(answerGifSelector("wrong")),
                 "the wrong-answer GIF",
             );
             await deleteCanvasElement(page);
-            // The page's answer sounds follow its GIFs as each game tab is shown.
-            await clickGameTab(page, "Correct");
+            await expect(
+                toolboxFrame(page).getByTestId("game-wrong-sound"),
+                "With none of Bloom's animations for the wrong answer, the Wrong tab should offer the sound menu",
+            ).toBeVisible({ timeout: slowed(15000) });
             await expect
                 .poll(() => getGameSound(page, "wrong"), {
                     timeout: slowed(15000),
                     message:
-                        "With no wrong-answer GIF, the page should play Bloom's default wrong sound.",
+                        "The dizzy alien's sound came only with it, so with it gone the page should play Bloom's default wrong sound.",
                 })
                 .toBe("default");
             expect(
                 await getGameSound(page, "correct"),
                 "Deleting the wrong-answer GIF should leave the correct sound as it was",
             ).toBe(kAlien.sound);
+
+            const ownSound = Path.join(
+                test.info().outputPath("sounds"),
+                "my-buzz.mp3",
+            );
+            fs.mkdirSync(Path.dirname(ownSound), { recursive: true });
+            fs.copyFileSync(kSampleSound, ownSound);
+            await chooseGameSoundFile(page, "wrong", ownSound);
+            // Each game tab matches the page's sounds to its GIFs; the author's own sound must survive that.
+            await clickGameTab(page, "Correct");
+            await clickGameTab(page, "Wrong");
+            expect(
+                await getGameSound(page, "wrong"),
+                "The sound the author chose for an answer with no animation of Bloom's should stay",
+            ).toBe("my-buzz.mp3");
         },
     );
 

@@ -18,6 +18,9 @@ export interface IAnswerAnimation {
     soundId: string;
     // The sound is a stand-in until John picks this animation's sound (BL-17468).
     placeholderSound?: true;
+    // The sound is one the sound menus have always offered, so an author may have chosen it for a
+    // picture of their own. Every other animation's sound belongs to that animation alone.
+    soundAlsoOfferedInMenus?: true;
     l10nKey: string;
     englishLabel: string;
 }
@@ -30,6 +33,7 @@ export const kAnswerAnimations: IAnswerAnimation[] = [
         gifFileName: "smiling-flowers.gif",
         // The sound that every page of the Games template pairs with these flowers.
         soundId: "correct_tada-fanfare-a_pixabay.webm",
+        soundAlsoOfferedInMenus: true,
         l10nKey: kLabelKeyPrefix + "SmilingFlowers",
         englishLabel: "Flowers",
     },
@@ -105,6 +109,7 @@ export const kAnswerAnimations: IAnswerAnimation[] = [
         gifFileName: "sad-face.gif",
         // The sound that every page of the Games template pairs with this face.
         soundId: "wrong_twoDownElectronic2_pixabay.webm",
+        soundAlsoOfferedInMenus: true,
         l10nKey: kLabelKeyPrefix + "SadFace",
         englishLabel: "Sad Face",
     },
@@ -228,22 +233,32 @@ export function getCurrentAnswerAnimation(
     return getAnswerAnimations(kind).find((a) => a.gifFileName === stockName);
 }
 
-// On a drag game page, each answer's sound is the one that comes with the page's GIF for that
-// answer: a stock animation's own sound, or, for any other picture or none, Bloom's default sound
-// (no attribute). Whatever sound the page named before is forgotten. Returns the sounds the page
-// names now that it did not name before, which the book needs copies of.
+// True if the sound belongs to one of the animations alone: an author can get it only by
+// choosing that animation, so the sound menus do not offer it.
+export function isSoundOnlyOfAnAnimation(soundId: string): boolean {
+    return kAnswerAnimations.some(
+        (a) => a.soundId === soundId && !a.soundAlsoOfferedInMenus,
+    );
+}
+
+// On a drag game page, an answer whose GIF is one of the stock animations plays that animation's
+// sound, whatever sound the page named before. An answer with any other picture, or none, keeps the
+// sound the author chose in its sound menu, unless that sound belongs to an animation alone, which
+// means the animation was there and has gone: then it goes back to Bloom's default sound (no
+// attribute). Returns the sounds the page names now that it did not name before, which the book
+// needs copies of.
 export function matchAnswerSoundsToGifs(page: HTMLElement): string[] {
     const newlyNamed: string[] = [];
     for (const kind of ["correct", "wrong"] as SoundType[]) {
         const attribute = `data-${kind}-sound`;
+        const current = page.getAttribute(attribute);
         const soundId = getCurrentAnswerAnimation(page, kind)?.soundId;
-        if (page.getAttribute(attribute) === (soundId ?? null)) {
-            continue;
-        }
         if (soundId) {
-            page.setAttribute(attribute, soundId);
-            newlyNamed.push(soundId);
-        } else {
+            if (current !== soundId) {
+                page.setAttribute(attribute, soundId);
+                newlyNamed.push(soundId);
+            }
+        } else if (current && isSoundOnlyOfAnAnimation(current)) {
             page.removeAttribute(attribute);
         }
     }

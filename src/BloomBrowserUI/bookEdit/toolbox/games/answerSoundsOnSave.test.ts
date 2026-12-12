@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { removeToolMarkupFromPageClone } from "../toolbox";
 
-// A drag game's answer sounds are the ones that come with its answer GIFs. Every save makes the
-// copy of the page it writes agree, so a GIF changed without changing game tabs (Choose Image,
-// deleting it) still saves with its own sound. The older quizzes, which have no answer GIFs and
-// keep their sound menus, are left alone.
+// A drag game answer whose GIF is one of Bloom's animations plays that animation's sound. Every
+// save makes the copy of the page it writes agree, so a GIF changed without changing game tabs
+// (Choose Image) still saves with its own sound; an answer with the author's own picture, or none,
+// keeps the sound the author chose. The older quizzes, which have no answer GIFs, are left alone.
 
 function makePage(activity: string, correctGif: string): HTMLElement {
     document.body.innerHTML = `<div class="bloom-page" data-activity="${activity}"
@@ -17,7 +17,7 @@ function makePage(activity: string, correctGif: string): HTMLElement {
 }
 
 describe("saving a game page", () => {
-    it("saves a drag game with the sounds that come with its GIFs, and leaves the live page alone", () => {
+    it("saves a drag game with the sound its animation brings, keeps the author's own sound, and leaves the live page alone", () => {
         const page = makePage("drag-to-destination", "hedgehog-roll.gif");
         const copy = page.cloneNode(true) as HTMLElement;
 
@@ -26,8 +26,8 @@ describe("saving a game page", () => {
         expect(copy.getAttribute("data-correct-sound")).toBe(
             "correct_hedgehogRoll.mp3",
         );
-        // The page has no wrong-answer GIF, so it plays Bloom's default wrong sound.
-        expect(copy.hasAttribute("data-wrong-sound")).toBe(false);
+        // The page has no wrong-answer animation, so the sound the author chose stays.
+        expect(copy.getAttribute("data-wrong-sound")).toBe("my own sound.mp3");
         expect(page.getAttribute("data-correct-sound")).toBe(
             "correct_yay_pixabay.webm",
         );

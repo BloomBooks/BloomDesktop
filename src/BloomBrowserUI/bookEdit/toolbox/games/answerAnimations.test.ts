@@ -336,19 +336,39 @@ describe("matchAnswerSoundsToGifs", () => {
         ]);
     });
 
-    it("leaves Bloom's default sound for the author's own GIF, and for no GIF", () => {
+    it("keeps the sound an author chose for their own GIF, and forgets an animation's sound once the animation is gone", () => {
         const page = makePage(
             gifCanvasElement("my%20dancing%20goat.gif", "drag-item-correct"),
         );
-        page.setAttribute("data-correct-sound", "correct_alienSparklers.mp3");
+        page.setAttribute("data-correct-sound", "my own cheer.mp3");
+        // The owl's own sound, though the page no longer shows the owl.
         page.setAttribute("data-wrong-sound", "wrong_owlFalls.mp3");
         expect(getAnswerGifImg(page, "wrong")).toBeUndefined();
 
         const newlyNamed = matchAnswerSoundsToGifs(page);
 
-        expect(page.hasAttribute("data-correct-sound")).toBe(false);
+        expect(page.getAttribute("data-correct-sound")).toBe(
+            "my own cheer.mp3",
+        );
         expect(page.hasAttribute("data-wrong-sound")).toBe(false);
         expect(newlyNamed).toEqual([]);
+    });
+
+    it("keeps one of the menus' long-standing sounds chosen for the author's own GIF", () => {
+        const page = makePage(
+            gifCanvasElement("my%20dancing%20goat.gif", "drag-item-correct"),
+        );
+        // The flowers' sound, which the sound menus have always offered.
+        page.setAttribute(
+            "data-correct-sound",
+            "correct_tada-fanfare-a_pixabay.webm",
+        );
+
+        matchAnswerSoundsToGifs(page);
+
+        expect(page.getAttribute("data-correct-sound")).toBe(
+            "correct_tada-fanfare-a_pixabay.webm",
+        );
     });
 
     it("names nothing new when the sounds already match the GIFs", () => {
@@ -414,17 +434,6 @@ describe("kAnswerAnimations", () => {
                 ),
                 animation.soundId,
             ).toBe(true);
-        }
-    });
-
-    // The older quizzes' sound menus list the sounds folder's files that start with "correct_" or
-    // "wrong_" (getSoundFilesAsync), so each animation's sound must be named for its answer to be
-    // offered for that answer there.
-    it("names each animation's sound for its answer, as the quizzes' sound menus expect", () => {
-        for (const animation of kAnswerAnimations) {
-            expect(animation.soundId, animation.gifFileName).toMatch(
-                new RegExp(`^${animation.kind}_`),
-            );
         }
     });
 

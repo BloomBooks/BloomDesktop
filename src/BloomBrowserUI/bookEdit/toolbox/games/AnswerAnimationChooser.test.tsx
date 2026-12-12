@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 
 // The row of answer animations on the Game tool's Correct and Wrong tabs: which ones it offers and
-// which it shows as chosen, replaying a tile's animation on hover, and choosing one on click.
+// which it shows as chosen, replaying a tile's animation on hover, choosing one on click, and
+// showing the sound menu only when the page shows none of them for that answer.
 
 const mocks = vi.hoisted(() => ({
     page: undefined as HTMLElement | undefined,
     applyAnswerAnimation: vi.fn(),
+    onAnswerGifsChanged: vi.fn(),
 }));
 
 vi.mock("../../../utils/shared", async (importOriginal) => ({
@@ -39,6 +41,8 @@ function renderChooser(
             <AnswerAnimationChooser
                 kind={kind}
                 setBuiltInSound={setBuiltInSound}
+                soundMenu={<div data-testid="sound-menu" />}
+                onAnswerGifsChanged={mocks.onAnswerGifsChanged}
             />,
             container,
         );
@@ -53,6 +57,7 @@ function tile(gif: string): HTMLButtonElement {
 
 beforeEach(() => {
     mocks.applyAnswerAnimation.mockReset();
+    mocks.onAnswerGifsChanged.mockReset();
     mocks.applyAnswerAnimation.mockResolvedValue(undefined);
     document.body.innerHTML = `<div class="bloom-page"><div class="bloom-canvas">
         <div class="bloom-canvas-element bloom-gif drag-item-correct"><div class="bloom-imageContainer"><img src="smiling-flowers.gif"></div></div>
@@ -125,5 +130,43 @@ describe("AnswerAnimationChooser", () => {
         expect(page).toBe(mocks.page);
         expect(animation.gifFileName).toBe("penguin-slips.gif");
         expect(setSound).toBe(setBuiltInSound);
+    });
+
+    it("shows the sound menu only when the page shows none of the animations for that answer", () => {
+        renderChooser("wrong");
+        // The page's wrong-answer GIF is the owl.
+        expect(
+            container.querySelector('[data-testid="sound-menu"]'),
+        ).toBeNull();
+        act(() => unmountRoot(container));
+
+        mocks.page!.querySelector<HTMLImageElement>(
+            ".drag-item-correct img",
+        )!.src = "my%20dancing%20goat.gif";
+        renderChooser("correct");
+        expect(
+            container.querySelector('[data-testid="sound-menu"]'),
+        ).not.toBeNull();
+        expect(
+            container.querySelector('button[aria-pressed="true"]'),
+        ).toBeNull();
+    });
+
+    it("shows the sound menu as soon as the animation leaves the page, and lets the Game tool match the sounds", async () => {
+        renderChooser("wrong");
+        expect(
+            container.querySelector('[data-testid="sound-menu"]'),
+        ).toBeNull();
+
+        await act(async () => {
+            mocks.page!.querySelector(".drag-item-wrong")!.remove();
+            // MutationObserver callbacks run as a microtask.
+            await Promise.resolve();
+        });
+
+        expect(mocks.onAnswerGifsChanged).toHaveBeenCalled();
+        expect(
+            container.querySelector('[data-testid="sound-menu"]'),
+        ).not.toBeNull();
     });
 });
