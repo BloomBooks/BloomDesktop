@@ -52,14 +52,33 @@ export async function apiPost(
 }
 
 /**
+ * What a notice's button other than Close sends Bloom as it closes the notice:
+ * "closedByReportButton" for Report, "closedByAlternateButton" for an extra button such as Retry
+ * (NotifyDialog.tsx).
+ */
+export type NoticeCloseSource =
+    | "closedByReportButton"
+    | "closedByAlternateButton";
+
+/**
  * Close the React dialog (ReactDialog.cs) showing now, such as a problem dialog or a Bloom message
  * box, the way its own Close button does, with common/closeReactDialog, which never submits a
  * report. `page` is any of Bloom's pages, for the port. Fails when Bloom has not answered in 30
  * seconds.
+ *
+ * `closeSource` closes it the way another of its buttons does instead: the dialog's own buttons
+ * send the same request with the button's name as the body, which Bloom gives the code that showed
+ * the dialog (ReactDialog.CloseSource).
  */
-export async function closeReactDialog(page: Page): Promise<void> {
+export async function closeReactDialog(
+    page: Page,
+    closeSource?: NoticeCloseSource,
+): Promise<void> {
     await request(page, "common/closeReactDialog", {
         method: "POST",
+        body: closeSource,
+        // Bloom reads no body from a request that names no content type.
+        contentType: closeSource === undefined ? undefined : "text/plain",
         timeoutMs: slowed(30000),
     });
 }
