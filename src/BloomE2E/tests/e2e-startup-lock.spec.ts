@@ -9,6 +9,7 @@ import * as Path from "node:path";
 import {
     type IStartupLockHolder,
     type ITakeStartupLockOptions,
+    kStaleGraceMs,
     takeStartupLock,
 } from "../fixtures/startupLock";
 
@@ -17,6 +18,9 @@ const kTestPollMs = 20;
 
 /** A process id that the tests' isAlive calls dead. */
 const kDeadPid = 999999;
+
+/** How long ago a lock left by a launch that has ended was written: well past its grace. */
+const kLongAgoMs = 2 * kStaleGraceMs;
 
 let folder: string;
 let lockPath: string;
@@ -30,7 +34,7 @@ test.afterEach(() => {
     fs.rmSync(folder, { recursive: true, force: true });
 });
 
-/** Take this test's lock as the launch `what`, with a minute to spare unless `options` says otherwise. */
+/** Take this test's lock as the launch `what`, with a minute to spare unless `options` differ. */
 function take(what: string, options: Partial<ITakeStartupLockOptions> = {}) {
     return takeStartupLock({
         what,
@@ -96,7 +100,7 @@ for (const [why, holder] of [
     ["whose test process has gone", { pid: kDeadPid }],
     [
         "long past its holder's own deadline, though the holder still runs",
-        { until: Date.now() - 10 * 60000 },
+        { until: Date.now() - kLongAgoMs },
     ],
 ] as const) {
     test(`a lock ${why} is taken over at once`, async () => {
@@ -116,6 +120,13 @@ test("a launch whose deadline comes while it waits fails, naming the launch it w
     );
     // The other launch's lock is left as it was.
     expect(holderInFile().token).toBe("someone-else");
+});
+
+test("a launch whose deadline has already come takes no lock, even a free one", async () => {
+    await expect(take("mine", { until: Date.now() - 1 })).rejects.toThrow(
+        /so it never started its own Bloom: its deadline had passed before it first tried/,
+    );
+    expect(fs.existsSync(lockPath)).toBe(false);
 });
 
 test("a lock file that cannot be read at all still lets the launch's deadline end the wait", async () => {
@@ -143,7 +154,7 @@ test("a lock file that cannot be parsed counts as held until it is old", async (
     expect(fs.readFileSync(lockPath, "utf8")).toBe("");
 
     // Make the file old: its writer would have given up long ago.
-    const longAgo = new Date(Date.now() - 10 * 60000);
+    const longAgo = new Date(Date.now() - kLongAgoMs);
     fs.utimesSync(lockPath, longAgo, longAgo);
     const taken = await lock;
     expect(holderInFile().what).toBe("mine");

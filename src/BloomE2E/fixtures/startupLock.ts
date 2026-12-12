@@ -31,7 +31,7 @@ const kStartupLockPath = Path.join(os.tmpdir(), "BloomE2E-startup.lock");
  * its launch ends, so a lock this far past `until` belongs to a process that is stuck or was
  * stopped without running its cleanup.
  */
-const kStaleGraceMs = slowed(60000);
+export const kStaleGraceMs = slowed(60000);
 
 /** How often a waiting launch looks at the lock again. */
 const kPollMs = 250;
@@ -90,7 +90,21 @@ export async function takeStartupLock(
     const startedWaiting = Date.now();
     const token = randomUUID();
     let waitedFor: IStartupLockHolder | undefined;
+    // What the last look at the lock found: the launch holding it, undefined when it named none
+    // (it could not be read, or was stale), or "not yet" before the first look.
+    let live: IStartupLockHolder | undefined | "not yet" = "not yet";
     for (;;) {
+        // Before every try, the first included: a launch whose deadline has come takes no lock,
+        // since it would only spawn a Bloom that it has no time left to wait for. Every pass comes
+        // back here after a delay, so nothing keeps a launch past its deadline or from yielding.
+        if (Date.now() >= options.until)
+            throw new Error(
+                describeBlockedLaunch(
+                    live,
+                    lockPath,
+                    Date.now() - startedWaiting,
+                ),
+            );
         const mine: IStartupLockHolder = {
             pid: process.pid,
             token,
@@ -111,8 +125,7 @@ export async function takeStartupLock(
         // Undefined when the file vanished since the create, or cannot be read this moment (on
         // Windows, while another process has it open); either way, look again after the delay.
         const holder = readHolder(lockPath);
-        const live =
-            holder && !isStale(holder, options.isAlive) ? holder : undefined;
+        live = holder && !isStale(holder, options.isAlive) ? holder : undefined;
         if (holder && !live) {
             // Delete only the lock we judged: another waiter may have replaced it a moment ago.
             // Between this read and the delete there is a window of a few milliseconds in which
@@ -122,16 +135,7 @@ export async function takeStartupLock(
             waitedFor = live;
             options.onWait?.(live);
         }
-        // Every pass, whatever the file did, ends here, so nothing can keep a launch past its
-        // deadline or keep it from yielding. After a stale lock, the next try comes at once.
-        if (Date.now() >= options.until)
-            throw new Error(
-                describeBlockedLaunch(
-                    live,
-                    lockPath,
-                    Date.now() - startedWaiting,
-                ),
-            );
+        // After a stale lock, the next try comes at once.
         await delay(holder && !live ? 0 : pollMs);
     }
 }
@@ -197,18 +201,21 @@ function deleteLockHeldBy(lockPath: string, token: string): void {
 
 /**
  * Why a launch whose deadline came while it waited for the lock never started its Bloom: `live` is
- * the launch it was waiting for, or undefined when the lock file could not be read or cleared.
+ * what its last look at the lock found (see takeStartupLock).
  */
 function describeBlockedLaunch(
-    live: IStartupLockHolder | undefined,
+    live: IStartupLockHolder | undefined | "not yet",
     lockPath: string,
     waitedMs: number,
 ): string {
-    const why = live
-        ? `another e2e Bloom on this machine was still starting: ${live.what}, test process ` +
-          `${live.pid}, starting since ${new Date(live.since).toISOString()}, giving up at ` +
-          `${new Date(live.until).toISOString()}`
-        : `the machine's startup lock file could not be read or cleared`;
+    const why =
+        live === "not yet"
+            ? `its deadline had passed before it first tried`
+            : live
+              ? `another e2e Bloom on this machine was still starting: ${live.what}, test ` +
+                `process ${live.pid}, starting since ${new Date(live.since).toISOString()}, ` +
+                `giving up at ${new Date(live.until).toISOString()}`
+              : `the machine's startup lock file could not be read or cleared`;
     return (
         `This launch waited ${Math.round(waitedMs / 1000)}s for its turn to start Bloom and its ` +
         `deadline came first, so it never started its own Bloom: ${why}. Two Blooms ` +

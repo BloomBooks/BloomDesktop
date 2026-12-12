@@ -1379,33 +1379,42 @@ async function startBloomOn(
             }
             await delay(1000);
         }
+
+        if (!found) {
+            // Report which instances we could see, so a mismatch is diagnosable rather than
+            // opaque. Quick probes, all at once: the deadline has passed, this is only for the
+            // message, and another suite may be waiting for the lock meanwhile.
+            const seen = (
+                await Promise.all(
+                    CANDIDATE_PORTS.map(async (port) => {
+                        const info = await readInstanceInfo(port, slowed(2000));
+                        return info?.editableCollectionFolder
+                            ? `${port} -> ${info.editableCollectionFolder}`
+                            : undefined;
+                    }),
+                )
+            ).filter((line) => line !== undefined);
+            throw new Error(
+                `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s` +
+                    (startupLock.waitedFor
+                        ? `, ${Math.round(startupLock.waitedMs / 1000)}s of which went to ` +
+                          `waiting for another e2e Bloom on this machine to finish starting ` +
+                          `(${startupLock.waitedFor.what})`
+                        : "") +
+                    `.\n` +
+                    `  exe: ${exe}\n  wanted: ${wanted}\n` +
+                    `  still running: ${exitStatus ? "no (already exited)" : "yes"}\n` +
+                    `  Bloom instances seen: ${seen.length ? seen.join("; ") : "none"}\n` +
+                    formatOutput(),
+            );
+        }
+    } catch (error) {
+        // Kill the Bloom we started before letting go of the lock, so that another suite's start
+        // never overlaps the end of this failed one. killProcessTree waits for the kill.
+        killProcessTree([bloomProcess.pid].filter(isPid));
+        throw error;
     } finally {
         startupLock.release();
-    }
-
-    if (!found) {
-        // Report which instances we could see, so a mismatch is diagnosable rather than opaque.
-        // Quick probes: the deadline has passed, and this is only for the message.
-        const seen: string[] = [];
-        for (const port of CANDIDATE_PORTS) {
-            const info = await readInstanceInfo(port, slowed(2000));
-            if (info?.editableCollectionFolder)
-                seen.push(`${port} -> ${info.editableCollectionFolder}`);
-        }
-        killProcessTree([bloomProcess.pid].filter(isPid));
-        throw new Error(
-            `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s` +
-                (startupLock.waitedFor
-                    ? `, ${Math.round(startupLock.waitedMs / 1000)}s of which went to waiting ` +
-                      `for another e2e Bloom on this machine to finish starting ` +
-                      `(${startupLock.waitedFor.what})`
-                    : "") +
-                `.\n` +
-                `  exe: ${exe}\n  wanted: ${wanted}\n` +
-                `  still running: ${exitStatus ? "no (already exited)" : "yes"}\n` +
-                `  Bloom instances seen: ${seen.length ? seen.join("; ") : "none"}\n` +
-                formatOutput(),
-        );
     }
 
     if (!found.info.cdpPort) {
