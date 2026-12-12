@@ -620,6 +620,36 @@ namespace BloomTests
             );
         }
 
+        // BL-17467: SaveDOMAsHtml5 writes a line break in an attribute as &#xA;. Reading the file
+        // back must give the line break again, not the literal text "&#xA;", and saving it again
+        // must not escape it a second time (&amp;#xA;).
+        [Test]
+        public void GetXmlDomFromHtml_LineBreakInAttributeSurvivesSaveAndReload()
+        {
+            const string title = "Dots: 386 x 386\n\nFor the current page size:\n\t• An image";
+            var dom = XmlHtmlConverter.GetXmlDomFromHtml(
+                XmlHtmlConverter.CreateHtmlString("<div class=\"bloom-canvas\">x</div>"),
+                false
+            );
+            ((SafeXmlElement)dom.SelectSingleNode("//div")).SetAttribute("data-title", title);
+
+            for (var round = 1; round <= 2; round++)
+            {
+                var file = XmlHtmlConverter.ConvertDomToHtml5(dom);
+                Assert.That(
+                    file,
+                    Does.Not.Contain("&amp;#x"),
+                    $"round {round}: the saved file escapes a character reference twice"
+                );
+                dom = XmlHtmlConverter.GetXmlDomFromHtml(file, false);
+                Assert.That(
+                    ((SafeXmlElement)dom.SelectSingleNode("//div")).GetAttribute("data-title"),
+                    Is.EqualTo(title),
+                    $"round {round}: reading the saved file changed the attribute"
+                );
+            }
+        }
+
         [Test]
         public void GetXmlDomFromHtml_PreservesCommentsInMiddle()
         {
