@@ -25,6 +25,9 @@
 //     not: nobody is at that screen, and a Bloom that activates its windows as it would for a user
 //     keeps focus-dependent behavior covered. BLOOM_E2E_DONT_DISTURB overrides the choice, so a
 //     developer can run exactly as CI does; see launchWithDontDisturb.
+//  6. Only one e2e Bloom on the machine starts at a time, whichever suite or worktree launched it:
+//     two Blooms cold-starting together slow each other past any sensible deadline. A launch waits
+//     for the machine's startup lock, and a running Bloom does not hold it (fixtures/startupLock.ts).
 //
 // Nothing here knows about Playwright; fixtures/bloomTest.ts adds the CDP attachment on top.
 
@@ -35,6 +38,7 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import { slowed } from "./slowMode";
+import { takeStartupLock } from "./startupLock";
 import { registrationFileOf } from "../helpers/registration";
 import type { ITestUser } from "../helpers/teamCollection";
 import { copyFolder } from "../helpers/folders";
@@ -587,12 +591,12 @@ export function launchWithDontDisturb(): boolean {
 /**
  * How long a launch waits for Bloom to serve its collection (or reach the chooser) before failing
  * with a description of what it saw. Bloom usually gets there in seconds, but startup has taken
- * well over a minute on a machine busy with a build or scanning freshly built files, and a little
- * over two minutes when a second e2e Bloom was cold-starting at the same time (one developer
- * running two suites, or two agents in two worktrees). So this is generous: a slow Bloom is not
- * what these tests are about, and nothing waits this long in a healthy run, since the wait stops
- * the moment Bloom answers. The launching fixture's own timeout (bloomTest.ts) is longer, so a
- * launch that does give up reports why.
+ * well over a minute on a machine busy with a build or scanning freshly built files. The deadline
+ * also covers the wait for another suite's Bloom on the same machine to finish starting, since
+ * launches on one machine take turns (fixtures/startupLock.ts). So this is generous: a slow Bloom
+ * is not what these tests are about, and nothing waits this long in a healthy run, since the wait
+ * stops the moment Bloom answers. The launching fixture's own timeout (bloomTest.ts) is longer,
+ * so a launch that does give up reports why.
  */
 export const LAUNCH_DEADLINE_MS = slowed(300000);
 
@@ -1299,6 +1303,21 @@ async function startBloomOn(
     env.BLOOM_E2E_DEVICE_SCALE_FACTOR = displayScaling
         ? String(displayScaling)
         : "";
+    // The launch's deadline counts the wait for the machine's startup lock too, so that the
+    // launching fixture's own timeout (bloomTest.ts) still leaves room for this function to say why
+    // it gave up.
+    const deadline = Date.now() + readyTimeoutMs;
+    // Take turns with every other suite on this machine (fixtures/startupLock.ts).
+    const startupLock = await takeStartupLock({
+        what: exe,
+        until: deadline,
+        isAlive: isProcessAlive,
+        onWait: (holder) =>
+            console.log(
+                `BloomE2E: waiting for another e2e Bloom on this machine to finish starting ` +
+                    `(${holder.what}, test process ${holder.pid}) before starting this one.`,
+            ),
+    });
     const bloomProcess: ChildProcess = execFile(exe, args, { env });
     let exitStatus: { code: number | null; signal: string | null } | undefined;
     bloomProcess.stdout?.on("data", (d) => recordOutput(String(d)));
@@ -1315,7 +1334,6 @@ async function startBloomOn(
         exitStatus = { code, signal };
     });
 
-    const startTime = Date.now();
     let found: { httpPort: number; info: IInstanceInfo } | undefined;
     // When the process we spawned exits, that is USUALLY a startup crash, but Bloom can also
     // hand off to another instance of itself (which is why the serving pid can differ from the
@@ -1323,7 +1341,6 @@ async function startBloomOn(
     // for a successor; only when none appears do we treat the exit as a failure.
     let spawnedExitedAt: number | undefined;
     const handOffGraceMs = 10000;
-    const deadline = startTime + readyTimeoutMs;
     // How to find the Bloom we started, what a failure message says we were waiting for, and what
     // it says Bloom did not do.
     let findStartedBloom: () => Promise<typeof found>;
@@ -1345,21 +1362,25 @@ async function startBloomOn(
         wanted = `the Choose Collection dialog, with settings in ${userSettingsDir}`;
         notDone = "reach the Choose Collection dialog";
     }
-    while (!found && Date.now() < deadline) {
-        found = await findStartedBloom();
-        if (found) break;
-        if (exitStatus) {
-            spawnedExitedAt ??= Date.now();
-            if (Date.now() - spawnedExitedAt > handOffGraceMs)
-                throw new Error(
-                    `Bloom exited before serving the collection, and no successor ` +
-                        `instance appeared within ${handOffGraceMs / 1000}s ` +
-                        `(code ${exitStatus.code}, signal ${exitStatus.signal}).\n` +
-                        `  exe: ${exe}\n  wanted: ${wanted}\n` +
-                        formatOutput(),
-                );
+    try {
+        while (!found && Date.now() < deadline) {
+            found = await findStartedBloom();
+            if (found) break;
+            if (exitStatus) {
+                spawnedExitedAt ??= Date.now();
+                if (Date.now() - spawnedExitedAt > handOffGraceMs)
+                    throw new Error(
+                        `Bloom exited before serving the collection, and no successor ` +
+                            `instance appeared within ${handOffGraceMs / 1000}s ` +
+                            `(code ${exitStatus.code}, signal ${exitStatus.signal}).\n` +
+                            `  exe: ${exe}\n  wanted: ${wanted}\n` +
+                            formatOutput(),
+                    );
+            }
+            await delay(1000);
         }
-        await delay(1000);
+    } finally {
+        startupLock.release();
     }
 
     if (!found) {
@@ -1373,7 +1394,13 @@ async function startBloomOn(
         }
         killProcessTree([bloomProcess.pid].filter(isPid));
         throw new Error(
-            `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s.\n` +
+            `Bloom did not ${notDone} within ${readyTimeoutMs / 1000}s` +
+                (startupLock.waitedFor
+                    ? `, ${Math.round(startupLock.waitedMs / 1000)}s of which went to waiting ` +
+                      `for another e2e Bloom on this machine to finish starting ` +
+                      `(${startupLock.waitedFor.what})`
+                    : "") +
+                `.\n` +
                 `  exe: ${exe}\n  wanted: ${wanted}\n` +
                 `  still running: ${exitStatus ? "no (already exited)" : "yes"}\n` +
                 `  Bloom instances seen: ${seen.length ? seen.join("; ") : "none"}\n` +
