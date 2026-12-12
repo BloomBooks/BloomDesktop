@@ -1,11 +1,11 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import { applyToolboxStateToUpdatedPage } from "../toolbox";
-import { getPageIframeBody } from "../../../utils/shared";
 import { BloomSwitch } from "../../../react_components/BloomSwitch";
 import { postBoolean } from "../../../utils/bloomApi";
 import {
     isReaderToolEnabledOnCurrentPage,
+    setReaderToolEnabledOnCurrentPage,
     updateReaderNumbersOnCurrentPage,
 } from "./readerToolPageState";
 import { getTheOneReaderToolsModel } from "./readerToolsModel";
@@ -20,8 +20,9 @@ export const ReaderToolSwitch: React.FunctionComponent<{
     // The page body will have a copy of the classes from the book's body.
     // So that is our record of whether the book is a reader.
     // Note, we could ask the server, but thankfully we don't need to.
-    // Read it on every render rather than keeping a copy: the toolbox can mount this switch
-    // before the page has loaded, and its panel re-renders once the page is ready (BL-17436).
+    // Ask on every render: the toolbox can mount this switch before the page has loaded, and its
+    // panel re-renders once the page is ready (BL-17436). While a page loads, the answer is the
+    // one that the last page gave (isReaderToolEnabledOnCurrentPage).
     const checked = isReaderToolEnabledOnCurrentPage(props.isForLeveled);
     return (
         <BloomSwitch
@@ -56,10 +57,7 @@ export const ReaderToolSwitch: React.FunctionComponent<{
                 // Set the class on the page we are currently working with in edit mode.
                 // This just ensures our display is correct while editing (and it is what
                 // this switch shows). Persisting the value is done below.
-                getPageIframeBody()?.classList.toggle(
-                    `${prefix}-reader`,
-                    checked,
-                );
+                setReaderToolEnabledOnCurrentPage(props.isForLeveled, checked);
 
                 // The class alone is not enough: a branding stylesheet reads the level and
                 // the stage from the page body, so those have to follow the switch.
