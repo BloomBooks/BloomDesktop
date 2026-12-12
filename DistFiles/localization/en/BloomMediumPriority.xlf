@@ -403,11 +403,6 @@
         <note>ID: EditTab.Toolbox.DragActivity.Animation.Bird</note>
         <note>Name of an animation of a baby bird hatching from its egg, shown under its picture in the Game tool.</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.DragActivity.Animation.PaperBoat" translate="no">
-        <source xml:lang="en">Paper Boat</source>
-        <note>ID: EditTab.Toolbox.DragActivity.Animation.PaperBoat</note>
-        <note>Name of an animation of a child sailing a paper boat, shown under its picture in the Game tool.</note>
-      </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Animation.Fireflies" translate="no">
         <source xml:lang="en">Fireflies</source>
         <note>ID: EditTab.Toolbox.DragActivity.Animation.Fireflies</note>

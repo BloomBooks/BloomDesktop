@@ -49,13 +49,6 @@ export const kAnswerAnimations: IAnswerAnimation[] = [
     },
     {
         kind: "correct",
-        gifFileName: "child-paper-boat.gif",
-        soundId: "correct_childPaperBoat.mp3",
-        l10nKey: kLabelKeyPrefix + "PaperBoat",
-        englishLabel: "Paper Boat",
-    },
-    {
-        kind: "correct",
         gifFileName: "fireflies-high-five.gif",
         soundId: "correct_firefliesHighFive.mp3",
         placeholderSound: true,
