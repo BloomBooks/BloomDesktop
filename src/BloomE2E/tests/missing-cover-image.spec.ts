@@ -50,6 +50,7 @@ import {
     getPictureLoad,
     type IPictureLoad,
 } from "../helpers/images";
+import { readUnlessDocumentReplaced } from "../helpers/pageThumbnails";
 import { realClick } from "../helpers/realClick";
 import {
     getCurrentUiLanguageTag,
@@ -204,12 +205,14 @@ test("a cover picture whose file is missing shows as a broken picture, with Chan
         );
         await realClick(imageInfoButton(page, coverCanvas(page)));
         await setCopyrightHolder(page, kHolder);
+        // OK saves the copyright and reloads the page; a read that lands during the reload is no
+        // answer yet, so the poll asks again.
         await expect
             .poll(
                 async () =>
-                    editCoverPicture(page).evaluate(
-                        (img) => img.getAttribute("data-copyright") ?? "",
-                    ),
+                    (await readUnlessDocumentReplaced(() =>
+                        editCoverPicture(page).getAttribute("data-copyright"),
+                    )) ?? "",
                 {
                     timeout: slowed(30000),
                     message:
