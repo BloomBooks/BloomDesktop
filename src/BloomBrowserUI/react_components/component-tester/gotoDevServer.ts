@@ -8,8 +8,7 @@
  * browser's other connects at the same moment succeed. Chromium gives up on that request with
  * net::ERR_CONNECTION_FAILED and does not retry it. When the request is the page's navigation,
  * page.goto throws; when it is a module of the harness, the component never renders and the test
- * times out. See "A component test lost its connection to the dev server" in
- * src/BloomE2E/AUTOMATION-DEBT.md.
+ * times out. watchDevServerRequestFailures.ts says what is known about the cause.
  *
  * Each failure is still reported by watchDevServerRequestFailures.ts, so the nightly's log shows
  * every time this happened.

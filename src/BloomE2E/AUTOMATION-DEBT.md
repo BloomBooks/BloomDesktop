@@ -576,52 +576,6 @@ learned about. Add what that says to this entry, and judge the fix from it.
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
 file across runs as a real problem in that file rather than this entry.
 
-## A component test lost its connection to the dev server, because Windows refused one connect
-
-About once in twenty nightlies, one component test lost its connection to the tests' Vite dev
-server on 127.0.0.1:5183 (2026-09-21, 10-27, 11-09, 11-28, 12-12): a request to the dev server
-failed at once with `net::ERR_CONNECTION_FAILED`, either the test's first `page.goto` or a module
-that the page loads (`/component-harness.tsx`, `utils/reactRender.tsx`). The dev server was up the
-whole time: the browser's other connects at the same moment succeeded, and a raw TCP connect and
-an HTTP GET from Node 2 ms earlier succeeded too. 2,988 local runs never showed it.
-
-**The cause is the runner's operating system.** The Chromium net log of the 2026-12-12 nightly
-(run 48926489577) shows the socket's `TCP_CONNECT_ATTEMPT` ending with `os_error` 10055,
-WSAENOBUFS ("no buffer space available"), which Chromium reports as `ERR_CONNECTION_FAILED` and
-does not retry. It was the only OS error in the three workers' logs, among about 1,000 connects.
-netstat showed 765 TIME_WAIT connections, far fewer than the ephemeral ports Windows has, so why
-the runner ran out of buffers at that instant is still not known. Nothing in Bloom or in the
-component is involved.
-
-**What the tests do about it:** every component test navigates to the dev server through
-`component-tester/gotoDevServer.ts` (`setTestComponent` does so for most of them), which gets over
-one such refused connect: a navigation that failed with `ERR_CONNECTION_FAILED` is made again, and
-when a script or stylesheet of the page failed that way during the navigation, the page is
-reloaded. This is deliberately narrower than a Playwright retry, which `src/BloomE2E` keeps at
-`retries: 0` because it hides flakiness worth seeing: it retries nothing but that one error, once
-per navigation, and the failure is still reported as below. A second refused connect, a refused
-connect later in the test, or any other error, fails the test as before. A test that navigates
-with `page.goto` itself gets no such help.
-
-**What every occurrence leaves**, whether or not the test got over it:
-
-- **In the nightly log, beside the test, and as `dev-server-request-failures.txt` in the test's
-  folder of the test results:** every request to the dev server that failed with a `net::ERR_`
-  other than `ERR_ABORTED` (URL, resource type, time, Chromium's timing), and what
-  `describeConnectionFailure.ts` found at the first one: a raw TCP connect and an HTTP GET to the
-  dev server from Node, and netstat's count of TCP connections by state
-  (`watchDevServerRequestFailures.ts`). Search the log for `A request to the dev server failed`.
-- **In the `component-tester-net-logs` artifact, when the suite fails:** each worker's Chromium
-  net log, which the nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for
-  a full suite, 23 MB compressed). The failed URL's `TCP_CONNECT_ATTEMPT` event names the OS
-  error.
-
-How to react: when a test still fails this way, the report says whether it was a second refused
-connect in the same test or another error. If refused connects become frequent in the log of
-passing nightlies, look at the runner: trace Windows' TCPIP provider into a ring buffer at the
-moment of the failure.
-(Found 2026-09-21; cause found 2026-12-12.)
-
 ## The suites test Bloom run from the source tree, not the app a user installs
 
 BloomE2E and the visual-regression suite launch a Release build from the repo

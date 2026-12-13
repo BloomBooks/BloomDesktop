@@ -27,8 +27,8 @@ function netLogPathOfThisWorker(workerIndex: number): string | undefined {
 }
 
 /**
- * The tests' `test`, with two diagnostics for a lost connection to the dev server (see "A component
- * test lost its connection to the dev server" in src/BloomE2E/AUTOMATION-DEBT.md):
+ * The tests' `test`, with two diagnostics for a lost connection to the dev server (see
+ * watchDevServerRequestFailures.ts for what is known about it):
  *
  * - A request to the dev server that fails at the network level is reported as
  *   saveDevServerRequestFailureReport says.
