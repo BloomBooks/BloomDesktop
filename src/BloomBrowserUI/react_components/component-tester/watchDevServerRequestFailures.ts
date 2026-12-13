@@ -21,10 +21,11 @@
  *   folder of the test results (saveDevServerRequestFailureReport): every request to the dev server
  *   that failed with a `net::ERR_` other than ERR_ABORTED, and what describeConnectionFailure.ts
  *   found at the first one. Search the log for "A request to the dev server failed".
- * - In the nightly's `component-tester-net-logs` artifact, when the suite fails: each worker's
- *   Chromium net log, which the nightly turns on with BLOOM_COMPONENT_TESTER_NET_LOG_DIR (about
- *   440 MB for a full suite, 23 MB compressed). The failed URL's TCP_CONNECT_ATTEMPT event names
- *   the OS error.
+ * - Each worker's Chromium net log, only when BLOOM_COMPONENT_TESTER_NET_LOG_DIR names a folder
+ *   for them. The nightly leaves it unset, because a full suite writes about 440 MB of net logs
+ *   (23 MB compressed). To get them from the nightly again, set it on the "Run component-tester
+ *   tests" step and upload that folder as an artifact when the step fails. The failed URL's
+ *   TCP_CONNECT_ATTEMPT event names the OS error.
  *
  * When a test still fails this way, the report says whether it was a second refused connect in the
  * same test or another error. If refused connects become frequent in the logs of passing
