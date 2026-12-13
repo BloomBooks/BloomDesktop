@@ -140,19 +140,19 @@ async function reopenAndTime(
     selectedTitle: string,
     betweenStopAndStart: () => void = () => {},
 ): Promise<{ page: Page; ms: number; each: number[] }> {
-    const opens: Awaited<ReturnType<typeof reopenOnce>>[] = [];
-    for (let i = 0; i < kOpens; i++)
-        opens.push(
-            await reopenOnce(
-                bloomApp,
-                bookCount,
-                selectedTitle,
-                i === 0 ? betweenStopAndStart : () => {},
-            ),
-        );
-    const last = opens[opens.length - 1];
+    const each: number[] = [];
+    let last = await reopenOnce(
+        bloomApp,
+        bookCount,
+        selectedTitle,
+        betweenStopAndStart,
+    );
+    each.push(last.ms);
+    while (each.length < kOpens) {
+        last = await reopenOnce(bloomApp, bookCount, selectedTitle, () => {});
+        each.push(last.ms);
+    }
     for (const book of last.books) await scrollToBookTile(last.page, book.id);
-    const each = opens.map((o) => o.ms);
     return { page: last.page, ms: Math.min(...each), each };
 }
 
@@ -268,13 +268,15 @@ test("a collection of many long books opens, previews, edits and duplicates book
         },
     );
     page = many.page;
+    const times = (opens: { ms: number; each: number[] }) =>
+        `${opens.ms} ms (quickest of ${opens.each.join(", ")} ms)`;
     test.info().annotations.push({
         type: "time to open",
-        description: `1 book: ${one.ms} ms; ${kBookCount} books: ${many.ms} ms (quickest of ${one.each.join(", ")} ms and of ${many.each.join(", ")} ms)`,
+        description: `1 book: ${times(one)}; ${kBookCount} books: ${times(many)}`,
     });
     expect(
         many.ms - one.ms,
-        `the collection of ${kBookCount} long books took at quickest ${many.ms} ms to open (of ${many.each.join(", ")} ms), against ${one.ms} ms for the collection of one (of ${one.each.join(", ")} ms)`,
+        `the collection of ${kBookCount} long books took ${times(many)} to open, against ${times(one)} for the collection of one`,
     ).toBeLessThan(slowed(kMoreTimeToOpenMs));
 
     const books = await listEditableBooks(page);
