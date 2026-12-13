@@ -37,6 +37,7 @@ import {
     showBloomPubPreview,
     showPreviewPage,
 } from "../helpers/publish";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "page-number-center", languages: ["en"] },
@@ -121,7 +122,7 @@ async function expectCenteredInBloomPubPreview(
 test("Page Numbers Center centers the number in the BloomPUB preview", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const contentPages = await makeBookWithTwoContentPages(page);
     await setBookAppearance(page, { pageNumberPosition: "center" });
     // The Edit tab first, so a failure in the preview is known to be the preview's own.
@@ -140,7 +141,7 @@ test("Page Numbers Center centers the number in the BloomPUB preview", async ({
 test("Page Numbers Center centers the number in a theme that draws it in a circle", async ({
     page,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     const contentPages = await makeBookWithTwoContentPages(page);
     await setBookAppearance(page, {
         cssThemeName: kCircleTheme,
