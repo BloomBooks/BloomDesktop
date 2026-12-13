@@ -359,8 +359,8 @@ jobs:
               shell: bash
               env:
                   PLAYWRIGHT_JUNIT_OUTPUT_NAME: ../../../../output/Tests/component-tester-junit.xml
-                  # Chromium net logs, for a lost connection to the dev server: see "A component
-                  # test lost its connection to the dev server" in src/BloomE2E/AUTOMATION-DEBT.md.
+                  # Chromium net logs, for a lost connection to the dev server: see the header of
+                  # component-tester/watchDevServerRequestFailures.ts.
                   BLOOM_COMPONENT_TESTER_NET_LOG_DIR: net-logs
               run: pnpm test --timeout=120000 --reporter=list,junit
 
@@ -380,8 +380,8 @@ jobs:
                   retention-days: 14
                   if-no-files-found: ignore
 
-            # The Chromium net logs of the run above. AUTOMATION-DEBT.md (see the step above) says
-            # how to read them. They are an artifact of their own, about 23 MB compressed, so that
+            # The Chromium net logs of the run above. The header of
+            # component-tester/watchDevServerRequestFailures.ts says how to read them. They are an artifact of their own, about 23 MB compressed, so that
             # downloading a failed test's trace does not bring them along.
             - name: Upload component-tester net logs
               if: ${{ !cancelled() && steps.component_tests.outcome == 'failure' }}

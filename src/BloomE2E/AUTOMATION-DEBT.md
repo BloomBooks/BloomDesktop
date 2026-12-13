@@ -576,60 +576,6 @@ learned about. Add what that says to this entry, and judge the fix from it.
 How to react, until it is understood: **re-run the file**, and treat a failure that follows one
 file across runs as a real problem in that file rather than this entry.
 
-## A component test lost its connection to the dev server, and we cannot say why
-
-On 2026-09-21 the nightly failed on one component test — `registration-validation.uitest.ts:279`
-("Handles mixed tabs and spaces in multiline field") — with
-`page.goto: net::ERR_CONNECTION_FAILED at http://127.0.0.1:5183/`, raised from
-`setTestComponent.ts:56` on the very first navigation of the test.
-
-**The dev server did not go down.** Five more tests navigated to the same URL in the twenty
-seconds after the failure and all passed, and Vite logged no restart, reload or dependency
-re-optimisation anywhere in the run. A single TCP connect to localhost failed and nothing else
-did. 144 of 145 tests passed. It is the first occurrence in ten nightlies.
-
-The cost is a whole red nightly for one test, and — until now — nothing to look at afterwards.
-The config asked for `trace: "on-first-retry"` while setting no `retries`, so Playwright's
-default of 0 applied and no trace was ever written; the nightly also uploaded only that suite's
-JUnit XML. PR #8383 changed the trace to `retain-on-failure` and added an "Upload
-component-tester traces" step, so the next occurrence leaves a trace to download.
-
-Fix direction: unknown, and deliberately not "add a retry" — `playwright.config.ts` in
-`src/BloomE2E` keeps `retries: 0` on purpose, because a retry hides exactly the flakiness worth
-seeing. Start from the trace the next occurrence leaves. Worth checking there whether the
-failure is a refused connect or a reset, and what else the runner was doing at that instant.
-
-How to react meanwhile: **do not re-run and move on without first looking for the trace
-artifact** (`component-tester-traces` on the nightly run). A second occurrence with no trace
-collected is a wasted one.
-
-The second occurrence (2026-10-27, `bookgridsetup-extended.uitest.ts:365`) left a trace. It
-failed about 15 ms into the navigation, which is too fast to be a refused connect on Windows.
-Chromium uses ERR_CONNECTION_FAILED for a socket error it has no specific name for, and the trace
-doesn't record which. Ten local runs of the suite (1,460 tests) did not reproduce it. The
-2026-11-28 nightly lost the connection on a module (`/component-harness.tsx`) after the page
-itself had loaded, so nothing threw: the test only timed out ten seconds later.
-
-What the next occurrence leaves:
-
-- **In the nightly log, beside the test, and as `dev-server-request-failures.txt` in the test's
-  folder of the `component-tester-traces` artifact:** every request to the dev server that failed
-  with a `net::ERR_` other than `ERR_ABORTED` (URL, resource type, time, Chromium's timing), and
-  what `describeConnectionFailure.ts` found at the first one: a raw TCP connect and an HTTP GET to
-  the dev server from Node, and netstat's count of TCP connections by state. Every component test
-  gets this from the `test` of `component-tester/playwrightTest.ts`
-  (`watchDevServerRequestFailures.ts`).
-- **In the `component-tester-net-logs` artifact:** each worker's Chromium net log, which the
-  nightly turns on with `BLOOM_COMPONENT_TESTER_NET_LOG_DIR` (about 440 MB for a full suite, 23 MB
-  compressed). Open the file that the report names (the net log of the worker that ran the
-  test) in https://netlog-viewer.appspot.com and find the failed URL's socket events: they name the OS
-  error that Chromium reports as ERR_CONNECTION_FAILED.
-
-Both artifacts are uploaded when the suite fails and kept 14 days. If Node got through and the net
-log names the error, that error is the place to start. If Node failed too, or TIME_WAIT is huge,
-look at the runner: trace Windows' TCPIP provider into a ring buffer.
-(Found 2026-09-21.)
-
 ## The suites test Bloom run from the source tree, not the app a user installs
 
 BloomE2E and the visual-regression suite launch a Release build from the repo

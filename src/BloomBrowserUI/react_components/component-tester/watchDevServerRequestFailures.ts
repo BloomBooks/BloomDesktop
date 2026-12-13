@@ -2,8 +2,34 @@
  * Watches a browser context for requests to the dev server that fail at the network level, and
  * runs describeConnectionFailure.ts at the moment the first one fails. This catches a lost
  * connection on the page's navigation and equally on a module the page loads afterwards, where
- * nothing throws and the test only times out later. See "A component test lost its connection to
- * the dev server" in src/BloomE2E/AUTOMATION-DEBT.md.
+ * nothing throws and the test only times out later.
+ *
+ * Why a connection gets lost: about once in twenty nightlies (2026-09-21, 10-27, 11-09, 11-28,
+ * 12-12), one request to the dev server on 127.0.0.1:5183 failed at once with
+ * net::ERR_CONNECTION_FAILED while the server was up, the browser's other connects at the same
+ * moment succeeded, and a raw TCP connect and an HTTP GET from Node 2 ms earlier succeeded too. The
+ * Chromium net log of the 2026-12-12 nightly (run 48926489577) showed the socket's
+ * TCP_CONNECT_ATTEMPT ending with os_error 10055, WSAENOBUFS ("no buffer space available"), which
+ * Chromium reports as ERR_CONNECTION_FAILED and does not retry. netstat showed 765 TIME_WAIT
+ * connections, far fewer than the ephemeral ports Windows has, so why the runner ran out of buffers
+ * at that moment is not known. 2,988 local runs never showed it. gotoDevServer.ts gets a test over
+ * one such refused connect per navigation.
+ *
+ * What every occurrence leaves, whether or not the test got over it:
+ *
+ * - In the nightly log, beside the test, and as `dev-server-request-failures.txt` in the test's
+ *   folder of the test results (saveDevServerRequestFailureReport): every request to the dev server
+ *   that failed with a `net::ERR_` other than ERR_ABORTED, and what describeConnectionFailure.ts
+ *   found at the first one. Search the log for "A request to the dev server failed".
+ * - In the nightly's `component-tester-net-logs` artifact, when the suite fails: each worker's
+ *   Chromium net log, which the nightly turns on with BLOOM_COMPONENT_TESTER_NET_LOG_DIR (about
+ *   440 MB for a full suite, 23 MB compressed). The failed URL's TCP_CONNECT_ATTEMPT event names
+ *   the OS error.
+ *
+ * When a test still fails this way, the report says whether it was a second refused connect in the
+ * same test or another error. If refused connects become frequent in the logs of passing
+ * nightlies, look at the runner: trace Windows' TCPIP provider into a ring buffer at the moment of
+ * the failure.
  */
 
 import * as fs from "node:fs";
