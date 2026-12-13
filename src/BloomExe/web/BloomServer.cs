@@ -689,6 +689,10 @@ namespace Bloom.Api
                     PassiveIf.None,
                     "Test of bringing dialog in front of Browser."
                 );
+                // The e2e test of would-be dialogs (would-be-dialog-problems.spec.ts) waits for
+                // this answer.
+                request.ResponseContentType = "text/plain";
+                request.WriteCompleteOutput("reported");
                 return true;
             }
             // NB: I (JH) am just migrating this here, I don't know what it's about. See commit d15088342a12a97fd5deb16032a456e4a74d82d1

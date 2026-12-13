@@ -47,6 +47,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -206,7 +207,7 @@ test("Publishing as Audio or Video leaves out the comprehension quiz [Test Case 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations and the Add Page dialog's pages are found by their English
     // names, and a fresh Bloom takes the operating system's UI language.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")

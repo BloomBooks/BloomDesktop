@@ -9,6 +9,7 @@
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
 import { waitForEditablePage, waitForEditTabSettled } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** One of the sizes Bloom offers for the book, as its layout-choice API describes it. */
 interface ILayoutChoice {
@@ -57,7 +58,7 @@ export async function setPageSize(page: Page, layoutId: string): Promise<void> {
     );
     await expect
         .poll(async () => getPageSize(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Asking for "${layoutId}" did not change the page's size.`,
         })
         .toBe(layoutId);

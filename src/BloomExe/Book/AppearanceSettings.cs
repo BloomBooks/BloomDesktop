@@ -590,7 +590,7 @@ public class AppearanceSettings
     /// Each book has an "appearance.json" file in its folder that contains the settings for that book.
     /// These are not used at display time; at display time, we rely entirely on the appearance.css file.
     /// </summary>
-    private static string AppearanceJsonPath(string bookFolderPath)
+    public static string AppearanceJsonPath(string bookFolderPath)
     {
         return bookFolderPath.CombineForPath("appearance.json");
     }
@@ -800,20 +800,27 @@ public class AppearanceSettings
     /// </summary>
     public void WriteToFolder(string folder)
     {
-        var jsonPath = AppearanceJsonPath(folder);
-        var settings = new JsonSerializerSettings
-        {
-            NullValueHandling = NullValueHandling.Ignore,
-            Formatting = Formatting.Indented,
-            /* doesn't work: CreateProperty() is never called
-              ContractResolver = new PropertiesContractResolver()
-            */
-        };
-
-        var s = JsonConvert.SerializeObject(_properties, settings);
-
-        RobustFile.WriteAllText(jsonPath, s);
+        RobustFile.WriteAllText(AppearanceJsonPath(folder), Json);
         _areSettingsConsistentWithFiles = true;
+    }
+
+    /// <summary>
+    /// The settings exactly as WriteToFolder writes them to appearance.json.
+    /// </summary>
+    public string Json
+    {
+        get
+        {
+            var settings = new JsonSerializerSettings
+            {
+                NullValueHandling = NullValueHandling.Ignore,
+                Formatting = Formatting.Indented,
+                /* doesn't work: CreateProperty() is never called
+                  ContractResolver = new PropertiesContractResolver()
+                */
+            };
+            return JsonConvert.SerializeObject(_properties, settings);
+        }
     }
 
     public void WriteCssToFolder(

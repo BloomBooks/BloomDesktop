@@ -17,6 +17,7 @@ import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { clickGameTab, makeBookWithGamePage } from "../helpers/games";
 import { waitForClickToSettle } from "../helpers/realClick";
 import { expectExpandedTool, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -81,7 +82,7 @@ test("The Game tool's panel has no scroll bar in the Play tab of a drag game [Te
     await expect(
         panel,
         "The Game tool's panel never showed what it shows in the Play tab.",
-    ).toContainText(playInstructions, { timeout: 15000 });
+    ).toContainText(playInstructions, { timeout: slowed(15000) });
     await waitForClickToSettle(toolboxFrame(page));
 
     const fit = await readPanelFit(panel);

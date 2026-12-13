@@ -3,7 +3,6 @@
 # relative to this folder would not match.
 lib
 typings
-Readium
 modified_libraries
 **/bookEdit/iconfont
 **/bookEdit/html/font-awesome

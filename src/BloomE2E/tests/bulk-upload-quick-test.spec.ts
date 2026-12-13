@@ -64,6 +64,7 @@ import {
     uploadCollectionExpectingBookshelfWarning,
     type IBulkUploadResult,
 } from "../helpers/bulkUpload";
+import { slowed } from "../fixtures/slowMode";
 
 // A collection under the Test enterprise subscription (bulk upload needs an enterprise tier), with
 // no bookshelf yet: the first thing the card checks is that a bookshelf-less collection is refused.
@@ -210,7 +211,7 @@ test.describe("bulk uploading a collection to dev.bloomlibrary.org", () => {
         // helpers/bulkUpload.ts, becomes what fails a merely-slow run. A healthy run takes about
         // six minutes; this is three times that, which also bounds what a wedged test costs the
         // nightly.
-        test.setTimeout(1200000);
+        test.setTimeout(slowed(1200000));
 
         // Clear this test's books off the account first, so a crashed earlier run's books do not
         // turn this run's "4 new" into "some updated", and get the login this test signs in and

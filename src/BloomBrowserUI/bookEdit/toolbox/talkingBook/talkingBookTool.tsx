@@ -1,5 +1,6 @@
 import {
     kShowImageDescriptionsClass,
+    reportImageDescriptionsAbovePage,
     unwrapDescribedImages,
 } from "../imageDescription/imageDescriptionUtils";
 import { kBloomCanvasClass } from "../canvas/canvasElementConstants";
@@ -7,7 +8,6 @@ import { getCanvasElementManager } from "../canvas/canvasElementPageBridge";
 import { beginLoadSynphonySettings } from "../readers/readerTools";
 import { IToolboxSettings } from "../toolbox";
 import { getPageIframeBody } from "../../../utils/shared";
-import { getToolboxBundleExports } from "../../js/workspaceFrames";
 import { getAudioRecorder, getOrCreateAudioRecorder } from "./audioRecording";
 import * as AudioRecorder from "./audioRecording";
 import ToolboxToolReactAdaptor from "../toolboxToolReactAdaptor";
@@ -77,11 +77,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
 
     // Called when a new page is loaded.
     public async newPageReady(): Promise<void> {
-        this.showImageDescriptionsIfAny();
-        const pageReadyPromise = getAudioRecorder().handleNewPageReady(
+        return getAudioRecorder().handleNewPageReady(
             TalkingBookTool.deshroudPhraseDelimiters,
+            this.shouldShowImageDescriptions(),
         );
-        return pageReadyPromise;
     }
 
     // Replace any span marked as a "bloom-audio-split-marker" with a plain "|".
@@ -152,6 +151,16 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         }
     }
 
+    // Stops Play, Check or Listen to the Whole Page, if one is playing. See ITool.stopPlayback.
+    // Only then: stopPlaybackAsync also puts the tool's highlight and its next button back as
+    // they are after playback, which would disturb an idle tool.
+    public stopPlayback() {
+        const audioRecorder = getAudioRecorder();
+        if (audioRecorder?.isPlaying()) {
+            void audioRecorder.stopPlaybackAsync();
+        }
+    }
+
     // The bloom-describedImage wrappers and the visible "|" phrase-delimiter spans. Everything else
     // this tool adds is bloom-ui, not in the DOM (the ::highlight registry), or tool state, which
     // detachFromPage deals with.
@@ -174,7 +183,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         super.detachFromPage();
         getCanvasElementManager()?.resumeCanvasElementEditing();
         // With the image descriptions gone, a game page's Play tab is available again.
-        getToolboxBundleExports()?.redrawGameTabs();
+        const body = getPageIframeBody();
+        if (body) {
+            reportImageDescriptionsAbovePage(body);
+        }
     }
 
     // Called whenever the user edits text.
@@ -194,16 +206,16 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
         return isToolOffered(kImageDescriptionToolId);
     }
 
-    private showImageDescriptionsIfAny() {
-        // If we have any image descriptions we need to show them so we can record them.
-        // (BL-8515) Unless the image description tool is not currently active.
+    // Whether the page's image descriptions should show: if we have any, we need to show them
+    // so we can record them (BL-8515), unless the image description tool is not offered.
+    // undefined when there is no page, which leaves the setting as it was.
+    private shouldShowImageDescriptions(): boolean | undefined {
         const page = getPageIframeBody();
         if (!page) {
-            return;
+            return undefined;
         }
         if (!this.isImageDescriptionToolOffered()) {
-            getAudioRecorder()?.setShowingImageDescriptions(false);
-            return;
+            return false;
         }
         const bloomCanvases = page.getElementsByClassName(kBloomCanvasClass);
 
@@ -215,12 +227,11 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
             for (let j = 0; j < imageDescriptions.length; j++) {
                 const text = imageDescriptions[j].textContent;
                 if (text && text.trim().length > 0) {
-                    getAudioRecorder()?.setShowingImageDescriptions(true);
-                    return;
+                    return true;
                 }
             }
         }
-        getAudioRecorder()?.setShowingImageDescriptions(false);
+        return false;
     }
 
     public id() {

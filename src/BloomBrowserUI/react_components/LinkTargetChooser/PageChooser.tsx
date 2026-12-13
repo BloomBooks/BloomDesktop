@@ -134,13 +134,11 @@ export const PageItem: React.FunctionComponent<{
                 opacity: ${isDisabled ? 0.6 : 1};
                 ${props.isSelected ? selectedStyle : ""}
                 & .pageContainer {
-                    float: none;
+                    display: block;
                     margin-left: auto;
                     margin-right: auto;
                 }
                 & .thumbnailCaption {
-                    left: 0 !important;
-                    right: 0 !important;
                     text-align: center !important;
                 }
                 text-align: center; // puts the thumbnail caption in center (which is weird, it's not text)

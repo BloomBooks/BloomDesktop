@@ -19,6 +19,7 @@ import {
     toggleCellLanguageInCellMenu,
     typeInCell,
 } from "../helpers/tables";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -35,7 +36,7 @@ test("a right-to-left language ticked for a cell runs right to left before the p
     step,
 }) => {
     // This test also pays for launching Bloom and making the book.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a book with a table on a Canvas page", async () => {
         await makeBookWithTableOnCanvasPage(page, ["en"]);
         expect(await getCellLanguages(page, 0, 0)).toEqual(["en"]);

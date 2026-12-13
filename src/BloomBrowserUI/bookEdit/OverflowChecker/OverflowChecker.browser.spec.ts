@@ -113,8 +113,8 @@ describe("OverflowChecker.IsOverflowingSelf, content that ends below the last li
     // too short for them.
     const blankParagraphAfterText = `
         <div class="myTest bloom-editable" style="font: 20px Arial; line-height: 2; width: 600px; height: 72px"><p style="margin: 0">summer</p><p class="lowest" style="margin: 0"><br></p></div>`;
-    // A picture docked at the side keeps a gap below it (its bottom margin), which the box has
-    // to hold too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
+    // A picture floated at the side with a bottom margin needs the box to hold that margin
+    // too. Here a 35px picture with a 10px margin needs 45px beside a 40px line, in a
     // box 42px tall.
     const besideTextWithMargin = `
         <div class="myTest bloom-editable" style="display: flow-root; font: 20px Arial; line-height: 2; width: 600px; height: 42px"><div class="lowest" style="float: left; height: 35px; width: 30px; margin-bottom: 10px"></div><p style="margin: 0">summer</p></div>`;
@@ -899,5 +899,36 @@ describe("OverflowChecker.AdjustSizeOrMarkOverflowOfAll", () => {
             checkSoon,
             "Once the page has been checked whole, a resize should check its boxes.",
         ).toHaveBeenCalled();
+    });
+});
+
+describe("OverflowChecker.AddOverflowHandlers", () => {
+    // BL-17375: a page saved while one of its boxes overflowed keeps the "pageOverflows" class,
+    // which puts the overflow mark on its thumbnail. If every text box has since been deleted
+    // (the page is left with just a picture), setting the page up again must still take that
+    // class off: no box check will ever run to do it.
+    it("takes the page's overflow mark off a page that has no text boxes", () => {
+        loadFixture(
+            `<div class="bloom-page pageOverflows"><div class="marginBox">` +
+                `<div class="bloom-canvas"><div class="bloom-canvas-element bloom-backgroundImage">` +
+                `<div class="bloom-imageContainer"><img src="placeHolder.png" alt="" /></div>` +
+                `</div></div></div></div>`,
+        );
+        const page = document.querySelector<HTMLElement>(
+            "#fixtureRoot .bloom-page",
+        )!;
+        // sanity check: the page starts out marked, and has no box to check
+        expect(page.classList.contains("pageOverflows")).toBe(true);
+        expect(page.querySelectorAll(".bloom-editable").length).toBe(0);
+
+        // What page setup passes is the body that holds the page, not the page itself.
+        new OverflowChecker().AddOverflowHandlers(
+            document.getElementById("fixtureRoot")!,
+        );
+
+        expect(
+            page.classList.contains("pageOverflows"),
+            "A page with no text boxes cannot overflow, so it should lose its overflow mark.",
+        ).toBe(false);
     });
 });

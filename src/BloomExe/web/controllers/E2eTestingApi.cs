@@ -222,6 +222,34 @@ namespace Bloom.web.controllers
                 HandleClipboard,
                 false // does not need the UI thread
             );
+
+            // POST body is the name of a FakeUpdateScenario ("upToDate", "updateAvailable",
+            // "cannotConnect", "downloadFails"). From then on the update code asks that fake
+            // update server, just as when Bloom starts with BLOOM_E2E_FAKE_UPDATES set to it, so a
+            // test can change what the network does while Bloom runs: going back online after a
+            // check that could not connect, for example. Off the UI thread: it only sets a
+            // variable.
+            apiHandler.RegisterEndpointHandler(
+                kApiUrlPart + "fakeUpdates",
+                HandleSetFakeUpdates,
+                false // does not need the UI thread
+            );
+        }
+
+        /// <summary>
+        /// POST e2e/fakeUpdates (see the registration above). ApplicationUpdateSupport.UpdateSource
+        /// reads the variable at every check, so the new scenario holds from the next check on. A
+        /// name that is not a scenario fails the request rather than reaching the real server.
+        /// </summary>
+        private void HandleSetFakeUpdates(ApiRequest request)
+        {
+            var scenario = request.RequiredPostString();
+            FakeUpdateSource.FromName(scenario); // throws for a name that is not a scenario
+            Environment.SetEnvironmentVariable(
+                ApplicationUpdateSupport.kFakeUpdatesVariable,
+                scenario
+            );
+            request.PostSucceeded();
         }
 
         /// <summary>

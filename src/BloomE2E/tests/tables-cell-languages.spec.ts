@@ -52,6 +52,7 @@ import {
 } from "../helpers/tables";
 import { clickUndoButton, undo } from "../helpers/undo";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -92,7 +93,7 @@ test.describe("the languages of a table's text cells", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a bilingual book with a table on a Canvas page",
             async () => {

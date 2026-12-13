@@ -11,6 +11,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { bookHtmlPath } from "./bookHtml";
 import { editablePageFrame } from "./bookMaking";
 import { pressKey } from "./keys";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * The translation group of a page's heading, for the translation-group helpers. The template puts
@@ -166,7 +167,7 @@ export async function expectBloomFindsNoOverflowOnPage(
     await expect(
         heading,
         "The heading does not have the focus, so Shift would go elsewhere.",
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await page.keyboard.down("Shift");
     await heading.evaluate(
         (h, mark) => h.closest(".bloom-page")!.classList.add(mark),
@@ -189,7 +190,7 @@ export async function expectBloomFindsNoOverflowOnPage(
                     };
                 }, kMark),
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `Bloom never found ${what} free of overflow after Shift was pressed in its heading.`,
             },
         )

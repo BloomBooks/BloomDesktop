@@ -602,6 +602,7 @@ export const TeamCollectionBookStatusPanel: React.FunctionComponent<
                             </div>
                         ) : (
                             <div
+                                data-testid="check-in-progress-bar"
                                 css={css`
                                     height: 10px;
                                     background-color: transparent;
