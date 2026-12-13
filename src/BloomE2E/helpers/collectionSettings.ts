@@ -284,9 +284,10 @@ export async function showCollectionSettingsPage(
 export async function getShowingCollectionSettingsPage(
     page: Page,
 ): Promise<string | undefined> {
-    const selected = selectedCollectionSettingsTab(page);
-    if ((await selected.count()) !== 1) return undefined;
-    return (await selected.innerText()).trim();
+    // One read that does not wait: a count followed by innerText() waits out the whole timeout
+    // when the tab goes between the two, and a poll then never calls this again.
+    const names = await selectedCollectionSettingsTab(page).allInnerTexts();
+    return names.length === 1 ? names[0].trim() : undefined;
 }
 
 /** What the Subscription page of the Collection Settings dialog shows. */
@@ -321,13 +322,14 @@ export async function getSubscriptionPage(
         box,
         "the Collection Settings dialog is not showing its Subscription page",
     ).toHaveCount(1);
-    const tier = dialog.getByTestId("subscription-tier");
+    const code = await box.inputValue();
+    // One read that does not wait: the page removes the tier when Bloom answers about a new code,
+    // and a count followed by innerText() then waits out the whole timeout for a tier that has
+    // gone, so a poll of this never gets a second call.
+    const tiers = await dialog.getByTestId("subscription-tier").allInnerTexts();
     return {
-        code: await box.inputValue(),
-        tier:
-            (await tier.count()) === 1
-                ? (await tier.innerText()).trim()
-                : undefined,
+        code,
+        tier: tiers.length === 1 ? tiers[0].trim() : undefined,
         communityInvitation:
             (await dialog
                 .locator('a[href="https://bloomlibrary.org/subscriptions"]')
