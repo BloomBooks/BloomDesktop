@@ -33,7 +33,7 @@ import { getTheOneReaderToolsModel, MarkupType } from "./readerToolsModel";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
 import { DecodableReaderTool } from "./decodableReader/decodableReaderTool";
 import { LeveledReaderTool } from "./leveledReader/leveledReaderTool";
-import { initializeBookReaderKinds } from "./bookReaderKinds";
+import { initializeBookReaderKinds, setBookIsReader } from "./bookReaderKinds";
 
 /** Settings with three stages and three levels, so that either tool has something to show. */
 function makeSynphony(): ReadersSynphonyWrapper {
@@ -336,6 +336,54 @@ describe.each(kTools)("the $name panel", (t) => {
             );
         },
     );
+});
+
+describe("the level and stage on the page being edited", () => {
+    beforeEach(() => {
+        const model = getTheOneReaderToolsModel();
+        model.clearForTest();
+        model.setSynphony(makeSynphony());
+        makePageFrame();
+    });
+
+    afterEach(() => {
+        pageIframe?.remove();
+        pageIframe = undefined;
+    });
+
+    it("follow the level the user picks, so a branding can draw it (BL-16775)", () => {
+        initializeBookReaderKinds({ leveled: true, decodable: false });
+        pageArrives(
+            "leveled-reader",
+            'data-leveledreaderlevel="1" data-decodablestage="0"',
+        );
+        levelOrStageField().textContent = "1";
+
+        getTheOneReaderToolsModel().setLevelNumber(3, true);
+
+        expect(pageBody().getAttribute("data-leveledreaderlevel")).toBe("3");
+        expect(pageBody().getAttribute("data-decodablestage")).toBe("0");
+        expect(levelOrStageField().textContent).toBe("3");
+    });
+
+    it("show the stage in the xmatter when the book is both kinds of reader, and the level once it is only leveled", () => {
+        initializeBookReaderKinds({ leveled: true, decodable: true });
+        pageArrives("leveled-reader decodable-reader");
+        const model = getTheOneReaderToolsModel();
+        model.levelNumber = 2;
+        model.setStageNumber(3);
+
+        expect(pageBody().getAttribute("data-leveledreaderlevel")).toBe("2");
+        expect(pageBody().getAttribute("data-decodablestage")).toBe("3");
+        expect(levelOrStageField().textContent).toBe("3");
+
+        // The switch turns the Decodable Reader off; the page falls back to the level.
+        setBookIsReader(false, false, model.levelNumber, model.stageNumber);
+
+        expect(pageBody().classList.contains("decodable-reader")).toBe(false);
+        expect(pageBody().getAttribute("data-decodablestage")).toBe("0");
+        expect(levelOrStageField().textContent).toBe("2");
+    });
 });
 
 describe("the toolbox's copy of what the book is", () => {
