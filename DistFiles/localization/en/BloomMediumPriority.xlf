@@ -1599,6 +1599,16 @@
         <source xml:lang="en">No matches found</source>
         <note>ID: ImageLibrary.NoMatchesFound</note>
       </trans-unit>
+      <trans-unit id="Account.SignInToUseFeature">
+        <source xml:lang="en">To use this feature you need to be signed into Bloom.</source>
+        <note>ID: Account.SignInToUseFeature</note>
+        <note>A general warning, shown where a feature works only for a user who is signed in to their BloomLibrary.org account; the first is searching Pixabay in the image chooser. "Bloom" is a product name and must not be translated.</note>
+      </trans-unit>
+      <trans-unit id="Account.SignIn">
+        <source xml:lang="en">Sign In</source>
+        <note>ID: Account.SignIn</note>
+        <note>Button below Account.SignInToUseFeature; it opens the BloomLibrary.org sign-in page in the web browser.</note>
+      </trans-unit>
       <trans-unit id="ImageLibrary.PhotogrIllustrator">
         <source xml:lang="en">Photographer/Illustrator:</source>
         <note>ID: ImageLibrary.PhotogrIllustrator</note>

@@ -20,6 +20,11 @@ namespace Bloom.Api
         string RequestContentType { get; }
         string ResponseContentType { set; }
         string RawUrl { get; }
+
+        /// <summary>
+        /// The value of the named request header, or null if the request did not carry it.
+        /// </summary>
+        string GetHeader(string name);
         bool HaveFullyProcessedRequest { get; }
         void WriteCompleteOutput(string s);
         void ReplyWithFileContent(string path, string originalPath = null);
