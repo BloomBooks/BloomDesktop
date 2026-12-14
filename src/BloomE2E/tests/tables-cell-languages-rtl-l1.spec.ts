@@ -9,7 +9,19 @@
 // tables-core.spec.ts for why the collection is given its subscription and experiment this way.
 
 import { expect, test } from "../fixtures/bloomTest";
-import { getContentLanguages } from "../helpers/bookMaking";
+import {
+    addPage,
+    editablePageFrame,
+    getContentLanguages,
+    getContentPages,
+    goToPage,
+    makeBookFromTemplate,
+    setContentLanguages,
+} from "../helpers/bookMaking";
+import {
+    dragPaletteItemOntoCanvas,
+    openCanvasTool,
+} from "../helpers/canvasElements";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
     cellTextBox,
@@ -61,8 +73,8 @@ test("with only English on the toolbar, a table's cells show Arabic, the collect
     );
 
     // BL-17479: until the page is loaded again, these boxes have no dir attribute, so the Format
-    // dialog takes them for left to right and Align Left puts the text on the right. Take the fixme
-    // off to check a fix.
+    // dialog takes them for left to right and Align Left puts the text on the right. This step fails
+    // until that is fixed.
     await step(
         "Check the Arabic box is marked right to left, and align it left and then right in the Format dialog",
         async () => {
@@ -74,6 +86,38 @@ test("with only English on the toolbar, a table's cells show Arabic, the collect
             ).toBe("rtl");
             await expectFormatDialogToAlignCellText(page, 0, 0, "ar");
         },
-        { fixme: true },
+    );
+});
+
+// BL-17479: a text box dragged from the Canvas tool is set up by the same page-load code as a new
+// table's cells, so its Arabic box has no dir attribute either until the page is loaded again.
+test("a text box dragged onto a canvas, in Arabic, the collection's right-to-left L1, is marked right to left", async ({
+    page,
+    step,
+}) => {
+    test.setTimeout(slowed(300000));
+    await step("Make a canvas page that shows Arabic and English", async () => {
+        await makeBookFromTemplate(page, "Basic Book");
+        await addPage(page, "Canvas");
+        const [canvasPage] = await getContentPages(page);
+        await goToPage(page, canvasPage.id);
+        await setContentLanguages(page, ["ar", "en"]);
+    });
+    await step(
+        "Drag a text box onto the canvas, and check its Arabic box is marked right to left",
+        async () => {
+            await openCanvasTool(page);
+            await dragPaletteItemOntoCanvas(page, "none");
+            const box = editablePageFrame(page)
+                .locator(".bloom-canvas-element .bloom-editable[lang='ar']")
+                .first();
+            await expect(box).toBeAttached();
+            // The Format dialog reads a box's direction from this attribute.
+            expect(
+                await box.getAttribute("dir"),
+                "The Arabic box should be marked dir=rtl, as page load marks a box in one of " +
+                    "the book's right-to-left languages.",
+            ).toBe("rtl");
+        },
     );
 });
