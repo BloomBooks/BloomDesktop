@@ -76,9 +76,13 @@ function readLaunchCommandLine(path: string): string | undefined {
     }
     const start = head.indexOf(kLaunchMarker);
     if (start < 0) return undefined;
-    const end = head.indexOf("]", start);
-    return head
-        .slice(start + kLaunchMarker.length, end < 0 ? undefined : end)
+    // The line ends with the closing bracket. A path on the command line may hold a "]" too, so
+    // only the last one closes it.
+    const lineEnd = head.indexOf("\n", start);
+    const line = head
+        .slice(start + kLaunchMarker.length, lineEnd < 0 ? undefined : lineEnd)
+        .trimEnd();
+    return (line.endsWith("]") ? line.slice(0, -1) : line)
         .replace(/"/g, "")
         .toLowerCase();
 }

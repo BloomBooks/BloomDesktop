@@ -70,6 +70,13 @@ test("finds the log when the settings folder's path is quoted", () => {
     expect(findBloomLog(folder, spaced, kLaunched)).toBe(ours);
 });
 
+test("finds the log when a path on the command line has a bracket in it", () => {
+    const bracketed = String.raw`C:\work\Bloom [feature]\temp\bloom-e2e-abc123\user-settings`;
+    const ours = writeLog("Log-tmpq1w2e3.txt", bracketed, 20);
+
+    expect(findBloomLog(folder, bracketed, kLaunched)).toBe(ours);
+});
+
 test("finds Log.txt when the Bloom under test holds it", () => {
     const ours = writeLog("Log.txt", kOurSettings, 20);
     writeLog("Log-tmpq1w2e3.txt", kOtherSettings, 30);
