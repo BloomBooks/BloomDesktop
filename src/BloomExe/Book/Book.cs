@@ -3154,6 +3154,7 @@ namespace Bloom.Book
         {
             var result = new Dictionary<string, bool>();
             var parents = new HashSet<SafeXmlElement>(); // of interesting non-empty children
+            var langsOfBookGrids = new HashSet<string>(); // languages with titles in a grid of book buttons
             var langDivs = OurHtmlDom.GetLanguageDivs(includeLangsOccurringOnlyInXmatter).ToArray();
 
             // First pass: fill in the dictionary with languages which have non-empty content in relevant divs
@@ -3165,6 +3166,14 @@ namespace Bloom.Book
                 if (HtmlDom.DivHasContent(div))
                 {
                     result[lang] = true; // may be set repeatedly, but no harm.
+                    if (div.HasClass(HtmlDom.kLinkGridClass))
+                    {
+                        // A grid of book buttons has its titles in one language only, never in
+                        // other languages beside it, so its parent says nothing about whether the
+                        // book is complete in any other language.
+                        langsOfBookGrids.Add(lang);
+                        continue;
+                    }
                     // Add each parent only once, but add every parent for divs with any text.
                     var parent = (SafeXmlElement)div.ParentNode;
                     if (!parents.Contains(parent))
@@ -3192,6 +3201,8 @@ namespace Bloom.Book
                 if (isXmatterOnly)
                     xmatterOnlyLangs.Add(lang);
             }
+            // Grids of book buttons are on content pages only.
+            xmatterOnlyLangs.ExceptWith(langsOfBookGrids);
 
             // Remove any languages that are only in xmatter, unless they are set for this book.
             var languagesToIncludeEvenIfXmatterOnly = new string[]

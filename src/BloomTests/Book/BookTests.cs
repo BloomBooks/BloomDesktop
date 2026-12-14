@@ -5120,6 +5120,83 @@ namespace BloomTests.Book
             Assert.That(allLanguages, Has.Count.EqualTo(4));
         }
 
+        /// <summary>
+        /// BL-17202: the titles of the buttons in a grid of book buttons are text in the grid's
+        /// language, so a book whose only text in that language is in such a grid has that language.
+        /// Whether the book is complete in that language still depends on its text blocks. The grid
+        /// has no other languages beside it, so it does not make any other language incomplete. An
+        /// empty grid (its placeholder buttons) has no language.
+        /// </summary>
+        [Test]
+        public void AllPublishableLanguages_FindsTitlesInBookGrid()
+        {
+            _bookDom = new HtmlDom(
+                @"<html>
+				<head>
+					<meta content='text/html; charset=utf-8' http-equiv='content-type' />
+					<title>Test Shell</title>
+				</head>
+				<body>
+					<div class='bloom-page' id='guid1'>
+						<div class='bloom-canvas'>
+							<div class='bloom-canvas-element'>
+								<div class='bloom-link-grid' lang='qaa'>
+									<div class='bloom-bookButton' data-href='/book/11111111-2222-3333-4444-555555555555' data-bloom-book-id='11111111-2222-3333-4444-555555555555'>
+										<img src='bookButton-11111111-2222-3333-4444-555555555555.png'/>
+										<p>Grid Target Alpha</p>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class='bloom-page' id='guid2'>
+						<div class='bloom-canvas'>
+							<div class='bloom-canvas-element'>
+								<div class='bloom-link-grid' lang='qab'>
+									<div class='bloom-bookButton-skeleton'><div class='skeleton-thumbnail'></div><div class='skeleton-label'></div></div>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class='bloom-page' id='guid3'>
+						<div class='bloom-translationGroup bloom-trailingElement'>
+							<div class='bloom-editable' contenteditable='true' lang='en'>
+								Some English.
+							</div>
+						</div>
+					</div>
+				</body></html>"
+            );
+
+            var book = CreateBook();
+            Assert.That(
+                book.Language1Tag,
+                Is.Not.EqualTo("qaa"),
+                "the grid's language should not be L1, which counts even when it is in xmatter only"
+            );
+            var allLanguages = book.AllPublishableLanguages(
+                includeLangsOccurringOnlyInXmatter: false
+            );
+            Assert.That(
+                allLanguages.ContainsKey("qaa"),
+                Is.True,
+                "the grid's titles are text in qaa"
+            );
+            Assert.That(
+                allLanguages["qaa"],
+                Is.False,
+                "the English text block has no qaa text, so qaa is not complete"
+            );
+            Assert.That(allLanguages["en"], Is.True, "the grid should not make English incomplete");
+            Assert.That(allLanguages.ContainsKey("qab"), Is.False, "an empty grid has no text");
+            Assert.That(allLanguages, Has.Count.EqualTo(2));
+
+            Assert.That(
+                book.OurHtmlDom.GetLanguagesWithContent(),
+                Is.EquivalentTo(new[] { "qaa", "en" })
+            );
+        }
+
         [Test]
         public void AllPublishableLanguages_DoesNotFindGeneratedContent()
         {

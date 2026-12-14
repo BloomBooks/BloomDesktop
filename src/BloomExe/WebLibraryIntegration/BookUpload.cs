@@ -740,7 +740,7 @@ namespace Bloom.WebLibraryIntegration
             string metadataLang2Code
         )
         {
-            // Language pruning keeps a book grid whatever its lang (see PublishModel.kLinkGridClass),
+            // Language pruning keeps a book grid whatever its lang (see HtmlDom.kLinkGridClass),
             // so the CSS rules for that lang stay too.
             var linkGridLanguages = new HashSet<string>();
             // There should be only one html file with the same name as the directory it's in, but let's
@@ -756,12 +756,11 @@ namespace Bloom.WebLibraryIntegration
                     false,
                     new HashSet<string>()
                 );
-                foreach (
-                    SafeXmlElement grid in dom.RawDom.SafeSelectNodes(
-                        $"//div[contains(@class,'{PublishModel.kLinkGridClass}') and @lang]"
-                    )
-                )
-                    linkGridLanguages.Add(grid.GetAttribute("lang"));
+                linkGridLanguages.UnionWith(
+                    dom.GetLanguageDivs(true)
+                        .Where(div => div.HasClass(HtmlDom.kLinkGridClass))
+                        .Select(div => div.GetAttribute("lang"))
+                );
                 XmlHtmlConverter.SaveDOMAsHtml5(dom.RawDom, filepath);
             }
             // Remove language specific style settings from all CSS files for unwanted languages.
