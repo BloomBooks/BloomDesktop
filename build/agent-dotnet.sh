@@ -47,14 +47,18 @@ KEY="${CLAUDE_CODE_SESSION_ID:-shell-$PPID}"
 # escaping headaches in this script.
 OWNER_FILE=""
 if command -v cygpath >/dev/null 2>&1; then
-    SCRATCH="$(cygpath -m "$REPO_ROOT")/output/agent/$KEY"
+    BASE="$(cygpath -m "$REPO_ROOT")/output/agent/$KEY"
     # Claim a tree that no other command uses (see agent-dotnet-tree.ps1). The claim is
-    # made for this shell's Windows process id, which stays alive until dotnet is done
-    # because this script runs dotnet as a child rather than exec'ing it.
+    # made for this shell's Windows process id. That process stays alive until dotnet is
+    # done, even when this script exec's dotnet: Git Bash keeps it waiting for the program.
     OWNER_PID="$(cat /proc/$$/winpid)"
-    SCRATCH="$(powershell.exe -NoProfile -ExecutionPolicy Bypass \
+    CLAIMED="$(powershell.exe -NoProfile -ExecutionPolicy Bypass \
         -File "$(cygpath -w "$SCRIPT_DIR/agent-dotnet-tree.ps1")" \
-        -BaseDir "$SCRATCH" -OwnerPid "$OWNER_PID" | tr -d '\r')"
+        -BaseDir "$BASE" -OwnerPid "$OWNER_PID" | tr -d '\r')"
+    # Only the claimed tree's suffix ("" or "-2" ...) is taken from the helper's output:
+    # PowerShell writes it in the console's code page, which can mangle any character of
+    # the checkout's path outside that code page. The key itself is ASCII.
+    SCRATCH="$BASE${CLAIMED##*/"$KEY"}"
     OWNER_FILE="$SCRATCH/agent-dotnet.owner"
 else
     SCRATCH="$REPO_ROOT/output/agent/$KEY"
@@ -79,10 +83,13 @@ echo "[agent-dotnet] isolated build dir: $SCRATCH" >&2
 # the BloomPdfMaker.exe the PDF tests shell out to — so it now lives in
 # Directory.Build.props, which a global property would have overridden.
 
-# For everything except `test`, dotnet's own exit code is the whole story.
+# For everything except `test`, dotnet's own exit code is the whole story, so get out of
+# the way entirely and let it have this process, which is also what a caller that stops
+# this command stops. The cleanup trap does not run after exec, so the owner file stays
+# behind; it names a process that has exited, and the next command takes the tree over.
 if [ "${1:-}" != "test" ]; then
-    BLOOM_AGENT_BUILD_DIR="$SCRATCH" dotnet "$@" -p:OutDir="$SCRATCH/bin/" || exit $?
-    exit 0
+    BLOOM_AGENT_BUILD_DIR="$SCRATCH" exec dotnet "$@" \
+        -p:OutDir="$SCRATCH/bin/"
 fi
 
 # ---------------------------------------------------------------------------
