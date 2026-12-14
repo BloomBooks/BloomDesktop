@@ -5,6 +5,9 @@
 // border is too. On Device sizes the margin is 10px, less than the text padding, so the text is
 // inset from the section's edge, and the table must be inset with it. In a side-by-side split the
 // edge the two sections share is not next to the page margin, so there the table is not inset.
+// Two kinds of text box are inset further, and the table with them: on a full-bleed page in the
+// Edge to Edge theme the box itself is inset from the section's edge, and a gray box keeps its
+// full padding at every size.
 //
 // These tests have no "[Test Case ID N]" tag because no row in the Notion test inventory covers
 // table alignment yet. See README.md for the convention.
@@ -18,7 +21,11 @@ import {
     goToPage,
     makeBookFromTemplate,
 } from "../helpers/bookMaking";
-import { getBookAppearance, setBookAppearance } from "../helpers/bookSettings";
+import {
+    getBookAppearance,
+    isPageDrawnWithFullBleed,
+    setBookAppearance,
+} from "../helpers/bookSettings";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { addTableInChangeLayout, sections } from "../helpers/origami";
 import {
@@ -47,10 +54,22 @@ function table(page: Page): Locator {
         ".marginBox .split-pane-component-inner > .bloom-table",
     );
 }
-function tableSection(page: Page): Locator {
+/** The section that holds, as its direct child, what `childSelector` matches. */
+function sectionHolding(page: Page, childSelector: string): Locator {
     return sections(page).filter({
-        has: editablePageFrame(page).locator(":scope > .bloom-table"),
+        has: editablePageFrame(page).locator(`:scope > ${childSelector}`),
     });
+}
+
+/**
+ * Turn the text box's gray background on or off. The gray choice in the box's format dialog
+ * (TextBoxProperties.ts) adds this class, which is all the layout responds to.
+ */
+async function setTextBoxGray(page: Page, gray: boolean): Promise<void> {
+    await textBox(page).evaluate(
+        (element, on) => element.classList.toggle("bloom-background-gray", on),
+        gray,
+    );
 }
 
 /** Make a book with a Just Text page, show the page, and add a table on its `edge` side. */
@@ -63,6 +82,36 @@ async function makeTextPageWithTable(
     const [textPage] = await getContentPages(page);
     await goToPage(page, textPage.id);
     await addTableInChangeLayout(page, edge);
+}
+
+/** How far the text box's text is inset from the box's own left edge, in mm. */
+async function getTextInsetFromBox(page: Page): Promise<number> {
+    const box = await getDistancesFromEdge(textBox(page));
+    const text = await getDistancesFromEdge(textBox(page), true);
+    return text.left - box.left;
+}
+
+/**
+ * Check, softly, that the table above or below the text box has its left and right edges where
+ * the text's are. `where` says which case this is, for the failure messages.
+ */
+async function expectTableLinedUpWithText(
+    page: Page,
+    where: string,
+): Promise<void> {
+    await expect(textBox(page)).toHaveCount(1);
+    await expect(table(page)).toHaveCount(1);
+    // Each is how far from the page's edges, in mm.
+    const text = await getDistancesFromEdge(textBox(page), true);
+    const tableEdges = await getDistancesFromEdge(table(page));
+    const edges = `text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}`;
+    for (const side of ["left", "right"] as const)
+        expect
+            .soft(
+                Math.abs(tableEdges[side] - text[side]),
+                `${side} edges ${where}: ${edges}`,
+            )
+            .toBeLessThanOrEqual(kMarginToleranceMm);
 }
 
 test("a table in a Change Layout section lines up with the text at paper and Device sizes, in Default and Rounded Border Ebook", async ({
@@ -82,30 +131,67 @@ test("a table in a Change Layout section lines up with the text at paper and Dev
         ]) {
             if ((await getPageSize(page)) !== size)
                 await setPageSize(page, size);
-            await expect(textBox(page)).toHaveCount(1);
-            await expect(table(page)).toHaveCount(1);
-            // Each is how far from the page's edges, in mm.
-            const box = await getDistancesFromEdge(textBox(page));
-            const text = await getDistancesFromEdge(textBox(page), true);
-            const tableEdges = await getDistancesFromEdge(table(page));
-            const where = `in ${theme} at ${size}: text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}`;
+            const where = `in ${theme} at ${size}`;
             // At Device sizes the text must be inset from the text box's edge, or the test
             // would pass without checking that the table is inset with it.
             if (size.startsWith("Device"))
                 expect
                     .soft(
-                        text.left - box.left,
+                        await getTextInsetFromBox(page),
                         `the text's inset from its box ${where}`,
                     )
                     .toBeGreaterThan(kMarginToleranceMm);
-            for (const side of ["left", "right"] as const)
-                expect
-                    .soft(
-                        Math.abs(tableEdges[side] - text[side]),
-                        `${side} edges ${where}`,
-                    )
-                    .toBeLessThanOrEqual(kMarginToleranceMm);
+            await expectTableLinedUpWithText(page, where);
         }
+    }
+});
+
+test("on a full-bleed page in Edge to Edge, a table is inset as far as the text box is", async ({
+    bloomApp,
+}) => {
+    const page = bloomApp.page;
+    await makeTextPageWithTable(page, "top");
+    // Full bleed needs a paper size, such as the book's A5 Portrait.
+    expect(await getPageSize(page)).toBe("A5Portrait");
+    await setBookAppearance(page, {
+        cssThemeName: "edge-to-edge",
+        fullBleed: true,
+    });
+    expect(
+        await isPageDrawnWithFullBleed(page),
+        "the page should be drawn with full bleed",
+    ).toBe(true);
+    // The text box must be inset from its section's edge, or the test would pass without
+    // checking that the table is inset with it.
+    const box = await getDistancesFromEdge(textBox(page));
+    const section = await getDistancesFromEdge(
+        sectionHolding(page, ".bloom-translationGroup"),
+    );
+    expect(
+        box.left - section.left,
+        "the text box's full-bleed inset from its section",
+    ).toBeGreaterThan(kMarginToleranceMm);
+    await expectTableLinedUpWithText(page, "on a full-bleed Edge to Edge page");
+});
+
+test("beside a gray text box, a table lines up with the gray box's text at paper and Device sizes", async ({
+    bloomApp,
+}) => {
+    const page = bloomApp.page;
+    await makeTextPageWithTable(page, "top");
+    for (const size of ["A5Portrait", "Device16x9Portrait"]) {
+        if ((await getPageSize(page)) !== size) await setPageSize(page, size);
+        // Bloom saved the page with the gray class at the last size, so it is turned off first.
+        await setTextBoxGray(page, false);
+        const plainInset = await getTextInsetFromBox(page);
+        await setTextBoxGray(page, true);
+        // A gray box pads its text by more than a plain one, or the test would pass without
+        // checking that the table follows the gray box's padding.
+        expect(
+            (await getTextInsetFromBox(page)) - plainInset,
+            `how much further a gray box insets its text than a plain one at ${size}`,
+        ).toBeGreaterThan(kMarginToleranceMm);
+        await expectTableLinedUpWithText(page, `beside a gray box at ${size}`);
     }
 });
 
@@ -116,13 +202,15 @@ test("in a side-by-side split on a Device page, a table is inset on the page's e
     await makeTextPageWithTable(page, "left");
     await setPageSize(page, "Device16x9Landscape");
     await expect(textBox(page)).toHaveCount(1);
-    await expect(tableSection(page)).toHaveCount(1);
+    await expect(sectionHolding(page, ".bloom-table")).toHaveCount(1);
 
     // Each is how far from the page's edges, in mm.
     const box = await getDistancesFromEdge(textBox(page));
     const text = await getDistancesFromEdge(textBox(page), true);
     const tableEdges = await getDistancesFromEdge(table(page));
-    const section = await getDistancesFromEdge(tableSection(page));
+    const section = await getDistancesFromEdge(
+        sectionHolding(page, ".bloom-table"),
+    );
     const where = `text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}, its section ${JSON.stringify(section)}`;
     expect(
         tableEdges.right,
