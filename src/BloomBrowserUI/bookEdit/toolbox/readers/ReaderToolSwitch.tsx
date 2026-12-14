@@ -2,28 +2,13 @@ import { css } from "@emotion/react";
 import * as React from "react";
 import { applyToolboxStateToUpdatedPage } from "../toolbox";
 import { BloomSwitch } from "../../../react_components/BloomSwitch";
-import { postBoolean } from "../../../utils/bloomApi";
-import {
-    isReaderToolEnabledOnCurrentPage,
-    setReaderToolEnabledOnCurrentPage,
-    updateReaderNumbersOnCurrentPage,
-} from "./readerToolPageState";
+import { setBookIsReader, useIsBookAReader } from "./bookReaderKinds";
 import { getTheOneReaderToolsModel } from "./readerToolsModel";
 
 export const ReaderToolSwitch: React.FunctionComponent<{
     isForLeveled: boolean;
-    // Re-renders the panel that holds this switch, and so the switch itself, after a toggle.
-    changeDisplayFunc: () => void;
 }> = (props) => {
-    const prefix = props.isForLeveled ? "leveled" : "decodable";
-
-    // The page body will have a copy of the classes from the book's body.
-    // So that is our record of whether the book is a reader.
-    // Note, we could ask the server, but thankfully we don't need to.
-    // Ask on every render: the toolbox can mount this switch before the page has loaded, and its
-    // panel re-renders once the page is ready (BL-17436). While a page loads, the answer is the
-    // one that the last page gave (isReaderToolEnabledOnCurrentPage).
-    const checked = isReaderToolEnabledOnCurrentPage(props.isForLeveled);
+    const checked = useIsBookAReader(props.isForLeveled);
     return (
         <BloomSwitch
             size="small"
@@ -54,28 +39,18 @@ export const ReaderToolSwitch: React.FunctionComponent<{
             // Keep this controlled so rerenders can sync state without forcing an unmount/remount.
             checked={checked}
             onChange={(_, checked) => {
-                // Set the class on the page we are currently working with in edit mode.
-                // This just ensures our display is correct while editing (and it is what
-                // this switch shows). Persisting the value is done below.
-                setReaderToolEnabledOnCurrentPage(props.isForLeveled, checked);
-
-                // The class alone is not enough: a branding stylesheet reads the level and
-                // the stage from the page body, so those have to follow the switch.
+                // This re-renders the panels, updates the page being edited, and tells the
+                // server to update the body of the actual book.
                 const model = getTheOneReaderToolsModel();
-                updateReaderNumbersOnCurrentPage(
+                setBookIsReader(
+                    props.isForLeveled,
+                    checked,
                     model.levelNumber,
                     model.stageNumber,
                 );
 
                 // If we toggle the reader tool, we need to update the markup.
                 applyToolboxStateToUpdatedPage();
-
-                // Tell the server to update the body of the actual book.
-                // (Currently nothing automatically updates the classes from the page body back up to the book body,
-                //  and I don't know if adding such an update is safe.)
-                postBoolean(`toolbox/${prefix}`, checked);
-
-                props.changeDisplayFunc();
             }}
         />
     );

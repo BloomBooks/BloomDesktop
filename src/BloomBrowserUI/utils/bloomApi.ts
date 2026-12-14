@@ -619,10 +619,13 @@ export function postString(
     );
 }
 
-export function postBoolean(urlSuffix: string, value: boolean) {
+export function postBoolean(
+    urlSuffix: string,
+    value: boolean,
+): Promise<void | AxiosResponse> {
     const data = adjustFalsyData(value);
     const url = getBloomApiPrefix() + urlSuffix;
-    wrapAxios(
+    return wrapAxios(
         axios.post(url, data, {
             headers: {
                 "Content-Type": "application/json",
