@@ -1021,6 +1021,11 @@ This version is specific to the Pashto language and used for digital publishing.
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description</note>
         <note>Description of the "Uzbekistan 2023" Front/Back Matter Pack, shown below the pack chooser in the Collection Settings dialog.</note>
       </trans-unit>
+      <trans-unit id="BookProcessor.UpdateFailedContinuing" translate="no">
+        <source xml:lang="en">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</source>
+        <note>ID: BookProcessor.UpdateFailedContinuing</note>
+        <note>Shown in the "Update Book" progress dialog, under the error message, when Bloom's automatic update of a book's pages fails. Whatever the user was doing (editing, publishing, making a BloomPack, checking the book in to a Team Collection) goes ahead once they close the dialog. "Bloom" is the product name and must not be translated.</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>

@@ -13,13 +13,16 @@
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
+    editBook,
     getContentPages,
     getPages,
     getShownPageId,
     makeBookFromTemplate,
+    waitForEditTabSettled,
 } from "../helpers/bookMaking";
 import {
-    makeBookNeedPageLayoutUpdate,
+    makeBookLookOlder,
+    readPageLayoutUpdateLevel,
     waitForPageLayoutUpdateRecorded,
 } from "../helpers/pageLayoutUpdate";
 import { deliverLatePageThumbnailClick } from "../helpers/pageList";
@@ -32,16 +35,25 @@ test.use({
 });
 
 test("a page click handled after leaving Edit is shown on return, and leaving Publish still works [Test Case ID 861]", async ({
-    page,
+    page: firstPage,
+    bloomApp,
 }) => {
-    const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+    const bookFolder = await makeBookFromTemplate(firstPage, "Basic Book");
     // The new page is the one being edited, so the late click goes to another page: the cover.
-    await addPage(page, "Just Text");
+    await addPage(firstPage, "Just Text");
+    // Publish runs the page layout update, which is what loads every page off-screen, only for a
+    // book that needs it. A book an older Bloom saved needs it, and the Edit tab showing it one
+    // page at a time leaves the update for Publish.
+    await switchTab(firstPage, "collection");
+    const page = await bloomApp.restart(() => makeBookLookOlder(bookFolder));
+    await editBook(page, bookFolder);
+    await waitForEditTabSettled(page);
+    expect(
+        readPageLayoutUpdateLevel(bookFolder),
+        "test setup: the book should still need the page layout update",
+    ).toBe("missing");
     const [contentPage] = await getContentPages(page);
     const [cover] = await getPages(page);
-    // Publish runs the page layout update, which is what loads every page off-screen, only for a
-    // book that needs it.
-    await makeBookNeedPageLayoutUpdate(page, bookFolder);
     expect(
         await getShownPageId(page),
         "test setup: the Edit tab should not already be showing the page the late click is for",
