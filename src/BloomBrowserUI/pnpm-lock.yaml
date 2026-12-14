@@ -93,13 +93,13 @@ importers:
         version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca
       bloom-image-gallery:
         specifier: github:BloomBooks/bloom-image-gallery
-        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/fc4bcf940ff49a859db70c5772cf409c093c0398(@types/react@18.3.31)(supports-color@5.5.0)
+        version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/26dc0a62b8afda4a09c32f204cdb58ed70126511(@types/react@18.3.31)(supports-color@5.5.0)
       bloom-player:
         specifier: alpha
         version: 2.23.0-alpha.9
       bloom-table:
-        specifier: github:BloomBooks/bloom-table#dist-v0.1.13
-        version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: github:BloomBooks/bloom-table#dist-v0.1.14
+        version: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/ad718f470dc934802085c834468af0294c0d23bc(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       calculate-aspect-ratio:
         specifier: 0.1.3
         version: 0.1.3
@@ -2880,16 +2880,16 @@ packages:
     resolution: {gitHosted: true, integrity: sha512-rOaN9kirqTBhYvzux5CDoeY/rZGoykSmKKxncXTUb4WyVGJeHzfttThg9O8u1PH8BbuxUk70v3j1oNqrzQanaA==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca}
     version: 0.2.18
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/fc4bcf940ff49a859db70c5772cf409c093c0398:
-    resolution: {gitHosted: true, integrity: sha512-bjE+wYmo6WkS6bo9F99S5gA+qYu/MmZ3WUys5rk34ndITUuhC1T5SA1yHG6TY1iFoQnDP1e0suhRCTuGn/qlqg==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/fc4bcf940ff49a859db70c5772cf409c093c0398}
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/26dc0a62b8afda4a09c32f204cdb58ed70126511:
+    resolution: {gitHosted: true, integrity: sha512-x6p41cM2cU5AsbIbXFDWyQsy0GlOEt7L8vdZd+YdpHkuO2owadPj95k1/dWW1uJmi9slJZEMfAN9LwpDpn9lRQ==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/26dc0a62b8afda4a09c32f204cdb58ed70126511}
     version: 0.0.6
 
   bloom-player@2.23.0-alpha.9:
     resolution: {integrity: sha512-LJLjQLbYCH/cLTWVDA97tKxKZlbvGgGiYUe1ihr0APJOR3yaqkpbXU9aq+2H3c32yCbYzmzBmOrc5zp2DvOL6g==}
 
-  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2:
-    resolution: {gitHosted: true, integrity: sha512-DO3r9Epg3gBPjEWUzwIFfQwFVLIZn14gZ2RxeiSOMvh98J5YFvNjNJIiiXKUn2r9LxZUnZYuQsZTKm5nWCHCSg==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2}
-    version: 0.1.13
+  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/ad718f470dc934802085c834468af0294c0d23bc:
+    resolution: {gitHosted: true, integrity: sha512-+KU/OFwsiMO6Js8NREWAcpxTk8PX2EDffjkUnRepxwgRZ6eDHSNEB9aK5ff3c5aSgGNc9ioYpW6VvHaUhT73eA==, tarball: https://codeload.github.com/BloomBooks/bloom-table/tar.gz/ad718f470dc934802085c834468af0294c0d23bc}
+    version: 0.1.14
     engines: {node: '>=22.12.0'}
     peerDependencies:
       '@emotion/react': ^11.0.0
@@ -9562,7 +9562,7 @@ snapshots:
 
   bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/f273ef3ad1818c3c1e35bbec6b7db7448c31f3ca: {}
 
-  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/fc4bcf940ff49a859db70c5772cf409c093c0398(@types/react@18.3.31)(supports-color@5.5.0):
+  bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/26dc0a62b8afda4a09c32f204cdb58ed70126511(@types/react@18.3.31)(supports-color@5.5.0):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)
@@ -9583,7 +9583,7 @@ snapshots:
 
   bloom-player@2.23.0-alpha.9: {}
 
-  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/8d20265f4eb040c1563db94709f0702d763561d2(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  bloom-table@https://codeload.github.com/BloomBooks/bloom-table/tar.gz/ad718f470dc934802085c834468af0294c0d23bc(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/icons-material@5.11.0(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@mui/material@5.18.0(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.3.31)(react@18.3.1)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@18.3.31)(react@18.3.1))(@types/react@18.3.31)(react@18.3.1)

@@ -240,6 +240,25 @@ export async function waitForNestedTableAttached(
         .toBe(true);
 }
 
+/**
+ * Turn a cell of the page's one table into a table of its own, and wait until the library has
+ * wired the new table. The new table comes second in the document, so it is table 1.
+ */
+export async function makeTableInCell(
+    page: Page,
+    row: number,
+    column: number,
+): Promise<void> {
+    await setCellContentType(page, row, column, "table");
+    await expect
+        .poll(async () => getTableCount(page), {
+            message:
+                "Choosing the table content type should have made a table inside the cell.",
+        })
+        .toBe(2);
+    await waitForNestedTableAttached(page, 1);
+}
+
 /** The table's shape, read from the attributes the table itself carries. */
 export async function getTableShape(
     page: Page,
