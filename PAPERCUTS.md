@@ -101,22 +101,6 @@ House rules:
   book may need selecting) instead of the generic not-found message.
 - **Context:** BloomDesktop PR #8283 preflight; worked around by driving Playwright directly.
 
-## 2026-09-06 — The e2e suite can hijack and then kill the developer's own Bloom
-
-- **Cut:** Running `pnpm exec playwright test` while a Bloom from the same worktree is running
-  ended that Bloom, its `dotnet watch`, the go.sh launcher and the Vite dev server. Bloom hands a
-  collection off to an already-running instance of itself (the case `launchBloom.ts:666` allows
-  for), so the developer's Bloom became the one serving the test collection, discovery matched it,
-  and `stopBloom` killed its whole process tree. Nothing warns about this: `launchBloom.ts` says
-  it "ALWAYS launches its own Bloom", and the README's only note about a running Bloom is about
-  port 5173.
-- **Idea:** Refuse to start when a Bloom from this repo root is already running (the
-  `bloom-automation` skill's `bloomProcessStatus.mjs` already detects it), or make discovery
-  refuse a serving pid that is not a descendant of the pid we spawned. At the least, say it in
-  README.md and in `launchBloom.ts`.
-- **Context:** branch inline-images, while running the whole suite for the inline-image toolbar
-  tests.
-
 ## 2026-09-04 — Launcher times out waiting for BLOOM_AUTOMATION_READY while a direct dotnet watch works
 - **Cut:** `go.mjs` / `launcherControl.mjs --ensure-running` built Bloom in ~6s, printed `dotnet watch ⌚ Loaded 2 project(s)`, then never saw the ready marker and tore the whole stack down after the 120s `launchTimeoutMs` in `scripts/watchBloomExe.mjs` — three times in a row. Running `dotnet watch run --project src/BloomExe/BloomExe.csproj --non-interactive -- --automation` by hand from the same shell started Bloom and printed `BLOOM_AUTOMATION_READY` within seconds (alongside a running BetaInternal, so it was not the single-instance token).
 - **Idea:** Find what differs when `watchBloomExe.mjs` spawns dotnet watch (`--vite-port`/`--label` args, control-port env, stdout piping) and make the launcher print dotnet watch's later output or the Bloom PID's window titles when it gives up, so the failure is diagnosable. Consider making the timeout configurable.
@@ -282,19 +266,12 @@ content-copy steps the tests need.
 - **Context:** BL-16558 preflight. Full suite 611 passing; this test failed on two
   consecutive runs then passed on the third with no code change in between.
 
-## 2026-07-24 — agent-dotnet.sh collides with itself when a build and a test run overlap
-- **Cut:** The wrapper isolates per *terminal*, not per *command*, so a `build` started while
-  that same terminal's `test` is still running fails with MSB3027 — "Bloom.dll ... locked by:
-  testhost". Agents that kick a full suite into the background and keep working hit this and
-  can mistake it for a real build break.
-- **Idea:** Either serialize (a lock file in `output/agent/<key>/`) or give a concurrent
-  invocation its own subtree, and make the error message say "another agent-dotnet command is
-  using this tree" instead of a raw MSBuild copy failure.
-- **Context:** BloomDesktop, `/preflight` of PR #8107 (dev launcher control API).
-- **seen again 2026-08-26:** `/preflight` of PR #8239 (BL-16763). The failed copy was read as a
-  build break for a comment-only commit, which had already been pushed.
-- **seen again 2026-09-11:** a new mechanism for the same lock — stopping the backgrounded
-  `agent-dotnet.sh test` task (TaskStop) does **not** kill its `testhost.exe` child, which keeps
-  holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
-  `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
-  its own test host, or say that an orphan is still holding the tree.
+## 2026-12-14 — branding-report control panel fails with `selectBook -> HTTP 503` when `--book` has forward slashes
+- **Cut:** `capture-core.mjs` sends `path.dirname(--book)` as the `collection-id`. Bloom matches
+  that id against the open collection's folder written with backslashes, so
+  `C:/Users/.../LZB-Branding` gets HTTP 503 while `C:\Users\...\LZB-Branding` gets 200. Starting
+  `control.mjs` from Git Bash with a `/`-style path is the easy way to hit it.
+- **Workaround:** pass `--book` as a Windows path with backslashes.
+- **Idea:** have `capture-core.mjs` run the book path through `path.win32.normalize` (or
+  `path.resolve`) before taking its folder.
+- **Context:** BL-17461, restarting the panel for Little Zebra back covers.

@@ -548,15 +548,22 @@ function useApiStringStateInternal<T>(
     ) => T,
 ): [string, T] {
     const [value, setValue] = useState(defaultValue);
+    // The answer to the first query can come after the caller has set a value (a user who
+    // clicks while Bloom is busy). That answer is older than the caller's value, so it must
+    // not replace it.
+    const callerHasSetValue = React.useRef(false);
     useEffect(() => {
         if (!conditional || conditional()) {
             getString(urlSuffix, (c) => {
-                setValue(c);
+                if (!callerHasSetValue.current) setValue(c);
             });
         }
     }, []);
 
-    const setterWrapperFunction = generateSetStateWrapper(setValue);
+    const setterWrapperFunction = generateSetStateWrapper((newValue) => {
+        callerHasSetValue.current = true;
+        setValue(newValue);
+    });
     return [value, setterWrapperFunction];
 }
 
