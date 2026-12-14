@@ -11,6 +11,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
 import { type Corner, type Side } from "./canvasElements";
 import { type IRect } from "./geometry";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * A handle of the selected canvas element: one of its four corners, one of its four sides, or the
@@ -105,8 +106,8 @@ export async function pressHandle(
     handle: ResizeHandle,
 ): Promise<IHeldHandle> {
     const target = resizeHandle(page, handle);
-    await target.waitFor({ state: "visible", timeout: 30000 });
-    await target.scrollIntoViewIfNeeded({ timeout: 30000 });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
+    await target.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
     const box = await target.boundingBox();
     if (!box)
         throw new Error(`The ${describeHandle(handle)} has no on-screen box.`);

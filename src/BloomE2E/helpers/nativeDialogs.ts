@@ -11,10 +11,14 @@
 
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 // PowerShell shared by both: UI Automation with the Win32 client-side proxies, the foreground
-// helpers, and FindDialogs, which lists the Bloom's #32770 dialogs, whether UI Automation shows them
-// at the top level or inside the Bloom window that owns them.
+// helpers, and FindDialogs, which lists the Bloom's #32770 dialogs, found by window handle
+// (uiaWindowsByHandle.ts), owned or not. The controls that the helpers use (a message box's text
+// and button, a file dialog's "File name:" box and its buttons) are windows of their own, found by
+// handle too; a file dialog's folder view and other parts are not, but nothing here uses them.
 const kPrelude = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
@@ -48,21 +52,11 @@ public static class Fg {
 }
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
-$A = [System.Windows.Automation.AutomationElement]
 $Scope = [System.Windows.Automation.TreeScope]
 $CT = [System.Windows.Automation.ControlType]
 $bloomPid = [int]$env:BLOOM_E2E_PID
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $bloomPid)
-$isDialog = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, '#32770')
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
-function FindDialogs {
-  $found = @()
-  foreach ($top in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    if ($top.Current.ClassName -eq '#32770') { $found += $top }
-    foreach ($d in $top.FindAll($Scope::Children, $isDialog)) { $found += $d }
-  }
-  return $found
-}
+${kUiaWindowsByHandle}
+function FindDialogs { @(TopLevelWindowsOf $bloomPid | Where-Object { $_.Current.ClassName -eq '#32770' }) }
 function WindowPid($h) { $p = 0; [Fg]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null; $p }
 # The window to give the foreground back to: the last window not Bloom's that had it. It starts as
 # the one that had it before the command that shows the dialog was started, when the caller read it
@@ -169,7 +163,7 @@ function runUiaScript(
                     ...env,
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                 },
-                timeout: timeoutMs + 60000,
+                timeout: timeoutMs + slowed(60000),
             },
             (error, stdout, stderr) =>
                 error
@@ -198,7 +192,7 @@ public static class Fg { [DllImport("user32.dll")] public static extern IntPtr G
 '@
 [Fg]::GetForegroundWindow().ToInt64()`,
             ],
-            { encoding: "utf8", timeout: 60000 },
+            { encoding: "utf8", timeout: slowed(60000) },
             (error, stdout, stderr) =>
                 error
                     ? reject(new Error(`${error.message}\n${stderr}`))
@@ -221,12 +215,14 @@ export async function readAndCloseMessageBox(
 ): Promise<string> {
     const output = await runUiaScript(
         `
-$isButton = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Button)
-# A message box is the dialog with a text of id 65535; a Save As dialog has none.
+# A message box is the dialog with a text of id 65535 among its own child windows; a Save As
+# dialog has none there, though it has such texts deeper in. Returns the box with its text and its
+# buttons (the title bar's Close is not a window), or $null.
 function FindBox {
   foreach ($d in (FindDialogs)) {
-    $text = $d.FindFirst($Scope::Children, (ById '65535'))
-    if ($text) { return $d }
+    $controls = @(WindowsInside $d -Direct)
+    $text = ControlWithId $controls '65535'
+    if ($text) { return @{ text = $text; buttons = @($controls | Where-Object { $_.Current.ControlType -eq $CT::Button }) } }
   }
   return $null
 }
@@ -234,9 +230,8 @@ do {
   $box = FindBox
   if ($box) {
     # Read before the button is pressed: the box is gone once it has been.
-    $message = $box.FindFirst($Scope::Children, (ById '65535')).Current.Name
-    # The box's own buttons are its children; the title bar's Close is inside its TitleBar.
-    $buttons = @($box.FindAll($Scope::Children, $isButton))
+    $message = $box.text.Current.Name
+    $buttons = $box.buttons
     if ($buttons.Count -ne 1) { throw "The message box has $($buttons.Count) buttons, not one: $message" }
     PressAndWaitForClose $buttons[0] { [bool](FindBox) }
     @{ message = $message } | ConvertTo-Json -Compress
@@ -278,12 +273,11 @@ export async function answerSaveAsDialog(
         );
     const output = await runUiaScript(
         `
-$isEdit = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Edit)
 function FindSaveAs {
   foreach ($d in (FindDialogs)) {
     # The "File name:" ComboBox holds an Edit of the same id; only the Edit takes a value.
-    $edit = $d.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.AndCondition((ById '1001'), $isEdit)))
-    $save = $d.FindFirst($Scope::Children, (ById '1'))
+    $edit = ControlWithId @(WindowsInside $d) '1001' $CT::Edit
+    $save = ControlWithId @(WindowsInside $d -Direct) '1'
     if ($edit -and $save) { return @{ edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); save = $save } }
   }
   return $null
@@ -368,15 +362,16 @@ export async function tryFileInOpenDialog(
         );
     const output = await runUiaScript(
         `
-$isEdit = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::Edit)
 # The "File name:" box is id 1148 in the Open dialog that Windows shows now and 1001 in the older
 # one; either way only the Edit inside the ComboBox takes a value. 1 is Open and 2 is Cancel.
-$nameBox = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.OrCondition((ById '1148'), (ById '1001'))), $isEdit)
 function FindOpen {
   foreach ($d in (FindDialogs)) {
-    $edit = $d.FindFirst($Scope::Descendants, $nameBox)
-    $open = $d.FindFirst($Scope::Children, (ById '1'))
-    $cancel = $d.FindFirst($Scope::Children, (ById '2'))
+    $inside = @(WindowsInside $d)
+    $edit = ControlWithId $inside '1148' $CT::Edit
+    if (-not $edit) { $edit = ControlWithId $inside '1001' $CT::Edit }
+    $buttons = @(WindowsInside $d -Direct)
+    $open = ControlWithId $buttons '1'
+    $cancel = ControlWithId $buttons '2'
     if ($edit -and $open -and $cancel) { return @{ dialog = $d; edit = $edit; value = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); open = $open; cancel = $cancel } }
   }
   return $null

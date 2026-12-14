@@ -12,6 +12,7 @@ import {
     leveledReaderStat,
     makeLeveledBookWithTextPage,
 } from "../helpers/readerTools";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -39,7 +40,7 @@ test("the Leveled Reader counts 4 words in text whose words are separated by zer
     await expect(
         leveledReaderStat(page, "words-this-page"),
         "The Leveled Reader should count 4 words on the page: the zero-width spaces separate them.",
-    ).toHaveText("4", { timeout: 15000 });
+    ).toHaveText("4", { timeout: slowed(15000) });
     // The only page with text, so the book's count is the page's.
     await expect(
         leveledReaderStat(page, "words-in-book"),

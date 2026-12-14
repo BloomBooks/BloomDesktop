@@ -52,8 +52,7 @@ import {
     readEpubPreviewPackage,
     showEpubPreview,
 } from "../helpers/epubPublish";
-import { apiGetJson } from "../helpers/api";
-import { getFontsMetadata, type IFontMetadata } from "../helpers/fontChooser";
+import { pickEmbeddableFont } from "../helpers/fontChooser";
 import {
     applyStyleById,
     chooseFont,
@@ -65,17 +64,13 @@ import {
     showFormatDialogTab,
 } from "../helpers/formatDialog";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "en";
 const L2 = "fr";
 const L3 = "es";
 const L1_FONT = "Andika";
 const L2_FONT = "ABeeZee";
-/**
- * Fonts for Language 3, in the order the test prefers them: the one the nightly runner has, then
- * SIL fonts that a developer's machine often has.
- */
-const PREFERRED_L3_FONTS = ["Luciole", "Charis", "Charis SIL", "Doulos SIL"];
 
 const GROUP = ".bloom-translationGroup";
 const TEXT_BEFORE_BOLD = "Plain words ";
@@ -149,7 +144,7 @@ test("an ePUB embeds the fonts and faces its text uses, and no others [Test Case
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     const l3Font = await step(
         "Give each of the collection's three languages a font of its own",
@@ -287,86 +282,6 @@ async function pressRepeatedly(
     times: number,
 ): Promise<void> {
     for (let i = 0; i < times; i++) await page.keyboard.press(key);
-}
-
-/**
- * The name of a font, other than those in `exclude`, that Bloom may embed in an ePUB and that has a
- * regular face: the first of PREFERRED_L3_FONTS that this machine has, otherwise the first such
- * font in alphabetical order. Bloom embeds a font whose license it judged fine ("ok") and one it
- * could not judge ("unknown"), and leaves out one it judged unsuitable
- * (PublishHelper.CheckFontsForEmbedding).
- *
- * Bloom reads each font's metadata in the background at startup, one font at a time, in the order
- * of fonts/names (FontsApi.GetAllFontMetadata), and fonts/metadata answers with the fonts read so
- * far. So before judging a font, this waits until Bloom has read past it: fonts/metadata lists that
- * font or one that comes after it in fonts/names. (A font of which Bloom finds no regular face gets
- * no metadata at all, so "lists that font" alone is not enough.) When a minute passes with no font
- * at or after it listed, Bloom has nothing to give for that font or any after it.
- */
-async function pickEmbeddableFont(
-    page: Page,
-    exclude: string[],
-): Promise<string> {
-    const names = (await apiGetJson<{ fonts: string[] }>(page, "fonts/names"))
-        .fonts;
-    const isEmbeddable = (font: IFontMetadata): boolean =>
-        !!font.name &&
-        !exclude.includes(font.name) &&
-        (font.determinedSuitability === "ok" ||
-            font.determinedSuitability === "unknown") &&
-        !!font.variants?.includes("regular");
-    /**
-     * fonts/metadata, once Bloom has read past the font at `index` in `names`; undefined when Bloom
-     * lists no font at or after it within a minute, which leaves no metadata for any of them. A
-     * failing fonts/metadata request is thrown, not taken for "no metadata".
-     */
-    const metadataReadPast = async (
-        index: number,
-    ): Promise<IFontMetadata[] | undefined> => {
-        let fonts: IFontMetadata[] = [];
-        let requestError: unknown;
-        const readPast = () =>
-            fonts.some((font) => names.indexOf(font.name) >= index);
-        await expect
-            .poll(
-                async () => {
-                    try {
-                        fonts = await getFontsMetadata(page);
-                    } catch (error) {
-                        requestError = error;
-                        return true; // ends the poll; the error is thrown below
-                    }
-                    return readPast();
-                },
-                { timeout: 60000 },
-            )
-            .toBe(true)
-            // Only the poll's own timeout gets here, since a request error ends the poll.
-            .catch(() => undefined);
-        if (requestError) throw requestError;
-        return readPast() ? fonts : undefined;
-    };
-
-    for (const name of PREFERRED_L3_FONTS) {
-        const index = names.indexOf(name);
-        if (index < 0) continue;
-        const font = (await metadataReadPast(index))?.find(
-            (f) => f.name === name,
-        );
-        if (font && isEmbeddable(font)) return name;
-    }
-    // No preferred font: the first embeddable font in the order Bloom reads them. Once one is
-    // listed, Bloom has read every font before it, so no earlier one can still appear.
-    for (let index = 0; index < names.length; index++) {
-        const fonts = await metadataReadPast(index);
-        if (!fonts) break;
-        const font = fonts.find((f) => f.name === names[index]);
-        if (font && isEmbeddable(font)) return font.name;
-    }
-    throw new Error(
-        `This machine has no font besides ${exclude.join(" and ")} that Bloom may embed in an ` +
-            "ePUB, so the test cannot give Language 3 one.",
-    );
 }
 
 /**

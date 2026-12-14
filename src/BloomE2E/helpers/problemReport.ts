@@ -11,6 +11,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { IProblemDialogWatcher } from "../fixtures/problemDialogWatcher";
 import { closeReactDialog, getUiString } from "./api";
+import { slowed } from "../fixtures/slowMode";
 
 const kDialogRoot = ".problem-dialog";
 
@@ -64,7 +65,7 @@ export async function withReportAProblemDialog<T>(
                     return dialog !== undefined;
                 },
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Help > Report a Problem never opened the Report a Problem dialog.",
                 },
@@ -88,7 +89,7 @@ async function closeProblemDialog(page: Page): Promise<void> {
     await closeReactDialog(page);
     await expect
         .poll(async () => (await findProblemDialogPage(page)) === undefined, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The Report a Problem dialog never closed.",
         })
         .toBe(true);
@@ -125,7 +126,7 @@ export async function showReportDiagnosticInfo(dialog: Page): Promise<string> {
         dialog.waitForResponse(
             (response) =>
                 response.url().includes("problemReport/diagnosticInfo"),
-            { timeout: 60000 },
+            { timeout: slowed(60000) },
         ),
         dialog
             .locator(kDialogRoot)

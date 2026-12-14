@@ -33,6 +33,7 @@ import {
     setTextBoxVerticalAlignment,
 } from "../helpers/textBoxProperties";
 import type { VerticalAlignment } from "../helpers/textBoxScrollBars";
+import { slowed } from "../fixtures/slowMode";
 
 const LANG = "en";
 
@@ -118,7 +119,7 @@ async function expectTextAligned(
             },
             {
                 message: `${when}, the text should sit at the ${alignment} of its box`,
-                timeout: 15000,
+                timeout: slowed(15000),
             },
         )
         .toBe(alignment);
@@ -158,7 +159,7 @@ test("a text box's vertical alignment from Text Box Properties moves its text an
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
     let textPageId = "";
     let otherPageId = "";

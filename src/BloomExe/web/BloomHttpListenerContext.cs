@@ -49,6 +49,17 @@ namespace Bloom.web
         /// tells us which of our pages produced it. See BL-16666.
         /// </summary>
         string Referer { get; }
+
+        /// <summary>
+        /// The request's Range header (e.g. "bytes=1000-"), or null when it asks for the whole resource.
+        /// A media element that seeks asks for the part of the file it seeks to.
+        /// </summary>
+        string Range { get; }
+
+        /// <summary>
+        /// The value of the named request header, or null if the request did not carry it.
+        /// </summary>
+        string GetHeader(string name);
         System.Uri Url { get; }
     }
 
@@ -75,6 +86,13 @@ namespace Bloom.web
         {
             get { return _actualRequest.Headers["Referer"]; }
         }
+
+        public string Range
+        {
+            get { return _actualRequest.Headers["Range"]; }
+        }
+
+        public string GetHeader(string name) => _actualRequest.Headers[name];
 
         public bool HasEntityBody
         {

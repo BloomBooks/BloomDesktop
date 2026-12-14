@@ -2,9 +2,10 @@
 // the UI stays drivable while Bloom's own work gets pushed around. scripts/run-under-load.mjs sets
 // it; "Running on a busy machine" in ../README.md says when to use which factor.
 //
-// It stretches only the deadlines that playwright.config.ts sets (the test's timeout, expect's,
-// each action's and each navigation's). A wait that names its own `timeout` keeps it; give a new
-// one that should stretch its deadline through slowed().
+// It stretches the deadlines that playwright.config.ts sets (the test's timeout, expect's, each
+// action's and each navigation's), and every deadline that is written as slowed(ms). The fixtures,
+// helpers and specs write all of theirs that way, and `pnpm typecheck` fails on a bare one
+// (scripts/checkTimeouts.mjs); "Running on a busy machine" in ../README.md says more.
 
 const kSlowVariable = "BLOOM_E2E_SLOW";
 

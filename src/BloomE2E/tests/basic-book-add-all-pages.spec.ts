@@ -18,6 +18,7 @@ import {
 } from "../helpers/addAllPages";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
+import { slowed } from "../fixtures/slowMode";
 
 // Canvas, the comic pages, the games and the book grid page need a subscription; without one the
 // dialog shows a notice in place of its Add Page button for them.
@@ -35,7 +36,7 @@ test("every page of every template installed with Bloom can be added to a Basic 
     page,
     step,
 }) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
 
     const bookFolder = await step("Make a Basic Book", () =>
         makeBookFromTemplate(page, BASIC_BOOK),

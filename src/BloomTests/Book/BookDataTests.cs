@@ -3743,6 +3743,185 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// BL-17341: bloom-canvas, bloom-backgroundImage and bloom-imageContainer say what an element
+        /// is on its page. In an old book, the element that carries data-book='coverImage' can be the
+        /// image's container itself; saving it must not give the data-div entry those classes, though
+        /// the entry still gets the element's other classes.
+        /// </summary>
+        [Test]
+        public void SuckInDataFromEditedDom_CoverImageElementHasCanvasClasses_DataDivEntryDoesNotGetThem()
+        {
+            var dom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div id='bloomDataDiv'>
+					<div data-book='coverImage' lang='*' src='aor.png'>aor.png</div>
+				</div>
+				<div class='bloom-page'>
+					<div class='bloom-canvas bloom-backgroundImage bloom-imageContainer someOtherClass' data-book='coverImage' style=""background-image:url('aor.png')""></div>
+				</div>
+				</body></html>"
+            );
+            var data = new BookData(dom, _collectionSettings, null);
+            var editedPageDom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div class='bloom-page'>
+					<div class='bloom-canvas bloom-backgroundImage bloom-imageContainer someOtherClass' data-book='coverImage' style=""background-image:url('new.png')""></div>
+				</div>
+				</body></html>"
+            );
+
+            data.SuckInDataFromEditedDom(editedPageDom);
+
+            var entry = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='bloomDataDiv']/div[@data-book='coverImage']"
+                );
+            Assert.That(
+                entry.InnerText,
+                Is.EqualTo("new.png"),
+                "sanity: the save reached the entry"
+            );
+            Assert.That(
+                entry.GetClasses(),
+                Is.EquivalentTo(new[] { "someOtherClass" }),
+                "the entry gets the saved element's other classes, but not its canvas classes"
+            );
+        }
+
+        /// <summary>
+        /// BL-17341: Bloom never copies the classes in _classesNotToCopy, or any class ending in
+        /// -style, into the data div, but a book from an older Bloom can have them there. Updating
+        /// the data div removes them from every entry, keeping the entry's other classes, and leaves
+        /// the page elements' own classes alone.
+        /// </summary>
+        [Test]
+        public void UpdateVariablesAndDataDivThroughDOM_DataDivEntryHasClassesNotToCopy_RemovesThemFromEntryOnly()
+        {
+            var dom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div id='bloomDataDiv'>
+					<div data-book='bookTitle' lang='en' class='bloom-editable bloom-content1 bloom-visibility-code-on Title-On-Cover-style'>A title</div>
+					<div data-book='coverImage' lang='*' src='aor.png' class='bloom-backgroundImage bloom-canvas bloom-opaque'>aor.png</div>
+				</div>
+				<div class='bloom-page'>
+					<div class='bloom-editable bloom-content1 bloom-visibility-code-on Title-On-Cover-style' data-book='bookTitle' lang='en' contenteditable='true'>A title</div>
+					<div class='bloom-canvas'>
+						<div class='bloom-canvas-element bloom-backgroundImage'>
+							<div class='bloom-imageContainer'><img data-book='coverImage' src='aor.png' class='bloom-opaque' /></div>
+						</div>
+					</div>
+				</div>
+				</body></html>"
+            );
+            var data = new BookData(dom, _collectionSettings, null);
+
+            data.UpdateVariablesAndDataDivThroughDOM();
+
+            var titleEntry = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='bloomDataDiv']/div[@data-book='bookTitle']"
+                );
+            Assert.That(titleEntry.InnerText, Is.EqualTo("A title"), "sanity: the entry survives");
+            Assert.That(
+                titleEntry.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-editable" }),
+                "the text entry loses its language, visibility and style classes and keeps its others"
+            );
+            var coverImageEntry = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='bloomDataDiv']/div[@data-book='coverImage']"
+                );
+            Assert.That(
+                coverImageEntry.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-opaque" }),
+                "the cover image entry loses its canvas classes and keeps its others"
+            );
+
+            var pageTitle = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[contains(@class,'bloom-page')]/div[@data-book='bookTitle']"
+                );
+            Assert.That(
+                pageTitle.HasClass("bloom-content1"),
+                Is.True,
+                "the page's title keeps its language class"
+            );
+            Assert.That(
+                pageTitle.HasClass("bloom-visibility-code-on"),
+                Is.True,
+                "the page's title keeps its visibility class"
+            );
+            Assert.That(
+                pageTitle.HasClass("Title-On-Cover-style"),
+                Is.True,
+                "the page's title keeps its style class"
+            );
+            var pageImage = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[contains(@class,'bloom-page')]//img[@data-book='coverImage']"
+                );
+            Assert.That(
+                pageImage.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-opaque" }),
+                "the page's cover image does not pick up the entry's canvas classes"
+            );
+        }
+
+        /// <summary>
+        /// BL-17420: the language-role classes (bloom-content*) belong to each box, worked out by
+        /// TranslationGroupManager. The cover title's bloom-contentFirst must not travel through the
+        /// data div to the title page's title. A book saved before this rule has them in its data div
+        /// entry, and they must not come out of there either.
+        /// </summary>
+        [Test]
+        public void UpdateVariablesAndDataDivThroughDOM_CoverTitleHasLanguageRoleClasses_DoesNotCopyThemToDataDivOrTitlePage()
+        {
+            var dom = new HtmlDom(
+                @"<html ><head></head><body>
+				<div id='bloomDataDiv'>
+					<div data-book='bookTitle' lang='en' class='bloom-editable bloom-contentFirst bloom-contentCL1 bloom-padForOverflow'>A title</div>
+				</div>
+				<div class='bloom-page' id='cover'>
+					<div class='bloom-editable bloom-content1 bloom-contentCL1 bloom-contentFirst bloom-visibility-code-on Title-On-Cover-style' data-book='bookTitle' lang='en' contenteditable='true'>A title</div>
+				</div>
+				<div class='bloom-page' id='titlePage'>
+					<div class='bloom-editable bloom-content1 bloom-visibility-code-on Title-On-Title-Page-style' data-book='bookTitle' lang='en' contenteditable='true'>A title</div>
+				</div>
+				</body></html>"
+            );
+            var data = new BookData(dom, _collectionSettings, null);
+            data.UpdateVariablesAndDataDivThroughDOM();
+
+            var titleEntry = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='bloomDataDiv']/div[@data-book='bookTitle']"
+                );
+            Assert.That(
+                titleEntry.GetClasses(),
+                Is.EquivalentTo(new[] { "bloom-editable", "bloom-padForOverflow" }),
+                "the data div entry keeps no language-role class"
+            );
+            var titlePageTitle = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS(
+                    "//div[@id='titlePage']/div[@data-book='bookTitle']"
+                );
+            Assert.That(
+                titlePageTitle.GetClasses(),
+                Is.EquivalentTo(
+                    new[]
+                    {
+                        "bloom-editable",
+                        "bloom-content1",
+                        "bloom-visibility-code-on",
+                        "Title-On-Title-Page-style",
+                        "bloom-padForOverflow",
+                    }
+                ),
+                "the title page's title gets the cover's ordinary classes but not its language-role classes"
+            );
+        }
+
         [Test]
         public void SynchronizeDataItemsThroughoutDOM_CopiesTextBoxAudioData_ButNotJunkData_RemovesUnwantedItems()
         {

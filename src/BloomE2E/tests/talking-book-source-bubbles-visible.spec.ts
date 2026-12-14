@@ -36,6 +36,7 @@ import {
     getCurrentAudioSegmentText,
     openToolboxWithTalkingBook,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -144,7 +145,7 @@ async function expectBubbleInView(page: Page, when: string): Promise<void> {
                 state = await readBubble(page);
                 return state.styledToShow;
             },
-            { timeout: 15000 },
+            { timeout: slowed(15000) },
         )
         .toBe(true)
         .catch(() => undefined);
@@ -204,7 +205,7 @@ test("the source bubble stays in view at the top right of the text box while the
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
 
     const contentPages = await step(
