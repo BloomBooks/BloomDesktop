@@ -288,23 +288,6 @@ content-copy steps the tests need.
 - **Context:** BL-16558 preflight. Full suite 611 passing; this test failed on two
   consecutive runs then passed on the third with no code change in between.
 
-## 2026-07-24 — agent-dotnet.sh collides with itself when a build and a test run overlap
-- **Cut:** The wrapper isolates per *terminal*, not per *command*, so a `build` started while
-  that same terminal's `test` is still running fails with MSB3027 — "Bloom.dll ... locked by:
-  testhost". Agents that kick a full suite into the background and keep working hit this and
-  can mistake it for a real build break.
-- **Idea:** Either serialize (a lock file in `output/agent/<key>/`) or give a concurrent
-  invocation its own subtree, and make the error message say "another agent-dotnet command is
-  using this tree" instead of a raw MSBuild copy failure.
-- **Context:** BloomDesktop, `/preflight` of PR #8107 (dev launcher control API).
-- **seen again 2026-08-26:** `/preflight` of PR #8239 (BL-16763). The failed copy was read as a
-  build break for a comment-only commit, which had already been pushed.
-- **seen again 2026-09-11:** a new mechanism for the same lock — stopping the backgrounded
-  `agent-dotnet.sh test` task (TaskStop) does **not** kill its `testhost.exe` child, which keeps
-  holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
-  `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
-  its own test host, or say that an orphan is still holding the tree.
-
 ## 2026-12-14 — branding-report control panel fails with `selectBook -> HTTP 503` when `--book` has forward slashes
 - **Cut:** `capture-core.mjs` sends `path.dirname(--book)` as the `collection-id`. Bloom matches
   that id against the open collection's folder written with backslashes, so
