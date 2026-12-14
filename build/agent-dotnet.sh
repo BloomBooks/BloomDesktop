@@ -47,6 +47,12 @@ fi
 
 echo "[agent-dotnet] isolated build dir: $SCRATCH" >&2
 
+# C# tests that touch page sizes read output/browser/pageSizesLookup.json, which only the
+# front-end build writes, so write it here when it is missing or stale. A build needs no such
+# file, so a failure here only warns.
+node "$REPO_ROOT/scripts/ensurePageSizesLookup.mjs" >&2 ||
+    echo "[agent-dotnet] WARNING: could not write output/browser/pageSizesLookup.json; tests that read page sizes will fail." >&2
+
 # OutDir must be a global -p: (see Directory.Build.props). Apphost suppression used to
 # be a global here too, but it has to vary per project — WebView2PdfMaker's apphost is
 # the BloomPdfMaker.exe the PDF tests shell out to — so it now lives in
