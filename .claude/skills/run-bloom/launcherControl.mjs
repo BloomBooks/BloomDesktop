@@ -529,6 +529,11 @@ const waitForLauncher = async (
         await sleep(1000);
     }
 
+    // A launcher that appeared during the last read of the tab or the last sleep is not a timeout.
+    const lastProbe = await probeLauncher(repoRoot);
+    if (lastProbe.launcherFound) {
+        return lastProbe;
+    }
     const tabRows = lastRows(lastScreen?.tail, 6);
     throw new Error(
         `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.` +
