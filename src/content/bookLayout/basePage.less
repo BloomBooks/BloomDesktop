@@ -811,23 +811,25 @@ you get less padding on the side of the text that is next to edge of the page.
 
 About the "multiplicand" value: We don't want to do the aforementioned adjustment if the page margin is not providing a visual buffer.
 The buffer would be absent if the marginBox had a border or the page has a background color that is different from the marginBox color.*/
+@topLevelTextInsetLeft: calc(
+    var(--topLevel-text-padding-left) -
+        (
+            var(--page-margin-left) *
+                var(--page-and-marginBox-are-same-color-multiplicand)
+        )
+);
+@topLevelTextInsetRight: calc(
+    var(--topLevel-text-padding-right) -
+        (
+            var(--page-margin-right) *
+                var(--page-and-marginBox-are-same-color-multiplicand)
+        )
+);
 .mixinLeftTgPadding {
-    padding-left: calc(
-        var(--topLevel-text-padding-left) -
-            (
-                var(--page-margin-left) *
-                    var(--page-and-marginBox-are-same-color-multiplicand)
-            )
-    );
+    padding-left: @topLevelTextInsetLeft;
 }
 .mixinRightTgPadding {
-    padding-right: calc(
-        var(--topLevel-text-padding-right) -
-            (
-                var(--page-margin-right) *
-                    var(--page-and-marginBox-are-same-color-multiplicand)
-            )
-    );
+    padding-right: @topLevelTextInsetRight;
 }
 .mixinTopTgPadding {
     padding-top: calc(
@@ -923,6 +925,31 @@ The buffer would be absent if the marginBox had a border or the page has a backg
             padding-right: var(--topLevel-text-padding-right);
             padding-left: var(--topLevel-text-padding-left);
         }
+        // A table draws its border at its own edge, so it must be inset by as much as the
+        // text box beside it pads its text, or it sticks out past that text. On paper sizes
+        // that amount is negative and the max() keeps the table at the section's edge; a
+        // negative padding is simply ignored, but a negative margin is not. The max() is escaped
+        // because Less would otherwise evaluate it itself, to 0px.
+        & > .bloom-table {
+            width: auto;
+            margin-left: ~"max(0px, @{topLevelTextInsetLeft})";
+            margin-right: ~"max(0px, @{topLevelTextInsetRight})";
+        }
+    }
+    // A table on the inner edge of a vertical split meets the other section, not the page margin.
+    &
+        > .split-pane.vertical-percent
+        > .split-pane-component.position-left
+        > .split-pane-component-inner
+        > .bloom-table {
+        margin-right: 0;
+    }
+    &
+        > .split-pane.vertical-percent
+        > .split-pane-component.position-right
+        > .split-pane-component-inner
+        > .bloom-table {
+        margin-left: 0;
     }
     /* on these "inner" edges, we don't need to consider the page margin */
     // origamiEditing.less copies the next selector and its padding-top to let this padding

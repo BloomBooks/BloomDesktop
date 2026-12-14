@@ -5,9 +5,10 @@
 // border is too. On Device sizes the margin is 10px, less than the text padding, so the text is
 // inset from the section's edge, and the table must be inset with it.
 //
-// These tests have no "[Test Case ID N]" tag because no row in the Notion test inventory covers
+// This test has no "[Test Case ID N]" tag because no row in the Notion test inventory covers
 // table alignment yet. See README.md for the convention.
 
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
@@ -16,9 +17,14 @@ import {
     goToPage,
     makeBookFromTemplate,
 } from "../helpers/bookMaking";
+import { getBookAppearance, setBookAppearance } from "../helpers/bookSettings";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { addTableInChangeLayout } from "../helpers/origami";
-import { setPageSize } from "../helpers/pageSize";
+import {
+    getDistancesFromEdge,
+    kMarginToleranceMm,
+} from "../helpers/pageMargins";
+import { getPageSize, setPageSize } from "../helpers/pageSize";
 
 test.use({
     collectionSpec: {
@@ -29,42 +35,19 @@ test.use({
     experimentalFeatures: ["tables"],
 });
 
-interface IEdges {
-    textLeft: number;
-    textRight: number;
-    tableLeft: number;
-    tableRight: number;
+// The page's top-level text box, and the table in the other section.
+function textBox(page: Page): Locator {
+    return editablePageFrame(page).locator(
+        ".marginBox .split-pane-component-inner > .bloom-translationGroup",
+    );
+}
+function table(page: Page): Locator {
+    return editablePageFrame(page).locator(
+        ".marginBox .split-pane-component-inner > .bloom-table",
+    );
 }
 
-// Where the text of the page's top-level text box starts and ends (inside its padding), and where
-// the table's border is drawn, in the page frame's pixels.
-async function measureEdges(
-    page: import("@playwright/test").Page,
-): Promise<IEdges> {
-    return editablePageFrame(page).evaluate(() => {
-        const group = document.querySelector(
-            ".marginBox .split-pane-component-inner > .bloom-translationGroup",
-        ) as HTMLElement | null;
-        const table = document.querySelector(
-            ".marginBox .split-pane-component-inner > .bloom-table",
-        ) as HTMLElement | null;
-        if (!group || !table)
-            throw new Error(
-                `The page has ${group ? "" : "no top-level text box"} ${table ? "" : "no top-level table"}.`,
-            );
-        const g = group.getBoundingClientRect();
-        const style = getComputedStyle(group);
-        const t = table.getBoundingClientRect();
-        return {
-            textLeft: g.left + parseFloat(style.paddingLeft),
-            textRight: g.right - parseFloat(style.paddingRight),
-            tableLeft: t.left,
-            tableRight: t.right,
-        };
-    });
-}
-
-test("a table in a Change Layout section lines up with the text at paper and Device sizes", async ({
+test("a table in a Change Layout section lines up with the text at paper and Device sizes, in Default and Rounded Border Ebook", async ({
     bloomApp,
 }) => {
     const page = bloomApp.page;
@@ -73,25 +56,41 @@ test("a table in a Change Layout section lines up with the text at paper and Dev
     const [textPage] = await getContentPages(page);
     await goToPage(page, textPage.id);
     await addTableInChangeLayout(page);
-    for (const size of [
-        "A5Portrait",
-        "Device16x9Portrait",
-        "Device16x9Landscape",
-    ]) {
-        await setPageSize(page, size);
-        const edges = await measureEdges(page);
-        console.log(size, JSON.stringify(edges));
-        expect
-            .soft(
-                Math.abs(edges.tableLeft - edges.textLeft),
-                `left edges at ${size}: ${JSON.stringify(edges)}`,
-            )
-            .toBeLessThanOrEqual(1);
-        expect
-            .soft(
-                Math.abs(edges.tableRight - edges.textRight),
-                `right edges at ${size}: ${JSON.stringify(edges)}`,
-            )
-            .toBeLessThanOrEqual(1);
+    // Rounded Border Ebook pads text by a different amount from Default, and draws the page and
+    // its frame in different colors, so it reaches the inset by another route.
+    for (const theme of ["default", "rounded-border-ebook"]) {
+        if ((await getBookAppearance(page)).cssThemeName !== theme)
+            await setBookAppearance(page, { cssThemeName: theme });
+        for (const size of [
+            "A5Portrait",
+            "Device16x9Portrait",
+            "Device16x9Landscape",
+        ]) {
+            if ((await getPageSize(page)) !== size)
+                await setPageSize(page, size);
+            await expect(textBox(page)).toHaveCount(1);
+            await expect(table(page)).toHaveCount(1);
+            // Each is how far from the page's edges, in mm.
+            const box = await getDistancesFromEdge(textBox(page));
+            const text = await getDistancesFromEdge(textBox(page), true);
+            const tableEdges = await getDistancesFromEdge(table(page));
+            const where = `in ${theme} at ${size}: text ${JSON.stringify(text)}, table ${JSON.stringify(tableEdges)}`;
+            // At Device sizes the text must be inset from the text box's edge, or the test
+            // would pass without checking that the table is inset with it.
+            if (size.startsWith("Device"))
+                expect
+                    .soft(
+                        text.left - box.left,
+                        `the text's inset from its box ${where}`,
+                    )
+                    .toBeGreaterThan(kMarginToleranceMm);
+            for (const side of ["left", "right"] as const)
+                expect
+                    .soft(
+                        Math.abs(tableEdges[side] - text[side]),
+                        `${side} edges ${where}`,
+                    )
+                    .toBeLessThanOrEqual(kMarginToleranceMm);
+        }
     }
 });
