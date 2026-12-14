@@ -42,6 +42,10 @@ function subscribe(listener: () => void): () => void {
  * to set the book up.
  */
 export function initializeBookReaderKinds(kinds: ReaderKinds): void {
+    setBookIs(kinds);
+}
+
+function setBookIs(kinds: ReaderKinds): void {
     bookIs = { ...kinds };
     listeners.forEach((listener) => listener());
 }
@@ -74,7 +78,7 @@ export function setBookIsReader(
     stageNumber: number,
 ): void {
     const kind = kindOf(isForLeveled);
-    initializeBookReaderKinds({ ...bookIs!, [kind]: enabled });
+    setBookIs({ ...bookIs!, [kind]: enabled });
     applyBookReaderStateToPage(levelNumber, stageNumber);
     switchPostsInOrder = switchPostsInOrder.then(() =>
         postBoolean(`toolbox/${kind}`, enabled),
