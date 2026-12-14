@@ -68,6 +68,51 @@ namespace BloomTests.Edit
         }
 
         /// <summary>
+        /// The Freeze Doctor records the picture a paste is about before Bloom decodes the clipboard,
+        /// so ClipboardPictureFile finds it among the copied files, skipping files that are not
+        /// pictures or do not exist.
+        /// </summary>
+        [Test]
+        public void ClipboardPictureFile_CopiedFiles_ReturnsTheFirstExistingPicture()
+        {
+            using (var folder = new SIL.TestUtilities.TemporaryFolder("ClipboardPictureFile files"))
+            {
+                var notes = folder.Combine("notes.txt");
+                var picture = folder.Combine("bird.png");
+                System.IO.File.WriteAllText(notes, "not a picture");
+                System.IO.File.WriteAllText(picture, "stands in for a picture");
+                var paths = new[] { notes, folder.Combine("gone.jpg"), picture };
+
+                Assert.That(EditingView.ClipboardPictureFile(paths, null), Is.EqualTo(picture));
+            }
+        }
+
+        /// <summary>A text path, quoted as Explorer's "Copy as path" leaves it, names the picture.</summary>
+        [Test]
+        public void ClipboardPictureFile_QuotedTextPath_ReturnsThePath()
+        {
+            using (var folder = new SIL.TestUtilities.TemporaryFolder("ClipboardPictureFile text"))
+            {
+                var picture = folder.Combine("my bird.gif");
+                System.IO.File.WriteAllText(picture, "stands in for a picture");
+
+                Assert.That(
+                    EditingView.ClipboardPictureFile(null, $" \"{picture}\" "),
+                    Is.EqualTo(picture)
+                );
+            }
+        }
+
+        /// <summary>A screenshot, a URL or a path to a missing file names no picture file.</summary>
+        [TestCase(null)]
+        [TestCase("https://example.com/images/bird.png")]
+        [TestCase(@"C:\no such folder\bird.png")]
+        public void ClipboardPictureFile_NoPictureFile_ReturnsNull(string text)
+        {
+            Assert.That(EditingView.ClipboardPictureFile(null, text), Is.Null);
+        }
+
+        /// <summary>
         /// BookRenamedEvent outlives the collection an EditingView belongs to (BL-17411).
         /// </summary>
         [Test]
