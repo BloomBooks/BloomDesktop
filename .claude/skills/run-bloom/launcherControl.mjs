@@ -53,6 +53,12 @@ import {
     requireOptionValue,
 } from "./bloomProcessCommon.mjs";
 import {
+    describeWaitingPrompt,
+    findWaitingPrompt,
+    lastRows,
+    readTerminalScreen,
+} from "./launchTabPrompt.mjs";
+import {
     getDiscoveryFilePath,
     readDiscoveryFile,
 } from "../../../scripts/watchBloomExeControl.mjs";
@@ -475,17 +481,47 @@ const releaseStartingLock = (lockPath) => {
     } catch {}
 };
 
-const waitForLauncher = async (repoRoot, deadline, note) => {
+const launchTabCheckIntervalMs = 5000;
+
+// note: why the wait happens, for the timeout message. launchTerminalHandle: the Orca tab that
+// this call typed the go.mjs command into, if any. While go.mjs has not written its "starting"
+// record, that tab is read every few seconds; a shell that waits at a prompt of its own ends the
+// wait at once with what it asks.
+const waitForLauncher = async (
+    repoRoot,
+    deadline,
+    { note, launchTerminalHandle } = {},
+) => {
+    let nextTabCheck = Date.now() + launchTabCheckIntervalMs;
     while (Date.now() < deadline) {
         const probe = await probeLauncher(repoRoot);
         if (probe.launcherFound) {
             return probe;
         }
+        if (
+            launchTerminalHandle &&
+            !probe.starting &&
+            Date.now() >= nextTabCheck
+        ) {
+            nextTabCheck = Date.now() + launchTabCheckIntervalMs;
+            const screen = readTerminalScreen(launchTerminalHandle);
+            const prompt =
+                screen && findWaitingPrompt(screen.tail, screen.tailRows);
+            if (prompt) {
+                throw new Error(describeWaitingPrompt(prompt));
+            }
+        }
         await sleep(1000);
     }
 
+    const tabRows = launchTerminalHandle
+        ? lastRows(readTerminalScreen(launchTerminalHandle)?.tail, 6)
+        : [];
     throw new Error(
-        `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.`,
+        `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.` +
+            (tabRows.length
+                ? `\nThe last lines of the "go.sh" tab in Orca:\n${tabRows.map((row) => `  ${row}`).join("\n")}`
+                : ""),
     );
 };
 
@@ -496,22 +532,18 @@ const ensureRunning = async (options, deadline) => {
     if (!probe.launcherFound && probe.starting) {
         // A launcher (possibly human-started) is mid-startup — init.sh or the
         // Vite dev server can take minutes. Wait for it instead of launching.
-        probe = await waitForLauncher(
-            options.repoRoot,
-            deadline,
-            `a launcher is already starting (phase: ${probe.phase})`,
-        );
+        probe = await waitForLauncher(options.repoRoot, deadline, {
+            note: `a launcher is already starting (phase: ${probe.phase})`,
+        });
         launch = { method: "waited-for-starting-launcher" };
     } else if (!probe.launcherFound) {
         const lock = tryAcquireStartingLock(options.repoRoot);
 
         if (!lock.acquired) {
             // Another agent is already starting the stack; wait for it.
-            probe = await waitForLauncher(
-                options.repoRoot,
-                deadline,
-                "another agent holds the starting lock",
-            );
+            probe = await waitForLauncher(options.repoRoot, deadline, {
+                note: "another agent holds the starting lock",
+            });
             launch = { method: "waited-for-other-agent" };
         } else {
             try {
@@ -525,7 +557,9 @@ const ensureRunning = async (options, deadline) => {
                 launch = isOrcaRuntimeReachable()
                     ? launchViaOrca(options.repoRoot, goArgs)
                     : launchDetached(options.repoRoot, goArgs);
-                probe = await waitForLauncher(options.repoRoot, deadline);
+                probe = await waitForLauncher(options.repoRoot, deadline, {
+                    launchTerminalHandle: launch.orcaResult?.terminal?.handle,
+                });
             } finally {
                 releaseStartingLock(lock.lockPath);
             }

@@ -76,7 +76,12 @@ node .claude/skills/run-bloom/launcherControl.mjs --shutdown --json             
   and prints the fresh ports.
 - `--ensure-running` starts the stack decoupled from your session: in an Orca terminal tab titled
   "go.sh" when Orca is reachable, else detached with `output/bloom-launcher.log` (reported as
-  `logPath`). `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
+  `logPath`). Orca types the go.mjs command into the tab's interactive shell, so a shell profile
+  that stops at a prompt (an `ssh-add` passphrase, a password) takes the command as its answer and
+  go.mjs never starts; `--ensure-running` reads the tab while it waits and fails within seconds
+  with the prompt's text (launchTabPrompt.mjs). The developer answers it in that tab, and then
+  `--ensure-running` runs again. When the wait times out for any other reason, the error quotes
+  the tab's last lines. `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
   passes `--dont-disturb` to go.mjs, which passes it on to Bloom: under it no Bloom window
   activates itself or comes to the front (Shell, splash, Choose Collection, every `ReactDialog`,
   and Bloom's other WinForms dialogs), so an agent's Bloom never takes the
