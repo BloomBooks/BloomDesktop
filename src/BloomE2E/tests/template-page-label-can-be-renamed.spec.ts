@@ -1,14 +1,15 @@
 // The author of a template gives each of its pages a label, which the Add Page dialog shows under the
 // page in every book made from the template. The Template Starter's own instructions ("Label Your
-// Pages") say to click the label above the top left of the page and type a new one. The page's own
-// label sits in the space Bloom leaves above the page, under the bar of controls above the page, so
-// the bar shows the label of a template page in a field of its own. This checks that a click there
-// reaches that field, and that what the author types in it is tidied as the page's label is and
-// saved with the template (BL-17185).
+// Pages") say to click the label above the top left of the page and type a new one. On a template
+// page, the bar of controls above the page shows the page's label in a box at its start. This checks
+// that a click on that box reaches it, and that what the author types there is tidied as the page's
+// label is and saved with the template. The bar once covered the label, so that no click reached it
+// (BL-17185).
 
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import {
+    abovePageControls,
     addPage,
     editablePageFrame,
     findBookFolder,
@@ -84,7 +85,7 @@ test("a template page's label can be clicked and renamed [BL-17185]", async ({
     await step(
         "Check that the page's label shows above the page where a click reaches it",
         async () => {
-            const field = editablePageFrame(page).locator(
+            const field = abovePageControls(page).locator(
                 ".template-page-label",
             );
             await expect(
@@ -117,7 +118,7 @@ test("a template page's label can be clicked and renamed [BL-17185]", async ({
 
     await step("Rename the page by typing in its label", async () => {
         const frame = editablePageFrame(page);
-        const field = frame.locator(".template-page-label");
+        const field = abovePageControls(page).locator(".template-page-label");
         await field.click();
         await expect(
             field,
@@ -129,6 +130,10 @@ test("a template page's label can be clicked and renamed [BL-17185]", async ({
             frame.locator(".bloom-page .pageLabel"),
             "the page's own label did not get the new label, tidied, as the author typed it",
         ).toHaveText(SAVED_LABEL);
+        await expect(
+            field,
+            "the label box does not show the label that the page keeps",
+        ).toHaveValue(SAVED_LABEL);
         // Leaving the page saves it. The author goes to another page straight from the field,
         // with the caret still in it.
         await expect(field).toBeFocused();
