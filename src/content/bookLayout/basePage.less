@@ -925,17 +925,21 @@ The buffer would be absent if the marginBox had a border or the page has a backg
             padding-right: var(--topLevel-text-padding-right);
             padding-left: var(--topLevel-text-padding-left);
         }
-        // A table draws its border at its own edge, so it must be inset as far as the text of
-        // the text box beside it: by the box's full-bleed inset, plus the padding of its text.
+        // A table draws its border at its own edge, so it uses the text box's inset frame, with
+        // its sides inset as far as the text of the text box beside it: by the box's full-bleed
+        // inset, plus the padding of its text. At the top and bottom it gets the full-bleed inset
+        // alone, so on a full-bleed page it stays as far from the cut line as the text box.
         // On paper sizes a plain box's padding is negative and the max() keeps the table at the
         // section's edge; a negative padding is simply ignored, but a negative margin is not.
         // The max() is escaped because Less would otherwise evaluate it itself, to 0px.
         & > .bloom-table {
             --table-textPadding-left: @topLevelTextInsetLeft;
             --table-textPadding-right: @topLevelTextInsetRight;
-            width: auto;
-            margin-left: ~"calc(var(--fullBleed-textBoxInset-left) + max(0px, var(--table-textPadding-left)))";
-            margin-right: ~"calc(var(--fullBleed-textBoxInset-right) + max(0px, var(--table-textPadding-right)))";
+            --tgOuterInset-left: ~"calc(var(--fullBleed-textBoxInset-left) + max(0px, var(--table-textPadding-left)))";
+            --tgOuterInset-right: ~"calc(var(--fullBleed-textBoxInset-right) + max(0px, var(--table-textPadding-right)))";
+            .mixinTopTgInset;
+            .mixinBottomTgInset;
+            .mixinApplyTgInsetFrame;
         }
     }
     // A gray text box keeps its full padding (above), so a table beside one is inset by all of it.
@@ -951,20 +955,34 @@ The buffer would be absent if the marginBox had a border or the page has a backg
         --table-textPadding-left: var(--topLevel-text-padding-left);
         --table-textPadding-right: var(--topLevel-text-padding-right);
     }
-    // A table on the inner edge of a vertical split meets the other section, not the page margin.
+    // A table's inner edge in a split meets the other section, not the page margin.
     &
         > .split-pane.vertical-percent
         > .split-pane-component.position-left
         > .split-pane-component-inner
         > .bloom-table {
-        margin-right: 0;
+        --tgOuterInset-right: 0mm;
     }
     &
         > .split-pane.vertical-percent
         > .split-pane-component.position-right
         > .split-pane-component-inner
         > .bloom-table {
-        margin-left: 0;
+        --tgOuterInset-left: 0mm;
+    }
+    &
+        > .split-pane.horizontal-percent
+        > .split-pane-component.position-top
+        > .split-pane-component-inner
+        > .bloom-table {
+        --tgOuterInset-bottom: 0mm;
+    }
+    &
+        > .split-pane.horizontal-percent
+        > .split-pane-component.position-bottom
+        > .split-pane-component-inner
+        > .bloom-table {
+        --tgOuterInset-top: 0mm;
     }
     /* on these "inner" edges, we don't need to consider the page margin */
     // origamiEditing.less copies the next selector and its padding-top to let this padding

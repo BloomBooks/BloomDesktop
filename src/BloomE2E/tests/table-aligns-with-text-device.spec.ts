@@ -6,8 +6,8 @@
 // inset from the section's edge, and the table must be inset with it. In a side-by-side split the
 // edge the two sections share is not next to the page margin, so there the table is not inset.
 // Two kinds of text box are inset further, and the table with them: on a full-bleed page in the
-// Edge to Edge theme the box itself is inset from the section's edge, and a gray box keeps its
-// full padding at every size.
+// Edge to Edge theme the box itself is inset from the section's edge, at the top and bottom of the
+// page as well as its sides, and a gray box keeps its full padding at every size.
 //
 // These tests have no "[Test Case ID N]" tag because no row in the Notion test inventory covers
 // table alignment yet. See README.md for the convention.
@@ -29,6 +29,7 @@ import {
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { addTableInChangeLayout, sections } from "../helpers/origami";
 import {
+    expectDistancesFromEdge,
     getDistancesFromEdge,
     kMarginToleranceMm,
 } from "../helpers/pageMargins";
@@ -172,6 +173,24 @@ test("on a full-bleed page in Edge to Edge, a table is inset as far as the text 
         "the text box's full-bleed inset from its section",
     ).toBeGreaterThan(kMarginToleranceMm);
     await expectTableLinedUpWithText(page, "on a full-bleed Edge to Edge page");
+
+    // The table is at the top of the page and the text box at the bottom. Each is as far from its
+    // end of the page (measured from the cut line) as the other, and the table still reaches the
+    // edge it shares with the text's section.
+    // The text box must be clear of the bottom cut line, or the next check would pass without
+    // checking that the table is inset at the top.
+    expect(
+        box.bottom,
+        "the text box's distance from the bottom cut line",
+    ).toBeGreaterThan(kMarginToleranceMm);
+    const tableSection = await getDistancesFromEdge(
+        sectionHolding(page, ".bloom-table"),
+    );
+    expectDistancesFromEdge(
+        await getDistancesFromEdge(table(page)),
+        { top: box.bottom, bottom: tableSection.bottom },
+        "the table on a full-bleed Edge to Edge page",
+    );
 });
 
 test("beside a gray text box, a table lines up with the gray box's text at paper and Device sizes", async ({
