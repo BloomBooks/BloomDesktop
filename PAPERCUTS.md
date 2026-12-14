@@ -19,35 +19,17 @@ House rules:
 
 ---
 
-## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
-
-- **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
-- **Idea:** a `launcherControl.mjs --show` (or a `showBloomWindow.ps1`) that moves this worktree's Bloom shell window onto a named monitor and activates it; mention it in the run-bloom SKILL.md.
-- seen again 2026-12-07: turning on an experimental feature (Tables, `[RequiresRestart]`) reopened the Shell window in the same process, off-screen again, so the developer lost Bloom a second time mid-test.
-
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
 - **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
 - **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
 
-## 2026-11-30 — Component tests in a fresh worktree get no thumbnail stylesheets
-
-- **Cut:** The component tester serves `pageThumbnailList.css`, `basePage.css` and `previewMode.css` from `output/browser/`, which a worktree that has not been built lacks, so they come back 404 and the tests run without them. A layout bug that only those styles cause cannot happen there: BL-17101's test passed about 395 local runs while the nightly, which builds first, kept failing.
-- **Idea:** Have the tester fail loudly (or build those stylesheets) when the files are missing, instead of serving 404s.
-- **Context:** BL-17101, Greenhouse Worker for work item 534. Claude Opus 5.5.
-
 ## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
 
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
 - **Idea:** Before the shards start, read the previous night's `e2e-junit-shard-*` artifacts, total each spec file's time, and deal the files out longest-first to the shard with the least time so far; each shard runs `playwright test <its files>`, falling back to `--shard` when no timings are available.
 - **Context:** BL-17210 (PR #8889), which went to 12 shards with a 3-hour limit instead.
-
-## 2026-11-23 — An e2e failure's "bloom-log" is often another Bloom's log
-
-- **Cut:** the fixture attaches `%TEMP%\SIL\Bloom\Log.txt`, which every Bloom on the machine writes, so while another worktree's e2e run overlaps, the attached log is that Bloom's. Four failures in the BL-17089 worktree on 2026-11-23 came with logs from the overnight-failures and BL-17105 worktrees, leaving the state machine's transitions unreadable.
-- **Idea:** have each `--e2e` Bloom log to a file of its own (in its temp collection or user-settings folder) and attach that file.
-- **Context:** worked around by temporarily writing the state machine's log to a scratch file.
 
 ## 2026-11-05 — No supported way to run a worktree's Bloom on the production bundle
 
@@ -61,21 +43,10 @@ House rules:
 - **Idea:** Format all the files in one csharpier call and stage them with one `git add` of only the files it changed; or skip the files a merge brings in unchanged from the other parent.
 - **Context:** BL-16929-side-by-side-editing, merging master with BL-13502. Claude Opus 5.5 during preflight.
 
-## 2026-11-02 — `pnpm typecheck` passes when `node_modules` is missing
-- **Cut:** `scripts/typecheck.js` runs `node_modules\.bin\tsgo.cmd` through a shell, so a missing binary is a "not recognized" message and a non-zero exit, not a spawn error. The script ignores the exit status, finds no diagnostics, and prints "Type check passed". In a worktree whose `node_modules` had been cleaned it reported a pass while lint and vitest could not even start.
-- **Idea:** fail when `result.status` is non-zero and no diagnostic lines were parsed, printing the tool's own output.
-- **Context:** BL-16775 preflight, after the worktree's dependencies had been deleted to free disk space.
-
 ## 2026-10-08 — `CI=true` to satisfy pnpm silently turns off `--dont-disturb`
 - **Cut:** pnpm refuses to run a script when a worktree's deps are stale (`Aborted removal of modules directory due to no TTY`) and the way past it is `CI=true`. The e2e fixture reads that same variable: it then launched Bloom *without* `--dont-disturb` ("Bloom's windows take the foreground as they would for a user"), so a preflight e2e run seized the developer's screen for two minutes. Two unrelated tools, one overloaded variable.
 - **Idea:** key the disturb decision off a `BLOOM_E2E_*` variable rather than bare `CI`, or keep `--dont-disturb` unless the run is really on a CI runner (`GITHUB_ACTIONS`/`TEAMCITY_VERSION` present). Failing that, name the trap in `src/BloomE2E/README.md` beside the existing `CI` note.
 - **Context:** BL-16806-turn-off-icu preflight, running `publish-text-languages.spec.ts` after a rebase left `src/content` deps stale.
-
-## 2026-10-08 — A master merge can need a file only the full front-end build makes
-- **Cut:** Master's page-size work made C# read `output/browser/pageSizesLookup.json`, which only `pnpm build` writes. In a worktree whose `output/browser` predates that, 30 C# tests failed and every Bloom an agent started raised a "Could not locate the required file" Debug.Assert dialog on the developer's screen, and agents are told never to run `pnpm build`.
-- **Idea:** Have `go.sh`, `build/agent-dotnet.sh` and the e2e fixture run `pnpm --dir src/content run build:pageSizes` (instant) when the file is missing or older than `DistFiles/pageSizes.json`, or name that command in `src/BloomBrowserUI/AGENTS.md`.
-- **Context:** BL-16818-tables preflight, after merging master.
-- **Seen again 2026-10-12:** a fresh worktree (BL-16741-rotate-fixes preflight) whose `output/browser` was never fully built. With `BLOOM_E2E_VITE_PORT` set, the fixture skips its bundle-age check, so the e2e Bloom launched anyway, stopped on this dialog, and the spec failed as "The Edit tab never showed a page", which looks like a product bug.
 
 ## 2026-10-07 — The pre-commit hook commits files that were left unstaged
 - **Cut:** Committing a merge with only the conflict files staged also committed four modified files that were never `git add`ed. The hook runs lint-staged with `--no-stash` and then a C# formatter; which step added them is not yet known. Nothing in the output says the commit grew.
@@ -117,19 +88,6 @@ House rules:
 - **Context:** Found while fixing BL-16873; I repaired the shared mock but left that test's
   commented-out assertions alone, so the cut is still open.
 
-## 2026-09-11 — The Bloom log an e2e failure keeps is only reachable by unzipping the trace
-
-- **Cut:** #8343's `keepEvidenceOnFailure` attaches Bloom's `Log.txt` with `testInfo.attach({body})`.
-  The collection copy lands as real files under `test-results/<test>/collection/`, but the log does
-  not land anywhere you can open: it is not in `test-results/<test>/`, not in
-  `playwright-report/data/`, and the run's console prints only its truncated first line. Reading it
-  from the nightly's `e2e-report` artifact meant unzipping `trace.zip` and guessing which
-  `resources/<40-hex>` blob it was.
-- **Idea:** write it with `testInfo.outputPath("bloom-log.txt")` and attach by `path`, so it sits
-  beside `collection/` as a plain file in the artifact.
-- **Context:** hit while reading the 2026-09-11 nightly for the cover-title failure
-  (`src/BloomE2E/AUTOMATION-DEBT.md`); cost about ten minutes of hunting.
-
 ## 2026-09-11 — switchWorkspaceTab.mjs drives whichever Bloom page it happens to find first
 
 - **Cut:** `switchWorkspaceTab.mjs --tab publish` failed with "Could not find a workspace tab
@@ -142,22 +100,6 @@ House rules:
   first URL match, and when the requested tab is absent say which tabs *are* present (and that a
   book may need selecting) instead of the generic not-found message.
 - **Context:** BloomDesktop PR #8283 preflight; worked around by driving Playwright directly.
-
-## 2026-09-06 — The e2e suite can hijack and then kill the developer's own Bloom
-
-- **Cut:** Running `pnpm exec playwright test` while a Bloom from the same worktree is running
-  ended that Bloom, its `dotnet watch`, the go.sh launcher and the Vite dev server. Bloom hands a
-  collection off to an already-running instance of itself (the case `launchBloom.ts:666` allows
-  for), so the developer's Bloom became the one serving the test collection, discovery matched it,
-  and `stopBloom` killed its whole process tree. Nothing warns about this: `launchBloom.ts` says
-  it "ALWAYS launches its own Bloom", and the README's only note about a running Bloom is about
-  port 5173.
-- **Idea:** Refuse to start when a Bloom from this repo root is already running (the
-  `bloom-automation` skill's `bloomProcessStatus.mjs` already detects it), or make discovery
-  refuse a serving pid that is not a descendant of the pid we spawned. At the least, say it in
-  README.md and in `launchBloom.ts`.
-- **Context:** branch inline-images, while running the whole suite for the inline-image toolbar
-  tests.
 
 ## 2026-09-04 — Launcher times out waiting for BLOOM_AUTOMATION_READY while a direct dotnet watch works
 - **Cut:** `go.mjs` / `launcherControl.mjs --ensure-running` built Bloom in ~6s, printed `dotnet watch ⌚ Loaded 2 project(s)`, then never saw the ready marker and tore the whole stack down after the 120s `launchTimeoutMs` in `scripts/watchBloomExe.mjs` — three times in a row. Running `dotnet watch run --project src/BloomExe/BloomExe.csproj --non-interactive -- --automation` by hand from the same shell started Bloom and printed `BLOOM_AUTOMATION_READY` within seconds (alongside a running BetaInternal, so it was not the single-instance token).
@@ -324,30 +266,12 @@ content-copy steps the tests need.
 - **Context:** BL-16558 preflight. Full suite 611 passing; this test failed on two
   consecutive runs then passed on the third with no code change in between.
 
-## 2026-07-24 — agent-dotnet.sh collides with itself when a build and a test run overlap
-- **Cut:** The wrapper isolates per *terminal*, not per *command*, so a `build` started while
-  that same terminal's `test` is still running fails with MSB3027 — "Bloom.dll ... locked by:
-  testhost". Agents that kick a full suite into the background and keep working hit this and
-  can mistake it for a real build break.
-- **Idea:** Either serialize (a lock file in `output/agent/<key>/`) or give a concurrent
-  invocation its own subtree, and make the error message say "another agent-dotnet command is
-  using this tree" instead of a raw MSBuild copy failure.
-- **Context:** BloomDesktop, `/preflight` of PR #8107 (dev launcher control API).
-- **seen again 2026-08-26:** `/preflight` of PR #8239 (BL-16763). The failed copy was read as a
-  build break for a comment-only commit, which had already been pushed.
-- **seen again 2026-09-11:** a new mechanism for the same lock — stopping the backgrounded
-  `agent-dotnet.sh test` task (TaskStop) does **not** kill its `testhost.exe` child, which keeps
-  holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
-  `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
-  its own test host, or say that an orphan is still holding the tree.
-
-## 2026-12-08 — run-bloom: driveCollectionSettings.mjs misses a Bloom that restarted
-
-- **Cut:** After a collection restart, WebView2 listened for CDP only on `[::1]:8094`, but
-  `driveCollectionSettings.mjs` connects to `127.0.0.1`, so it reported "No Bloom main window".
-  And while the collection reopens, its `saveCollectionSettings` wait (and any script) asking
-  `api/collection/settings` raises a native "Cannot Find API Endpoint" message box that keeps
-  Bloom from reopening until someone closes it.
-- **Idea:** Connect to `localhost` (as the other run-bloom scripts can), and wait on the
-  launcher's status or `common/instanceInfo` rather than a collection endpoint during a restart.
-- **Context:** BL-17193, checking what a user sees when tables are unavailable.
+## 2026-12-14 — branding-report control panel fails with `selectBook -> HTTP 503` when `--book` has forward slashes
+- **Cut:** `capture-core.mjs` sends `path.dirname(--book)` as the `collection-id`. Bloom matches
+  that id against the open collection's folder written with backslashes, so
+  `C:/Users/.../LZB-Branding` gets HTTP 503 while `C:\Users\...\LZB-Branding` gets 200. Starting
+  `control.mjs` from Git Bash with a `/`-style path is the easy way to hit it.
+- **Workaround:** pass `--book` as a Windows path with backslashes.
+- **Idea:** have `capture-core.mjs` run the book path through `path.win32.normalize` (or
+  `path.resolve`) before taking its folder.
+- **Context:** BL-17461, restarting the panel for Little Zebra back covers.

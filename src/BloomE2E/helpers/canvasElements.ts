@@ -31,6 +31,7 @@ import {
 import { chooseLinkTarget, type LinkTarget } from "./linkTargetChooser";
 import { emptyTextBox, getTextBoxView } from "./overflowMarks";
 import { getVisiblePartOfPageFrame } from "./pageView";
+import { makeAllTextBold } from "./selectionToolbar";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
 import {
@@ -1167,8 +1168,14 @@ export async function closeCanvasElementMenu(page: Page): Promise<void> {
         if ((await getOpenCanvasElementMenuCount(page)) === 0) return;
     }
     // On the menu itself, not page.keyboard: the menu closes on an Escape it receives, and the
-    // focus may be elsewhere, e.g. on a picture in a table cell that was just pressed.
-    await menu.press("Escape");
+    // focus may be elsewhere, e.g. on a picture in a table cell that was just pressed. The
+    // submenu's Escape can shut the menu a moment after the count above saw it still open, and
+    // then there is no menu left to press Escape on.
+    await menu
+        .press("Escape", { timeout: slowed(5000) })
+        .catch(async (error) => {
+            if ((await getOpenCanvasElementMenuCount(page)) > 0) throw error;
+        });
     await expect
         .poll(async () => getOpenCanvasElementMenuCount(page), {
             timeout: slowed(30000),
@@ -1879,6 +1886,33 @@ export async function chooseCanvasElementLanguage(
         shownTextBoxOfActiveElement(page),
         `Choosing "${languageName}" did not leave the element showing its "${languageTag}" box.`,
     ).toHaveAttribute("lang", languageTag, { timeout: slowed(15000) });
+}
+
+/**
+ * The names that the selected canvas element's Language submenu offers, in order. Opens the
+ * submenu, reads it, and shuts the menus again (closeCanvasElementMenu).
+ */
+export async function getCanvasElementLanguageChoices(
+    page: Page,
+): Promise<string[]> {
+    const languageMenu = "EditTab.Toolbox.ComicTool.Options.Language";
+    await openCanvasElementSubmenu(page, languageMenu);
+    const names = (
+        await canvasElementSubmenu(page, languageMenu)
+            .getByRole("menuitem")
+            .allInnerTexts()
+    ).map((label) => label.trim());
+    await closeCanvasElementMenu(page);
+    return names;
+}
+
+/**
+ * Make all the text in the box that the selected canvas element is showing bold (makeAllTextBold).
+ */
+export async function makeCanvasElementTextBold(page: Page): Promise<void> {
+    const box = shownTextBoxOfActiveElement(page);
+    await realClick(box);
+    await makeAllTextBold(box, "the selected canvas element");
 }
 
 /** One language's box of a canvas element's text, as getCanvasElementTextBoxes reports it. */

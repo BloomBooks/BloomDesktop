@@ -74,9 +74,13 @@ const defaultState: IAbovePageControlsState = {
 let currentState: IAbovePageControlsState = defaultState;
 const stateListeners = makeListeners();
 
-// How tall the bar is, in pixels. It is there even when it has no controls, so that the page frame
-// keeps its height, and the page doesn't jump, from one page to the next.
-const kBarHeight = 36;
+// How tall the bar is, in pixels, when its controls fit on one line. It is that tall even when it
+// has no controls, so that the page frame keeps its height, and the page doesn't jump, from one
+// page to the next. Only when the bar is so short of room that its controls' text wraps does it
+// grow taller, so that the page frame below does not cover their second line. The Change Layout
+// switch, with its click area, is 37px tall, so a lower minimum would leave the bar taller on pages
+// that have the switch than on pages that don't.
+const kBarMinHeight = 37;
 
 // The state lives in the workspace's window. A copy of this module bundled into the page frame or
 // the toolbox has a state of its own, which no bar shows, so a call there would silently do
@@ -217,7 +221,7 @@ export const AbovePageControls: React.FunctionComponent = () => {
             className="above-page-controls"
             css={css`
                 flex: none;
-                height: ${kBarHeight}px;
+                min-height: ${kBarMinHeight}px;
                 box-sizing: border-box;
                 display: flex;
                 align-items: center;
@@ -250,6 +254,11 @@ export const AbovePageControls: React.FunctionComponent = () => {
     );
 };
 
+// The narrowest the template page's label box gets, and the space between it and the controls
+// to its right.
+const kTemplatePageLabelMinWidth = 60;
+const kTemplatePageLabelGap = 12;
+
 // The controls the bar shows for the page.
 const AbovePageControlsContent: React.FunctionComponent<{
     state: IAbovePageControlsState;
@@ -280,6 +289,17 @@ const AbovePageControlsContent: React.FunctionComponent<{
                 <div
                     css={css`
                         margin-left: auto;
+                        // These controls keep their width, each on one line, and the template
+                        // page's label gives way when the bar is short of room. Only once the
+                        // label is down to its minimum do they get narrower, and their text
+                        // wraps: ugly, but it keeps them in the bar, where they can be clicked.
+                        flex-shrink: 0;
+                        max-width: ${state.templatePageLabel === undefined
+                            ? "100%"
+                            : `calc(100% - ${
+                                  kTemplatePageLabelMinWidth +
+                                  kTemplatePageLabelGap
+                              }px)`};
                         display: flex;
                         align-items: center;
                         gap: 12px;
@@ -367,9 +387,16 @@ const TemplatePageLabel: React.FunctionComponent<{
                 });
             }}
             css={css`
-                flex: 0 1 300px;
-                min-width: 60px;
-                margin-right: 12px;
+                // As wide as its text, up to a point, so that it takes no room it doesn't need;
+                // when the bar is short of room it narrows, and the text scrolls inside it. (It
+                // keeps the default flex-shrink, and the controls beside it have none, so it is
+                // the label that narrows.)
+                field-sizing: content;
+                // so that the minimum width is the whole box, as the controls beside it assume
+                box-sizing: border-box;
+                min-width: ${kTemplatePageLabelMinWidth}px;
+                max-width: 300px;
+                margin-right: ${kTemplatePageLabelGap}px;
                 padding: 1px 4px;
                 // an input does not take the font of the bar by itself
                 font: inherit;

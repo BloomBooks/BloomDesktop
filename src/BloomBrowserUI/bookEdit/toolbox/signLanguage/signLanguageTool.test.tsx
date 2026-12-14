@@ -1,7 +1,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderForInstance, unmountRoot } from "../../../utils/reactRender";
-import { SignLanguageToolControls } from "./signLanguageTool";
+import { SignLanguageTool, SignLanguageToolControls } from "./signLanguageTool";
 
 // The Sign Language tool asks for the camera when a sign language box is selected, and the camera
 // answers some time later. A press of the record button is ignored until the camera's stream has
@@ -152,5 +152,27 @@ describe("the Sign Language tool's record button", () => {
             recordButton().className,
             "The record button still looked ready to record after the camera was turned off.",
         ).not.toMatch(/\benabled\b/);
+    });
+});
+
+// The Trim slider takes a video's trim from the `#t=start,end` fragment of its src. The slider
+// writes it with one decimal place, but a book can hold whole seconds or a start alone, which
+// Bloom's server has always read, so the tool must read them too.
+describe("reading a video's trim from its src", () => {
+    it.each([
+        ["video/a.mp4#t=1.5,3.2", "video/a.mp4", "1.5", "3.2"],
+        [
+            "video/a.mp4?persist=true#t=2,4",
+            "video/a.mp4?persist=true",
+            "2.0",
+            "4.0",
+        ],
+        ["video/a.mp4#t=2", "video/a.mp4", "2.0", "0.0"],
+        ["video/a.mp4", "video/a.mp4", "0.0", "0.0"],
+    ])("reads %s", (src, url, start, end) => {
+        const timing = SignLanguageTool.parseVideoSrcAttribute(src);
+        expect(timing.url).toBe(url);
+        expect(timing.start).toBe(start);
+        expect(timing.end).toBe(end);
     });
 });

@@ -2,6 +2,7 @@
 // the component-tester's own node_modules (see playwrightTest.ts).
 import { expect, test, type Page } from "../../component-tester/playwrightTest";
 import { prepareGetResponse } from "../../component-tester/apiInterceptors";
+import { gotoDevServer } from "../../component-tester/gotoDevServer";
 import type { FeatureStatus } from "../../featureStatus";
 
 // Tests of the toolbox sidebar UI (ToolboxRoot.tsx) and the state store the rest of the
@@ -37,7 +38,7 @@ const getHeaderSubscriptionBadges = (page: Page) =>
 
 // Goes to the harness and waits until the toolbox has finished populating itself.
 const gotoHarness = async (page: Page): Promise<void> => {
-    await page.goto(harnessUrl);
+    await gotoDevServer(page, harnessUrl);
 
     await expect(page.getByText("Loading component…")).toHaveCount(0, {
         timeout: 15000,

@@ -3,6 +3,7 @@
 import { test, expect } from "../../fixtures/canvasTest";
 import type { Frame, Locator, Page } from "@playwright/test";
 import {
+    addCanvasElementAndWaitForItToBeActive,
     isContextMenuOpen,
     clickBackgroundColorBar,
     clickTextColorBar,
@@ -65,18 +66,16 @@ const setActivePatriarchBubbleViaPageBundleOrUi = async (
     expect(success).toBe(true);
 };
 
-const getActiveCanvasElementIndex = async (
+const addChildBubbleAndWaitForItToBeActive = async (
     canvasContext: ICanvasPageContext,
-): Promise<number> => {
-    return canvasContext.pageFrame.evaluate((selector) => {
-        const elements = Array.from(document.querySelectorAll(selector));
-        return elements.findIndex(
-            (element) =>
-                (element as HTMLElement).getAttribute("data-bloom-active") ===
-                "true",
+): Promise<number> =>
+    addCanvasElementAndWaitForItToBeActive(canvasContext, async () => {
+        const added = await clickContextMenuItemIfEnabled(
+            canvasContext,
+            "Add Child Bubble",
         );
-    }, canvasSelectors.page.canvasElements);
-};
+        expect(added).toBe(true);
+    });
 
 const setCanvasElementDataTokenByIndex = async (
     canvasContext: ICanvasPageContext,
@@ -622,17 +621,8 @@ test("Workflow 02: add-child bubble lifecycle survives middle-child delete and p
     for (let index = 0; index < 3; index++) {
         await setActivePatriarchBubbleViaPageBundleOrUi(canvasTestContext);
 
-        const before = await getCanvasElementCount(canvasTestContext);
-        const added = await clickContextMenuItemIfEnabled(
-            canvasTestContext,
-            "Add Child Bubble",
-        );
-        expect(added).toBe(true);
-        await expectCanvasElementCountToIncrease(canvasTestContext, before);
-
         const newChildIndex =
-            await getActiveCanvasElementIndex(canvasTestContext);
-        expect(newChildIndex).toBeGreaterThanOrEqual(0);
+            await addChildBubbleAndWaitForItToBeActive(canvasTestContext);
         await setCanvasElementDataTokenByIndex(
             canvasTestContext,
             newChildIndex,
@@ -677,13 +667,7 @@ test("Workflow 02: add-child bubble lifecycle survives middle-child delete and p
 
     await setActivePatriarchBubbleViaPageBundleOrUi(canvasTestContext);
 
-    const beforeReAdd = await getCanvasElementCount(canvasTestContext);
-    const childAddedAgain = await clickContextMenuItemIfEnabled(
-        canvasTestContext,
-        "Add Child Bubble",
-    );
-    expect(childAddedAgain).toBe(true);
-    await expectCanvasElementCountToIncrease(canvasTestContext, beforeReAdd);
+    await addChildBubbleAndWaitForItToBeActive(canvasTestContext);
 
     await setActivePatriarchBubbleViaPageBundleOrUi(canvasTestContext);
     const beforeParentDelete = await getCanvasElementCount(canvasTestContext);

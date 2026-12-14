@@ -5,6 +5,10 @@
 // (bloomQtipUtils.horizontalOverlappingBubblesDelay). A person can click in that time, but a test
 // cannot count on acting inside it, nor on its checks running after it. This holds every timer of
 // that length in the page frame until release(), so a test can act first and check afterwards.
+//
+// The markup pass after typing is the same kind of thing: the toolbox runs it 500 ms after the last
+// key comes up in a text box (handlePageEditing in pageEditingMarkup.ts), and holdMarkupPass holds
+// it in the same way.
 
 import {
     expect,
@@ -13,19 +17,25 @@ import {
     type Page,
 } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
+import { toolboxFrame } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
 /** bloomQtipUtils.horizontalOverlappingBubblesDelay: the delay of SetupElements' later setup. */
 const kDelayedSetupMs = 250;
+const kDelayedSetup = "delayed setup (SetupElements' 250 ms timer)";
 
 /** The page frame's window while a delayed setup is being held. */
 type HeldWindow = {
-    e2eHeldSetup?: { original: typeof setTimeout; held: (() => void)[] };
+    e2eHeldSetup?: {
+        original: typeof setTimeout;
+        originalClear: typeof clearTimeout;
+        held: Map<number, () => void>;
+    };
 };
 
-/** What holdPageDelayedSetup() and holdDelayedSetupOfNextPage() return. */
+/** What holdPageDelayedSetup(), holdDelayedSetupOfNextPage() and holdMarkupPass() return. */
 export interface IHeldDelayedSetup {
-    /** Resolves once the page has started at least one delayed setup and it is being held. */
+    /** Resolves once the frame has started at least one held timer and it is being held. */
     waitUntilHeld: () => Promise<void>;
     /** Run the held setup now, wait until it has run, and stop holding. Call it exactly once. */
     release: () => Promise<void>;
@@ -33,26 +43,41 @@ export interface IHeldDelayedSetup {
 
 /**
  * Runs in the page frame: from now on, keep every timer of `delay` ms in a list instead of
- * starting it. Self-contained, since it is sent to the page as source.
+ * starting it. A held timer gets an id of its own, and clearTimeout of that id drops it, so code
+ * that replaces its pending timer (as the markup pass does on each key) leaves only the last one
+ * held. Self-contained, since it is sent to the page as source.
  */
 function startHoldingTimers(delay: number): void {
     const original = window.setTimeout;
-    const held: (() => void)[] = [];
-    (window as unknown as HeldWindow).e2eHeldSetup = { original, held };
+    const originalClear = window.clearTimeout;
+    const held = new Map<number, () => void>();
+    // Far above the ids the browser hands out, so that the two never meet.
+    let nextId = 1_000_000_000;
+    (window as unknown as HeldWindow).e2eHeldSetup = {
+        original,
+        originalClear,
+        held,
+    };
     window.setTimeout = ((
         handler: TimerHandler,
         timeout?: number,
         ...args: unknown[]
     ) => {
         if (timeout === delay && typeof handler === "function") {
-            held.push(() => handler(...args));
-            return 0;
+            const id = nextId++;
+            held.set(id, () => handler(...args));
+            return id;
         }
         return original(handler, timeout, ...args);
     }) as typeof setTimeout;
+    window.clearTimeout = ((id?: number) => {
+        if (id !== undefined && held.delete(id)) return;
+        originalClear(id);
+    }) as typeof clearTimeout;
 }
 
-function heldSetupIn(getFrame: () => Frame): IHeldDelayedSetup {
+/** `what` names the held timer in the messages, such as kDelayedSetup. */
+function heldSetupIn(getFrame: () => Frame, what: string): IHeldDelayedSetup {
     return {
         waitUntilHeld: () =>
             expect
@@ -62,33 +87,35 @@ function heldSetupIn(getFrame: () => Frame): IHeldDelayedSetup {
                             .evaluate(
                                 () =>
                                     (window as unknown as HeldWindow)
-                                        .e2eHeldSetup?.held.length ?? 0,
+                                        .e2eHeldSetup?.held.size ?? 0,
                             )
                             .catch(() => 0),
                     {
                         timeout: slowed(30000),
-                        message:
-                            "The page never started its delayed setup (SetupElements' 250 ms timer).",
+                        message: `The frame never started its ${what}.`,
                     },
                 )
                 .toBeGreaterThan(0),
         release: () =>
             getFrame().evaluate(
-                () =>
+                (heldTimer: string) =>
                     new Promise<void>((resolve) => {
                         const w = window as unknown as HeldWindow;
                         if (!w.e2eHeldSetup)
                             throw new Error(
-                                "No delayed setup is being held in this page.",
+                                `No ${heldTimer} is being held in this frame.`,
                             );
-                        const { original, held } = w.e2eHeldSetup;
+                        const { original, originalClear, held } =
+                            w.e2eHeldSetup;
                         delete w.e2eHeldSetup;
                         window.setTimeout = original;
+                        window.clearTimeout = originalClear;
                         // Each held setup runs in a task of its own, as it would have, so an error
                         // in one reaches the page's error handlers; the last task resolves.
-                        for (const run of held) original(run, 0);
+                        for (const run of held.values()) original(run, 0);
                         original(resolve, 0);
                     }),
+                what,
             ),
     };
 }
@@ -103,7 +130,24 @@ export async function holdPageDelayedSetup(
 ): Promise<IHeldDelayedSetup> {
     const frame = editablePageFrame(page);
     await frame.evaluate(startHoldingTimers, kDelayedSetupMs);
-    return heldSetupIn(() => frame);
+    return heldSetupIn(() => frame, kDelayedSetup);
+}
+
+/** handlePageEditing (pageEditingMarkup.ts): how long after a key comes up the markup pass runs. */
+const kMarkupPassDelayMs = 500;
+
+/**
+ * From now on, hold the markup pass that the toolbox runs 500 ms after a key comes up in a text box
+ * of the page (with every other 500 ms timer of the toolbox frame), until release() is called. Call
+ * it before the key press, and release it before the page changes.
+ */
+export async function holdMarkupPass(page: Page): Promise<IHeldDelayedSetup> {
+    const frame = toolboxFrame(page);
+    await frame.evaluate(startHoldingTimers, kMarkupPassDelayMs);
+    return heldSetupIn(
+        () => frame,
+        "markup pass (handlePageEditing's 500 ms timer)",
+    );
 }
 
 /** The contexts that already have the script that holds the next page's delayed setup. */
@@ -136,5 +180,5 @@ export async function holdDelayedSetupOfNextPage(
             window.top as unknown as { e2eHoldNextPageSetup?: boolean }
         ).e2eHoldNextPageSetup = true;
     });
-    return heldSetupIn(() => editablePageFrame(page));
+    return heldSetupIn(() => editablePageFrame(page), kDelayedSetup);
 }

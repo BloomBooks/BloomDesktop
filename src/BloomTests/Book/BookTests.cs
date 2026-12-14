@@ -915,7 +915,7 @@ namespace BloomTests.Book
             AssertThatXmlIn.Dom(dom).HasNoMatchForXpath("//div[contains(@class,'QX9Landscape')]");
         }
 
-        [TestCase("QX9Landscape", "0")] // forced to A5Portrait: the pages changed size
+        [TestCase("QX9Landscape", "-1")] // forced to A5Portrait: the pages changed size
         [TestCase("A5Portrait", "1")] // kept: nothing to redo
         public void BringBookUpToDate_SizeReplaced_RecordsPageLayoutChanged(
             string sizeClass,
@@ -1259,6 +1259,64 @@ namespace BloomTests.Book
                 Is.False,
                 "Saving one page gave a picture on another page an alt. Only the saved page is "
                     + "written to disk, so that change stays in memory and is never written."
+            );
+        }
+
+        [Test]
+        public void UpdateDomFromEditedPage_FullSaveOfCustomCover_KeepsTheBrowsersMissingImageAltOutOfTheDataDiv()
+        {
+            // The browser's missing-picture alt must not reach the data div that a full save
+            // gathers from a custom cover (BL-17411).
+            const string missingAlt =
+                "This image, cover.png, is missing or was loading too slowly.";
+            SetDom(
+                @"<div id='bloomDataDiv'>
+					<div data-book='customOutsideFrontCover' lang='*'>
+						<div class='marginBox'><img id='coverImg' src='cover.png'/></div>
+					</div>
+				</div>
+				<div class='bloom-page bloom-customLayout' data-custom-layout-id='customOutsideFrontCover' id='customCover1'>
+					<div class='marginBox'><img id='coverImg' src='cover.png'/></div>
+				</div>"
+            );
+            var book = CreateBook();
+            var dom = book.GetEditableHtmlDomForPage(book.GetPage("customCover1"));
+            var editedImg = (SafeXmlElement)
+                dom.SelectSingleNodeHonoringDefaultNS("//img[@id='coverImg']");
+            Assert.That(
+                editedImg,
+                Is.Not.Null,
+                "test setup: expected the cover's picture on the edited page"
+            );
+            editedImg.SetAttribute("alt", missingAlt);
+
+            book.UpdateDomFromEditedPage(
+                dom,
+                out var pageToSaveToDisk,
+                needToDoFullSave: true,
+                out _
+            );
+
+            var dataDivImg = (SafeXmlElement)
+                book.OurHtmlDom.SelectSingleNode(
+                    "//div[@id='bloomDataDiv']/div[@data-book='customOutsideFrontCover']//img"
+                );
+            Assert.That(
+                dataDivImg,
+                Is.Not.Null,
+                "the data div should still hold the custom cover's picture"
+            );
+            Assert.That(
+                dataDivImg.GetOptionalStringAttribute("alt", null),
+                Is.EqualTo(""),
+                "The data div's copy of the custom cover took the browser's missing-picture alt."
+            );
+            var savedImg = (SafeXmlElement)
+                pageToSaveToDisk.SelectSingleNode(".//img[@id='coverImg']");
+            Assert.That(
+                savedImg.GetOptionalStringAttribute("alt", null),
+                Is.EqualTo(""),
+                "The saved page's picture, which has no description, should get an empty alt."
             );
         }
 

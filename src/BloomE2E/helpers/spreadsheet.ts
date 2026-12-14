@@ -215,6 +215,17 @@ export async function importSpreadsheetIntoSelectedBook(
     return progress;
 }
 
+/** A stretch of a cell's text that its spreadsheet program shows formatted alike. */
+export interface ISpreadsheetRun {
+    text: string;
+    bold: boolean;
+    italic: boolean;
+    underline: boolean;
+    superscript: boolean;
+    /** The run's own font color, as "#rrggbb", or "" when it gives none. */
+    color: string;
+}
+
 /**
  * The cells of the first worksheet of the .xlsx file at `spreadsheetPath`, as text, one array per
  * row of the sheet and one string per column, "" where a cell is empty. An export's first
@@ -225,6 +236,23 @@ export async function readSpreadsheetRows(
     page: Page,
     spreadsheetPath: string,
 ): Promise<string[][]> {
+    const rows = await readSpreadsheetFormattedRows(page, spreadsheetPath);
+    return rows.map((row) =>
+        row.map((runs) => runs.map((run) => run.text).join("")),
+    );
+}
+
+/**
+ * The cells of the first worksheet of the .xlsx file at `spreadsheetPath`, laid out as
+ * readSpreadsheetRows lays them out, each cell as the runs of rich text that a spreadsheet
+ * program shows it in, [] where a cell is empty. Bloom's export gives each run of a text box its
+ * own font (SpreadsheetIO.cs); a font that a cell's style gives the whole cell, as the header row
+ * has, is not read. `page` is used only as an XML parser.
+ */
+export async function readSpreadsheetFormattedRows(
+    page: Page,
+    spreadsheetPath: string,
+): Promise<ISpreadsheetRun[][][]> {
     const entries = readZip(fs.readFileSync(spreadsheetPath));
     const read = (name: string) =>
         entries.find((entry) => entry.name === name)?.content.toString("utf8");
@@ -236,18 +264,80 @@ export async function readSpreadsheetRows(
     const sharedStrings = read("xl/sharedStrings.xml") ?? "";
     return page.evaluate(
         ({ sheet, sharedStrings }) => {
+            type Run = {
+                text: string;
+                bold: boolean;
+                italic: boolean;
+                underline: boolean;
+                superscript: boolean;
+                color: string;
+            };
             const parse = (xml: string) =>
                 new DOMParser().parseFromString(xml, "application/xml");
             const children = (parent: Element | Document, name: string) =>
                 Array.from(parent.getElementsByTagNameNS("*", name));
-            // A shared string's text is in its <t> elements, apart from a phonetic reading (rPh).
+            const directChildren = (parent: Element, name: string) =>
+                Array.from(parent.children).filter(
+                    (child) => child.localName === name,
+                );
+            // <b/> is on, and so is <b val="1"/>; <b val="0"/> is off.
+            const isOn = (properties: Element, name: string) => {
+                const element = directChildren(properties, name)[0];
+                if (!element) return false;
+                const value = element.getAttribute("val");
+                return (
+                    value === null || !["0", "false", "none"].includes(value)
+                );
+            };
+            // <color rgb="FFFF1616"/> is #ff1616, with its alpha first. A color with no rgb (a
+            // theme's color) or a fully transparent one gives the run no color of its own.
+            const colorOf = (properties: Element) => {
+                const rgb =
+                    directChildren(properties, "color")[0]?.getAttribute(
+                        "rgb",
+                    ) ?? "";
+                if (!/^[0-9A-Fa-f]{8}$/.test(rgb) || rgb.startsWith("00"))
+                    return "";
+                return "#" + rgb.slice(2).toLowerCase();
+            };
+            const plain = (text: string): Run => ({
+                text,
+                bold: false,
+                italic: false,
+                underline: false,
+                superscript: false,
+                color: "",
+            });
+            // A string's runs are its <r> elements, each with its font in <rPr>; a string with no
+            // runs has all its text in one <t>. A phonetic reading (rPh) is not shown text.
+            const runsOf = (container: Element): Run[] => {
+                const richRuns = directChildren(container, "r");
+                if (richRuns.length === 0)
+                    return directChildren(container, "t").map((t) =>
+                        plain(t.textContent ?? ""),
+                    );
+                return richRuns.map((r) => {
+                    const text = directChildren(r, "t")
+                        .map((t) => t.textContent ?? "")
+                        .join("");
+                    const properties = directChildren(r, "rPr")[0];
+                    if (!properties) return plain(text);
+                    return {
+                        text,
+                        bold: isOn(properties, "b"),
+                        italic: isOn(properties, "i"),
+                        underline: isOn(properties, "u"),
+                        superscript:
+                            directChildren(
+                                properties,
+                                "vertAlign",
+                            )[0]?.getAttribute("val") === "superscript",
+                        color: colorOf(properties),
+                    };
+                });
+            };
             const shared = sharedStrings
-                ? children(parse(sharedStrings), "si").map((si) =>
-                      children(si, "t")
-                          .filter((t) => t.parentElement?.localName !== "rPh")
-                          .map((t) => t.textContent ?? "")
-                          .join(""),
-                  )
+                ? children(parse(sharedStrings), "si").map(runsOf)
                 : [];
             // "AB12" is the 28th column (index 27).
             const columnIndex = (reference: string) =>
@@ -258,29 +348,29 @@ export async function readSpreadsheetRows(
                             index * 26 + letter.charCodeAt(0) - 64,
                         0,
                     ) - 1;
-            const rows: string[][] = [];
+            const rows: Run[][][] = [];
             for (const row of children(parse(sheet), "row")) {
                 const rowIndex = Number(row.getAttribute("r")) - 1;
-                const cells: string[] = [];
+                const cells: Run[][] = [];
                 for (const cell of children(row, "c")) {
                     const value =
                         children(cell, "v")[0]?.textContent ?? undefined;
-                    let text: string;
+                    let runs: Run[];
                     switch (cell.getAttribute("t")) {
                         case "s":
-                            text = shared[Number(value)];
+                            runs = shared[Number(value)] ?? [];
                             break;
-                        case "inlineStr":
-                            text = children(cell, "t")
-                                .map((t) => t.textContent ?? "")
-                                .join("");
+                        case "inlineStr": {
+                            const inline = children(cell, "is")[0];
+                            runs = inline ? runsOf(inline) : [];
                             break;
+                        }
                         default:
-                            text = value ?? "";
+                            runs = value === undefined ? [] : [plain(value)];
                     }
-                    cells[columnIndex(cell.getAttribute("r") ?? "")] = text;
+                    cells[columnIndex(cell.getAttribute("r") ?? "")] = runs;
                 }
-                rows[rowIndex] = Array.from(cells, (text) => text ?? "");
+                rows[rowIndex] = Array.from(cells, (runs) => runs ?? []);
             }
             return Array.from(rows, (row) => row ?? []);
         },

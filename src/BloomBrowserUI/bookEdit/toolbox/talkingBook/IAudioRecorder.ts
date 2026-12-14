@@ -12,9 +12,9 @@ export interface IAudioRecorder {
     setShowPlaybackOrder(isOn: boolean): Promise<void>;
     setShowingImageDescriptions: (boolean) => void;
     setRecordingMode(recordingMode: RecordingMode): Promise<void>;
-    handleImportRecordingClick(): void;
+    handleImportRecordingClick(): Promise<void>;
     removeRecordingSetup: () => void;
-    getUpdateMarkupAction: () => Promise<() => void>;
+    getUpdateMarkupAction: (editedBox: HTMLElement) => Promise<() => void>;
     setupForRecordingAsync: () => Promise<void>;
     handleToolHiding: () => void;
     handleNewPageReady: (

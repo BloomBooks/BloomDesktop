@@ -23,9 +23,6 @@ import "../../../lib/jquery.onSafe";
 import axios from "axios";
 import { get } from "../../../utils/bloomApi";
 import * as _ from "underscore";
-import { renderRoot } from "../../../utils/reactRender";
-import * as React from "react";
-import { ReaderToolSwitch } from "./ReaderToolSwitch";
 
 // listen for messages sent to this page
 window.addEventListener("message", processDLRMessage, false);
@@ -33,30 +30,6 @@ window.addEventListener("message", processDLRMessage, false);
 let readerToolsInitialized: boolean = false;
 let lastReaderToolSettingsContent: string | undefined;
 const maxReaderSettingsLoadAttempts = 5;
-let decodableToggleRenderVersion = 0;
-let leveledToggleRenderVersion = 0;
-let lastDecodableToggleBookKey: string | undefined;
-let lastLeveledToggleBookKey: string | undefined;
-function getReaderToggleRenderKey(
-    isForLeveled: boolean,
-    currentBookKey: string,
-): string {
-    if (isForLeveled) {
-        if (currentBookKey !== lastLeveledToggleBookKey) {
-            lastLeveledToggleBookKey = currentBookKey;
-            leveledToggleRenderVersion++;
-        }
-
-        return `leveled-${leveledToggleRenderVersion}`;
-    }
-
-    if (currentBookKey !== lastDecodableToggleBookKey) {
-        lastDecodableToggleBookKey = currentBookKey;
-        decodableToggleRenderVersion++;
-    }
-
-    return `decodable-${decodableToggleRenderVersion}`;
-}
 
 // I'm not sure how copilot came to add this normalization. It claims that it is
 // useful defensiveness against some uncertainty about whether Axios will return

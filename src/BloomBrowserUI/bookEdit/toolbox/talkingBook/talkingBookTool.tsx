@@ -190,8 +190,10 @@ export default class TalkingBookTool extends ToolboxToolReactAdaptor {
     }
 
     // Called whenever the user edits text.
-    public async updateMarkupAsync(): Promise<() => void> {
-        return getAudioRecorder().getUpdateMarkupAction();
+    public async updateMarkupAsync(
+        editedBox: HTMLElement,
+    ): Promise<() => void> {
+        return getAudioRecorder().getUpdateMarkupAction(editedBox);
     }
 
     public updateMarkup() {
