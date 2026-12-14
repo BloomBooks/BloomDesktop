@@ -16,6 +16,8 @@ const promptPatterns = [
     /\bPIN\b/,
     /verification code/i,
     /\(yes\/no(\/\[fingerprint\])?\)\?/i,
+    // OpenSSH's second ask, after the typed go.mjs command was not a valid answer to the first.
+    /^Please type 'yes'/i,
 ];
 
 // The terminal's last logical line: the last non-empty row, joined with the rows before it that
@@ -86,9 +88,13 @@ export const readTerminalScreen = (handle) => {
     }
 };
 
-export const describeWaitingPrompt = (prompt) =>
+// command: the go.mjs command line that was typed into the tab. A profile that asks in every new
+// shell asks again in the tab that a second --ensure-running opens, so the developer runs the
+// command in the tab where they answered.
+export const describeWaitingPrompt = (prompt, command) =>
     `The "go.sh" tab that --ensure-running opened in Orca is waiting at a prompt from its shell, ` +
     `so go.mjs never started: "${prompt}". The go.mjs command that was typed into the tab went ` +
     `to that prompt, so answering it will not start go.mjs. Have the developer answer the prompt ` +
-    `in that tab (or change the shell profile so that it does not ask), then run ` +
-    `--ensure-running again.`;
+    `in that tab and then run this command there:\n  ${command}\nRunning --ensure-running ` +
+    `again instead opens a new tab, where a shell profile that asks in every new shell asks ` +
+    `again. Once go.mjs is running, --ensure-running finds it.`;

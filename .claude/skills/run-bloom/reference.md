@@ -79,8 +79,10 @@ node .claude/skills/run-bloom/launcherControl.mjs --shutdown --json             
   `logPath`). Orca types the go.mjs command into the tab's interactive shell, so a shell profile
   that stops at a prompt (an `ssh-add` passphrase, a password) takes the command as its answer and
   go.mjs never starts; `--ensure-running` reads the tab while it waits and fails within seconds
-  with the prompt's text (launchTabPrompt.mjs). The developer answers it in that tab, and then
-  `--ensure-running` runs again. When the wait times out for any other reason, the error quotes
+  with the prompt's text and the go.mjs command (launchTabPrompt.mjs). The developer answers the
+  prompt in that tab and runs that command there; a second `--ensure-running` would open a new tab,
+  where a profile that asks in every new shell asks again. Once go.mjs runs, `--ensure-running`
+  finds it. When the wait times out for any other reason, the error quotes
   the tab's last lines. `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
   passes `--dont-disturb` to go.mjs, which passes it on to Bloom: under it no Bloom window
   activates itself or comes to the front (Shell, splash, Choose Collection, every `ReactDialog`,

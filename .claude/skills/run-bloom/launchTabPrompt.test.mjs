@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+    describeWaitingPrompt,
     findWaitingPrompt,
     lastLogicalLine,
     lastRows,
@@ -64,6 +65,8 @@ test("password and host-key prompts are found", () => {
         "[sudo] password for dev:",
         "Are you sure you want to continue connecting (yes/no/[fingerprint])?",
         "Enter PIN for authenticator:",
+        "Please type 'yes' or 'no':",
+        "Please type 'yes', 'no' or the fingerprint:",
     ]) {
         assert.equal(findWaitingPrompt([line]), line, line);
     }
@@ -95,6 +98,14 @@ test("go.mjs output that mentions a password earlier is not a prompt", () => {
         "[go] starting Vite dev server on port 5174",
     ];
     assert.equal(findWaitingPrompt(tail), null);
+});
+
+test("the message gives the go.mjs command to run in the tab where the developer answers", () => {
+    const command =
+        'node "C:\\work\\src\\BloomBrowserUI\\scripts\\go.mjs" --dont-disturb';
+    const message = describeWaitingPrompt("Password:", command);
+    assert.match(message, /"Password:"/);
+    assert.ok(message.includes(`\n  ${command}\n`), message);
 });
 
 test("an empty screen has no last line and no prompt", () => {

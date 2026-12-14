@@ -412,7 +412,7 @@ const launchViaOrca = (repoRoot, goArgs) => {
         throw new Error(`orca terminal create failed: ${output}`);
     }
 
-    return { method: "orca-terminal", orcaResult: parsed.result };
+    return { method: "orca-terminal", orcaResult: parsed.result, command };
 };
 
 // Non-Orca fallback: a fully detached process. It has no terminal window, but
@@ -484,13 +484,13 @@ const releaseStartingLock = (lockPath) => {
 const launchTabCheckIntervalMs = 5000;
 
 // note: why the wait happens, for the timeout message. launchTerminalHandle: the Orca tab that
-// this call typed the go.mjs command into, if any. While go.mjs has not written its "starting"
+// this call typed launchCommand into, if any. While go.mjs has not written its "starting"
 // record, that tab is read every few seconds; a shell that waits at a prompt of its own ends the
 // wait at once with what it asks.
 const waitForLauncher = async (
     repoRoot,
     deadline,
-    { note, launchTerminalHandle } = {},
+    { note, launchTerminalHandle, launchCommand } = {},
 ) => {
     let nextTabCheck = Date.now() + launchTabCheckIntervalMs;
     while (Date.now() < deadline) {
@@ -508,7 +508,7 @@ const waitForLauncher = async (
             const prompt =
                 screen && findWaitingPrompt(screen.tail, screen.tailRows);
             if (prompt) {
-                throw new Error(describeWaitingPrompt(prompt));
+                throw new Error(describeWaitingPrompt(prompt, launchCommand));
             }
         }
         await sleep(1000);
@@ -559,6 +559,7 @@ const ensureRunning = async (options, deadline) => {
                     : launchDetached(options.repoRoot, goArgs);
                 probe = await waitForLauncher(options.repoRoot, deadline, {
                     launchTerminalHandle: launch.orcaResult?.terminal?.handle,
+                    launchCommand: launch.command,
                 });
             } finally {
                 releaseStartingLock(lock.lockPath);
