@@ -594,6 +594,11 @@
         <target xml:lang="es-ES" state="needs-translation">More</target>
         <note>ID: ImageLibrary.More</note>
       </trans-unit>
+      <trans-unit id="ImageLibrary.ProblemReachingSource">
+        <source xml:lang="en">There was a problem reaching {0}. If this continues, use the option under "More" on the right.</source>
+        <target xml:lang="es-ES" state="needs-translation">There was a problem reaching {0}. If this continues, use the option under "More" on the right.</target>
+        <note>ID: ImageLibrary.ProblemReachingSource</note>
+      </trans-unit>
       <trans-unit id="EditTab.CustomCover.FieldType.BookTitle">
         <source xml:lang="en">Book Title</source>
         <target xml:lang="es-ES" state="needs-translation">Book Title</target>
