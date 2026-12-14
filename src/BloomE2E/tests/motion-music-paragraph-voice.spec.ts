@@ -86,6 +86,7 @@ import {
 } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -120,7 +121,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
     bloomApp,
     step,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
     // The Talking Book helpers find the recording modes and buttons by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -176,7 +177,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await expect(
                 box,
                 "The Talking Book tool never marked the text box as one recording.",
-            ).toHaveClass(/\baudio-sentence\b/, { timeout: 30000 });
+            ).toHaveClass(/\baudio-sentence\b/, { timeout: slowed(30000) });
             await expect(
                 box.locator(".audio-sentence"),
                 "The Talking Book tool still marks sentences inside the text box.",
@@ -205,7 +206,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await goToPage(page, book.otherPageId);
             await expect
                 .poll(() => getCurrentAudioSegmentText(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Talking Book tool never made the second page's text current.",
                 })
@@ -213,7 +214,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await goToPage(page, book.pageId);
             await expect
                 .poll(() => getCurrentAudioSegmentText(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The Talking Book tool never made the page's text box current again.",
                 })
@@ -228,7 +229,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
             await expect(
                 timed,
                 "The Talking Book tool never noted how long the text box's recording lasts.",
-            ).toHaveCount(1, { timeout: 60000 });
+            ).toHaveCount(1, { timeout: slowed(60000) });
             const seconds = Number(await timed.getAttribute("data-duration"));
             expect(
                 seconds,
@@ -250,7 +251,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
                                 id,
                             ),
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "The Talking Book tool's Listen never finished reading the page.",
                     },
@@ -355,7 +356,7 @@ test("on a page whose text box is recorded as a whole and that starts music, the
                         return { checked, enabled };
                     },
                     {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message:
                             "the BloomPUB screen should publish the book as a Motion Book: its Motion Book row ticked and enabled",
                     },

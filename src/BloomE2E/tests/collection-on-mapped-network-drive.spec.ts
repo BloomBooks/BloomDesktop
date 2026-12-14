@@ -30,6 +30,8 @@ import {
 } from "../helpers/collection";
 import { getDriveType, mapFolderAsNetworkDrive } from "../helpers/networkDrive";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
+import { copyFolder } from "../helpers/folders";
 
 test.use({
     collectionSpec: { name: "network-drive-home", languages: ["en"] },
@@ -48,7 +50,7 @@ test("a collection on a network drive mapped to a drive letter opens, saves its 
     step,
 }) => {
     // Bloom closes its whole workspace and builds it again four times.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const homeCollection = bloomApp.collectionDir;
     // The long form of the temp folder: os.tmpdir() can be an 8.3 short path.
     const localRoot = fs.realpathSync.native(
@@ -173,19 +175,19 @@ test("a collection on a network drive mapped to a drive letter opens, saves its 
                         .locator(`${kGroup} .bloom-editable[lang="en"]`)
                         .first(),
                     "The reopened book should show the text typed before",
-                ).toHaveText(kText, { timeout: 30000, useInnerText: true });
+                ).toHaveText(kText, {
+                    timeout: slowed(30000),
+                    useInnerText: true,
+                });
             },
         );
     } catch (error) {
         // The fixture keeps only the collection Bloom has open when the test fails, and the
         // cleanup below moves Bloom off this one and deletes it, so keep a copy for the report.
         try {
-            fs.cpSync(
+            copyFolder(
                 localCollection,
                 test.info().outputPath("network-collection"),
-                {
-                    recursive: true,
-                },
             );
         } catch {
             // Best effort: the failure already being reported matters more than this copy.

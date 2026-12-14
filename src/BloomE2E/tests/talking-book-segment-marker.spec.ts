@@ -30,6 +30,7 @@ import {
 import { openToolboxWithTalkingBook } from "../helpers/talkingBook";
 import { hideToolbox } from "../helpers/toolbox";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 const TEXT_WITH_MARKER = "Two |words";
 const TEXT_SEEN_WITHOUT_TOOL = "Two words";
@@ -92,14 +93,17 @@ test("the segment marker shows only while the Talking Book tool is open [Test Ca
     await expect(
         box,
         'With the Talking Book tool open, the reloaded page should show the "|" the person typed.',
-    ).toHaveText(TEXT_WITH_MARKER, { timeout: 60000, useInnerText: true });
+    ).toHaveText(TEXT_WITH_MARKER, {
+        timeout: slowed(60000),
+        useInnerText: true,
+    });
 
     await hideToolbox(page);
     await expect(
         box,
         'With the Talking Book tool closed, the "|" should no longer show in the text box.',
     ).toHaveText(TEXT_SEEN_WITHOUT_TOOL, {
-        timeout: 30000,
+        timeout: slowed(30000),
         useInnerText: true,
     });
     await expect(
@@ -115,7 +119,7 @@ test("the segment marker shows only while the Talking Book tool is open [Test Ca
         previewBox,
         'The BloomPUB preview should not show the "|" segment marker.',
     ).toHaveText(TEXT_SEEN_WITHOUT_TOOL, {
-        timeout: 30000,
+        timeout: slowed(30000),
         useInnerText: true,
     });
 });

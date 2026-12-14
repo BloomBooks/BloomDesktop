@@ -43,6 +43,7 @@ namespace Bloom.Edit
         private readonly PasteCommand _pasteCommand;
         private readonly UndoCommand _undoCommand;
         private readonly ControlKeyEvent _controlKeyEvent;
+        private readonly BookRenamedEvent _bookRenamedEvent;
         private readonly SignLanguageApi _signLanguageApi;
         private readonly CopyrightAndLicenseApi _copyrightAndLicenseApi;
         private Color _enabledToolbarColor = Palette.DarkTextAgainstBackgroundColor;
@@ -129,6 +130,7 @@ namespace Bloom.Edit
             _pasteCommand = pasteCommand;
             _undoCommand = undoCommand;
             _controlKeyEvent = controlKeyEvent;
+            _bookRenamedEvent = bookRenamedEvent;
             _webSocketServer = model.EditModelSocketServer;
             _pageListApi = pageListApi;
             _editButtonsUpdateTimer = new Timer();
@@ -866,24 +868,19 @@ namespace Bloom.Edit
                                 RobustFile.Delete(pathToPngVersion);
                             }
 
+                            // ChangePicture could convert the file itself, but its resize step
+                            // keeps a shrunken picture only when it is smaller than the source
+                            // file, which only makes sense when the source is already a PNG.
                             using (var temp = TempFile.TrackExisting(pathToPngVersion))
+                            using (var palasoImage = MakePngVersion(clipboardImage, temp.Path))
                             {
-                                SIL.IO.RobustImageIO.SaveImage(
-                                    clipboardImage.Image,
-                                    pathToPngVersion,
-                                    ImageFormat.Png
+                                pictureChanged = _model.ChangePicture(
+                                    imageId,
+                                    priorImageSrc,
+                                    palasoImage,
+                                    "clipboard",
+                                    pageBackgroundColor
                                 );
-
-                                using (var palasoImage = PalasoImage.FromFileRobustly(temp.Path))
-                                {
-                                    pictureChanged = _model.ChangePicture(
-                                        imageId,
-                                        priorImageSrc,
-                                        palasoImage,
-                                        "clipboard",
-                                        pageBackgroundColor
-                                    );
-                                }
                             }
                         }
                     }
@@ -909,6 +906,20 @@ namespace Bloom.Edit
             }
 
             Cursor = Cursors.Default;
+        }
+
+        /// <summary>
+        /// Save <paramref name="image"/> as a PNG file at <paramref name="pngPath"/> and load that
+        /// file as a new PalasoImage. The PNG is saved from the bitmap alone, so the file loses
+        /// most of the original's metadata (its XMP, for one); the new image carries the
+        /// original's (creator, copyright, license) so that the picture in the book keeps them.
+        /// </summary>
+        internal static PalasoImage MakePngVersion(PalasoImage image, string pngPath)
+        {
+            SIL.IO.RobustImageIO.SaveImage(image.Image, pngPath, ImageFormat.Png);
+            var pngVersion = PalasoImage.FromFileRobustly(pngPath);
+            pngVersion.Metadata = image.Metadata;
+            return pngVersion;
         }
 
         private static PalasoImage GetImageFromClipboard()
@@ -1236,58 +1247,6 @@ namespace Bloom.Edit
             );
         }
 
-        /// <summary>
-        /// Nothing calls this at present -- it is left from an older path -- so the "clipboard"
-        /// source it reports below is the route it USED to serve, not one derived from anything
-        /// the caller says. Anyone reusing this method from somewhere else must pass the real
-        /// route through instead; see AnalyticsApi.TrackChangePicture for the vocabulary.
-        /// </summary>
-        public void SaveChangedImage(
-            string imageId,
-            UrlPathString priorImageSrc,
-            PalasoImage imageInfo,
-            string exceptionMsg,
-            string pageBackgroundColor
-        )
-        {
-            var imageChanged = false;
-            try
-            {
-                if (ShouldBailOutBecauseUserAgreedNotToUseJpeg(imageInfo))
-                    return;
-                imageChanged = _model.ChangePicture(
-                    imageId,
-                    priorImageSrc,
-                    imageInfo,
-                    "clipboard",
-                    pageBackgroundColor
-                );
-            }
-            catch (System.IO.IOException error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, error.Message);
-            }
-            catch (ApplicationException error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, error.Message);
-            }
-            catch (Exception error)
-            {
-                error.Data["ProblemImagePath"] = imageInfo.OriginalFilePath;
-                ErrorReport.NotifyUserOfProblem(error, exceptionMsg);
-            }
-            finally
-            {
-                if (!imageChanged)
-                {
-                    // remove imageId from the element since it's no longer needed
-                    RemoveUnneededImageId(imageId);
-                }
-            }
-        }
-
         public void RemoveUnneededImageId(string imageId)
         {
             Model
@@ -1297,7 +1256,13 @@ namespace Bloom.Edit
                 );
         }
 
-        private bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
+        /// <summary>
+        /// If the picture is a JPEG that looks like line art, show the JPEG Warning box, and
+        /// return true when the person chose "Cancel this import". Returns false, showing nothing,
+        /// for any other picture. Must be called on the UI thread. Both Paste image and the
+        /// Image Chooser (ImageGalleryApi.HandleImageGalleryResult) use it.
+        /// </summary>
+        internal bool ShouldBailOutBecauseUserAgreedNotToUseJpeg(PalasoImage imageInfo)
         {
             if (
                 ImageUtils.AppearsToBeJpeg(imageInfo)
@@ -1523,8 +1488,16 @@ namespace Bloom.Edit
             );
         }
 
+        /// <summary>
+        /// Called when the collection this view belongs to closes (its ProjectContext disposes the
+        /// scope that made it). Stops the timers and takes back every hook this view put on objects
+        /// that outlive it, such as the application-wide BookRenamedEvent: a view left subscribed
+        /// after a reopen (a UI language change does one) would go on answering renames.
+        /// </summary>
         public void Dispose()
         {
+            _bookRenamedEvent.Unsubscribe(HandleBookRenamedOnUiThread);
+
             if (_hostFormForEvents != null)
             {
                 _hostFormForEvents.Activated -= ParentForm_Activated;

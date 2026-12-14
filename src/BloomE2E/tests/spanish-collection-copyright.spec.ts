@@ -47,6 +47,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "spanish-collection-copyright", languages: ["es"] },
@@ -126,7 +127,7 @@ async function getLicenseDescription(
                 return last.text.length > 0;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "The credits page showed no license description.",
             },
         )
@@ -180,7 +181,7 @@ test.describe("copyright and license words in a Spanish collection", () => {
     test("a derivative's credits page is in Spanish [Test Case ID 70]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const page = await useSpanishUi(bloomApp);
         await makeBookFromSourceBook(page, SHELL_COLLECTION, SHELL_TITLE);
         await goToCreditsPage(page);
@@ -204,7 +205,7 @@ test.describe("copyright and license words in a Spanish collection", () => {
     test("a Basic Book's credits page is in Spanish [Test Case ID 70]", async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const page = await useSpanishUi(bloomApp);
         await makeBookFromTemplate(page, "Basic Book");
         await goToCreditsPage(page);

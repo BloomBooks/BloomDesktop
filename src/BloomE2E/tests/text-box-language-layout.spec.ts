@@ -30,6 +30,7 @@ import {
     setTextBoxLanguage,
     type TextBoxLanguage,
 } from "../helpers/textBoxProperties";
+import { slowed } from "../fixtures/slowMode";
 
 // Language 1, 2 and 3 of the collection, in that order.
 const LANGUAGES = ["en", "fr", "de"];
@@ -60,7 +61,7 @@ test("a text box set to one language shows it alone and offers the others in its
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     await step(
         "Make a book showing three languages, with text in each",

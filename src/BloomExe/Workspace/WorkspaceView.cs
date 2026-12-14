@@ -1068,10 +1068,9 @@ window.showWorkspaceInitializationFailure = function(message) {
         {
             _applicationUpdateCheckTimer.Enabled = false;
             if (
-                !Debugger.IsAttached
-                && Platform.IsWindows
+                Platform.IsWindows
                 && !InstallerSupport.SharedByAllUsers() // currently always false; see its comment
-                && !ApplicationUpdateSupport.IsDev
+                && ApplicationUpdateSupport.WhyThisBloomCannotUpdateItself() == null
             )
             {
                 ApplicationUpdateSupport.CheckForAVelopackUpdate(
@@ -1801,9 +1800,10 @@ window.showWorkspaceInitializationFailure = function(message) {
 
         private void CheckForUpdatesImpl()
         {
-            if (Debugger.IsAttached)
+            var whyNot = ApplicationUpdateSupport.WhyThisBloomCannotUpdateItself();
+            if (whyNot != null)
             {
-                MessageBox.Show(this, "Sorry, you cannot check for updates from the debugger.");
+                MessageBox.Show(this, whyNot);
             }
             // Currently dead: SharedByAllUsers is always false now (see its comment).
             else if (InstallerSupport.SharedByAllUsers())
@@ -1814,13 +1814,6 @@ window.showWorkspaceInitializationFailure = function(message) {
                         "CollectionTab.AdminManagesUpdates",
                         "Your system administrator manages Bloom updates for this computer."
                     )
-                );
-            }
-            else if (ApplicationUpdateSupport.IsDev)
-            {
-                MessageBox.Show(
-                    this,
-                    "Checking for updates is disabled on developer builds. No relevant channel."
                 );
             }
             else

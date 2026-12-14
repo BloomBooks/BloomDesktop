@@ -8,6 +8,7 @@
 // never activated.
 
 import { execFile } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
 
 /** One top-level window of a Bloom process. Handles are given as numbers. */
 export interface IBloomWindow {
@@ -99,7 +100,7 @@ function runPowerShell(
                 encoding: "utf8",
                 // Passed in the environment so that nothing needs quoting for PowerShell.
                 env: { ...process.env, ...env },
-                timeout: 60000,
+                timeout: slowed(60000),
             },
             (error, stdout, stderr) =>
                 error

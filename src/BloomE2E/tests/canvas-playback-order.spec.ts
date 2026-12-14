@@ -42,6 +42,7 @@ import {
     openAdvancedSection,
 } from "../helpers/talkingBook";
 import { expandToolByHeader, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -100,9 +101,9 @@ async function setShowPlaybackOrder(page: Page, on: boolean): Promise<void> {
     const input = toolboxFrame(page).locator(
         '[data-testid="show-playback-order-switch"] input',
     );
-    await expect(input).toBeChecked({ checked: !on, timeout: 30000 });
+    await expect(input).toBeChecked({ checked: !on, timeout: slowed(30000) });
     await input.click();
-    await expect(input).toBeChecked({ checked: on, timeout: 30000 });
+    await expect(input).toBeChecked({ checked: on, timeout: slowed(30000) });
 }
 
 /**
@@ -179,7 +180,7 @@ async function waitForPlayedSentences(
                         played.push(...(await getFinishedFiles(frame)));
                     return played.length;
                 },
-                { timeout: 120000 },
+                { timeout: slowed(120000) },
             )
             .toBeGreaterThanOrEqual(count);
     } catch {
@@ -284,7 +285,7 @@ async function stageEpub(page: Page): Promise<string> {
     await selectPublishDestination(page, "ePUB");
     await page
         .locator("#a11yCheckerLink")
-        .waitFor({ state: "visible", timeout: 60000 });
+        .waitFor({ state: "visible", timeout: slowed(60000) });
     await page.locator('[aria-label="refresh preview"]').click();
     let manifestUrl: string | null = null;
     await expect
@@ -301,7 +302,7 @@ async function stageEpub(page: Page): Promise<string> {
                 return false;
             },
             {
-                timeout: 180000,
+                timeout: slowed(180000),
                 message: "The ePUB screen never showed its Readium preview.",
             },
         )
@@ -320,7 +321,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
     page,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     elementIndexes.length = 0;
 
     const made = await step("Make a book with a Canvas page", async () => {
@@ -359,7 +360,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
                     return sentences.map((s) => s.text).sort();
                 },
                 {
-                    timeout: 60000,
+                    timeout: slowed(60000),
                     message:
                         "The Talking Book tool did not mark one sentence in each canvas element.",
                 },
@@ -379,7 +380,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
         await setShowPlaybackOrder(page, true);
         await expect
             .poll(() => getShownPlaybackOrder(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Every canvas element should show its place in the playback order, in the order they were added.",
             })
@@ -410,7 +411,7 @@ test("the playback order set on a Canvas page is the order it plays in Edit, Blo
             editablePageFrame(page).locator(
                 ".bloom-playbackOrderControlsContainer",
             ),
-        ).toHaveCount(0, { timeout: 30000 });
+        ).toHaveCount(0, { timeout: slowed(30000) });
     });
 
     await step(

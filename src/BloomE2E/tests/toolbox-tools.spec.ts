@@ -8,10 +8,10 @@
 // take the fast setup route (enableToolForBook).
 
 import * as fs from "fs";
-import * as Path from "path";
 import { expect, test } from "../fixtures/bloomTest";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import { editBook, makeBookFromTemplate } from "../helpers/bookMaking";
+import { readMetaJsonText } from "../helpers/files";
 import { expandReaderTool } from "../helpers/readerTools";
 import {
     clickToolHeader,
@@ -111,9 +111,9 @@ test("the book remembers which tool was expanded [Test Case ID 830]", async ({
 
     await editBook(page, bookFolder);
     // The book keeps it in its meta.json, not just in memory, so it survives a restart of Bloom.
-    const meta = JSON.parse(
-        fs.readFileSync(Path.join(bookFolder, "meta.json"), "utf8"),
-    ) as { currentTool?: string };
+    const meta = JSON.parse(await readMetaJsonText(bookFolder)) as {
+        currentTool?: string;
+    };
     expect(
         meta.currentTool,
         "The book's meta.json should record the Leveled Reader as its expanded tool.",

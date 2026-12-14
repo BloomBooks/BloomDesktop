@@ -25,6 +25,7 @@ import {
 } from "../helpers/imageDescription";
 import { chooseImageFile } from "../helpers/images";
 import { enableToolForBook } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -97,7 +98,7 @@ test("the image description tool remembers which pictures should not be describe
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const book = await step(
         "Make a book with two content pages, each with its own picture",

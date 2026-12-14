@@ -31,6 +31,7 @@ import {
     cropImage,
     getImagePlacement,
 } from "../helpers/images";
+import { slowed } from "../fixtures/slowMode";
 
 // The Canvas tool is a Pro feature, so the collection is on the Test enterprise subscription.
 test.use({
@@ -93,7 +94,7 @@ async function dragBy(
     dy: number,
     withCtrl = false,
 ): Promise<void> {
-    await target.waitFor({ state: "visible", timeout: 30000 });
+    await target.waitFor({ state: "visible", timeout: slowed(30000) });
     const box = (await target.boundingBox())!;
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
@@ -119,7 +120,7 @@ test("crop a picture from each side, move it inside its box, resize it and reset
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const index = await step("Put a picture on a Canvas page", async () => {
         await makeBookFromTemplate(page, "Basic Book");
@@ -176,7 +177,7 @@ test("crop a picture from each side, move it inside its box, resize it and reset
                                 boxBefore[edge],
                         ),
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message: `Cropping from the ${side} side should move that edge of the box in`,
                     },
                 )
@@ -235,7 +236,7 @@ test("crop a picture from each side, move it inside its box, resize it and reset
                         );
                     },
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "Dragged past the picture's edge, the east handle should stop at the picture's edge",
                     },
@@ -270,7 +271,7 @@ test("crop a picture from each side, move it inside its box, resize it and reset
                             (await getBox(picture, "the picture"))[edge] -
                             pictureBefore[edge],
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message: `Dragging the move handle ${direction} should move the picture ${direction}`,
                         },
                     )
@@ -390,7 +391,7 @@ test("crop a picture from each side, move it inside its box, resize it and reset
             .poll(
                 async () => (await getImagePlacement(page, element)).cropped,
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: "Reset image should leave the picture uncropped",
                 },
             )

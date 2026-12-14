@@ -6,6 +6,10 @@ import {
 import { getTheOneReaderToolsModel } from "./readerToolsModel";
 import { getSynphonyAlwaysMatchSymbols } from "./readerTools";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
+import { clearWordCache } from "./libSynphony/bloomSynphonyExtensions";
+
+const kSampleFileContents =
+    "catty catty, sat sat sat sat sat sat sat sat, bob bob bob, fob fob, wig, fig fig fig fig fig fig, rig, catty, sat bob fob fig, sat fig, sat";
 
 describe("Bloom Edit Controls tests", () => {
     let beforeEachDonePromise: Promise<any[]> | undefined = undefined;
@@ -59,9 +63,7 @@ describe("Bloom Edit Controls tests", () => {
         getTheOneReaderToolsModel().synphony = api;
         api.loadSettings(settings);
 
-        const sampleFileContents =
-            "catty catty, sat sat sat sat sat sat sat sat, bob bob bob, fob fob, wig, fig fig fig fig fig fig, rig, catty, sat bob fob fig, sat fig, sat";
-        getTheOneReaderToolsModel().addWordsFromFile(sampleFileContents);
+        getTheOneReaderToolsModel().addWordsFromFile(kSampleFileContents);
 
         getTheOneReaderToolsModel().addWordsToSynphony();
 
@@ -146,5 +148,35 @@ describe("Bloom Edit Controls tests", () => {
         expect(model.maxWordsPerPage()).toBe(10);
         expect(model.maxWordsPerSentenceOnThisPage()).toBe(5);
         expect(model.maxWordsPerBook()).toBe(100);
+    });
+
+    // A change in the Sample Texts folder makes the toolbox reload the sample words
+    // (readerSampleFilesChanged): it empties the word list, then fetches the files. The
+    // Decodable Reader's panel can ask for the stage's words while the list is empty, for
+    // example when the user changes stage at that moment. Once the files have arrived, the
+    // panel must list their words, not the empty answer it got during the reload. (BL-17314)
+    it("lists the stage's sample words once a reload of the sample texts finishes", () => {
+        const model = getTheOneReaderToolsModel();
+        const settings = model.synphony.source;
+        model.stageGraphemes = model.getKnownGraphemes(1);
+        const wordNames = () => model.getStageWords().map((word) => word.Name);
+        expect(wordNames()).toEqual(expect.arrayContaining(["catty", "sat"]));
+
+        // What beginRefreshEverything does before the sample files arrive.
+        ResetLanguageDataInstance();
+        model.allWords = {};
+        clearWordCache();
+        const synphony = new ReadersSynphonyWrapper();
+        synphony.loadSettings(settings);
+        model.setSynphony(synphony);
+        expect(
+            wordNames(),
+            "while the sample files are on their way, Synphony has no words to give",
+        ).toEqual([]);
+
+        model.addWordsFromFile(kSampleFileContents);
+        model.addWordsToSynphony();
+
+        expect(wordNames()).toEqual(expect.arrayContaining(["catty", "sat"]));
     });
 });

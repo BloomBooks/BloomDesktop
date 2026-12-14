@@ -28,6 +28,7 @@ import { copyToClipboard } from "./clipboard";
 import { readImageFileSize, type IPixelSize } from "./images";
 import { pressKey } from "./keys";
 import { realClickAt } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The five ways of pasting a picture, in the order the manual case numbers them. */
 export const kPasteMethods = [
@@ -118,7 +119,7 @@ export interface IBackgroundShown {
 /** What the background image of the picture area shows. */
 export async function readBackground(page: Page): Promise<IBackgroundShown> {
     const img = backgroundImage(page).locator("img").first();
-    await img.waitFor({ state: "attached", timeout: 30000 });
+    await img.waitFor({ state: "attached", timeout: slowed(30000) });
     return img.evaluate((element) => {
         const image = element as HTMLImageElement;
         const src = (image.getAttribute("src") ?? "").split("?")[0];
@@ -147,7 +148,7 @@ export async function expectBackgroundShows(
 ): Promise<string> {
     await expect
         .poll(async () => (await readBackground(page)).natural, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `${what}: the background image never showed ${Path.basename(picture.path)}.`,
         })
         .toEqual(picture.size);
@@ -161,7 +162,7 @@ export async function expectBackgroundEmpty(
 ): Promise<void> {
     await expect
         .poll(async () => (await readBackground(page)).isPlaceholder, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${what}: the background image did not go back to being empty.`,
         })
         .toBe(true);
@@ -202,7 +203,7 @@ export async function rightClickBackgroundImage(page: Page): Promise<void> {
     await editablePageFrame(page)
         .locator(".MuiMenu-list:visible")
         .first()
-        .waitFor({ state: "visible", timeout: 30000 });
+        .waitFor({ state: "visible", timeout: slowed(30000) });
 }
 
 /**
@@ -257,7 +258,7 @@ export async function clearSelectionBesidePage(page: Page): Promise<void> {
             '.bloom-canvas-element[data-bloom-active="true"]',
         ),
         "Clicking beside the page left a canvas element selected.",
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /**
@@ -283,7 +284,7 @@ export async function pastePicture(
             await expect(
                 button,
                 "The top bar's Paste button is not enabled, with a picture on the clipboard.",
-            ).toBeEnabled({ timeout: 30000 });
+            ).toBeEnabled({ timeout: slowed(30000) });
             await button.click();
             return;
         }

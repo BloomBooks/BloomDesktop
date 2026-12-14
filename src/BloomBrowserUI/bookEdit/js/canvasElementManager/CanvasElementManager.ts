@@ -32,6 +32,7 @@ import {
     EnableAllImageEditing,
     getBackgroundCanvasElementFromBloomCanvas,
     getImageFromCanvasElement,
+    getImageOrVideoFromCanvasElement,
     kImageContainerClass,
     normalizeCoverImageDesignation,
     SetupMetadataButton,
@@ -51,9 +52,14 @@ import {
     kBloomCanvasSelector,
     kCanvasElementClass,
     kCanvasElementSelector,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { pxToNumber as pxToNumberFromCssUtils } from "../../toolbox/canvas/canvasElementCssUtils";
-import { updateCanvasElementClass } from "../../toolbox/canvas/canvasElementDomUtils";
+import {
+    isPictureCanvasElement,
+    isVideoCanvasElement,
+    updateCanvasElementClass,
+} from "../../toolbox/canvas/canvasElementDomUtils";
 import OverflowChecker from "../../OverflowChecker/OverflowChecker";
 import {
     kVideoContainerClass,
@@ -91,10 +97,14 @@ import {
     adjustContextControlPosition as adjustCanvasElementContextControlPosition,
     checkActiveElementIsVisible as ensureActiveCanvasElementIsVisible,
     removeControlFrame as removeCanvasElementControlFrame,
+    repositionContextControl,
     restoreFocus as restoreCanvasElementFocus,
     setupControlFrame as setupCanvasElementControlFrame,
 } from "./CanvasElementSelectionUi";
-import { CanvasElementPointerInteractions } from "./CanvasElementPointerInteractions";
+import {
+    CanvasElementPointerInteractions,
+    isClickOnBackground,
+} from "./CanvasElementPointerInteractions";
 import { CanvasElementHandleDragInteractions } from "./CanvasElementHandleDragInteractions";
 import {
     canRotateCanvasElement,
@@ -140,7 +150,6 @@ import {
     pushUndoForImageTransform,
 } from "../ImageUndoManager";
 
-const kComicalGeneratedClass: string = "comical-generated";
 const kAdjustContainerAspectRatioDelayId =
     "adjustContainerAspectRatioImageLoad";
 
@@ -331,7 +340,6 @@ export class CanvasElementManager {
                 setCanvasElementWeAreTextEditing: (element) => {
                     this.theCanvasElementWeAreTextEditing = element;
                 },
-                isPictureCanvasElement: this.isPictureCanvasElement.bind(this),
                 duplicateCanvasElementBox:
                     this.duplicateCanvasElementBox.bind(this),
                 adjustCanvasElementLocation:
@@ -884,12 +892,17 @@ export class CanvasElementManager {
                 )
             ) {
                 // OK, we clicked on the canvas, but we may still have clicked on
-                // some part of a canvas element rather than away from it.
-                // We now use a Comical function to determine whether we clicked
-                // on a Comical object.
-                const x = event.offsetX;
-                const y = event.offsetY;
-                if (!Comical.somethingHit(bloomCanvas, x, y)) {
+                // some part of a canvas element rather than away from it, such as
+                // one that paints below the canvas, or on a tail.
+                if (
+                    isClickOnBackground(
+                        bloomCanvas,
+                        event.offsetX,
+                        event.offsetY,
+                        event.clientX,
+                        event.clientY,
+                    )
+                ) {
                     // If we click on the background of the bloom-canvas, we
                     // don't want anything to have focus. This prevents any source
                     // bubbles interfering with seeing the full content of the
@@ -1451,20 +1464,6 @@ export class CanvasElementManager {
     private minWidth = 30; // @MinTextBoxWidth in canvasTool.less
     private minHeight = 30; // @MinTextBoxHeight in canvasTool.less
 
-    private getImageOrVideo(): HTMLElement | undefined {
-        // It will have one or the other or neither, but not both, so it doesn't much matter
-        // which we search for first. But images are probably more common.
-        const imgC =
-            this.activeElement?.getElementsByClassName(kImageContainerClass)[0];
-        const img = imgC?.getElementsByTagName("img")[0];
-        if (img) return img;
-        const videoC = this.activeElement?.getElementsByClassName(
-            "bloom-videoContainer",
-        )[0];
-        const video = videoC?.getElementsByTagName("video")[0];
-        return video;
-    }
-
     private adjustStuffRelatedToImage(
         activeElement: HTMLElement,
         img: HTMLImageElement | undefined,
@@ -1736,13 +1735,8 @@ export class CanvasElementManager {
             this.alignControlFrameWithActiveElement();
             return;
         }
-        // A table's shape comes from its rows and columns. A picture or video in one of its cells
-        // is not the table's content in the sense meant here, so it must not reshape the table.
-        if (canvasElement.getElementsByClassName("bloom-table").length > 0) {
-            this.alignControlFrameWithActiveElement();
-            return;
-        }
-        const imgOrVideo = this.getImageOrVideo();
+        // Only the canvas element's own picture or video shapes it: one in a table cell does not.
+        const imgOrVideo = getImageOrVideoFromCanvasElement(canvasElement);
         if (!imgOrVideo || imgOrVideo.style.width) {
             // We don't have an image, or we've already done cropping on it, so we should not force the
             // container back to the original image shape.
@@ -1991,6 +1985,14 @@ export class CanvasElementManager {
             this.activeElement,
             false,
         );
+    }
+
+    /**
+     * Places the active element's toolbar again, if there is an active element, after the page
+     * has moved within the document or the window has scrolled. See selectionToolbars.ts.
+     */
+    public repositionToolbar() {
+        repositionContextControl(this.activeElement);
     }
 
     adjustContextControlPosition(
@@ -2624,8 +2626,15 @@ export class CanvasElementManager {
     //    reads and writes attributes, so it works on a clone, which has no layout.
     //  * The bloom-focusedCanvasElement class comes off; it is not bloom-ui, so C# would keep it.
     // The rest (control frame, image editing buttons, listeners) is bloom-ui or live-only.
-    public prepareCloneOfPageForSave(clonedPage: HTMLElement): void {
-        const liveBloomCanvases = this.getAllBloomCanvasesOnPage();
+    // The live bloom-canvases are those inside 'livePage', the element that was cloned: the
+    // document can hold others outside it, such as the copy that the Motion tool's Preview shows.
+    public prepareCloneOfPageForSave(
+        livePage: HTMLElement,
+        clonedPage: HTMLElement,
+    ): void {
+        const liveBloomCanvases = Array.from(
+            livePage.getElementsByClassName(kBloomCanvasClass),
+        ) as HTMLElement[];
         const clonedBloomCanvases = Array.from(
             clonedPage.getElementsByClassName(kBloomCanvasClass),
         ) as HTMLElement[];
@@ -2657,7 +2666,7 @@ export class CanvasElementManager {
         // Comical takes one canvas out of each bloom-canvas's copy, but a drawing surface it has
         // forgotten can be another (see removeOrphanedDrawingSurfaces), and must not be saved.
         Array.from(
-            clonedPage.querySelectorAll("canvas.comical-generated"),
+            clonedPage.querySelectorAll(`canvas.${kComicalGeneratedClass}`),
         ).forEach((surface) => surface.remove());
     }
 
@@ -2674,7 +2683,7 @@ export class CanvasElementManager {
      */
     private removeOrphanedDrawingSurfaces(): void {
         Array.from(
-            document.getElementsByClassName("comical-generated"),
+            document.getElementsByClassName(kComicalGeneratedClass),
         ).forEach((surface) => {
             if (surface.tagName === "CANVAS") surface.remove();
         });
@@ -2876,45 +2885,18 @@ export class CanvasElementManager {
         );
     }
 
-    private isCanvasElementWithClass(
-        canvasElement: HTMLElement,
-        className: string,
-    ): boolean {
-        for (let i = 0; i < canvasElement.childElementCount; i++) {
-            const child = canvasElement.children[i] as HTMLElement;
-            if (child && child.classList.contains(className)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public isActiveElementPictureCanvasElement(): boolean {
         if (!this.activeElement) {
             return false;
         }
-        return this.isPictureCanvasElement(this.activeElement);
-    }
-
-    private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kImageContainerClass,
-        );
-    }
-
-    private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kVideoContainerClass,
-        );
+        return isPictureCanvasElement(this.activeElement);
     }
 
     public isActiveElementVideoCanvasElement(): boolean {
         if (!this.activeElement) {
             return false;
         }
-        return this.isVideoCanvasElement(this.activeElement);
+        return isVideoCanvasElement(this.activeElement);
     }
 
     // This method is called when the user "drops" a canvas element from a tool onto an image.
@@ -3123,6 +3105,8 @@ export class CanvasElementManager {
         this.removeDetachedTargets();
         if (page) {
             normalizeCoverImageDesignation(page);
+            // The deleted element may have been what made the page overflow (BL-17375).
+            OverflowChecker.UpdatePageOverflowMark(page);
         }
     }
 
