@@ -484,29 +484,38 @@ const releaseStartingLock = (lockPath) => {
 const launchTabCheckIntervalMs = 5000;
 
 // note: why the wait happens, for the timeout message. launchTerminalHandle: the Orca tab that
-// this call typed launchCommand into, if any. While go.mjs has not written its "starting"
-// record, that tab is read every few seconds; a shell that waits at a prompt of its own ends the
-// wait at once with what it asks.
+// this call typed launchCommand into, if any. That tab is read every few seconds; while go.mjs
+// has not written its "starting" record, a shell that waits at a prompt of its own ends the wait
+// at once with what it asks.
 const waitForLauncher = async (
     repoRoot,
     deadline,
     { note, launchTerminalHandle, launchCommand } = {},
 ) => {
+    // The timeout message quotes the last screen read here, so that no read runs past the deadline.
+    let lastScreen = null;
     let nextTabCheck = Date.now() + launchTabCheckIntervalMs;
     while (Date.now() < deadline) {
         const probe = await probeLauncher(repoRoot);
         if (probe.launcherFound) {
             return probe;
         }
+        const remainingMs = deadline - Date.now();
         if (
             launchTerminalHandle &&
-            !probe.starting &&
+            remainingMs > 0 &&
             Date.now() >= nextTabCheck
         ) {
             nextTabCheck = Date.now() + launchTabCheckIntervalMs;
-            const screen = readTerminalScreen(launchTerminalHandle);
+            const screen = readTerminalScreen(
+                launchTerminalHandle,
+                remainingMs,
+            );
+            lastScreen = screen ?? lastScreen;
             const prompt =
-                screen && findWaitingPrompt(screen.tail, screen.tailRows);
+                !probe.starting &&
+                screen &&
+                findWaitingPrompt(screen.tail, screen.tailRows);
             if (prompt) {
                 throw new Error(describeWaitingPrompt(prompt, launchCommand));
             }
@@ -514,9 +523,7 @@ const waitForLauncher = async (
         await sleep(1000);
     }
 
-    const tabRows = launchTerminalHandle
-        ? lastRows(readTerminalScreen(launchTerminalHandle)?.tail, 6)
-        : [];
+    const tabRows = lastRows(lastScreen?.tail, 6);
     throw new Error(
         `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.` +
             (tabRows.length

@@ -65,15 +65,15 @@ export const findWaitingPrompt = (tail, tailRows) => {
 };
 
 // The rendered screen of an Orca terminal, as `orca terminal read --screen` returns it, or null
-// when Orca cannot read it.
-export const readTerminalScreen = (handle) => {
+// when Orca cannot read it within timeoutMs (at most 15 s).
+export const readTerminalScreen = (handle, timeoutMs = 15000) => {
     try {
         const output = execFileSync(
             "orca",
             ["terminal", "read", "--terminal", handle, "--screen", "--json"],
             {
                 encoding: "utf8",
-                timeout: 15000,
+                timeout: Math.min(timeoutMs, 15000),
                 windowsHide: true,
                 stdio: ["ignore", "pipe", "ignore"],
             },
