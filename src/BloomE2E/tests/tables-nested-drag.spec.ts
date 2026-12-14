@@ -3,7 +3,7 @@
 //
 // A nested table gives its rows and columns no minimum size when it lays them out, because it
 // usually sits in a small cell. So the table library gives drags in a nested table a minimum of
-// their own, 5px, and a line inside the nested table stays the nested table's to drag even when it
+// their own, 12px, and a line inside the nested table stays the nested table's to drag even when it
 // lies on the nested table's outline. (Only the line at the end of the last row or column is the
 // outer table's.) Both rules are the library's (drag-to-resize.ts in bloom-table); this file
 // checks them where a person meets them.
@@ -96,10 +96,10 @@ for (const what of ["row", "column"] as const) {
                 );
                 expect(
                     await spaceAfterFirstTrack(page, what),
-                    `The nested table's second ${what} should keep a few pixels (5 CSS pixels ` +
-                        `at the page's zoom) when the line before it is dragged as far as it ` +
-                        `will go, so that it stays visible and its line can be grabbed.`,
-                ).toBeGreaterThan(2);
+                    `The nested table's second ${what} should keep 12 CSS pixels (at least 6 ` +
+                        `on screen at the page's zoom) when the line before it is dragged as far ` +
+                        `as it will go, so that it stays visible and its line can be grabbed.`,
+                ).toBeGreaterThan(6);
                 expect(
                     await getTableShape(page, kOuter),
                     "Sanity check: the drag should have resized only the nested table.",
