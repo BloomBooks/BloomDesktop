@@ -4,13 +4,14 @@
 // split-pane text box, rather than letting it hang over the row below, and marks the cell red.
 // When the row is given room again (Expand, Shrink, or a drag), the mark goes. A table's rows never add
 // up to more than its own box (BL-17166), so pulling its bottom edge outward neither pushes a row
-// past the box nor marks anything.
+// past the box nor marks anything. A cell whose text is cut off also gets a scroll bar, however
+// little is cut off (BL-17458).
 //
 // The tests are serial and share one book: each starts from the state the one before it left, so
 // the first failure is the one to read. Tables are a Pro-tier feature behind the "tables"
 // experiment; see tables-core.spec.ts for why the collection is given both this way.
 
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { waitForPageToSettle } from "../helpers/bookMaking";
 import {
@@ -53,6 +54,7 @@ import {
     typeInCell,
     waitForCellOverflowMarks,
 } from "../helpers/tables";
+import { waitForScrollBarOf } from "../helpers/textBoxScrollBars";
 import { undo } from "../helpers/undo";
 import { switchTab, withZoom } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
@@ -78,6 +80,34 @@ const COLUMN = 1;
 const SHRINK_ROW_BY = -50;
 // Far enough to give the two languages their room back.
 const GROW_ROW_BY = 120;
+
+// One paragraph that wraps onto two lines in a new table's column, which leaves room below it in
+// a new table's row. One paragraph, because bloom-player's leniency with a bubble is largest for a
+// bubble of one paragraph.
+const TWO_LINES = "Two short lines of text.";
+// How far, in lines, the scroll-bar test's drag leaves the text running past the bottom of its
+// box: well under the half line or more that bloom-player lets a bubble's text run past it without
+// a scroll bar, and well over the rounding of a drag to whole pixels.
+const LINES_PAST_THE_BOX = 0.3;
+
+/**
+ * How far the bottom of a cell's text is below the bottom of its text box, in lines (negative
+ * when the text has room to spare), and the height of a line in screen pixels.
+ */
+async function measureTextPastBox(
+    box: Locator,
+): Promise<{ linesPast: number; lineHeight: number }> {
+    return box.evaluate((element) => {
+        const paragraph = element.lastElementChild!;
+        const boxRect = element.getBoundingClientRect();
+        // The page is scaled, so convert CSS pixels to screen pixels.
+        const scale = boxRect.height / (element as HTMLElement).offsetHeight;
+        const lineHeight =
+            parseFloat(getComputedStyle(paragraph).lineHeight) * scale;
+        const past = paragraph.getBoundingClientRect().bottom - boxRect.bottom;
+        return { linesPast: past / lineHeight, lineHeight };
+    });
+}
 
 /**
  * Make a book whose Canvas page holds a new table, showing English and French, and type
@@ -610,6 +640,77 @@ test.describe("a box added or shown after the page loaded is checked as it is ty
                 languageCell,
                 { row: newRow, column: COLUMN },
             ]);
+        });
+    });
+
+    // A table is a canvas element, and bloom-player, which draws the scroll bars, is lenient with
+    // the text of a speech bubble, which is sized to fit its text: a bubble gets no scroll bar until
+    // its text runs more than about half a line past it. A cell is sized like any other text box,
+    // so its text gets a scroll bar as soon as any of it is cut off (BL-17458). Last in the file,
+    // because the drag marks a cell that the tests above do not expect.
+    test("a cell whose text runs a little past it gets a scroll bar", async ({
+        page,
+        step,
+    }) => {
+        // A cell no test above has typed in, in a row with no other text.
+        const scrollCell = { row: ROW + 1, column: 0 };
+        const box = await cellTextBox(
+            page,
+            scrollCell.row,
+            scrollCell.column,
+            "en",
+        );
+        const fit = await step(
+            "Fill the cell with text that fits, with no scroll bar",
+            async () => {
+                await typeInCell(
+                    page,
+                    scrollCell.row,
+                    scrollCell.column,
+                    "en",
+                    TWO_LINES,
+                );
+                const measured = await measureTextPastBox(box);
+                expect(
+                    measured.linesPast,
+                    "test setup: a new table's row should have room for the text",
+                ).toBeLessThan(0);
+                await waitForScrollBarOf(
+                    box,
+                    false,
+                    "The text box of a cell whose text fits",
+                );
+                return measured;
+            },
+        );
+        if (fit === undefined) throw new Error("The cell was never measured.");
+        const { linesPast, lineHeight } = fit;
+        await step(
+            "Drag the row's bottom boundary up into the text",
+            async () => {
+                await dragBoundary(
+                    page,
+                    "row",
+                    scrollCell.row,
+                    Math.round((linesPast - LINES_PAST_THE_BOX) * lineHeight),
+                );
+                const after = await measureTextPastBox(box);
+                expect(
+                    after.linesPast,
+                    "test setup: the drag should leave a little of the text past the box",
+                ).toBeGreaterThan(LINES_PAST_THE_BOX / 2);
+                expect(
+                    after.linesPast,
+                    "test setup: the drag should leave less than half a line past the box, or a bubble would get a scroll bar too",
+                ).toBeLessThan(0.5);
+            },
+        );
+        await step("Check the cell has a scroll bar", async () => {
+            await waitForScrollBarOf(
+                box,
+                true,
+                "The text box of a cell whose text runs a little past it",
+            );
         });
     });
 });
