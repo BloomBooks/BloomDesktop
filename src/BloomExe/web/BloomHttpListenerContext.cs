@@ -55,6 +55,11 @@ namespace Bloom.web
         /// A media element that seeks asks for the part of the file it seeks to.
         /// </summary>
         string Range { get; }
+
+        /// <summary>
+        /// The value of the named request header, or null if the request did not carry it.
+        /// </summary>
+        string GetHeader(string name);
         System.Uri Url { get; }
     }
 
@@ -86,6 +91,8 @@ namespace Bloom.web
         {
             get { return _actualRequest.Headers["Range"]; }
         }
+
+        public string GetHeader(string name) => _actualRequest.Headers[name];
 
         public bool HasEntityBody
         {

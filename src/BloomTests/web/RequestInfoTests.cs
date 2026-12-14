@@ -549,6 +549,9 @@ namespace BloomTests.web
             public string RawUrl { get; private set; }
             public string Referer { get; set; }
             public string Range { get; set; }
+
+            public string GetHeader(string name) => null;
+
             public Uri Url { get; private set; }
 
             public void SetRawUrl(string rawUrl)
