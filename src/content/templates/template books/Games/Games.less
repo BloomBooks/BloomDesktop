@@ -664,7 +664,9 @@
 @choice-marker-gap: 8px;
 @choice-marker-border: 3px;
 // A white check mark, drawn on a filled checkbox or on the corner check of a right answer.
-@check-mark: ~"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
+@check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+// The same check mark in Bloom's teal, for the author's corner check.
+@check-mark-teal: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%231d94a4' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
 // Applies @rules to the pseudo-element that draws the marker of the choice that & selects.
 // For a picture or video it is the choice's own ::before, centred on the choice's height.
@@ -779,6 +781,8 @@
 // make it right or wrong (choiceMarkerClicks.ts finds the click).
 @choice-corner-check-size: 22px;
 @choice-corner-check-inset: 4px;
+// The author's controls use Bloom's teal, as the canvas element handles do, not the game theme.
+@choice-corner-check-color: #1d94a4;
 .drag-activity-start .bloom-page[data-activity="multiple-choice"] {
     .game-choice {
         .choice-marker({
@@ -804,18 +808,24 @@
         left: @choice-corner-check-inset;
         width: @choice-corner-check-size;
         height: @choice-corner-check-size;
-        border: 2px solid var(--game-selected-checkbox-bg-color, #0058cc);
+        border: 2px solid @choice-corner-check-color;
         border-radius: 50%;
         background: white;
         box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
         z-index: 2;
         cursor: pointer;
     }
+    // When the reader may choose several answers, the corner control is a checkbox.
+    &[data-choice-mode="multiple"][data-show-choice-markers="false"]:hover
+        .game-choice::before {
+        border-radius: 4px;
+    }
     &[data-show-choice-markers="false"]:hover
         .game-choice.game-choice-correct::before {
+        border-color: @choice-corner-check-color;
         background:
-            @check-mark center / 75% no-repeat,
-            var(--game-selected-checkbox-bg-color, #0058cc);
+            @check-mark-teal center / 80% no-repeat,
+            white;
     }
 }
 

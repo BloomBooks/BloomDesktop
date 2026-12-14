@@ -2,8 +2,8 @@
 <path d="M0 25.6271L0 406.373C0 420.526 11.4805 432 25.6425 432L681.358 432C695.519 432 707 420.526 707 406.373V25.6271C707 11.4737 695.519 0 681.358 0L25.6425 0C11.4805 0 0 11.4737 0 25.6271Z" fill="white"/>
 <path d="M0 410.605C0 422.42 9.60337 432 21.4487 432H685.551C697.394 432 707 422.42 707 410.605V21.3951C707 9.57938 697.394 0 685.551 0H21.4487C9.60337 0 0 9.57938 0 21.3951V410.605ZM59.1982 389.21V42.79H623.153V389.21H59.1982Z" fill="#848484"/>
 <circle cx="663" cy="216" r="23" fill="white"/>
-<rect x="59.2" y="42.79" width="563.95" height="60" fill="#0058CC"/>
-<rect x="220" y="64" width="244" height="16" rx="8" fill="white"/>
+
+<g transform="translate(0 0)">
 <circle cx="110" cy="170" r="18" stroke="#0058CC" stroke-width="6"/>
 <circle cx="110" cy="170" r="9" fill="#0058CC"/>
 <rect x="144" y="161" width="160" height="18" rx="9" fill="#0058CC"/>
@@ -13,6 +13,5 @@
 <rect x="144" y="251" width="140" height="18" rx="9" fill="#0058CC"/>
 <circle cx="370" cy="260" r="18" stroke="#0058CC" stroke-width="6"/>
 <rect x="404" y="251" width="170" height="18" rx="9" fill="#0058CC"/>
-<rect x="530" y="330" width="72" height="44" rx="6" fill="#0058CC"/>
-<path d="M551 352L562 363L582 341" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
 </svg>

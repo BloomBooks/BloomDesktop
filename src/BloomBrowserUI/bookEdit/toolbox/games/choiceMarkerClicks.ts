@@ -85,11 +85,9 @@ function findChoiceWithMarkerAtEvent(
     if (event.button !== 0) {
         return undefined;
     }
-    const target = event.target as Element | null;
-    // A canvas element's handles and toolbar lie over it; a press on them is theirs.
-    if (target?.closest?.(".bloom-ui")) {
-        return undefined;
-    }
+    // A selected choice's corner resize handle partly covers its corner check. A press on the
+    // check still goes to the check, so this does not give way to the handles (.bloom-ui); the
+    // handle can still be dragged by its part outside the check.
     const doc = (event.currentTarget as Window).document;
     const page = doc.querySelector<HTMLElement>(
         `.bloom-page[data-activity="${kMultipleChoiceActivity}"]`,
