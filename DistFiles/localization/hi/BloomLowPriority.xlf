@@ -992,6 +992,11 @@ This version is specific to the Pashto language and used for digital publishing.
         <target xml:lang="hi" state="needs-translation">Supports full-bleed cover color with images, adds a specific graphic tied to the grade level, which we get from the chosen bookshelf.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description</note>
       </trans-unit>
+      <trans-unit id="BookProcessor.UpdateFailedContinuing" translate="no">
+        <source xml:lang="en">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</source>
+        <target xml:lang="hi" state="needs-translation">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</target>
+        <note>ID: BookProcessor.UpdateFailedContinuing</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>
