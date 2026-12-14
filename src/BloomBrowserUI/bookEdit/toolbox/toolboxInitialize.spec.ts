@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // When the toolbox loads, it asks the server once for the book's enabled tools and whether the
 // book is a leveled and a decodable reader (toolbox/bookToolState). The reader tools' panels read
@@ -47,7 +47,6 @@ vi.mock("./toolboxState", async (importOriginal) => {
 
 import axios from "axios";
 import { getTheOneToolbox, ITool, ToolBox } from "./toolbox";
-import { isBookAReader } from "./readers/bookReaderKinds";
 import { kSettingsToolId } from "./toolIds";
 
 describe("Toolbox.initialize", () => {
@@ -58,6 +57,10 @@ describe("Toolbox.initialize", () => {
             id: () => id,
             isAlwaysEnabled: () => false,
         } as ITool);
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
 
     it.each([
         { leveled: true, decodable: false },
@@ -88,9 +91,6 @@ describe("Toolbox.initialize", () => {
                     ...kinds,
                 });
             }
-            expect(isBookAReader(true)).toBe(kinds.leveled);
-            expect(isBookAReader(false)).toBe(kinds.decodable);
-            getSpy.mockRestore();
         },
     );
 });

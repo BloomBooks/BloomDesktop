@@ -33,7 +33,7 @@ import { getTheOneReaderToolsModel, MarkupType } from "./readerToolsModel";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
 import { DecodableReaderTool } from "./decodableReader/decodableReaderTool";
 import { LeveledReaderTool } from "./leveledReader/leveledReaderTool";
-import { initializeBookReaderKinds, setBookIsReader } from "./bookReaderKinds";
+import { setBookReaderKinds, setBookIsReader } from "./bookReaderKinds";
 
 /** Settings with three stages and three levels, so that either tool has something to show. */
 function makeSynphony(): ReadersSynphonyWrapper {
@@ -154,7 +154,7 @@ describe.each(kTools)("the $name panel", (t) => {
         );
     };
     const bookIs = (isReader: boolean) =>
-        initializeBookReaderKinds({
+        setBookReaderKinds({
             leveled: t.isForLeveled && isReader,
             decodable: !t.isForLeveled && isReader,
         });
@@ -352,7 +352,7 @@ describe("the level and stage on the page being edited", () => {
     });
 
     it("follow the level the user picks, so a branding can draw it (BL-16775)", () => {
-        initializeBookReaderKinds({ leveled: true, decodable: false });
+        setBookReaderKinds({ leveled: true, decodable: false });
         pageArrives(
             "leveled-reader",
             'data-leveledreaderlevel="1" data-decodablestage="0"',
@@ -367,7 +367,7 @@ describe("the level and stage on the page being edited", () => {
     });
 
     it("show the stage in the xmatter when the book is both kinds of reader, and the level once it is only leveled", () => {
-        initializeBookReaderKinds({ leveled: true, decodable: true });
+        setBookReaderKinds({ leveled: true, decodable: true });
         pageArrives("leveled-reader decodable-reader");
         const model = getTheOneReaderToolsModel();
         model.levelNumber = 2;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { postBoolean } from "../../../utils/bloomApi";
+import { makeListeners } from "../../../utils/listeners";
 import { getPageIframeBody } from "../../../utils/shared";
 
 /**
@@ -21,7 +22,7 @@ import { getPageIframeBody } from "../../../utils/shared";
 type ReaderKinds = { leveled: boolean; decodable: boolean };
 
 let bookIs: ReaderKinds | undefined;
-const listeners = new Set<() => void>();
+const listeners = makeListeners();
 
 // The switches' POSTs, each sent only after the one before it has come back. The server takes
 // requests waiting for its lock in no particular order, so two quick flips of a switch sent
@@ -32,36 +33,29 @@ function kindOf(isForLeveled: boolean): keyof ReaderKinds {
     return isForLeveled ? "leveled" : "decodable";
 }
 
-function subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-}
-
 /**
- * Fill the toolbox's copy from what the server said when the toolbox loaded. Tests also call this
- * to set the book up.
+ * Set the toolbox's copy: from what the server said when the toolbox loaded, and from a switch.
+ * Tests also call this to set the book up.
  */
-export function initializeBookReaderKinds(kinds: ReaderKinds): void {
-    setBookIs(kinds);
-}
-
-function setBookIs(kinds: ReaderKinds): void {
+export function setBookReaderKinds(kinds: ReaderKinds): void {
     bookIs = { ...kinds };
-    listeners.forEach((listener) => listener());
+    listeners.notify();
 }
 
 /** Whether the book being edited is a leveled reader (or a decodable one). */
 export function isBookAReader(isForLeveled: boolean): boolean {
     if (!bookIs)
         throw new Error(
-            "Something asked whether the book is a reader before the toolbox heard from the server (initializeBookReaderKinds).",
+            "Something asked whether the book is a reader before the toolbox heard from the server (setBookReaderKinds).",
         );
     return bookIs[kindOf(isForLeveled)];
 }
 
 /** isBookAReader for a React component, which re-renders when a switch changes the answer. */
 export function useIsBookAReader(isForLeveled: boolean): boolean {
-    return useSyncExternalStore(subscribe, () => isBookAReader(isForLeveled));
+    return useSyncExternalStore(listeners.listen, () =>
+        isBookAReader(isForLeveled),
+    );
 }
 
 /**
@@ -78,7 +72,7 @@ export function setBookIsReader(
     stageNumber: number,
 ): void {
     const kind = kindOf(isForLeveled);
-    setBookIs({ ...bookIs!, [kind]: enabled });
+    setBookReaderKinds({ ...bookIs!, [kind]: enabled });
     applyBookReaderStateToPage(levelNumber, stageNumber);
     switchPostsInOrder = switchPostsInOrder.then(() =>
         postBoolean(`toolbox/${kind}`, enabled),
@@ -108,10 +102,8 @@ export function applyBookReaderStateToPage(
     if (!page) return;
     const leveledOn = isBookAReader(true);
     const decodableOn = isBookAReader(false);
-    if (page.classList.contains("leveled-reader") !== leveledOn)
-        page.classList.toggle("leveled-reader", leveledOn);
-    if (page.classList.contains("decodable-reader") !== decodableOn)
-        page.classList.toggle("decodable-reader", decodableOn);
+    page.classList.toggle("leveled-reader", leveledOn);
+    page.classList.toggle("decodable-reader", decodableOn);
     setAttributeIfDifferent(
         page,
         "data-leveledreaderlevel",

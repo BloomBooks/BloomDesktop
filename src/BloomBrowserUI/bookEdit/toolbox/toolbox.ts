@@ -17,7 +17,7 @@ import {
 } from "./games/gamePlayMode";
 import { isLongPressEvaluating } from "../longPressShared";
 import { configurePageEditingHandlers } from "./pageEditingMarkup";
-import { initializeBookReaderKinds } from "./readers/bookReaderKinds";
+import { setBookReaderKinds } from "./readers/bookReaderKinds";
 import {
     callOnBlur,
     setExtraFunctionToHandleBlurTasks,
@@ -370,7 +370,7 @@ export class ToolBox {
         wrapAxios(
             this.getBookToolState().then((bookToolState) => {
                 // Before any tool is offered, so no reader tool panel renders without knowing.
-                initializeBookReaderKinds({
+                setBookReaderKinds({
                     leveled: bookToolState.data.isLeveledReader,
                     decodable: bookToolState.data.isDecodableReader,
                 });

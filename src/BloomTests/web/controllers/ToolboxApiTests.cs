@@ -1,4 +1,3 @@
-using System.IO;
 using System.Linq;
 using Bloom.Api;
 using Bloom.Book;
@@ -6,10 +5,8 @@ using Bloom.Collection;
 using Bloom.Edit;
 using Bloom.SafeXml;
 using BloomTests.web.controllers;
-using Moq;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
-using SIL.IO;
 
 namespace BloomTests.web
 {
@@ -138,23 +135,13 @@ namespace BloomTests.web
                 $"<html><head><meta charset='UTF-8'></meta></head><body class='{bodyClasses}'>"
                     + "<div class='bloom-page numberedPage' id='page1'></div></body></html>"
             );
-            var storage = CreateMockStorage(new HtmlDom(doc));
+            var storage = ReadersApiTests.CreateMockStorage(
+                new HtmlDom(doc),
+                nameof(ToolboxApiTests)
+            );
             var book = new Bloom.Book.Book(storage.Object.BookInfo, storage.Object);
             _bookSelection.SelectBook(book);
             return book;
-        }
-
-        private static Mock<IBookStorage> CreateMockStorage(HtmlDom htmlDom)
-        {
-            var folderPath = Path.Combine(Path.GetTempPath(), nameof(ToolboxApiTests));
-            var storage = new Mock<IBookStorage>();
-            storage.Setup(x => x.GetLooksOk()).Returns(true);
-            storage.SetupGet(x => x.Dom).Returns(htmlDom);
-            storage.SetupGet(x => x.Key).Returns("testkey");
-            storage.Setup(x => x.GetFileLocator()).Returns(new Mock<IFileLocator>().Object);
-            storage.SetupGet(x => x.FolderPath).Returns(folderPath);
-            storage.SetupGet(x => x.BookInfo).Returns(new BookInfo(folderPath, true));
-            return storage;
         }
     }
 }
