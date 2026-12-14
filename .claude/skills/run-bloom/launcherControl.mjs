@@ -533,6 +533,11 @@ const waitForLauncher = async (
         launchTerminalHandle && finalReadMs > 0
             ? readTerminalScreen(launchTerminalHandle, finalReadMs)
             : null;
+    // A launcher that appeared while the tab was read is not a timeout.
+    const lastProbe = await probeLauncher(repoRoot);
+    if (lastProbe.launcherFound) {
+        return lastProbe;
+    }
     const tabRows = lastRows((finalScreen ?? lastScreen)?.tail, 6);
     throw new Error(
         `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.` +
