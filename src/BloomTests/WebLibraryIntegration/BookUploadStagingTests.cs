@@ -14,8 +14,8 @@ namespace BloomTests.WebLibraryIntegration
     public class BookUploadStagingTests
     {
         /// <summary>
-        /// BL-17202: a book grid carries L1's lang, the language of the titles of its book buttons,
-        /// so its CSS rules give the titles L1's font. When L1 is not uploaded, the staged book must keep the grid and the CSS rules
+        /// BL-17202: a book grid carries L1's lang only so that the titles of its book buttons get
+        /// L1's font. When L1 is not uploaded, the staged book must keep the grid and the CSS rules
         /// for its lang, while the rules for other languages that are not uploaded go.
         /// </summary>
         [Test]

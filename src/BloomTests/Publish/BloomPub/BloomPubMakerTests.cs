@@ -2594,9 +2594,9 @@ namespace BloomTests.Publish.BloomPub
         /// BL-17202: a "Page with Simple Book Grid" page has no text, only its book buttons,
         /// each a picture and a title. The page must still reach the BloomPUB, with the
         /// buttons' pictures, since the buttons are the point of the page. The grid carries
-        /// the lang of L1, the language of its button titles, but its buttons are links that
-        /// work in any language, so it must survive when L1 is not among the published
-        /// languages.
+        /// the lang of L1 only so that the button titles get L1's font, so it must survive
+        /// when L1 is not among the published languages, as it is not when the book has no
+        /// L1 text.
         /// </summary>
         [TestCase("xyz")]
         [TestCase("en")]

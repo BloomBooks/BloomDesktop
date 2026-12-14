@@ -680,15 +680,6 @@ namespace Bloom.Book
         public static string kCanvasElementClass = "bloom-canvas-element";
         public static string kBloomCanvasClass = "bloom-canvas";
         public static string kBloomCanvasSelector = "." + kBloomCanvasClass;
-
-        /// <summary>
-        /// The class of the grid of book buttons on a book grid page. The grid carries the lang of L1,
-        /// because the titles of its book buttons are L1 text, but its buttons are the page's links
-        /// to other books, so language pruning keeps it and its style rules whatever languages are
-        /// published.
-        /// </summary>
-        internal const string kLinkGridClass = "bloom-link-grid";
-
         public static string kBackgroundImageClass = "bloom-backgroundImage";
         public static string kImageContainerClass = "bloom-imageContainer";
 
@@ -1217,8 +1208,7 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// Returns the bloom-editable divs, and the grids of book buttons (whose titles are text in the
-        /// grid's language; see kLinkGridClass), that have valid (e.g. non-empty) language attributes on them.
+        /// Returns the bloom-editable divs that have valid (e.g. non-empty) language attributes on them.
         /// Ignores divs that are under bloom-ignoreChildrenForBookLanguageList
         /// </summary>
         /// <param name="includeXMatter">True to include divs in xmatter pages, false to exclude them</param>
@@ -1249,7 +1239,6 @@ namespace Bloom.Book
                 .Where(div =>
                     div.GetAttribute("class")
                         .IndexOf("bloom-editable", StringComparison.InvariantCulture) >= 0
-                    || div.HasClass(kLinkGridClass)
                 )
                 .Where(div => HtmlDom.IsLanguageValid(div.GetAttribute("lang")));
 
