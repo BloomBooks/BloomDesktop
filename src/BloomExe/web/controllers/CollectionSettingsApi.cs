@@ -142,6 +142,12 @@ namespace Bloom.web.controllers
                                 branding = (string)o["branding"];
                                 layout = (string)o["layout"];
                                 xmatter = (string)o["xmatter"];
+                                // Optional: turn the collection's "Made with Bloom" QR code on
+                                // or off in memory only (never saved), so a survey can show a
+                                // branding's badge both ways.
+                                var showQrCode = (bool?)o["showQrCode"];
+                                if (showQrCode.HasValue)
+                                    _collectionSettings.ShowBlorgLanguageQrCode = showQrCode.Value;
                             }
                             else
                             {

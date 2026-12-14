@@ -304,3 +304,13 @@ content-copy steps the tests need.
   holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
   `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
   its own test host, or say that an orphan is still holding the tree.
+
+## 2026-12-14 — branding-report control panel fails with `selectBook -> HTTP 503` when `--book` has forward slashes
+- **Cut:** `capture-core.mjs` sends `path.dirname(--book)` as the `collection-id`. Bloom matches
+  that id against the open collection's folder written with backslashes, so
+  `C:/Users/.../LZB-Branding` gets HTTP 503 while `C:\Users\...\LZB-Branding` gets 200. Starting
+  `control.mjs` from Git Bash with a `/`-style path is the easy way to hit it.
+- **Workaround:** pass `--book` as a Windows path with backslashes.
+- **Idea:** have `capture-core.mjs` run the book path through `path.win32.normalize` (or
+  `path.resolve`) before taking its folder.
+- **Context:** BL-17461, restarting the panel for Little Zebra back covers.
