@@ -5,6 +5,7 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     rmSync,
     utimesSync,
@@ -52,6 +53,10 @@ test("ensurePageSizesLookup writes the lookup when output/browser lacks it", () 
         assert.equal(ensurePageSizesLookup(root, quiet), true);
         const lookup = JSON.parse(readFileSync(lookupOf(root), "utf8"));
         assert.ok(lookup.sizesInMillimeters.A5Portrait);
+        // The generator writes a file of its own and renames it, leaving nothing else behind.
+        assert.deepEqual(readdirSync(path.dirname(lookupOf(root))), [
+            "pageSizesLookup.json",
+        ]);
         assert.ok(
             existsSync(
                 path.join(root, "src/content/bookLayout/page-size-mixin.less"),
