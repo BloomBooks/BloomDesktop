@@ -2820,6 +2820,39 @@ export async function getCellTextDirection(
 }
 
 /**
+ * Which side of one language's box in a cell its text sits against, as a person sees it: "left",
+ * "right", or "centered" when the space on each side is about the same. Measured from where the
+ * browser draws the first paragraph's text, so it does not matter whether a style or the box's
+ * direction put it there. The text must be shorter than a line, or it fills the line and touches
+ * both sides.
+ */
+export async function getCellTextSide(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<"left" | "right" | "centered"> {
+    const box = await cellTextBox(page, row, column, languageTag, tableIndex);
+    return box.evaluate((element) => {
+        const paragraph = element.querySelector("p") ?? element;
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        const text = range.getBoundingClientRect();
+        if (text.width === 0)
+            throw new Error(
+                "The box has no text drawn, so there is no side for it to sit against.",
+            );
+        const line = paragraph.getBoundingClientRect();
+        const style = getComputedStyle(paragraph);
+        const left = text.left - (line.left + parseFloat(style.paddingLeft));
+        const right = line.right - parseFloat(style.paddingRight) - text.right;
+        if (Math.abs(left - right) < 3) return "centered";
+        return left < right ? "left" : "right";
+    });
+}
+
+/**
  * The languages whose text a reader sees in one cell of the first table of a page in `frame`, in
  * the order they are drawn. Written for the BloomPUB preview, whose frame is bloom-player showing
  * the book: a language counts only when its box is really drawn there, with a size, so one that

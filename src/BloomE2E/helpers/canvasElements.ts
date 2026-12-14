@@ -1881,6 +1881,61 @@ export async function chooseCanvasElementLanguage(
     ).toHaveAttribute("lang", languageTag, { timeout: slowed(15000) });
 }
 
+/**
+ * The names that the selected canvas element's Language submenu offers, in order. Opens the
+ * submenu, reads it, and shuts the menus again with Escape.
+ */
+export async function getCanvasElementLanguageChoices(
+    page: Page,
+): Promise<string[]> {
+    const languageMenu = "EditTab.Toolbox.ComicTool.Options.Language";
+    await openCanvasElementSubmenu(page, languageMenu);
+    const names = (
+        await canvasElementSubmenu(page, languageMenu)
+            .getByRole("menuitem")
+            .allInnerTexts()
+    ).map((label) => label.trim());
+    // Escape on the topmost menu closes it, and an MUI menu answers Escape only when it is the
+    // topmost one. Whether the submenu's Escape also shuts the menu varies, so press Escape on
+    // whatever menu is still showing until none is.
+    const frame = editablePageFrame(page);
+    await expect
+        .poll(
+            async () => {
+                const count = await getOpenCanvasElementMenuCount(page);
+                if (count > 0)
+                    await frame
+                        .locator(MENU)
+                        .last()
+                        .press("Escape", { timeout: slowed(2000) })
+                        .catch(() => undefined);
+                return count;
+            },
+            {
+                timeout: slowed(15000),
+                message: "Escape did not shut the canvas element's menus.",
+            },
+        )
+        .toBe(0);
+    return names;
+}
+
+/**
+ * Make all the text in the box that the selected canvas element is showing bold, with Control+B
+ * as a person does, and wait until the box shows bold text. Bold comes from the box's CKEditor, so
+ * this fails for a box that has none.
+ */
+export async function makeCanvasElementTextBold(page: Page): Promise<void> {
+    const box = shownTextBoxOfActiveElement(page);
+    await realClick(box);
+    await box.press("Control+a");
+    await box.press("Control+b");
+    await expect(
+        box.locator("strong, b").first(),
+        "Control+B should have made the canvas element's text bold.",
+    ).toBeVisible({ timeout: slowed(15000) });
+}
+
 /** One language's box of a canvas element's text, as getCanvasElementTextBoxes reports it. */
 export interface ICanvasTextBox {
     /** The box's language tag, e.g. "ar". The never-edited template box is "z". */

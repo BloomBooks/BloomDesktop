@@ -8,10 +8,18 @@
 import { expect, test } from "../fixtures/bloomTest";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
+    chooseAlignment,
+    closeFormatDialog,
+    openFormatDialog,
+    showFormatDialogTab,
+} from "../helpers/formatDialog";
+import {
     cellTextBox,
     clickCell,
+    clickCellText,
     clickTableMenuCommand,
     getCellLanguages,
+    getCellTextSide,
     getTableShape,
     getCellTextDirection,
     makeBookWithTableOnCanvasPage,
@@ -64,6 +72,36 @@ test("a right-to-left language ticked for a cell runs right to left before the p
         // A box a person can type in, not only one that is drawn.
         await typeInCell(page, 0, 0, "ar", "تفاحة");
     });
+
+    // The Format dialog works out the box's style from the box's language and direction, so a box
+    // that page load did not set up has to give it the same answers as one that it did.
+    await step(
+        "Align the new Arabic box left and then right in the Format dialog, before the page is loaded again",
+        async () => {
+            // A cell centers its text until it is told otherwise, so Align Left has to move it.
+            expect(
+                await getCellTextSide(page, 0, 0, "ar"),
+                "The Arabic text should not already be against the left side, or Align Left " +
+                    "proves nothing.",
+            ).not.toBe("left");
+            for (const side of ["left", "right"] as const) {
+                await clickCellText(page, 0, 0, "ar");
+                await openFormatDialog(page);
+                try {
+                    await showFormatDialogTab(page, "paragraph");
+                    await chooseAlignment(page, side);
+                } finally {
+                    await closeFormatDialog(page);
+                }
+                await expect
+                    .poll(async () => getCellTextSide(page, 0, 0, "ar"), {
+                        message: `Align ${side} should have moved the Arabic text to the ${side}.`,
+                        timeout: slowed(15000),
+                    })
+                    .toBe(side);
+            }
+        },
+    );
 
     await step("Add a row below with the row's menu", async () => {
         // A row added below copies the settings of the row it was added beside. bloom-table gives
