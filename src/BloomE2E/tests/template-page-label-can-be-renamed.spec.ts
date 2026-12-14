@@ -20,6 +20,7 @@ import {
     typeInGroup,
 } from "../helpers/bookMaking";
 import { readPagesOnDisk } from "../helpers/bookHtml";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "template-page-label", languages: ["en"] },
@@ -41,7 +42,7 @@ test("a template page's label can be clicked and renamed [BL-17185]", async ({
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const templateFolder = await step(
         "Make a template with Template Starter and give it a title",
@@ -150,7 +151,7 @@ test("a template page's label can be clicked and renamed [BL-17185]", async ({
                         (p) => p.id === labelledPageId,
                     )?.label,
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "the template's file never held the label typed for its page",
                 },
