@@ -60,7 +60,7 @@ const assetRedirects: Array<{
  * whose Less changed. A stylesheet that is still missing afterwards stops the server from
  * starting, rather than letting every request for it get a 404.
  */
-const ensureStylesheetsAreBuilt = async () => {
+async function ensureStylesheetsAreBuilt() {
     await compileLessFiles();
     const missing = assetRedirects
         .filter((entry) => !existsSync(entry.filePath))
@@ -70,7 +70,7 @@ const ensureStylesheetsAreBuilt = async () => {
             `Component tester: compiling the Less did not produce ${missing.join(", ")}.`,
         );
     }
-};
+}
 
 const tryServeStaticAsset = (
     req: import("node:http").IncomingMessage,
