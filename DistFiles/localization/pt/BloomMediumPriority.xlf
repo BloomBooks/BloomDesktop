@@ -2299,6 +2299,16 @@
         <target xml:lang="pt-PT" state="final">Nenhum resultado encontrado</target>
         <note>ID: ImageLibrary.NoMatchesFound</note>
       </trans-unit>
+      <trans-unit id="Account.SignInToUseFeature">
+        <source xml:lang="en">To use this feature you need to be signed into Bloom.</source>
+        <target xml:lang="pt-PT" state="translated">Para usar este recurso, você precisa fazer login no Bloom.</target>
+        <note>ID: Account.SignInToUseFeature</note>
+      </trans-unit>
+      <trans-unit id="Account.SignIn">
+        <source xml:lang="en">Sign In</source>
+        <target xml:lang="pt-PT" state="translated">Fazer login</target>
+        <note>ID: Account.SignIn</note>
+      </trans-unit>
       <trans-unit id="ImageLibrary.PhotogrIllustrator" approved="yes">
         <source xml:lang="en">Photographer/Illustrator:</source>
         <target xml:lang="pt-PT" state="final">Fotógrafo/Ilustrador:</target>
