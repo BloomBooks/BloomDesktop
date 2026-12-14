@@ -84,6 +84,7 @@ import {
     getTableEditingMarkup,
     getTableShape,
     closeAnyMenu,
+    makeTableInCell,
     measureChrome,
     measureTable,
     rightClickCell,
@@ -1103,17 +1104,7 @@ test.describe("more ways to use a table", () => {
 
     test("holds a table inside a cell", async ({ page, step }) => {
         await step("Turn a cell into a table", async () => {
-            await setCellContentType(page, 0, 1, "table");
-            await expect
-                .poll(async () => getTableCount(page), {
-                    message:
-                        "Choosing the table content type should have made a table inside the " +
-                        "cell.",
-                })
-                .toBe(2);
-            // The inner table comes second in the document, so it is table 1, and the library
-            // rather than Bloom is what attached it.
-            await waitForNestedTableAttached(page, 1);
+            await makeTableInCell(page, 0, 1);
         });
 
         await step("Check the inner table, and type in it", async () => {
