@@ -992,6 +992,11 @@ Esta versão é específica para a língua pashto e destina-se à publicação d
         <target xml:lang="pt-PT" state="final">Suporta a cor da capa cheia com imagens, adiciona uma gráfica específica ligada ao nível do ensino, que recebemos da estante escolhida.</target>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Uzbekistan 2023.Description</note>
       </trans-unit>
+      <trans-unit id="BookProcessor.UpdateFailedContinuing" translate="no">
+        <source xml:lang="en">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Bloom could not finish bringing this book up to date. You can carry on, but some pages may not look right, including in anything you publish or share from this book. Bloom will try the update again later.</target>
+        <note>ID: BookProcessor.UpdateFailedContinuing</note>
+      </trans-unit>
     </body>
   </file>
 </xliff>
