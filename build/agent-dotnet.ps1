@@ -29,51 +29,60 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $key = if ($env:CLAUDE_CODE_SESSION_ID) { $env:CLAUDE_CODE_SESSION_ID } else { "shell-$PID" }
 $scratch = Join-Path $repoRoot "output/agent/$key"
 
+# One terminal can run two commands at once (a test run in the background and a build),
+# and a test host locks the assemblies that it loaded. So claim a tree that no other
+# command uses: output/agent/<key>-2 (or -3, ...) when this one is in use. See
+# agent-dotnet-tree.ps1. The claim is released in the finally block at the end.
+$scratch = & (Join-Path $PSScriptRoot 'agent-dotnet-tree.ps1') -BaseDir $scratch -OwnerPid $PID
+if ($LASTEXITCODE -ne 0 -or -not $scratch) { exit 1 }
+
 Write-Host "[agent-dotnet] isolated build dir: $scratch"
 
-# OutDir must be a global -p: (see Directory.Build.props). Apphost suppression used to
-# be a global here too, but it has to vary per project — WebView2PdfMaker's apphost is
-# the BloomPdfMaker.exe the PDF tests shell out to — so it now lives in
-# Directory.Build.props, which a global property would have overridden.
-$env:BLOOM_AGENT_BUILD_DIR = $scratch
-
-# For everything except `test`, dotnet's own exit code is the whole story.
-if ($args.Count -eq 0 -or $args[0] -ne 'test') {
-    & dotnet @args "-p:OutDir=$scratch/bin/"
-    exit $LASTEXITCODE
-}
-
-$markersFile = Join-Path $PSScriptRoot 'test-abort-markers.txt'
-if (-not (Test-Path $markersFile)) {
-    Write-Host "[agent-dotnet] cannot find $markersFile, so a truncated test run could not be detected"
-    exit 1
-}
-
-$log = Join-Path ([System.IO.Path]::GetTempPath()) "agent-dotnet-test-$PID.log"
-
-# stderr is merged in because that is where the runtime prints the crash banners we look
-# for. In Windows PowerShell that redirection wraps each stderr line in an ErrorRecord,
-# which under $ErrorActionPreference='Stop' would end the script; hence Continue for the
-# duration, and the stringify step so what reaches the console and the log is plain text.
-$ErrorActionPreference = 'Continue'
-& dotnet @args "-p:OutDir=$scratch/bin/" 2>&1 |
-    ForEach-Object {
-        # An ErrorRecord here is just a line dotnet wrote to stderr. Take its message rather than
-        # letting PowerShell format it, which for some of them yields the useless string
-        # "System.Management.Automation.RemoteException" -- and a crash banner turned into that
-        # would be a marker we could no longer match.
-        if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ }
-    } | Tee-Object -FilePath $log
-$status = $LASTEXITCODE
-# $LASTEXITCODE is never assigned if dotnet could not be launched at all -- not on PATH in this
-# terminal, say -- because then nothing ran to set it. That leaves $status $null, and PowerShell
-# turns `exit $null` into exit code 0: this script would announce a failed run and hand its caller
-# a success. Which is the exact hazard it exists to remove. (The bash twin cannot have this hole;
-# PIPESTATUS[0] is always a number.)
-if ($null -eq $status) { $status = 1 }
-$ErrorActionPreference = 'Stop'
-
+# The test branch below sets this; $null keeps a $log from the caller's scope from being deleted.
+$log = $null
 try {
+    # OutDir must be a global -p: (see Directory.Build.props). Apphost suppression used to
+    # be a global here too, but it has to vary per project — WebView2PdfMaker's apphost is
+    # the BloomPdfMaker.exe the PDF tests shell out to — so it now lives in
+    # Directory.Build.props, which a global property would have overridden.
+    $env:BLOOM_AGENT_BUILD_DIR = $scratch
+
+    # For everything except `test`, dotnet's own exit code is the whole story.
+    if ($args.Count -eq 0 -or $args[0] -ne 'test') {
+        & dotnet @args "-p:OutDir=$scratch/bin/"
+        exit $LASTEXITCODE
+    }
+
+    $markersFile = Join-Path $PSScriptRoot 'test-abort-markers.txt'
+    if (-not (Test-Path $markersFile)) {
+        Write-Host "[agent-dotnet] cannot find $markersFile, so a truncated test run could not be detected"
+        exit 1
+    }
+
+    $log = Join-Path ([System.IO.Path]::GetTempPath()) "agent-dotnet-test-$PID.log"
+
+    # stderr is merged in because that is where the runtime prints the crash banners we look
+    # for. In Windows PowerShell that redirection wraps each stderr line in an ErrorRecord,
+    # which under $ErrorActionPreference='Stop' would end the script; hence Continue for the
+    # duration, and the stringify step so what reaches the console and the log is plain text.
+    $ErrorActionPreference = 'Continue'
+    & dotnet @args "-p:OutDir=$scratch/bin/" 2>&1 |
+        ForEach-Object {
+            # An ErrorRecord here is just a line dotnet wrote to stderr. Take its message rather than
+            # letting PowerShell format it, which for some of them yields the useless string
+            # "System.Management.Automation.RemoteException" -- and a crash banner turned into that
+            # would be a marker we could no longer match.
+            if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { [string]$_ }
+        } | Tee-Object -FilePath $log
+    $status = $LASTEXITCODE
+    # $LASTEXITCODE is never assigned if dotnet could not be launched at all -- not on PATH in this
+    # terminal, say -- because then nothing ran to set it. That leaves $status $null, and PowerShell
+    # turns `exit $null` into exit code 0: this script would announce a failed run and hand its caller
+    # a success. Which is the exact hazard it exists to remove. (The bash twin cannot have this hole;
+    # PIPESTATUS[0] is always a number.)
+    if ($null -eq $status) { $status = 1 }
+    $ErrorActionPreference = 'Stop'
+
     # Match against the output with the indentation taken off the front of every line. That is what
     # lets the markers file anchor its patterns with a plain ^ and mean the same thing here as it
     # does to grep -E in the bash twin -- writing "start of line, then optional whitespace" is the
@@ -130,5 +139,10 @@ try {
     Write-Host "[agent-dotnet] test run completed. $summary"
 }
 finally {
-    Remove-Item $log -ErrorAction SilentlyContinue
+    if ($log) { Remove-Item $log -ErrorAction SilentlyContinue }
+    # Only while the claim is still ours: a later command may have taken the tree over.
+    $ownerFile = Join-Path $scratch 'agent-dotnet.owner'
+    if ((Get-Content -LiteralPath $ownerFile -Raw -ErrorAction SilentlyContinue) -eq [string]$PID) {
+        Remove-Item -LiteralPath $ownerFile -ErrorAction SilentlyContinue
+    }
 }
