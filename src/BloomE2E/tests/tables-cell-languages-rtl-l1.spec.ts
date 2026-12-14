@@ -12,16 +12,9 @@ import { expect, test } from "../fixtures/bloomTest";
 import { getContentLanguages } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
-    chooseAlignment,
-    closeFormatDialog,
-    openFormatDialog,
-    showFormatDialogTab,
-} from "../helpers/formatDialog";
-import {
     cellTextBox,
-    clickCellText,
+    expectFormatDialogToAlignCellText,
     getCellTextDirection,
-    getCellTextSide,
     getTableCellLanguages,
     makeBookWithTableOnCanvasPage,
     typeInCell,
@@ -79,28 +72,7 @@ test("with only English on the toolbar, a table's cells show Arabic, the collect
                 "The Arabic box should be marked dir=rtl, as page load marks a box in one of " +
                     "the book's right-to-left languages.",
             ).toBe("rtl");
-            // A cell centers its text until it is told otherwise, so Align Left has to move it.
-            expect(
-                await getCellTextSide(page, 0, 0, "ar"),
-                "The Arabic text should not already be against the left side, or Align Left " +
-                    "proves nothing.",
-            ).not.toBe("left");
-            for (const side of ["left", "right"] as const) {
-                await clickCellText(page, 0, 0, "ar");
-                await openFormatDialog(page);
-                try {
-                    await showFormatDialogTab(page, "paragraph");
-                    await chooseAlignment(page, side);
-                } finally {
-                    await closeFormatDialog(page);
-                }
-                await expect
-                    .poll(async () => getCellTextSide(page, 0, 0, "ar"), {
-                        message: `Align ${side} should have moved the Arabic text to the ${side}.`,
-                        timeout: slowed(15000),
-                    })
-                    .toBe(side);
-            }
+            await expectFormatDialogToAlignCellText(page, 0, 0, "ar");
         },
         { fixme: true },
     );

@@ -56,7 +56,14 @@ import {
     right,
     sameEdge,
 } from "./geometry";
+import {
+    chooseAlignment,
+    closeFormatDialog,
+    openFormatDialog,
+    showFormatDialogTab,
+} from "./formatDialog";
 import { realClick } from "./realClick";
+import { makeAllTextBold } from "./selectionToolbar";
 import { undo } from "./undo";
 import { slowed } from "../fixtures/slowMode";
 
@@ -989,6 +996,30 @@ export async function typeInCellKeyByKey(
     await clearCellTextBox(box);
     await box.pressSequentially(text, { delay: 30 });
     await expect(box).toHaveText(text, { timeout: slowed(15000) });
+}
+
+/**
+ * Make all the text in one language's box of a cell bold with Control+A and Control+B, as a person
+ * does (makeAllTextBold), after putting the caret in the box with one click.
+ */
+export async function makeCellTextBold(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<void> {
+    const box = await focusCellTextBox(
+        page,
+        row,
+        column,
+        languageTag,
+        tableIndex,
+    );
+    await makeAllTextBold(
+        box,
+        `the "${languageTag}" box in the cell at row ${row}, column ${column}`,
+    );
 }
 
 /** What one language's box in a cell holds. */
@@ -2826,7 +2857,7 @@ export async function getCellTextDirection(
  * direction put it there. The text must be shorter than a line, or it fills the line and touches
  * both sides.
  */
-export async function getCellTextSide(
+async function getCellTextSide(
     page: Page,
     row: number,
     column: number,
@@ -2850,6 +2881,42 @@ export async function getCellTextSide(
         if (Math.abs(left - right) < 3) return "centered";
         return left < right ? "left" : "right";
     });
+}
+
+/**
+ * Choose Align Left and then Align Right in the Format dialog for one language's box in a cell, the
+ * way a person does, and fail unless each moves the box's text to that side. Checks first that the
+ * text is not already against the left side, which would let Align Left pass without doing
+ * anything.
+ */
+export async function expectFormatDialogToAlignCellText(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+): Promise<void> {
+    // A cell centers its text until it is told otherwise, so Align Left has to move it.
+    expect(
+        await getCellTextSide(page, row, column, languageTag),
+        `The "${languageTag}" text should not already be against the left side, or Align ` +
+            "Left proves nothing.",
+    ).not.toBe("left");
+    for (const side of ["left", "right"] as const) {
+        await clickCellText(page, row, column, languageTag);
+        await openFormatDialog(page);
+        try {
+            await showFormatDialogTab(page, "paragraph");
+            await chooseAlignment(page, side);
+        } finally {
+            await closeFormatDialog(page);
+        }
+        await expect
+            .poll(async () => getCellTextSide(page, row, column, languageTag), {
+                message: `Align ${side} should have moved the "${languageTag}" text to the ${side}.`,
+                timeout: slowed(15000),
+            })
+            .toBe(side);
+    }
 }
 
 /**

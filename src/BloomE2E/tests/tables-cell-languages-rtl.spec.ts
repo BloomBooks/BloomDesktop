@@ -8,18 +8,11 @@
 import { expect, test } from "../fixtures/bloomTest";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
-    chooseAlignment,
-    closeFormatDialog,
-    openFormatDialog,
-    showFormatDialogTab,
-} from "../helpers/formatDialog";
-import {
     cellTextBox,
     clickCell,
-    clickCellText,
+    expectFormatDialogToAlignCellText,
     clickTableMenuCommand,
     getCellLanguages,
-    getCellTextSide,
     getTableShape,
     getCellTextDirection,
     makeBookWithTableOnCanvasPage,
@@ -78,28 +71,7 @@ test("a right-to-left language ticked for a cell runs right to left before the p
     await step(
         "Align the new Arabic box left and then right in the Format dialog, before the page is loaded again",
         async () => {
-            // A cell centers its text until it is told otherwise, so Align Left has to move it.
-            expect(
-                await getCellTextSide(page, 0, 0, "ar"),
-                "The Arabic text should not already be against the left side, or Align Left " +
-                    "proves nothing.",
-            ).not.toBe("left");
-            for (const side of ["left", "right"] as const) {
-                await clickCellText(page, 0, 0, "ar");
-                await openFormatDialog(page);
-                try {
-                    await showFormatDialogTab(page, "paragraph");
-                    await chooseAlignment(page, side);
-                } finally {
-                    await closeFormatDialog(page);
-                }
-                await expect
-                    .poll(async () => getCellTextSide(page, 0, 0, "ar"), {
-                        message: `Align ${side} should have moved the Arabic text to the ${side}.`,
-                        timeout: slowed(15000),
-                    })
-                    .toBe(side);
-            }
+            await expectFormatDialogToAlignCellText(page, 0, 0, "ar");
         },
     );
 

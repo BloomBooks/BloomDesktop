@@ -38,6 +38,7 @@ import {
     getCellText,
     getTableCellLanguages,
     makeBookWithTableOnCanvasPage,
+    makeCellTextBold,
     toggleCellLanguageInCellMenu,
     typeInCell,
     waitForTableAttached,
@@ -55,35 +56,12 @@ test.use({
 
 test.describe.configure({ mode: "serial" });
 
-/** Make all the text in one language's box of a cell bold with Control+B, as a person does. */
-async function makeCellTextBold(
-    page: Page,
-    row: number,
-    column: number,
-    languageTag: string,
-): Promise<void> {
-    const box = await cellTextBox(page, row, column, languageTag);
-    await box.press("Control+a");
-    await box.press("Control+b");
-    await expect(
-        box.locator("strong, b").first(),
-        `Control+B should have made the "${languageTag}" text in the cell at row ${row}, ` +
-            `column ${column} bold.`,
-    ).toBeVisible({ timeout: slowed(15000) });
-}
-
 /** The languages that a canvas element is showing, in order. */
 async function getShownLanguages(page: Page, index: number): Promise<string[]> {
     return (await getCanvasElementTextBoxes(page, index))
         .filter((box) => box.shown)
         .map((box) => box.language);
 }
-
-/** The index of the Text Block that the second test drops onto the page. */
-let textBlock = -1;
-
-/** The index of the Text Block that the third test drops onto the custom cover. */
-let coverTextBlock = -1;
 
 test.describe("a table's text cells and the toolbar's languages", () => {
     test("with the toolbar showing only L2, a new table's cells get an L1 box that takes typing and bold, after a reload too", async ({
@@ -144,7 +122,7 @@ test.describe("a table's text cells and the toolbar's languages", () => {
         page,
         step,
     }) => {
-        const cellsBefore = await step(
+        const before = await step(
             "Tick L3 in one cell, and add a Text Block",
             async () => {
                 // One cell that shows a language besides L1, so that a toolbar change that
@@ -154,19 +132,23 @@ test.describe("a table's text cells and the toolbar's languages", () => {
                     "en",
                     "es",
                 ]);
-                textBlock = await dragPaletteItemOntoCanvas(page, "none", {
-                    xFraction: 0.3,
-                    yFraction: 0.85,
-                });
+                const textBlock = await dragPaletteItemOntoCanvas(
+                    page,
+                    "none",
+                    {
+                        xFraction: 0.3,
+                        yFraction: 0.85,
+                    },
+                );
                 expect(
                     await getShownLanguages(page, textBlock),
                     "A new Text Block should show the toolbar's first language.",
                 ).toEqual(["fr"]);
-                return await getTableCellLanguages(page);
+                return { cells: await getTableCellLanguages(page), textBlock };
             },
         );
-        if (!cellsBefore)
-            throw new Error("The cells' languages were never read.");
+        if (!before) throw new Error("The cells' languages were never read.");
+        const { cells: cellsBefore, textBlock } = before;
 
         // Each toolbar is a change from the one before it, ending with French first again.
         const toolbars = [
@@ -204,16 +186,18 @@ test.describe("a table's text cells and the toolbar's languages", () => {
         page,
         step,
     }) => {
-        await step(
+        const coverTextBlock = await step(
             "Give the cover a custom layout, and add a Text Block to it",
             async () => {
                 // The Language submenu is offered only on a page with a custom layout.
                 const cover = (await getPages(page))[0];
                 await goToPage(page, cover.id);
                 await choosePageLayout(page, "Custom");
-                coverTextBlock = await dragPaletteItemOntoCanvas(page, "none");
+                return await dragPaletteItemOntoCanvas(page, "none");
             },
         );
+        if (coverTextBlock === undefined)
+            throw new Error("The Text Block was never added to the cover.");
 
         await step("Read the Language submenu's choices", async () => {
             await selectCanvasElement(page, coverTextBlock);
