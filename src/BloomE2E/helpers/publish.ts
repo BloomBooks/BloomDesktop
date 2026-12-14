@@ -137,32 +137,62 @@ export function publishScreenBannerTitle(page: Page): Locator {
  * "progress-box-log" test id.
  */
 export function publishProgressMessages(page: Page): Locator {
-    return page.locator(".MuiDialog-root.progress-dialog .progress-messages");
+    return publishProgressDialog(page).dialog.locator(".progress-messages");
 }
 
 /**
- * Close the progress dialog that the ePUB and BloomPUB screens show while they save, once it offers
- * its Close button (PublishProgressDialogInner.tsx), if it has not gone by itself. Its Close button
- * is its only filled button; its label is localized, so it is found by how it is drawn.
+ * The progress dialog that the ePUB, BloomPUB and Audio or Video screens show while they make or
+ * save a book (PublishProgressDialogInner.tsx), and its Close button, which is its only filled
+ * button; the button's label is localized, so it is found by how it is drawn.
  */
-export async function closePublishProgressDialog(
-    page: Page,
-    destination: PublishDestination,
-): Promise<void> {
+export function publishProgressDialog(page: Page): {
+    dialog: Locator;
+    close: Locator;
+} {
     const dialog = page.locator(".MuiDialog-root.progress-dialog");
-    const close = dialog.locator(
-        ".MuiDialogActions-root button.MuiButton-contained",
-    );
+    return {
+        dialog,
+        close: dialog.locator(
+            ".MuiDialogActions-root button.MuiButton-contained",
+        ),
+    };
+}
+
+/**
+ * Wait until the publish progress dialog is done: gone, or offering its Close button. Bloom closes
+ * it by itself when the work is done, unless the work gave a note, a warning or an error; then it
+ * stays open, offering Close, so that a person can read it. `name` names the dialog in the
+ * failure message. Returns the dialog and its Close button.
+ */
+export async function waitForPublishProgressDialogToFinish(
+    page: Page,
+    name = "The publish progress dialog",
+): Promise<{ dialog: Locator; close: Locator }> {
+    const { dialog, close } = publishProgressDialog(page);
     await expect
         .poll(
             async () =>
                 (await dialog.count()) === 0 || (await close.isVisible()),
             {
                 timeout: slowed(60000),
-                message: `The ${destination} progress dialog neither went away nor offered its Close button.`,
+                message: `${name} neither went away nor offered its Close button.`,
             },
         )
         .toBe(true);
+    return { dialog, close };
+}
+
+/**
+ * Close the publish progress dialog once it offers its Close button, if it has not gone by itself.
+ */
+export async function closePublishProgressDialog(
+    page: Page,
+    destination: PublishDestination,
+): Promise<void> {
+    const { dialog, close } = await waitForPublishProgressDialogToFinish(
+        page,
+        `The ${destination} progress dialog`,
+    );
     if ((await dialog.count()) > 0) await close.click();
     await expect(
         dialog,
@@ -415,7 +445,14 @@ export async function expectTalkingBookFeature(
 }
 
 /**
- * Click PREVIEW on the BloomPUB screen and wait for bloom-player to show the book.
+ * Click PREVIEW on the BloomPUB screen and wait for bloom-player to show the book, and for Bloom's
+ * progress dialog to be done with it.
+ *
+ * Bloom hands bloom-player the book while its "Creating Digital Book" progress dialog is still
+ * open, so the book can be showing while the dialog still covers it, and a click on the preview
+ * then lands on the dialog instead (BL-17473). The dialog closes by itself, unless making the
+ * preview gave a note, a warning or an error; then it stays open, offering Close, and the caller
+ * reads it or closes it (closePublishProgressDialog) before it clicks in the preview.
  *
  * The preview is the publication itself, so it is where a test can see whether clearing a
  * language's check box really kept that language out.
@@ -444,6 +481,7 @@ export async function showBloomPubPreview(page: Page): Promise<Frame> {
             },
         )
         .toBeGreaterThan(0);
+    await waitForPublishProgressDialogToFinish(page);
     return player!;
 }
 
@@ -468,9 +506,10 @@ export async function turnBloomPubPreviewToLandscape(
 
 /**
  * Click the BloomPUB screen's refresh button again, as a person does to rebuild the preview, and
- * return bloom-player's frame once it is showing the rebuilt book. `player` is the frame the preview
- * showed before; the rebuilt book is recognized by being a different document, so nothing read
- * from the old one is mistaken for the new.
+ * return bloom-player's frame once it is showing the rebuilt book and Bloom's progress dialog is
+ * done with it, as in showBloomPubPreview. `player` is the frame the preview showed
+ * before; the rebuilt book is recognized by being a different document, so nothing read from the
+ * old one is mistaken for the new.
  */
 export async function refreshBloomPubPreview(
     page: Page,
@@ -512,6 +551,7 @@ export async function refreshBloomPubPreview(
             },
         )
         .toBe(true);
+    await waitForPublishProgressDialogToFinish(page);
     return rebuilt!;
 }
 
