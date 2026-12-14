@@ -15,6 +15,7 @@ import {
     endPlayModeAsPageUnloads,
     removePlayModeMarkupFromClone,
 } from "./games/gamePlayMode";
+import { matchAnswerSoundsToGifs } from "./games/answerAnimations";
 import { isLongPressEvaluating } from "../longPressShared";
 import { configurePageEditingHandlers } from "./pageEditingMarkup";
 import {
@@ -968,6 +969,12 @@ export function removeToolMarkupFromPageClone(pageClone: HTMLElement): void {
     findExpandedTool()?.removeToolMarkup(pageClone);
     // Whatever tool is open, or none: a game page can be in Play mode with any of them.
     removePlayModeMarkupFromClone(pageClone);
+    // A drag game's answer sounds are the ones that come with its answer GIFs, also when the author
+    // has just changed a GIF some other way (Choose Image, deleting it) and saves without changing
+    // game tabs. Only the saved copy is changed here; the live page catches up on its next tab.
+    if ((pageClone.getAttribute("data-activity") ?? "").startsWith("drag-")) {
+        matchAnswerSoundsToGifs(pageClone);
+    }
 }
 
 /**

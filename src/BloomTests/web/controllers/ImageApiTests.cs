@@ -443,6 +443,126 @@ namespace BloomTests.web.controllers
                     ImageApi.IsGamesTemplateStockGif(usersSad),
                     "A picture of the user's own that shares a stock GIF's name gets credited"
                 );
+
+                // alien-sparklers.gif credits nobody, so only its own bytes make it stock.
+                var stockAlien = Path.Combine(gamesFolder, "alien-sparklers.gif");
+                Assert.IsTrue(
+                    string.IsNullOrEmpty(RobustFileIO.MetadataFromFile(stockAlien).Creator),
+                    "Setup check: the Games template's alien GIF credits nobody"
+                );
+                var copiedAlien = Path.Combine(bookFolder.Path, "alien-sparklers.gif");
+                File.Copy(stockAlien, copiedAlien);
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(copiedAlien),
+                    "A copy of the Games template's alien GIF is stock"
+                );
+                // The numbered copy the Game tool makes when the book already has another file
+                // under the stock name.
+                var numberedAlien = Path.Combine(bookFolder.Path, "alien-sparklers1.gif");
+                File.Copy(stockAlien, numberedAlien);
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(numberedAlien),
+                    "A numbered copy of the Games template's alien GIF is stock"
+                );
+                var numberedSmile = Path.Combine(bookFolder.Path, "smiling-flowers2.gif");
+                File.Copy(stockSmile, numberedSmile);
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(numberedSmile),
+                    "A numbered copy of the Games template's flowers is stock"
+                );
+                var usersNumbered = Path.Combine(usersSadFolder, "alien-sparklers3.gif");
+                using (var bitmap = new Bitmap(4, 4))
+                    bitmap.Save(usersNumbered, ImageFormat.Gif);
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(usersNumbered),
+                    "A GIF of the user's own with a numbered stock name gets credited"
+                );
+                var usersAlien = Path.Combine(usersSadFolder, "alien-sparklers.gif");
+                using (var bitmap = new Bitmap(4, 4))
+                    bitmap.Save(usersAlien, ImageFormat.Gif);
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(usersAlien),
+                    "A GIF of the user's own under the alien's name gets credited"
+                );
+            }
+        }
+
+        [Test]
+        public void GetGamesTemplateGifPath_AcceptsOnlyTheNameOfAGifTheGamesTemplateShips()
+        {
+            var gamesFolder = BloomFileLocator.GetFactoryBookTemplateDirectory("Games");
+            Assert.AreEqual(
+                Path.Combine(gamesFolder, "alien-sparklers.gif"),
+                ImageApi.GetGamesTemplateGifPath("alien-sparklers.gif")
+            );
+            Assert.IsNull(
+                ImageApi.GetGamesTemplateGifPath("no-such-animation.gif"),
+                "a GIF the template does not ship"
+            );
+            Assert.IsTrue(
+                File.Exists(Path.Combine(gamesFolder, "Games.html")),
+                "Setup check: the Games template has a file that is not a GIF"
+            );
+            Assert.IsNull(ImageApi.GetGamesTemplateGifPath("Games.html"), "not a GIF");
+            Assert.IsNull(
+                ImageApi.GetGamesTemplateGifPath(@"..\Games\alien-sparklers.gif"),
+                "a path, not a bare name"
+            );
+            Assert.IsNull(ImageApi.GetGamesTemplateGifPath(""), "no name");
+        }
+
+        [Test]
+        public void AddGamesTemplateGifToBookFolder_CopiesOnceAndNeverOverwritesTheUsersFile()
+        {
+            var stockAlien = ImageApi.GetGamesTemplateGifPath("alien-sparklers.gif");
+            var stockFlowers = ImageApi.GetGamesTemplateGifPath("smiling-flowers.gif");
+            using (var bookFolder = new TemporaryFolder("AddGamesTemplateGif"))
+            {
+                Assert.AreEqual(
+                    "alien-sparklers.gif",
+                    ImageApi.AddGamesTemplateGifToBookFolder(stockAlien, bookFolder.Path)
+                );
+                var copy = Path.Combine(bookFolder.Path, "alien-sparklers.gif");
+                CollectionAssert.AreEqual(File.ReadAllBytes(stockAlien), File.ReadAllBytes(copy));
+
+                // Choosing it again uses the copy already there.
+                Assert.AreEqual(
+                    "alien-sparklers.gif",
+                    ImageApi.AddGamesTemplateGifToBookFolder(stockAlien, bookFolder.Path)
+                );
+                Assert.AreEqual(
+                    1,
+                    Directory.GetFiles(bookFolder.Path).Length,
+                    "Choosing the same animation again must not add a file"
+                );
+
+                // The user's own GIF under the stock name stays as it is.
+                var usersFlowers = Path.Combine(bookFolder.Path, "smiling-flowers.gif");
+                using (var bitmap = new Bitmap(4, 4))
+                    bitmap.Save(usersFlowers, ImageFormat.Gif);
+                var usersBytes = File.ReadAllBytes(usersFlowers);
+                var nameInBook = ImageApi.AddGamesTemplateGifToBookFolder(
+                    stockFlowers,
+                    bookFolder.Path
+                );
+                CollectionAssert.AreEqual(usersBytes, File.ReadAllBytes(usersFlowers));
+                Assert.AreEqual("smiling-flowers1.gif", nameInBook);
+                CollectionAssert.AreEqual(
+                    File.ReadAllBytes(stockFlowers),
+                    File.ReadAllBytes(Path.Combine(bookFolder.Path, nameInBook))
+                );
+
+                // Choosing the flowers again uses that copy rather than making another.
+                var filesBefore = Directory.GetFiles(bookFolder.Path).Length;
+                Assert.AreEqual(
+                    "smiling-flowers1.gif",
+                    ImageApi.AddGamesTemplateGifToBookFolder(stockFlowers, bookFolder.Path)
+                );
+                Assert.AreEqual(
+                    filesBefore,
+                    Directory.GetFiles(bookFolder.Path).Length,
+                    "Choosing the flowers again must not add a file"
+                );
             }
         }
 

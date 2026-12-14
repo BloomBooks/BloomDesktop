@@ -2899,6 +2899,30 @@ export class CanvasElementManager {
         return isVideoCanvasElement(this.activeElement);
     }
 
+    // Add a picture canvas element (showing the placeholder) to bloomCanvas, with its top left at
+    // (left, top) from the canvas's top left and the given size, all in the canvas's own pixels
+    // (offsetWidth and the like). Unlike addCanvasElement, this needs no point on screen, so it
+    // works whether or not the canvas is scrolled into view.
+    public addPictureCanvasElementToCanvas(
+        bloomCanvas: HTMLElement,
+        left: number,
+        top: number,
+        size: { width: number; height: number },
+    ): HTMLElement {
+        return this.factories.addPictureCanvasElement(
+            new Point(
+                left,
+                top,
+                PointScaling.Unscaled,
+                "addPictureCanvasElementToCanvas",
+            ),
+            $(bloomCanvas),
+            undefined,
+            undefined,
+            size,
+        );
+    }
+
     // This method is called when the user "drops" a canvas element from a tool onto an image.
     // It is also called by addChildInternal() and by the Linux version of dropping: "ondragend".
     public addCanvasElement(

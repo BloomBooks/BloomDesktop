@@ -65,6 +65,11 @@ import { kCanvasElementSelector } from "../canvas/canvasElementConstants";
 import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils";
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
+import { AnswerAnimationChooser } from "./AnswerAnimationChooser";
+import {
+    isSoundOnlyOfAnAnimation,
+    matchAnswerSoundsToGifs,
+} from "./answerAnimations";
 import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
@@ -712,7 +717,8 @@ const getSoundFilesAsync = async (prefix: string): Promise<string[]> => {
     return result.data.files as string[];
 };
 
-const getSoundOptions = (
+// Exported for testing.
+export const getSoundOptions = (
     prefix: string,
     files: string[],
     currentId: string,
@@ -733,9 +739,16 @@ const getSoundOptions = (
             .replace("-", " ")
             .replace(/ pixabay/i, "");
 
-    files.forEach((file) => {
-        soundOptions.push({ label: idToLabel(file), id: file, divider: false });
-    });
+    // An answer animation's own sound comes only with that animation (see answerAnimations.ts).
+    files
+        .filter((file) => !isSoundOnlyOfAnAnimation(file))
+        .forEach((file) => {
+            soundOptions.push({
+                label: idToLabel(file),
+                id: file,
+                divider: false,
+            });
+        });
     soundOptions[soundOptions.length - 1].divider = true;
 
     soundOptions.push({ label: chooseLabel, id: "choose", divider: false });
@@ -1108,6 +1121,25 @@ const DragActivityControls: React.FunctionComponent<{
         }
     };
 
+    // Each answer animation's sound is one of Bloom's own, which the book needs a copy of.
+    const setBuiltInSound = (soundType: SoundType, soundId: string) =>
+        setSound(soundType, soundId, true);
+
+    // Make the live page's sounds agree with its answer GIFs (copying any newly named one into the
+    // book), and show what it now names. Stable, because the animation chooser watches the page
+    // with it.
+    const matchSoundsToGifsOnLivePage = React.useCallback(() => {
+        const page = getBloomPageElement();
+        if (!page) {
+            return;
+        }
+        matchAnswerSoundsToGifs(page).forEach(
+            (soundId) => void copyBuiltInSoundAsync(soundId),
+        );
+        setCorrectSoundId(page.getAttribute("data-correct-sound") ?? "default");
+        setWrongSoundId(page.getAttribute("data-wrong-sound") ?? "default");
+    }, []);
+
     const toggleAllSameSize = () => {
         const newAllSameSize = !allItemsSameSize;
         setAllItemsSameSize(newAllSameSize);
@@ -1445,6 +1477,8 @@ const DragActivityControls: React.FunctionComponent<{
                     soundOptions={correctSoundOptions}
                     currentSound={correctSoundId}
                     onSoundItemChosen={onSoundItemChosen}
+                    setBuiltInSound={setBuiltInSound}
+                    onAnswerGifsChanged={matchSoundsToGifsOnLivePage}
                 />
             )}
 
@@ -1460,6 +1494,8 @@ const DragActivityControls: React.FunctionComponent<{
                         soundOptions={wrongSoundOptions}
                         currentSound={wrongSoundId}
                         onSoundItemChosen={onSoundItemChosen}
+                        setBuiltInSound={setBuiltInSound}
+                        onAnswerGifsChanged={matchSoundsToGifsOnLivePage}
                     />
                 )
             }
@@ -1572,6 +1608,10 @@ const CorrectWrongControls: React.FunctionComponent<{
     soundOptions: { label: string; id: string; divider: boolean }[];
     currentSound: string;
     onSoundItemChosen: (soundType: SoundType, value: string) => void;
+    // Sets the sound to one of Bloom's own (for an answer animation that Bloom ships).
+    setBuiltInSound: (soundType: SoundType, soundId: string) => void;
+    // Makes the live page's sounds agree with its GIFs, after its pictures may have changed.
+    onAnswerGifsChanged: () => void;
 }> = (props) => {
     return (
         <div>
@@ -1611,12 +1651,21 @@ const CorrectWrongControls: React.FunctionComponent<{
                 >
                     <Instructions l10nKey={props.instructionsL10nKey} />
                 </div>
-                <SoundControls
-                    soundType={props.soundType}
-                    whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}
-                    soundOptions={props.soundOptions}
-                    currentSound={props.currentSound}
-                    onSoundItemChosen={props.onSoundItemChosen}
+                {/* The sound menu shows only when the page shows none of the animations for this
+                    answer: an animation brings its own sound. */}
+                <AnswerAnimationChooser
+                    kind={props.soundType}
+                    setBuiltInSound={props.setBuiltInSound}
+                    onAnswerGifsChanged={props.onAnswerGifsChanged}
+                    soundMenu={
+                        <SoundControls
+                            soundType={props.soundType}
+                            whenTheAnswerIsSubKey={props.whenTheAnswerIsSubKey}
+                            soundOptions={props.soundOptions}
+                            currentSound={props.currentSound}
+                            onSoundItemChosen={props.onSoundItemChosen}
+                        />
+                    }
                 />
             </div>
         </div>
@@ -1978,6 +2027,14 @@ export function setActiveDragActivityTab(tab: number) {
     // Non-drag games can still pass through this API during page setup. Force Start mode there
     // so drag-only positioning logic (for Correct/Wrong/Play) cannot mutate their canvas elements.
     let effectiveTab = isDragActivityPage ? tab : startTabIndex;
+    if (isDragActivityPage) {
+        // A drag game's answer sounds are the ones that come with its answer GIFs. Matching them
+        // here covers the page loading and every tab, Play included; a save matches them on its
+        // copy of the page too (removeToolMarkupFromPageClone).
+        matchAnswerSoundsToGifs(page).forEach(
+            (soundId) => void copyBuiltInSoundAsync(soundId),
+        );
+    }
     // Play is not available while image descriptions are showing (see the note above isGamePageInPlay); this
     // catches a page load that would restore it.
     if (
