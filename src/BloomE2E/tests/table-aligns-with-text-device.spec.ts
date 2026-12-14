@@ -73,6 +73,19 @@ async function setTextBoxGray(page: Page, gray: boolean): Promise<void> {
     );
 }
 
+/**
+ * Mark the edited page right-to-left, the way EPUB export marks the body for a right-to-left
+ * language, or take the mark off again.
+ */
+async function setPageRightToLeft(page: Page, rtl: boolean): Promise<void> {
+    await editablePageFrame(page)
+        .locator("body")
+        .evaluate((body, on) => {
+            if (on) body.setAttribute("dir", "rtl");
+            else body.removeAttribute("dir");
+        }, rtl);
+}
+
 /** Make a book with a Just Text page, show the page, and add a table on its `edge` side. */
 async function makeTextPageWithTable(
     page: Page,
@@ -143,6 +156,17 @@ test("a table in a Change Layout section lines up with the text at paper and Dev
                     )
                     .toBeGreaterThan(kMarginToleranceMm);
             await expectTableLinedUpWithText(page, where);
+            // EPUB export, which uses the Device sizes, marks the page right-to-left for a
+            // right-to-left language (EpubMaker.SetDirAttributes), and the browser then lays out
+            // the table's margins from the right.
+            if (size.startsWith("Device")) {
+                await setPageRightToLeft(page, true);
+                await expectTableLinedUpWithText(
+                    page,
+                    `${where}, right to left`,
+                );
+                await setPageRightToLeft(page, false);
+            }
         }
     }
 });

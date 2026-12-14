@@ -873,8 +873,11 @@ The buffer would be absent if the marginBox had a border or the page has a backg
     --tgOuterInset-bottom: var(--fullBleed-textBoxInset-bottom);
 }
 
+// The width fixes the box's size, so a left-to-right page ignores margin-right and a right-to-left
+// one (an RTL book's EPUB) ignores margin-left; giving both keeps each side's inset either way.
 .mixinApplyTgInsetFrame {
     margin-left: var(--tgOuterInset-left);
+    margin-right: var(--tgOuterInset-right);
     margin-top: var(--tgOuterInset-top);
     box-sizing: border-box;
     width: calc(100% - var(--tgOuterInset-left) - var(--tgOuterInset-right));
