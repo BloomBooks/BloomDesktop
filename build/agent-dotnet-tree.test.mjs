@@ -240,3 +240,36 @@ test("when every tree is in use, nothing is claimed and the command fails", () =
     assert.equal(result.tree, "");
     assert.match(result.notes, /every build tree .* is in use/);
 });
+
+for (const command of [
+    ["build", "nothing.csproj"],
+    ["test", "nothing.csproj", "--list-tests"],
+]) {
+    test(`agent-dotnet.ps1 ${command[0]} fails when dotnet cannot start`, () => {
+        // A dotnet that cannot run must fail the command, not pass for a success.
+        const system32 = path.join(process.env.SystemRoot, "System32");
+        const wrapper = path.join(path.dirname(helper), "agent-dotnet.ps1");
+        const env = {
+            ...process.env,
+            PATH: [
+                system32,
+                path.join(system32, "WindowsPowerShell", "v1.0"),
+            ].join(";"),
+        };
+        delete env.CLAUDE_CODE_SESSION_ID;
+        const result = spawnSync(
+            "powershell.exe",
+            [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                wrapper,
+                ...command,
+            ],
+            { encoding: "utf8", env },
+        );
+        assert.notEqual(result.status, 0, result.stdout + result.stderr);
+        assert.match(result.stdout, /could not start dotnet/);
+    });
+}

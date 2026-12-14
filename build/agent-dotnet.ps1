@@ -29,12 +29,22 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $key = if ($env:CLAUDE_CODE_SESSION_ID) { $env:CLAUDE_CODE_SESSION_ID } else { "shell-$PID" }
 $scratch = Join-Path $repoRoot "output/agent/$key"
 
+# Look dotnet up before claiming a tree. Inside the try below, the error from a dotnet that
+# cannot be found would end the script with exit code 0.
+$dotnet = Get-Command dotnet -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $dotnet) {
+    Write-Host "[agent-dotnet] could not start dotnet: it is not on the PATH"
+    exit 1
+}
+
 # One terminal can run two commands at once (a test run in the background and a build),
 # and a test host locks the assemblies that it loaded. So claim a tree that no other
 # command uses: output/agent/<key>-2 (or -3, ...) when this one is in use. See
 # agent-dotnet-tree.ps1. The claim is released in the finally block at the end.
 $scratch = & (Join-Path $PSScriptRoot 'agent-dotnet-tree.ps1') -BaseDir $scratch -OwnerPid $PID
 if ($LASTEXITCODE -ne 0 -or -not $scratch) { exit 1 }
+# The claim's exit code must not be mistaken below for that of a dotnet that never started.
+$global:LASTEXITCODE = $null
 
 Write-Host "[agent-dotnet] isolated build dir: $scratch"
 
@@ -49,7 +59,7 @@ try {
 
     # For everything except `test`, dotnet's own exit code is the whole story.
     if ($args.Count -eq 0 -or $args[0] -ne 'test') {
-        & dotnet @args "-p:OutDir=$scratch/bin/"
+        & $dotnet @args "-p:OutDir=$scratch/bin/"
         exit $LASTEXITCODE
     }
 
@@ -66,7 +76,7 @@ try {
     # which under $ErrorActionPreference='Stop' would end the script; hence Continue for the
     # duration, and the stringify step so what reaches the console and the log is plain text.
     $ErrorActionPreference = 'Continue'
-    & dotnet @args "-p:OutDir=$scratch/bin/" 2>&1 |
+    & $dotnet @args "-p:OutDir=$scratch/bin/" 2>&1 |
         ForEach-Object {
             # An ErrorRecord here is just a line dotnet wrote to stderr. Take its message rather than
             # letting PowerShell format it, which for some of them yields the useless string
