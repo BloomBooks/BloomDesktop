@@ -26,5 +26,8 @@
             "content": "{bloom-badge-default}",
             "condition": "always"
         }
-    ]
+    ],
+    "appearance": {
+        "cover-background-color": "white"
+    }
 }

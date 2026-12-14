@@ -186,9 +186,3 @@ div.titlePage [data-book="title-page-branding-bottom-html"] {
         display: none; // there's just no room on small sizes, and Jeni says they don't need it ever.
     }
 }
-
-// The back cover is always white, whatever cover colour the book uses. The doubled class
-// outranks basePage's `div.bloom-page.coverColor` rule, which is also !important.
-.bloom-page.coverColor.coverColor.outsideBackCover {
-    background-color: white !important;
-}
