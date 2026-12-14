@@ -408,7 +408,13 @@ export async function setContentLanguages(
         page,
         "editView/topBar/contentLanguageUsage",
     );
-    for (const language of usage.languages) {
+    // Turn the wanted languages on before turning any off: Bloom refuses to turn off the only
+    // language that is on, so going from Language 1 alone to Language 2 alone needs Language 2 on
+    // first.
+    const turnOnFirst = [...usage.languages].sort(
+        (a, b) => Number(tags.includes(b.id)) - Number(tags.includes(a.id)),
+    );
+    for (const language of turnOnFirst) {
         const wanted = tags.includes(language.id);
         if (language.isUsedForContent === wanted) continue;
         await waitForEditablePage(page);
