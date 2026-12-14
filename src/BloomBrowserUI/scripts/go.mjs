@@ -25,6 +25,7 @@ import {
     removeDiscoveryFile,
     writeDiscoveryFile,
 } from "../../../scripts/watchBloomExeControl.mjs";
+import { ensurePageSizesLookup } from "../../../scripts/ensurePageSizesLookup.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1150,6 +1151,9 @@ const main = async () => {
     });
 
     await ensureWorktreeInitialized();
+    // Bloom cannot start without output/browser/pageSizesLookup.json, which an output/browser
+    // built before that file existed lacks.
+    ensurePageSizesLookup(repoRoot);
 
     const { bundled, iframe } = resolveLinks();
 

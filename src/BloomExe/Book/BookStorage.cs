@@ -204,10 +204,11 @@ namespace Bloom.Book
         ///   element geometry, and so on. They used to happen only when the user opened a page in
         ///   the Edit tab, so a book carried them on the pages someone had visited and nowhere
         ///   else. BookProcessor now applies them to every page off-screen when this level says
-        ///   the book is behind. See NeedsPageLayoutUpdate. The book's value is also set back to 0
+        ///   the book is behind. See NeedsPageLayoutUpdate. The book's value is also set to -1
         ///   whenever its pages' layout changes (BookProcessor.RecordPageLayoutChanged), because
         ///   the recorded measurements are relative to the page.
-        ///              0 = missing, or the layout has changed since: the pages need the update
+        ///             -1 = the layout has changed since the pages were updated: they need it again
+        ///              0 = missing: the pages need the update
         ///   Bloom 6.5: 1 = every page has been through it (BL-16852)
         ///   BUMP THIS whenever a change to the editing JavaScript means existing books need to be
         ///   put through it again. Deliberately NOT tied to the Bloom version: version numbers are
@@ -2908,6 +2909,20 @@ namespace Bloom.Book
         internal static string GetHelpLinkForFilePermissions()
         {
             return GetEncodedSeeWebPageString(kFileAccessPermissionHelpUrl);
+        }
+
+        /// <summary>
+        /// "See {0}." (localized), with {0} a link to the file permissions help page, for
+        /// StringWithOptionalLink: only the link is markup, and the text around it is not
+        /// HTML-encoded, because StringWithOptionalLink shows that text as it is.
+        /// </summary>
+        internal static string GetHelpLinkForFilePermissionsAsTextWithLink()
+        {
+            var url = kFileAccessPermissionHelpUrl;
+            return String.Format(
+                LocalizationManager.GetString("Common.SeeWebPage", "See {0}."),
+                $"<a href='{url}'>{url}</a>"
+            );
         }
 
         private static string EncodeAndJoinStringsForHtml(IEnumerable<string> unencodedStrings)

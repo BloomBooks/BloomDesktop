@@ -14,7 +14,7 @@ export interface IAudioRecorder {
     setRecordingMode(recordingMode: RecordingMode): Promise<void>;
     handleImportRecordingClick(): Promise<void>;
     removeRecordingSetup: () => void;
-    getUpdateMarkupAction: () => Promise<() => void>;
+    getUpdateMarkupAction: (editedBox: HTMLElement) => Promise<() => void>;
     setupForRecordingAsync: () => Promise<void>;
     handleToolHiding: () => void;
     handleNewPageReady: (

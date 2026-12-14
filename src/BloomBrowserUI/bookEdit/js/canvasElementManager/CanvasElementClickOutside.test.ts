@@ -5,7 +5,9 @@ import {
 } from "./CanvasElementClickOutside";
 
 // A page with a canvas holding a selected element: its control frame with a resize handle,
-// and its toolbar, which (as in Bloom) is outside the .bloom-page.
+// and its toolbar, which (as in Bloom) is outside the .bloom-page. CKEditor adds the selection
+// toolbar of the element's text (B, I, U...) and the panel of its text color button to the end of
+// the body, outside the canvas too.
 function setUpPageWithSelectedElement(): void {
     document.body.innerHTML = `
         <div id="page-scaling-container">
@@ -20,7 +22,14 @@ function setUpPageWithSelectedElement(): void {
                 </div>
             </div>
         </div>
-        <div id="canvas-element-context-controls"><svg><path id="toolbar-icon"></path></svg></div>`;
+        <div id="canvas-element-context-controls"><svg><path id="toolbar-icon"></path></svg></div>
+        <div class="cke cke_reset_all cke_chrome cke_float">
+            <div class="cke_inner"><span class="cke_top">
+                <a class="cke_button cke_button__bold"><span class="cke_button_icon" id="bold-icon"></span></a>
+                <a class="cke_button cke_button__italic"><span class="cke_button_icon" id="italic-icon"></span></a>
+            </span></div>
+        </div>
+        <div class="cke cke_reset_all cke_panel" id="color-panel"></div>`;
 }
 
 function byQuery(selector: string): Element {
@@ -92,6 +101,25 @@ describe("clearing the active canvas element on a click outside", () => {
 
         // The toolbar is outside the .bloom-page, so the click goes to the body.
         pressAndRelease(handle, byQuery("#toolbar-icon"), document.body);
+
+        expect(clear).not.toHaveBeenCalled();
+    });
+
+    // BL-17205
+    test("clicks on the text selection toolbar's buttons, one after another, do not clear it", () => {
+        for (const icon of ["#bold-icon", "#italic-icon"]) {
+            const button = byQuery(icon);
+            pressAndRelease(button, button, button);
+        }
+
+        expect(clear).not.toHaveBeenCalled();
+    });
+
+    // BL-17205
+    test("a click on the text color button's panel does not clear it", () => {
+        const panel = byQuery("#color-panel");
+
+        pressAndRelease(panel, panel, panel);
 
         expect(clear).not.toHaveBeenCalled();
     });

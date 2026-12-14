@@ -46,6 +46,7 @@ import {
     type StepFunction,
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
+import { findBloomLog } from "./bloomLog";
 import {
     restoreNotedRegistrations,
     startWatchingRegistration,
@@ -270,14 +271,24 @@ interface IBloomTestFixtures {
 }
 
 /**
- * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
- * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
- * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
+ * The log of the Bloom under test, or undefined when it has none yet. Bloom logs in
+ * %TEMP%\SIL\Bloom whatever folder its settings are in, so this is the developer's or the runner's
+ * temp folder, which every other Bloom on the machine writes too: its Log.txt is the log of
+ * whichever Bloom took it first, and the others log to Log-tmpXXXX.txt files beside it
+ * (fixtures/bloomLog.ts says how the right one is found). A Bloom given a temp folder of its own
+ * (tempFolderName) logs there.
  */
-function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
+export function findLogOfBloomUnderTest(
+    app: IBloomApp | IChooserBloomApp,
+): string | undefined {
     const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
-    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
+    // The user settings folder is made just before Bloom first starts, so no log of this Bloom's
+    // is older than it.
+    return findBloomLog(
+        Path.join(tempDir, "SIL", "Bloom"),
+        app.userSettingsDir,
+        fs.statSync(app.userSettingsDir).birthtimeMs,
+    );
 }
 
 /**
@@ -821,8 +832,8 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // The log is copied to test-results/<test>/bloom-log.txt and attached by path, because
             // an attachment's body is reachable only inside the HTML report's embedded data.
             try {
-                const logPath = bloomLogPath(_launchedApp);
-                if (fs.existsSync(logPath)) {
+                const logPath = findLogOfBloomUnderTest(_launchedApp);
+                if (logPath) {
                     const keptLogPath = testInfo.outputPath("bloom-log.txt");
                     fs.copyFileSync(logPath, keptLogPath);
                     await testInfo.attach("bloom-log", {

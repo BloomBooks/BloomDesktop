@@ -12,7 +12,10 @@
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as Path from "path";
 import { apiGet, apiGetJson, getUiString } from "./api";
-import { selectPublishDestination } from "./publish";
+import {
+    selectPublishDestination,
+    waitForPublishProgressDialogToFinish,
+} from "./publish";
 import { slowed } from "../fixtures/slowMode";
 
 /** How an ePUB lays its pages out: as Bloom shows them, or however the reader likes. */
@@ -29,15 +32,6 @@ const MODE_LIST = '[role="combobox"]';
 
 /** The ePUB screen's Preview button. Found by its aria-label, which is not localized. */
 const PREVIEW_BUTTON = '[aria-label="refresh preview"]';
-
-/** The dialog that shows how making the ePUB is going; see PublishProgressDialogInner.tsx. */
-const PROGRESS_DIALOG = ".MuiDialog-root.progress-dialog";
-/**
- * That dialog's Close button, which it has once the ePUB is made. It is the dialog's only filled
- * button, and its label is not localized, so it is found by how it is drawn.
- */
-const PROGRESS_DIALOG_CLOSE_BUTTON =
-    ".MuiDialogActions-root button.MuiButton-contained";
 
 /**
  * The reader's button that turns to the next page, found by what it does: it is the right-hand
@@ -315,20 +309,10 @@ export async function showEpubPreview(
         })
         .toBe(true);
 
-    const dialog = page.locator(PROGRESS_DIALOG);
-    const close = dialog.locator(PROGRESS_DIALOG_CLOSE_BUTTON);
-    await expect
-        .poll(
-            async () =>
-                (await dialog.count()) === 0 || (await close.isVisible()),
-            {
-                timeout: slowed(30000),
-                message:
-                    'The "Creating ePUB" dialog neither went away nor offered its Close ' +
-                    "button, though the preview is showing.",
-            },
-        )
-        .toBe(true);
+    const { dialog, close } = await waitForPublishProgressDialogToFinish(
+        page,
+        'The "Creating ePUB" dialog, though the preview is showing,',
+    );
     let said = "";
     if ((await dialog.count()) > 0) {
         said = (await dialog.innerText()).replace(/\s+/g, " ").trim();

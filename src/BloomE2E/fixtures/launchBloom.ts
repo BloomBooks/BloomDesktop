@@ -423,6 +423,25 @@ function newestOf(
     );
 }
 
+let pageSizesLookupEnsured = false;
+
+/**
+ * Write output/browser/pageSizesLookup.json when it is missing or older than DistFiles/pageSizes.json.
+ * Bloom's C# reads it at startup, and only the full front-end build writes it, so an output/browser
+ * built before the file existed (or a run with BLOOM_E2E_VITE_PORT, which skips the bundle check)
+ * would otherwise launch a Bloom that stops on a "Could not locate the required file" assertion and
+ * fails as if the Edit tab were broken. Checked once per worker process.
+ */
+function ensurePageSizesLookupOnce(): void {
+    if (pageSizesLookupEnsured) return;
+    pageSizesLookupEnsured = true;
+    execFileSync(
+        process.execPath,
+        [Path.join(repoRoot, "scripts", "ensurePageSizesLookup.mjs")],
+        { stdio: "inherit" },
+    );
+}
+
 let freshnessChecked = false;
 
 /**
@@ -1231,6 +1250,7 @@ async function startBloomOn(
         `BloomE2E: launching ${exe} (built ${fs.statSync(exe).mtime.toISOString()})`,
     );
     assertBuildIsNotStale(exe);
+    ensurePageSizesLookupOnce();
 
     // Everything Bloom says, kept so a failed launch can report the reason.
     let bloomOutput = "";

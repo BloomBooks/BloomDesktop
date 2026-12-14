@@ -270,8 +270,12 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
 
     // This effect synchronizes dialog state with the editable page iframe, which is outside React.
     // The iframe body can exist slightly before .bloom-page is inserted, so wait for that element
-    // once on mount before snapshotting settings used by Cancel and the initial config-r values.
+    // while the dialog is open before snapshotting settings used by Cancel and the initial config-r
+    // values. Closing the dialog leaves this component mounted, so the wait stops when it closes.
     React.useEffect(() => {
+        if (!propsForBloomDialog.open) {
+            return;
+        }
         return whenBloomPageIsReady((currentPageElement) => {
             setPageSettings(getCurrentPageSettings());
             initialPageAttributeSnapshot.current =
@@ -281,7 +285,7 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
                     currentPageElement.classList.contains("bloom-backMatter"),
             );
         });
-    }, []);
+    }, [propsForBloomDialog.open]);
 
     // If the dialog unmounts while a nested color picker is open, clear the shared visibility flag
     // so the parent dialog does not stay hidden after this component is gone.

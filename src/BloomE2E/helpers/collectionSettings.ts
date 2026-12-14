@@ -284,9 +284,18 @@ export async function showCollectionSettingsPage(
 export async function getShowingCollectionSettingsPage(
     page: Page,
 ): Promise<string | undefined> {
-    const selected = selectedCollectionSettingsTab(page);
-    if ((await selected.count()) !== 1) return undefined;
-    return (await selected.innerText()).trim();
+    return textOfOnly(selectedCollectionSettingsTab(page));
+}
+
+/**
+ * The trimmed text of the one element that `locator` matches now, or undefined when it matches
+ * none or several. It reads once and does not wait, so a helper that a test polls can use it: a
+ * count() followed by innerText() waits out the whole timeout when the element goes between the
+ * two calls, and the poll then never gets a second call.
+ */
+async function textOfOnly(locator: Locator): Promise<string | undefined> {
+    const texts = await locator.allInnerTexts();
+    return texts.length === 1 ? texts[0].trim() : undefined;
 }
 
 /** What the Subscription page of the Collection Settings dialog shows. */
@@ -321,13 +330,10 @@ export async function getSubscriptionPage(
         box,
         "the Collection Settings dialog is not showing its Subscription page",
     ).toHaveCount(1);
-    const tier = dialog.getByTestId("subscription-tier");
     return {
         code: await box.inputValue(),
-        tier:
-            (await tier.count()) === 1
-                ? (await tier.innerText()).trim()
-                : undefined,
+        // The page removes the tier when Bloom answers about a new code, so read it without waiting.
+        tier: await textOfOnly(dialog.getByTestId("subscription-tier")),
         communityInvitation:
             (await dialog
                 .locator('a[href="https://bloomlibrary.org/subscriptions"]')
