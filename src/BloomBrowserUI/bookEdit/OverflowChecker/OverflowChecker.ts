@@ -103,6 +103,12 @@ function clearOverflowMarks(container: HTMLElement): void {
 // CheckPageAncestorOverflowSoon).
 const pageChecksWaiting = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
+// True while checkTheBoxTypedIn checks the box that a person typed or pasted in. Such a check
+// does not postpone a rebuild of the page's scroll bars that is already waiting
+// (fixScrollBarsSoon). A check that typing causes some other way, such as a table's check after
+// a row grew, still postpones it.
+let checkingTypedText = false;
+
 // Checks a text box for overflow as it is typed or pasted in: every box of the page, including
 // ones added or shown after it loaded (a new table row, a language shown in a table cell or a
 // canvas text box), as one handler on the page's body (addTypingHandler).
@@ -130,12 +136,17 @@ function checkTheBoxTypedIn(e: Event): void {
     // GJM -- One place I read suggested that 0ms would work, it just needs to delay one 'cycle'.
     //        At first I was concerned that this might slow typing, but it doesn't seem to.
     setTimeout(() => {
-        if (e.type === "paste") {
-            // If we're pasting, show as much of the text as possible even it can't all be shown.
-            // See BL-14632.
-            OverflowChecker.AdjustSizeOrMarkOverflow(editable, false, true);
-        } else {
-            OverflowChecker.AdjustSizeOrMarkOverflow(editable);
+        checkingTypedText = true;
+        try {
+            if (e.type === "paste") {
+                // If we're pasting, show as much of the text as possible even it can't all be shown.
+                // See BL-14632.
+                OverflowChecker.AdjustSizeOrMarkOverflow(editable, false, true);
+            } else {
+                OverflowChecker.AdjustSizeOrMarkOverflow(editable);
+            }
+        } finally {
+            checkingTypedText = false;
         }
 
         //REVIEW: why is this here, in the overflow detection?
@@ -990,7 +1001,8 @@ export default class OverflowChecker {
     // page's scroll bars need rebuilding only when a box's text starts or stops fitting; a scroll
     // bar resizes itself as the text in its box grows or shrinks. Rebuilding the scroll bars of a
     // page with a big table takes seconds on a slow computer, so a check that changes nothing
-    // only postpones a rebuild that is already waiting, which then runs once a drag pauses.
+    // only postpones a rebuild that is already waiting, which then runs once a drag pauses
+    // (fixScrollBarsSoon).
     //
     // A box inside a canvas element is the exception: addScrollbarsToPage gives it no scroll bar
     // while its text runs past it by less than about a third of a line, since a bubble sized by
@@ -1033,12 +1045,16 @@ export default class OverflowChecker {
     // as the mouse drags the size of the element.
     private static fixScrollBarsTimeout = 0;
     private static fixScrollBarsSoon(page: Element) {
-        if (this.fixScrollBarsTimeout) {
-            clearTimeout(this.fixScrollBarsTimeout);
+        // A check of typed or pasted text leaves a waiting rebuild alone: a person who goes on
+        // typing once their text no longer fits expects the scroll bar then, not once they stop
+        // (BL-17233).
+        if (this.fixScrollBarsTimeout && checkingTypedText) {
+            return;
         }
+        clearTimeout(this.fixScrollBarsTimeout);
         // We want to clean up niceScroll so the scroll bars are not left behind, but we get
-        // flicker if we do it continuously. This is hopefully a long enough delay so it
-        // just happens after the user stops dragging.
+        // flicker if we do it continuously. Any other check postpones a waiting rebuild, so this
+        // is hopefully a long enough delay so it just happens after the user stops dragging.
         this.fixScrollBarsTimeout = window.setTimeout(() => {
             this.fixScrollBarsTimeout = 0;
             cleanupNiceScroll();

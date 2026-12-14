@@ -465,18 +465,18 @@ describe("OverflowChecker.overflowingAncestor in a table cell", () => {
     });
 });
 
+// The rebuild of the page's scroll bars that is waiting, if any. MeasureText keeps a timer of its
+// own, so counting timers would not tell the two apart.
+const checker = OverflowChecker as unknown as {
+    fixScrollBarsTimeout: number;
+};
+
 describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
     afterEach(() => {
         vi.clearAllTimers();
         vi.useRealTimers();
         vi.restoreAllMocks();
     });
-
-    // The rebuild of the page's scroll bars that is waiting, if any. MeasureText keeps a timer
-    // of its own, so counting timers would not tell the two apart.
-    const checker = OverflowChecker as unknown as {
-        fixScrollBarsTimeout: number;
-    };
 
     // Puts in the document a box whose text does not fit it, with the given extra classes, and
     // sets up what its check needs.
@@ -500,24 +500,23 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
         return editable;
     }
 
+    // Puts a div with the given class around the box, where the box was, and returns the box.
+    function wrapIn(editable: HTMLElement, className: string): HTMLElement {
+        const wrapper = document.createElement("div");
+        wrapper.classList.add(className);
+        editable.before(wrapper);
+        wrapper.appendChild(editable);
+        return editable;
+    }
+
     // The same box, inside a canvas element such as a speech bubble.
     function setUpOverflowingBubble(): HTMLElement {
-        const editable = setUpOverflowingBox("");
-        const bubble = document.createElement("div");
-        bubble.classList.add("bloom-canvas-element");
-        editable.parentElement!.insertBefore(bubble, editable);
-        bubble.appendChild(editable);
-        return editable;
+        return wrapIn(setUpOverflowingBox(""), "bloom-canvas-element");
     }
 
     // The same box, as a cell of a table that is a canvas element.
     function setUpOverflowingCellOfCanvasTable(): HTMLElement {
-        const editable = setUpOverflowingBubble();
-        const cell = document.createElement("div");
-        cell.classList.add("bloom-cell");
-        editable.parentElement!.insertBefore(cell, editable);
-        cell.appendChild(editable);
-        return editable;
+        return wrapIn(setUpOverflowingBubble(), "bloom-cell");
     }
 
     // Checks the box with no rebuild waiting, and says whether the check asked for one.
@@ -877,6 +876,35 @@ describe("OverflowChecker.AdjustSizeOrMarkOverflowOfAll", () => {
             check.mock.calls.map((call) => call[0]),
             "A key in a paragraph of the box should check the box.",
         ).toEqual([boxes[0]]);
+    });
+
+    // A person who goes on typing once their text no longer fits sees its scroll bar a fifth of a
+    // second after it stopped fitting, not only once they stop typing (BL-17233). A drag, by
+    // contrast, postpones the rebuild until it pauses ("postpones a rebuild that is waiting when a
+    // check changes nothing").
+    it("rebuilds the scroll bars while a person goes on typing in a box that no longer fits", () => {
+        const boxes = loadPageOfTooFullBoxes(1);
+        new OverflowChecker().AddOverflowHandlers(
+            document.getElementById("fixtureRoot")!,
+        );
+        clearTimeout(checker.fixScrollBarsTimeout);
+        checker.fixScrollBarsTimeout = 0;
+
+        typeIn(boxes[0]);
+        expect(
+            checker.fixScrollBarsTimeout,
+            "The box's text does not fit, so its first check should ask for a rebuild, or this tests nothing.",
+        ).not.toBe(0);
+
+        // A key every 150 ms, for most of a second.
+        for (let key = 0; key < 5; key++) {
+            typeIn(boxes[0]);
+        }
+
+        expect(
+            checker.fixScrollBarsTimeout,
+            "The rebuild should have run while the typing went on, not wait for it to stop.",
+        ).toBe(0);
     });
 
     // BL-1260: Bloom does not check a page with more than 30 boxes, and AddOverflowHandlers clears
