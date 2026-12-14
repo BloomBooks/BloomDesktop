@@ -68,8 +68,10 @@ A library that Bloom hosts (bloom-image-gallery, bloom-table, bloom-ai-image-too
 strings translated in one way, and a new one follows it too:
 
 - The library exports every string it shows, keyed by its id in Bloom's XLF, with its English, and
-  Bloom's XLF has a `<trans-unit>` for each. A Bloom test checks that the two agree
-  (`tableUiStrings.test.ts` does this for bloom-table).
+  Bloom's XLF has a `<trans-unit>` for each. A Bloom test checks that the two agree, using
+  `expectXlfMatches` in `utils/xlfTestHelper.ts` (`tableUiStrings.test.ts` for bloom-table,
+  `galleryUiStrings.test.ts` for bloom-image-gallery). bloom-ai-image-tools has no such test:
+  its package ships only a built bundle, with no string table to import.
 - The library takes `getLocalizations: (strings: Record<string, string>) => Promise<Record<string, string>>`,
   calls it once with all those strings, and shows the English for any id the answer lacks.
 - The library shows none of its UI until the answer arrives, so the user never sees English change
