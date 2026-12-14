@@ -3436,11 +3436,15 @@ export default class AudioRecording implements IAudioRecorder {
     // Entry point for TalkingBookTool's updateMarkupAsync() function. Does similar but less work than setupAndUpdateMarkupAsync.
     // Makes no changes itself, just figures out what they should be and returns a function that will quickly do the update.
     // (Typically, the function will be executed immediately unless the user has further edited the document in the meantime.)
-    public async getUpdateMarkupAction(): Promise<() => void> {
+    public async getUpdateMarkupAction(
+        editedBox: HTMLElement,
+    ): Promise<() => void> {
         // Basic outline:
         // * This function gets called when the user types something
         // * First, see if we should update the Current Highlight to the element with the active focus instead.
-        // * Then, change the HTML markup with the audio-sentence classes, ids, etc.
+        // * If the edited box is not the current one (after any move to the focus), bring its markup up to date;
+        //   if the highlight did not move, that is all.
+        // * Change the current box's HTML markup with the audio-sentence classes, ids, etc.
         // * Adjust the Current Highlight appropriately.
         const editables = this.getRecordableDivs(true, false);
         if (editables.length === 0) {
@@ -3451,14 +3455,42 @@ export default class AudioRecording implements IAudioRecorder {
             };
         }
 
+        // A click outside every box removes the highlight and disables the controls; looking for
+        // the current box below then puts the highlight on the first box, without the controls.
+        const hadHighlight = !!this.highlightedElement;
         // First, see if we should update the Current Highlight to the element with the active focus instead.
-        await this.moveCurrentTextboxIfNeededAsync();
+        const movedHighlight = await this.moveCurrentTextboxIfNeededAsync();
         const currentTextBox = this.getCurrentTextBox();
-        if (!currentTextBox) {
+
+        // This runs a moment after the typing stops, and by then the person may have moved on
+        // from the box they edited, such as to the Format dialog or into another box (BL-17462).
+        // The edited box's markup must still catch up, or its text is never offered for
+        // recording, but the highlight is not moved back to it (that would take the focus from
+        // where the person now is). If the highlight stayed where it was in this pass, only Next
+        // and Back are refreshed; if it moved, or was only now put on a box, the usual path below
+        // handles that box and brings every button up to date.
+        const editedBoxIsElsewhere =
+            editedBox !== currentTextBox && editables.includes(editedBox);
+        const updateEditedBox = editedBoxIsElsewhere
+            ? await this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox)
+            : () => {};
+        if (editedBoxIsElsewhere && hadHighlight && !movedHighlight) {
             return () => {
-                // This could be reached if you create a new page with the talking book tool open.
-                // It's fine. Don't bother doing anything.
+                updateEditedBox();
+                // The new sentences may give Next or Back somewhere to go. Only those two are
+                // refreshed: the person may already be recording or playing the highlighted
+                // box, and the other buttons show that.
+                if (this.highlightedElement) {
+                    this.updateNextAndBackButtons();
+                }
             };
+        }
+
+        if (!currentTextBox) {
+            // This could be reached if you create a new page with the talking book tool open, or
+            // while Show Playback Order hides the highlight. There is no current box to update,
+            // but the edited box's markup still catches up.
+            return updateEditedBox;
         }
 
         // Now we can carry on with changing the HTML markup with the audio-sentence classes, ids, etc.
@@ -3469,6 +3501,7 @@ export default class AudioRecording implements IAudioRecorder {
             await this.tryGetUpdateMarkupForTextBoxActionAsync(currentTextBox);
 
         return async () => {
+            updateEditedBox();
             // Save the index (position) of the highlighted sentence among its siblings
             // before markup changes the DOM.  IDs are regenerated when text changes, so
             // we use ordinal position instead — it survives ordinary edits.
@@ -4476,6 +4509,20 @@ export default class AudioRecording implements IAudioRecorder {
         } else {
             this.setStatus("prev", Status.Disabled);
         }
+    }
+
+    // Brings Next and Back up to date with the sentences on the page, leaving every other button,
+    // and a Next that is already enabled or expected, as it is.
+    private updateNextAndBackButtons(): void {
+        if (!this.getNextAudioElement()) {
+            this.setStatus("next", Status.Disabled);
+        } else if (this.getStatus("next") === Status.Disabled) {
+            this.setStatus("next", Status.Enabled);
+        }
+        this.setStatus(
+            "prev",
+            this.getPreviousAudioElement() ? Status.Enabled : Status.Disabled,
+        );
     }
 
     private async updateListenButtonStateAsync(): Promise<void> {

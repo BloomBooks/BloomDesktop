@@ -1482,12 +1482,11 @@ export async function dragInlineImageCropHandleInward(
  * Put the picture at `filePath` into an inline image, and wait until every language's copy shows
  * it.
  *
- * Like chooseImageFile in helpers/images.ts, this skips the user interface, because choosing a
- * picture in Bloom ends in a native file picker, which hangs a test run (AUTOMATION-DEBT.md,
- * "Native OS dialogs hang automation"). Instead it does what the chooser does after a picture has
- * been chosen. Bloom's imageGallery/imageGalleryResult endpoint copies the file into the book,
- * and changeImageByElement puts it in the img element the chooser was opened on, which copies the
- * new picture to the other languages' wrappers (handleInlineImageChanged).
+ * Like chooseImageFile in helpers/images.ts, this is setup, so it skips the user interface: the
+ * Image Chooser and the native file picker that it opens. Instead it does what the chooser does
+ * after a picture has been chosen. Bloom's imageGallery/imageGalleryResult endpoint copies the file
+ * into the book, and changeImageByElement puts it in the img element the chooser was opened on,
+ * which copies the new picture to the other languages' wrappers (handleInlineImageChanged).
  *
  * One difference from the real chooser: this passes undoable "false" where the chooser passes
  * "true". So the change is not an undo entry, and for an inline image changeImageByElement

@@ -19,17 +19,6 @@ House rules:
 
 ---
 
-## 2026-12-10 — `connectToBloom` can't reconnect after a workspace reopen
-
-- **Cut:** After a UI language change reopened the workspace in the same process, the new WebView2 listened for CDP only on `[::1]:8091`. `driveCollectionSettings.mjs` `connectToBloom` connects to `127.0.0.1:<httpPort+2>`, got ECONNREFUSED for 90 s, and reported "No Bloom main window", although `webview2Targets.mjs` (which uses `localhost`) found the page.
-- **Idea:** have `connectToBloom` (and the other run-bloom scripts that hard-code `127.0.0.1`) connect to `localhost`, or try both addresses.
-
-## 2026-12-07 — run-bloom has no way to show an agent-started Bloom to the developer
-
-- **Cut:** With `BLOOM_AUTOMATION_MONITOR=0` in the user environment, the Bloom that `--ensure-running` starts sits off every monitor (y≈6368) and shell-cloaked. When the developer asked to see it, raising it with SetForegroundWindow "succeeded" but left it invisible; it took a SetWindowPos onto the primary monitor's working area.
-- **Idea:** a `launcherControl.mjs --show` (or a `showBloomWindow.ps1`) that moves this worktree's Bloom shell window onto a named monitor and activates it; mention it in the run-bloom SKILL.md.
-- seen again 2026-12-07: turning on an experimental feature (Tables, `[RequiresRestart]`) reopened the Shell window in the same process, off-screen again, so the developer lost Bloom a second time mid-test.
-
 ## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
 
 - **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
@@ -65,11 +54,6 @@ House rules:
 - **Cut:** `build/run-csharpier.sh` runs csharpier and then `git add` once per staged `.cs` file. A merge of master stages every C# file master changed (about 100 here), so the hook takes minutes, and two of those `git add` calls hit an `index.lock` that another process held for a moment. The commit failed with "Unable to create … index.lock: File exists", and the formatter had changed nothing.
 - **Idea:** Format all the files in one csharpier call and stage them with one `git add` of only the files it changed; or skip the files a merge brings in unchanged from the other parent.
 - **Context:** BL-16929-side-by-side-editing, merging master with BL-13502. Claude Opus 5.5 during preflight.
-
-## 2026-11-02 — `pnpm typecheck` passes when `node_modules` is missing
-- **Cut:** `scripts/typecheck.js` runs `node_modules\.bin\tsgo.cmd` through a shell, so a missing binary is a "not recognized" message and a non-zero exit, not a spawn error. The script ignores the exit status, finds no diagnostics, and prints "Type check passed". In a worktree whose `node_modules` had been cleaned it reported a pass while lint and vitest could not even start.
-- **Idea:** fail when `result.status` is non-zero and no diagnostic lines were parsed, printing the tool's own output.
-- **Context:** BL-16775 preflight, after the worktree's dependencies had been deleted to free disk space.
 
 ## 2026-10-08 — `CI=true` to satisfy pnpm silently turns off `--dont-disturb`
 - **Cut:** pnpm refuses to run a script when a worktree's deps are stale (`Aborted removal of modules directory due to no TTY`) and the way past it is `CI=true`. The e2e fixture reads that same variable: it then launched Bloom *without* `--dont-disturb` ("Bloom's windows take the foreground as they would for a user"), so a preflight e2e run seized the developer's screen for two minutes. Two unrelated tools, one overloaded variable.

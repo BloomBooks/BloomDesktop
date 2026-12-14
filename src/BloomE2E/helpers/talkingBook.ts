@@ -9,8 +9,8 @@
 // two things is how a test checks "the current segment is highlighted in the colors I chose".
 //
 // RECORDING cannot be automated: the tool records from a real microphone (see AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). There are two ways around that, and they are for different
-// jobs:
+// "Recording audio needs a real microphone"). There are two ways around that, and they are for
+// different jobs:
 //
 //  - `addNarration` is SETUP. It puts an mp3 where a recording would have gone, which is all it
 //    takes, because the mp3's NAME is what ties it to the text: opening the Talking Book tool

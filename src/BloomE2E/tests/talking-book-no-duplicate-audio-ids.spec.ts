@@ -18,8 +18,8 @@
 // recordings under ids of its own, and opening the book again changes no id. (Text pasted on
 // another page loses its recordings, BL-17441, so the test checks only its ids.)
 //
-// A test cannot record from a microphone (AUTOMATION-DEBT.md, "Native OS dialogs hang
-// automation"): the sentences get their narration from addNarration, and the whole text box from
+// A test cannot record from a microphone (AUTOMATION-DEBT.md, "Recording audio needs a real
+// microphone"): the sentences get their narration from addNarration, and the whole text box from
 // the tool's Import Recording button, which writes the same file a recording would and marks the
 // box as holding a whole-text-box recording.
 

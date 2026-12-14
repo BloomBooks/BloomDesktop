@@ -119,6 +119,8 @@ export async function startCountingUpdateBookProgress(
         (
             w.__bloomE2eUpdateBookObserver as MutationObserver | undefined
         )?.disconnect();
+        // A box counts as showing here until it leaves the page, fade-out included, so that
+        // each box is counted once.
         let showing = false;
         w.__bloomE2eUpdateBookCount = 0;
         const check = () => {
@@ -146,17 +148,40 @@ export async function getUpdateBookProgressCount(page: Page): Promise<number> {
     );
 }
 
-/** Whether the Update Book progress box is showing in the Edit tab now. */
+/**
+ * Where the Update Book progress box stands in the Edit tab now: "open", "closing" while MUI fades
+ * it out after it was told to close, or "gone" from the page. A closing box still covers the page
+ * and catches clicks. MUI's Fade puts an inline opacity of 0 on the dialog's container while the
+ * box fades out (and for the one frame before it starts to fade in), and 1 otherwise.
+ */
+async function getUpdateBookProgressState(
+    page: Page,
+): Promise<"open" | "closing" | "gone"> {
+    return page.evaluate((title) => {
+        const boxes = Array.from(
+            document.querySelectorAll('[role="dialog"]'),
+        ).filter((d) => d.textContent?.includes(title));
+        if (boxes.length === 0) return "gone";
+        return boxes.some(
+            (d) =>
+                d.closest<HTMLElement>(".MuiDialog-container")?.style
+                    .opacity !== "0",
+        )
+            ? "open"
+            : "closing";
+    }, kUpdateBookTitle);
+}
+
+/**
+ * Whether the Update Book progress box is showing in the Edit tab now. A box that is fading out
+ * after it was told to close does not count: SimpleProgressDialog tells Bloom that it has closed as
+ * the fade starts, so whatever Bloom does after the update (a Publish tool opening, say) can happen
+ * before the fade ends.
+ */
 export async function isUpdateBookProgressShowing(
     page: Page,
 ): Promise<boolean> {
-    return page.evaluate(
-        (title) =>
-            Array.from(document.querySelectorAll('[role="dialog"]')).some((d) =>
-                d.textContent?.includes(title),
-            ),
-        kUpdateBookTitle,
-    );
+    return (await getUpdateBookProgressState(page)) === "open";
 }
 
 /** Wait until the Update Book progress box is showing. */
@@ -171,16 +196,19 @@ export async function waitForUpdateBookProgressToShow(
         .toBe(true);
 }
 
-/** Wait until the Update Book progress box has gone. */
+/**
+ * Wait until the Update Book progress box has gone from the page, its fade-out over, so that
+ * nothing it leaves behind catches the next click.
+ */
 export async function waitForUpdateBookProgressToClose(
     page: Page,
 ): Promise<void> {
     await expect
-        .poll(() => isUpdateBookProgressShowing(page), {
+        .poll(() => getUpdateBookProgressState(page), {
             timeout: kPageLayoutUpdateTimeout,
             message: "The Update Book progress box never went away.",
         })
-        .toBe(false);
+        .toBe("gone");
 }
 
 /**
