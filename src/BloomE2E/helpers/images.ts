@@ -1,11 +1,11 @@
 // Put an image on the page being edited, and crop it.
 //
-// Choosing an image is setup for the tests that use it, and its production route ends in a native
-// file picker or a network image search, neither of which a test can drive (see AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). So chooseImageFile takes the route the image chooser takes
-// once a picture is chosen: it hands the file to Bloom's imageGallery/imageGalleryResult endpoint,
-// which copies it into the book, and then applies the result to the page exactly as the chooser
-// does, through the page bundle's changeImageByElement.
+// Choosing an image is setup for the tests that use it, and its production route goes through the
+// Image Chooser to a native file picker or a network image search, which a test need not drive for
+// setup. So chooseImageFile takes the route the image chooser takes once a picture is chosen: it
+// hands the file to Bloom's imageGallery/imageGalleryResult endpoint, which copies it into the
+// book, and then applies the result to the page exactly as the chooser does, through the page
+// bundle's changeImageByElement.
 //
 // Cropping IS driven through the real UI: a mouse drag on a side handle of the selected image.
 //

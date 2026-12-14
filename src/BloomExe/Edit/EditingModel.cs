@@ -784,35 +784,92 @@ namespace Bloom.Edit
         {
             // The measurements each page records (image sizing, canvas-element geometry) are
             // relative to the page, so after a new size the book needs its page layout update again
-            // (Book.SetLayout records that; BL-16852). We do not run the update here; it runs
-            // when something needs the whole book (the AI image editor, a Publish tool).
-            // Meanwhile each page gets the same changes in the editor when it is opened.
-            MergeCurrentPageThenSave(() =>
-            {
-                var pageId = _pageSelection.CurrentSelection.Id;
-                var changedOrientation =
-                    CurrentBook.GetLayout().SizeAndOrientation.IsLandScape
-                    != layout.SizeAndOrientation.IsLandScape;
-                CurrentBook.SetLayout(layout);
-                if (changedOrientation)
+            // (Book.SetLayout records that; BL-16852). SaveThenShowPage runs that update after the
+            // save and before the page is shown again.
+            SaveThenShowPage(
+                () =>
                 {
-                    // We need to update the xmatter, since this process selects images to display based on orientation.
-                    // (Here we need to do it even if we already brought this book up to date when it was selected.)
-                    CurrentBook.BringBookUpToDate(new NullProgress());
-                    // That wrecks everything. In particular guids stored in Page objects are obsolete.
-                    // Simulate switching to collection mode, force discarding everything problematic, and reinitialize.
-                    _view.OnVisibleChanged(false);
-                    _currentlyDisplayedBook = null;
-                    _previouslySelectedPage = null;
-                    _view.OnVisibleChanged(true);
-                    // If the Add Page dialog is open, we can still change layout.  The OnVisibleChanged calls close the dialog,
-                    // but can leave the PageListView disabled.  See https://issues.bloomlibrary.org/youtrack/issue/BL-6554.
-                    _view.SetModalState(false);
-                }
-                CurrentBook.PrepareForEditing();
-                _view.UpdatePageList(true); //counting on this to redo the thumbnails
-                return pageId;
-            });
+                    var pageId = _pageSelection.CurrentSelection.Id;
+                    var changedOrientation =
+                        CurrentBook.GetLayout().SizeAndOrientation.IsLandScape
+                        != layout.SizeAndOrientation.IsLandScape;
+                    CurrentBook.SetLayout(layout);
+                    NotePageLayoutChanged(CurrentBook);
+                    if (changedOrientation)
+                    {
+                        // We need to update the xmatter, since this process selects images to display based on orientation.
+                        // (Here we need to do it even if we already brought this book up to date when it was selected.)
+                        CurrentBook.BringBookUpToDate(new NullProgress());
+                        // That wrecks everything. In particular guids stored in Page objects are obsolete.
+                        // Simulate switching to collection mode, force discarding everything problematic, and reinitialize.
+                        _view.OnVisibleChanged(false);
+                        _currentlyDisplayedBook = null;
+                        _previouslySelectedPage = null;
+                        _view.OnVisibleChanged(true);
+                        // If the Add Page dialog is open, we can still change layout.  The OnVisibleChanged calls close the dialog,
+                        // but can leave the PageListView disabled.  See https://issues.bloomlibrary.org/youtrack/issue/BL-6554.
+                        _view.SetModalState(false);
+                    }
+                    CurrentBook.PrepareForEditing();
+                    return pageId;
+                },
+                // Counting on this to redo the thumbnails. When the page layout update runs
+                // instead, it redraws the page list itself once it is done.
+                () => _view.UpdatePageList(true)
+            );
+        }
+
+        /// <summary>
+        /// Save the current page, letting <paramref name="changeBookAndChoosePage"/> change the book
+        /// and name the page to show next, then show that page. If the change has made the page
+        /// layout update due (a new page size or theme; see ShouldPageLayoutUpdateStart), the update runs
+        /// after the save, behind its progress dialog, and the page is shown once it is done
+        /// (RunPageLayoutUpdateThenReturnToPage). So the page loads once, as the update left it,
+        /// and is not first shown as the change left it and then loaded again.
+        /// </summary>
+        /// <param name="changeBookAndChoosePage">The save's action (see MergeCurrentPageThenSave),
+        /// returning the id of the page to show next.</param>
+        /// <param name="ifShowingPageNow">If given, runs at the end of the save's action when no
+        /// page layout update is due, so the page will be shown straight after the save.</param>
+        /// <param name="actionChangesTheBook">As for MergeCurrentPageThenSave.</param>
+        private void SaveThenShowPage(
+            Func<string> changeBookAndChoosePage,
+            Action ifShowingPageNow = null,
+            bool actionChangesTheBook = true
+        )
+        {
+            var book = CurrentBook;
+            string pageId = null;
+            var updateDue = false;
+            var outcome = MergeCurrentPageThenSave(
+                () =>
+                {
+                    pageId = changeBookAndChoosePage();
+                    updateDue = ShouldPageLayoutUpdateStart(book);
+                    if (!updateDue)
+                    {
+                        ifShowingPageNow?.Invoke();
+                        return pageId;
+                    }
+                    return null; // empty the editor: ProcessBook must have the book to itself
+                },
+                actionChangesTheBook: actionChangesTheBook
+            );
+            if (!updateDue)
+                return;
+            if (outcome != SaveOutcome.Saved)
+            {
+                // The save failed and has been reported; as UpdatePageLayoutIfNeededThen does, do
+                // not start the update on top of that. If the failed write emptied the editor, show
+                // the page again; once it is showing, it asks for the update again
+                // (UpdatePageLayoutAfterPageShownIfNeeded).
+                if (outcome == SaveOutcome.Failed && _stateMachine.CurrentState == State.NoPage)
+                    BloomApiHandler.RunOffTheApiLock(() =>
+                        ReturnToPageAfterPageLayoutUpdate(book, pageId, null)
+                    );
+                return;
+            }
+            RunPageLayoutUpdateThenReturnToPage(book, pageId, null);
         }
 
         /// <summary>
@@ -969,18 +1026,11 @@ namespace Bloom.Edit
         /// runs, so no live page may be loaded. Returning null from the save's action is what
         /// arranges that: the state machine goes to NoPage and the editor is empty by the time the
         /// save returns. Only then does the update run, deferred off the API sync lock (see
-        /// RunOffTheApiLock), because the off-screen pages it loads make their own sync-locked API
+        /// BloomApiHandler.RunOffTheApiLock), because the off-screen pages it loads make their own sync-locked API
         /// calls and would otherwise block behind the handler that got us here. Finally we navigate
         /// back and hand control on.
         /// </remarks>
-        /// <param name="updateStarting">If given, runs just before the page layout update itself
-        /// starts. It does not run if the user went to another page first (see
-        /// RunPageLayoutUpdateThenReturnToPage).</param>
-        public bool UpdatePageLayoutIfNeededThen(
-            string pageId,
-            Action afterPageReloaded,
-            Action updateStarting = null
-        )
+        public bool UpdatePageLayoutIfNeededThen(string pageId, Action afterPageReloaded)
         {
             var book = CurrentBook;
             var outcome = MergeCurrentPageThenSave(
@@ -990,57 +1040,90 @@ namespace Bloom.Edit
             );
             if (outcome != SaveOutcome.Saved)
                 return false;
-            RunPageLayoutUpdateThenReturnToPage(book, pageId, afterPageReloaded, updateStarting);
+            RunPageLayoutUpdateThenReturnToPage(book, pageId, afterPageReloaded);
             return true;
         }
 
-        // For each book (by id) whose page layout update the All Pages view has started, the value
-        // of BookProcessor.PageLayoutChangeCount when it did. See UpdatePageLayoutForAllPagesIfNeeded.
-        private readonly Dictionary<string, int> _pageLayoutChangeCountAtAllPagesUpdate =
-            new Dictionary<string, int>();
+        // Decides, each time a page has been shown or is about to be shown again after a save that
+        // changed the book, whether the page layout update should run now.
+        private readonly PageLayoutUpdateTrigger _pageLayoutUpdateTrigger =
+            new PageLayoutUpdateTrigger();
+
+        // Whether the All Pages view was showing the other pages when a page last finished showing.
+        private bool _otherPagesShowing;
 
         /// <summary>
-        /// Run the page layout update now, if the current book needs it, and then come back to the
-        /// page being edited. The All Pages view calls this each time a page is shown with the other
-        /// pages around it, and when the user chooses that view: it shows every other page as last
-        /// saved, so a page still waiting for the update (BL-16893 runs it only when the AI image
-        /// editor or a Publish tool needs it) would look wrong in front of the user. Coming back to
-        /// the page loads it afresh, which draws the other pages again from their updated content.
+        /// The user has just changed the page layout of <paramref name="book"/> (a new theme,
+        /// margins, page size or orientation), so its page layout update is due again, even if an
+        /// earlier one failed in this session (PageLayoutUpdateTrigger.NoteLayoutChanged).
         /// </summary>
-        /// <remarks>
-        /// A book whose update fails still needs it, and coming back to the page would ask again,
-        /// over and over. So once the All Pages view has started an update, it does not start
-        /// another on that book until something records a new page layout change. The AI image
-        /// editor and Publish still try every time.
-        /// </remarks>
-        public void UpdatePageLayoutForAllPagesIfNeeded()
+        public void NotePageLayoutChanged(Book.Book book)
         {
+            _pageLayoutUpdateTrigger.NoteLayoutChanged(book.ID);
+        }
+
+        /// <summary>
+        /// True while the page layout update is running on the current book, or is due to start
+        /// (see ShouldPageLayoutUpdateStart).
+        /// For e2e tests, which must not act on the Edit tab until such an update is over. Must be
+        /// read on the UI thread, which is the one that changes the book.
+        /// </summary>
+        public bool IsPageLayoutUpdateUnderwayOrDue
+        {
+            get
+            {
+                var book = CurrentBook;
+                if (book == null)
+                    return false;
+                return BookProcessor.IsPageLayoutUpdateUnderway(book)
+                    || ShouldPageLayoutUpdateStart(book);
+            }
+        }
+
+        /// <summary>
+        /// The Edit tab has finished showing a page of the current book: run the page layout update
+        /// now if PageLayoutUpdateTrigger says so, and then come back to the page being edited.
+        /// Coming back loads the page afresh and redraws the page list, so the thumbnails and (in
+        /// the All Pages view) the other pages show every page as the update left it.
+        /// A layout change made in the Edit tab (Book Settings, a new page size or orientation)
+        /// normally does not come through here: SaveThenShowPage runs the update after the save and
+        /// before the page is shown again. This catches the other books that need the update: one
+        /// that records a change when it is opened (Bloom closed before the update ran, a
+        /// spreadsheet import, a Team Collection colleague's change), one an older Bloom saved, once
+        /// All Pages shows it (PageLayoutUpdateTrigger), an Edit tab change whose save failed or
+        /// did not happen, and an update put off because the user clicked another page before it
+        /// started.
+        /// </summary>
+        /// <param name="otherPagesShowing">Whether the All Pages view is showing the book's other
+        /// pages around the page.</param>
+        public void UpdatePageLayoutAfterPageShownIfNeeded(bool otherPagesShowing)
+        {
+            _otherPagesShowing = otherPagesShowing;
             var book = CurrentBook;
             var pageId = CurrentPage?.Id;
-            // Already running (the user chose All Pages while the page was getting ready, so both
-            // asked): that update is rewriting the book on another thread, so do not read the book.
-            if (string.IsNullOrEmpty(pageId) || BookProcessor.IsPageLayoutUpdateUnderway(book))
+            if (book == null || string.IsNullOrEmpty(pageId))
                 return;
-            // This runs with every page shown in the All Pages view, and nearly always finds the book
-            // up to date. Reading the recorded level is cheap; NeedsPageLayoutUpdate first validates
-            // the whole book (CheckForErrors), so ask it only when the level says the book is behind.
-            if (
-                book == null
-                || !BookProcessor.RecordsPageLayoutUpdateLevelBelowOurs(book.OurHtmlDom)
-                || !BookProcessor.NeedsPageLayoutUpdate(book)
-            )
+            if (!ShouldPageLayoutUpdateStart(book))
                 return;
-            var changeCount = BookProcessor.PageLayoutChangeCount;
-            if (
-                _pageLayoutChangeCountAtAllPagesUpdate.TryGetValue(book.ID, out var countWhenTried)
-                && countWhenTried == changeCount
-            )
-                return;
-            UpdatePageLayoutIfNeededThen(
-                pageId,
-                null,
-                () => _pageLayoutChangeCountAtAllPagesUpdate[book.ID] = changeCount
-            );
+            UpdatePageLayoutIfNeededThen(pageId, null);
+        }
+
+        // Whether the page layout update should start now on book: PageLayoutUpdateTrigger says it
+        // is due, and the book really needs it. This is asked with every page shown, and nearly
+        // always finds the book up to date. Reading the recorded level is cheap;
+        // NeedsPageLayoutUpdate first validates the whole book (CheckForErrors), so it is asked only
+        // when the trigger says the update is due. The update should not start while one is
+        // already running (the user chose All Pages while the page was getting ready, so both
+        // asked): that update is rewriting the book on another thread, so do not read the book.
+        private bool ShouldPageLayoutUpdateStart(Book.Book book)
+        {
+            if (BookProcessor.IsPageLayoutUpdateUnderway(book))
+                return false;
+            return _pageLayoutUpdateTrigger.IsUpdateDue(
+                    book.ID,
+                    BookProcessor.RecordedPageLayoutState(book.OurHtmlDom),
+                    _otherPagesShowing
+                ) && BookProcessor.NeedsPageLayoutUpdate(book);
         }
 
         /// <summary>
@@ -1051,14 +1134,15 @@ namespace Bloom.Edit
         /// </summary>
         /// <remarks>
         /// The page layout update is BookProcessor.ProcessBook going through every page of the book
-        /// and rewriting it. Both of the things that start one (the AI image editor and the All
-        /// Pages view) come through here, because both have to do all of this, not just the first
-        /// line.
+        /// and rewriting it. Everything in the Edit tab that starts one comes through here, because each
+        /// has to do all of this, not just the first line: the AI image editor, a save that has made
+        /// the update due (a new page size or theme; see SaveThenShowPage), and a page shown while
+        /// the update is due (UpdatePageLayoutAfterPageShownIfNeeded).
         ///
         /// The update does not start inside the API request that asked for it. That request's
         /// handler may be holding Bloom's global API sync lock, and the update loads pages
         /// off-screen that make API calls needing the same lock, so they would wait for ever. So
-        /// RunOffTheApiLock queues the update to start on the UI thread after the handler has
+        /// BloomApiHandler.RunOffTheApiLock queues the update to start on the UI thread after the handler has
         /// returned and let go of the lock. By then the state machine has also finished emptying
         /// the editor.
         ///
@@ -1068,38 +1152,33 @@ namespace Bloom.Edit
         /// UpdatePageLayoutIfNeededThen), and the editor now holds the page they clicked. And it
         /// ends by going back to the page it was asked from, which would undo their click.
         ///
-        /// The update is put off, not dropped: the book still records that it needs one. The All
-        /// Pages view asks again as soon as the page they clicked is showing (see
-        /// UpdatePageLayoutForAllPagesIfNeeded, which every page shown in that view calls), and it
-        /// runs then and comes back to that page. The AI image editor's request was for the page
+        /// The update is put off, not dropped: the book still records that it needs one. The Edit
+        /// tab asks again as soon as the page they clicked is showing (see
+        /// UpdatePageLayoutAfterPageShownIfNeeded, which every page shown calls), and it runs then
+        /// and comes back to that page. The AI image editor's request was for the page
         /// the user has left, so it does nothing more; its next launch asks again.
         ///
         /// Once the update has started, CannotSavePage refuses clicks on other pages until it is
         /// done.
+        ///
+        /// PageLayoutUpdateTrigger is told when the update starts (not if the user went to another
+        /// page first), so that an update that fails does not start again with every page shown.
         /// </remarks>
         private void RunPageLayoutUpdateThenReturnToPage(
             Book.Book book,
             string pageId,
-            Action afterPageReloaded,
-            Action updateStarting
+            Action afterPageReloaded
         )
         {
-            RunOffTheApiLock(() =>
+            BloomApiHandler.RunOffTheApiLock(() =>
             {
                 if (CurrentBook != book || _stateMachine.CurrentState != State.NoPage)
                     return;
-                updateStarting?.Invoke();
+                _pageLayoutUpdateTrigger.NoteUpdateStarting(book.ID);
                 BookProcessor.UpdatePageLayoutIfNeededThen(
                     book,
                     _webSocketServer,
-                    // The dialog reports itself closed on one of the API server's threads, so come
-                    // back to the UI thread -- and off the API lock -- before touching the view.
-                    // (When there was nothing to do this runs straight away, still on this thread;
-                    // the extra hop is harmless.)
-                    () =>
-                        RunOffTheApiLock(() =>
-                            ReturnToPageAfterPageLayoutUpdate(book, pageId, afterPageReloaded)
-                        )
+                    () => ReturnToPageAfterPageLayoutUpdate(book, pageId, afterPageReloaded)
                 );
             });
         }
@@ -1137,33 +1216,6 @@ namespace Bloom.Edit
                 RunAfterNextPageLoad(pageId, afterPageReloaded);
             _view.GoToPage(pageToShow);
             _view.UpdatePageList(true);
-        }
-
-        /// <summary>
-        /// Run <paramref name="action"/> on the next UI-idle turn, after the current API request has
-        /// returned and released Bloom's global API sync lock, instead of right now.
-        /// </summary>
-        /// <remarks>
-        /// The handler that leads here runs on the UI thread and may hold the global API sync lock
-        /// (the layout endpoint and the tab switch are registered requiresSync; the AI-editor
-        /// endpoint is not, but deferring costs it nothing and still lets its request complete
-        /// before the modal dialog opens). BookProcessor.ProcessBook drives off-screen editing pages that
-        /// make their own sync-locked API calls as they load (image sizing, language tips, etc.); if
-        /// we ran it while the triggering handler still held that lock, those calls would block
-        /// behind us and the update would stall, badly on an image-heavy book. Deferring with
-        /// BeginInvoke lets the handler return and release the lock first, so the off-screen pages'
-        /// calls run normally. This is the same reason external/process-book runs with
-        /// requiresSync:false. When there is no shell form (e.g. under test) the action runs inline.
-        /// </remarks>
-        private void RunOffTheApiLock(Action action)
-        {
-            var form = Shell.GetShellOrOtherOpenForm();
-            if (form == null || !form.IsHandleCreated)
-            {
-                action();
-                return;
-            }
-            form.BeginInvoke(action);
         }
 
         /// <summary>
@@ -1845,7 +1897,9 @@ namespace Bloom.Edit
             if (CannotSavePage())
                 return;
             _nextSaveMustBeFull |= forceFullSave;
-            MergeCurrentPageThenSave(
+            // A new theme or margins (BookSettingsApi) makes the page layout update due, and then
+            // it runs before the page comes back.
+            SaveThenShowPage(
                 () => _pageSelection.CurrentSelection.Id,
                 // Whatever our caller changed has already said so, via forceFullSave or
                 // _pageHasUnsavedDataDerivedChange.
@@ -1937,7 +1991,7 @@ namespace Bloom.Edit
         public void ShowPageAgainIfFromAnotherFolderSoon()
         {
             // Not now: we are inside the save that did the rename, and may hold the API lock.
-            RunOffTheApiLock(() =>
+            BloomApiHandler.RunOffTheApiLock(() =>
             {
                 if (PageBeingEditedIsFromAnotherFolder())
                     ShowPageAgainFromBookFolder();

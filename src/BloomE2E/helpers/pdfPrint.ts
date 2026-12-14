@@ -35,8 +35,9 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
  * Open Publish > PDF & Print and choose one of its booklet modes, the way a person does: a click on
  * the mode's button. Returns when Bloom has made the PDF and the Print button can be used.
  *
- * It must be the first mode chosen since the screen opened: the Print button is enabled once any
- * PDF is showing, so after a second choice it would not say whether the new PDF is ready.
+ * It must be the first mode chosen since the screen opened: the Print button stays enabled for the
+ * PDF that is showing until Bloom has made the next one, so after a second choice it would not say
+ * whether the new PDF is ready.
  */
 export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");

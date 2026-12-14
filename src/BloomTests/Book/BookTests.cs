@@ -915,7 +915,7 @@ namespace BloomTests.Book
             AssertThatXmlIn.Dom(dom).HasNoMatchForXpath("//div[contains(@class,'QX9Landscape')]");
         }
 
-        [TestCase("QX9Landscape", "0")] // forced to A5Portrait: the pages changed size
+        [TestCase("QX9Landscape", "-1")] // forced to A5Portrait: the pages changed size
         [TestCase("A5Portrait", "1")] // kept: nothing to redo
         public void BringBookUpToDate_SizeReplaced_RecordsPageLayoutChanged(
             string sizeClass,

@@ -2,12 +2,12 @@
 // picture (ImageGalleryDialog.tsx, which hosts the bloom-image-gallery package).
 //
 // Its "Open File..." button, under "This Computer", ends in a native file picker
-// (imageGallery/pickLocalImageFile), which would hang a run (AUTOMATION-DEBT.md, "Native OS
-// dialogs hang automation"). That picker is a BloomOpenFileDialog, so armFileChooser answers it
-// instead, and everything else in the dialog is clicked the way a person clicks it. Use this when
-// the test is about what happens to the picture element the dialog was opened on, which the
-// dialog holds from the moment it opens until "Use this image". Tests that only need a picture
-// in place take the faster route in helpers/images.ts or helpers/inlineImages.ts.
+// (imageGallery/pickLocalImageFile), which would hang a run if it opened. That picker is a
+// BloomOpenFileDialog, so armFileChooser answers it instead, and everything else in the dialog
+// is clicked the way a person clicks it. Use this when the test is about what happens to the
+// picture element the dialog was opened on, which the dialog holds from the moment it opens until
+// "Use this image". Tests that only need a picture in place take the faster route in
+// helpers/images.ts or helpers/inlineImages.ts.
 //
 // The gallery package gives its buttons no test ids, so this finds them by their English labels.
 // The suite runs Bloom in English (helpers/uiLanguage.ts changes that only on purpose).

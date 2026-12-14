@@ -140,6 +140,7 @@ import {
     writeClipboardText,
 } from "../../utils/bloomClipboard";
 import { cleanTemplatePageLabel } from "./templatePageLabel";
+import { selectionToolbarTop } from "./ckeditorToolbarPlacement";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -2191,7 +2192,8 @@ export function attachToCkEditor(element) {
         // Length of selected text is more reliable than comparing
         // endpoints of the first range.  Mozilla can return multiple
         // ranges with the first one being empty.
-        const textSelected = editor.getSelection().getSelectedText();
+        const selection = editor.getSelection();
+        const textSelected = selection.getSelectedText();
         const show =
             !alwaysHideToolbar && textSelected && textSelected.length > 0;
         const bar = $("body").find("." + editor.id);
@@ -2206,16 +2208,24 @@ export function attachToCkEditor(element) {
         // (Note that offsets are not defined if it's not visible.)
         if (show) {
             updateCkEditorButtonStatus(editor);
-            const barTop = bar.offset()?.top ?? 0;
-            const div = mapCkeditDiv[editor.id];
-            const rect = div.getBoundingClientRect();
-            const parent = bar.scrollParent();
-            const scrollTop = parent ? parent.scrollTop() : 0;
-            const boxTop = rect.top + scrollTop;
-            if (boxTop - barTop < 5) {
-                const barLeft = bar.offset()?.left ?? 0;
-                const barHeight = bar.height();
-                bar.offset({ top: boxTop - barHeight, left: barLeft });
+            const barRect = bar[0].getBoundingClientRect();
+            const boxRect = mapCkeditDiv[editor.id].getBoundingClientRect();
+            const top = selectionToolbarTop(
+                barRect.top,
+                barRect.height,
+                boxRect,
+                // The toolbar shows only while some text is selected, so there is a range.
+                () =>
+                    selection.getNative()!.getRangeAt(0).getBoundingClientRect()
+                        .bottom,
+                document.documentElement.clientHeight,
+            );
+            if (top !== undefined) {
+                // offset() is in document pixels.
+                bar.offset({
+                    top: top + window.scrollY,
+                    left: bar.offset()?.left ?? 0,
+                });
             }
             // for some reason when the color-choices panel has been shown once, it keeps coming
             // up immediately each time the toolbar is shown. Any change of selection is good reason

@@ -1257,7 +1257,8 @@ export default class StyleEditor {
         // config.allowedContent, and data-cke-survive did not work.
         // The only solution we have found is to postpone adding the gear icon until CkEditor has done
         // its nefarious work. The following block achieves this.
-        // Enhance: this logic is roughly duplicated in toolbox.ts function doWhenCkEditorReadyCore.
+        // Enhance: this logic is roughly duplicated in toolbox.ts function doWhenCkEditorReadyCore
+        // and in OverflowChecker.ts function ckEditorsStillLoading.
         // There may be some way to refactor it into a common place, but I don't know where.
         // CKEditor is the rich-text editor. It can be entirely absent: off-screen book processing
         // (external/process-book) strips it because nothing ever types into the page, yet a focusin

@@ -86,6 +86,26 @@ Then decide which of these it is:
 One cause can break several tests at once; give them one card and list each test on its
 `**Test:**` line.
 
+**A card that had been accepted is accepted no longer.** A card can have been accepted as
+something to live with: its Bot Recommendation is "Live with for now", or its Kanban Board is
+"Issues We'll Live With for now". When you comment on, tag or reopen such a card because its
+failure failed the nightly (step 2), take the acceptance away, because a person sorting the board
+with the Card Sorter reads those fields and could park a card that is breaking the nightly. Clear
+Bot Recommendation, and when the card is on "Issues We'll Live With for now", move it to the
+current sprint of the Bloom Kanban board, read as for a new card (step 4). One POST to
+`/issues/<id>` does both; leave out the Kanban Board entry when the card is on another board:
+
+```
+{"customFields":[
+  {"name":"Bot Recommendation","$type":"SingleEnumIssueCustomField","value":null},
+  {"name":"Kanban Board","$type":"SingleVersionIssueCustomField","value":{"name":"<current sprint>"}}]}
+```
+
+Then add a sentence to the card's comment, such as: "It had been accepted as one to live with,
+but it now fails the nightly, so this triage cleared its Bot Recommendation and moved it to
+<current sprint>." A test that is marked to fail (`test.fail()`) and passed instead does not count
+here: leave that card's acceptance as it is.
+
 A first look means about one level down, no deeper. Usually that is the error and the trace,
 plus the screenshot or the Bloom log from the run's artifacts (`e2e-report-shard-<n>`,
 `component-tester-traces`, `bloom-diagnostics`, `e2e-bloom-logs-shard-<n>`). The e2e suite runs
@@ -94,10 +114,14 @@ in shards (the e2e job's matrix in `nightly.yml` sets how many), each a job of i
 the shard that ran it. `bloom-diagnostics` is uploaded
 on every run that reached the visual-regression suite, green ones included. It holds Bloom's own
 logs (`Log*.txt` from `%TEMP%\SIL\Bloom`, one per Bloom the visual-regression suite launched),
-the Windows application event log, and the hung-Bloom watchdog's samples; each shard's
-`e2e-bloom-logs-shard-<n>` holds the same logs for the Blooms that shard launched. Neither holds
-anything from the C# tests: they point `TEMP` at a folder of their own, which the nightly does
-not upload.
+the Windows application event log, and the hung-Bloom watchdog's samples. Each shard's
+`e2e-bloom-logs-shard-<n>` holds the log of the last Bloom that shard launched, not one log per
+test, because each Bloom starts `Log.txt` afresh. Neither holds anything from the C# tests: they
+point `TEMP` at a folder of their own, which the nightly does not upload.
+
+A failed e2e test's own Bloom log is `test-results/<test folder>/bloom-log.txt` in
+`e2e-report-shard-<n>`, beside the `collection/` copy, the screenshot and the trace; read that
+one.
 
 ```
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>

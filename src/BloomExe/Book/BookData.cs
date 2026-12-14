@@ -1746,12 +1746,7 @@ namespace Bloom.Book
             new[]
             {
                 // Really important NOT to copy; bloom code manages these.
-                "bloom-content1",
                 "bloom-visibility-code-on",
-                "bloom-content2",
-                "bloom-content3",
-                "bloom-contentNational1",
-                "bloom-contentNational2",
                 // These say what an element is on its page. Copied through data-book, they would make
                 // some other element, such as the cover image's data-div entry, claim to be a canvas.
                 HtmlDom.kBloomCanvasClass,
@@ -1779,11 +1774,19 @@ namespace Bloom.Book
 
         /// <summary>
         /// Whether a class never goes into a data-div entry: one of <see cref="_classesNotToCopy"/>,
-        /// or any class ending in -style.
+        /// any class ending in -style, or any language-role class
+        /// (<see cref="TranslationGroupManager.kLanguageRoleClassPrefix"/>). Those belong to each box
+        /// where it is: copied through the data div, the cover title's bloom-contentFirst would land
+        /// on the title page's title, and the next language-class update would remove it again
+        /// without anything saving the change (BL-17420).
         /// </summary>
         private static bool IsClassNotToCopy(string className) =>
             _classesNotToCopy.Contains(className)
-            || className.EndsWith("-style", StringComparison.Ordinal);
+            || className.EndsWith("-style", StringComparison.Ordinal)
+            || className.StartsWith(
+                TranslationGroupManager.kLanguageRoleClassPrefix,
+                StringComparison.Ordinal
+            );
 
         /// <summary>
         /// Remove every class that <see cref="IsClassNotToCopy"/> rejects from a data-div entry.

@@ -64,7 +64,8 @@ choose. Never kill a Bloom you did not start.
 ## When something is hard to automate
 
 Bloom automation is a product. Do not pile up workarounds. When a step resists
-automation (no stable selector, a native dialog, a WinForms surface):
+automation (no stable selector, a native dialog that `e2e/nextFileToChoose` does not answer, a
+WinForms surface):
 
 1. Check `src/BloomE2E/AUTOMATION-DEBT.md` — it may already be known, with a
    workaround or a decision.
