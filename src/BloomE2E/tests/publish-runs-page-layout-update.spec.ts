@@ -61,9 +61,10 @@ async function waitForBookToNeedUpdate(bookFolder: string): Promise<void> {
 
 /**
  * Check, at the moment a Publish tool has just opened, that the page layout update had already
- * finished: its progress dialog is gone, and the saved book records the update. Bloom saves the
+ * finished: its progress dialog has closed, and the saved book records the update. Bloom saves the
  * book at the end of the update, before the dialog closes, and opens the tool only once the dialog
- * has closed, so neither of these needs a wait.
+ * has closed, so neither of these needs a wait. (The dialog may still be fading out; see
+ * isUpdateBookProgressShowing.)
  */
 async function expectUpdateFinishedBeforeToolOpened(
     page: Page,
