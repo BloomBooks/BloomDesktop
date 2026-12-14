@@ -39,6 +39,7 @@ import {
     expectMarkedNotDecodable,
     openReaderToolsPackBook,
 } from "../helpers/readerToolsPacks";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "turka-diacritics", languages: ["tuz"] },
@@ -111,7 +112,7 @@ test("Stacked Diacritics and Vowel Length marks each stage's new vowels and tone
             await selectStage(page, index);
             await expect
                 .poll(async () => (await getMatchingWords(page)).length, {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `Set Up Stages should list ${count} matching words for stage ${
                         index + 1
                     }.`,

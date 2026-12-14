@@ -33,6 +33,7 @@ import {
     waitForReaderToolToRestore,
 } from "../helpers/readerTools";
 import { enableToolForBook, toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -103,7 +104,7 @@ test("the Leveled Reader's figures are right on pages with 0, 1 and 2 text boxes
         await expect(
             wordsInBook,
             `Seen from the ${pageName}, the book should have 15 words (7 + 3 + 5).`,
-        ).toHaveText("15", { timeout: 15000 });
+        ).toHaveText("15", { timeout: slowed(15000) });
         await expect(
             sentencesInBook,
             `Seen from the ${pageName}, the book should have 3 sentences (1 + 1 + 1).`,
@@ -120,7 +121,7 @@ test("the Leveled Reader's figures are right on pages with 0, 1 and 2 text boxes
         wordsThisPage,
         "On the page with two text boxes, the Leveled Reader should count the words of both " +
             "boxes: 8 (3 + 5).",
-    ).toHaveText("8", { timeout: 15000 });
+    ).toHaveText("8", { timeout: slowed(15000) });
     await expect(
         sentencesThisPage,
         "On the page with two text boxes, the Leveled Reader should count the sentence of each " +
@@ -133,7 +134,7 @@ test("the Leveled Reader's figures are right on pages with 0, 1 and 2 text boxes
     await expect(
         wordsThisPage,
         "On the page with one text box, the Leveled Reader should count its 7 words.",
-    ).toHaveText("7", { timeout: 15000 });
+    ).toHaveText("7", { timeout: slowed(15000) });
     await expect(
         sentencesThisPage,
         "On the page with one text box, the Leveled Reader should count its 1 sentence.",
@@ -149,7 +150,7 @@ test("the Leveled Reader's figures are right on pages with 0, 1 and 2 text boxes
     await expect(
         wordsThisPage,
         "On the page with no text box, the Leveled Reader should count no words.",
-    ).toHaveText("0", { timeout: 15000 });
+    ).toHaveText("0", { timeout: slowed(15000) });
     await expect(
         sentencesThisPage,
         "On the page with no text box, the Leveled Reader should count no sentences.",

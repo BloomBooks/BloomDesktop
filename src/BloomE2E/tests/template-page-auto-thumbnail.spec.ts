@@ -45,6 +45,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -239,7 +240,7 @@ async function expectThumbnailInColor(
                 return last.problem;
             },
             {
-                timeout: 120000,
+                timeout: slowed(120000),
                 message: `Add Page never showed a thumbnail of the template's page in ${describeRgba(color)}`,
             },
         )
@@ -282,7 +283,7 @@ test("Add Page shows a thumbnail that Bloom made of a template's new page, and r
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // The Add Page helpers find the dialog and its buttons by their English wording, and a freshly
     // launched Bloom takes its UI language from the operating system.

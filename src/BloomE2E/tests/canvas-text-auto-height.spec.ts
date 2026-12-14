@@ -22,6 +22,7 @@ import {
     waitForCanvasElementScrollBar,
 } from "../helpers/canvasElements";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "canvas-text-auto-height", languages: ["en"] },
@@ -54,7 +55,7 @@ async function waitForBoxToGrowAndShowAllText(
                 };
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `${when}, the text box did not grow until all of its text showed.`,
             },
         )
@@ -64,7 +65,7 @@ async function waitForBoxToGrowAndShowAllText(
 test("a canvas text box fits its height to its text only while Auto Height is on [Test Case ID 305]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Canvas");
     const textBlock = await dragPaletteItemOntoCanvas(page, "none");
@@ -90,7 +91,7 @@ test("a canvas text box fits its height to its text only while Auto Height is on
         await setCanvasElementAutoHeight(page, false);
         await expect
             .poll(() => isCanvasElementSideHandleShown(page, "s"), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Turning Auto Height off did not show the bottom handle.",
             })

@@ -11,9 +11,10 @@
 // Importing: the manual case tries the files in a folder of bad pictures on the team's drive. The
 // test makes the same kinds of file at run time: a PNG cut off halfway, a text file named .png,
 // and a JPEG named .png. It opens each in the Image Chooser and clicks "Use this image". Bloom
-// should keep the dialog open, say why, and leave the picture as it was, and should simply take
-// the JPEG, whose only fault is its name. What the message says is not checked: Bloom tells the
-// user to check their internet connection, which is wrong for a file on this computer (BL-17195).
+// should keep the dialog open, say that there was a problem adding the picture, and leave the
+// picture as it was, and should simply take the JPEG, whose only fault is its name. Bloom must not
+// tell the user to check their internet connection, which is wrong for a file on this computer
+// (BL-17195).
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
@@ -36,6 +37,7 @@ import {
     readImageFileSize,
 } from "../helpers/images";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "import-bad-images", languages: ["en"] },
@@ -133,7 +135,7 @@ async function expectMessageAndClose(
     await expect(
         box,
         `Bloom did not say "${message}" after ${what}.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await box
         .getByRole("button", {
             name: await getUiString(page, "Common.OK", "OK"),
@@ -142,7 +144,7 @@ async function expectMessageAndClose(
     await expect(
         box,
         `Bloom's message after ${what} did not close with OK.`,
-    ).toHaveCount(0, { timeout: 15000 });
+    ).toHaveCount(0, { timeout: slowed(15000) });
 }
 
 /** The cover picture's file is still the placeholder a new book starts with. */
@@ -169,7 +171,7 @@ async function expectCoverShowsGoodJpeg(
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `The cover never showed ${what}.`,
             },
         )
@@ -199,7 +201,7 @@ async function pasteOnCover(
 test("pasting what is not a usable picture says why and leaves the picture alone [Test Case ID 279]", async ({
     page,
 }, testInfo) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     const files = await makeBadFiles(page, (name) => testInfo.outputPath(name));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await expectCoverUnchanged(page, "making the book (test setup)");
@@ -274,12 +276,17 @@ test("pasting what is not a usable picture says why and leaves the picture alone
 test("importing a bad picture file keeps the Image Chooser open and leaves the picture alone [Test Case ID 279]", async ({
     page,
 }, testInfo) => {
-    test.setTimeout(240000);
+    test.setTimeout(slowed(240000));
     const files = await makeBadFiles(page, (name) => testInfo.outputPath(name));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await expectCoverUnchanged(page, "making the book (test setup)");
     const errors = watchForScriptErrors(page);
 
+    const problemAdding = await getUiString(
+        page,
+        "ImageLibrary.FailedToAddImage",
+        "Sorry, there was a problem adding the image.",
+    );
     const unreadable: [string, string][] = [
         ["a PNG cut off halfway", files.truncatedPng],
         ["a text file named .png", files.textNamedPng],
@@ -290,21 +297,7 @@ test("importing a bad picture file keeps the Image Chooser open and leaves the p
         await clickCanvasElementMenuItem(page, CHOOSE_IMAGE_COMMAND);
         const { chooser, use } = await pickFileInImageChooser(page, file);
         await use.click();
-        // Bloom's message box, which is not the Image Chooser. Its words are not checked
-        // (BL-17195).
-        const message = page.getByRole("dialog").filter({
-            hasNot: page.getByRole("button", { name: "Open File..." }),
-        });
-        await expect(
-            message,
-            `Bloom said nothing after ${importing}.`,
-        ).toBeVisible({ timeout: 30000 });
-        await message
-            .getByRole("button", {
-                name: await getUiString(page, "Common.OK", "OK"),
-            })
-            .click();
-        await expect(message).toHaveCount(0, { timeout: 15000 });
+        await expectMessageAndClose(page, page, problemAdding, importing);
         await expect(
             chooser,
             `The Image Chooser closed after ${importing}, as if Bloom had used it.`,
@@ -324,7 +317,7 @@ test("importing a bad picture file keeps the Image Chooser open and leaves the p
     await expect(
         chooser,
         "The Image Chooser stayed open after choosing a JPEG named .png.",
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
     await expectCoverShowsGoodJpeg(page, bookFolder, "the JPEG named .png");
 
     errors.stop();

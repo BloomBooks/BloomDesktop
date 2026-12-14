@@ -15,6 +15,7 @@ import { expect, test } from "../fixtures/bloomTest";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import { chooseImageFileInChooser, readImageFileSize } from "../helpers/images";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "tiff-converts-to-png", languages: ["en"] },
@@ -217,7 +218,7 @@ async function chooseTiffAndExpectPng(
 test("a black-and-white line drawing saved as a TIFF becomes a PNG in the book [Test Case ID 263]", async ({
     page,
 }, testInfo) => {
-    test.setTimeout(180000);
+    test.setTimeout(slowed(180000));
     const black = lineDrawing();
     const tiffPath = testInfo.outputPath("line drawing.tif");
     writeLineDrawingTiff(tiffPath, black);
@@ -237,7 +238,7 @@ test("a black-and-white line drawing saved as a TIFF becomes a PNG in the book [
 test("a PNG named .tif is saved in the book as .png [Test Case ID 263]", async ({
     page,
 }, testInfo) => {
-    test.setTimeout(180000);
+    test.setTimeout(slowed(180000));
     const black = lineDrawing();
     const pngNamedTif = testInfo.outputPath("Really PNG.tif");
     await writeLineDrawingPng(page, pngNamedTif, black);

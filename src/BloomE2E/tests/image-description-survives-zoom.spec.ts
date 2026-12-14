@@ -29,6 +29,7 @@ import {
     getZoom,
     setZoom,
 } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -54,14 +55,16 @@ async function expectDescriptionShown(
     await expect(
         frame.locator("body"),
         `${when}: the page is no longer set to show image descriptions.`,
-    ).toHaveClass(/\bbloom-showImageDescriptions\b/, { timeout: 30000 });
+    ).toHaveClass(/\bbloom-showImageDescriptions\b/, {
+        timeout: slowed(30000),
+    });
     const description = frame
         .locator(`${kImageDescriptionGroup} .bloom-editable[lang="en"]`)
         .first();
     await expect(
         description,
         `${when}: the picture's description is hidden.`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await expect(
         description,
         `${when}: the picture's description lost its text.`,
@@ -94,7 +97,7 @@ async function zoomAndExpectDescriptionShown(
 test("a picture's description stays shown when the zoom changes, under the Image Description tool and the Talking Book tool [Test Case ID 503]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Basic Text & Image", 2);

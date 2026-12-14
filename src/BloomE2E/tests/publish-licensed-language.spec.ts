@@ -40,6 +40,7 @@ import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { slowed } from "../fixtures/slowMode";
 
 const LICENSED = "lwl"; // Eastern Lawa, which the spreadsheet licenses SuperBible Ruth for
 const UNLICENSED = "en"; // English, which it does not
@@ -98,14 +99,14 @@ async function setTextLanguagePublished(
         (await getLanguageRows(page, "text")).find((r) => r.name === name)
             ?.checked;
     if ((await isTicked()) !== ticked) await clickLanguage(page, "text", name);
-    await expect.poll(isTicked, { timeout: 30000 }).toBe(ticked);
+    await expect.poll(isTicked, { timeout: slowed(30000) }).toBe(ticked);
     await expect
         .poll(
             async () =>
                 (await getLanguagesInBook(page)).find((l) => l.code === code)
                     ?.includeText,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom never recorded ${name} as ${ticked ? "" : "not "}published.`,
             },
         )
@@ -141,7 +142,7 @@ test("a licensed book publishes in a language it is licensed for, once English i
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const bookFolder = await step(
         "Make a book with a page of text in Eastern Lawa and in English",
@@ -229,7 +230,7 @@ test("a licensed book publishes in a language it is licensed for, once English i
                 .poll(
                     async () => (await getProgressErrors(shell)).join(" | "),
                     {
-                        timeout: 120000,
+                        timeout: slowed(120000),
                         message:
                             "The BloomPUB screen never said that the book is not licensed for English. " +
                             "If it published instead, the license check did not run on this book.",
@@ -277,7 +278,7 @@ test("a licensed book publishes in a language it is licensed for, once English i
             await expect(
                 await saveButton(shell),
                 "Save... should be enabled once the book is licensed for every language ticked",
-            ).toBeEnabled({ timeout: 30000 });
+            ).toBeEnabled({ timeout: slowed(30000) });
 
             // Staging makes the BloomPUB again, with the same license check, from the languages
             // that Bloom recorded; it fails if the check refuses.

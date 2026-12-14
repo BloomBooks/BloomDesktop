@@ -439,8 +439,7 @@ export const TalkingBookToolControls: FunctionComponent<{
                     setRecordingMode={(recordingMode) =>
                         props.audioRecorder.setRecordingMode(recordingMode)
                     }
-                    hasAudio={uiState.hasAudio}
-                    hasRecordableDivs={uiState.hasRecordableDivs}
+                    cursorIsInRecordableBox={uiState.cursorIsInRecordableBox}
                     handleImportRecordingClick={() =>
                         props.audioRecorder.handleImportRecordingClick()
                     }

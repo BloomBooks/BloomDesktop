@@ -31,6 +31,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -77,12 +78,12 @@ async function expectReadmeShown(
     await expect(
         frame,
         "the Collections tab shows no ReadMe under the template's preview",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     const content = frame.contentFrame();
     await expect(
         content.getByRole("heading", { level: 1 }),
         `the ReadMe's heading is not the one in ReadMe-${lang}.md`,
-    ).toHaveText(README[lang].heading, { timeout: 30000 });
+    ).toHaveText(README[lang].heading, { timeout: slowed(30000) });
     await expect(
         content.locator("p"),
         `the ReadMe's paragraph is not the one in ReadMe-${lang}.md`,
@@ -93,7 +94,7 @@ test("a template made with Template Starter shows its ReadMe in the UI language,
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // A freshly launched Bloom takes its UI language from the operating system.
     if ((await getCurrentUiLanguageTag(bloomApp.page)) !== "en")

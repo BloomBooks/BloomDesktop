@@ -62,6 +62,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -130,7 +131,7 @@ async function reopenCanvasPage(page: Page): Promise<void> {
         selected,
         "Coming back to the canvas page, Bloom never selected the element that was selected when " +
             "it was left.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     await clearCanvasElementSelection(page);
 }
 
@@ -255,7 +256,7 @@ async function expectVideoInFrontOfBubble(
                 );
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The video never showed one flat colour, different from the bubble's, at the " +
                     `points the bubble leaves clear (${order}).`,
@@ -279,7 +280,7 @@ test.describe("bubble and tail layer order [Test Case ID 329]", () => {
     test("builds a canvas page with a speech bubble and finds solid points of its tail and body", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Canvas");
         // A page to leave the canvas page for; see reopenCanvasPage.
@@ -376,7 +377,7 @@ test.describe("bubble and tail layer order [Test Case ID 329]", () => {
     test("a video over the bubble is drawn in front of the bubble and its tail", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // Take the picture away, so only the video is over the bubble.
         await selectCanvasElement(page, 1);
         await deleteCanvasElement(page);

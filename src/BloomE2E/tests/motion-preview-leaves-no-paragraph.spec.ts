@@ -37,6 +37,7 @@ import {
 } from "../helpers/talkingBook";
 import { enableToolForBook, expandToolByHeader } from "../helpers/toolbox";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -111,7 +112,7 @@ test("after a Motion preview of a page recorded By Whole Text Box, leaving the p
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The Talking Book helpers find the recording modes by their English labels.
     await setUiStateViaApi(bloomApp, "en", false);
     const page = bloomApp.page;
@@ -161,7 +162,7 @@ test("after a Motion preview of a page recorded By Whole Text Box, leaving the p
             await expect(
                 editablePageFrame(page).locator(`[id="${id}"][data-duration]`),
                 "The Talking Book tool never noted how long the text box's recording lasts.",
-            ).toHaveCount(1, { timeout: 60000 });
+            ).toHaveCount(1, { timeout: slowed(60000) });
             expect(
                 await readShownParagraphs(page),
                 "test setup: before the Motion preview, the text box should hold one paragraph with its text",

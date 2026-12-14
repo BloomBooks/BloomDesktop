@@ -42,6 +42,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -59,7 +60,7 @@ test("Bloom Player shows its Pause button on every page with music playing, and 
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     // The Publish tab's destinations are found by their English names, and the Pause button by its
     // English title; a fresh Bloom takes the operating system's UI language. Switching it replaces
     // the page, so read bloomApp.page only afterwards.
@@ -120,7 +121,7 @@ test("Bloom Player shows its Pause button on every page with music playing, and 
                     button: await getPreviewPlayPauseButton(player),
                 }),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: hasMusic
                         ? `On ${where}, Bloom Player should be playing music and showing its Pause button.`
                         : `On ${where}, Bloom Player should be playing no music and showing no Pause button.`,

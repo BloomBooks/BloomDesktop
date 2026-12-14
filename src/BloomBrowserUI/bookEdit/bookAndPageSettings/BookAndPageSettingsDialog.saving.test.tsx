@@ -3,25 +3,36 @@ import { renderRoot, unmountRoot } from "../../utils/reactRender";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockPost, mockPostJson, mockCloseDialog, configrPaneRenderState } =
-    vi.hoisted(() => ({
-        mockPost: vi.fn(),
-        mockPostJson: vi.fn(),
-        mockCloseDialog: vi.fn(),
-        configrPaneRenderState: {
-            lastInitialValues: undefined as
-                | {
-                      appearance?: { cssThemeName?: string };
-                      page: {
-                          backgroundColor: string;
-                          pageNumberColor: string;
-                          pageNumberOutlineColor: string;
-                          pageNumberBackgroundColor: string;
-                      };
-                  }
-                | undefined,
-        },
-    }));
+const {
+    mockPost,
+    mockPostJson,
+    mockCloseDialog,
+    configrPaneRenderState,
+    dialogState,
+    pageWait,
+} = vi.hoisted(() => ({
+    mockPost: vi.fn(),
+    mockPostJson: vi.fn(),
+    mockCloseDialog: vi.fn(),
+    // Whether the dialog is open, as useSetupBloomDialog reports it.
+    dialogState: { open: true },
+    // holdPage: the page has not arrived yet, so the dialog is left waiting for it.
+    // stopWaiting: what the dialog calls to stop waiting.
+    pageWait: { holdPage: false, stopWaiting: vi.fn() },
+    configrPaneRenderState: {
+        lastInitialValues: undefined as
+            | {
+                  appearance?: { cssThemeName?: string };
+                  page: {
+                      backgroundColor: string;
+                      pageNumberColor: string;
+                      pageNumberOutlineColor: string;
+                      pageNumberBackgroundColor: string;
+                  };
+              }
+            | undefined,
+    },
+}));
 
 vi.mock("./BookSettingsConfigrPages", () => ({
     useBookSettingsAreaDefinition: (props: {
@@ -46,6 +57,9 @@ vi.mock("../../utils/shared", () => ({
     getBloomPageElement: () =>
         document.body.querySelector(".bloom-page") as HTMLElement | null,
     whenBloomPageIsReady: (callback: (page: HTMLElement) => void) => {
+        if (pageWait.holdPage) {
+            return pageWait.stopWaiting;
+        }
         const page = document.body.querySelector(".bloom-page") as HTMLElement;
         callback(page);
         return () => {};
@@ -104,7 +118,7 @@ vi.mock("../../react_components/featureStatus", () => ({
 vi.mock("../../react_components/BloomDialog/BloomDialogPlumbing", () => ({
     useSetupBloomDialog: () => ({
         closeDialog: mockCloseDialog,
-        propsForBloomDialog: { open: true },
+        propsForBloomDialog: { open: dialogState.open },
     }),
 }));
 
@@ -259,6 +273,9 @@ describe("BookAndPageSettingsDialog saving", () => {
         mockPost.mockReset();
         mockPostJson.mockReset();
         mockCloseDialog.mockReset();
+        dialogState.open = true;
+        pageWait.holdPage = false;
+        pageWait.stopWaiting.mockReset();
     });
 
     afterEach(() => {
@@ -320,6 +337,22 @@ describe("BookAndPageSettingsDialog saving", () => {
         click('[data-testid="dialog-ok"]');
 
         expect(mockPostJson).not.toHaveBeenCalled();
+    });
+
+    // Closing the dialog only sets its open state to false: the dialog component itself stays
+    // mounted (see ShowEditViewDialog), so unmounting cannot be what stops the wait.
+    it("stops waiting for the page when it is closed before the page arrives", async () => {
+        pageWait.holdPage = true;
+        await renderDialog();
+        expect(
+            pageWait.stopWaiting,
+            "the dialog should still be waiting while it is open",
+        ).not.toHaveBeenCalled();
+
+        dialogState.open = false;
+        await renderDialog();
+
+        expect(pageWait.stopWaiting).toHaveBeenCalledTimes(1);
     });
 
     it("reopens Theme & Layout when the link is clicked a second time", async () => {

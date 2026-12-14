@@ -115,7 +115,9 @@ export interface ITool {
     // To guard against this, it should make no changes to the document; rather, it returns a function which will,
     // synchronously, make the changes. Toolbox will call this returned function iff no more keystrokes have been received.
     // Note, new implementations of updateMarkupAsync may need to implement something like cleanUpCkEditorHtml() in audioRecording.ts.
-    updateMarkupAsync(): Promise<() => void>;
+    // editedBox is the .bloom-editable that the user edited. This is called a moment after the
+    // edit, so the focus may be somewhere else by then.
+    updateMarkupAsync(editedBox: HTMLElement): Promise<() => void>;
     isUpdateMarkupAsync(): boolean; // should return true if updateMarkupAsync should be called and awaited instead of updateMarkup.
     // called when a new page is displayed or the tool starts running (called after showTool completes).
     // To guard against certain race conditions, we currently call this again after 600ms. Tools should
@@ -138,6 +140,11 @@ export interface ITool {
     // implementation calls removeToolMarkup() on the live page. Override it only to add live-only
     // teardown, and call super.detachFromPage() where the markup should come off.
     detachFromPage(): void;
+    // Stop anything this tool is playing or previewing on the page (a Motion preview, Talking Book
+    // playback, a preview of the background music), leaving the page as it would be had it
+    // finished. Does nothing if nothing is playing. Called before the bar of controls above the
+    // page changes the page (see stopToolPlayback).
+    stopPlayback(): void;
     id(): string; // the canonical id, without trailing "Tool"!
     // True if the last detachFromPage() reached ToolboxToolReactAdaptor's implementation. Used only
     // by detachToolFromPage() to catch an override that forgot to call super.
@@ -517,6 +524,15 @@ export function runTasksForClosingTool(): void {
     getTheOneToolbox()?.runTasksForClosingTool();
 }
 
+/**
+ * Stop anything the expanded tool is playing or previewing on the page (see ITool.stopPlayback).
+ * Only the expanded tool can be playing anything. The bar of controls above the page calls this,
+ * through the toolbox's exports, before it does what one of its controls asks.
+ */
+export function stopToolPlayback(): void {
+    findExpandedTool()?.stopPlayback();
+}
+
 // This primarily calls the detachFromPage method of the expanded tool, if any.
 // It also tries to find the current toolbox instance (in the right iframe, wherever it is called),
 // and runs any cleanup tasks that have been registered for when closing the tool.
@@ -793,7 +809,8 @@ function doWhenCkEditorReadyCore(
         // This wipes out (at least) our page initialization.
         // To prevent this we hold our initialization until CKEditor has done initializing.
         // If any instance on the page (e.g., one per div) is not ready, wait until all are.
-        // Enhance: this logic is roughly duplicated in StyleEditor.ts function AttachToBox.
+        // Enhance: this logic is roughly duplicated in StyleEditor.ts function AttachToBox
+        // and in OverflowChecker.ts function ckEditorsStillLoading.
         // There may be some way to refactor it into a common place, but I don't know where.
         // (The instances property leads to an object in which each property is an instance of CkEditor)
         let gotOne = false;

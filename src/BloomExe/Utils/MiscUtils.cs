@@ -919,6 +919,27 @@ namespace Bloom.Utils
         }
 
         /// <summary>
+        /// The command line that the process <paramref name="processId"/> was started with, as
+        /// Windows has it, or null when there is no such process. A WMI query, which can take a
+        /// second or more, so not for the UI thread.
+        /// </summary>
+        public static string GetProcessCommandLine(int processId)
+        {
+            using (
+                var searcher = new ManagementObjectSearcher(
+                    $"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {processId}"
+                )
+            )
+            using (var results = searcher.Get())
+            {
+                foreach (ManagementObject process in results)
+                    using (process)
+                        return process["CommandLine"] as string;
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Return a list of all child processes of the current process.
         /// </summary>
         /// <returns></returns>

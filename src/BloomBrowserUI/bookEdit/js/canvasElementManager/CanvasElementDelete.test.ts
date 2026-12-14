@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import $ from "jquery";
 import "../../../lib/jquery.qtip.js"; // puts qtip into $.fn
 
@@ -79,12 +79,18 @@ async function waitForRenderedBubbles(expectedCount: number): Promise<void> {
 }
 
 describe("CanvasElementManager.deleteCanvasElement", () => {
+    // A CanvasElementManager can be made only once in a test file (it sets up the one image
+    // undo manager), so the tests share one.
+    let manager: CanvasElementManager;
+    beforeAll(() => {
+        manager = new CanvasElementManager();
+        // Rebuilding the editing UI needs the whole editor; it isn't what we're testing.
+        manager.refreshCanvasElementEditing = () => {};
+    });
+
     test("removes the deleted element's topic chooser bubble but not another one's", async () => {
         const [canvasElement1, canvasElement2] = setUpTwoTopicCanvasElements();
         await waitForRenderedBubbles(2);
-        const manager = new CanvasElementManager();
-        // Rebuilding the editing UI needs the whole editor; it isn't what we're testing.
-        manager.refreshCanvasElementEditing = () => {};
 
         const bubbleOf = (canvasElement: HTMLElement) =>
             document.getElementById(
@@ -109,4 +115,52 @@ describe("CanvasElementManager.deleteCanvasElement", () => {
         expect(bubble2.isConnected).toBe(true);
         expect(document.querySelectorAll("div.qtip").length).toBe(1);
     });
+
+    // BL-17375: deleting an overflowing text box must take the page's overflow mark off, or the
+    // thumbnail keeps showing it, unless a box left on the page still overflows.
+    test.each([
+        { leftOnPage: "no other box", expectMark: false },
+        { leftOnPage: "a box that fits", expectMark: false },
+        { leftOnPage: "a box that overflows", expectMark: true },
+    ])(
+        "after the overflowing canvas element goes, with $leftOnPage left, the page is marked: $expectMark",
+        (testCase) => {
+            const boxLeft = (overflowClass: string) => `
+                <div class="bloom-canvas-element">
+                    <div class="bloom-translationGroup">
+                        <div class="bloom-editable bloom-visibility-code-on ${overflowClass}">Text</div>
+                    </div>
+                </div>`;
+            let otherBox = "";
+            if (testCase.leftOnPage === "a box that fits") {
+                otherBox = boxLeft("");
+            } else if (testCase.leftOnPage === "a box that overflows") {
+                otherBox = boxLeft("overflow");
+            }
+            document.body.innerHTML = `
+                <div class="bloom-page pageOverflows">
+                    <div class="marginBox">
+                        <div class="bloom-canvas">
+                            <div class="bloom-canvas-element" id="ce1">
+                                <div class="bloom-translationGroup">
+                                    <div class="bloom-editable bloom-visibility-code-on overflow">Too much text</div>
+                                </div>
+                            </div>
+                            ${otherBox}
+                        </div>
+                    </div>
+                </div>`;
+            const page = document.querySelector<HTMLElement>(".bloom-page")!;
+            const canvasElement = document.getElementById("ce1")!;
+            // sanity check: the page is marked as the overflowing box leaves it
+            expect(page.classList.contains("pageOverflows")).toBe(true);
+
+            manager.deleteCanvasElement(canvasElement);
+
+            expect(canvasElement.isConnected).toBe(false);
+            expect(page.classList.contains("pageOverflows")).toBe(
+                testCase.expectMark,
+            );
+        },
+    );
 });

@@ -19,6 +19,7 @@ import {
 } from "../helpers/collection";
 import { pressKey } from "../helpers/keys";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const PASTED_NAME = "Pasted Name 692";
 
@@ -52,7 +53,7 @@ test("Ctrl+V pastes text copied in another program into the Rename Book box [Tes
         await expect(
             renameBox,
             "Rename should give the rename box the focus, so that Ctrl+V goes there",
-        ).toBeFocused({ timeout: 15000 });
+        ).toBeFocused({ timeout: slowed(15000) });
         // Rename selects the whole name, so the paste replaces it.
         await expect
             .poll(
@@ -64,7 +65,7 @@ test("Ctrl+V pastes text copied in another program into the Rename Book box [Tes
                             (box as HTMLElement).innerText.length > 0,
                     ),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Sanity check: Rename should select the book's whole name",
                 },
@@ -81,12 +82,15 @@ test("Ctrl+V pastes text copied in another program into the Rename Book box [Tes
         await expect(
             renameBox,
             "Ctrl+V in the rename box should paste the copied text in place of the selected name",
-        ).toHaveText(PASTED_NAME, { useInnerText: true, timeout: 15000 });
+        ).toHaveText(PASTED_NAME, {
+            useInnerText: true,
+            timeout: slowed(15000),
+        });
     });
 
     await step("Press Enter: the book takes the pasted name", async () => {
         await pressKey(page, "Enter");
-        await expect(renameBox).toBeHidden({ timeout: 15000 });
+        await expect(renameBox).toBeHidden({ timeout: slowed(15000) });
         await expect
             .poll(
                 async () => {
@@ -96,7 +100,7 @@ test("Ctrl+V pastes text copied in another program into the Rename Book box [Tes
                     return book && Path.basename(book.folderPath);
                 },
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "the book's folder should be renamed to the pasted text",
                 },

@@ -16,6 +16,7 @@ import { editBook, makeBookFromTemplate } from "../helpers/bookMaking";
 import { selectBook, waitForCollectionReady } from "../helpers/collection";
 import { readSavedUserSetting } from "../helpers/userSettings";
 import { getTabs, switchTab, waitForActiveTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "no-crash-without-backups", languages: ["en"] },
@@ -88,7 +89,7 @@ test("Bloom starts without crashing when the book it reopens has lost its .htm a
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const books = await step(
         "Make two books and select the one to break",
@@ -110,7 +111,7 @@ test("Bloom starts without crashing when the book it reopens has lost its .htm a
             // reopen the broken book at the next start.
             await expect
                 .poll(() => readBookToReopen(bloomApp.userSettingsDir), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Bloom never saved the selected book as the one to reopen",
                 })
@@ -168,7 +169,7 @@ test("Bloom starts without crashing when the book it reopens has lost its .htm a
         // Otherwise it would meet the same book at every start.
         await expect
             .poll(() => readBookToReopen(bloomApp.userSettingsDir), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Bloom still means to reopen the book it could not open",
             })
