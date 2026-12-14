@@ -764,26 +764,35 @@ public sealed class ReportOutbox
     /// the sibling was being uploaded at the moment this report wanted to join it (see
     /// <see cref="BundleMetadata.CommentOnFingerprint"/>) — and the sibling's card may not exist yet.
     ///
-    /// Three outcomes, and the middle one is the reason this is not just a search:
-    /// - the sibling is filed, so its card id is known locally: send, and the submitter comments there;
-    /// - the sibling is still waiting or still uploading: skip this pass, and try again on the next one.
-    ///   Creating a card now would produce exactly the second card this whole mechanism exists to avoid;
-    /// - the sibling is gone from the queue entirely (evicted, or given up on): stop waiting for a card
-    ///   that is never coming and let this one be filed on its own merits.
+    /// The siblings are the other bundles with the card's fingerprint. Three outcomes:
+    /// - a sibling is filed, so the card id is known locally: send, and the submitter comments there;
+    /// - a sibling that could still open the card is waiting or uploading: skip this pass, and try
+    ///   again on the next one. Creating a card now would produce exactly the second card this whole
+    ///   mechanism exists to avoid;
+    /// - no sibling could still open the card (they are evicted, given up on, or gone): stop waiting
+    ///   for a card that is never coming and let this one be filed on its own merits.
+    ///
+    /// A sibling that is itself waiting for the card can still be the one to open it, when the
+    /// original is gone, so it counts like any other. The one exception is when this bundle has the
+    /// card's fingerprint too: either of the two could open the card equally well, and if each waited
+    /// for the other (two follow-ons of one freeze both arriving mid-upload), neither would ever be
+    /// sent.
     /// </summary>
     private bool ReadyToSend(QueuedBundle bundle)
     {
         var waitingFor = bundle.Metadata.CommentOnFingerprint;
         if (string.IsNullOrEmpty(waitingFor))
             return true;
-        var sibling = List()
-            .FirstOrDefault(b =>
-                b.Metadata.Fingerprint == waitingFor && b.Directory != bundle.Directory
-            );
-        if (sibling == null)
+        var siblings = List()
+            .Where(b => b.Metadata.Fingerprint == waitingFor && b.Directory != bundle.Directory)
+            .ToList();
+        if (siblings.Any(b => !string.IsNullOrEmpty(b.Metadata.IssueId)))
             return true;
-        return sibling.Metadata.State != BundleState.Pending
-            && sibling.Metadata.State != BundleState.Uploading;
+        var couldOpenTheCardItself = bundle.Metadata.Fingerprint == waitingFor;
+        return !siblings.Any(b =>
+            IsAwaitingOrDuringSend(b.Metadata.State)
+            && !(couldOpenTheCardItself && b.Metadata.CommentOnFingerprint == waitingFor)
+        );
     }
 
     /// <summary>
@@ -946,7 +955,8 @@ public sealed class ReportOutbox
     /// <summary>
     /// Writes a follow-on report's body into a bundle's folder and moves its artifacts there, and returns
     /// each file that arrived: where it came from (null for the body, which was written) and its name
-    /// in the folder, renamed where <paramref name="existing"/> already has one of that name. Never
+    /// in the folder, renamed where <paramref name="existing"/> already has one of that name (a picture
+    /// of the same name is the same picture, so it is not taken at all). Never
     /// throws: a file that cannot be written or moved is one the report does without, and the follow-on
     /// note still records that the problem happened, which is the part that must not be lost.
     /// </summary>
@@ -975,7 +985,12 @@ public sealed class ReportOutbox
                 var fileName = Path.GetFileName(artifact);
                 // A follow-on can easily carry a file named like one already here (both collectors name
                 // the log after the process). Renaming keeps both rather than overwriting the first.
-                if (existing.Contains(fileName) || added.Any(a => a.Name == fileName))
+                // Except a picture: its name is a hash of its bytes, so one of the same name is already
+                // here, and is left where it was, as RecordAnotherOccurrence leaves it.
+                var clashes = existing.Contains(fileName) || added.Any(a => a.Name == fileName);
+                if (clashes && RecurrenceArtifacts.IsAPicture(fileName))
+                    continue;
+                if (clashes)
                     fileName =
                         Path.GetFileNameWithoutExtension(fileName)
                         + $"-followon{followOnNumber + 1}"

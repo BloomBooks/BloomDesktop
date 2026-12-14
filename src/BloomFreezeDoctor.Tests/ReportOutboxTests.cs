@@ -837,6 +837,51 @@ public class ReportOutboxTests
         Assert.That(second.Metadata.Artifacts, Contains.Item("bloom-4242-early.dmp"));
     }
 
+    /// <summary>
+    /// A follow-on carrying the picture the bundle already has (both instalments of one freeze usually
+    /// carry it) does not add a second copy under another name.
+    /// </summary>
+    [Test]
+    public void Enqueue_FollowOnWithTheSamePicture_DoesNotAddItAgain()
+    {
+        var outbox = NewOutbox();
+        var first = outbox.Enqueue(
+            Report("frozen-fp", artifacts: new[] { MakeArtifact("picture-aaaa.png") }),
+            "AUT",
+            "Alpha",
+            "Frozen",
+            bloom: Bloom(4242)
+        );
+        Assert.That(
+            first.Metadata.Artifacts,
+            Is.EqualTo(new[] { "picture-aaaa.png" }),
+            "setup: the first report brought the picture"
+        );
+        var samePicture = MakeArtifact("picture-aaaa.png");
+        var dump = MakeArtifact("dump-from-the-death.dmp");
+
+        var second = outbox.Enqueue(
+            Report("died-fp", artifacts: new[] { samePicture, dump }),
+            "AUT",
+            "Alpha",
+            "DiedWhileFrozen",
+            bloom: Bloom(4242)
+        );
+
+        Assert.That(second.Directory, Is.EqualTo(first.Directory), "sanity check: it folded");
+        Assert.That(
+            second.Metadata.Artifacts.Where(RecurrenceArtifacts.IsAPicture),
+            Is.EqualTo(new[] { "picture-aaaa.png" }),
+            "one copy of the picture, not a second under a follow-on name"
+        );
+        Assert.That(
+            second.Metadata.Artifacts,
+            Contains.Item("dump-from-the-death.dmp"),
+            "the follow-on's other files still come in"
+        );
+        Assert.That(File.Exists(samePicture), Is.True, "the duplicate is left where it was");
+    }
+
     [Test]
     public void Enqueue_DifferentProcess_SeparateBundle()
     {
@@ -1103,6 +1148,168 @@ public class ReportOutboxTests
             second.CommentedOn,
             Is.EqualTo("AUT-4242"),
             "the second report should be told which card to comment on, rather than opening another"
+        );
+    }
+
+    /// <summary>
+    /// Two follow-ons of one freeze that both arrive while the first report is uploading share its
+    /// fingerprint, and both wait for its card. Once that card exists, both go out as comments on it,
+    /// rather than each waiting for the other.
+    /// </summary>
+    [Test]
+    public async Task DrainAsync_TwoFollowOnsArriveMidUpload_BothCommentOnTheCard()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(510));
+
+        var tracker = new TrackerLikeSubmitter
+        {
+            DuringFirstUpload = () =>
+            {
+                // Each a second apart, so that the first report is unambiguously the earliest from
+                // this Bloom, which is the one a follow-on tries to join.
+                for (var i = 0; i < 2; i++)
+                {
+                    _now = _now.AddSeconds(1);
+                    outbox.Enqueue(
+                        Report("freeze-fp"),
+                        "AUT",
+                        "Alpha",
+                        "DiedWhileFrozen",
+                        bloom: Bloom(510)
+                    );
+                }
+            },
+        };
+        await outbox.DrainAsync(tracker, CancellationToken.None);
+
+        var followOns = WaitingFor(outbox, "freeze-fp");
+        Assert.That(followOns, Has.Count.EqualTo(2), "setup: both follow-ons are waiting");
+        Assert.That(
+            followOns.Select(b => b.Metadata.State),
+            Is.All.EqualTo(BundleState.Pending),
+            "setup: neither went out before the card existed"
+        );
+
+        await outbox.DrainAsync(tracker, CancellationToken.None);
+
+        var sent = WaitingFor(outbox, "freeze-fp");
+        Assert.That(
+            sent.Select(b => b.Metadata.State),
+            Is.All.EqualTo(BundleState.Filed),
+            "both follow-ons should have been sent once the card existed"
+        );
+        Assert.That(tracker.NewCards, Has.Count.EqualTo(1), "only the first report opened a card");
+        Assert.That(
+            sent.Select(b => b.Metadata.CommentOnIssueId),
+            Is.All.EqualTo(tracker.NewCards[0]),
+            "and both follow-ons went on it as comments"
+        );
+    }
+
+    /// <summary>The bundles waiting to comment on the card of the bundle with this fingerprint.</summary>
+    private static List<QueuedBundle> WaitingFor(ReportOutbox outbox, string fingerprint) =>
+        outbox.List().Where(b => b.Metadata.CommentOnFingerprint == fingerprint).ToList();
+
+    /// <summary>
+    /// Behaves like the tracker: a bundle told which card to comment on goes there, and any other opens
+    /// a card of its own. Can run a gather during the first upload and refuse that upload for good.
+    /// </summary>
+    private sealed class TrackerLikeSubmitter : IReportSubmitter
+    {
+        public Action? DuringFirstUpload { get; set; }
+        public bool RejectTheFirst { get; set; }
+        public List<string> NewCards { get; } = new();
+        private bool _sentBefore;
+
+        public Task<SubmitResult> SubmitAsync(QueuedBundle bundle, CancellationToken cancellation)
+        {
+            if (!_sentBefore)
+            {
+                _sentBefore = true;
+                DuringFirstUpload?.Invoke();
+                if (RejectTheFirst)
+                    return Task.FromResult(
+                        new SubmitResult
+                        {
+                            Outcome = SubmitOutcome.RejectedPermanently,
+                            Error = "pretend rejection",
+                        }
+                    );
+            }
+            var isNew = bundle.Metadata.CommentOnIssueId == null;
+            var card = bundle.Metadata.CommentOnIssueId ?? $"AUT-{5000 + NewCards.Count}";
+            if (isNew)
+                NewCards.Add(card);
+            return Task.FromResult(
+                new SubmitResult
+                {
+                    Outcome = SubmitOutcome.Filed,
+                    IssueId = card,
+                    CreatedNewCard = isNew,
+                }
+            );
+        }
+    }
+
+    /// <summary>
+    /// When the report that should have opened the card is refused for good, a waiting report that has
+    /// its fingerprint opens the card instead, and a waiting report with a different fingerprint (a
+    /// follow-on from the same Bloom) waits for that card rather than opening a second one.
+    /// </summary>
+    [Test]
+    public async Task DrainAsync_OriginalRejected_WaitersStillShareOneCard()
+    {
+        var outbox = NewOutbox();
+        outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(520));
+
+        var first = new TrackerLikeSubmitter
+        {
+            RejectTheFirst = true,
+            DuringFirstUpload = () =>
+            {
+                _now = _now.AddSeconds(1);
+                // The same Bloom then died: a follow-on, with a fingerprint of its own.
+                outbox.Enqueue(
+                    Report("died-fp"),
+                    "AUT",
+                    "Alpha",
+                    "DiedWhileFrozen",
+                    bloom: Bloom(520)
+                );
+                _now = _now.AddSeconds(1);
+                // Another Bloom froze the same way: a recurrence.
+                outbox.Enqueue(Report("freeze-fp"), "AUT", "Alpha", "Frozen", bloom: Bloom(521));
+            },
+        };
+        await outbox.DrainAsync(first, CancellationToken.None);
+
+        Assert.That(
+            WaitingFor(outbox, "freeze-fp").Select(b => b.Metadata.Fingerprint),
+            Is.EquivalentTo(new[] { "died-fp", "freeze-fp" }),
+            "setup: both later reports are waiting for the first one's card"
+        );
+        Assert.That(
+            outbox.List().Count(b => b.Metadata.State == BundleState.FailedPermanently),
+            Is.EqualTo(1),
+            "setup: the first report was refused for good"
+        );
+
+        var tracker = new TrackerLikeSubmitter();
+        await outbox.DrainAsync(tracker, CancellationToken.None);
+        await outbox.DrainAsync(tracker, CancellationToken.None);
+
+        var sent = WaitingFor(outbox, "freeze-fp");
+        Assert.That(
+            sent.Select(b => b.Metadata.State),
+            Is.All.EqualTo(BundleState.Filed),
+            "both later reports should have gone out"
+        );
+        Assert.That(tracker.NewCards, Has.Count.EqualTo(1), "one card, not two");
+        Assert.That(
+            sent.Select(b => b.Metadata.IssueId),
+            Is.All.EqualTo(tracker.NewCards[0]),
+            "and both are on it"
         );
     }
 
