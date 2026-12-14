@@ -76,26 +76,6 @@ function Register-Owner([string]$tree) {
     [System.IO.File]::WriteAllText((Join-Path $tree $ownerFileName), [string]$OwnerPid)
 }
 
-# Every other process, with its exe path and command line in the form that ConvertTo-Comparable
-# gives, so that each tree's checks below only compare strings.
-$processes = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine |
-        Where-Object { $_.ProcessId -ne $PID -and $_.ProcessId -ne $OwnerPid } |
-        ForEach-Object {
-            [pscustomobject]@{
-                ProcessId       = [int]$_.ProcessId
-                ParentProcessId = [int]$_.ParentProcessId
-                Name            = $_.Name
-                Exe             = if ($_.ExecutablePath) { ConvertTo-Comparable $_.ExecutablePath } else { '' }
-                CommandLine     = if ($_.CommandLine) { ConvertTo-Comparable $_.CommandLine } else { '' }
-            }
-        })
-# Assigned one at a time, since agent-dotnet.ps1 runs this script in its own process, so that
-# $PID and $OwnerPid are often the same, and a hash literal refuses a duplicate key.
-$liveIds = @{}
-$liveIds[[int]$PID] = $true
-$liveIds[[int]$OwnerPid] = $true
-foreach ($p in $processes) { $liveIds[$p.ProcessId] = $true }
-
 # Two commands that start at the same moment would both find a tree free and both claim it, so
 # choosing and claiming happen under one mutex per base tree. Its name cannot hold a path, so it
 # is made from a hash of the base tree's path.
@@ -113,6 +93,27 @@ catch {
     if (-not $inner) { throw }
 }
 try {
+    # Every other process, with its exe path and command line in the form that ConvertTo-Comparable
+    # gives, so that each tree's checks below only compare strings. Taken under the mutex, so that a
+    # command that claimed a tree before this helper got the mutex shows here or in its owner file.
+    $processes = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine |
+            Where-Object { $_.ProcessId -ne $PID -and $_.ProcessId -ne $OwnerPid } |
+            ForEach-Object {
+                [pscustomobject]@{
+                    ProcessId       = [int]$_.ProcessId
+                    ParentProcessId = [int]$_.ParentProcessId
+                    Name            = $_.Name
+                    Exe             = if ($_.ExecutablePath) { ConvertTo-Comparable $_.ExecutablePath } else { '' }
+                    CommandLine     = if ($_.CommandLine) { ConvertTo-Comparable $_.CommandLine } else { '' }
+                }
+            })
+    # Assigned one at a time, since agent-dotnet.ps1 runs this script in its own process, so that
+    # $PID and $OwnerPid are often the same, and a hash literal refuses a duplicate key.
+    $liveIds = @{}
+    $liveIds[[int]$PID] = $true
+    $liveIds[[int]$OwnerPid] = $true
+    foreach ($p in $processes) { $liveIds[$p.ProcessId] = $true }
+
     $baseName = Split-Path -Leaf $BaseDir
     for ($n = 1; $n -le $maxTrees; $n++) {
         $tree = if ($n -eq 1) { $BaseDir } else { "$BaseDir-$n" }
