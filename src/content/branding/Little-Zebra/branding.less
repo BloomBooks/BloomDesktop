@@ -43,48 +43,152 @@ div.titlePage [data-book="title-page-branding-bottom-html"] {
     width: 100%;
     height: 2cm;
 }
+// The back cover is a flex column: this block, then the "Made with Bloom" badge at the
+// bottom. On short landscape pages the text, logo and badge don't all fit at full size, so the
+// logo gives up height (object-fit:contain keeps its shape) and the text and badge keep theirs.
+// That takes min-height:0 on both this block and the logo; by default neither will shrink below
+// its content (min-height:auto), so the badge was pushed off the bottom of the page instead.
 [data-book="outside-back-cover-branding-top-html"] {
+    text-align: center;
+    min-height: 0;
+    p {
+        margin-bottom: 1em;
+        flex-shrink: 0;
+    }
+    // The logo comes after the text.
     img {
         width: 100%;
         height: 3cm;
-        margin-bottom: 2em;
-    }
-    text-align: center;
-    p {
-        margin-bottom: 1em;
-    }
-}
-[data-book="outside-back-cover-branding-bottom-html"] {
-    img.bloom-badge {
-        width: 100%;
-        height: 1.5cm;
+        min-height: 0;
+        margin-top: 1em;
     }
 }
 
-div.Device16x9Landscape {
-    img.bloom-badge {
-        height: 1cm; // there isn't enough room for the 1.5 cm badge
-    }
-    // ...and worse yet, in Bloom Reader preview, *any* size badge gets overwritten by the material above.
-    // so we shrink the logo too
+// The short and square back covers follow layouts that John Hatton drew on custom covers in
+// Bloom (BL-17461). Each keeps 5mm between its content and every edge of the page.
+.outsideBackCover.Device16x9Landscape,
+.outsideBackCover.A6Landscape,
+.outsideBackCover.QuarterLetterLandscape,
+.outsideBackCover.A5Landscape,
+.outsideBackCover.Cm13Landscape {
+    --cover-margin-top: 5mm;
+    --cover-margin-bottom: 5mm;
+    --cover-margin-side: 5mm;
     [data-book="outside-back-cover-branding-top-html"] {
-        img {
-            height: 2cm;
+        display: grid;
+        text-align: left;
+        > p {
+            margin: 0 0 1em 0;
+        }
+        > p:last-of-type {
+            margin-bottom: 0;
+        }
+        > img {
+            width: auto;
+            margin: 0;
+        }
+    }
+}
+
+// Device16x9Portrait keeps the stacked layout, with the same 5mm around it.
+.outsideBackCover.Device16x9Portrait {
+    --cover-margin-top: 5mm;
+    --cover-margin-bottom: 5mm;
+    --cover-margin-side: 5mm;
+}
+
+// Pages about 10cm tall, and A5 Landscape: on the left, the logo above the text, both against
+// the left margin; the badge in the bottom right corner, beside the text.
+.outsideBackCover.Device16x9Landscape,
+.outsideBackCover.A6Landscape,
+.outsideBackCover.QuarterLetterLandscape,
+.outsideBackCover.A5Landscape {
+    .marginBox {
+        position: relative;
+    }
+    [data-book="outside-back-cover-branding-top-html"] {
+        width: fit-content;
+        > img {
+            grid-row: 1;
+            justify-self: start;
+            margin-bottom: 3mm;
+        }
+    }
+    [data-book="outside-back-cover-branding-bottom-html"] {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: auto;
+        margin: 0;
+        .bloom-branding-wrapper {
+            margin: 0;
+        }
+    }
+}
+.outsideBackCover.A6Landscape,
+.outsideBackCover.QuarterLetterLandscape {
+    [data-book="outside-back-cover-branding-top-html"] {
+        font-size: 10pt;
+        > img {
+            height: 29mm;
+        }
+    }
+}
+// A5 Landscape is A6 Landscape scaled up by about 1.4, apart from the badge, which keeps its size.
+.outsideBackCover.A5Landscape {
+    [data-book="outside-back-cover-branding-top-html"] {
+        font-size: 14pt;
+        > img {
+            height: 41mm;
+        }
+    }
+}
+.outsideBackCover.Device16x9Landscape {
+    [data-book="outside-back-cover-branding-top-html"] {
+        font-size: 12pt;
+        > img {
+            height: 23mm;
+        }
+    }
+}
+
+// The 13cm square: the text at the top left with the logo to its right, level with the text's
+// middle; the badge in the bottom left corner.
+.outsideBackCover.Cm13Landscape {
+    [data-book="outside-back-cover-branding-top-html"] {
+        font-size: 12pt;
+        grid-template-columns: auto 1fr;
+        > p {
+            grid-column: 1;
+        }
+        > img {
+            grid-column: 2;
+            grid-row: 1 / span 3;
+            align-self: center;
+            justify-self: end;
+            height: 39mm;
+        }
+    }
+    [data-book="outside-back-cover-branding-bottom-html"] {
+        align-items: flex-start;
+        .bloom-branding-wrapper {
+            margin-left: 0;
+            margin-right: 0;
         }
     }
 }
 
 .outsideBackCover {
-    &.QuarterLetterLandscape,
-    &.A6Landscape {
-        [data-book="outside-back-cover-branding-bottom-html"] {
-            display: none; //there's just no room for the made-with Bloom
-        }
-    }
     .marginBox [data-book="outside-back-cover-branding-bottom-html"] {
         margin-top: auto !important;
     }
     .bloom-translationGroup {
         display: none; // there's just no room on small sizes, and Jeni says they don't need it ever.
     }
+}
+
+// The back cover is always white, whatever cover colour the book uses. The doubled class
+// outranks basePage's `div.bloom-page.coverColor` rule, which is also !important.
+.bloom-page.coverColor.coverColor.outsideBackCover {
+    background-color: white !important;
 }
