@@ -54,12 +54,6 @@ House rules:
 - **Idea:** key the disturb decision off a `BLOOM_E2E_*` variable rather than bare `CI`, or keep `--dont-disturb` unless the run is really on a CI runner (`GITHUB_ACTIONS`/`TEAMCITY_VERSION` present). Failing that, name the trap in `src/BloomE2E/README.md` beside the existing `CI` note.
 - **Context:** BL-16806-turn-off-icu preflight, running `publish-text-languages.spec.ts` after a rebase left `src/content` deps stale.
 
-## 2026-10-08 — A master merge can need a file only the full front-end build makes
-- **Cut:** Master's page-size work made C# read `output/browser/pageSizesLookup.json`, which only `pnpm build` writes. In a worktree whose `output/browser` predates that, 30 C# tests failed and every Bloom an agent started raised a "Could not locate the required file" Debug.Assert dialog on the developer's screen, and agents are told never to run `pnpm build`.
-- **Idea:** Have `go.sh`, `build/agent-dotnet.sh` and the e2e fixture run `pnpm --dir src/content run build:pageSizes` (instant) when the file is missing or older than `DistFiles/pageSizes.json`, or name that command in `src/BloomBrowserUI/AGENTS.md`.
-- **Context:** BL-16818-tables preflight, after merging master.
-- **Seen again 2026-10-12:** a fresh worktree (BL-16741-rotate-fixes preflight) whose `output/browser` was never fully built. With `BLOOM_E2E_VITE_PORT` set, the fixture skips its bundle-age check, so the e2e Bloom launched anyway, stopped on this dialog, and the spec failed as "The Edit tab never showed a page", which looks like a product bug.
-
 ## 2026-10-07 — The pre-commit hook commits files that were left unstaged
 - **Cut:** Committing a merge with only the conflict files staged also committed four modified files that were never `git add`ed. The hook runs lint-staged with `--no-stash` and then a C# formatter; which step added them is not yet known. Nothing in the output says the commit grew.
 - **Idea:** Find the step and make it re-stage only the paths that were staged when the hook started, or document that a partial commit must be checked with `git show --stat HEAD` afterwards.
@@ -293,3 +287,13 @@ content-copy steps the tests need.
   spec so the next person doesn't re-triage it from scratch.
 - **Context:** BL-16558 preflight. Full suite 611 passing; this test failed on two
   consecutive runs then passed on the third with no code change in between.
+
+## 2026-12-14 — branding-report control panel fails with `selectBook -> HTTP 503` when `--book` has forward slashes
+- **Cut:** `capture-core.mjs` sends `path.dirname(--book)` as the `collection-id`. Bloom matches
+  that id against the open collection's folder written with backslashes, so
+  `C:/Users/.../LZB-Branding` gets HTTP 503 while `C:\Users\...\LZB-Branding` gets 200. Starting
+  `control.mjs` from Git Bash with a `/`-style path is the easy way to hit it.
+- **Workaround:** pass `--book` as a Windows path with backslashes.
+- **Idea:** have `capture-core.mjs` run the book path through `path.win32.normalize` (or
+  `path.resolve`) before taking its folder.
+- **Context:** BL-17461, restarting the panel for Little Zebra back covers.
