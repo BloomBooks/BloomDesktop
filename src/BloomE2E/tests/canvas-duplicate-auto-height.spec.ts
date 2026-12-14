@@ -26,6 +26,7 @@ import {
 } from "../helpers/canvasElements";
 import { getElementSize } from "../helpers/canvasResize";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "canvas-duplicate-auto-height", languages: ["en"] },
@@ -67,7 +68,7 @@ async function expectSameSize(
     });
     await expect
         .poll(async () => rounded(await readSize(copy)), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${what} should be the size of the box it was copied from.`,
         })
         .toEqual(rounded(source));
@@ -91,7 +92,7 @@ async function waitForBoxToFitItsText(
                 };
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "With Auto Height on, the text block did not grow until all of its text showed.",
             },
@@ -103,7 +104,7 @@ test("a duplicated text block keeps its source's size and its Auto Height settin
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Canvas");
     const errors = watchForScriptErrors(page);
@@ -152,7 +153,7 @@ test("a duplicated text block keeps its source's size and its Auto Height settin
             await setCanvasElementAutoHeight(page, false);
             await expect
                 .poll(() => isCanvasElementSideHandleShown(page, "s"), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Turning Auto Height off did not give the copy its bottom handle.",
                 })

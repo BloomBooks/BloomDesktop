@@ -55,6 +55,7 @@ import {
     selectTextIn,
     toggleSelectionFormatting,
 } from "../helpers/selectionToolbar";
+import { slowed } from "../fixtures/slowMode";
 
 const L1 = "en";
 
@@ -162,7 +163,7 @@ async function formatWordInBubble(
 test("bubble text takes character, paragraph and style formatting [Test Case ID 332]", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text");
     await addPage(page, "Canvas");

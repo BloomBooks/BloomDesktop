@@ -21,6 +21,7 @@ import {
     expectMarkedNotDecodable,
     openReaderToolsPackBook,
 } from "../helpers/readerToolsPacks";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "english-allowed-words", languages: ["en"] },
@@ -66,7 +67,7 @@ test("Defined by Allowed Words: each page is clean from its own stage on, and on
                         async () =>
                             (await getWordsMarkedNotDecodable(page)).length,
                         {
-                            timeout: 15000,
+                            timeout: slowed(15000),
                             message: `At stage ${
                                 number - 1
                             }, the Decodable Reader marked no word of page ${number}, which uses words of stage ${number}.`,

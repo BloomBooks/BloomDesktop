@@ -51,6 +51,7 @@ import {
     getForegroundWindow,
 } from "../helpers/nativeDialogs";
 import { closePublishProgressDialog } from "../helpers/publish";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -97,7 +98,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
         "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
             "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let contentPageCount = 0;
 
     await step(
@@ -203,7 +204,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
             await clickBookMetadataOk(page);
             await expect
                 .poll(() => getBookMetadataValue(page, "a11yFeatures"), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: "Bloom never saved what Book Metadata held.",
                 })
                 .not.toBe("");
@@ -250,7 +251,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
             await expect(
                 save,
                 "The ePUB screen's Save... button should be enabled.",
-            ).toBeEnabled({ timeout: 180000 });
+            ).toBeEnabled({ timeout: slowed(180000) });
             const foregroundBefore = await getForegroundWindow();
             const saved = page.waitForResponse(
                 (response) =>
@@ -258,13 +259,13 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                     new URL(response.url()).pathname.endsWith(
                         "/publish/epub/save",
                     ),
-                { timeout: 180000 },
+                { timeout: slowed(180000) },
             );
             await save.click();
             await answerSaveAsDialog(
                 bloomApp.bloomPid,
                 epubPath,
-                60000,
+                slowed(60000),
                 foregroundBefore,
             );
             expect(
@@ -288,7 +289,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                             return false;
                         }
                     },
-                    { timeout: 120000 },
+                    { timeout: slowed(120000) },
                 )
                 .toBe(true)
                 .catch(() => {

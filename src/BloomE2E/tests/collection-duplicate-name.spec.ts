@@ -27,6 +27,7 @@ import {
     startNewCollectionFromChooser,
     typeNewCollectionName,
 } from "../helpers/newCollectionWizard";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     startAtChooser: true,
@@ -39,7 +40,7 @@ test("the New Collection wizard refuses the name of a collection that exists [Te
     step,
 }, testInfo) => {
     // A cold Bloom launch is charged to this, the file's only test.
-    testInfo.setTimeout(5 * 60 * 1000);
+    testInfo.setTimeout(slowed(5 * 60 * 1000));
     const page = chooserApp.page;
 
     const parent = newCollectionParentFolder();

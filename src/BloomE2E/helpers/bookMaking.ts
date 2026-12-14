@@ -14,6 +14,10 @@ import * as Path from "node:path";
 import { apiGet, apiGetJson, apiPost } from "./api";
 import { copyToClipboard, pasteFromClipboard } from "./clipboard";
 import {
+    isPageLayoutUpdateUnderwayOrDue,
+    kPageLayoutUpdateTimeout,
+} from "./pageLayoutUpdate";
+import {
     chooseFromSelectedBookMenuByTestId,
     listEditableBooks,
     selectBook,
@@ -27,6 +31,7 @@ import {
     waitForEditablePageReload,
 } from "./pageThumbnails";
 import { switchTab } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** What editView/topBar/contentLanguageUsage replies with. */
 interface IContentLanguageUsage {
@@ -92,7 +97,7 @@ export async function makeBookFromTemplateWithItsButton(
         await expect(
             button,
             `The book pane offers no enabled "Make a book using this source" button for "${templateTitle}".`,
-        ).toBeEnabled({ timeout: 30000 });
+        ).toBeEnabled({ timeout: slowed(30000) });
         // The click starts a request that ends with Bloom reloading the shell document into the
         // Edit tab, so wait only for the click itself; makeBookFromSelectedBook waits for the book.
         await button.click({ noWaitAfter: true });
@@ -100,7 +105,7 @@ export async function makeBookFromTemplateWithItsButton(
 }
 
 /** Show the Collections tab and select one book of a source collection there. */
-async function selectSourceBook(
+export async function selectSourceBook(
     page: Page,
     sourceCollectionName: string,
     bookTitle: string,
@@ -127,7 +132,7 @@ async function selectSourceBook(
  * One book of a source collection (e.g. "Templates" or "Sample Shells"), with the id of that
  * collection. Throws, listing what Bloom does offer, when there is no such collection or book.
  */
-async function findSourceBook(
+export async function findSourceBook(
     page: Page,
     sourceCollectionName: string,
     bookTitle: string,
@@ -152,7 +157,7 @@ async function findSourceBook(
                     );
                     return !!source;
                 },
-                { timeout: 60000 },
+                { timeout: slowed(60000) },
             )
             .toBe(true);
     } catch {
@@ -272,7 +277,7 @@ async function makeBookFromSelectedBook(
                 return !!made;
             },
             {
-                timeout: 90000,
+                timeout: slowed(90000),
                 message: `Bloom never added a book made from "${sourceName}".`,
             },
         )
@@ -340,7 +345,7 @@ export async function getFactoryTemplatePageLabels(
 export async function findBookFolder(
     page: Page,
     title: string,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<string> {
     // The collection learns a new title when the book is saved, a moment after the page it was
     // typed on is left, so keep asking for a while before giving up.
@@ -403,7 +408,13 @@ export async function setContentLanguages(
         page,
         "editView/topBar/contentLanguageUsage",
     );
-    for (const language of usage.languages) {
+    // Turn the wanted languages on before turning any off: Bloom refuses to turn off the only
+    // language that is on, so going from Language 1 alone to Language 2 alone needs Language 2 on
+    // first.
+    const turnOnFirst = [...usage.languages].sort(
+        (a, b) => Number(tags.includes(b.id)) - Number(tags.includes(a.id)),
+    );
+    for (const language of turnOnFirst) {
         const wanted = tags.includes(language.id);
         if (language.isUsedForContent === wanted) continue;
         await waitForEditablePage(page);
@@ -435,7 +446,7 @@ export async function setContentLanguages(
                     ).languages.find((l) => l.id === language.id)
                         ?.isUsedForContent,
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: `Bloom never reported ${language.id} as ${wanted ? "shown" : "hidden"}.`,
                 },
             )
@@ -443,6 +454,46 @@ export async function setContentLanguages(
         await waitForEditablePageReload(page, pageId);
     }
     await waitForEditTabSettled(page);
+}
+
+/**
+ * The bar of controls the Edit tab shows above the page frame (AbovePageControls.tsx): the Change
+ * Layout switch, a cover's layout menu, a game page's tabs. It is in the Edit tab's own document,
+ * not in the page frame.
+ */
+export function abovePageControls(page: Page): Locator {
+    return page.locator(".above-page-controls");
+}
+
+/**
+ * Give the page being edited, a page of a template book, a label of its own, the way the template's
+ * author does: type it in the label box at the start of the bar above the page.
+ * Returns once the page holds the new label. The Add Page dialog lists the template's pages under
+ * their labels.
+ */
+export async function renameTemplatePage(
+    page: Page,
+    label: string,
+): Promise<void> {
+    const box = abovePageControls(page).locator(".template-page-label");
+    await expect(
+        box,
+        "The bar above the page offers no label box, so this is not a page of a template book.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    await box.fill(label);
+    await expect
+        .poll(
+            () =>
+                editablePageFrame(page)
+                    .locator(".bloom-page .pageLabel")
+                    .first()
+                    .textContent(),
+            {
+                timeout: slowed(15000),
+                message: `The page never took the label "${label}" typed in the bar.`,
+            },
+        )
+        .toBe(label);
 }
 
 /** The Edit tab's frame holding the page being edited. Throws if the Edit tab is not showing. */
@@ -497,7 +548,7 @@ export async function waitForBloomEditing(
  */
 export async function waitForEditablePage(
     page: Page,
-    timeoutMs = 90000,
+    timeoutMs = slowed(90000),
 ): Promise<void> {
     await expect
         .poll(
@@ -607,10 +658,15 @@ const kEditTabQuietPeriodMs = 1500;
  *
  * The DOM is no help here. Bloom leaves the previous page in the frame while it loads the next
  * one, so a test looking at the frame sees a settled Edit tab throughout.
+ *
+ * After a change that moves things on every page (a new page size or theme), Bloom shows the page
+ * and then brings every page up to date behind a progress box, which empties the editor and then
+ * shows the page again. That counts as not settled, from the moment the change is recorded until
+ * the page is back.
  */
 export async function waitForEditTabSettled(
     page: Page,
-    timeoutMs = 90000,
+    timeoutMs = slowed(90000) + kPageLayoutUpdateTimeout,
 ): Promise<void> {
     let lastReading = "";
     let unchangedSince = 0;
@@ -630,6 +686,11 @@ export async function waitForEditTabSettled(
                 const quietFor = Date.now() - unchangedSince;
                 if (quietFor < kEditTabQuietPeriodMs)
                     return `Editing, but page ${now.pageId} last announced itself ${quietFor}ms ago`;
+                if (await isPageLayoutUpdateUnderwayOrDue(page)) {
+                    // The update will empty the editor and load the page again when it is done.
+                    lastReading = "";
+                    return "Editing, but Bloom is about to bring the book's pages up to date";
+                }
                 return "Editing";
             },
             {
@@ -641,6 +702,16 @@ export async function waitForEditTabSettled(
             },
         )
         .toBe("Editing");
+}
+
+/**
+ * If a change that moves things on the pages has made Bloom's page layout update due, or it is
+ * running, wait until it is over and the Edit tab has settled on the page again (see
+ * waitForEditTabSettled). Otherwise return at once.
+ */
+export async function waitForAnyPageLayoutUpdate(page: Page): Promise<void> {
+    if (await isPageLayoutUpdateUnderwayOrDue(page))
+        await waitForEditTabSettled(page);
 }
 
 /** One page of the selected book, as e2e/pages reports it. */
@@ -726,7 +797,7 @@ export async function addPage(
     // has just switched to the Edit tab gets here before then.
     await waitForBloomEditing(
         page,
-        90000,
+        slowed(90000),
         `The Edit tab was never ready to add the "${templatePageLabel}" page(s): its editing state never became Editing.`,
     );
     await apiPost(
@@ -748,7 +819,7 @@ export async function addPage(
     // ready for one (see AUTOMATION-DEBT.md), so the page count is the only honest confirmation.
     await expect
         .poll(async () => (await getPages(page)).length, {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never added the "${templatePageLabel}" page(s).`,
         })
         .toBe(before + times);
@@ -848,7 +919,7 @@ export async function goToPage(page: Page, pageId: string): Promise<void> {
             .count()
             .catch(() => 0)) ?? 0;
     try {
-        await expect.poll(showing, { timeout: 60000 }).toBe(1);
+        await expect.poll(showing, { timeout: slowed(60000) }).toBe(1);
     } catch {
         // Say what the frame does hold. "Bloom never showed the page" on its own cannot tell a
         // page that never arrived from a page that arrived and was replaced by another one.
@@ -920,12 +991,12 @@ export async function clickInGroup(
     groupIndex = 0,
 ): Promise<Locator> {
     const box = groupTextBox(page, groupSelector, languageTag, groupIndex);
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     await box.click();
     await expect(
         box,
         `Clicking in the "${languageTag}" box of "${groupSelector}" did not give it the focus.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     return box;
 }
 
@@ -988,7 +1059,7 @@ export async function waitForSnapshotStreamIdle(page: Page): Promise<void> {
                 return idle;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "The page being edited never finished sending itself to Bloom.",
             },
@@ -1019,7 +1090,7 @@ export async function waitForBloomToHavePageAsItIs(page: Page): Promise<void> {
             {
                 // The page waits only kQuietMs (25 ms) before it sends a snapshot.
                 intervals: [50],
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "The page being left never finished sending itself to Bloom.",
             },
@@ -1056,7 +1127,7 @@ function readSnapshotStreamIdle(frame: Frame): Promise<boolean | undefined> {
 export async function waitForBloomToHaveTyping(
     page: Page,
     text: string,
-    timeoutMs = 15000,
+    timeoutMs = slowed(15000),
 ): Promise<void> {
     await expect
         .poll(
@@ -1117,7 +1188,10 @@ export async function typeInGroup(
     // Bloom's editor reacts to typing; confirm the box holds what we meant before moving on, so a
     // later failure cannot be blamed on text that never arrived. innerText, rather than textContent,
     // so that a paragraph break reads back as the newline that made it.
-    await expect(box).toHaveText(text, { timeout: 15000, useInnerText: true });
+    await expect(box).toHaveText(text, {
+        timeout: slowed(15000),
+        useInnerText: true,
+    });
     // Then wait until the browser has sent Bloom the page with the text in it, the moment a person
     // takes before doing anything else. Every save takes the page from that copy, which goes a
     // moment after the last change (see kQuietMs in pageSnapshot.ts), and the text above went in
@@ -1160,7 +1234,7 @@ export async function pasteTextInGroup(
     await expect(
         box,
         `Pasting into the "${languageTag}" box of "${groupSelector}" did not put the text there.`,
-    ).toHaveText(text, { timeout: 15000, useInnerText: true });
+    ).toHaveText(text, { timeout: slowed(15000), useInnerText: true });
     await waitForSnapshotStreamIdle(page);
     return box;
 }
@@ -1210,7 +1284,7 @@ export async function expectLanguagesShownInGroup(
         .poll(
             async () =>
                 (await getLanguagesShownInGroup(page, groupSelector)).sort(),
-            { timeout: 30000, message },
+            { timeout: slowed(30000), message },
         )
         .toEqual([...languages].sort());
 }
@@ -1228,7 +1302,7 @@ export async function getFontFamilyInGroup(
     const box = editablePageFrame(page)
         .locator(`${groupSelector} .bloom-editable[lang="${languageTag}"]`)
         .first();
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     const family = await box.evaluate(
         (element) => getComputedStyle(element).fontFamily,
     );
@@ -1297,10 +1371,38 @@ export async function visitXmatterPages(
  * back to Edit, and wait until its page is ready to edit. Leaving the book that was being edited
  * this way is also what makes Bloom save it, so this is how a test leaves one book for another and
  * comes back to see what the first one remembered.
+ *
+ * `editTabTimeoutMs` is how long the switch to the Edit tab may take. Selecting a book makes the
+ * Collections tab draw a preview of every page of it, and Bloom's window takes no click until that
+ * is drawn, so a book of a hundred pages of pictures needs far longer than the default.
  */
-export async function editBook(page: Page, bookFolder: string): Promise<void> {
+export async function editBook(
+    page: Page,
+    bookFolder: string,
+    editTabTimeoutMs?: number,
+): Promise<void> {
     await switchTab(page, "collection");
     await selectBook(page, bookFolder);
-    await switchTab(page, "edit");
+    await switchTab(page, "edit", editTabTimeoutMs);
     await waitForEditablePage(page);
+}
+
+/**
+ * Give the selected book a new title in `language`, the way a person does: in the Edit tab, type it
+ * over the cover's title, then leave the cover, which saves the book and renames its folder after
+ * the new title. Returns the book's folder under its new name. Ends in the Edit tab, on the page
+ * after the cover.
+ */
+export async function retitleBook(
+    page: Page,
+    language: string,
+    title: string,
+): Promise<string> {
+    await switchTab(page, "edit");
+    await waitForEditTabSettled(page);
+    const pages = await getPages(page);
+    await goToPage(page, pages[0].id);
+    await typeInGroup(page, ".bookTitle", language, title);
+    await goToPage(page, pages[1].id);
+    return findBookFolder(page, title);
 }

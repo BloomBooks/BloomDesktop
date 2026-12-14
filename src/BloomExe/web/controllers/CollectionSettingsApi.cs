@@ -142,6 +142,12 @@ namespace Bloom.web.controllers
                                 branding = (string)o["branding"];
                                 layout = (string)o["layout"];
                                 xmatter = (string)o["xmatter"];
+                                // Optional: turn the collection's "Made with Bloom" QR code on
+                                // or off in memory only (never saved), so a survey can show a
+                                // branding's badge both ways.
+                                var showQrCode = (bool?)o["showQrCode"];
+                                if (showQrCode.HasValue)
+                                    _collectionSettings.ShowBlorgLanguageQrCode = showQrCode.Value;
                             }
                             else
                             {
@@ -217,7 +223,7 @@ namespace Bloom.web.controllers
             );
             apiHandler.RegisterEndpointHandler(
                 kApiUrlPart + "languageNames",
-                HandleGetLanguageNames,
+                request => request.ReplyWithJson(GetLanguageNamesJson()),
                 false
             );
             // a "deprecated" subscription is one that used to be eternal but is now being phased out
@@ -451,35 +457,32 @@ namespace Bloom.web.controllers
             );
         }
 
-        // Used by BookSettingsDialog and others
-        private void HandleGetLanguageNames(ApiRequest request)
+        /// <summary>
+        /// The reply of settings/languageNames (used by BookSettingsDialog and others): the names
+        /// and tags of the collection's languages. The selected book's collection settings are
+        /// used when a book is selected. No book is selected while the Collection tab's Update
+        /// Book runs (CollectionModel.BringBookUpToDateAsync deselects the book while it rewrites
+        /// it), yet the pages that it loads off-screen ask for these names, so then the open
+        /// collection's settings answer.
+        /// </summary>
+        internal string GetLanguageNamesJson()
         {
+            var settings =
+                _bookSelection.CurrentSelection?.CollectionSettings ?? _collectionSettings;
             var x = new ExpandoObject() as IDictionary<string, object>;
             // The values set here should correspond to the declaration of ILanguageNameValues
             // in BookSettingsDialog.tsx.
-            x["language1Name"] = _bookSelection.CurrentSelection.CollectionSettings.Language1.Name;
-            x["language1Tag"] = _bookSelection.CurrentSelection.CollectionSettings.Language1.Tag;
-            x["language2Name"] = _bookSelection.CurrentSelection.CollectionSettings.Language2.Name;
-            x["language2Tag"] = _bookSelection.CurrentSelection.CollectionSettings.Language2.Tag;
-            if (
-                !String.IsNullOrEmpty(
-                    _bookSelection.CurrentSelection.CollectionSettings.Language3?.Name
-                )
-            )
+            x["language1Name"] = settings.Language1.Name;
+            x["language1Tag"] = settings.Language1.Tag;
+            x["language2Name"] = settings.Language2.Name;
+            x["language2Tag"] = settings.Language2.Tag;
+            if (!String.IsNullOrEmpty(settings.Language3?.Name))
             {
-                x["language3Name"] = _bookSelection
-                    .CurrentSelection
-                    .CollectionSettings
-                    .Language3
-                    .Name;
-                x["language3Tag"] = _bookSelection
-                    .CurrentSelection
-                    .CollectionSettings
-                    .Language3
-                    .Tag;
+                x["language3Name"] = settings.Language3.Name;
+                x["language3Tag"] = settings.Language3.Tag;
             }
 
-            request.ReplyWithJson(JsonConvert.SerializeObject(x));
+            return JsonConvert.SerializeObject(x);
         }
 
         private void HandleGetCustomColorsRequest(ApiRequest request)

@@ -36,6 +36,7 @@ import {
 } from "../helpers/paintedPixels";
 import { selectPublishDestination, stageBloomPub } from "../helpers/publish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "png-photo-converts-to-jpg", languages: ["en"] },
@@ -104,7 +105,7 @@ test("a photograph saved as a PNG stays a PNG in the book, and is shown and publ
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The Image Chooser's helpers find its buttons by their English labels, and a fresh Bloom
     // takes the operating system's UI language.
     await setUiStateViaApi(bloomApp, "en", false);
@@ -188,7 +189,7 @@ test("a photograph saved as a PNG stays a PNG in the book, and is shown and publ
             const picture = editablePageFrame(page)
                 .locator(FIRST_IMAGE)
                 .first();
-            await picture.waitFor({ state: "visible", timeout: 30000 });
+            await picture.waitFor({ state: "visible", timeout: slowed(30000) });
             // What Bloom answers when the page asks for the picture, as the browser drawing the
             // page gets it.
             const base64 = await picture.evaluate(async (element) => {

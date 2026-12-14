@@ -27,6 +27,7 @@ import {
     waitForLevelToBeRecordedInTheBook,
 } from "../helpers/readerTools";
 import { toolboxFrame } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -96,7 +97,7 @@ test("COPY BOOK STATS puts the book's leveled reader statistics on the clipboard
     await expect(
         leveledReaderStat(page, "words-in-book"),
         "The Leveled Reader should count the words of both pages before its stats are copied.",
-    ).toHaveText("13", { timeout: 15000 });
+    ).toHaveText("13", { timeout: slowed(15000) });
 
     // The clipboard still holds the second page's text, from pasting it.
     expect((await getClipboard(page)).text).toBe(SECOND_PAGE_TEXT);
@@ -116,7 +117,7 @@ test("COPY BOOK STATS puts the book's leveled reader statistics on the clipboard
                 return copied !== SECOND_PAGE_TEXT;
             },
             {
-                timeout: 10000,
+                timeout: slowed(10000),
                 message:
                     "Clicking COPY BOOK STATS should replace what the clipboard held with the book's statistics.",
             },
