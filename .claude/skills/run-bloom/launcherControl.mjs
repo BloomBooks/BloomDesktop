@@ -482,7 +482,7 @@ const releaseStartingLock = (lockPath) => {
 };
 
 const launchTabCheckIntervalMs = 5000;
-const launchTabFinalReadMs = 2000;
+const launchTabLastReadWindowMs = 2500;
 
 // note: why the wait happens, for the timeout message. launchTerminalHandle: the Orca tab that
 // this call typed launchCommand into, if any. That tab is read every few seconds; while go.mjs
@@ -493,25 +493,26 @@ const waitForLauncher = async (
     deadline,
     { note, launchTerminalHandle, launchCommand } = {},
 ) => {
-    // The last moments before the deadline are kept for one more read of the tab, so that the
-    // timeout message shows what the tab shows then and no read runs past the deadline.
-    const waitDeadline = launchTerminalHandle
-        ? deadline - launchTabFinalReadMs
-        : deadline;
+    // The timeout message quotes the last screen read here. Each read gets at most the time left,
+    // and one more read is made in the last moments before the deadline, so that the message
+    // shows the tab as it is then, also when the whole wait is shorter than the interval.
     let lastScreen = null;
+    let readNearDeadline = false;
     let nextTabCheck = Date.now() + launchTabCheckIntervalMs;
-    while (Date.now() < waitDeadline) {
+    while (Date.now() < deadline) {
         const probe = await probeLauncher(repoRoot);
         if (probe.launcherFound) {
             return probe;
         }
-        const remainingMs = waitDeadline - Date.now();
+        const remainingMs = deadline - Date.now();
+        const nearDeadline = remainingMs <= launchTabLastReadWindowMs;
         if (
             launchTerminalHandle &&
             remainingMs > 0 &&
-            Date.now() >= nextTabCheck
+            (Date.now() >= nextTabCheck || (nearDeadline && !readNearDeadline))
         ) {
             nextTabCheck = Date.now() + launchTabCheckIntervalMs;
+            readNearDeadline = nearDeadline;
             const screen = readTerminalScreen(
                 launchTerminalHandle,
                 remainingMs,
@@ -528,17 +529,7 @@ const waitForLauncher = async (
         await sleep(1000);
     }
 
-    const finalReadMs = deadline - Date.now();
-    const finalScreen =
-        launchTerminalHandle && finalReadMs > 0
-            ? readTerminalScreen(launchTerminalHandle, finalReadMs)
-            : null;
-    // A launcher that appeared while the tab was read is not a timeout.
-    const lastProbe = await probeLauncher(repoRoot);
-    if (lastProbe.launcherFound) {
-        return lastProbe;
-    }
-    const tabRows = lastRows((finalScreen ?? lastScreen)?.tail, 6);
+    const tabRows = lastRows(lastScreen?.tail, 6);
     throw new Error(
         `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.` +
             (tabRows.length
