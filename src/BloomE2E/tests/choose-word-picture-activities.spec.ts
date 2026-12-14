@@ -117,8 +117,8 @@ test("Choose Word from Image and Choose Image from Word play, shuffle and rearra
 }) => {
     test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
-    await addPage(page, "Choose Word from Image", 2);
-    await addPage(page, "Choose Image from Word");
+    await addPage(page, "Choose Word from Image (legacy)", 2);
+    await addPage(page, "Choose Image from Word (legacy)");
     const [firstWordPage, secondWordPage, picturePage] =
         await getContentPages(page);
 

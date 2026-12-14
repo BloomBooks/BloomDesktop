@@ -405,6 +405,8 @@ export default class StyleEditor {
                 return "Quiz Question";
             case "QuizAnswer":
                 return "Quiz Answer";
+            case "GameAnswer":
+                return "Game Answer";
             case "Equation": // If the id is the same as the English, just fall through to default.
             default:
                 return ruleId;

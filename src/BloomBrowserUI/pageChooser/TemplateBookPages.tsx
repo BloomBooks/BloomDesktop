@@ -85,6 +85,13 @@ export const TemplateBookPages: React.FunctionComponent<
             (elem) =>
                 elem.page.id && elem.page.getAttribute("data-page") === "extra",
         );
+        // The legacy simple-dom-choice games come after every other page of their group.
+        // (The sort is stable, so the other pages keep their order.)
+        const isLegacyChoice = (p: IPageData) =>
+            p.page.getAttribute("data-activity") === "simple-dom-choice";
+        filteredBloomPages.sort(
+            (a, b) => Number(isLegacyChoice(a)) - Number(isLegacyChoice(b)),
+        );
 
         // Don't add a group for books that don't have template pages; just move on.
         // (This will always be true for a newly created template.)

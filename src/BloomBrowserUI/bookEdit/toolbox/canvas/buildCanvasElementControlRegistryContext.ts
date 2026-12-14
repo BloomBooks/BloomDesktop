@@ -7,7 +7,17 @@ import {
     isPlaceHolderImage,
     kImageContainerClass,
 } from "../../js/bloomImages";
-import { getGameType, GameType } from "../games/GameInfo";
+import {
+    getGameType,
+    GameType,
+    isCanvasGameActivityType,
+    isDragActivityType,
+    kMultipleChoiceActivity,
+} from "../games/GameInfo";
+import {
+    isCorrectGameChoice,
+    isGameChoice,
+} from "../games/multipleChoiceAuthoring";
 import StyleEditor from "../../StyleEditor/StyleEditor";
 import { kDraggableIdAttribute } from "./canvasElementDraggables";
 import {
@@ -152,7 +162,22 @@ export const buildCanvasElementControlRegistryContext = (
     const hasCurrentImageSound = dataSound !== "none";
 
     const activityType = page?.getAttribute("data-activity") ?? "";
-    const isInDraggableGame = activityType.startsWith("drag-");
+    const isInDraggableGame = isDragActivityType(activityType);
+    const isInCanvasGame = isCanvasGameActivityType(activityType);
+
+    // On a multiple-choice page, any item the Game tool's palette adds may be an answer choice: a
+    // text, picture, GIF (an "image" here), video or rectangle. The exceptions are the background
+    // image and the items that show only on the Correct or Wrong screen.
+    const canBeGameChoice =
+        activityType === kMultipleChoiceActivity &&
+        (elementType === "speech" ||
+            elementType === "caption" ||
+            elementType === "image" ||
+            elementType === "video" ||
+            elementType === "rectangle") &&
+        !isBackgroundImage &&
+        !canvasElement.classList.contains("drag-item-wrong") &&
+        !canvasElement.classList.contains("drag-item-correct");
 
     const currentDraggableId = canvasElement.getAttribute(
         kDraggableIdAttribute,
@@ -217,6 +242,10 @@ export const buildCanvasElementControlRegistryContext = (
             !!img &&
             !img.getAttribute("data-copyright"),
         isInDraggableGame,
+        isInCanvasGame,
+        canBeGameChoice,
+        isGameChoice: isGameChoice(canvasElement),
+        isCorrectGameChoice: isCorrectGameChoice(canvasElement),
         // A click sound ("play when touched") is offered for any image, on any page, not
         // just inside a draggable game: attaching a sound to a picture is ordinary book
         // making, and the game-only gate was an unintended casualty of the move to this
@@ -226,9 +255,7 @@ export const buildCanvasElementControlRegistryContext = (
         // the text form of this menu item just points at the Talking Book tool, so it stays
         // where it was.
         canChooseAudioForElement:
-            elementType === "sound" ||
-            hasImage ||
-            (isInDraggableGame && hasText),
+            elementType === "sound" || hasImage || (isInCanvasGame && hasText),
         hasCurrentImageSound,
         currentImageSoundLabel: hasCurrentImageSound
             ? dataSound.replace(/\.mp3$/, "")

@@ -22,6 +22,13 @@
 //    values in dragActivityTypes (in dragActivityTool.tsx). Some of them are used in selectors here.
 // #target-arrow identifies the arrow that shows the target of the selected draggable in Start mode.
 // There are a few others, mostly containing 'slider' that relate to the incomplete drag-word-chooser-slider game.
+// Multiple-choice games (data-activity="multiple-choice"; their play is in multipleChoiceRuntime.ts):
+// game-choice is put on a canvas element the reader can select in play; game-choice-correct also on
+//    one that is a right answer.
+// game-choice-selected is put on a choice the reader has selected, only during play. It is never saved.
+// data-choice-mode on the page: "single" (the default) or "multiple". Choices show a radio button in
+//    single mode and a checkbox in multiple mode...
+// data-show-choice-markers="false" on the page: ...unless this hides them.
 
 @import "gamesThemes.less";
 
@@ -621,7 +628,8 @@
 // We need to ensure this only applies to games (not all pages).
 // We also need to ensure our specificity beats the appearance settings rules.
 // Note, these rules are handled for non-drag games in their respective .less files.
-.bloom-page[data-activity^="drag-"].numberedPage::after {
+.bloom-page[data-activity^="drag-"].numberedPage::after,
+.bloom-page[data-activity="multiple-choice"].numberedPage::after {
     color: var(--game-page-number-color);
     --pageNumber-background-color: var(--page-background-color);
 }
@@ -643,6 +651,178 @@
 .GameTextMediumStart-style,
 .GameTextMediumCenter-style,
 .GameTextLargeStart-style,
-.GameTextLargeCenter-style {
+.GameTextLargeCenter-style,
+.GameAnswer-style {
     color: var(--game-text-color);
+}
+
+// Multiple-choice games. Each choice shows a marker, a radio button (single mode) or a checkbox
+// (multiple mode), just outside its left edge, so it moves nothing inside the choice and sits beside
+// text, pictures and videos alike. The marker is a pseudo-element inside the choice, so a tap on it
+// is a tap on the choice; for a video choice that is how the reader selects it without playing it.
+@choice-marker-size: 26px;
+@choice-marker-gap: 8px;
+@choice-marker-border: 3px;
+// A white check mark, drawn on a filled checkbox or on the corner check of a right answer.
+@check-mark: ~"url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
+
+// Applies @rules to the pseudo-element that draws the marker of the choice that & selects.
+// For a picture or video it is the choice's own ::before, centred on the choice's height.
+// For text it is the ::before of the first paragraph of the first language showing, so that it is
+// centred on the first line of the text, whatever the size of the box or of the text's font. (The
+// text is at the top of its box, so a marker centred on the box would sit below a short text.)
+.choice-marker(@rules) {
+    &:not(:has(> .bloom-translationGroup))::before,
+    > .bloom-translationGroup
+        > .bloom-editable.bloom-visibility-code-on:not(
+            .bloom-visibility-code-on ~ *
+        )
+        > p:first-of-type::before {
+        @rules();
+    }
+}
+
+// A marker that shows as chosen: a ring with a dot for a radio button...
+.filled-radio-marker() {
+    .choice-marker({
+        border-color: var(--game-selected-checkbox-outline-color, #0058cc);
+        background: radial-gradient(
+            circle,
+            var(--game-selected-checkbox-bg-color, #0058cc) 0 45%,
+            transparent 50%
+        );
+    });
+}
+// ...and a filled square with a check mark for a checkbox. The check mark is two strokes, each a
+// diagonal band of a gradient: a short one down to the bottom of the check, and a long one up from
+// there. (Both are drawn in the marker's own pseudo-element, since the ::after of a paragraph is
+// where editing shows its paragraph mark.)
+.filled-checkbox-marker() {
+    .choice-marker({
+        border-color: var(--game-selected-checkbox-outline-color, #0058cc);
+        background: @check-mark center / 80% no-repeat,
+            var(--game-selected-checkbox-bg-color, #0058cc);
+    });
+}
+
+.bloom-page[data-activity="multiple-choice"] {
+    .game-choice {
+        .choice-marker({
+            content: "";
+            position: absolute;
+            box-sizing: border-box;
+            width: @choice-marker-size;
+            height: @choice-marker-size;
+            left: -(@choice-marker-size + @choice-marker-gap);
+            border: @choice-marker-border solid
+                var(--game-checkbox-outline-color, #0058cc);
+            border-radius: 50%;
+            background: transparent;
+            z-index: 1;
+        });
+        &:not(:has(> .bloom-translationGroup))::before {
+            top: calc(50% - @choice-marker-size / 2);
+        }
+        // The paragraph is the marker's containing block, and 1lh is the height of its first line.
+        // (A browser that does not know lh puts the marker at the top of the line instead.)
+        > .bloom-translationGroup
+            > .bloom-editable.bloom-visibility-code-on:not(
+                .bloom-visibility-code-on ~ *
+            )
+            > p:first-of-type {
+            position: relative;
+            &::before {
+                top: 0;
+                top: calc(0.5lh - @choice-marker-size / 2);
+            }
+        }
+    }
+    &[data-choice-mode="multiple"] .game-choice {
+        .choice-marker({
+            border-radius: 5px;
+        });
+    }
+    // With no markers, a choice looks like a button of the older choice games: a card with a thin
+    // outline and a shadow. The selected one (in play) gets a thick outline instead.
+    &[data-show-choice-markers="false"] .game-choice {
+        .choice-marker({
+            display: none !important;
+        });
+        box-sizing: border-box;
+        background-color: var(--game-button-bg-color, white);
+        border: 1px solid var(--game-button-outline-color, #0058cc);
+        border-radius: 10px;
+        box-shadow:
+            0 5px 10px rgba(0, 0, 0, 0.19),
+            0 6px 6px rgba(0, 0, 0, 0.09);
+    }
+
+    // Only play gives a choice this class.
+    .game-choice.game-choice-selected {
+        .filled-radio-marker();
+        outline: @choice-marker-border solid
+            var(--game-selected-checkbox-bg-color, #0058cc);
+        outline-offset: 3px;
+        border-radius: 6px;
+    }
+    &[data-choice-mode="multiple"] .game-choice.game-choice-selected {
+        .filled-checkbox-marker();
+    }
+    &[data-show-choice-markers="false"] .game-choice.game-choice-selected {
+        outline: 6px solid var(--game-selected-checkbox-bg-color, #0058cc);
+        outline-offset: -1px;
+        border-radius: 10px;
+    }
+}
+
+// On the Start tab, the author sees which choices are right answers, and clicks a choice's marker to
+// make it right or wrong (choiceMarkerClicks.ts finds the click).
+@choice-corner-check-size: 22px;
+@choice-corner-check-inset: 4px;
+.drag-activity-start .bloom-page[data-activity="multiple-choice"] {
+    .game-choice {
+        .choice-marker({
+            cursor: pointer;
+        });
+    }
+    .game-choice.game-choice-correct {
+        .filled-radio-marker();
+    }
+    &[data-choice-mode="multiple"] .game-choice.game-choice-correct {
+        .filled-checkbox-marker();
+    }
+    // With no markers, a check in the upper-left corner of each choice does that instead: filled
+    // on a right answer, an empty ring on the others. It is the choice's own ::before for every
+    // kind of choice, and it shows only while the mouse is over the page, so that it hides the
+    // corner of the choice only when the author is working there. The reader never sees it.
+    &[data-show-choice-markers="false"]:hover .game-choice::before {
+        content: "";
+        display: block !important;
+        position: absolute;
+        box-sizing: border-box;
+        top: @choice-corner-check-inset;
+        left: @choice-corner-check-inset;
+        width: @choice-corner-check-size;
+        height: @choice-corner-check-size;
+        border: 2px solid var(--game-selected-checkbox-bg-color, #0058cc);
+        border-radius: 50%;
+        background: white;
+        box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+        z-index: 2;
+        cursor: pointer;
+    }
+    &[data-show-choice-markers="false"]:hover
+        .game-choice.game-choice-correct::before {
+        background:
+            @check-mark center / 75% no-repeat,
+            var(--game-selected-checkbox-bg-color, #0058cc);
+    }
+}
+
+.drag-activity-play .bloom-page[data-activity="multiple-choice"] {
+    .game-choice,
+    .game-choice * {
+        cursor: pointer;
+        user-select: none;
+    }
 }

@@ -145,8 +145,11 @@ namespace Bloom.Spreadsheet
                 // Simple comprehension quizzes and simple dom choice games appear to export/import okay.
                 // Widgets have a workaround in the importer to at least not lose pages.
                 var dataActivity = page.GetAttribute("data-activity") ?? "";
+                // Multiple choice is a canvas game like the drag games, and its answer choices are
+                // canvas element classes that the spreadsheet does not carry either.
                 if ( // "drag-word-chooser-slider" "drag-image-to-target" "drag-sort-sentence" "drag-letter-to-target"
                     dataActivity.StartsWith("drag-", StringComparison.Ordinal)
+                    || dataActivity == "multiple-choice"
                 )
                 {
                     ++dragAndDropGamePageCount;

@@ -73,7 +73,7 @@ const BIRD = Path.join(FIXTURES, "images", "bird.png");
 /** The Add Page label of the comprehension quiz page. */
 const kQuizPageLabel = "Comprehension Quiz";
 /** The Add Page label of the simple choice page, in the Games template. */
-const kChoicePageLabel = "Choose Word from Image";
+const kChoicePageLabel = "Choose Word from Image (legacy)";
 
 const DEFAULT_RIGHT_SOUND = "right_answer.mp3";
 const DEFAULT_WRONG_SOUND = "wrong_answer.mp3";

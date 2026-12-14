@@ -327,3 +327,15 @@ content-copy steps the tests need.
 - **Idea:** Connect to `localhost` (as the other run-bloom scripts can), and wait on the
   launcher's status or `common/instanceInfo` rather than a collection endpoint during a restart.
 - **Context:** BL-17193, checking what a user sees when tables are unavailable.
+
+## 2026-12-13 — run-bloom: launcherControl.mjs --ensure-running cannot pass --with
+
+- **Cut:** To run Bloom against a local bloom-player checkout, go.sh needs
+  `--with bloom-player=<path>`, but `launcherControl.mjs --ensure-running` builds go.mjs's
+  arguments itself (`--dont-disturb`, `--nowatch`, `--vite-port`) and has no way to add one. So
+  the agent had to copy its Orca-terminal launch by hand (`orca terminal create ... --command
+  'node go.mjs --dont-disturb --with bloom-player=D:/bp-multiple-choice'`) and then call
+  `--ensure-running --wait-ready` only to wait for it.
+- **Idea:** Let `--ensure-running` take `--with <name>[=<path>]` (repeatable) and pass it through
+  to go.mjs; say in SKILL.md how to run with a linked library.
+- **Context:** multiple-choice-games prototype, BloomPUB preview against a bloom-player worktree.

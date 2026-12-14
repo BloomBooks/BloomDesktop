@@ -65,6 +65,14 @@ const GameIntroText: React.FunctionComponent<{
                 headingL10nKey: "EditTab.Toolbox.GameTool.CheckboxQuizHeading",
             };
             break;
+        case GameType.MultipleChoice:
+            gameDetails = {
+                instructionsL10nKey:
+                    "EditTab.Toolbox.GameTool.MultipleChoiceInstructions",
+                headingL10nKey:
+                    "EditTab.Toolbox.GameTool.MultipleChoiceHeading",
+            };
+            break;
     }
     return (
         <>

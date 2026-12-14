@@ -178,7 +178,7 @@ export const textAvailabilityRules: AvailabilityRulesMap = {
 
 export const bubbleAvailabilityRules: AvailabilityRulesMap = {
     addChildBubble: {
-        visible: (ctx) => ctx.canHaveChildBubbles && !ctx.isInDraggableGame,
+        visible: (ctx) => ctx.canHaveChildBubbles && !ctx.isInCanvasGame,
     },
 };
 
@@ -222,5 +222,13 @@ export const wholeElementAvailabilityRules: AvailabilityRulesMap = {
     },
     togglePartOfRightAnswer: {
         visible: (ctx) => ctx.hasDraggableId,
+    },
+    // The two multiple-choice commands show only on a multiple-choice page, and only for the items
+    // that may be answer choices; only a choice can be marked as a right answer.
+    toggleGameChoice: {
+        visible: (ctx) => ctx.canBeGameChoice,
+    },
+    toggleGameChoiceCorrect: {
+        visible: (ctx) => ctx.canBeGameChoice && ctx.isGameChoice,
     },
 };

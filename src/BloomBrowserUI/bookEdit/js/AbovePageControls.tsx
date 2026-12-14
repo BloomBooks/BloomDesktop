@@ -41,7 +41,7 @@ export interface IAbovePageControlsState {
     // The page the controls are for, which commands go to (see runPageCommand). Undefined when the
     // page frame is not showing a page of the book.
     pageId?: string;
-    isDragGamePage: boolean;
+    isCanvasGamePage: boolean;
     activeGameTab: number;
     // While image descriptions show, a game's Play tab is not available (see the note above
     // isGamePageInPlay in GameTool.tsx) and the Change Layout switch is hidden.
@@ -62,7 +62,7 @@ export interface IAbovePageControlsState {
 }
 
 const defaultState: IAbovePageControlsState = {
-    isDragGamePage: false,
+    isCanvasGamePage: false,
     activeGameTab: 0,
     imageDescriptionsShowing: false,
     showChangeLayoutModeToggle: false,
@@ -269,7 +269,7 @@ const AbovePageControlsContent: React.FunctionComponent<{
             {state.templatePageLabel !== undefined && (
                 <TemplatePageLabel text={state.templatePageLabel} />
             )}
-            {state.isDragGamePage ? (
+            {state.isCanvasGamePage ? (
                 <div
                     id={kIdForDragActivityTabControl}
                     css={css`

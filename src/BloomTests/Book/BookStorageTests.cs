@@ -2341,6 +2341,29 @@ namespace BloomTests.Book
             Assert.That(BookStorage.GetRequiredVersions(storage.Dom), Is.Empty);
         }
 
+        // An older Bloom or Bloom Player cannot play a multiple-choice page, so a book with one must
+        // say which versions it needs; a drag game page does not need that requirement.
+        [TestCase("multiple-choice", true)]
+        [TestCase("drag-image-to-target", false)]
+        public void GetRequiredVersions_MultipleChoicePage_RequiresMultipleChoiceGame(
+            string activity,
+            bool expected
+        )
+        {
+            var storage = GetInitialStorageWithCustomHtml(
+                @"<html><head><link rel='stylesheet' href='Basic Book.css' type='text/css' /></head>
+			<body><div class='bloom-page' data-activity='"
+                    + activity
+                    + @"'></div></body></html>"
+            );
+            var requiredVersions = BookStorage.GetRequiredVersions(storage.Dom).ToArray();
+
+            Assert.That(
+                requiredVersions.Any(r => r.FeatureId == "multipleChoiceGame"),
+                Is.EqualTo(expected)
+            );
+        }
+
         // A book with one translation group, whose data-default-languages is `roles`.
         private BookStorage StorageWithOneGroupShowing(string roles)
         {

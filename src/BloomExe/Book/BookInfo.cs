@@ -1628,7 +1628,8 @@ namespace Bloom.Book
                     features.Add("motion");
                 // We now call these games, but we originally called them activities.
                 // We're leaving that to avoid migration.
-                // Activity is a broad category of which quiz, widget, simple-dom-choice, and drag-game are types.
+                // Activity is a broad category of which quiz, widget, simple-dom-choice, drag-game and
+                // multiple-choice are types.
                 if (Feature_Activity)
                     features.Add("activity");
                 if (Feature_Quiz)
@@ -1639,6 +1640,8 @@ namespace Bloom.Book
                     features.Add("simple-dom-choice");
                 if (Feature_DragGame)
                     features.Add("drag-game");
+                if (Feature_MultipleChoice)
+                    features.Add("multiple-choice");
 
                 return features.ToArray();
             }
@@ -1651,6 +1654,7 @@ namespace Bloom.Book
                 Feature_Widget = value.Contains("widget");
                 Feature_SimpleDomChoice = value.Contains("simple-dom-choice");
                 Feature_DragGame = value.Contains("drag-game");
+                Feature_MultipleChoice = value.Contains("multiple-choice");
 
                 Feature_Blind_LangCodes = new HashSet<string>();
                 Feature_TalkingBook_LangCodes = new HashSet<string>();
@@ -1742,7 +1746,11 @@ namespace Bloom.Book
         //   specific tag applied, too.
         [JsonIgnore]
         public bool Feature_Activity =>
-            Feature_Quiz || Feature_Widget || Feature_SimpleDomChoice || Feature_DragGame;
+            Feature_Quiz
+            || Feature_Widget
+            || Feature_SimpleDomChoice
+            || Feature_DragGame
+            || Feature_MultipleChoice;
 
         [JsonIgnore]
         public bool Feature_TalkingBook
@@ -1773,6 +1781,10 @@ namespace Bloom.Book
 
         [JsonIgnore]
         public bool Feature_DragGame { get; set; }
+
+        // True if the book has a multiple-choice game page (data-activity="multiple-choice").
+        [JsonIgnore]
+        public bool Feature_MultipleChoice { get; set; }
 
         [JsonProperty("page-number-style")]
         public string PageNumberStyle { get; set; }

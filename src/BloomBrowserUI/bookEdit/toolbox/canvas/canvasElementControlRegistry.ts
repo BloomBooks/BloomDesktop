@@ -55,6 +55,7 @@ export const imageCanvasElementControls: ICanvasElementControlConfiguration = {
         "imageSettings",
         "audio",
         "gameDraggable",
+        "gameChoice",
         "layer",
         "wholeElement",
     ],
@@ -82,7 +83,13 @@ export const videoCanvasElementControls: ICanvasElementControlConfiguration = {
     // and as game pieces on game pages.
     // `gameDraggable` is game-only in practice; non-game pages resolve this
     // section to no visible rows via runtime availability.
-    menuSections: ["video", "gameDraggable", "layer", "wholeElement"],
+    menuSections: [
+        "video",
+        "gameDraggable",
+        "gameChoice",
+        "layer",
+        "wholeElement",
+    ],
     toolbar: ["chooseVideo", "recordVideo", "spacer", "duplicate", "delete"],
     toolPanel: [],
     availabilityRules: mergeRules(
@@ -113,7 +120,14 @@ export const rectangleBubbleCanvasElementControls: ICanvasElementControlConfigur
         type: "rectangle",
         // Shared definition: rectangular bubble elements are used in standard canvas
         // pages and can also appear as fixed game pieces.
-        menuSections: ["audio", "bubble", "text", "layer", "wholeElement"],
+        menuSections: [
+            "audio",
+            "bubble",
+            "text",
+            "gameChoice",
+            "layer",
+            "wholeElement",
+        ],
         toolbar: ["format", "spacer", "duplicate", "delete"],
         toolPanel: ["bubble", "text", "outline"],
         availabilityRules: mergeRules(
@@ -135,6 +149,7 @@ export const speechCanvasElementControls: ICanvasElementControlConfiguration = {
         "audio",
         "bubble",
         "gameDraggable",
+        "gameChoice",
         "text",
         "layer",
         "wholeElement",
@@ -161,6 +176,7 @@ export const captionCanvasElementControls: ICanvasElementControlConfiguration =
             "audio",
             "bubble",
             "gameDraggable",
+            "gameChoice",
             "text",
             "layer",
             "wholeElement",

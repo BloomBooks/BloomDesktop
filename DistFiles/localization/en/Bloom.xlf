@@ -1675,6 +1675,11 @@
         <note>ID: EditTab.FormatDialog.DefaultStyles.quiz-style</note>
         <note>Special template</note>
       </trans-unit>
+      <trans-unit id="EditTab.FormatDialog.DefaultStyles.GameAnswer-style" sil:dynamic="true" translate="no">
+        <source xml:lang="en">Game Answer</source>
+        <note>ID: EditTab.FormatDialog.DefaultStyles.GameAnswer-style</note>
+        <note>Name of a text style in the Format dialog: the style of the text of the answers the reader chooses from in a multiple-choice game.</note>
+      </trans-unit>
       <trans-unit id="EditTab.FormatDialog.DefaultStyles.QuizAnswer-style" sil:dynamic="true">
         <source xml:lang="en">Quiz Answer</source>
         <note>ID: EditTab.FormatDialog.DefaultStyles.QuizAnswer-style</note>

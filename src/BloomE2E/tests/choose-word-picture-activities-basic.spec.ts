@@ -36,7 +36,7 @@ test("without a subscription, a Choose Word from Image page is not added and its
     ).toBe(false);
 
     await openAddPageDialog(page);
-    await selectPageInAddPageDialog(page, "Choose Word from Image");
+    await selectPageInAddPageDialog(page, "Choose Word from Image (legacy)");
 
     // The dialog asks Bloom for the page's feature status when the page is selected, and offers
     // Add Page with an empty notice until the answer comes; so both of these wait for it.

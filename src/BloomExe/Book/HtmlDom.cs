@@ -2397,6 +2397,9 @@ namespace Bloom.Book
                 "data-show-targets-during-play",
                 "data-show-answers-in-targets",
                 "data-missing-game-theme",
+                // The options of a multiple-choice game page (multipleChoiceAuthoring.ts).
+                "data-choice-mode",
+                "data-show-choice-markers",
             };
             foreach (var attr in attrsToCopy)
             {
@@ -3317,9 +3320,19 @@ namespace Bloom.Book
             return nodes?.Length >= 1;
         }
 
+        // True if the book has a game page whose game is played by dragging (data-activity starts
+        // with "drag-").
         public bool HasDragGamePages()
         {
             var nodes = _dom.SafeSelectNodes("//*[starts-with(@data-activity, 'drag-')]");
+            return nodes?.Length >= 1;
+        }
+
+        // True if the book has a multiple-choice game page, where the reader taps one or more of the
+        // canvas elements that are answer choices and then checks the answer.
+        public bool HasMultipleChoicePages()
+        {
+            var nodes = _dom.SafeSelectNodes("//*[@data-activity='multiple-choice']");
             return nodes?.Length >= 1;
         }
 

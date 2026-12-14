@@ -756,6 +756,30 @@ namespace BloomTests.Book
             );
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FeaturesGetter_MultipleChoice(bool containsMultipleChoice)
+        {
+            var metadata = new BookMetaData();
+            metadata.Feature_MultipleChoice = containsMultipleChoice;
+            var features = metadata.Features;
+            Assert.That(features.Contains("multiple-choice"), Is.EqualTo(containsMultipleChoice));
+            // A multiple-choice game is an activity, and is not tagged as a drag game.
+            Assert.That(features.Contains("activity"), Is.EqualTo(containsMultipleChoice));
+            Assert.That(features.Contains("drag-game"), Is.False);
+        }
+
+        [Test]
+        public void FeaturesSetter_MultipleChoice_RoundTrips()
+        {
+            var metadata = new BookMetaData();
+            metadata.Features = new[] { "multiple-choice" };
+            Assert.That(metadata.Feature_MultipleChoice, Is.True);
+            Assert.That(metadata.Feature_DragGame, Is.False);
+            metadata.Features = new[] { "drag-game" };
+            Assert.That(metadata.Feature_MultipleChoice, Is.False);
+        }
+
         [TestCase(false, true)]
         [TestCase(true, false)]
         [TestCase(true, true)]

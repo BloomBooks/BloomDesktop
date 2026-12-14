@@ -1215,6 +1215,19 @@ namespace Bloom.Book
                 // this version.
                 XPath = "//div[contains(@data-default-languages, 'CL')]",
             },
+            new Feature()
+            {
+                FeatureId = "multipleChoiceGame",
+                FeaturePhrase = "Multiple choice games",
+                // An older Bloom does not know this game: it would show the page without the game
+                // tabs and give no way to play it.
+                BloomDesktopMinVersion = "6.6",
+                // This must be the first Bloom Player that plays a multiple-choice page. The
+                // installed one, 2.23.0-alpha.7, does not, so the earliest that can is 2.23. If
+                // 2.23 is released without it, raise this to the release that has it.
+                BloomPlayerMinVersion = "2.23",
+                XPath = "//div[@data-activity='multiple-choice']",
+            },
         };
 
         // We should keep somewhat aware of how long this takes to run.

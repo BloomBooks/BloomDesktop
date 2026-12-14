@@ -57,7 +57,7 @@ test.use({
 const LANG = "en";
 
 /** The template page's label, which Bloom writes in the Page Type column and looks up on import. */
-const kGamePageType = "Choose Word from Image";
+const kGamePageType = "Choose Word from Image (legacy)";
 
 /** The words the case types: the first, into the right-answer button, and then the two others. */
 const kAnswers = { correct: "Apple", wrong: ["Test", "Car"] };

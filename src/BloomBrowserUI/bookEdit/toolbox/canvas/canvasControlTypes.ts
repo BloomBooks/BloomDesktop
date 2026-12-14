@@ -82,6 +82,8 @@ export type ControlId =
     | "delete"
     | "toggleDraggable"
     | "togglePartOfRightAnswer"
+    | "toggleGameChoice"
+    | "toggleGameChoiceCorrect"
     | "chooseAudio"
     | "removeAudio"
     | "playCurrentAudio"
@@ -112,6 +114,7 @@ export type CommandControlId = Exclude<TopLevelControlId, PanelControlId>;
 
 export type SectionId =
     | "gameDraggable"
+    | "gameChoice"
     | "formatTarget"
     | "image"
     | "imageArrangement"
@@ -161,7 +164,17 @@ export interface IControlContext {
     canModifyImage: boolean;
     canExpandBackgroundImage: boolean;
     missingMetadata: boolean;
+    // True on a game page whose game is played by dragging (data-activity starts with "drag-").
     isInDraggableGame: boolean;
+    // True on any canvas game page: a drag game or multiple choice (see isCanvasGameActivityType).
+    isInCanvasGame: boolean;
+    // True when the element is a text, image, GIF, video or rectangle item on a multiple-choice page,
+    // which the author may make an answer choice.
+    canBeGameChoice: boolean;
+    // True when the element is an answer choice (it has the class game-choice).
+    isGameChoice: boolean;
+    // True when the element is an answer choice marked as a right answer (game-choice-correct).
+    isCorrectGameChoice: boolean;
     canChooseAudioForElement: boolean;
     hasCurrentImageSound: boolean;
     currentImageSoundLabel: string | undefined;

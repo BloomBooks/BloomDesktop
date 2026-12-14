@@ -142,7 +142,7 @@ NormalPreview.story = {
 export const PreviewRequiresEnterprise = () => {
     const templateFolderUrl =
         "c:\\github\\bloomdesktop\\output\\browser\\templates\\template books\\activity";
-    const pageLabel = "Choose Image from Word";
+    const pageLabel = "Choose Image from Word (legacy)";
     const orientation = "landscape";
     return (
         <PreviewFrame>

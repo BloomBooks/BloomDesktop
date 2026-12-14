@@ -296,3 +296,80 @@ describe("play mode, whichever tool is open", () => {
         takePageOutOfPlayMode(page);
     });
 });
+
+describe("a multiple-choice page", () => {
+    // Play on a multiple-choice page lets the reader select choices; a selection is play state,
+    // never part of the book.
+
+    function makeMultipleChoicePage() {
+        document.body.innerHTML = "";
+        const page = document.createElement("div");
+        page.classList.add("bloom-page");
+        page.setAttribute("data-activity", "multiple-choice");
+        const choice = document.createElement("div");
+        choice.classList.add("bloom-canvas-element", "game-choice");
+        page.appendChild(choice);
+        const correctChoice = document.createElement("div");
+        correctChoice.classList.add(
+            "bloom-canvas-element",
+            "game-choice",
+            "game-choice-correct",
+        );
+        page.appendChild(correctChoice);
+        document.body.appendChild(page);
+        return { page, choice, correctChoice };
+    }
+
+    it("a save while playing does not record which choices the reader selected", () => {
+        const { page, choice } = makeMultipleChoicePage();
+        expect(preparePageForPlay(page)).toBe(true);
+        choice.classList.add("game-choice-selected"); // the reader tapped it
+
+        const copy = page.cloneNode(true) as HTMLElement;
+        removePlayModeMarkupFromClone(copy);
+
+        expect(copy.getElementsByClassName("game-choice-selected").length).toBe(
+            0,
+        );
+        expect(
+            copy.getElementsByClassName("game-choice").length,
+            "the choices themselves stay",
+        ).toBe(2);
+        expect(
+            copy.getElementsByClassName("game-choice-correct").length,
+            "the right answer stays",
+        ).toBe(1);
+        expect(
+            choice.classList.contains("game-choice-selected"),
+            "the live page goes on being played",
+        ).toBe(true);
+        takePageOutOfPlayMode(page);
+    });
+
+    it("a save when the page is not in play mode still drops a selection", () => {
+        const { page, choice } = makeMultipleChoicePage();
+        choice.classList.add("game-choice-selected");
+
+        const copy = page.cloneNode(true) as HTMLElement;
+        removePlayModeMarkupFromClone(copy);
+
+        expect(copy.getElementsByClassName("game-choice-selected").length).toBe(
+            0,
+        );
+    });
+
+    it("leaving Play clears the selection on the live page", () => {
+        const { page, choice } = makeMultipleChoicePage();
+        preparePageForPlay(page);
+        choice.classList.add("game-choice-selected");
+
+        takePageOutOfPlayMode(page);
+
+        expect(choice.classList.contains("game-choice-selected")).toBe(false);
+        expect(
+            preparePageForPlay(page),
+            "play mode is over, so the page is prepared afresh",
+        ).toBe(true);
+        takePageOutOfPlayMode(page);
+    });
+});

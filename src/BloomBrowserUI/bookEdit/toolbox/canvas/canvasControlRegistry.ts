@@ -76,7 +76,9 @@ import {
 import type { ZOrderMove } from "../../js/canvasElementManager/CanvasElementZOrder";
 import { LinkIcon } from "../../js/LinkIcon";
 import { MissingMetadataIcon } from "../../js/MissingMetadataIcon";
-import StyleEditor from "../../StyleEditor/StyleEditor";
+import StyleEditor, {
+    createStyleDefnIfUndefined,
+} from "../../StyleEditor/StyleEditor";
 import { editLinkGrid } from "../../js/linkGrid";
 import {
     copyAndPlaySoundAsync,
@@ -85,6 +87,13 @@ import {
     playSound,
     showDialogToChooseSoundFileAsync,
 } from "../games/GameTool";
+import {
+    hasAnswerTextStyle,
+    kGameAnswerStyleDefaults,
+    kGameAnswerStyleName,
+    toggleGameChoice,
+    toggleGameChoiceCorrect,
+} from "../games/multipleChoiceAuthoring";
 import { showTalkingBookTool } from "../talkingBook/showTalkingBookTool";
 import { kBloomBlue } from "../../../bloomMaterialUITheme";
 import { trackEvent } from "../../../utils/bloomApi";
@@ -1489,6 +1498,59 @@ export const controlRegistry: Record<TopLevelControlId, IControlDefinition> = {
             togglePartOfRightAnswer(ctx);
         },
     },
+    toggleGameChoice: {
+        kind: "command",
+        id: "toggleGameChoice",
+        l10nId: "EditTab.Toolbox.GameTool.AnswerChoice",
+        englishLabel: "Answer choice",
+        icon: CheckIcon,
+        menu: {
+            buildMenuItem: (ctx, runtime) =>
+                buildDynamicMenuItemFromControl("toggleGameChoice", runtime, {
+                    icon: React.createElement(CheckIcon, {
+                        style: {
+                            visibility: ctx.isGameChoice ? "visible" : "hidden",
+                        },
+                    }),
+                }),
+        },
+        action: (ctx) => {
+            toggleGameChoice(ctx.canvasElement);
+            // A book whose game pages were added before GameAnswer-style existed has no rule for it.
+            if (hasAnswerTextStyle(ctx.canvasElement)) {
+                createStyleDefnIfUndefined(
+                    kGameAnswerStyleName,
+                    kGameAnswerStyleDefaults,
+                );
+            }
+        },
+    },
+    toggleGameChoiceCorrect: {
+        kind: "command",
+        id: "toggleGameChoiceCorrect",
+        l10nId: "EditTab.Toolbox.GameTool.CorrectAnswer",
+        englishLabel: "Correct answer",
+        icon: CheckIcon,
+        menu: {
+            buildMenuItem: (ctx, runtime) =>
+                buildDynamicMenuItemFromControl(
+                    "toggleGameChoiceCorrect",
+                    runtime,
+                    {
+                        icon: React.createElement(CheckIcon, {
+                            style: {
+                                visibility: ctx.isCorrectGameChoice
+                                    ? "visible"
+                                    : "hidden",
+                            },
+                        }),
+                    },
+                ),
+        },
+        action: (ctx) => {
+            toggleGameChoiceCorrect(ctx.canvasElement);
+        },
+    },
     chooseAudio: {
         kind: "command",
         id: "chooseAudio",
@@ -1513,6 +1575,12 @@ export const controlSections: Record<SectionId, IControlSection> = {
         id: "gameDraggable",
         controlsBySurface: {
             menu: ["toggleDraggable", "togglePartOfRightAnswer"],
+        },
+    },
+    gameChoice: {
+        id: "gameChoice",
+        controlsBySurface: {
+            menu: ["toggleGameChoice", "toggleGameChoiceCorrect"],
         },
     },
     formatTarget: {

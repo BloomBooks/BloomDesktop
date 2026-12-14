@@ -4,6 +4,10 @@ export const correctTabIndex = 1;
 export const wrongTabIndex = 2;
 export const playTabIndex = 3;
 
+// The data-activity of a multiple-choice game page: the reader taps canvas elements to choose
+// them, then taps Check.
+export const kMultipleChoiceActivity = "multiple-choice";
+
 export enum GameType {
     Unknown,
     DragLetterToTarget,
@@ -12,6 +16,7 @@ export enum GameType {
     ChooseImageFromWord,
     ChooseWordFromImage,
     CheckboxQuiz,
+    MultipleChoice,
 }
 
 export function getGameType(
@@ -32,6 +37,8 @@ export function getGameType(
             return GameType.ChooseWordFromImage;
         case "simple-checkbox-quiz":
             return GameType.CheckboxQuiz;
+        case kMultipleChoiceActivity:
+            return GameType.MultipleChoice;
         default:
             return GameType.Unknown;
     }
@@ -42,23 +49,40 @@ export function isPageBloomGame(page: HTMLElement): boolean {
     return activityTypesForGames.indexOf(activityType) >= 0;
 }
 
-// True for a game page whose game is played by dragging, which shows the game tabs (Start,
-// Correct, Wrong, Play) in the bar of controls above the page.
-export function isDragGamePage(page: HTMLElement): boolean {
+// True for a data-activity whose game is played by dragging things (all of them start with
+// "drag-"). Only these games have draggables and targets.
+export function isDragActivityType(activityType: string): boolean {
+    return activityType.startsWith("drag-");
+}
+
+// True for a data-activity whose game is built from canvas elements that the author places freely,
+// and which has the Start, Correct, Wrong and Play tabs: the drag games and multiple choice. The
+// older games (simple-dom-choice, simple-checkbox-quiz) are not canvas games.
+export function isCanvasGameActivityType(activityType: string): boolean {
     return (
-        page.getAttribute("data-tool-id") === "game" && isInDragActivity(page)
+        isDragActivityType(activityType) ||
+        activityType === kMultipleChoiceActivity
     );
 }
 
-export function isInDragActivity(element: HTMLElement): boolean {
+// True for a canvas game page (see isCanvasGameActivityType), which shows the game tabs (Start,
+// Correct, Wrong, Play) in the bar of controls above the page.
+export function isCanvasGamePage(page: HTMLElement): boolean {
+    return page.getAttribute("data-tool-id") === "game" && isInCanvasGame(page);
+}
+
+// True if the element is on a canvas game page (see isCanvasGameActivityType).
+export function isInCanvasGame(element: HTMLElement): boolean {
     const page = element.closest(".bloom-page");
-    return page?.getAttribute("data-activity")?.startsWith("drag-") ?? false;
+    return isCanvasGameActivityType(page?.getAttribute("data-activity") ?? "");
 }
 
 const activityTypesForGames = [
     "drag-sort-sentence",
     "drag-letter-to-target",
     "drag-image-to-target",
+
+    kMultipleChoiceActivity,
 
     "simple-dom-choice",
     "simple-checkbox-quiz",

@@ -18,7 +18,7 @@ import {
     getWorkspaceBundleExports,
     isLiveEditTabPage,
 } from "./workspaceFrames";
-import { isDragGamePage } from "../toolbox/games/GameInfo";
+import { isCanvasGamePage } from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
 import { isInChangeLayoutMode } from "../undo/undoKeys";
 import { localizePageUi } from "./localizePageUi";
@@ -57,7 +57,7 @@ export function setupOrigami() {
             // The bar keeps the mode, and the toolbox follows the bar.
             if (bloomPage && isLiveEditTabPage()) {
                 getWorkspaceBundleExports().updateAbovePageControls({
-                    isDragGamePage: isDragGamePage(bloomPage),
+                    isCanvasGamePage: isCanvasGamePage(bloomPage),
                     showChangeLayoutModeToggle: customPages.length > 0,
                     isChangeLayoutMode: loadsInChangeLayoutMode,
                 });

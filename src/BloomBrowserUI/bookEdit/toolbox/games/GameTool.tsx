@@ -48,7 +48,28 @@ import {
     getToolboxBundleExports,
     tryGetWorkspaceBundleExports,
 } from "../../js/workspaceFrames";
-import { MenuItem, Select } from "@mui/material";
+import { MenuItem, RadioGroup, Select } from "@mui/material";
+import { MuiRadio } from "../../../react_components/muiRadio";
+import { BloomCheckbox } from "../../../react_components/BloomCheckBox";
+import type { StyleDefnProps } from "../../StyleEditor/StyleEditor";
+import {
+    ChoiceMode,
+    copyChoiceToDuplicate,
+    getChoiceMode,
+    getShowChoiceMarkers,
+    kGameAnswerStyleDefaults,
+    kGameAnswerStyleName,
+    kGameChoiceClass,
+    kPlainGameTextStyleName,
+    MultipleChoicePaletteItem,
+    paletteItemStartsAsChoice,
+    setChoiceMode,
+    setShowChoiceMarkers,
+} from "./multipleChoiceAuthoring";
+import {
+    startChoiceMarkerClicks,
+    stopChoiceMarkerClicks,
+} from "./choiceMarkerClicks";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import { BubbleSpec } from "comicaljs";
@@ -69,7 +90,9 @@ import GameIntroText, { Instructions } from "./GameIntroText";
 import {
     correctTabIndex,
     getGameType,
-    isDragGamePage,
+    isCanvasGameActivityType,
+    isCanvasGamePage,
+    kMultipleChoiceActivity,
     isPageBloomGame,
     playTabIndex,
     startTabIndex,
@@ -693,12 +716,12 @@ const updateTabClass = (tabIndex: number) => {
         // doesn't have a tab, but used in Play when showing the correct answer.
         "drag-activity-solution",
     ];
-    const isDragActivityPage = (
-        page.getAttribute("data-activity") ?? ""
-    ).startsWith("drag-");
+    const isCanvasGame = isCanvasGameActivityType(
+        page.getAttribute("data-activity") ?? "",
+    );
     for (let i = 0; i < classes.length; i++) {
         const className = classes[i];
-        classSetter(page, className, isDragActivityPage && i === tabIndex);
+        classSetter(page, className, isCanvasGame && i === tabIndex);
     }
 };
 
@@ -831,6 +854,9 @@ const DragActivityControls: React.FunctionComponent<{
     const [allItemsSameSize, setAllItemsSameSize] = useState(true);
     const [showTargetsDuringPlay, setShowTargetsDuringPlay] = useState(true);
     const [showAnswersInTargets, setShowAnswersInTargets] = useState(false);
+    // Options of a multiple-choice page, also stored in page attributes (see multipleChoiceAuthoring.ts).
+    const [choiceMode, setChoiceModeState] = useState<ChoiceMode>("single");
+    const [showChoiceMarkers, setShowChoiceMarkersState] = useState(true);
 
     // Observer to copy changes to the current canvas element to its target when showAnswersInTargets is true.
     const draggableToTargetObserver = React.useRef<MutationObserver | null>(
@@ -985,6 +1011,8 @@ const DragActivityControls: React.FunctionComponent<{
             setShowAnswersInTargets(
                 page.getAttribute("data-show-answers-in-targets") === "true",
             );
+            setChoiceModeState(getChoiceMode(page));
+            setShowChoiceMarkersState(getShowChoiceMarkers(page));
             const getSoundId = (attr: string) => {
                 const id = page.getAttribute(attr);
                 // No value at all means default. We did it this way because legacy games
@@ -1164,6 +1192,19 @@ const DragActivityControls: React.FunctionComponent<{
         );
     };
 
+    const changeChoiceMode = (mode: ChoiceMode) => {
+        setChoiceModeState(mode);
+        setChoiceMode(getBloomPageElement()!, mode);
+    };
+
+    const toggleShowChoiceMarkers = () => {
+        const newShowChoiceMarkers = !showChoiceMarkers;
+        setShowChoiceMarkersState(newShowChoiceMarkers);
+        setShowChoiceMarkers(getBloomPageElement()!, newShowChoiceMarkers);
+    };
+
+    const isMultipleChoice = activityType === kMultipleChoiceActivity;
+
     // Does this activity type have items that should be dragged to a specific location during play?
     // Sentence sorting actually does involve dragging things, but not items that the author can add manually;
     // they are created at play time. So it is not listed here.
@@ -1304,6 +1345,7 @@ const DragActivityControls: React.FunctionComponent<{
                         </CanvasElementItemRegion>
                     )}
 
+                    {isMultipleChoice && <MultipleChoicePalette />}
                     {anyFixedInPlace && (
                         <CanvasElementItemRegion
                             // Items in this region are draggable in Start mode, but not in Play mode.
@@ -1349,6 +1391,14 @@ const DragActivityControls: React.FunctionComponent<{
                         )}
                     />
                     <ThemeChooser pageGeneration={props.pageGeneration} />
+                    {isMultipleChoice && (
+                        <MultipleChoiceOptions
+                            choiceMode={choiceMode}
+                            onChoiceModeChanged={changeChoiceMode}
+                            showChoiceMarkers={showChoiceMarkers}
+                            onToggleShowChoiceMarkers={toggleShowChoiceMarkers}
+                        />
+                    )}
                     {legacyGame && (
                         <>
                             <SoundControls
@@ -1479,9 +1529,54 @@ const DragActivityControls: React.FunctionComponent<{
     );
 };
 
+// The items an author drags onto a multiple-choice page: one of each kind, with no heading, since
+// any of them may be an answer choice or plain content (the "Answer choice" command in its menu
+// switches it). Those that start as answer choices get the game-choice class, and a text gets the
+// answer style; see paletteItemStartsAsChoice.
+export const MultipleChoicePalette: React.FunctionComponent = () => {
+    const choiceClass = (item: MultipleChoicePaletteItem) =>
+        paletteItemStartsAsChoice(item) ? kGameChoiceClass : undefined;
+    const textStartsAsChoice = paletteItemStartsAsChoice("text");
+    return (
+        <CanvasElementItemRegion l10nKey="" theme="blueOnTan">
+            <CanvasElementItemRow>
+                <CanvasElementImageItem
+                    makeTarget={false}
+                    addClasses={choiceClass("image")}
+                    color={kBloomBlue}
+                    strokeColor={kBloomBlue}
+                />
+                <GameTextItem
+                    capitalize={true}
+                    addClasses={choiceClass("text")}
+                    userDefinedStyleName={
+                        textStartsAsChoice ? kGameAnswerStyleName : undefined
+                    }
+                    defaultStyleProps={
+                        textStartsAsChoice
+                            ? kGameAnswerStyleDefaults
+                            : undefined
+                    }
+                />
+                <CanvasElementVideoItem addClasses={choiceClass("video")} />
+            </CanvasElementItemRow>
+            <CanvasElementItemRow>
+                <CanvasElementGifItem addClasses={choiceClass("gif")} />
+                <CanvasElementRectangleItem
+                    addClasses={choiceClass("rectangle")}
+                />
+            </CanvasElementItemRow>
+        </CanvasElementItemRegion>
+    );
+};
+
 const GameTextItem: React.FunctionComponent<{
     addClasses?: string;
     capitalize?: boolean;
+    // The style of the new text, without "-style"; the default is the plain game text style.
+    userDefinedStyleName?: string;
+    // If the book has no rule for userDefinedStyleName, one is made with these properties.
+    defaultStyleProps?: StyleDefnProps;
 }> = (props) => {
     // We don't want game text items to autosize, so we add this class to them. (BL-14779)
     let classesToAdd = props.addClasses ?? "";
@@ -1497,7 +1592,10 @@ const GameTextItem: React.FunctionComponent<{
             l10nKey="EditTab.Toolbox.DragActivity.Text"
             makeTarget={false}
             addClasses={classesToAdd.trim()}
-            userDefinedStyleName="GameTextMediumCenter"
+            userDefinedStyleName={
+                props.userDefinedStyleName ?? kPlainGameTextStyleName
+            }
+            defaultStyleProps={props.defaultStyleProps}
         />
     );
 };
@@ -1559,6 +1657,54 @@ const SoundControls: React.FunctionComponent<{
                 options={props.soundOptions}
                 value={props.currentSound}
                 setValue={props.onSoundItemChosen}
+            />
+        </div>
+    );
+};
+
+// The Start tab options of a multiple-choice page: whether the reader chooses one answer or several,
+// and whether the choices show a radio button or checkbox.
+const MultipleChoiceOptions: React.FunctionComponent<{
+    choiceMode: ChoiceMode;
+    onChoiceModeChanged: (mode: ChoiceMode) => void;
+    showChoiceMarkers: boolean;
+    onToggleShowChoiceMarkers: () => void;
+}> = (props) => {
+    return (
+        <div
+            css={css`
+                margin-top: 10px;
+            `}
+            data-testid="multiple-choice-options"
+        >
+            <Div
+                css={css`
+                    margin-bottom: 5px;
+                `}
+                l10nKey="EditTab.Toolbox.GameTool.ChoiceMode"
+            />
+            <RadioGroup
+                value={props.choiceMode}
+                onChange={(_e, value) =>
+                    props.onChoiceModeChanged(value as ChoiceMode)
+                }
+            >
+                <MuiRadio
+                    value="single"
+                    label="One answer"
+                    l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Single"
+                />
+                <MuiRadio
+                    value="multiple"
+                    label="One or more answers"
+                    l10nKey="EditTab.Toolbox.GameTool.ChoiceMode.Multiple"
+                />
+            </RadioGroup>
+            <BloomCheckbox
+                label="Show radio buttons or checkboxes"
+                l10nKey="EditTab.Toolbox.GameTool.ShowChoiceMarkers"
+                checked={props.showChoiceMarkers}
+                onCheckChanged={() => props.onToggleShowChoiceMarkers()}
             />
         </div>
     );
@@ -1631,6 +1777,7 @@ export const makeDuplicateOfDragBubble = () => {
         // can't be duplicate without an old, but make TS happy
         return;
     }
+    copyChoiceToDuplicate(old, duplicate);
     const oldTarget = getTarget(old);
     if (isDraggable(old)) {
         const oldAttributes = old.attributes;
@@ -1739,7 +1886,7 @@ export class GameTool extends ToolboxToolReactAdaptor {
     // True when the page being edited is a game page that shows the game tabs above it.
     public static areGameTabsActive(): boolean {
         const page = getBloomPageElement();
-        return !!page && isDragGamePage(page);
+        return !!page && isCanvasGamePage(page);
     }
 
     // If we're on a game page, return which tab of the game tool is active (even if the game tool is not running).
@@ -1972,12 +2119,12 @@ export function setActiveDragActivityTab(tab: number) {
         console.error("No parent for page");
         return;
     }
-    const isDragActivityPage = (
-        page.getAttribute("data-activity") ?? ""
-    ).startsWith("drag-");
-    // Non-drag games can still pass through this API during page setup. Force Start mode there
-    // so drag-only positioning logic (for Correct/Wrong/Play) cannot mutate their canvas elements.
-    let effectiveTab = isDragActivityPage ? tab : startTabIndex;
+    const activityType = page.getAttribute("data-activity") ?? "";
+    const isCanvasGame = isCanvasGameActivityType(activityType);
+    // The older games (not canvas games) can still pass through this API during page setup. Force
+    // Start mode there so the positioning logic for Correct/Wrong/Play cannot mutate their canvas
+    // elements.
+    let effectiveTab = isCanvasGame ? tab : startTabIndex;
     // Play is not available while image descriptions are showing (see the note above isGamePageInPlay); this
     // catches a page load that would restore it.
     if (
@@ -2024,7 +2171,7 @@ export function setActiveDragActivityTab(tab: number) {
         //Slider: wrapper?.addEventListener("click", designTimeClickOnSlider);
     }
     if (
-        isDragActivityPage &&
+        isCanvasGame &&
         (effectiveTab === correctTabIndex || effectiveTab === wrongTabIndex)
     ) {
         // We can't currently do this for hidden canvas elements, and selecting one of these tabs
@@ -2037,6 +2184,14 @@ export function setActiveDragActivityTab(tab: number) {
     } else {
         disableDraggingTargets(page);
         hideGamePromptDialog(page);
+    }
+    if (
+        effectiveTab === startTabIndex &&
+        activityType === kMultipleChoiceActivity
+    ) {
+        startChoiceMarkerClicks(page);
+    } else {
+        stopChoiceMarkerClicks(page);
     }
 
     // Defensive cleanup: copies of draggables in targets should never carry video

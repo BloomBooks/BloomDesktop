@@ -12,6 +12,58 @@ namespace BloomTests.Book
     [TestFixture]
     public sealed class HtmlDomTests
     {
+        // Multiple choice has its own feature tag, so it does not count as a drag game.
+        [TestCase("drag-image-to-target", true)]
+        [TestCase("multiple-choice", false)]
+        [TestCase("simple-dom-choice", false)]
+        public void HasDragGamePages_CountsOnlyDragGames(string activity, bool expected)
+        {
+            var dom = new HtmlDom(
+                $@"<html><body><div class='bloom-page' data-activity='{activity}'></div></body></html>"
+            );
+            Assert.That(dom.HasDragGamePages(), Is.EqualTo(expected));
+        }
+
+        [TestCase("multiple-choice", true)]
+        [TestCase("drag-image-to-target", false)]
+        [TestCase("simple-dom-choice", false)]
+        public void HasMultipleChoicePages_CountsOnlyMultipleChoice(string activity, bool expected)
+        {
+            var dom = new HtmlDom(
+                $@"<html><body><div class='bloom-page' data-activity='{activity}'></div></body></html>"
+            );
+            Assert.That(dom.HasMultipleChoicePages(), Is.EqualTo(expected));
+        }
+
+        // The Game tool keeps the options of a multiple-choice page in these page attributes, so a
+        // save must carry them from the edited page into the book, and drop one the edited page no
+        // longer has.
+        [TestCase("data-choice-mode", "multiple")]
+        [TestCase("data-show-choice-markers", "false")]
+        public void ProcessPageAfterEditing_CopiesMultipleChoiceOptions(string attr, string value)
+        {
+            var dom = new HtmlDom(
+                $@"<html><body>
+                    <div class='bloom-page' id='saved' data-activity='multiple-choice'></div>
+                    <div class='bloom-page' id='edited' data-activity='multiple-choice' {attr}='{value}'></div>
+                </body></html>"
+            );
+            var saved = dom.SelectSingleNode("//div[@id='saved']");
+            var edited = dom.SelectSingleNode("//div[@id='edited']");
+            Assert.That(
+                saved.HasAttribute(attr),
+                Is.False,
+                "test setup: saved page starts without it"
+            );
+
+            HtmlDom.ProcessPageAfterEditing(saved, edited);
+            Assert.That(saved.GetAttribute(attr), Is.EqualTo(value));
+
+            edited.RemoveAttribute(attr);
+            HtmlDom.ProcessPageAfterEditing(saved, edited);
+            Assert.That(saved.HasAttribute(attr), Is.False);
+        }
+
         [Test]
         public void Title_EmptyDom_RoundTrips()
         {

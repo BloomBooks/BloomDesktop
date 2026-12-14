@@ -5,7 +5,7 @@
 import { MeasureText } from "../../utils/measureText";
 import { theOneCanvasElementManager } from "../js/canvasElementManager/CanvasElementManager";
 import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
-import { isInDragActivity } from "../toolbox/games/GameInfo";
+import { isInCanvasGame } from "../toolbox/games/GameInfo";
 import $ from "jquery";
 import {
     kCanvasElementClass,
@@ -884,7 +884,7 @@ export default class OverflowChecker {
             overflowY = 0;
         }
 
-        if (isInDragActivity(editable)) {
+        if (isInCanvasGame(editable)) {
             // We decided that overflow was just causing too many problems as we tried to wrap
             // up drag activities. So for now, we are just turning off overflow reporting completely
             // in drag activities. See BL-14783.
@@ -908,7 +908,7 @@ export default class OverflowChecker {
     // (e.g. in a style-change loop) call AdjustSizeAndMarkSelfOverflow for each element
     // first, then call this once at the end.
     public static CheckPageAncestorOverflow(editable: HTMLElement) {
-        if (isInDragActivity(editable)) {
+        if (isInCanvasGame(editable)) {
             // We decided that overflow was just causing too many problems as we tried to wrap
             // up drag activities. So for now, we are just turning off overflow reporting completely
             // in drag activities. See BL-14783.

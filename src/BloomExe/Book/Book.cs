@@ -6021,6 +6021,7 @@ namespace Bloom.Book
             UpdateQuizFeature();
             UpdateSimpleDomChoiceFeature();
             UpdateDragGameFeature();
+            UpdateMultipleChoiceFeature();
             UpdateMotionFeature();
             UpdateWidgetFeature();
 
@@ -6132,6 +6133,18 @@ namespace Bloom.Book
                 FeatureStatus
                     .GetFeatureStatus(CollectionSettings.Subscription, FeatureName.Game, this)
                     .Enabled && OurHtmlDom.HasDragGamePages();
+        }
+
+        /// <summary>
+        /// Updates the feature in bookInfo.metadata to indicate whether the book contains
+        /// multiple-choice game pages
+        /// </summary>
+        private void UpdateMultipleChoiceFeature()
+        {
+            BookInfo.MetaData.Feature_MultipleChoice =
+                FeatureStatus
+                    .GetFeatureStatus(CollectionSettings.Subscription, FeatureName.Game, this)
+                    .Enabled && OurHtmlDom.HasMultipleChoicePages();
         }
 
         /// <summary>

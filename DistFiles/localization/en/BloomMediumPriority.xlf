@@ -491,6 +491,11 @@
         <source>Drag the words where they go</source>
         <note>ID: EditTab.Toolbox.Games.Placeholder.OrderWordsInstructions</note>
       </trans-unit>
+      <trans-unit id="EditTab.Toolbox.Games.Placeholder.MultipleChoiceInstructions" translate="no">
+        <source xml:lang="en">Choose the correct answer</source>
+        <note>ID: EditTab.Toolbox.Games.Placeholder.MultipleChoiceInstructions</note>
+        <note>The starting text of the question at the top of a new multiple-choice game page. The reader then taps one or more answers below it. The author usually replaces it with the real question.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool">
         <source xml:lang="en">Game Tool</source>
         <note>ID: EditTab.Toolbox.GameTool</note>
@@ -502,6 +507,46 @@
       <trans-unit id="EditTab.Toolbox.GameTool.CheckboxQuizInstructions">
         <source xml:lang="en">Check the box next to each correct answer.</source>
         <note>ID: EditTab.Toolbox.GameTool.CheckboxQuizInstructions</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.MultipleChoiceHeading" translate="no">
+        <source xml:lang="en">Multiple Choice</source>
+        <note>ID: EditTab.Toolbox.GameTool.MultipleChoiceHeading</note>
+        <note>Heading in the Game tool when the page is a multiple-choice game.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.MultipleChoiceInstructions" translate="no">
+        <source xml:lang="en">A text, picture or video that you add from the box above starts as an answer choice; uncheck "Answer choice" in its menu if it is not one. Check "Correct answer" in the menu of each right answer.</source>
+        <note>ID: EditTab.Toolbox.GameTool.MultipleChoiceInstructions</note>
+        <note>Instructions in the Game tool for a multiple-choice game. "Answer choice" and "Correct answer" are the names of commands in the menu of an item on the page (EditTab.Toolbox.GameTool.AnswerChoice and EditTab.Toolbox.GameTool.CorrectAnswer); use the same translations. "The box above" is the box of items (text, picture, video, GIF, rectangle) that the author drags onto the page.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ChoiceMode" translate="no">
+        <source xml:lang="en">The reader chooses:</source>
+        <note>ID: EditTab.Toolbox.GameTool.ChoiceMode</note>
+        <note>Label in the Game tool above two options for a multiple-choice game: EditTab.Toolbox.GameTool.ChoiceMode.Single and EditTab.Toolbox.GameTool.ChoiceMode.Multiple.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ChoiceMode.Single" translate="no">
+        <source xml:lang="en">One answer</source>
+        <note>ID: EditTab.Toolbox.GameTool.ChoiceMode.Single</note>
+        <note>Option in the Game tool: the reader of a multiple-choice game may choose only one answer. Follows "The reader chooses:".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ChoiceMode.Multiple" translate="no">
+        <source xml:lang="en">One or more answers</source>
+        <note>ID: EditTab.Toolbox.GameTool.ChoiceMode.Multiple</note>
+        <note>Option in the Game tool: the reader of a multiple-choice game may choose several answers. Follows "The reader chooses:".</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.ShowChoiceMarkers" translate="no">
+        <source xml:lang="en">Show radio buttons or checkboxes</source>
+        <note>ID: EditTab.Toolbox.GameTool.ShowChoiceMarkers</note>
+        <note>Checkbox in the Game tool for a multiple-choice game. When it is off, the answer choices show no round button or check box, and a chosen answer is shown only by highlighting it.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.AnswerChoice" translate="no">
+        <source xml:lang="en">Answer choice</source>
+        <note>ID: EditTab.Toolbox.GameTool.AnswerChoice</note>
+        <note>Command in the menu of an item on a multiple-choice game page. A check mark shows when the item is one of the answers the reader can choose.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Toolbox.GameTool.CorrectAnswer" translate="no">
+        <source xml:lang="en">Correct answer</source>
+        <note>ID: EditTab.Toolbox.GameTool.CorrectAnswer</note>
+        <note>Command in the menu of an answer choice on a multiple-choice game page. A check mark shows when the choice is a right answer.</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseImageFromWordHeading">
         <source xml:lang="en">Choose Image from Word</source>
