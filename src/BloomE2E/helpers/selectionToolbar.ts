@@ -385,3 +385,20 @@ export async function isTextRunSuperscript(
         );
     return superscript;
 }
+
+/**
+ * Make all the text in a text box bold with Control+A and Control+B, as a person does, and wait
+ * until the box shows bold text. Bold comes from the box's CKEditor, so this fails for a box that
+ * has none. `what` names the box in the failure message.
+ */
+export async function makeAllTextBold(
+    box: Locator,
+    what: string,
+): Promise<void> {
+    await box.press("Control+a");
+    await box.press("Control+b");
+    await expect(
+        box.locator("strong, b").first(),
+        `Control+B should have made the text of ${what} bold.`,
+    ).toBeVisible({ timeout: slowed(15000) });
+}

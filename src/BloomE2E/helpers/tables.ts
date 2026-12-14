@@ -56,7 +56,14 @@ import {
     right,
     sameEdge,
 } from "./geometry";
+import {
+    chooseAlignment,
+    closeFormatDialog,
+    openFormatDialog,
+    showFormatDialogTab,
+} from "./formatDialog";
 import { realClick } from "./realClick";
+import { makeAllTextBold } from "./selectionToolbar";
 import { undo } from "./undo";
 import { slowed } from "../fixtures/slowMode";
 
@@ -1008,6 +1015,30 @@ export async function typeInCellKeyByKey(
     await clearCellTextBox(box);
     await box.pressSequentially(text, { delay: 30 });
     await expect(box).toHaveText(text, { timeout: slowed(15000) });
+}
+
+/**
+ * Make all the text in one language's box of a cell bold with Control+A and Control+B, as a person
+ * does (makeAllTextBold), after putting the caret in the box with one click.
+ */
+export async function makeCellTextBold(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<void> {
+    const box = await focusCellTextBox(
+        page,
+        row,
+        column,
+        languageTag,
+        tableIndex,
+    );
+    await makeAllTextBold(
+        box,
+        `the "${languageTag}" box in the cell at row ${row}, column ${column}`,
+    );
 }
 
 /** What one language's box in a cell holds. */
@@ -2836,6 +2867,75 @@ export async function getCellTextDirection(
 ): Promise<string> {
     const box = await cellTextBox(page, row, column, languageTag, tableIndex);
     return box.evaluate((element) => getComputedStyle(element).direction);
+}
+
+/**
+ * Which side of one language's box in a cell its text sits against, as a person sees it: "left",
+ * "right", or "centered" when the space on each side is about the same. Measured from where the
+ * browser draws the first paragraph's text, so it does not matter whether a style or the box's
+ * direction put it there. The text must be shorter than a line, or it fills the line and touches
+ * both sides.
+ */
+async function getCellTextSide(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+    tableIndex = 0,
+): Promise<"left" | "right" | "centered"> {
+    const box = await cellTextBox(page, row, column, languageTag, tableIndex);
+    return box.evaluate((element) => {
+        const paragraph = element.querySelector("p") ?? element;
+        const range = document.createRange();
+        range.selectNodeContents(paragraph);
+        const text = range.getBoundingClientRect();
+        if (text.width === 0)
+            throw new Error(
+                "The box has no text drawn, so there is no side for it to sit against.",
+            );
+        const line = paragraph.getBoundingClientRect();
+        const style = getComputedStyle(paragraph);
+        const left = text.left - (line.left + parseFloat(style.paddingLeft));
+        const right = line.right - parseFloat(style.paddingRight) - text.right;
+        if (Math.abs(left - right) < 3) return "centered";
+        return left < right ? "left" : "right";
+    });
+}
+
+/**
+ * Choose Align Left and then Align Right in the Format dialog for one language's box in a cell, the
+ * way a person does, and fail unless each moves the box's text to that side. Checks first that the
+ * text is not already against the left side, which would let Align Left pass without doing
+ * anything.
+ */
+export async function expectFormatDialogToAlignCellText(
+    page: Page,
+    row: number,
+    column: number,
+    languageTag: string,
+): Promise<void> {
+    // A cell centers its text until it is told otherwise, so Align Left has to move it.
+    expect(
+        await getCellTextSide(page, row, column, languageTag),
+        `The "${languageTag}" text should not already be against the left side, or Align ` +
+            "Left proves nothing.",
+    ).not.toBe("left");
+    for (const side of ["left", "right"] as const) {
+        await clickCellText(page, row, column, languageTag);
+        await openFormatDialog(page);
+        try {
+            await showFormatDialogTab(page, "paragraph");
+            await chooseAlignment(page, side);
+        } finally {
+            await closeFormatDialog(page);
+        }
+        await expect
+            .poll(async () => getCellTextSide(page, row, column, languageTag), {
+                message: `Align ${side} should have moved the "${languageTag}" text to the ${side}.`,
+                timeout: slowed(15000),
+            })
+            .toBe(side);
+    }
 }
 
 /**
