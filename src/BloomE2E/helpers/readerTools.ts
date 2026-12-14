@@ -171,6 +171,18 @@ export async function setReaderPhase(
             })
             .toBe(expected);
     }
+    await waitForReaderPhaseToBeSaved(page, tool, target);
+}
+
+/**
+ * Wait until Bloom reports `target` as the stage or level last chosen in the tool, which it
+ * records in the same step that saves the choice into the book (see setReaderPhase).
+ */
+export async function waitForReaderPhaseToBeSaved(
+    page: Page,
+    tool: ReaderTool,
+    target: number,
+): Promise<void> {
     await expect
         .poll(async () => (await apiGet(page, DEFAULT_API[tool])).body, {
             timeout: slowed(30000),
@@ -219,7 +231,7 @@ export async function waitForReaderToolToRestore(
  * Leveled Reader's as "3". Bloom writes meta.json when it saves the book, so this is what the book
  * had when it was last saved.
  */
-async function getSavedReaderPhase(
+export async function getSavedReaderPhase(
     bookFolder: string,
     tool: ReaderTool,
 ): Promise<number | undefined> {

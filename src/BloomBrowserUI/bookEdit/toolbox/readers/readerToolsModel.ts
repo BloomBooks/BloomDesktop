@@ -130,6 +130,11 @@ export class ReaderToolsModel {
     // finished. More than one can be running: a new page starts another while the last still
     // waits. See isRestoringPhase().
     private restoresInProgress = 0;
+    // The saves of levels that the user chose (setLevelNumber() without skipSave) that Bloom
+    // has not yet answered, and when (performance.now()) it last answered one. See
+    // hasLevelChangeNewerThan().
+    private levelSavesInFlight = 0;
+    private lastLevelSaveAnsweredAt = Number.NEGATIVE_INFINITY;
     public synphony: ReadersSynphonyWrapper | undefined; // to ensure detection of async issues, don't init until we load its settings
     public sort: string = SortType.alphabetic;
     public currentMarkupType: number = MarkupType.None;
@@ -192,6 +197,8 @@ export class ReaderToolsModel {
         this.stageAwaitingSynphony = undefined;
         this.levelAwaitingSynphony = undefined;
         this.restoresInProgress = 0;
+        this.levelSavesInFlight = 0;
+        this.lastLevelSaveAnsweredAt = Number.NEGATIVE_INFINITY;
         this.sort = SortType.alphabetic;
         this.currentMarkupType = MarkupType.None;
         this.allWords = {};
@@ -356,12 +363,39 @@ export class ReaderToolsModel {
         // A branding stylesheet draws its grade from these attributes on the page body.
         applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
         if (!skipSave) {
-            this.saveState();
+            this.noteLevelSave(this.saveState());
             // When we're actually changing the level is the only time we want
             // to update the default.
             post("readers/io/defaultLevel?level=" + this.levelNumber);
         }
         this.doMarkup();
+    }
+
+    private noteLevelSave(save: Promise<void>): void {
+        this.levelSavesInFlight++;
+        const answered = () => {
+            this.levelSavesInFlight--;
+            this.lastLevelSaveAnsweredAt = performance.now();
+        };
+        save.then(answered, answered);
+    }
+
+    /**
+     * Has the user chosen a level whose save Bloom may not have stored by `time`
+     * (performance.now())? True while such a save is still waiting for Bloom's answer, or
+     * when Bloom answered it after `time`.
+     *
+     * The Leveled Reader asks this about the moment its saved settings were requested. Saving
+     * a level can make Bloom save the book and reload the page, and the restore after that
+     * reload reads settings that were requested while the reload was on its way. A second
+     * click on the arrows in that time saves a level that those settings do not have yet, so
+     * applying them would put the level back one step, and the next saveState() would then
+     * store that old level over the user's choice (BL-17486).
+     */
+    public hasLevelChangeNewerThan(time: number): boolean {
+        return (
+            this.levelSavesInFlight > 0 || this.lastLevelSaveAnsweredAt > time
+        );
     }
 
     private updateLevelNumberIfNeeded(): void {
@@ -1713,21 +1747,23 @@ export class ReaderToolsModel {
      * been built, when the values are still defaults rather than anything the user chose;
      * saving then would overwrite the book's real settings with those defaults.
      */
-    public saveState(): void {
-        if (!isToolboxUiMounted()) return;
+    public saveState(): Promise<void> {
+        if (!isToolboxUiMounted()) return Promise.resolve();
 
-        postString(
-            "editView/saveToolboxSetting",
-            "state\tdecodableReader\t" +
-                "stage:" +
-                this.stageNumber +
-                ";sort:" +
-                this.sort,
-        );
-        postString(
-            "editView/saveToolboxSetting",
-            "state\tleveledReader\t" + this.levelNumber,
-        );
+        return Promise.all([
+            postString(
+                "editView/saveToolboxSetting",
+                "state\tdecodableReader\t" +
+                    "stage:" +
+                    this.stageNumber +
+                    ";sort:" +
+                    this.sort,
+            ),
+            postString(
+                "editView/saveToolboxSetting",
+                "state\tleveledReader\t" + this.levelNumber,
+            ),
+        ]).then(() => undefined);
     }
 
     /**

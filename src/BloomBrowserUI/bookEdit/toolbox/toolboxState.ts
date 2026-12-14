@@ -337,6 +337,24 @@ export function setToolboxUiMounted(mounted: boolean): void {
     uiMounted = mounted;
 }
 
+// When (performance.now()) the request went out for the toolbox settings that the tools now
+// restore from (getSavedToolboxSettings() in toolbox.ts). They are what the book held when
+// Bloom answered, so they can lack a setting that a tool saved after the request went out. A
+// tool that saves its own state compares this with the time of its own latest save, so that a
+// restore does not put back what the user has since changed (BL-17486).
+//
+// Like uiMounted, it is not part of the snapshot, because nothing renders from it.
+let savedSettingsRequestedAt = 0;
+
+export function getSavedToolboxSettingsRequestedAt(): number {
+    return savedSettingsRequestedAt;
+}
+
+// Called by toolbox.ts as each toolbox settings fetch arrives, with when it was requested.
+export function setSavedToolboxSettingsRequestedAt(time: number): void {
+    savedSettingsRequestedAt = time;
+}
+
 // ---------------------------------------------------------------------------
 
 /**
@@ -347,5 +365,6 @@ export function setToolboxUiMounted(mounted: boolean): void {
 export function resetToolboxUiStateForTests(): void {
     theState = emptyState;
     uiMounted = false;
+    savedSettingsRequestedAt = 0;
     stateListeners.clear();
 }
