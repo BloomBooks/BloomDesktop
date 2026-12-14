@@ -17,6 +17,7 @@ import {
 } from "./games/gamePlayMode";
 import { isLongPressEvaluating } from "../longPressShared";
 import { configurePageEditingHandlers } from "./pageEditingMarkup";
+import { setBookReaderKinds } from "./readers/bookReaderKinds";
 import {
     callOnBlur,
     setExtraFunctionToHandleBlurTasks,
@@ -328,12 +329,17 @@ export class ToolBox {
     }
 
     /**
-     * The tools the book has enabled, as a comma-separated list of tool names. This is the
-     * one place we ask; the answer drives which tools the toolbox offers.
+     * The tools the book has enabled, and whether the book is a leveled reader and a decodable
+     * reader. This is the one place we ask; the answer drives which tools the toolbox offers, and
+     * what the reader tools show (see bookReaderKinds.ts).
      */
-    private getEnabledTools() {
+    private getBookToolState() {
         // Using axios directly because we want the promise.
-        return axios.get<string>("/bloom/api/toolbox/enabledTools");
+        return axios.get<{
+            enabledTools: string[];
+            isLeveledReader: boolean;
+            isDecodableReader: boolean;
+        }>("/bloom/api/toolbox/bookToolState");
     }
 
     // Called from document.ready, initializes the whole toolbox.
@@ -364,17 +370,20 @@ export class ToolBox {
         hookupLinkHandler();
 
         wrapAxios(
-            this.getEnabledTools().then((enabledTools) => {
+            this.getBookToolState().then((bookToolState) => {
+                // Before any tool is offered, so no reader tool panel renders without knowing.
+                setBookReaderKinds({
+                    leveled: bookToolState.data.isLeveledReader,
+                    decodable: bookToolState.data.isDecodableReader,
+                });
                 // TODO: give each experimental tool its own setting once we have any
                 // experimental tools again. Presumably use the tool id as the keyword in
                 // the list of experimental features.
                 // The names in this list come from the book's meta.json, so they may have
                 // the historical "Tool" suffix; from here on we work in canonical ids.
-                const toolsToLoad = enabledTools.data
-                    .split(",")
-                    .map((toolName: string) => toolName.trim())
-                    .filter((toolName: string) => toolName.length > 0)
-                    .map((toolName: string) => toCanonicalToolId(toolName));
+                const toolsToLoad = bookToolState.data.enabledTools.map(
+                    (toolName: string) => toCanonicalToolId(toolName),
+                );
                 // remove any tools we don't know about. This might happen where settings were saved in a later version of Bloom.
                 for (let i = toolsToLoad.length - 1; i >= 0; i--) {
                     if (

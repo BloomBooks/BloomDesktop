@@ -2,7 +2,7 @@ import { FunctionComponent, useReducer, useRef, useState } from "react";
 import { ReaderToolSwitch } from "../ReaderToolSwitch";
 import { css } from "@emotion/react";
 import { getTheOneReaderToolsModel } from "../readerToolsModel";
-import { isReaderToolEnabledOnCurrentPage } from "../readerToolPageState";
+import { useIsBookAReader } from "../bookReaderKinds";
 import BloomButton from "../../../../react_components/bloomButton";
 import { ReaderToolNav } from "../ReaderToolNav";
 import { ReaderSetupButton } from "../ReaderSetupButton";
@@ -534,11 +534,7 @@ const LeveledReaderList: FunctionComponent<{
 
 export const LeveledReaderToolControls: FunctionComponent = () => {
     const model = getTheOneReaderToolsModel();
-    // Read on every render rather than kept in state: the toolbox can mount this panel before
-    // the page has loaded (BL-17436). Once the page is ready, the panel re-renders: ToolboxRoot
-    // re-renders every tool's panel when the page generation changes, and newPageReady()
-    // refreshes the running tool's panel through the model.
-    const showTool = isReaderToolEnabledOnCurrentPage(true);
+    const showTool = useIsBookAReader(true);
 
     // first, retrieve the starting stats, which are all zeroes, to avoid
     // any errors when trying to retrieve data from this dictionary
@@ -762,10 +758,7 @@ export const LeveledReaderToolControls: FunctionComponent = () => {
                             Copy Book Stats
                         </BloomButton>
                     )}
-                    <ReaderToolSwitch
-                        isForLeveled={true}
-                        changeDisplayFunc={forceUpdate}
-                    />
+                    <ReaderToolSwitch isForLeveled={true} />
                     {showTool && <ReaderSetupButton isForLeveled={true} />}
                 </div>
             </div>
