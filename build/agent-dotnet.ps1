@@ -34,8 +34,14 @@ Write-Host "[agent-dotnet] isolated build dir: $scratch"
 # C# tests that touch page sizes read output/browser/pageSizesLookup.json, which only the
 # front-end build writes, so write it here when it is missing or stale. A build needs no such
 # file, so a failure here only warns.
-& node (Join-Path $repoRoot 'scripts/ensurePageSizesLookup.mjs')
-if ($LASTEXITCODE -ne 0) {
+$lookupWritten = $false
+try {
+    & node (Join-Path $repoRoot 'scripts/ensurePageSizesLookup.mjs')
+    $lookupWritten = $LASTEXITCODE -eq 0
+} catch {
+    # No node on PATH: under ErrorActionPreference Stop that throws, and must not stop the build.
+}
+if (-not $lookupWritten) {
     Write-Host "[agent-dotnet] WARNING: could not write output/browser/pageSizesLookup.json; tests that read page sizes will fail."
 }
 
