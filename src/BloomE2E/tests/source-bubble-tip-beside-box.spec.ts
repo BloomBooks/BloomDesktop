@@ -27,7 +27,11 @@ test.use({
 
 interface ITipAndGroup {
     group: string;
+    /** The group's index among the page's translation groups. */
+    index: number;
     tipMiddle: number;
+    /** The top of the bubble's content (its language tabs and text), in the page frame's view. */
+    contentTop: number;
     groupTop: number;
     groupBottom: number;
 }
@@ -36,7 +40,7 @@ interface ITipAndGroup {
 async function getTipsAndGroups(page: Page): Promise<ITipAndGroup[]> {
     return editablePageFrame(page).evaluate(() =>
         Array.from(document.querySelectorAll(".bloom-translationGroup"))
-            .map((group) => {
+            .map((group, index) => {
                 const id = group.getAttribute("aria-describedby");
                 const bubble = id ? document.getElementById(id) : null;
                 if (
@@ -56,7 +60,13 @@ async function getTipsAndGroups(page: Page): Promise<ITipAndGroup[]> {
                         group.getAttribute("data-default-languages") +
                         " " +
                         group.className,
+                    index,
                     tipMiddle: Math.round(tipRect.top + tipRect.height / 2),
+                    contentTop: Math.round(
+                        bubble
+                            .querySelector(".qtip-content")!
+                            .getBoundingClientRect().top,
+                    ),
                     groupTop: Math.round(groupRect.top),
                     groupBottom: Math.round(groupRect.bottom),
                 };
@@ -65,14 +75,21 @@ async function getTipsAndGroups(page: Page): Promise<ITipAndGroup[]> {
     );
 }
 
-test("a source bubble's tip points at its own one-line text box on the front cover", async ({
-    page,
-}) => {
-    test.setTimeout(slowed(300000));
+/** Whether the tip of a source bubble lies within the height of its own group. */
+function tipBesideGroup(f: ITipAndGroup): boolean {
+    return f.tipMiddle >= f.groupTop && f.tipMiddle <= f.groupBottom;
+}
+
+/**
+ * Make the book, go to its front cover with the page frame scrolled to the top, and return the
+ * source bubbles showing there, once there are some.
+ */
+async function openFrontCoverWithBubbles(page: Page): Promise<ITipAndGroup[]> {
     await makeBookFromSourceBook(page, "Sample Shells", "The Moon and the Cap");
     const pages = await getPages(page);
     await goToPage(page, pages[0].id);
     await waitForSourceBubbleSetup(page, ".bloom-translationGroup");
+    await editablePageFrame(page).evaluate(() => window.scrollTo(0, 0));
     let found: ITipAndGroup[] = [];
     await expect
         .poll(
@@ -80,15 +97,85 @@ test("a source bubble's tip points at its own one-line text box on the front cov
                 found = await getTipsAndGroups(page);
                 return found.length;
             },
-            { timeout: slowed(15000) },
+            {
+                timeout: slowed(15000),
+                message: "No source bubble showed on the front cover.",
+            },
         )
         .toBeGreaterThan(0);
-    await page.screenshot({
-        path: test.info().outputPath("front-cover.png"),
-    });
-    for (const f of found) {
-        const message = `The tip of the source bubble of ${f.group} lies at ${f.tipMiddle}, outside its group (${f.groupTop} to ${f.groupBottom}).`;
-        expect(f.tipMiddle, message).toBeGreaterThanOrEqual(f.groupTop);
-        expect(f.tipMiddle, message).toBeLessThanOrEqual(f.groupBottom);
-    }
+    return found;
+}
+
+test("a source bubble's tip points at its own one-line text box on the front cover", async ({
+    page,
+}) => {
+    test.setTimeout(slowed(300000));
+    for (const f of await openFrontCoverWithBubbles(page))
+        expect(
+            tipBesideGroup(f),
+            `The tip of the source bubble of ${f.group} lies at ${f.tipMiddle}, outside its group (${f.groupTop} to ${f.groupBottom}).`,
+        ).toBe(true);
+});
+
+// A group that moves to the top of the page has its source bubble moved down, so that the bubble's
+// language tabs are not above the top of the view (BL-17162), and a group that moves away from the
+// top has its bubble put back beside it (BL-17499). Bloom works out how far to move each bubble
+// again whenever the page changes, so this test moves the front cover's title to the top of the
+// page and checks the bubble follows.
+test("a source bubble moves down when its group moves to the top of the page", async ({
+    page,
+}) => {
+    test.setTimeout(slowed(300000));
+    const found = await openFrontCoverWithBubbles(page);
+    const topmost = found.reduce((a, b) => (a.groupTop <= b.groupTop ? a : b));
+    expect(
+        topmost.groupTop,
+        `Sanity check: the topmost group with a source bubble (${topmost.group}) should start well below the top of the view before the test moves it`,
+    ).toBeGreaterThan(40);
+
+    // Move the group up until it is 2px below the top of the view.
+    await editablePageFrame(page).evaluate(
+        (args) => {
+            const group = document.querySelectorAll<HTMLElement>(
+                ".bloom-translationGroup",
+            )[args.index];
+            const scale =
+                group.getBoundingClientRect().height / group.offsetHeight;
+            group.style.position = "relative";
+            group.style.top = `${-(args.groupTop - 2) / scale}px`;
+        },
+        { index: topmost.index, groupTop: topmost.groupTop },
+    );
+
+    // Bloom repositions the bubbles a moment after the page changes. Wait until the bubble has
+    // followed its group, with its tip beside the group, and has held still for one poll.
+    let moved: ITipAndGroup | undefined;
+    let last = "";
+    await expect
+        .poll(
+            async () => {
+                moved = (await getTipsAndGroups(page)).find(
+                    (f) => f.index === topmost.index,
+                );
+                if (!moved) return false;
+                const now = `${moved.tipMiddle},${moved.contentTop},${moved.groupTop}`;
+                const steady = now === last;
+                last = now;
+                return steady && tipBesideGroup(moved);
+            },
+            {
+                timeout: slowed(15000),
+                intervals: [250],
+                message: `After ${topmost.group} moved to the top of the page, its source bubble never settled with its tip beside the group.`,
+            },
+        )
+        .toBe(true);
+    expect(
+        moved!.groupTop,
+        "Sanity check: the group should now be at the top of the view",
+    ).toBeLessThan(10);
+    expect(
+        moved!.contentTop,
+        `After ${moved!.group} moved to the top of the page, the content of its source bubble starts ${-moved!.contentTop}px above the top of the view, so its tabs are cut off.`,
+    ).toBeGreaterThanOrEqual(-1);
 });
