@@ -30,6 +30,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 const kSignLanguageTemplate = "Sign Language";
 const kTitle = "Test SL Video";
@@ -52,7 +53,7 @@ test("a video imported into a new Sign Language book after it got its title land
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     const firstFolder = await step(
         "Make a book from the Sign Language template and type its title on the cover",
@@ -83,7 +84,7 @@ test("a video imported into a new Sign Language book after it got its title land
             // after the rename, as a person makes it, so the test does not jump to the page again.
             await expect
                 .poll(() => getShownPageId(page), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message: "Adding the page did not open it",
                 })
                 .toBe(newPages[0].id);
@@ -187,7 +188,7 @@ test("a video imported into a new Sign Language book after it got its title land
                         };
                     }),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The video box never showed a frame of the imported video from the book.",
                 },

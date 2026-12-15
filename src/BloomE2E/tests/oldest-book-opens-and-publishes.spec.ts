@@ -67,6 +67,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { getBloomVersion, switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const kTokPisin = "tpi";
 
@@ -136,7 +137,7 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
     step,
 }) => {
     // Downloading the book, then a PDF, a BloomPUB and an ePUB of fifteen pages.
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
 
     let originalHtml = "";
     const downloaded = await step(
@@ -245,7 +246,7 @@ test("the oldest book on Bloom Library opens, edits and publishes [Test Case ID 
                         .readFileSync(bookHtmlPath(book), "utf8")
                         .includes(kTyped),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message:
                         "Bloom did not save what was typed into the book's file.",
                 },

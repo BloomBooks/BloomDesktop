@@ -34,6 +34,7 @@ import {
     showCollectionSettingsPage,
 } from "../helpers/collectionSettings";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "change-xmatter-pack", languages: ["en"] },
@@ -139,7 +140,7 @@ test("choosing another front/back matter style in Settings changes the books in 
     page,
     bloomApp,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     // The collection starts on Factory, which the dialog calls Paper Saver.
     expect(

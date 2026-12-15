@@ -16,6 +16,7 @@ import {
     readSavedUserSetting,
 } from "../helpers/userSettings";
 import { getZoom, setZoom } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "user-settings-isolation", languages: ["en"] },
@@ -53,7 +54,7 @@ test.describe("a test's Bloom keeps its user settings to itself", () => {
         page,
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // The zoom is a user setting Bloom saves on its own, a couple of seconds after it changes,
         // and there is a zoom only while a book is being edited.
         await makeBookFromTemplate(page, "Basic Book");
@@ -71,7 +72,7 @@ test.describe("a test's Bloom keeps its user settings to itself", () => {
                 () =>
                     readSavedUserSetting(bloomApp.userSettingsDir, "PageZoom"),
                 {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: `Bloom never saved the zoom of ${newZoom}% to ${bloomApp.userSettingsDir}.`,
                 },
             )
@@ -81,7 +82,7 @@ test.describe("a test's Bloom keeps its user settings to itself", () => {
     test("the saved setting is still there after a restart within the run", async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const savedZoom = await readSavedUserSetting(
             bloomApp.userSettingsDir,
             "PageZoom",

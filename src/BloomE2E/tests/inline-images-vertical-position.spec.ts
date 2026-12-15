@@ -37,6 +37,7 @@ import {
     nudgeInlineImageDown,
     scrollBlockToTop,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -71,7 +72,7 @@ const fixtureImage = (name: string) =>
 test("the picture can be put right down to the end of the block's text, not just in its upper part [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", "Inline Images Vertical");
     await addPage(page, "Just Text");

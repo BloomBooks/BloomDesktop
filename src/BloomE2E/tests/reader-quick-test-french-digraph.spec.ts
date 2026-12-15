@@ -3,10 +3,6 @@
 // teaches, so at stage 1 (a b c d e f g h) the word "cha" reads as ch + a and is marked not
 // decodable. Once "ch" is taken out of the alphabet, "cha" reads as c + h + a, all letters of
 // stage 1, and is no longer marked.
-//
-// Its own file, because saving the reader settings costs the next test in the same file its shell
-// document ("Saving the reader settings costs the next test in the file its shell document" in
-// AUTOMATION-DEBT.md).
 
 import { expect, test } from "../fixtures/bloomTest";
 import { goToPage, typeInGroup } from "../helpers/bookMaking";

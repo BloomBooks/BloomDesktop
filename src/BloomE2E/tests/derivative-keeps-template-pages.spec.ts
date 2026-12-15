@@ -34,6 +34,7 @@ import {
     typeInGroup,
 } from "../helpers/bookMaking";
 import { fingerprintFolder, isInsideFolder } from "../helpers/files";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "derivative-template-pages", languages: ["en"] },
@@ -107,7 +108,7 @@ test("a derivative whose custom template is missing still offers the standard te
     page,
     bloomApp,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // The custom template, with two pages of its own. A fresh template has no pages, so these
     // come from Basic Book; once added they are the template's own pages.

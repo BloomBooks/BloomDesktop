@@ -12,8 +12,9 @@
 // a page of two sentences, then, while Bloom is stopped, gives the second sentence the first one's
 // id in the book's .htm, which is the damage that book has.
 //
-// Under --e2e Bloom shows the message to nobody and writes it to stderr instead (NonFatalProblem),
-// so the test reads it with bloomApp.takeNonFatalProblems().
+// Under --e2e Bloom shows the message to nobody and writes it to stderr instead (NonFatalProblem).
+// A person sees it as a dialog, so the test takes it with bloomApp.takeWouldBeDialogProblems(),
+// and any other problem with bloomApp.takeNonFatalProblems().
 
 import * as fs from "node:fs";
 import { expect, test } from "../fixtures/bloomTest";
@@ -39,6 +40,7 @@ import {
     narrationFilePath,
     openToolboxWithTalkingBook,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "duplicate-audio-ids", languages: ["en"] },
@@ -53,7 +55,7 @@ const REPAIR_MESSAGE =
 test("repairs duplicate audio ids once, and the book then publishes [Test Case ID 509]", async ({
     bloomApp,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let page = bloomApp.page;
 
     // A book with one content page of two sentences, each with its own narration.
@@ -80,7 +82,7 @@ test("repairs duplicate audio ids once, and the book then publishes [Test Case I
     await expect
         .poll(() => fs.readFileSync(htmlPath, "utf8").includes(secondId), {
             message: "Bloom never saved the page with its two sentences.",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toBe(true);
 
@@ -97,7 +99,10 @@ test("repairs duplicate audio ids once, and the book then publishes [Test Case I
     await expect
         .poll(
             () => {
-                problemsAfterRestart.push(...bloomApp.takeNonFatalProblems());
+                problemsAfterRestart.push(
+                    ...bloomApp.takeNonFatalProblems(),
+                    ...bloomApp.takeWouldBeDialogProblems(),
+                );
                 return problemsAfterRestart.some((p) =>
                     p.includes(REPAIR_MESSAGE),
                 );
@@ -105,7 +110,7 @@ test("repairs duplicate audio ids once, and the book then publishes [Test Case I
             {
                 message:
                     "Bloom did not say that it repaired the book's recordings.",
-                timeout: 60000,
+                timeout: slowed(60000),
             },
         )
         .toBe(true);

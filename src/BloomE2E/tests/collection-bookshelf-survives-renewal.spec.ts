@@ -30,6 +30,7 @@ import {
     typeSubscriptionCode,
 } from "../helpers/collectionSettings";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 // An earlier code of the same Test subscription as kEnterpriseSubscriptionCode (same descriptor,
 // valid checksum). Its date is in the year 3000, which Bloom treats as a retired never-ending code
@@ -67,7 +68,7 @@ test("a collection's bookshelf survives its subscription expiring and being rene
                 .poll(() => getCollectionSettingsList(page, "Bookshelf"), {
                     message:
                         "the Bookshelf list should show None and be enabled",
-                    timeout: 30000,
+                    timeout: slowed(30000),
                 })
                 .toEqual({ shown: "None", enabled: true });
             await chooseCollectionSettingsListChoice(
@@ -135,7 +136,7 @@ test("a collection's bookshelf survives its subscription expiring and being rene
                 .poll(() => getCollectionSettingsList(page, "Bookshelf"), {
                     message:
                         "the Bookshelf list should show the bookshelf chosen before the code expired",
-                    timeout: 30000,
+                    timeout: slowed(30000),
                 })
                 .toEqual({ shown: kBookshelf, enabled: true });
             await cancelCollectionSettings(page);

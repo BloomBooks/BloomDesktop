@@ -37,6 +37,7 @@ import {
     typeAtCaretInBlock,
 } from "../helpers/inlineImages";
 import { pressKeys } from "../helpers/keys";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -101,7 +102,7 @@ test("Backspace held at the start of the text does not delete a picture docked a
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a page with text and a picture", async () =>
         makePageWithTextAndPicture(page),
     );
@@ -141,7 +142,7 @@ test("Delete held at the end of the text does not delete a picture docked at the
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a page with text and a picture", async () =>
         makePageWithTextAndPicture(page),
     );
@@ -186,7 +187,7 @@ test("Delete held after Ctrl+A empties the text and does not delete a picture do
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await step("Make a page with text and a picture", async () =>
         makePageWithTextAndPicture(page),
     );

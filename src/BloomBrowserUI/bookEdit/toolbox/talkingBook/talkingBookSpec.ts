@@ -73,13 +73,7 @@ describe("talking book tests", () => {
 
     describe("- updateMarkup()", () => {
         it("moves highlight after focus changes", async () => {
-            vi.spyOn(axios, "get").mockImplementation((url: string) => {
-                if (url.includes(kAnyRecordingApiUrl)) {
-                    return Promise.resolve({ data: false });
-                } else {
-                    return Promise.reject("Fake 404 error 7.");
-                }
-            });
+            setNoAudioFilesPresent();
             // Setup Initial HTML
             const textBox1 =
                 '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1"><p><span id="1.1" class="audio-sentence ui-audioCurrent">1.1</span></p></div></div>';
@@ -99,13 +93,292 @@ describe("talking book tests", () => {
             div2Element.focus();
 
             // System under test - TalkingBook.updateMarkupAsync() is called after typing
-            const doUpdate = await tbTool.updateMarkupAsync();
+            const doUpdate = await tbTool.updateMarkupAsync(div2Element);
             doUpdate();
 
             // Verification
             const currentTextBox = theOneAudioRecorder.getCurrentTextBox();
             const currentId = currentTextBox?.getAttribute("id");
             expect(currentId).toBe("div2");
+        });
+
+        // BL-17462: the markup pass runs half a second after the typing stops, and by then the
+        // focus may have moved on, such as to the Format dialog that the box's gear opens. The
+        // pass must still mark up the box that was typed in, or its text is never offered for
+        // recording, but it leaves the highlight (and with it the focus) where it is.
+        it("marks up the box that was typed in after the focus has moved out of it, leaving the highlight where it is", async () => {
+            setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            const recordedBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">This page was recorded.</span></p></div></div>';
+            const typedInBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div2" lang="fr"><p>Cette page a été enregistrée.</p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id='page1'>${recordedBox}${typedInBox}<button id="elsewhere">Format</button></div>`,
+            );
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+                "The tool should start on the recorded box, the only one with markup.",
+            ).toBe("div1");
+
+            expect(
+                getAudioSentenceSpans("div2"),
+                "The typed-in box should start with no markup.",
+            ).toHaveLength(0);
+            expect(
+                theOneAudioRecorder.uiState.buttons.next,
+                "With one sentence on the page, Next should start disabled.",
+            ).toBe(Status.Disabled);
+            getFrameElementById("page", "elsewhere")!.focus();
+
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "div2")!,
+            );
+            doUpdate();
+
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+                "The highlight should stay on the box it was on.",
+            ).toBe("div1");
+            expect(
+                getAudioSentenceSpans("div2").map(
+                    (sentence) => sentence.textContent,
+                ),
+            ).toEqual(["Cette page a été enregistrée."]);
+            expect(
+                theOneAudioRecorder.uiState.buttons.next,
+                "Next should now lead to the typed-in sentence.",
+            ).not.toBe(Status.Disabled);
+        });
+
+        // BL-17462: when the person clicked into another recorded box before the markup pass,
+        // the pass moves the highlight there as it always has, and must bring the controls
+        // back for it (a click on an empty paragraph of that box disabled them), as well as
+        // marking up the box that was typed in.
+        it("moves the highlight to the box clicked after typing, with its controls, and marks up the box that was typed in", async () => {
+            setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            const firstBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">First box.</span></p></div></div>';
+            const typedInBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div2" lang="fr"><p>Cette page a été enregistrée.</p></div></div>';
+            const clickedBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div3" lang="en"><p><span id="3.1" class="audio-sentence">Clicked box.</span></p><p></p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id='page1'>${firstBox}${typedInBox}${clickedBox}</div>`,
+            );
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+                "The tool should start on the first box.",
+            ).toBe("div1");
+            // The click on the clicked box's empty paragraph left nothing highlighted and the
+            // controls disabled.
+            await theOneAudioRecorder.changeStateAndSetExpectedAsync("");
+            const clickedElement = getFrameElementById("page", "div3")!;
+            clickedElement.tabIndex = -1; // focus() won't work if no tabindex.
+            clickedElement.focus();
+
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "div2")!,
+            );
+            await doUpdate();
+
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+            ).toBe("div3");
+            verifyRecordButtonEnabled();
+            expect(
+                getAudioSentenceSpans("div2").map(
+                    (sentence) => sentence.textContent,
+                ),
+            ).toEqual(["Cette page a été enregistrée."]);
+        });
+
+        // BL-17462: Show Playback Order hides the highlight, so there is no current box, but the
+        // box that was typed in still gets its markup, ready to record once the mode is off.
+        it("marks up the box that was typed in while Show Playback Order is on", async () => {
+            setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            const recordedBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">This page was recorded.</span></p></div></div>';
+            const typedInBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div2" lang="fr"><p>Cette page a été enregistrée.</p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id='page1'>${recordedBox}${typedInBox}</div>`,
+            );
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            await theOneAudioRecorder.setShowPlaybackOrder(true);
+            try {
+                const typedInElement = getFrameElementById("page", "div2")!;
+                typedInElement.tabIndex = -1; // focus() won't work if no tabindex.
+                typedInElement.focus();
+
+                const doUpdate = await tbTool.updateMarkupAsync(typedInElement);
+                doUpdate();
+
+                expect(
+                    getAudioSentenceSpans("div2").map(
+                        (sentence) => sentence.textContent,
+                    ),
+                ).toEqual(["Cette page a été enregistrée."]);
+            } finally {
+                await theOneAudioRecorder.setShowPlaybackOrder(false);
+            }
+        });
+
+        // BL-17462: a click outside every text box (such as the one that closes the Format
+        // dialog) removes the highlight and disables the controls. The markup pass that follows
+        // puts the highlight back on a box, and must bring the controls back with it, as well as
+        // marking up the box that was typed in.
+        it("brings the controls back with the highlight after a click outside every box removed it", async () => {
+            setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            const recordedBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div1" lang="en"><p><span id="1.1" class="audio-sentence">This page was recorded.</span></p></div></div>';
+            const typedInBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="div2" lang="fr"><p>Cette page a été enregistrée.</p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id='page1'>${recordedBox}${typedInBox}<button id="elsewhere">Format</button></div>`,
+            );
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            // What moveRecordingHighlightToElement does for a click outside every box.
+            (
+                theOneAudioRecorder as unknown as {
+                    removeAudioCurrentFromPageDocBody: () => void;
+                }
+            ).removeAudioCurrentFromPageDocBody();
+            await theOneAudioRecorder.changeStateAndSetExpectedAsync("");
+            expect(
+                theOneAudioRecorder.getCurrentTextBoxSync(),
+                "The click outside every box should remove the highlight.",
+            ).toBeNull();
+            expect(
+                theOneAudioRecorder.uiState.buttons.record,
+                "The click outside every box should disable the controls.",
+            ).toBe(Status.Disabled);
+            getFrameElementById("page", "elsewhere")!.focus();
+
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "div2")!,
+            );
+            await doUpdate();
+
+            expect(
+                theOneAudioRecorder.getCurrentTextBox()?.getAttribute("id"),
+                "The pass should put the highlight back on the first box.",
+            ).toBe("div1");
+            verifyRecordButtonEnabled();
+            expect(
+                getAudioSentenceSpans("div2").map(
+                    (sentence) => sentence.textContent,
+                ),
+            ).toEqual(["Cette page a été enregistrée."]);
+        });
+    });
+
+    describe("- newPageReady()", () => {
+        // BL-17349: the toolbox calls newPageReady() a second time 600 ms after the first
+        // (useToolLifecycle.ts). On a page with an image description, which the tool shows so
+        // that it can be recorded, the sentence that Next moved to must stay current.
+        it("keeps the sentence Next moved to when newPageReady comes again on a page with an image description", async () => {
+            setNoAudioFilesPresent();
+            // Closing the tool after the test tells Bloom to stop monitoring the microphone.
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            const imageDescription =
+                '<div class="bloom-canvas"><div class="bloom-translationGroup bloom-imageDescription"><div class="bloom-editable bloom-visibility-code-on" id="desc1" lang="en"><p>A bird on a branch.</p></div></div></div>';
+            const textBox =
+                '<div class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" id="box1" lang="en" data-audiorecordingmode="Sentence"><p><span id="s1" class="audio-sentence">One.</span> <span id="s2" class="audio-sentence">Two.</span></p></div></div>';
+            SetupIFrameFromHtml(
+                `<div id="page1">${imageDescription}${textBox}</div>`,
+            );
+            vi.spyOn(
+                TalkingBookTool.prototype as unknown as {
+                    isImageDescriptionToolOffered: () => boolean;
+                },
+                "isImageDescriptionToolOffered",
+            ).mockReturnValue(true);
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            await tbTool.newPageReady();
+            // Start from the text box's first sentence, as a person clicking it would.
+            const first = theOneAudioRecorder
+                .getPageDocBody()
+                ?.querySelector("#s1") as HTMLElement;
+            await theOneAudioRecorder.setSoundAndHighlightAsync({
+                newElement: first,
+                shouldScrollToElement: false,
+            });
+            await theOneAudioRecorder.moveToNextAudioElement();
+            expect(
+                theOneAudioRecorder.getAudioCurrentElement()?.textContent,
+            ).toBe("Two.");
+
+            // System under test: the toolbox's repeated call.
+            await tbTool.newPageReady();
+
+            expect(
+                theOneAudioRecorder.getAudioCurrentElement()?.textContent,
+            ).toBe("Two.");
+        });
+
+        // With Show Playback Order on, arriving at a page renumbers the boxes that show. A page's
+        // image description is hidden until the tool shows it, so it must show before then, or
+        // the text box takes the description's place in the narration order.
+        it("keeps the page's narration order when it arrives with Show Playback Order on and an image description to show", async () => {
+            setNoAudioFilesPresent();
+            vi.spyOn(axios, "post").mockResolvedValue({ data: {} });
+            // As in the page's stylesheet, image descriptions show only when the body asks.
+            const style =
+                "<style>.bloom-imageDescription { display: none; } .bloom-showImageDescriptions .bloom-imageDescription { display: block; }</style>";
+            // The text box comes first in the page, but the description is narrated first.
+            const textBox =
+                '<div class="bloom-translationGroup" id="boxGroup" tabindex="2"><div class="bloom-editable bloom-visibility-code-on" id="box1" lang="en"><p>The text.</p></div></div>';
+            const imageDescription =
+                '<div class="bloom-canvas"><div class="bloom-translationGroup bloom-imageDescription" id="descGroup" tabindex="1"><div class="bloom-editable bloom-visibility-code-on" id="desc1" lang="en"><p>A bird on a branch.</p></div></div></div>';
+            SetupIFrameFromHtml(
+                `${style}<div id="page1">${textBox}${imageDescription}</div>`,
+            );
+            vi.spyOn(
+                TalkingBookTool.prototype as unknown as {
+                    isImageDescriptionToolOffered: () => boolean;
+                },
+                "isImageDescriptionToolOffered",
+            ).mockReturnValue(true);
+            const tbTool = new TalkingBookTool();
+            await tbTool.showTool();
+            // theOneAudioRecorder is shared by every test, so the mode goes back off at the end.
+            const recorder = theOneAudioRecorder as unknown as {
+                inShowPlaybackOrderMode: boolean;
+            };
+            recorder.inShowPlaybackOrderMode = true;
+            try {
+                await tbTool.newPageReady();
+
+                const pageBody = theOneAudioRecorder.getPageDocBody()!;
+                expect(
+                    pageBody
+                        .querySelector("#descGroup")
+                        ?.getAttribute("tabindex"),
+                ).toBe("1");
+                expect(
+                    pageBody
+                        .querySelector("#boxGroup")
+                        ?.getAttribute("tabindex"),
+                ).toBe("2");
+            } finally {
+                await theOneAudioRecorder.setShowPlaybackOrder(false);
+                recorder.inShowPlaybackOrderMode = false;
+            }
         });
     });
 
@@ -769,7 +1042,9 @@ describe("talking book tests", () => {
 
             getFrameElementById("page", "1.1")!.innerText = "Phrase 1";
             const tbTool = new TalkingBookTool();
-            const doUpdate = await tbTool.updateMarkupAsync();
+            const doUpdate = await tbTool.updateMarkupAsync(
+                getFrameElementById("page", "div1")!,
+            );
             doUpdate();
 
             // Verify - That splits were unchanged.
@@ -842,6 +1117,16 @@ function verifyRecordButtonEnabled() {
     expect(theOneAudioRecorder.uiState.buttons.record).not.toBe(
         Status.Disabled,
     );
+}
+
+function setNoAudioFilesPresent() {
+    vi.spyOn(axios, "get").mockImplementation((url: string) => {
+        if (url.includes(kAnyRecordingApiUrl)) {
+            return Promise.resolve({ data: false });
+        } else {
+            return Promise.reject("Fake 404 error 7.");
+        }
+    });
 }
 
 function setAllAudioFilesPresent() {

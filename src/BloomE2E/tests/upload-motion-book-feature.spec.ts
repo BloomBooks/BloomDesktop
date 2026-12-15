@@ -55,6 +55,7 @@ import {
     expandToolByHeader,
 } from "../helpers/toolbox";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -106,7 +107,7 @@ async function motionBookCheckbox(page: Page) {
 
 async function getMotionBookRow(page: Page): Promise<IMotionBookRow> {
     const box = await motionBookCheckbox(page);
-    await box.waitFor({ state: "attached", timeout: 30000 });
+    await box.waitFor({ state: "attached", timeout: slowed(30000) });
     return { checked: await box.isChecked(), enabled: await box.isEnabled() };
 }
 
@@ -117,7 +118,7 @@ async function expectMotionBookRow(
     message: string,
 ): Promise<void> {
     await expect
-        .poll(() => getMotionBookRow(page), { timeout: 30000, message })
+        .poll(() => getMotionBookRow(page), { timeout: slowed(30000), message })
         .toEqual(expected);
 }
 
@@ -140,7 +141,7 @@ async function openWebScreenAndExpectMotionBookRow(
             (response) =>
                 response.request().method() === "GET" &&
                 response.url().includes(endpoint),
-            { timeout: 60000 },
+            { timeout: slowed(60000) },
         );
     const answers = Promise.all([
         answerTo("publish/canHaveMotionMode"),
@@ -170,7 +171,7 @@ async function enableMotionOnPage(page: Page, pageNumber: number) {
     await expect(
         editablePageFrame(page).locator(".bloom-canvas[data-initialrect]"),
         `With motion on, the picture of page ${pageNumber} should have a start rectangle.`,
-    ).not.toHaveCount(0, { timeout: 30000 });
+    ).not.toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** Give a page narration in English, once the Talking Book tool has marked its sentences. */
@@ -183,7 +184,7 @@ async function narratePage(page: Page, bookFolder: string, pageNumber: number) {
                     (s) => s.languageTag === "en",
                 ).length,
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `The Talking Book tool never marked an English sentence on page ${pageNumber}.`,
             },
         )
@@ -215,7 +216,7 @@ test.describe("Motion Book on Publish: Web", () => {
         page,
         step,
     }) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
 
         const shellFolder = await step(
             "Make a derivative of The Moon and the Cap",
@@ -304,7 +305,7 @@ test.describe("Motion Book on Publish: Web", () => {
     }) => {
         skipIfNoLibraryPassword();
         // Two real uploads.
-        test.setTimeout(900000);
+        test.setTimeout(slowed(900000));
         const who = await signBloomIntoLibraryForReal(page);
         login = who;
         // Clear away what crashed earlier runs left, leaving any run going on now alone.
@@ -358,7 +359,7 @@ test.describe("Motion Book on Publish: Web", () => {
                         () =>
                             apiGetJson<boolean>(page, "publish/motionBookMode"),
                         {
-                            timeout: 30000,
+                            timeout: slowed(30000),
                             message:
                                 "Bloom should have saved Motion Book as unchecked.",
                         },

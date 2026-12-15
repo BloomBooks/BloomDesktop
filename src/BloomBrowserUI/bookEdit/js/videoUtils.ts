@@ -2,10 +2,13 @@
 // to minimize code that is pulled into both bundles.
 
 import { getPageIframeBody } from "../../utils/shared";
-import { kCanvasElementSelector } from "../toolbox/canvas/canvasElementConstants";
+import {
+    kCanvasElementSelector,
+    kVideoContainerClass,
+} from "../toolbox/canvas/canvasElementConstants";
 import { getCanvasElementManager } from "../toolbox/canvas/canvasElementPageBridge";
 
-export const kVideoContainerClass = "bloom-videoContainer";
+export { kVideoContainerClass };
 
 function resolveSelectableVideoContainer(
     videoContainer: Element | undefined | null,

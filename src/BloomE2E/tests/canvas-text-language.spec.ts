@@ -34,6 +34,7 @@ import { choosePageLayout } from "../helpers/customCover";
 import { bottom, kEdgeTolerance } from "../helpers/geometry";
 import { expectTextBoxMarkedAsOverflowing } from "../helpers/overflowMarks";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -78,7 +79,7 @@ const kBoxesAfterTyping: ICanvasTextBox[] = [
 test("choosing a language that a text block has no box for adds one that takes typing and is kept [Test Case ID 860]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     const cover = (await getPages(page))[0];
     await goToPage(page, cover.id);
@@ -128,7 +129,7 @@ test("typing more than fits into the box a language choice adds grows the text b
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const textBlock = await step(
         "Make a book whose cover has a custom layout with a Text Block on it",
         async () => {

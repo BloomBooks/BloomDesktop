@@ -28,7 +28,9 @@ public static class GatherContextBuilder
         string? logDirectory = null,
         Protocol.DoctorChannelSnapshot? lastSeenPublishedState = null,
         Action? targetNoLongerNeeded = null,
-        Task<EarlyFreezeDump.Taken?>? earlyDump = null
+        Task<EarlyFreezeDump.Taken?>? earlyDump = null,
+        Task<EarlyFreezeDump.EarlyWaitChains?>? earlyWaitChains = null,
+        DateTimeOffset? troubleBeganUtc = null
     )
     {
         // Bloom's own session file, when there is one, is better than anything we can work out from
@@ -42,7 +44,7 @@ public static class GatherContextBuilder
         if (string.IsNullOrEmpty(target.CommandLine))
             target = target with
             {
-                CommandLine = WebView2Processes.ReadCommandLine(target.ProcessId, target.StartTime),
+                CommandLine = WebView2Processes.ReadCommandLine(target.Identity),
             };
 
         return new GatherContext
@@ -59,6 +61,8 @@ public static class GatherContextBuilder
             PublishedState = ReadPublishedState(target.ProcessId) ?? lastSeenPublishedState,
             TargetNoLongerNeeded = targetNoLongerNeeded,
             EarlyDump = earlyDump,
+            EarlyWaitChains = earlyWaitChains,
+            TroubleBeganUtc = troubleBeganUtc,
         };
     }
 

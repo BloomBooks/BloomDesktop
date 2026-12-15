@@ -35,6 +35,7 @@ import {
     expandToolByHeader,
     getExpandedTool,
 } from "../helpers/toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -52,7 +53,7 @@ test("Leaving the Music tool while its music plays stops it, and the Play button
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const page = bloomApp.page;
     // Long enough that the music cannot reach its end, and stop by itself, while the test looks.
     const [song] = writeLongSongs(testInfo.outputPath("songs"), [SONG]);
@@ -103,7 +104,7 @@ test("Leaving the Music tool while its music plays stops it, and the Play button
                         button: await getMusicToolPlayButton(page),
                     }),
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         message:
                             "Opening another tool should stop the Music tool's music, and put its button back to Play.",
                     },

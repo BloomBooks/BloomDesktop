@@ -2,7 +2,7 @@ import { FunctionComponent, useReducer, useRef, useState } from "react";
 import { ReaderToolSwitch } from "../ReaderToolSwitch";
 import { css } from "@emotion/react";
 import { getTheOneReaderToolsModel } from "../readerToolsModel";
-import { isReaderToolEnabledOnCurrentPage } from "../readerToolPageState";
+import { useIsBookAReader } from "../bookReaderKinds";
 import BloomButton from "../../../../react_components/bloomButton";
 import { ReaderToolNav } from "../ReaderToolNav";
 import { ReaderSetupButton } from "../ReaderSetupButton";
@@ -534,9 +534,7 @@ const LeveledReaderList: FunctionComponent<{
 
 export const LeveledReaderToolControls: FunctionComponent = () => {
     const model = getTheOneReaderToolsModel();
-    const [showTool, setShowTool] = useState<boolean>(
-        isReaderToolEnabledOnCurrentPage(true),
-    );
+    const showTool = useIsBookAReader(true);
 
     // first, retrieve the starting stats, which are all zeroes, to avoid
     // any errors when trying to retrieve data from this dictionary
@@ -760,10 +758,7 @@ export const LeveledReaderToolControls: FunctionComponent = () => {
                             Copy Book Stats
                         </BloomButton>
                     )}
-                    <ReaderToolSwitch
-                        isForLeveled={true}
-                        changeDisplayFunc={() => setShowTool((prev) => !prev)}
-                    />
+                    <ReaderToolSwitch isForLeveled={true} />
                     {showTool && <ReaderSetupButton isForLeveled={true} />}
                 </div>
             </div>

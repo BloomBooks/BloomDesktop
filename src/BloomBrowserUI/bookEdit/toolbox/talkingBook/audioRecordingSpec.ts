@@ -459,6 +459,35 @@ describe("audio recording tests", () => {
             expect(recording.playingAudio()).toBe(true);
         });
 
+        it("Listen to the whole page plays nothing if stopped while it was getting ready", async () => {
+            SetupIFrameFromHtml(
+                "<div id='page1'><div class='bloom-translationGroup'><div id='box1' class='bloom-editable bloom-visibility-code-on audio-sentence' data-audiorecordingmode='TextBox'>p>Sentence 1.</p></div></div></div>",
+            );
+            const recording = new AudioRecording();
+            // What starts the player playing.
+            const play = vi
+                .spyOn(
+                    recording as unknown as {
+                        playCurrentInternalAsync: () => Promise<void>;
+                    },
+                    "playCurrentInternalAsync",
+                )
+                .mockResolvedValue(undefined);
+            await recording.listenAsync();
+            expect(
+                play,
+                "Sanity check: Listen that is not stopped plays the audio",
+            ).toHaveBeenCalled();
+
+            play.mockClear();
+            const listening = recording.listenAsync();
+            // Stopped before Listen has got the first audio ready.
+            recording.stopListen();
+            await listening;
+
+            expect(play).not.toHaveBeenCalled();
+        });
+
         it("returns false while preloading", () => {
             SetupIFrameFromHtml(
                 "<div id='page1'><div id='box1' class='bloom-editable audio-sentence' data-audiorecordingmode='TextBox'>p>Sentence 1.</p></div><div id='box2' class='bloom-editable audio-sentence' data-test-preselect='true' data-audiorecordingmode='TextBox'>p>Sentence 2.</p></div></div>",
@@ -1904,6 +1933,121 @@ describe("audio recording tests", () => {
                 "Page 2 text.",
             ]);
         });
+
+        // BL-17349: the toolbox calls newPageReady() a second time 600 ms after the first
+        // (useToolLifecycle.ts). A person who pressed Next in between must stay on the sentence
+        // that Next moved to, not be sent back to the first sentence.
+        const twoSentencePage = (n: number) =>
+            `<div class="bloom-translationGroup"><div id="box${n}" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="Sentence"><p><span id="p${n}s1" class="audio-sentence">Page ${n} one.</span> <span id="p${n}s2" class="audio-sentence">Page ${n} two.</span></p></div></div>`;
+
+        // Shows page 1, lets the tool set it up, and presses Next, as a person would.
+        const pressNextOnPage1 = async (showingImageDescriptions: boolean) => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoSentencePage(1));
+            const recording = new AudioRecording();
+            const internals = recording as unknown as {
+                isTalkingBookToolRunning: boolean;
+                showingImageDescriptions: boolean;
+            };
+            internals.isTalkingBookToolRunning = true;
+            internals.showingImageDescriptions = showingImageDescriptions;
+            recording.recordingMode = RecordingMode.Sentence;
+            await recording.handleNewPageReady();
+            await recording.moveToNextAudioElement();
+            expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                "Page 1 two.",
+            );
+            return recording;
+        };
+
+        it.each([false, true])(
+            "keeps the sentence Next moved to when newPageReady comes again for the same page (image descriptions shown: %s)",
+            async (showingImageDescriptions) => {
+                const recording = await pressNextOnPage1(
+                    showingImageDescriptions,
+                );
+
+                // System under test: the toolbox's repeated call.
+                await recording.handleNewPageReady();
+
+                expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                    "Page 1 two.",
+                );
+                expect(getHighlightTexts(currentHighlightName)).toEqual([
+                    "Page 1 two.",
+                ]);
+            },
+        );
+
+        // Going back to page 1 loads it again: a new body whose sentences have the same ids, so
+        // only the check for a new body can tell it from the toolbox's repeated call.
+        it("still starts at the first sentence when newPageReady comes for a newly loaded page, even the same one", async () => {
+            const recording = await pressNextOnPage1(false);
+            const oldBody = recording.getPageDocBody();
+
+            // SetupIFrameFromHtml keeps the body element and replaces only what is in it, so
+            // load the page into a new body instead, as navigating to it does.
+            const pageDocument = getPageWindow()!.document;
+            const newBody = pageDocument.createElement("body");
+            newBody.innerHTML = twoSentencePage(1);
+            pageDocument.documentElement.replaceChild(
+                newBody,
+                pageDocument.body,
+            );
+            expect(recording.getPageDocBody()).toBe(newBody);
+            expect(newBody).not.toBe(oldBody);
+
+            await recording.handleNewPageReady();
+
+            expect(recording.getAudioCurrentElement()?.textContent).toBe(
+                "Page 1 one.",
+            );
+        });
+    });
+
+    // BL-17221: the Advanced section's controls (Insert Segment Marker, the Recording Mode radios
+    // and Import Recording) are enabled from uiState.cursorIsInRecordableBox. Their disabled tooltip
+    // says "First, put the cursor in a box which has something to record", so they must be
+    // disabled when the cursor is in an empty box, even though another box on the page has text.
+    describe("- uiState.cursorIsInRecordableBox", () => {
+        const twoLanguagePage =
+            '<div class="bloom-translationGroup">' +
+            '<div id="enBox" class="bloom-editable bloom-visibility-code-on" lang="en" data-audiorecordingmode="TextBox"><p>The cat sat down. The dog ran away.</p></div>' +
+            '<div id="frBox" class="bloom-editable bloom-visibility-code-on" lang="fr"><p></p></div>' +
+            "</div>";
+
+        const clickOn = async (recording: AudioRecording, id: string) => {
+            await (
+                recording as unknown as {
+                    moveRecordingHighlightToElement: (
+                        target: HTMLElement,
+                    ) => Promise<boolean>;
+                }
+            ).moveRecordingHighlightToElement(getFrameElementById("page", id)!);
+        };
+
+        it("is false while the cursor is in an empty box, and true again in a box with text", async () => {
+            setupDefaultApiResponses();
+            SetupIFrameFromHtml(twoLanguagePage);
+            const recording = new AudioRecording();
+            recording.recordingMode = RecordingMode.TextBox;
+            (
+                recording as unknown as { isTalkingBookToolRunning: boolean }
+            ).isTalkingBookToolRunning = true;
+            await recording.handleNewPageReady();
+
+            const enBox = getFrameElementById("page", "enBox")!;
+            expect(recording.getCurrentTextBox(false)).toBe(enBox);
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
+
+            await clickOn(recording, "frBox");
+            expect(recording.getCurrentTextBox(false) ?? null).toBeNull();
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(false);
+
+            await clickOn(recording, "enBox");
+            expect(recording.getCurrentTextBox(false)).toBe(enBox);
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
+        });
     });
 
     describe("- stopPlaybackAsync()", () => {
@@ -2706,6 +2850,54 @@ describe("audio recording tests", () => {
         expect(colorSpans[4].innerText).toBe("Three");
     });
 
+    // BL-17203: formatting that crosses a sentence or phrase end after a nested format run
+    // must split into sibling sentences, each character keeping the formatting it had.
+    it.each([
+        {
+            html: 'One small frog jumped. Two <strong>green ducks | swam <span style="color:#ff1616;">far</span></strong><span style="color:#ff1616;"> | away. Three</span> fish hid.',
+            sentences: [
+                "One small frog jumped.",
+                "Two green ducks |",
+                "swam far |",
+                "away.",
+                "Three fish hid.",
+            ],
+        },
+        {
+            html: 'The <strong>big</strong> dog <span style="color:#ff1616;">ran home. It saw</span> a red <strong>cat | and</strong> a <span style="color:#004aad;"><strong>blue bird</strong></span>. Then it slept.',
+            sentences: [
+                "The big dog ran home.",
+                "It saw a red cat |",
+                "and a blue bird.",
+                "Then it slept.",
+            ],
+        },
+    ])(
+        "makeAudioSentenceElementsLeaf keeps formatting across sentence ends: $sentences.1",
+        ({ html, sentences }) => {
+            const recording = new AudioRecording();
+            const elt1$ = $($.parseHTML(`<p>${html}</p>`));
+            const elt1 = elt1$.get(0) as HTMLElement;
+            expect(elt1.innerHTML).toBe(html); // verify original state
+            const formatsBefore = formatOfEachCharacter(elt1);
+            expect(formatsBefore).toContain("bold");
+            expect(formatsBefore).toContain("color:#ff1616;");
+
+            recording.makeAudioSentenceElementsLeafTest(elt1$);
+
+            const sentenceElements = Array.from(
+                elt1.getElementsByClassName("audio-sentence"),
+            ) as HTMLElement[];
+            expect(sentenceElements.map((s) => s.textContent?.trim())).toEqual(
+                sentences,
+            );
+            for (const sentence of sentenceElements) {
+                expect(sentence.parentElement).toBe(elt1);
+            }
+            expect(formatOfEachCharacter(elt1)).toEqual(formatsBefore);
+        },
+    );
+
     describe("- gaps in the highlight", () => {
         // A run of three or more spaces (ordinary, non-breaking or zero-width) is layout, so the
         // highlight leaves it unpainted and paints the words either side separately. Two or fewer
@@ -3007,6 +3199,52 @@ describe("audio recording tests", () => {
             expect(getSplitHighlightTexts()).toEqual([[], [], []]);
         });
 
+        // BL-17404: handleNewPageReady runs again on a page whose playback order controls are
+        // showing (a MutationObserver calls it, and so does the tool's newPageReady). The + and
+        // - buttons must still change the order after that.
+        it("keeps one working set of playback order controls when the page is made ready again while they show", async () => {
+            setupDefaultApiResponses();
+            // Each group in a canvas element of its own, as a page's speech bubbles are.
+            const group = (n: number) =>
+                `<div class="bloom-canvas-element"><div id="group${n}" class="bloom-translationGroup"><div class="bloom-editable bloom-visibility-code-on" data-audiorecordingmode="Sentence"><p><span id="s${n}" class="audio-sentence">Text ${n}.</span></p></div></div></div>`;
+            SetupIFrameFromHtml(
+                `<div id="page1">${group(1)}${group(2)}${group(3)}</div>`,
+            );
+            const recording = new AudioRecording();
+            (
+                recording as unknown as { isTalkingBookToolRunning: boolean }
+            ).isTalkingBookToolRunning = true;
+            recording.recordingMode = RecordingMode.Sentence;
+            const containersIn = (n: number) =>
+                getFrameElementById("page", `group${n}`)!.querySelectorAll(
+                    ":scope > .bloom-playbackOrderControlsContainer",
+                ).length;
+            const tabindexOf = (n: number) =>
+                getFrameElementById("page", `group${n}`)!.getAttribute(
+                    "tabindex",
+                );
+
+            await recording.setShowPlaybackOrderMode(true);
+            expect(
+                [1, 2, 3].map(containersIn),
+                "test setup: turning the mode on should give each group one set of controls",
+            ).toEqual([1, 1, 1]);
+            expect([1, 2, 3].map(tabindexOf)).toEqual(["1", "2", "3"]);
+
+            await recording.handleNewPageReady();
+
+            expect(
+                [1, 2, 3].map(containersIn),
+                "each group should still have exactly one set of controls",
+            ).toEqual([1, 1, 1]);
+            // What the + button of the group numbered 1 does.
+            recording.bumpUp(1);
+            expect(
+                [1, 2, 3].map(tabindexOf),
+                "the + of the first group should move it after the second",
+            ).toEqual(["2", "1", "3"]);
+        });
+
         it("uses only ui-enableHighlight descendants for current highlight when its own background is disabled", async () => {
             SetupIFrameFromHtml(
                 '<div id="page1"><div class="bloom-editable" data-audiorecordingmode="Sentence"><p><span id="span1" class="audio-sentence ui-disableHighlight"><span class="ui-enableHighlight">One</span>&nbsp;&nbsp; <span class="ui-enableHighlight">Two</span></span></p></div></div>',
@@ -3256,6 +3494,32 @@ describe("audio recording tests", () => {
         });
     });
 });
+
+// The formatting that applies to each character of the element's text, in order: "bold" when
+// the character is inside a <strong>, and the style of each styled span around it, so that
+// two markups that look the same give the same list.
+function formatOfEachCharacter(element: HTMLElement): string[] {
+    const result: string[] = [];
+    const walker = element.ownerDocument.createTreeWalker(
+        element,
+        NodeFilter.SHOW_TEXT,
+    );
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const formats: string[] = [];
+        for (
+            let ancestor = node.parentElement;
+            ancestor && ancestor !== element;
+            ancestor = ancestor.parentElement
+        ) {
+            if (ancestor.tagName === "STRONG") formats.push("bold");
+            const style = ancestor.getAttribute("style");
+            if (style) formats.push(style);
+        }
+        const format = Array.from(new Set(formats)).sort().join(" ");
+        for (let i = 0; i < node.textContent!.length; i++) result.push(format);
+    }
+    return result;
+}
 
 function StripEmptyClasses(html) {
     // Because after running removeAttr, it leaves class="" in the HTML

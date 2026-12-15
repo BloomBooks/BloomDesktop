@@ -1,8 +1,9 @@
 /// <reference path="./BloomSourceBubbles.tsx" />
 ///<reference path="../../typings/bundledFromTSC.d.ts"/>
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import $ from "jquery";
 import BloomSourceBubbles from "./BloomSourceBubbles";
+import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
 
 describe("SourceBubbles", () => {
     // reset fixture
@@ -13,6 +14,7 @@ describe("SourceBubbles", () => {
         (BloomSourceBubbles as any).recentlyViewedSourceLangs = [];
     });
     afterEach(() => {
+        vi.restoreAllMocks();
         $("body").html("");
     });
     it("Run MakeSourceTextDivForGroup with pre-defined settings", () => {
@@ -230,6 +232,56 @@ describe("SourceBubbles", () => {
         // ...but no trace of the image.
         expect(result.find("img").length).toBe(0);
         expect(result.find(".bloom-inlineImage").length).toBe(0);
+    });
+
+    // BL-17156: see languageName.ts.
+    describe("the tab of an AI translation", () => {
+        const aiTag = "tum-x-senga-x-ai-alpha2";
+
+        // The tab that MakeSourceTextDivForGroup makes for an AI translation stored as
+        // `storedName`, in a group that also holds `otherBoxes`.
+        function aiTabFor(storedName: string, otherBoxes = ""): JQuery {
+            $("body").append(
+                "<div id='testTarget' class='bloom-translationGroup'>" +
+                    "<div class='bloom-editable bloom-content1 bloom-visibility-code-on' lang='en'>English text</div>" +
+                    `<div class='bloom-editable' lang='${aiTag}' data-languagetipcontent='${storedName}'>AI text</div>` +
+                    otherBoxes +
+                    "</div>",
+            );
+            const result = BloomSourceBubbles.MakeSourceTextDivForGroup(
+                $("body").find("#testTarget")[0],
+            );
+            const tab = result.find(`li[id='${aiTag}'] a`);
+            // Sanity check: the tab is there.
+            expect(tab.length).toBe(1);
+            return tab;
+        }
+
+        it("is named by its stored name", () => {
+            vi.spyOn(
+                theOneLocalizationManager,
+                "getLanguageName",
+            ).mockImplementation((langTag: string) =>
+                langTag === aiTag ? "Tumbuka" : "français",
+            );
+
+            const tab = aiTabFor(
+                "✨ Senga",
+                "<div class='bloom-editable' lang='fr' data-languagetipcontent='Tumbuka'>French text</div>",
+            );
+
+            expect(tab.text()).toBe("✨ Senga");
+            // An ordinary language is still named by the lookup, whatever its box has stored.
+            expect($("li#fr a", tab.closest("nav")).text()).toBe("français");
+        });
+
+        // The stored name comes from the book, so markup in it must show as text.
+        it("shows markup in its stored name as text", () => {
+            const tab = aiTabFor("<b>Senga</b>");
+
+            expect(tab.find("b").length).toBe(0);
+            expect(tab.text()).toBe("<b>Senga</b>");
+        });
     });
 
     it("Run CreateDropdownIfNecessary with pre-defined settings", () => {

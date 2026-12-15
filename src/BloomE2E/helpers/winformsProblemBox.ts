@@ -2,9 +2,12 @@
 // "Bloom Problem" box it reports a problem in (so the React problem dialog that problemDialogWatcher
 // handles cannot be shown), or a MessageBox about what it was asked to open. Such a box is a native
 // window, out of CDP's reach, so this goes through Windows UI Automation, which reads and presses
-// its controls with no pointer, keystroke or focus change.
+// its controls with no pointer, keystroke or focus change. The box and its controls are found by
+// window handle (uiaWindowsByHandle.ts).
 
 import { execFile, execFileSync } from "node:child_process";
+import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 // PowerShell that defines FindBlooms: the Bloom.exe processes whose command line contains every
 // line of $env:BLOOM_E2E_COMMAND_LINE_PARTS, compared without regard to case. A failed query throws,
@@ -84,8 +87,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
 ${kRegisterWin32Proxies}
-$A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
+${kUiaWindowsByHandle}
 $CT = [System.Windows.Automation.ControlType]
 ${kFindBloomsByCommandLine}
 # Windows drops an environment variable set to "", so an empty title arrives as $null.
@@ -93,21 +95,16 @@ $wanted = [string]$env:BLOOM_E2E_WINDOW_TITLE
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   foreach ($proc in (FindBlooms)) {
-    $byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, [int]$proc.ProcessId)
-    foreach ($window in $A::RootElement.FindAll($Scope::Children, $byPid)) {
+    foreach ($window in @(TopLevelWindowsOf $proc.ProcessId)) {
       if ($window.Current.Name -ne $wanted) { continue }
       # Read before OK is pressed: the box is gone once it has been.
       $title = $window.Current.Name
       $texts = @()
       $buttons = @()
-      foreach ($el in $window.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+      # The box's own controls are windows inside it; the buttons of its title bar are not.
+      foreach ($el in @(WindowsInside $window)) {
         $type = $el.Current.ControlType
-        if ($type -eq $CT::Button) {
-          # The window's own Close (and Minimize, Maximize) buttons sit in its title bar.
-          $parent = [System.Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($el)
-          if (-not ($parent -and $parent.Current.ControlType -eq $CT::TitleBar)) { $buttons += $el }
-          continue
-        }
+        if ($type -eq $CT::Button) { $buttons += $el; continue }
         $value = $null
         $pattern = $null
         if ($el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) { $value = $pattern.Current.Value }
@@ -145,7 +142,7 @@ do {
                     BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
                     BLOOM_E2E_WINDOW_TITLE: title,
                 },
-                timeout: timeoutMs + 30000,
+                timeout: timeoutMs + slowed(30000),
             },
             (error, stdout, stderr) =>
                 error
@@ -188,7 +185,7 @@ if ($left.Count) { throw "Bloom still running after it was killed: pid $($left.P
             },
             // Above the 15 seconds the script waits, so a stalled process query cannot hold the
             // test's cleanup forever.
-            timeout: 30000,
+            timeout: slowed(30000),
         },
     );
 }
