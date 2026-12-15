@@ -332,9 +332,9 @@ jobs:
             # server, which playwright.config.ts starts as its webServer. So this group depends on
             # nothing above it, and runs even when the builds failed.
             #
-            # `playwright install` has no time limit of its own and can stall, even after the
-            # download reaches 100%, which would hold the job until its timeout-minutes. This step
-            # normally takes under 30 seconds.
+            # `playwright install` has no time limit of its own, so a stalled one would hold the job
+            # until its timeout-minutes. Playwright before 1.60.0 always stalls on Node 24.16.0, once
+            # the download reaches 100%. This step normally takes under 30 seconds.
             - name: Set up component-tester tests
               id: setup_component_tests
               if: ${{ !cancelled() && env.RUN_COMPONENT_TESTS == 'true' }}

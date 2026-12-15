@@ -297,17 +297,30 @@ namespace Bloom.web
                 return;
             }
 
-            IPage[] pages = book == null ? new IPage[0] : book.GetPages().ToArray();
+            // While the page layout update (BookProcessor.ProcessBook) rewrites the book on another
+            // thread, this request, which runs on one of the server's threads, must not read it: a
+            // page that the update is replacing is not in the book's DOM, so reading it throws
+            // (BL-17492). Answer with nothing to draw instead. The page list loses nothing by that:
+            // when the update is done, the Edit tab draws the page list afresh
+            // (EditingModel.ReturnToPageAfterPageLayoutUpdate), and its new requests get the pages as
+            // the update left them. Without a pageLayout, the page list keeps its default one for
+            // its empty list.
+            if (BookProcessor.IsPageLayoutUpdateUnderway(book))
+            {
+                request.ReplyWithJson(new { pages = new object[0], selectedPageId = "" });
+                return;
+            }
+
+            IPage[] pages = book.GetPages().ToArray();
             int pageNumber = 0;
             dynamic answer = new ExpandoObject();
             answer.pages = pages.Select(p => GetPageObject(p, ref pageNumber)).ToArray();
-            var isCurrentBook =
-                book != null && ReferenceEquals(book, _bookSelection.CurrentSelection);
+            var isCurrentBook = ReferenceEquals(book, _bookSelection.CurrentSelection);
             // this is bit gross, semantically, but originally this api call was only
             // called while editing a book and the selected page is part of the .net model.
             // In other (newer) contexts, we may be asking about another book and there is semantically no selected page so this will be null.
             answer.selectedPageId = isCurrentBook && SelectedPage != null ? SelectedPage.Id : "";
-            answer.pageLayout = book?.GetLayout()?.SizeAndOrientation?.ClassName ?? "A5Portrait";
+            answer.pageLayout = book.GetLayout()?.SizeAndOrientation?.ClassName ?? "A5Portrait";
             request.ReplyWithJson(answer);
         }
 
@@ -328,22 +341,28 @@ namespace Bloom.web
                 return;
             }
 
+            dynamic answer = new ExpandoObject();
+            // Give the page list nothing to draw, without reading the book, in two cases:
+            // - The page layout update is rewriting the book (see HandlePagesRequest).
+            // - A page list still showing after the book's folder was renamed would ask for this
+            //   page's pictures in the old folder, where they no longer are. It is about to be
+            //   replaced by one from the new folder, which asks again (BL-17055; see
+            //   EditingView.HandleBookRenamed). A request that got here just before the rename
+            //   still fails; BloomServer.ShouldReportFailedRequest keeps that from being reported.
+            if (
+                BookProcessor.IsPageLayoutUpdateUnderway(book)
+                || BloomServer.IsBookDocumentOutsideFolder(request.Referer, book.FolderPath)
+            )
+            {
+                answer.content = string.Empty;
+                request.ReplyWithJson(answer);
+                return;
+            }
+
             var page = book.GetPages().FirstOrDefault(p => p.Id == id);
             if (page == null)
             {
                 request.Failed(System.Net.HttpStatusCode.NotFound, "Could not find page");
-                return;
-            }
-            dynamic answer = new ExpandoObject();
-            // A page list still showing after the book's folder was renamed would ask for this
-            // page's pictures in the old folder, where they no longer are. Give it nothing to draw:
-            // it is about to be replaced by one from the new folder, which asks again (BL-17055;
-            // see EditingView.HandleBookRenamed). A request that got here just before the rename
-            // still fails; BloomServer.ShouldReportFailedRequest keeps that from being reported.
-            if (BloomServer.IsBookDocumentOutsideFolder(request.Referer, book.FolderPath))
-            {
-                answer.content = string.Empty;
-                request.ReplyWithJson(answer);
                 return;
             }
             // The page list shows pages small, and its pictures are made small to match. The All Pages

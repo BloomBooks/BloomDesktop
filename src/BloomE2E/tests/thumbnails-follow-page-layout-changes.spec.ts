@@ -17,6 +17,7 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { apiGetJson } from "../helpers/api";
 import {
     editablePageFrame,
     getContentPages,
@@ -27,11 +28,15 @@ import {
 import { setBookAppearance } from "../helpers/bookSettings";
 import {
     getUpdateBookProgressCount,
+    holdPageLayoutUpdate,
     kPageLayoutUpdateTimeout,
     readPageLayoutUpdateLevel,
     startCountingUpdateBookProgress,
+    waitForUpdateBookProgressToClose,
+    waitForUpdateBookProgressToShow,
 } from "../helpers/pageLayoutUpdate";
 import {
+    askForPageSize,
     getAnotherPaperSizeOfThisOrientation,
     getPageSize,
     otherOrientation,
@@ -39,6 +44,7 @@ import {
 } from "../helpers/pageSize";
 import {
     pageThumbnail,
+    readThumbnailDrawings,
     readUnlessDocumentReplaced,
 } from "../helpers/pageThumbnails";
 import { slowed } from "../fixtures/slowMode";
@@ -268,4 +274,67 @@ test("moving the page number to the other side starts no page layout update, but
         await getUpdateBookProgressCount(page),
         "A theme change should show the Update Book progress box once",
     ).toBe(1);
+});
+
+// The page list asks Bloom for its list of pages, and for each page's content, on threads of
+// Bloom's server, so it can ask while the page layout update is rewriting the book on another
+// thread. A page that the update is replacing is then not in the book, and Bloom reported "FindPageDiv
+// could not find page" as a problem (BL-17492). While the update runs, Bloom now gives the page
+// list nothing to draw, and once it is done the page list is drawn afresh.
+//
+// The update is held with its progress box showing, before it changes anything, so that the page
+// list's requests reach Bloom while it is under way. They are made from the test, as the page list
+// makes them: the page list asks for a page's content only while it is drawing thumbnails, and
+// nothing in the UI can make it draw them at a chosen moment.
+test("while the page layout update runs, the page list gets no pages to draw, and once it is done the page list draws every page at the new size", async ({
+    page,
+}) => {
+    test.setTimeout(kPageLayoutUpdateTimeout + slowed(120000));
+    await makeBookFromTemplate(page, "Basic Book");
+    const pageIds = (await getPages(page)).map((p) => p.id);
+    const newSize = otherOrientation(await getPageSize(page));
+    const hold = await holdPageLayoutUpdate(page);
+    await askForPageSize(page, newSize);
+    await hold.requested;
+    await waitForUpdateBookProgressToShow(page);
+
+    // THE ACTION UNDER TEST: the page list's requests while the update is under way.
+    try {
+        for (const pageId of pageIds) {
+            const answer = await apiGetJson<{ content: string }>(
+                page,
+                `pageList/pageContent?page-id=${pageId}`,
+            );
+            expect(
+                answer.content,
+                `While the page layout update runs, Bloom should give the page list nothing to draw for page ${pageId}`,
+            ).toBe("");
+        }
+        const list = await apiGetJson<{ pages: unknown[] }>(
+            page,
+            "pageList/pages",
+        );
+        expect(
+            list.pages,
+            "While the page layout update runs, Bloom should give the page list no pages",
+        ).toEqual([]);
+    } finally {
+        await hold.release();
+    }
+
+    await waitForUpdateBookProgressToClose(page);
+    // A new orientation keeps every page, though the front and back matter get new ids.
+    const pageCount = pageIds.length;
+    await expect
+        .poll(
+            async () =>
+                (await readThumbnailDrawings(page))?.map((drawing) =>
+                    drawing.pageLayouts.includes(newSize),
+                ),
+            {
+                timeout: slowed(30000),
+                message: `Once the update is done, the page list should draw each of the ${pageCount} pages at ${newSize}.`,
+            },
+        )
+        .toEqual(Array(pageCount).fill(true));
 });

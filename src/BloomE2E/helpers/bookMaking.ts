@@ -32,6 +32,7 @@ import {
     readUnlessDocumentReplaced,
     waitForEditablePageReload,
 } from "./pageThumbnails";
+import { waitForToolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
 import type { IBloomApp } from "../fixtures/bloomTest";
@@ -563,6 +564,8 @@ export async function waitForBloomEditing(
  * reports a perfectly good rectangle for it. Without this wait, a helper that measures an inline
  * image would fail in a test that is about something else.
  *
+ * It waits for the toolbox's frame as well, which loads on its own and can come after the page.
+ *
  * Finally, Bloom reports that it is editing before the page's own script has decided which
  * language boxes to show. Until it has, every box on the page is hidden, so an inline image inside
  * one is in the DOM but has no box on the screen, and measuring it fails in the same misleading
@@ -593,6 +596,7 @@ export async function waitForEditablePage(
         timeoutMs,
         "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
     );
+    await waitForToolboxFrame(page, timeoutMs);
     await expect
         .poll(
             async () => {
@@ -1068,6 +1072,15 @@ export async function waitForPageToSettle(page: Page): Promise<void> {
 }
 
 /**
+ * How long the page in the Edit tab may take to have nothing left to send Bloom: as long as
+ * waitForEditablePage gives a page to load. Sending a change takes milliseconds, but a page that has
+ * just loaded may still be loading when a test asks: Bloom reports that it is editing before
+ * CKEditor has started on the page's text boxes and before the page has sent its first snapshot,
+ * and on a busy machine Bloom can take tens of seconds to answer those requests.
+ */
+const kPageSendTimeoutMs = slowed(90000);
+
+/**
  * Wait until the page being edited has nothing left to send Bloom: no change waiting out the quiet
  * time, no gather under way, and no post unanswered (isSnapshotStreamIdle in pageSnapshot.ts).
  * Only for a page known to be loaded and editable; a frame still loading its page has no stream to
@@ -1088,7 +1101,7 @@ export async function waitForSnapshotStreamIdle(page: Page): Promise<void> {
                 return idle;
             },
             {
-                timeout: slowed(15000),
+                timeout: kPageSendTimeoutMs,
                 message:
                     "The page being edited never finished sending itself to Bloom.",
             },
@@ -1119,7 +1132,7 @@ export async function waitForBloomToHavePageAsItIs(page: Page): Promise<void> {
             {
                 // The page waits only kQuietMs (25 ms) before it sends a snapshot.
                 intervals: [50],
-                timeout: slowed(15000),
+                timeout: kPageSendTimeoutMs,
                 message:
                     "The page being left never finished sending itself to Bloom.",
             },

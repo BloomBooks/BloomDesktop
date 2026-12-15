@@ -1115,12 +1115,12 @@ interface IRunningBloom {
 
 // What Bloom writes to stderr, under --e2e, in place of showing a problem that it reports with
 // NonFatalProblem (NonFatalProblem.Report), when a person would at most have seen a toast. The
-// message follows it on the same line.
+// problem follows it on the same line, in the form that NonFatalProblem.E2eProblemLine gives.
 const NON_FATAL_PROBLEM_MARKER = "Nonfatal problem (e2e): ";
 
 // What Bloom writes to stderr, under --e2e, in place of a NonFatalProblem that a person on this
-// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The message and
-// its details follow it on the same line, each of their lines joined to the next by " | ".
+// build's channel would have seen as a dialog (NonFatalProblem.WouldShowDialog). The problem
+// follows it on the same line, as for NON_FATAL_PROBLEM_MARKER.
 const WOULD_BE_DIALOG_MARKER = "Nonfatal problem (e2e, would show a dialog): ";
 
 // Every would-be dialog from any Bloom this worker started, kept apart from takeNonFatalProblems
@@ -1171,11 +1171,10 @@ export function takeUnwrittenBookChangeReports(): string[] {
 /**
  * Collect the problems that Bloom reports with NonFatalProblem from what it writes to stderr,
  * which arrives in chunks that need not end at a line's end. A problem that would have been a
- * dialog goes to wouldBeDialogProblems, with its details on the same line, instead of the list
- * that take() returns. Any other problem is kept as the line that carries the marker: the short
- * message that Bloom would show the person. Any details that Bloom writes on the lines after it
- * are left out, because nothing marks where they end among the rest of Bloom's output. A
- * problem whose short message is empty is still kept, as "".
+ * dialog goes to wouldBeDialogProblems instead of the list that take() returns. Either way the
+ * problem is kept as the text after its marker, on the marker's line: the short message that
+ * Bloom would show the person, then its details and the exception that Bloom was given, if any.
+ * A problem whose short message is empty and that has no details is still kept, as "".
  */
 function makeNonFatalProblemCollector(): {
     addStderr: (chunk: string) => void;

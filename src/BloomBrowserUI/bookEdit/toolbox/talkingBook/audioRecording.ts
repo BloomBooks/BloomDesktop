@@ -3037,6 +3037,11 @@ export default class AudioRecording implements IAudioRecorder {
         // a page we have already set up, a highlight that is still usable stays where it is.
         const isPageAlreadySetUp = !!docBody && docBody === this.pageBodySetUp;
         this.pageBodySetUp = docBody ?? undefined;
+        if (docBody && !isPageAlreadySetUp) {
+            // A page change leaves the highlight in the previous page's document. Carry it onto
+            // this page by id, or drop it, so that nothing reads the previous page's box.
+            this.highlightedElement = this.getHighlightOnThisPage(docBody);
+        }
 
         // The proper display setup must be in place before trying to update the audio markup.
         // See BL-14436.

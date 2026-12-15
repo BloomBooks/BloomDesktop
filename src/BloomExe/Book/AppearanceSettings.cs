@@ -109,6 +109,12 @@ public class AppearanceSettings
 
     public bool CssFilesChecked { get; private set; }
 
+    // A field that books from earlier versions of Bloom may have in appearance.json. This version
+    // reads it only so that BookStorage.MigrateToLevel14CoverIsImageToCustomLayout can turn it into
+    // a custom-layout cover and remove it. An earlier migration can write the CSS while the field
+    // is still there, so it has no definition but is not unexpected.
+    public const string kLegacyCoverIsImageKey = "coverIsImage";
+
     // create an array of properties and fill it in
     protected PropertyDef[] propertyDefinitions = new PropertyDef[]
     {
@@ -731,6 +737,8 @@ public class AppearanceSettings
             var definition = propertyDefinitions.FirstOrDefault(d => d.Name == property.Key);
             if (definition == null)
             {
+                if (property.Key == kLegacyCoverIsImageKey)
+                    continue;
                 // Note that we intentionally don't *remove* the property, because maybe someone set it using a later version of Bloom.
                 NonFatalProblem.Report(
                     ModalIf.None,
