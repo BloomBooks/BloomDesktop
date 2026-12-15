@@ -210,6 +210,8 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
   Node 24 (the file says how). `pnpm typecheck` refuses `fs.cpSync` (`scripts/checkCpSync.mjs`).
 - `helpers/userSettings.ts` — `getUserSettingsFolder`, `readSavedUserSetting`: where the Bloom
   under test keeps its user settings, and what it has saved there.
+- `helpers/installedBloom.ts` — an installed Bloom that updates itself from the real feed
+  (see "Testing an installed Bloom").
 - `helpers/updates.ts` — Bloom's update code: `fakeUpdateServer`, the environment for a restart
   that gives Bloom a fake update server answering as a test chooses; `updateToastStrings`, the
   words of the update toasts; and `setAutomaticUpdates`, which turns "Automatically Update Bloom"
@@ -405,6 +407,26 @@ the component tester uses for its manual harnesses):
 
 ```bash
 PLAYWRIGHT_INCLUDE_MANUAL=1 pnpm exec playwright test tests/undo-physical-keys.manual.ts
+```
+
+### Testing an installed Bloom: `BLOOM_E2E_INSTALLED_EXE` and `*.installed.ts`
+
+A test of what only an installed Bloom does, such as updating itself, is named `*.installed.ts`.
+Set `BLOOM_E2E_INSTALLED_EXE` to the full path of an installed Bloom's exe, and the run launches that
+Bloom and collects these tests and no others; nothing has to be built. A run that names no
+installed Bloom, and so the nightly, does not collect them.
+`.github/workflows/installed-bloom.yml` runs these tests on a GitHub runner. Each file first installs
+the published alpha that it needs, with `installPublishedAlpha` in a `beforeAll`. So they test
+published alphas, not the commit that the workflow runs on. `helpers/installedBloom.ts` has that
+and the rest of what they need: the update feed, the installed Bloom's packages, and the restart
+that installs an update.
+
+They refuse to run anywhere but on CI, because they replace the Bloom alpha on the machine, and the
+Bloom that an update starts uses the person's own settings. To try a branch, dispatch the workflow
+on it:
+
+```bash
+gh workflow run installed-bloom.yml --ref <branch>
 ```
 
 ### Where the Bloom window goes: `BLOOM_AUTOMATION_MONITOR`

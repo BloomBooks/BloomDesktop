@@ -47,6 +47,7 @@ import {
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
 import { findBloomLog } from "./bloomLog";
+import { getInstalledBloomExe } from "./installedExe";
 import {
     restoreNotedRegistrations,
     startWatchingRegistration,
@@ -271,9 +272,18 @@ interface IBloomTestFixtures {
 }
 
 /**
+ * The folder in %TEMP%\SIL that the Bloom under test logs in. Bloom names it for its product, which
+ * on an installed alpha is BloomAlpha, as its exe is.
+ */
+function logFolderName(): string {
+    const installed = getInstalledBloomExe();
+    return installed ? Path.basename(installed, ".exe") : "Bloom";
+}
+
+/**
  * The log of the Bloom under test, or undefined when it has none yet. Bloom logs in
- * %TEMP%\SIL\Bloom whatever folder its settings are in, so this is the developer's or the runner's
- * temp folder, which every other Bloom on the machine writes too: its Log.txt is the log of
+ * %TEMP%\SIL\Bloom (or as logFolderName says) whatever folder its settings are in, so this is the
+ * developer's or the runner's temp folder, which every other Bloom on the machine writes too: its Log.txt is the log of
  * whichever Bloom took it first, and the others log to Log-tmpXXXX.txt files beside it
  * (fixtures/bloomLog.ts says how the right one is found). A Bloom given a temp folder of its own
  * (tempFolderName) logs there.
@@ -285,7 +295,7 @@ export function findLogOfBloomUnderTest(
     // The user settings folder is made just before Bloom first starts, so no log of this Bloom's
     // is older than it.
     return findBloomLog(
-        Path.join(tempDir, "SIL", "Bloom"),
+        Path.join(tempDir, "SIL", logFolderName()),
         app.userSettingsDir,
         fs.statSync(app.userSettingsDir).birthtimeMs,
     );

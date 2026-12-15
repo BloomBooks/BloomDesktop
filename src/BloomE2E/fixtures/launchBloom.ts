@@ -37,6 +37,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import { getInstalledBloomExe } from "./installedExe";
 import { slowed } from "./slowMode";
 import { takeStartupLock } from "./startupLock";
 import { registrationFileOf } from "../helpers/registration";
@@ -297,7 +298,8 @@ export function getSourceCollectionsRoot(): string {
 }
 
 /**
- * Find the built Bloom.exe. The exe lands in a config/platform-specific folder depending on the
+ * Find the Bloom.exe to launch: the installed one when the run names one (getInstalledBloomExe),
+ * and otherwise the built one. The built exe lands in a config/platform-specific folder depending on the
  * build, so several of the known locations can hold one at once, and the MOST RECENTLY BUILT wins.
  *
  * Newest rather than a fixed order, because the order is not a preference anybody holds: a
@@ -309,6 +311,8 @@ export function getSourceCollectionsRoot(): string {
  * instead of the one it was given. Throws naming every folder it looked in.
  */
 export function findBloomExe(): string {
+    const installed = getInstalledBloomExe();
+    if (installed) return installed;
     const candidates = [
         "Debug/x64",
         "Debug/AnyCPU",
@@ -978,7 +982,7 @@ function findCollectionFile(collectionDir: string): string {
  * because Bloom can relaunch itself into a new process during startup; killing only the spawned
  * pid leaves an orphan holding the temp folder open, which then refuses to delete.
  */
-function killProcessTree(pids: number[]): void {
+export function killProcessTree(pids: number[]): void {
     for (const pid of pids) {
         try {
             if (process.platform === "win32")
@@ -1243,13 +1247,17 @@ async function startBloomOn(
     const collectionDir = typeof target === "string" ? target : undefined;
     const joinFile = typeof target === "object" ? target.joinFile : undefined;
     const exe = findBloomExe();
-    // findBloomExe takes the newest build in any configuration, so say which one this run uses:
+    // findBloomExe takes the newest build in any configuration (or the installed Bloom), so say which one this run uses:
     // a stray Release or x64 build silently becoming the Bloom under test is otherwise invisible.
     console.log(
         `BloomE2E: launching ${exe} (built ${fs.statSync(exe).mtime.toISOString()})`,
     );
-    assertBuildIsNotStale(exe);
-    ensurePageSizesLookupOnce();
+    // An installed Bloom brings everything it needs, and is older than this worktree's source by
+    // design.
+    if (!getInstalledBloomExe()) {
+        assertBuildIsNotStale(exe);
+        ensurePageSizesLookupOnce();
+    }
 
     // Everything Bloom says, kept so a failed launch can report the reason.
     let bloomOutput = "";
