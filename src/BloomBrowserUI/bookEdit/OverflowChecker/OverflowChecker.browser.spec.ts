@@ -642,6 +642,83 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
     });
 });
 
+describe("OverflowChecker: a front cover's picture when its title's descender padding changes", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        theOneCanvasElementManager.isCanvasElementEditingOn = false;
+    });
+
+    // A front cover 400px high whose picture has the room that the title leaves. The picture, twice
+    // as wide as it is high, is fitted to the 340px left below a title with no descender padding.
+    // Checking the title gives it 3px of padding, which leaves 337px.
+    async function setUpCoverWhoseTitleNeedsPadding() {
+        const pixels = document.createElement("canvas");
+        pixels.width = 200;
+        pixels.height = 100;
+        const [title] = loadFixture(`
+            <div class="bloom-page outsideFrontCover">
+                <div class="marginBox" style="height: 400px; width: 1000px; display: flex; flex-direction: column">
+                    <div class="myTest bloom-editable bloom-visibility-code-on bloom-padForOverflow" data-book="bookTitle"
+                        style="height: 60px; box-sizing: content-box; padding-bottom: 0px; flex: none; font: 16px Arial">Cap</div>
+                    <div class="bloom-canvas" data-imgsizebasedon="1000,340" style="flex: 1; min-height: 0; position: relative">
+                        <div class="bloom-canvas-element bloom-backgroundImage"
+                            style="position: absolute; width: 680px; height: 340px; left: 160px; top: 0px">
+                            <div class="bloom-imageContainer"><img src="${pixels.toDataURL()}"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>`);
+        const bloomCanvas = document.querySelector<HTMLElement>(
+            "#fixtureRoot .bloom-canvas",
+        )!;
+        const picture = bloomCanvas.querySelector<HTMLElement>(
+            ".bloom-backgroundImage",
+        )!;
+        await picture.querySelector("img")!.decode();
+        initializeCanvasElementManager();
+        vi.spyOn(MeasureText, "getDescentMeasurementsOfBox").mockReturnValue({
+            actualDescent: 8,
+            layoutDescent: 5,
+        });
+        return { title, bloomCanvas, picture };
+    }
+
+    it("fits the picture to the room that is left", async () => {
+        const { title, bloomCanvas, picture } =
+            await setUpCoverWhoseTitleNeedsPadding();
+        theOneCanvasElementManager.isCanvasElementEditingOn = true;
+
+        OverflowChecker.AdjustSizeAndMarkSelfOverflow(title);
+
+        expect(title.style.paddingBottom).toBe("3px");
+        expect(bloomCanvas.clientHeight).toBe(337);
+        // Bloom makes a picture overhang each edge it reaches by about a pixel.
+        expect(
+            picture.getBoundingClientRect().height,
+            `The bloom-canvas cuts off part of the picture: ${picture.getAttribute("style")}`,
+        ).toBeLessThanOrEqual(337 + 2.5);
+        expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe(
+            "1000,337",
+        );
+    });
+
+    // The Image Description tool, for one, lays the page out differently while it is open.
+    // Turning canvas element editing on again refits the pictures.
+    it("leaves the picture alone while canvas element editing is suspended", async () => {
+        const { title, bloomCanvas, picture } =
+            await setUpCoverWhoseTitleNeedsPadding();
+        theOneCanvasElementManager.isCanvasElementEditingOn = false;
+
+        OverflowChecker.AdjustSizeAndMarkSelfOverflow(title);
+
+        expect(title.style.paddingBottom).toBe("3px");
+        expect(picture.style.height).toBe("340px");
+        expect(bloomCanvas.getAttribute("data-imgsizebasedon")).toBe(
+            "1000,340",
+        );
+    });
+});
+
 describe("OverflowChecker.AdjustSizeOrMarkOverflowOfAll", () => {
     afterEach(() => {
         vi.clearAllTimers();
