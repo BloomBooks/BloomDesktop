@@ -21,7 +21,7 @@ import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { makeBookFromTemplate, waitForEditablePage } from "./bookMaking";
-import { expandTool, toolboxFrame, waitForToolboxFrame } from "./toolbox";
+import { expandTool, toolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -135,11 +135,12 @@ export async function enableDecodableReaderTool(page: Page): Promise<void> {
     // clicks aimed at them land on nothing, get swallowed by the expanding panel, or are undone
     // by the re-render that follows -- which is what made this test pass only three runs in five.
     await waitForEditablePage(page);
-    const toolbox = await waitForToolboxFrame(page);
     await expect
         .poll(
             async () =>
-                toolbox.locator('[data-toolid="decodableReader"]').count(),
+                toolboxFrame(page)
+                    .locator('[data-toolid="decodableReader"]')
+                    .count(),
             {
                 timeout: slowed(30000),
                 message:
@@ -362,11 +363,12 @@ export async function enableLeveledReaderTool(page: Page): Promise<void> {
     await switchTab(page, "collection");
     await switchTab(page, "edit");
     await waitForEditablePage(page);
-    const toolbox = await waitForToolboxFrame(page);
     await expect
         .poll(
             async () =>
-                toolbox.locator('[data-toolid="leveledReader"]').count(),
+                toolboxFrame(page)
+                    .locator('[data-toolid="leveledReader"]')
+                    .count(),
             {
                 timeout: slowed(30000),
                 message:
