@@ -18,7 +18,6 @@ import BloomHintBubbles from "../js/BloomHintBubbles";
 import { postJson, postString } from "../../utils/bloomApi";
 import CopyContentButton from "../../react_components/CopyContentButton";
 import { languageNameForBox } from "../js/languageName";
-import { EditableDivUtils } from "../js/editableDivUtils";
 
 declare function GetSettings(): any; // C# (or test code) injects this
 
@@ -26,33 +25,6 @@ declare function GetSettings(): any; // C# (or test code) injects this
 // below the top of the bubble's content qTip then draws the tip: 5px more than the offset.
 const kTipOffset = 20;
 const kTipOffsetInBubble = kTipOffset + 5;
-
-// The parts of qTip's API object that updateAdjustYOfSourceBubbles uses.
-interface IQtipApi {
-    options: {
-        style: { classes: string };
-        position: { adjust: { y: number } };
-    };
-}
-
-/**
- * How far qTip should move the source bubble of `group` down (its position.adjust.y), in the
- * unscaled units of the page's zoom container, which is where qTip adds it.
- *
- * qTip lines the tip up with the top of the group, and draws the tip kTipOffsetInBubble below the
- * top of the bubble's content, so without a move the content (the language tabs and the text)
- * starts that far above the group. That keeps the tip beside a one-line group (BL-17499). Only a
- * group so near the top of the page that the tabs would then be above the top of the page frame's
- * view, where they could not be scrolled to, has its bubble moved down, just far enough that the
- * content starts at the top of the view (BL-17162).
- */
-function sourceBubbleAdjustY(group: HTMLElement): number {
-    const topInDocument =
-        group.getBoundingClientRect().top +
-        group.ownerDocument.defaultView!.scrollY;
-    const scale = EditableDivUtils.getPageScale(group);
-    return Math.max(0, Math.ceil(kTipOffsetInBubble - topInDocument / scale));
-}
 
 export default class BloomSourceBubbles {
     //:empty is not quite enough... we don't want to show bubbles if all there is is an empty paragraph
@@ -534,30 +506,6 @@ export default class BloomSourceBubbles {
 
     private static debounceTimeout = 0;
 
-    // A group that moves nearer to or further from the top of the page needs its source bubble
-    // moved down by a different amount (sourceBubbleAdjustY), so work it out again for each source
-    // bubble before the bubbles are repositioned.
-    // This assigns the option rather than calling qTip's api.set(), because set() also re-binds the
-    // bubble's events, which binds a not-yet-shown bubble's show and hide handlers a second time
-    // when it is first shown. qTip reads position.adjust afresh each time it positions a bubble.
-    private static updateAdjustYOfSourceBubbles(
-        targets: NodeListOf<HTMLElement>,
-    ) {
-        targets.forEach((target) => {
-            // qtip("api") returns qTip's API object, not the JQuery its typing promises. It is
-            // undefined for an element whose qTip was destroyed, because qTip's destroy leaves
-            // data-hasqtip behind.
-            const api = $(target).qtip("api") as unknown as
-                | IQtipApi
-                | undefined;
-            if (
-                !api?.options.style.classes.includes("uibloomSourceTextsBubble")
-            )
-                return;
-            api.options.position.adjust.y = sourceBubbleAdjustY(target);
-        });
-    }
-
     // Arrange a mutation observer to recompute position of tooltips when something changes on
     // the page.
     // I don't think we need worry about disposing of this. It's useful until the page is reloaded.
@@ -579,10 +527,9 @@ export default class BloomSourceBubbles {
 
             BloomSourceBubbles.debounceTimeout = setTimeout(() => {
                 observer.disconnect(); // don't want to respond to changes that reposition makes
-                const targets =
-                    document.querySelectorAll<HTMLElement>("[data-hasqtip]");
-                BloomSourceBubbles.updateAdjustYOfSourceBubbles(targets);
-                $(targets).qtip("reposition");
+                $(document.querySelectorAll("[data-hasqtip]")).qtip(
+                    "reposition",
+                );
                 observer.observe(document.body, config);
             }, 100) as any as number;
         });
@@ -642,7 +589,15 @@ export default class BloomSourceBubbles {
                     at: "right top",
                     adjust: {
                         x: 0,
-                        y: sourceBubbleAdjustY(this),
+                        y: 0,
+                        // qTip lines the tip up with the top of the group, and draws the tip
+                        // kTipOffsetInBubble below the top of the bubble's content, so the content
+                        // (the language tabs and the text) starts that far above the group. That
+                        // keeps the tip beside a one-line group (BL-17499). This Bloom option moves
+                        // down only the bubble of a group so near the top of the page that its tabs
+                        // would be above the top of the page frame, where they could not be
+                        // scrolled to, just far enough to show them (BL-17162).
+                        bloomTopClearance: kTipOffsetInBubble,
                     },
                     container: forceShowAlwaysOnBody
                         ? document.body
