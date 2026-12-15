@@ -19,7 +19,6 @@ import { EditableDivUtils } from "../bookEdit/js/editableDivUtils.ts";
 /* JohnT (Bloom) added code marked Adjust for zoom by transform: scale */
 /* Noel (Bloom) added NaN checks (for 0-width or 0-length elements) to the code marked Adjust for zoom by transform: scale */
 /* Andrew (Bloom) changed scale calculation to use EditableDivUtils */
-/* Bloom added the position.adjust.bloomTopClearance option, beside the zoom adjustment in reposition */
 
 /* Cache window, document, undefined */
 // prettier-ignore
@@ -1236,14 +1235,6 @@ function QTip(target, options, id, attr)
                     const scale = EditableDivUtils.getPageScale(target.get(0));
                     position.left = position.left / scale;
                     position.top = position.top / scale;
-                    // Bloom: position.adjust.bloomTopClearance is how far (in unscaled pixels) the
-                    // tooltip extends above its target's top, as a tip drawn below the tooltip's top
-                    // makes it. Move the tooltip down by however much of that would stick out above
-                    // the top of the document, where it could not be scrolled to.
-                    if(adjust.bloomTopClearance) {
-                        position.top += Math.max(0,
-                            Math.ceil(adjust.bloomTopClearance - target.offset().top / scale));
-                    }
                 }
 
                 // Parse returned plugin values into proper variables
@@ -1270,7 +1261,7 @@ function QTip(target, options, id, attr)
 
             // Adjust position relative to tooltip
             position.left += adjust.x + (my.x === RIGHT ? -elemWidth : my.x === CENTER ? -elemWidth / 2 : 0);
-            position.top += adjust.y +(my.y === BOTTOM ? -elemHeight : my.y === CENTER ? -elemHeight / 2 : 0);
+            position.top += adjust.y + (my.y === BOTTOM ? -elemHeight : my.y === CENTER ? -elemHeight / 2 : 0);
 
             // Use viewport adjustment plugin if enabled
             if(PLUGINS.viewport) {
