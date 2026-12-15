@@ -1,17 +1,21 @@
 // Two quick clicks on the Leveled Reader's next arrow move the book up two levels, and both
-// stay (BL-17486). Saving a level makes Bloom save the book and reload the page so that the
-// level on the book's body is right (EditingModel.EnsureLevelAttrCorrect). A second click
-// while that reload was on its way used to be undone: the restore after the reload read the
-// toolbox settings as they stood before the second click's save, put the tool back one level,
-// and the next save stored that old level over the user's choice.
+// stay, with the page left where it is (BL-17486). Bloom records a new level on the book's
+// body and writes the book (EditingModel.EnsureLevelAttrCorrect). If it reloaded the page to do
+// that, the toolbox would restore the tool from settings that a quick second click's save had
+// not reached yet, putting the level back one step, and the next save would store that old
+// level over the user's choice.
 
 import { expect, test } from "../fixtures/bloomTest";
-import { holdNextRequest, holdNextResponse } from "../helpers/heldRequest";
+import {
+    isEditablePageStillMarked,
+    markEditablePage,
+} from "../helpers/pageThumbnails";
 import {
     getReaderPhase,
     getReaderPhaseCount,
     getSavedReaderPhase,
     makeLeveledBookWithTextPage,
+    stepper,
     waitForLevelToBeRecordedInTheBook,
     waitForReaderPhaseToBeSaved,
 } from "../helpers/readerTools";
@@ -24,7 +28,7 @@ test.use({
     },
 });
 
-test("two quick clicks on the Leveled Reader's next arrow move the book up two levels, and both stay (BL-17486)", async ({
+test("two quick clicks on the Leveled Reader's next arrow move the book up two levels, and both stay, without reloading the page (BL-17486)", async ({
     page,
 }) => {
     const bookFolder = await makeLeveledBookWithTextPage(page);
@@ -36,38 +40,18 @@ test("two quick clicks on the Leveled Reader's next arrow move the book up two l
         "The collection needs at least two levels above the book's for this test.",
     ).toBeGreaterThanOrEqual(target);
 
-    const next = toolboxFrame(page).locator(
-        '[data-testid="leveled-reader-level-next"]',
-    );
-    // The first click's save makes Bloom reload the page, and the toolbox then asks for the
-    // book's toolbox settings again. Holding Bloom's answer puts the second click in the moment
-    // when the settings have been read but the page has not had them yet. Holding the page's
-    // report that it has loaded keeps Bloom in the middle of that reload, so that, as when a
-    // person's quick second click lands there, Bloom stores the second click's level but does
-    // not reload the page for it ("Ignoring save then navigate() request while in Navigating
-    // state").
-    const settings = await holdNextResponse(
-        page,
-        "**/bloom/api/toolbox/settings*",
-    );
-    const pageLoaded = await holdNextRequest(
-        page,
-        "**/bloom/api/editView/pageDomLoaded*",
-    );
-    try {
-        await next.click();
-        await settings.answered;
-        await next.click();
-        await waitForReaderPhaseToBeSaved(page, "leveledReader", target);
-    } finally {
-        await settings.release();
-        await pageLoaded.stop();
-    }
+    await markEditablePage(page);
 
-    // Let the saves and reloads that the clicks started finish before reading where the level
-    // ended up.
+    const next = toolboxFrame(page).locator(stepper("leveledReader", "-next"));
+    await next.click();
+    await next.click();
+    await waitForReaderPhaseToBeSaved(page, "leveledReader", target);
     await waitForLevelToBeRecordedInTheBook(page, bookFolder);
 
+    expect(
+        await isEditablePageStillMarked(page),
+        "Bloom reloaded the page after a change of level. The page already shows the level, and the restore after a reload can undo a quick second click.",
+    ).toBe(true);
     expect(
         await getReaderPhase(page, "leveledReader"),
         `After two clicks on next from level ${start}, the Leveled Reader should show level ${target}.`,

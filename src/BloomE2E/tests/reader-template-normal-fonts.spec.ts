@@ -128,9 +128,8 @@ const makeBookAndReadNormal = async (
     const bookFolder = await makeBookFromTemplate(page, template);
     if (template === "Leveled Reader") {
         // The Leveled Reader opens with the book and restores its level; for a new book Bloom
-        // then saves that level on the body and reloads the page (EditingModel.
-        // EnsureLevelAttrCorrect). Bloom drops an add-page request that arrives during that
-        // reload, so wait it out first.
+        // then saves that level on the body (EditingModel.EnsureLevelAttrCorrect). Wait for
+        // that save before adding a page.
         await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
         await waitForLevelToBeRecordedInTheBook(page, bookFolder);
     }

@@ -96,7 +96,7 @@ test("the Leveled Reader leaves other languages and instruction and quiz pages o
     await goToPage(page, textPage.id);
     await expandReaderTool(page, "leveledReader");
     await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
-    // Typing while Bloom reloads the page for the level would be lost.
+    // Let Bloom finish saving the level on the book's body before typing.
     await waitForLevelToBeRecordedInTheBook(page, bookFolder);
 
     await typeInGroup(page, TEXT_BOX_GROUP, L1, L1_TEXT);

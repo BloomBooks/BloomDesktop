@@ -9,7 +9,6 @@ import { getTheOneReaderToolsModel } from "../readerToolsModel";
 import { removeReaderMarkup } from "../removeReaderMarkup";
 import { LeveledReaderToolControls } from "./LeveledReaderToolControls";
 import { IToolboxSettings } from "../../toolbox";
-import { getSavedToolboxSettingsRequestedAt } from "../../toolboxState";
 
 // This class renders the LeveledReaderToolControls React component
 // in the toolbox, and implements all the functionality/logic needed
@@ -47,19 +46,10 @@ export class LeveledReaderTool extends ToolboxToolReactAdaptor {
     }
 
     private async restoreSettings(settings: IToolboxSettings): Promise<void> {
-        // The settings are the ones getSavedToolboxSettings() holds now, so this is when they
-        // were requested. Read it before the await below, while that is still true.
-        const requestedAt = getSavedToolboxSettingsRequestedAt();
         // This restore supersedes any level still waiting for the settings; see
         // forgetLevelAwaitingSynphony().
         getTheOneReaderToolsModel().forgetLevelAwaitingSynphony();
         await beginInitializeLeveledReaderTool();
-        if (getTheOneReaderToolsModel().hasLevelChangeNewerThan(requestedAt)) {
-            // The user chose a level that these settings may not have, so the tool keeps
-            // showing it rather than going back to an older one. See
-            // hasLevelChangeNewerThan().
-            return;
-        }
         // Despite the type, settings can be undefined/null at runtime when the tool is
         // activated for a book that has no saved leveled-reader settings. Guard before
         // indexing so we fall through to the default-level path instead of throwing an

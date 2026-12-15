@@ -68,7 +68,7 @@ test("the Leveled Reader's figures are right on pages with 0, 1 and 2 text boxes
     await goToPage(page, oneBoxPage.id);
     await expandReaderTool(page, "leveledReader");
     await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
-    // Typing while Bloom reloads the page for the level would be lost.
+    // Let Bloom finish saving the level on the book's body before typing.
     await waitForLevelToBeRecordedInTheBook(page, bookFolder);
 
     const textBoxes = editablePageFrame(page).locator(TEXT_BOX_GROUP);

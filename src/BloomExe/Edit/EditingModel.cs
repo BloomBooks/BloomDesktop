@@ -1840,25 +1840,23 @@ namespace Bloom.Edit
             }
         }
 
+        /// <summary>
+        /// Record the Leveled Reader's level on the book's body, and write the book, staying on the
+        /// page. The page being edited already shows the level: the reader tools put it on the
+        /// page's body as the user changes it (applyBookReaderStateToPage). Reloading the page here
+        /// would make the toolbox restore the tool from settings that a quick second click on the
+        /// level arrows has not reached yet, putting the level back one step (BL-17486).
+        /// </summary>
         private void EnsureLevelAttrCorrect()
         {
-            var currentLevel = _currentlyDisplayedBook.OurHtmlDom.Body.GetAttribute(
-                "data-leveledreaderlevel"
-            );
-            var correctLevel = _currentlyDisplayedBook
-                .LevelToRecordOnBody(_currentlyDisplayedBook.OurHtmlDom)
-                .ToString();
-            if (correctLevel != currentLevel)
-            {
-                MergeCurrentPageThenSave(() =>
-                {
-                    _currentlyDisplayedBook.OurHtmlDom.Body.SetAttribute(
-                        "data-leveledreaderlevel",
-                        correctLevel
-                    );
-                    return _pageSelection.CurrentSelection.Id;
-                });
-            }
+            var book = _currentlyDisplayedBook;
+            var currentLevel = book.OurHtmlDom.Body.GetAttribute("data-leveledreaderlevel");
+            var correctLevel = book.LevelToRecordOnBody(book.OurHtmlDom).ToString();
+            if (correctLevel == currentLevel || CannotSavePage())
+                return;
+            book.OurHtmlDom.Body.SetAttribute("data-leveledreaderlevel", correctLevel);
+            NoteBookChangedOutsideThePage();
+            SaveCurrentPageAndBook();
         }
 
         /// <summary>

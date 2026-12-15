@@ -32,7 +32,6 @@ import {
     offerTool,
     setExpandedTool,
     setEnabledTools,
-    setSavedToolboxSettingsRequestedAt,
     setToolEnabled,
     setToolboxVisible,
     subscribeToToolboxUiState,
@@ -708,40 +707,30 @@ function restoreToolboxSettings() {
     // toolbox or pick a tool while it is in flight, and a snapshot taken on arrival would
     // already contain their choice and so look unchanged, letting the restore overwrite it.
     const stateWhenFetched = captureToolboxStateForRestore();
-    fetchSavedToolboxSettings((settings) => {
+    get("toolbox/settings", (result) => {
+        savedSettings = result.data;
         const pageFrame = getPageIFrame();
         const contentWin = pageFrame.contentWindow;
         if (contentWin && contentWin.document.readyState === "loading") {
             // We can't finish restoring settings until the main document is loaded, so arrange to call the next stage when it is.
             $(contentWin.document).ready((_e) =>
-                restoreToolboxSettingsWhenPageReady(settings, stateWhenFetched),
+                restoreToolboxSettingsWhenPageReady(
+                    result.data,
+                    stateWhenFetched,
+                ),
             );
             return;
         }
         // not loading, we can proceed immediately.
-        restoreToolboxSettingsWhenPageReady(settings, stateWhenFetched);
-    });
-}
-
-/**
- * Get the book's toolbox settings from Bloom into savedSettings, noting when the request went
- * out (see setSavedToolboxSettingsRequestedAt), then hand them to onArrive.
- */
-function fetchSavedToolboxSettings(
-    onArrive: (settings: IToolboxSettings) => void,
-) {
-    const requestedAt = performance.now();
-    get("toolbox/settings", (result) => {
-        savedSettings = result.data;
-        setSavedToolboxSettingsRequestedAt(requestedAt);
-        onArrive(result.data);
+        restoreToolboxSettingsWhenPageReady(result.data, stateWhenFetched);
     });
 }
 
 export function applyToolboxStateToUpdatedPage() {
     // Snapshot before the request, for the reason given in restoreToolboxSettings().
     const stateWhenFetched = captureToolboxStateForRestore();
-    fetchSavedToolboxSettings(() => {
+    get("toolbox/settings", (result) => {
+        savedSettings = result.data;
         // savedSettings["current"] is always set to the last expanded tool for the book,
         // except for new books where it is null. In that case, the default value
         // should be the talking book tool.  (BL-16026)

@@ -57,7 +57,7 @@ test("the Leveled Reader's book figures drop the words of a removed page (Test C
     await goToPage(page, firstPage.id);
     await expandReaderTool(page, "leveledReader");
     await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
-    // Typing while Bloom reloads the page for the level would be lost.
+    // Let Bloom finish saving the level on the book's body before typing.
     await waitForLevelToBeRecordedInTheBook(page, bookFolder);
 
     await typeInGroup(page, GROUP, LANG, FIRST_PAGE_TEXT);
