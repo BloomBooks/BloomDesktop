@@ -862,6 +862,7 @@ export default class OverflowChecker {
             preventOverflowY &&
             OverflowChecker.shouldMeasurePaddingForOverflow(editable)
         ) {
+            const oldPadding = editable.style.paddingBottom;
             editable.style.paddingBottom = "0";
             const measurements =
                 MeasureText.getDescentMeasurementsOfBox(editable);
@@ -870,6 +871,16 @@ export default class OverflowChecker {
             if (excessDescent > 0) {
                 editable.style.paddingBottom =
                     "" + Math.ceil(excessDescent) + "px";
+            }
+            // The box has a new height, so a picture that shares the page's height with it (the front
+            // cover's, below the title) has more or less room than it was fitted to. While canvas
+            // element editing is suspended, the bloom-canvas may not have its usual size; resuming
+            // refits the pictures.
+            if (
+                editable.style.paddingBottom !== oldPadding &&
+                theOneCanvasElementManager.isCanvasElementEditingOn
+            ) {
+                theOneCanvasElementManager.adjustAfterContainerResize();
             }
         }
 

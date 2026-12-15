@@ -18,7 +18,11 @@ import {
 } from "../fixtures/launchBloom";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { waitForCollectionReady } from "./collection";
-import type { IFontChooserPlace } from "./fontChooser";
+import {
+    chooseFont,
+    openFontList,
+    type IFontChooserPlace,
+} from "./fontChooser";
 import {
     confirmLanguageChooser,
     pickLanguageInChooser,
@@ -1176,21 +1180,20 @@ export async function getCollectionSettingsLanguageFont(
 
 /**
  * Choose `font` as the Default Font of one language on the Languages page, as a person does by
- * opening its font list and clicking the font, and return once the list shows it. Fails naming the
- * fonts offered when there is no such font. Nothing is saved until OK.
+ * opening its font list and clicking the font, and return once the list shows it and has closed.
+ * Fails when the list has no such font. Nothing is saved until OK.
  */
 export async function chooseCollectionSettingsLanguageFont(
     page: Page,
     heading: string,
     font: string,
 ): Promise<void> {
-    await expectLanguageGroup(page, heading);
-    await chooseInList(
-        page,
-        languageFontList(page, heading),
-        `${heading}: Default Font`,
-        font,
-    );
+    // openFontList opens the list again when the fonts' arrival shuts it.
+    const place = await collectionSettingsFontChooser(page, heading);
+    const menusBeforeOpening = await countMenus(page);
+    await openFontList(page, place);
+    await chooseFont(page, font, place);
+    await waitForListToClose(page, menusBeforeOpening);
 }
 
 /**
