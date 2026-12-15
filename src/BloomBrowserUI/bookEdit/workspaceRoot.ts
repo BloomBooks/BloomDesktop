@@ -60,7 +60,11 @@ export interface IWorkspaceExports {
     ): void;
     showAboutDialogFromWorkspaceRoot(): void;
     showBookSettingsDialog(initiallySelectedPageKey?: string): void;
-    showImageGalleryDialog(img: HTMLElement, searchLang: string): void;
+    showImageGalleryDialog(
+        img: HTMLElement,
+        searchLang: string,
+        uiLang: string,
+    ): void;
     openAiImageEditor(target: IAiImageEditorTarget): void;
 }
 
@@ -369,8 +373,9 @@ export function showRegistrationDialogFromWorkspaceRoot() {
 export function showImageGalleryDialog(
     img: HTMLElement,
     searchLang: string,
+    uiLang: string,
 ): void {
-    doShowImageGalleryDialog(img, searchLang);
+    doShowImageGalleryDialog(img, searchLang, uiLang);
 }
 
 const updateWorkspaceUrlParam = (name: string, value: string): void => {

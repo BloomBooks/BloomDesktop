@@ -44,7 +44,10 @@ const kGallerySourceSetting = "ImageGallerySource";
 
 const ImageGalleryDialog: React.FunctionComponent<{
     img: HTMLElement;
+    // The language for sources that have a search language menu.
     searchLang: string;
+    // The language for sources that have no such menu, such as Pixabay.
+    uiLang: string;
 }> = (props) => {
     const [open, setOpen] = useState(true);
     // Keys are loaded from Bloom's per-user service key store before the gallery is
@@ -285,6 +288,7 @@ const ImageGalleryDialog: React.FunctionComponent<{
                         onCancel={handleClose}
                         localCollectionsBaseUrl={localCollectionsBaseUrl}
                         lang={props.searchLang}
+                        uiLang={props.uiLang}
                         initialProviderKeys={providerKeys}
                         initialProviderId={initialProviderId}
                         primaryColor={kBloomBlue}
@@ -337,8 +341,13 @@ const ImageGalleryDialog: React.FunctionComponent<{
 export function showImageGalleryDialog(
     img: HTMLElement,
     searchLang: string,
+    uiLang: string,
 ): void {
     ShowEditViewDialog(
-        <ImageGalleryDialog img={img} searchLang={searchLang} />,
+        <ImageGalleryDialog
+            img={img}
+            searchLang={searchLang}
+            uiLang={uiLang}
+        />,
     );
 }

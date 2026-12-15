@@ -404,41 +404,45 @@ export function doImageCommand(
     } else {
         // The gallery dialog holds a direct JS reference to img, so no temporary id
         // is needed and requestPageContent cannot capture a stale attribute.
-        getImageSearchLanguage().then((searchLang) => {
-            getWorkspaceBundleExports().showImageGalleryDialog(img, searchLang);
+        getImageSearchLanguages().then(({ searchLang, uiLang }) => {
+            getWorkspaceBundleExports().showImageGalleryDialog(
+                img,
+                searchLang,
+                uiLang,
+            );
         });
     }
 }
 
 /**
- * Returns the preferred image search language, mirroring the old WinForms logic:
- *   1. Settings.Default.ImageSearchLanguage (explicit user choice)
- *   2. Settings.Default.UserInterfaceLanguage stripped to its primary subtag
- *   3. "en" as a final fallback
+ * Returns the languages to search for images in.
+ * uiLang, for sources with no search language menu (such as Pixabay), is the primary subtag of
+ * the UI language.
+ * searchLang, for sources with such a menu, is the language the user last chose in it, or uiLang
+ * if they never have.
  */
-async function getImageSearchLanguage(): Promise<string> {
+async function getImageSearchLanguages(): Promise<{
+    searchLang: string;
+    uiLang: string;
+}> {
+    const [uiLanguageTag, chosenLang] = await Promise.all([
+        getUserSettingIfAvailable("UserInterfaceLanguage"),
+        getUserSettingIfAvailable("ImageSearchLanguage"),
+    ]);
+    const uiLang = uiLanguageTag?.split(/[-_]/)[0] || "en";
+    return { searchLang: chosenLang || uiLang, uiLang };
+}
+
+// The value of a user setting, or undefined if we can't get it.
+async function getUserSettingIfAvailable(
+    settingName: string,
+): Promise<string | undefined> {
     try {
-        const r = await getAsync(
-            "app/userSetting?settingName=ImageSearchLanguage",
-        );
-        const lang = r?.data?.settingValue as string;
-        if (lang) return lang;
+        const r = await getAsync(`app/userSetting?settingName=${settingName}`);
+        return r?.data?.settingValue;
     } catch {
-        // fall through
+        return undefined;
     }
-    try {
-        const r = await getAsync(
-            "app/userSetting?settingName=UserInterfaceLanguage",
-        );
-        const lang = r?.data?.settingValue as string;
-        if (lang) {
-            const idx = lang.search(/[-_]/);
-            return idx > 0 ? lang.substring(0, idx) : lang;
-        }
-    } catch {
-        // fall through
-    }
-    return "en";
 }
 
 // Handles the "change image" flow for GIF elements: picks a file via C# and applies it.
