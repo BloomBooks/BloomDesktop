@@ -10,6 +10,7 @@
 
 import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import {
     addCanvasPageWithElement,
@@ -88,7 +89,7 @@ for (const { item, what } of kButtons) {
         page,
         step,
     }) => {
-        test.setTimeout(240000);
+        test.setTimeout(slowed(240000));
         await makeBookFromTemplate(page, "Basic Book");
         const errors = watchForScriptErrors(page);
         try {
