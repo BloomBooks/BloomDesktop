@@ -4829,7 +4829,7 @@ namespace Bloom.Book
                     )
                 )
                 {
-                    var importedPage = (SafeXmlElement)printingDom.RawDom.ImportNode(pageDiv, true);
+                    var importedPage = ImportPageIntoFolio(printingDom, pageDiv);
 
                     if (!String.IsNullOrWhiteSpace(importedPage.GetAttribute("data-page-number")))
                     {
@@ -4863,6 +4863,23 @@ namespace Bloom.Book
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// A copy, in the folio's printing document, of a page from one of the folio's books, with an
+        /// id of its own. A folio prints all its books in one document, and pages of two books can
+        /// share an id (Duplicate Book copies the folder, and so does copying a book by hand). In one
+        /// document a bubble's url(#id) fill finds the first gradient with its id, which could be the
+        /// other book's; SetupIdAndLineage renames the bubble drawing's ids along with the page's.
+        /// </summary>
+        internal static SafeXmlElement ImportPageIntoFolio(
+            HtmlDom printingDom,
+            SafeXmlElement pageDiv
+        )
+        {
+            var importedPage = (SafeXmlElement)printingDom.RawDom.ImportNode(pageDiv, true);
+            BookStarter.SetupIdAndLineage(null, importedPage);
+            return importedPage;
         }
 
         private SafeXmlElement GetLastPageForInsertingNewContent(HtmlDom printingDom)

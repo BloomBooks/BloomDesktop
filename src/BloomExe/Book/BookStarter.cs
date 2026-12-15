@@ -888,6 +888,7 @@ namespace Bloom.Book
         internal static void RenameComicalSvgIdsForPage(SafeXmlElement pageDiv)
         {
             var pageId = pageDiv.GetAttribute("id");
+            // The classes are kComicalGeneratedClass and kComicalAlternateClass in canvasElementConstants.ts.
             foreach (
                 SafeXmlElement svg in pageDiv.SafeSelectNodes(
                     ".//*[@class='comical-generated' or @class='comical-alternate']"

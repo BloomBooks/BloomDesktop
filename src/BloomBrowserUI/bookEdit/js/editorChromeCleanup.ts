@@ -1,3 +1,8 @@
+import {
+    kComicalAlternateClass,
+    kComicalGeneratedClass,
+} from "../toolbox/canvas/canvasElementConstants";
+
 // Strip, from a CLONE of the .bloom-page element, the chrome that only exists because the page is
 // being edited -- so that what we hand C# is the page, not the editor.
 //
@@ -86,7 +91,7 @@ function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
     let idsKeptOnPage = 0;
     for (const svg of Array.from(
         clonedPage.querySelectorAll(
-            "svg.comical-generated, svg.comical-alternate",
+            `svg.${kComicalGeneratedClass}, svg.${kComicalAlternateClass}`,
         ),
     )) {
         const elementsInSvg = Array.from(svg.querySelectorAll("*"));

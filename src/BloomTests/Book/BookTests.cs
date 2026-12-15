@@ -2368,6 +2368,48 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void ImportPageIntoFolio_BookAndItsDuplicate_EachBubbleKeepsItsOwnGradient()
+        {
+            // Duplicate Book copies the folder, so a book and its duplicate have pages with the same
+            // id, and so the same bubble-drawing ids, though the duplicate's gradient was changed.
+            const string pageId = "dc90dbe0-7584-4d9f-bc06-0e0326060054";
+            const string drawingId = "comical-" + pageId + "-1";
+            SafeXmlElement BookPage(string bottomColor)
+            {
+                var book = new HtmlDom(
+                    $"<html><body><div class='bloom-page' id='{pageId}'><div class='bloom-canvas'>"
+                        + "<svg class='comical-generated'><defs>"
+                        + $"<linearGradient id='{drawingId}'><stop offset='1' stop-color='{bottomColor}'/></linearGradient>"
+                        + "</defs>"
+                        + $"<path d='M0,0h1v1z' fill='url(#{drawingId})'/>"
+                        + "</svg></div></div></body></html>"
+                );
+                return (SafeXmlElement)book.RawDom.SelectSingleNode("//div[@class='bloom-page']");
+            }
+            var folio = new HtmlDom("<html><body></body></html>");
+
+            var pages = new[] { BookPage("#dfb28b"), BookPage("#4a90d9") }
+                .Select(page => Bloom.Book.Book.ImportPageIntoFolio(folio, page))
+                .ToArray();
+
+            var gradientIds = pages
+                .Select(page =>
+                    (
+                        (SafeXmlElement)page.SafeSelectNodes(".//linearGradient").First()
+                    ).GetAttribute("id")
+                )
+                .ToArray();
+            Assert.That(gradientIds[0], Is.Not.EqualTo(gradientIds[1]));
+            for (var i = 0; i < pages.Length; i++)
+                Assert.That(
+                    ((SafeXmlElement)pages[i].SafeSelectNodes(".//path").First()).GetAttribute(
+                        "fill"
+                    ),
+                    Is.EqualTo($"url(#{gradientIds[i]})")
+                );
+        }
+
+        [Test]
         public void DuplicatePage_WithAudio_CopiesAudioAndAssignsNewId()
         {
             var book = CreateBook(); // has pages from  BookTestsBase.GetThreePageDom()
