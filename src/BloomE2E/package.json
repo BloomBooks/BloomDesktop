@@ -16,7 +16,7 @@
         "test:scripts": "node --test scripts/checkTimeouts.test.mjs scripts/checkCpSync.test.mjs"
     },
     "devDependencies": {
-        "@playwright/test": "1.56.1",
+        "@playwright/test": "1.60.0",
         "@types/node": "24.13.0",
         "typescript": "6.0.3"
     },
