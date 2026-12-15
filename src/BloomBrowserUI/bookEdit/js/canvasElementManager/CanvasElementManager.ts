@@ -3167,7 +3167,8 @@ export class CanvasElementManager {
      * drag runs on its panes: convert a legacy background image to a canvas element if
      * needed, then rescale every canvas element to the size the bloom-canvas has now.
      * Table editing calls this when a cell changes size, because a cell's picture must
-     * follow the cell the way an origami image follows its pane.
+     * follow the cell the way an origami image follows its pane. OverflowChecker calls it
+     * when the padding it gives a title changes how much room the front cover's picture has.
      *
      * The rescale only touches canvas elements that already have a position. A background
      * image whose bloom-canvas had no size when it was created never got one (see the

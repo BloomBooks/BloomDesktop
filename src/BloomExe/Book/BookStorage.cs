@@ -5195,10 +5195,12 @@ namespace Bloom.Book
 
             var hadLegacyCoverSetting =
                 BookInfo.AppearanceSettings.TryGetBooleanPropertyValue(
-                    "coverIsImage",
+                    AppearanceSettings.kLegacyCoverIsImageKey,
                     out var legacyCoverSettingValue
                 ) && legacyCoverSettingValue;
-            BookInfo.AppearanceSettings.Properties.Remove("coverIsImage");
+            BookInfo.AppearanceSettings.Properties.Remove(
+                AppearanceSettings.kLegacyCoverIsImageKey
+            );
 
             if (hadLegacyCoverSetting)
             {
