@@ -13,18 +13,13 @@
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
-    editBook,
     getContentPages,
     getPages,
     getShownPageId,
     makeBookFromTemplate,
-    waitForEditTabSettled,
+    reopenBookAsIfAnOlderBloomSavedIt,
 } from "../helpers/bookMaking";
-import {
-    makeBookLookOlder,
-    readPageLayoutUpdateLevel,
-    waitForPageLayoutUpdateRecorded,
-} from "../helpers/pageLayoutUpdate";
+import { waitForPageLayoutUpdateRecorded } from "../helpers/pageLayoutUpdate";
 import { deliverLatePageThumbnailClick } from "../helpers/pageList";
 import { selectPage, waitForEditablePage } from "../helpers/pageThumbnails";
 import { openPublishDestinationScreen } from "../helpers/publish";
@@ -44,14 +39,11 @@ test("a page click handled after leaving Edit is shown on return, and leaving Pu
     // Publish runs the page layout update, which is what loads every page off-screen, only for a
     // book that needs it. A book an older Bloom saved needs it, and the Edit tab showing it one
     // page at a time leaves the update for Publish.
-    await switchTab(firstPage, "collection");
-    const page = await bloomApp.restart(() => makeBookLookOlder(bookFolder));
-    await editBook(page, bookFolder);
-    await waitForEditTabSettled(page);
-    expect(
-        readPageLayoutUpdateLevel(bookFolder),
-        "test setup: the book should still need the page layout update",
-    ).toBe("missing");
+    const page = await reopenBookAsIfAnOlderBloomSavedIt(
+        firstPage,
+        bloomApp,
+        bookFolder,
+    );
     const [contentPage] = await getContentPages(page);
     const [cover] = await getPages(page);
     expect(
