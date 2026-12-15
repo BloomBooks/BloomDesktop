@@ -365,6 +365,30 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void SaveForPageChanged_HtmlFileGoneButFolderStillThere_DoesNotUseAnEmptyPath()
+        {
+            // BL-17513: something outside Bloom (such as OneDrive) removed the open book's files and
+            // left its folder. Saving the page then passed an empty path to FileStream.
+            var storage = GetInitialStorageWithCustomHtml(
+                "<html><head></head><body><div class='bloom-page' id='page1'><div class='marginBox'><p>old text</p></div></div></body></html>"
+            );
+            var page = (SafeXmlElement)storage.Dom.SelectSingleNode("//div[@id='page1']");
+            page.SelectSingleNode(".//p").InnerText = "new text";
+            storage.SaveForPageChanged("page1", page);
+            Assert.That(
+                RobustFile.ReadAllText(_bookPath),
+                Does.Contain("new text"),
+                "test setup: the page should save while the book's file is there"
+            );
+
+            foreach (var file in Directory.GetFiles(_folder.Path))
+                RobustFile.Delete(file);
+            Assert.That(Directory.Exists(_folder.Path), "test setup: the folder should remain");
+
+            Assert.That(() => storage.SaveForPageChanged("page1", page), Throws.Nothing);
+        }
+
+        [Test]
         public void Save_HasEmptyParagraphs_RetainsEmptyParagraphs()
         {
             var pattern = "<p></p><p></p><p>a</p><p></p><p>b</p>";
