@@ -94,6 +94,16 @@ const getPageWindow = (): Window | undefined => {
     return iframe?.contentWindow ?? undefined;
 };
 
+// Loads a page into a new body, as navigating to it does. SetupIFrameFromHtml keeps the body
+// element and replaces only what is in it, so the tool would see the same page set up again.
+function loadPageIntoNewBody(bodyContentHtml: string): HTMLElement {
+    const pageDocument = getPageWindow()!.document;
+    const newBody = pageDocument.createElement("body");
+    newBody.innerHTML = bodyContentHtml;
+    pageDocument.documentElement.replaceChild(newBody, pageDocument.body);
+    return newBody;
+}
+
 // The audio highlights are registered in the page iframe's document when there is one.
 const getPseudoHighlightsRegistry = (): FakeHighlightRegistry => {
     return getHighlightRegistry(getPageWindow() ?? globalThis.window);
@@ -1985,15 +1995,7 @@ describe("audio recording tests", () => {
             const recording = await pressNextOnPage1(false);
             const oldBody = recording.getPageDocBody();
 
-            // SetupIFrameFromHtml keeps the body element and replaces only what is in it, so
-            // load the page into a new body instead, as navigating to it does.
-            const pageDocument = getPageWindow()!.document;
-            const newBody = pageDocument.createElement("body");
-            newBody.innerHTML = twoSentencePage(1);
-            pageDocument.documentElement.replaceChild(
-                newBody,
-                pageDocument.body,
-            );
+            const newBody = loadPageIntoNewBody(twoSentencePage(1));
             expect(recording.getPageDocBody()).toBe(newBody);
             expect(newBody).not.toBe(oldBody);
 
@@ -2067,6 +2069,19 @@ describe("audio recording tests", () => {
             await recording.handleNewPageReady();
 
             expect(recording.getCurrentTextBox(false) ?? null).toBeNull();
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(false);
+        });
+
+        // BL-17490: navigating to another page loads it into a new body, which leaves the
+        // highlight in the previous page's detached document. The tool must not go on treating
+        // that page's box as the current one.
+        it("is false on a page with no text box, after navigating from a page whose box had the cursor", async () => {
+            const { recording } = await startOnTwoLanguagePage();
+
+            loadPageIntoNewBody('<div class="bloom-imageContainer"></div>');
+            await recording.handleNewPageReady();
+
+            expect(recording.getCurrentTextBox(false)).toBeNull();
             expect(recording.uiState.cursorIsInRecordableBox).toBe(false);
         });
     });
