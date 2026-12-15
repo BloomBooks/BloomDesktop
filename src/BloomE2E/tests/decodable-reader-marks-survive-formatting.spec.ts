@@ -23,7 +23,7 @@ import {
 } from "../helpers/readerToolsPacks";
 import {
     chooseSelectionTextColor,
-    clickSelectionToolbarButton,
+    toggleSelectionFormatting,
 } from "../helpers/selectionToolbar";
 
 test.use({
@@ -67,12 +67,16 @@ const kSteps: IFormattingStep[] = [
     },
     {
         action: "the toolbar's Superscript button",
-        run: (page) => clickSelectionToolbarButton(page, "superscript"),
+        run: async (page) => {
+            await toggleSelectionFormatting(page, "superscript");
+        },
         selector: "sup",
     },
     {
         action: "the toolbar's Bold button, on bold text",
-        run: (page) => clickSelectionToolbarButton(page, "bold"),
+        run: async (page) => {
+            await toggleSelectionFormatting(page, "bold");
+        },
         selector: "strong, b",
         none: true,
     },

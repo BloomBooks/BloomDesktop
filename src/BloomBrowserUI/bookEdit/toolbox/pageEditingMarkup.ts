@@ -402,7 +402,9 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
         // An editor action may leave the selection anchored on the .bloom-editable itself, by
         // child offsets, rather than in the text: Remove Formatting over the whole text does. Its
         // markup is still owed, so for an editor action the anchor may be the box itself.
-        const editableDiv = getEditableHoldingSelection(anchor, isEditorAction);
+        const editableDiv = isEditorAction
+            ? ($(anchor).closest(".bloom-editable")[0] ?? null)
+            : getEditableHoldingSelection(anchor);
         // In 3.9, this is null when you press backspace in an empty box; the selection.anchorNode is itself a .bloom-editable, so
         // presumably we could adjust the above query to still get the div it's looking for.
         if (editableDiv) {
@@ -585,17 +587,11 @@ function getPageSelection(): Selection | null {
     return page?.contentWindow?.getSelection() ?? null;
 }
 
-// The .bloom-editable that holds the given node of a selection, if any. When the node may be
-// the box itself (nodeMayBeTheBox), a .bloom-editable node counts as holding itself.
+// The .bloom-editable that holds the given node of a selection, if any.
 function getEditableHoldingSelection(
     node: Node | null | undefined,
-    nodeMayBeTheBox = false,
 ): HTMLElement | null {
-    if (!node) return null;
-    const holders = nodeMayBeTheBox
-        ? $(node).closest(".bloom-editable")
-        : $(node).parents(".bloom-editable");
-    return holders[0] ?? null;
+    return node ? ($(node).parents(".bloom-editable")[0] ?? null) : null;
 }
 
 function RemoveNonPTags(editableDivHtml: string): string {

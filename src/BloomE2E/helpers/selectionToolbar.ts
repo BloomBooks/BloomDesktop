@@ -197,18 +197,6 @@ export async function clickRemoveFormattingButton(page: Page): Promise<void> {
 }
 
 /**
- * Click one of the selection toolbar's formatting buttons (B, I, U or superscript) and return
- * without waiting for anything. Something must be selected, so that the toolbar is showing. For a
- * caller that checks what the click did to the page rather than the button's own state.
- */
-export async function clickSelectionToolbarButton(
-    page: Page,
-    button: SelectionToolbarButton,
-): Promise<void> {
-    await toolbarButton(editablePageFrame(page), button).click();
-}
-
-/**
  * Click one of the selection toolbar's formatting buttons (B, I, U or superscript), which turns
  * that formatting on for the selected text if it was off and off if it was on. Something must be
  * selected, so that the toolbar is showing. Returns the new state.
