@@ -10,7 +10,7 @@ import {
 import { Span } from "../../../../react_components/l10nComponents";
 import BloomButton from "../../../../react_components/bloomButton";
 import { css } from "@emotion/react";
-import { isReaderToolEnabledOnCurrentPage } from "../readerToolPageState";
+import { useIsBookAReader } from "../bookReaderKinds";
 import { DataWord } from "../libSynphony/bloomSynphonyExtensions";
 import { useL10n } from "../../../../react_components/l10nHooks";
 import {
@@ -337,9 +337,7 @@ const SortedStageWords: FunctionComponent<{
 
 export const DecodableReaderToolControls: FunctionComponent = () => {
     const model = getTheOneReaderToolsModel();
-    const [showTool, setShowTool] = useState<boolean>(
-        isReaderToolEnabledOnCurrentPage(false),
-    );
+    const showTool = useIsBookAReader(false);
 
     const [, forceUpdate] = useReducer((x) => x + 1, 0);
 
@@ -504,10 +502,7 @@ export const DecodableReaderToolControls: FunctionComponent = () => {
                                 Generate Report
                             </BloomButton>
                         )}
-                    <ReaderToolSwitch
-                        isForLeveled={false}
-                        changeDisplayFunc={() => setShowTool((prev) => !prev)}
-                    />
+                    <ReaderToolSwitch isForLeveled={false} />
                     {showTool && (
                         <ReaderSetupButton
                             isForLeveled={false}

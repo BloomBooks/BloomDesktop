@@ -10,6 +10,7 @@ import $ from "jquery";
 import { isLongPressEvaluating } from "../longPressShared";
 import type { ToolBox } from "./toolbox";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import { getPageIFrame } from "../../utils/shared";
 import {
     boxParticipatesInMarkup,
     restoreAndResaveSelectionForMarkup,
@@ -328,6 +329,13 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
     // until 500ms after the user stops typing. Also, if we find that the selection state is
     // (perhaps temporarily) invalid for doing the markup, we'll try again a few times with a
     // shorter delay, and if it still isn't valid, we'll just give up until the next keyup or paste.
+    //
+    // The box being edited is noted now, not when mainTask runs: by then the user may have
+    // clicked into another box, or opened the Format dialog, and it is the box they edited whose
+    // markup has to catch up (BL-17462).
+    const boxBeingEdited = getEditableHoldingSelection(
+        getPageSelection()?.anchorNode,
+    );
     const mainTask = async (remainingRetries: number) => {
         const page: HTMLIFrameElement = <HTMLIFrameElement>(
             parent.window.document.getElementById("page")
@@ -391,16 +399,10 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
         // actual html out from under them to add/remove markup. That job — and the known tradeoff
         // in how it is currently done — now lives in markupSelectionPreservation.ts, so that it can
         // be reimplemented without touching this pipeline. See BL-6681.
-        const selNode = selection ? selection.anchorNode : null;
         // An editor action may leave the selection anchored on the .bloom-editable itself, by
         // child offsets, rather than in the text: Remove Formatting over the whole text does. Its
         // markup is still owed, so for an editor action the anchor may be the box itself.
-        let editableDiv: HTMLElement | null = null;
-        if (selNode && isEditorAction) {
-            editableDiv = $(selNode).closest(".bloom-editable")[0];
-        } else if (selNode) {
-            editableDiv = $(selNode).parents(".bloom-editable")[0];
-        }
+        const editableDiv = getEditableHoldingSelection(anchor, isEditorAction);
         // In 3.9, this is null when you press backspace in an empty box; the selection.anchorNode is itself a .bloom-editable, so
         // presumably we could adjust the above query to still get the div it's looking for.
         if (editableDiv) {
@@ -484,7 +486,11 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
                         savedSelection = resaved;
 
                         const actualUpdateFunc =
-                            await runningTool.updateMarkupAsync();
+                            await runningTool.updateMarkupAsync(
+                                boxBeingEdited?.isConnected
+                                    ? boxBeingEdited
+                                    : editableDiv,
+                            );
                         if (
                             keydownEventCounter ===
                             counterValueThatIdentifiesThisKeyDown
@@ -513,10 +519,10 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
                 // Not covered by a unit test: the pieces are (cleanUpNbsps in pageEditingMarkupSpec.ts,
                 // which now checks that it leaves the text nodes alone when it has nothing to
                 // convert; the highlight primitives in textHighlightManagerSpec.ts), but the
-                // *ordering* between them is only exercised by running handlePageEditing, and
-                // that needs a live ckeditor instance on the editable div plus the parent
-                // window's "page" iframe and a real Selection - none of which we can stand up in
-                // jsdom. So if you reorder anything in here, test it by typing in a Leveled
+                // *ordering* between them is only exercised by running handlePageEditing on real
+                // text, with ckeditor's caret bookmarks in it, which jsdom cannot provide
+                // (pageEditingMarkupEditedBoxSpec.ts drives handlePageEditing with ckeditor stubbed
+                // out). So if you reorder anything in here, test it by typing in a Leveled
                 // Reader book and watching the over-long sentences stay highlighted.
                 if (runningTool && !runningTool.isUpdateMarkupAsync()) {
                     // Note, the updateMarkup routine must be sure to use the result of
@@ -570,6 +576,26 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
               )
             : 500,
     );
+}
+
+// The selection in the page being edited, or null when there is no page frame.
+function getPageSelection(): Selection | null {
+    // getPageIFrame() is typed non-null but can be null (see its comment).
+    const page = getPageIFrame() as HTMLIFrameElement | null;
+    return page?.contentWindow?.getSelection() ?? null;
+}
+
+// The .bloom-editable that holds the given node of a selection, if any. When the node may be
+// the box itself (nodeMayBeTheBox), a .bloom-editable node counts as holding itself.
+function getEditableHoldingSelection(
+    node: Node | null | undefined,
+    nodeMayBeTheBox = false,
+): HTMLElement | null {
+    if (!node) return null;
+    const holders = nodeMayBeTheBox
+        ? $(node).closest(".bloom-editable")
+        : $(node).parents(".bloom-editable");
+    return holders[0] ?? null;
 }
 
 function RemoveNonPTags(editableDivHtml: string): string {

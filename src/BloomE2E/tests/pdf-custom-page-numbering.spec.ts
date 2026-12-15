@@ -36,6 +36,7 @@ import {
 } from "../helpers/pdfPrint";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "pdf-custom-page-numbering", languages: ["en"] },
@@ -123,7 +124,7 @@ test("a PDF numbers its pages in the collection's Page Numbering Style [Test Cas
     bloomApp,
     step,
 }) => {
-    test.setTimeout(480000);
+    test.setTimeout(slowed(480000));
 
     // The Settings helpers find the dialog's pages and rows by their English names. Switching the
     // UI language can replace the shell page, so the page is read from bloomApp after it.

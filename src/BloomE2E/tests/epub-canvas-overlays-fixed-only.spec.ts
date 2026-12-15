@@ -45,6 +45,7 @@ import {
     getPageLayout,
 } from "../helpers/pageLayout";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -72,7 +73,7 @@ test("a book with canvas overlays publishes only as a fixed-mode ePUB that shows
     page,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     await step(
         "Make a book with no overlays and set its ePUB mode to Flowable",

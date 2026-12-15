@@ -3,9 +3,17 @@
     "private": true,
     "version": "0.0.0",
     "type": "module",
+    "devEngines": {
+        "runtime": {
+            "name": "node",
+            "version": "24.16.0",
+            "onFail": "download"
+        }
+    },
     "scripts": {
         "test": "playwright test",
-        "typecheck": "tsc --noEmit"
+        "typecheck": "tsc --noEmit && node scripts/checkTimeouts.mjs && node scripts/checkCpSync.mjs",
+        "test:scripts": "node --test scripts/checkTimeouts.test.mjs scripts/checkCpSync.test.mjs"
     },
     "devDependencies": {
         "@playwright/test": "1.56.1",

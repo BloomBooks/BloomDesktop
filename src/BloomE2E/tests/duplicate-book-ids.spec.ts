@@ -29,6 +29,7 @@ import {
     isSelectedBookSaveable,
 } from "../helpers/teamCollection";
 import { switchTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 // Team Collections need a tier above Basic and their experimental feature.
 test.use({
@@ -53,7 +54,7 @@ function copyBookFolderLikeExplorer(bookFolder: string, copyName: string) {
         fs.existsSync(copy),
         `Sanity check: there is no ${copyName} folder yet`,
     ).toBe(false);
-    fs.cpSync(bookFolder, copy, { recursive: true, preserveTimestamps: true });
+    copyFolder(bookFolder, copy, { preserveTimestamps: true });
     expect(
         readBookId(copy),
         "Sanity check: the copy has the original's ID before Bloom sees it",

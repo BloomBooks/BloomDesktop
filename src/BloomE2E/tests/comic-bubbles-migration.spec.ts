@@ -48,6 +48,7 @@ import {
     isDrawingClearAt,
     readBubbleFamilySpec,
 } from "../helpers/speechBubbleTail";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -289,7 +290,7 @@ async function readElementsOnceFitted(
                         ).length,
                 ),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom should finish fitting the text boxes of ${where} to their text`,
             },
         )
@@ -517,7 +518,7 @@ async function expectHandlesWhereTheElementIs(
         ).toBe(true);
         await expect
             .poll(() => getHandleDrawingAt(page, tail.tipX, tail.tipY), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `the tail tip handle of the selected bubble on ${where} should be drawn where its tip is`,
             })
             .not.toBe("none");
@@ -529,7 +530,7 @@ for (const book of kBooks) {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         let folder = "";
         await step("Download the book from Bloom Library", async () => {
@@ -560,7 +561,7 @@ for (const book of kBooks) {
                 await selectPage(page, old.id);
                 await expect
                     .poll(() => canvasElements(page).count(), {
-                        timeout: 30000,
+                        timeout: slowed(30000),
                         message: `${where} should show its bubbles as canvas elements`,
                     })
                     .toBeGreaterThan(0);

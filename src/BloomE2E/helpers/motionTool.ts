@@ -5,6 +5,7 @@ import type { Frame, Page } from "@playwright/test";
 import { expect } from "../fixtures/bloomTest";
 import { editablePageFrame } from "./bookMaking";
 import { toolboxFrame } from "./toolbox";
+import { slowed } from "../fixtures/slowMode";
 
 /** The Motion tool's Preview button; it carries the class "playing" while a preview plays. */
 const kPreviewButton = "#motion-preview";
@@ -25,7 +26,7 @@ export async function waitForMotionOnPage(page: Page): Promise<void> {
             ".bloom-canvas[data-initialrect][data-finalrect]",
         ),
         "The Motion tool never set up motion for the picture on this page (data-initialrect and data-finalrect on its bloom-canvas). It has to be open, and the page has to have a picture.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
 }
 
 /** One thing that one of the toolbox's media elements did during a Motion preview. */
@@ -124,18 +125,18 @@ export async function playMotionPreview(
     }, kAnimationPreview);
 
     const button = toolbox.locator(kPreviewButton);
-    await button.waitFor({ state: "visible", timeout: 30000 });
+    await button.waitFor({ state: "visible", timeout: slowed(30000) });
     await button.click();
     await expect(
         button,
         "The Motion tool's Preview never started playing.",
-    ).toHaveClass(/\bplaying\b/, { timeout: 30000 });
+    ).toHaveClass(/\bplaying\b/, { timeout: slowed(30000) });
     // The tool stops the preview by itself a second after the page's narration would have ended
     // (calculateDuration), and takes "playing" off the button then.
     await expect(
         button,
         "The Motion tool's Preview never finished.",
-    ).not.toHaveClass(/\bplaying\b/, { timeout: 120000 });
+    ).not.toHaveClass(/\bplaying\b/, { timeout: slowed(120000) });
     return toolbox.evaluate(
         () =>
             (window as unknown as { e2eMotionPreview: IMotionPreviewEvent[] })
@@ -388,7 +389,7 @@ export async function waitForMotionToFinish(
                 );
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The picture on page ${pageId} never reached the end rectangle of its pan and zoom.`,
             },
         )

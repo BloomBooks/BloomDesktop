@@ -153,7 +153,7 @@ public static class WebView2Processes
     /// which one Doctor sees a handful in its life.
     /// </summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<
-        string,
+        ProcessIdentity,
         string
     > _commandLines = new();
 
@@ -170,11 +170,8 @@ public static class WebView2Processes
     /// A command line cannot change while a process lives, so asking once is not merely cheaper, it is the
     /// correct number of times to ask.
     /// </summary>
-    public static string ReadCommandLine(int processId, DateTime startedAt) =>
-        _commandLines.GetOrAdd(
-            $"{processId}@{startedAt.Ticks}",
-            _ => AskWmiForCommandLine(processId)
-        );
+    public static string ReadCommandLine(ProcessIdentity bloom) =>
+        _commandLines.GetOrAdd(bloom, _ => AskWmiForCommandLine(bloom.Id));
 
     /// <summary>The uncached query. See <see cref="ReadCommandLine"/> for why nothing should call this twice
     /// for one process.</summary>

@@ -46,6 +46,7 @@ import {
     scrollFormatGearIntoView,
     showFormatDialogTab,
 } from "../helpers/formatDialog";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "font-chooser", languages: ["en"] },
@@ -121,7 +122,7 @@ test.describe("Font chooser", () => {
     test("builds a book, opens the Format dialog for a text box, and finds a font of each kind", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await addPage(page, "Basic Text & Image");
         const [textPage] = await getContentPages(page);

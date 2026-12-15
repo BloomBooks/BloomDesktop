@@ -368,7 +368,16 @@ namespace Bloom.web.controllers
             );
             if (String.IsNullOrEmpty(chosenFilename))
                 return;
-            _collectionModel.MakeSingleBookBloomPack(chosenFilename, book.Storage.FolderPath);
+            // A book whose page layout has changed is brought up to date before it leaves Bloom.
+            BookProcessor.UpdateChangedPageLayoutThen(
+                book,
+                _webSocketServer,
+                () =>
+                    _collectionModel.MakeSingleBookBloomPack(
+                        chosenFilename,
+                        book.Storage.FolderPath
+                    )
+            );
         }
 
         public string GetOutputFileOutsideBookFolder(
@@ -468,6 +477,20 @@ namespace Bloom.web.controllers
             if (String.IsNullOrEmpty(destFileName))
                 return;
 
+            // A book whose page layout has changed is brought up to date before it leaves Bloom.
+            BookProcessor.UpdateChangedPageLayoutThen(
+                book,
+                _webSocketServer,
+                () => SaveAsDotBloomSource(book, destFileName)
+            );
+        }
+
+        /// <summary>
+        /// Write <paramref name="book"/> to the .bloomSource file the user chose, and tell them if
+        /// that failed.
+        /// </summary>
+        private static void SaveAsDotBloomSource(Book.Book book, string destFileName)
+        {
             if (
                 !CollectionModel.SaveAsBloomSourceFile(
                     book.StoragePageFolder,

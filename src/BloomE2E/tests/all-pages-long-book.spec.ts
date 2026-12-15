@@ -28,6 +28,7 @@ import {
 } from "../helpers/pageView";
 import { getZoom, setZoom } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "all-pages-long-book", languages: ["en"] },
@@ -69,7 +70,7 @@ async function timePageChanges(
 test("in a book of 300 pages at the smallest zoom, a page change with All Pages takes about as long as in a short book", async ({
     page,
 }) => {
-    test.setTimeout(1800000);
+    test.setTimeout(slowed(1800000));
     const measured: Record<string, number> = {};
     for (const [name, count] of [
         ["short", 20],

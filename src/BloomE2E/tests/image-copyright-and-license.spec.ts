@@ -29,6 +29,7 @@ import {
     getCurrentUiLanguageTag,
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "image-copyright-and-license", languages: ["en"] },
@@ -76,7 +77,7 @@ async function expectPictureCopyright(
 ): Promise<void> {
     await expect
         .poll(async () => (await getPictureCredits(page)).copyright, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toContain(holder);
@@ -90,7 +91,7 @@ async function expectPictureLicense(
 ): Promise<void> {
     await expect
         .poll(async () => (await getPictureCredits(page)).license, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBe(license);
@@ -114,10 +115,12 @@ async function pressOk(page: Page): Promise<void> {
         name: "OK",
         exact: true,
     });
-    await expect(ok, "OK should be enabled").toBeEnabled({ timeout: 15000 });
+    await expect(ok, "OK should be enabled").toBeEnabled({
+        timeout: slowed(15000),
+    });
     await ok.click();
     await expect(copyrightAndLicenseDialog(page)).toHaveCount(0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -127,7 +130,7 @@ async function pressCancel(page: Page): Promise<void> {
         .getByRole("button", { name: "Cancel", exact: true })
         .click();
     await expect(copyrightAndLicenseDialog(page)).toHaveCount(0, {
-        timeout: 30000,
+        timeout: slowed(30000),
     });
 }
 
@@ -171,7 +174,7 @@ async function waitForShortcutsScan(
                 request
                     .url()
                     .includes("copyrightAndLicense/imageFileNamesInBook"),
-            { timeout: 60000 },
+            { timeout: slowed(60000) },
         );
         await open();
         const fileNamesAnswer = await (await fileNamesRequest).response();
@@ -182,7 +185,7 @@ async function waitForShortcutsScan(
         ).toBeGreaterThanOrEqual(2);
         await expect
             .poll(() => asked.length, {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "The Shortcuts list should ask for the credits of every image file in the book",
             })
@@ -432,7 +435,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     // The dialog's fields, buttons and license choices are found by their English wording, and a
     // freshly launched Bloom takes its UI language from the operating system.
@@ -483,7 +486,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
             await typeHolder(page, TYPED_THEN_DROPPED);
             await page.keyboard.press("Escape");
             await expect(copyrightAndLicenseDialog(page)).toHaveCount(0, {
-                timeout: 30000,
+                timeout: slowed(30000),
             });
         },
     );
@@ -606,7 +609,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
             await expect(
                 shortcut(KINGFISHER),
                 "The Shortcuts list should offer the first picture's credits",
-            ).toBeVisible({ timeout: 30000 });
+            ).toBeVisible({ timeout: slowed(30000) });
             await expect(
                 shortcut(HERON),
                 "The Shortcuts list should offer the second picture's credits",
@@ -658,7 +661,7 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
         await expect(
             dialog.getByText("Done", { exact: true }),
             "Adding the info to all images should end showing Done",
-        ).toBeVisible({ timeout: 60000 });
+        ).toBeVisible({ timeout: slowed(60000) });
         await pressOk(page);
     });
 
@@ -688,7 +691,9 @@ test("image Copyright and License dialog: opening it, OK and Cancel, licenses, s
                 "The second picture should keep its license",
             );
             await waitForShortcutsScan(page, () => openFromMenu(page));
-            await expect(shortcut(HERON)).toBeVisible({ timeout: 30000 });
+            await expect(shortcut(HERON)).toBeVisible({
+                timeout: slowed(30000),
+            });
             await expect(
                 shortcut(KINGFISHER),
                 "Once every picture has the same credits, the Shortcuts list should not offer the old ones",

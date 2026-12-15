@@ -32,6 +32,7 @@ import { switchTab } from "./workspace";
 import type { Page } from "@playwright/test";
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { slowed } from "../fixtures/slowMode";
 
 /** A page the case puts Language 2 text on, and the text it gets. */
 export interface ICoverPage {
@@ -212,7 +213,7 @@ export async function setL2Published(
         await clickLanguage(page, "text", l2Name);
     // The check box shows a click at once and tells Bloom afterwards, and staging reads Bloom's
     // setting. So wait for both to agree before making a BloomPUB.
-    await expect.poll(isL2Ticked, { timeout: 30000 }).toBe(ticked);
+    await expect.poll(isL2Ticked, { timeout: slowed(30000) }).toBe(ticked);
     await expect
         .poll(
             async () =>
@@ -220,7 +221,7 @@ export async function setL2Published(
                     (l) => l.code === coverCase.l2,
                 )?.includeText,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `Bloom never recorded Language 2 as ${ticked ? "" : "not "}published.`,
             },
         )

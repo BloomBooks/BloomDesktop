@@ -40,6 +40,7 @@ import {
     SHORT_VIDEO,
     videoBoxes,
 } from "../helpers/videos";
+import { slowed } from "../fixtures/slowMode";
 
 const kSignLanguageTemplate = "Sign Language";
 const kSignLanguage = "ase";
@@ -63,7 +64,7 @@ test("every page layout of the Sign Language template takes a video that the Blo
     page,
     step,
 }) => {
-    test.setTimeout(900000);
+    test.setTimeout(slowed(900000));
 
     const bookFolder = await step(
         "Make a book from the Sign Language template",

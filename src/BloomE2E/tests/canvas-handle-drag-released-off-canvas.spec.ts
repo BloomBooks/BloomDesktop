@@ -22,6 +22,7 @@ import { pressHandle, type ResizeHandle } from "../helpers/canvasResize";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { bottom, right, type IRect } from "../helpers/geometry";
 import { chooseImageFile, cropImage } from "../helpers/images";
+import { slowed } from "../fixtures/slowMode";
 
 // The Canvas tool is a Pro feature, so the collection is on the Test enterprise subscription.
 test.use({
@@ -31,7 +32,7 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-test.describe.configure({ timeout: 240000 });
+test.describe.configure({ timeout: slowed(240000) });
 
 // A picture twice as wide as it is tall. Shipped with the suite. Only a real picture can be cropped.
 const PICTURE_FILE = Path.resolve(

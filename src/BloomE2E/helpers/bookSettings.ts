@@ -12,9 +12,14 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
-import { editablePageFrame, waitForEditablePage } from "./bookMaking";
+import {
+    editablePageFrame,
+    waitForEditablePage,
+    waitForAnyPageLayoutUpdate,
+} from "./bookMaking";
 import { chooseInList } from "./collectionSettings";
 import { realClick, waitForClickToSettle } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** The book's appearance settings that tests here change. Only these fields. */
 export interface IBookAppearance {
@@ -87,12 +92,14 @@ export async function setBookAppearance(
     );
     await expect
         .poll(async () => isPageDocumentMarked(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message:
                 "Bloom never rebuilt the page after saving the book's settings.",
         })
         .toBe(false);
     await waitForEditablePage(page);
+    // A change that moves things on the pages makes Bloom bring every page up to date next.
+    await waitForAnyPageLayoutUpdate(page);
     const now = await getBookAppearance(page);
     for (const [key, value] of Object.entries(changes))
         expect(
@@ -173,7 +180,7 @@ export async function openBookSettings(
     await expect(
         bookSettingsDialog(page).getByRole("tab").first(),
         "the Book and Page Settings dialog never showed its pages",
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     if (pageName) await showBookSettingsPage(page, pageName);
 }
 
@@ -190,7 +197,7 @@ export async function showBookSettingsPage(
     // asynchronously, and until its translation arrives the tab shows the English given in the
     // code, which can differ (the BloomPUB page shows "eBooks" until then). So wait for the name.
     try {
-        await expect(tab).toHaveCount(1, { timeout: 10000 });
+        await expect(tab).toHaveCount(1, { timeout: slowed(10000) });
     } catch {
         const offered = await bookSettingsDialog(page)
             .getByRole("tab")
@@ -383,12 +390,14 @@ export async function okBookSettings(
     if (!bookSettingsChanged) return;
     await expect
         .poll(async () => isPageDocumentMarked(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message:
                 "Bloom never rebuilt the page after saving the book's settings.",
         })
         .toBe(false);
     await waitForEditablePage(page);
+    // A change that moves things on the pages makes Bloom bring every page up to date next.
+    await waitForAnyPageLayoutUpdate(page);
 }
 
 /** Close Book and Page Settings with Cancel, so nothing changed in it is saved. */
@@ -487,7 +496,7 @@ export async function setBloomPubResolutionInBookSettings(
         await thumb.press(to > from ? "ArrowRight" : "ArrowLeft");
     await expect
         .poll(async () => getBloomPubResolutionInBookSettings(page), {
-            timeout: 10000,
+            timeout: slowed(10000),
             message: `The image resolution slider never moved to ${resolution}.`,
         })
         .toBe(resolution);

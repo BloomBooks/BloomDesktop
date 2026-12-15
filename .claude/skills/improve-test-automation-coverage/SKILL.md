@@ -183,7 +183,7 @@ The worker has asked you to review its test, and is blocked until you reply.
    the new spec file, and any Bloom change (`data-testid`, `E2eTestingApi`). Check it against
    `add-e2e-test`: the title carries `[Test Case ID <id>]`; the test builds its own collection
    unless a fixture is justified; the behavior under test goes through the real UI, setup may use
-   the API; waits are state-based; no native dialogs; helpers reused rather than re-implemented;
+   the API; waits are state-based; no unprepared native dialogs; helpers reused rather than re-implemented;
    the covered and uncovered Test Steps match what the worker says, and any uncovered step means
    the card was split into an automated and a manual portion; `AUTOMATION-DEBT.md` records
    anything the worker could not automate cleanly. Run the `code-review` skill on the worktree

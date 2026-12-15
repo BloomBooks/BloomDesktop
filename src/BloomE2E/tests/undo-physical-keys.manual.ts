@@ -29,6 +29,7 @@ import {
 } from "../helpers/bookMaking";
 import { typeWithKeys } from "../helpers/keys";
 import { expectUndoMechanismCalls, watchUndoMechanisms } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "undo-physical-keys", languages: ["en"] },
@@ -40,7 +41,7 @@ const WAIT_FOR_A_PERSON_MS = 180000;
 test("Ctrl+Z and Ctrl+Y on a real keyboard are CKEditor's, and the one stack stands aside", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await makeBookFromTemplate(page, "Basic Book");
     await addPage(page, "Just Text");
     const [textPage] = await getContentPages(page);

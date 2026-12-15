@@ -63,6 +63,7 @@ import {
     toolbarPasteImageButton,
 } from "../helpers/imagePasting";
 import { clickUndoButton } from "../helpers/undo";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -147,7 +148,7 @@ async function expectSavedPageShows(
                 (await readSavedPagePictures(page, bookFolder, pageId))
                     .elsewhere,
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `${what}: the saved page does not show ${fileName}.`,
             },
         )
@@ -160,7 +161,7 @@ test("the paste commands on a picture's menus and toolbar are offered only once 
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await goToBlankCanvas(page, "an interior Canvas page");
 
     await step(
@@ -230,7 +231,7 @@ test("the paste commands on a picture's menus and toolbar are offered only once 
                         (await getClipboard(page)).picture ?? "",
                     ).toLowerCase(),
                 {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "Copy image did not put the background image's file from the book on the clipboard.",
                 },
@@ -264,7 +265,7 @@ for (const pageType of kPageTypes) {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(420000);
+        test.setTimeout(slowed(420000));
         const pageId = await goToBlankCanvas(page, pageType);
         let fileName = "";
         for (const method of kPasteMethods) {
@@ -311,7 +312,7 @@ for (const pageType of kPageTypes) {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(420000);
+        test.setTimeout(slowed(420000));
         const pageId = await goToBlankCanvas(page, pageType);
         let fileName = "";
         for (const method of kPasteMethodsOnBackground) {
@@ -363,7 +364,7 @@ for (const { pageType, result } of kWithoutSelectionOnPicture) {
         page,
         step,
     }) => {
-        test.setTimeout(420000);
+        test.setTimeout(slowed(420000));
         await goToBlankCanvas(page, pageType);
         let backgroundFile = "";
         await step("Put a picture in the background image", async () => {
@@ -381,7 +382,7 @@ for (const { pageType, result } of kWithoutSelectionOnPicture) {
                     await expect(
                         overlays(page),
                         `Pasting with ${method} did not add a new image element.`,
-                    ).toHaveCount(1, { timeout: 60000 });
+                    ).toHaveCount(1, { timeout: slowed(60000) });
                     await expect
                         .poll(
                             async () =>
@@ -396,7 +397,7 @@ for (const { pageType, result } of kWithoutSelectionOnPicture) {
                                             .naturalHeight,
                                     })),
                             {
-                                timeout: 60000,
+                                timeout: slowed(60000),
                                 message: `The image element that ${method} added never showed the pasted picture.`,
                             },
                         )

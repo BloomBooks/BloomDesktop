@@ -40,6 +40,7 @@ import {
     readSavedInlineImages,
     selectInlineImage,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-image-credits", languages: ["en"] },
@@ -99,7 +100,7 @@ test.describe("an inline image's credits [Test Case ID 815]", () => {
     test("a picture with no credits shows the missing-information warning", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
         await addPage(page, "Just Text");
@@ -162,7 +163,7 @@ test.describe("an inline image's credits [Test Case ID 815]", () => {
 
         await expect
             .poll(() => copiesWithoutTheCredits(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     `After Set Image Information, these copies of the picture do not carry ` +
                     `"${HOLDER}" in their data-copyright. A copy that lacks it shows the ` +
