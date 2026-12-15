@@ -48,12 +48,82 @@ export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
         "The Print button was already enabled before any mode was chosen, so it cannot tell when the PDF is ready.",
     ).toBe(false);
     await page.getByText(mode, { exact: true }).click();
-    await expect(
-        printButton,
-        `Bloom never finished the ${mode} PDF.`,
-    ).toBeEnabled({
-        timeout: slowed(120000),
+    try {
+        await expect(
+            printButton,
+            `Print was never enabled for the ${mode} PDF.`,
+        ).toBeEnabled({
+            timeout: slowed(120000),
+        });
+    } catch (error) {
+        throw new Error(
+            `${(error as Error).message}\n\nThe PDF preview: ${await describePdfPreview(page)}`,
+            { cause: error },
+        );
+    }
+}
+
+/**
+ * Say what the PDF & Print screen's preview shows, for the message of a test that found Print still
+ * disabled: whether there is a preview and of what, which document it holds and whether that has
+ * the PDF viewer's <embed>, and what the viewer answers about loading the PDF. Until the iframe has
+ * something to show for its src, it holds a blank document, "about:blank". A viewer that says
+ * nothing does not by itself keep Print disabled: Bloom stops waiting for it 10 seconds after the
+ * iframe's load event (pdfViewerLoaded.ts). This never throws, so it cannot hide the failure it
+ * describes.
+ */
+async function describePdfPreview(page: Page): Promise<string> {
+    let timer: NodeJS.Timeout | undefined;
+    const noAnswer = new Promise<string>((resolve) => {
+        timer = setTimeout(
+            () => resolve("the page did not answer when asked about it."),
+            slowed(15000),
+        );
     });
+    const description = page
+        .evaluate(async (viewerDeadline) => {
+            const iframe = document.querySelector<HTMLIFrameElement>(
+                'iframe[src*="pdf" i]',
+            );
+            if (!iframe)
+                return "there is no preview iframe, so the screen was not given a PDF to show.";
+            const src = `iframe src "${iframe.getAttribute("src")}"`;
+            const previewDocument = iframe.contentDocument;
+            if (!previewDocument)
+                return `${src}; its document cannot be read, as when the browser shows an error page.`;
+            const state = `${src}; its document is "${previewDocument.URL}", readyState "${previewDocument.readyState}"`;
+            const embed = previewDocument.querySelector("embed");
+            if (!embed) return `${state}, with no <embed>.`;
+            // The viewer answers a post to its <embed> once it has loaded the PDF or failed to, and
+            // drops what is posted before it listens, so post until it answers (as
+            // pdfViewerLoaded.ts does).
+            const viewer = embed as unknown as {
+                postMessage(message: unknown): void;
+            };
+            let answer: string | undefined;
+            const onMessage = (event: MessageEvent) => {
+                if (event.data?.type === "documentLoaded")
+                    answer = JSON.stringify(event.data);
+            };
+            window.addEventListener("message", onMessage);
+            const deadline = performance.now() + viewerDeadline;
+            while (!answer && performance.now() < deadline) {
+                viewer.postMessage({ type: "initialize" });
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            window.removeEventListener("message", onMessage);
+            return `${state}, with an <embed>; the PDF viewer ${
+                answer
+                    ? `answered ${answer}`
+                    : `did not say within ${viewerDeadline} ms whether it had loaded the PDF`
+            }.`;
+        }, slowed(5000))
+        .catch((error) => `asking the page about it failed: ${String(error)}`);
+    try {
+        return await Promise.race([description, noAnswer]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /**
