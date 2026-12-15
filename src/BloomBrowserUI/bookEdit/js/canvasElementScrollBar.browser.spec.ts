@@ -1,6 +1,21 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The toolbar is a React component whose hooks ask Bloom's server for things, and nothing here
+// opens it.
+vi.mock("./canvasElementManager/CanvasElementContextControls", () => ({
+    renderCanvasElementContextControls: vi.fn(),
+}));
+
+// These imports deliberately come after the vi.mock call above.
 import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import {
+    CanvasElementPointerInteractions,
+    ICanvasElementPointerInteractionsHost,
+} from "./canvasElementManager/CanvasElementPointerInteractions";
+import { CanvasSnapProvider } from "./canvasElementManager/CanvasSnapProvider";
+import { CanvasGuideProvider } from "./canvasElementManager/CanvasGuideProvider";
+import {
+    bloomCanvas,
     bubbleSpec,
     canvasElement,
     setUpCanvas,
@@ -43,6 +58,37 @@ function setUpOverflowingBubble(): {
     };
 }
 
+// Gives the bubble its scroll bar, as OverflowChecker does, and returns the scroll bar's rail.
+async function addScrollBar(page: HTMLElement): Promise<HTMLElement> {
+    addScrollbarsToPage(page);
+    // addScrollbarsToPage measures the box with an IntersectionObserver, which reports
+    // after it returns.
+    return vi.waitFor(() => {
+        const found = page.querySelector(
+            ".bloom-canvas-element > .nicescroll-rails-vr",
+        );
+        if (!found) {
+            throw new Error("The bubble has no scroll bar yet");
+        }
+        return found as HTMLElement;
+    });
+}
+
+// The middle of the scroll bar, in viewport coordinates.
+function middleOf(rail: HTMLElement): { x: number; y: number } {
+    const box = rail.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+// Puts the focus in the bubble's box, as it is while a person types in it.
+function startEditing(editable: HTMLElement): void {
+    editable.focus();
+    expect(
+        editable.matches(":focus"),
+        "The box should have focus, as it does while a person types in it, or this tests nothing.",
+    ).toBe(true);
+}
+
 describe("a bubble's scroll bar", () => {
     it.each([
         { state: "its box is being edited", edited: true },
@@ -54,38 +100,60 @@ describe("a bubble's scroll bar", () => {
             "The bubble's text should run well past it, or it gets no scroll bar and this tests nothing.",
         ).toBeGreaterThan(editable.clientHeight + 50);
         if (edited) {
-            editable.focus();
-            expect(
-                editable.matches(":focus"),
-                "The box should have focus, as it does while a person types in it, or this tests nothing.",
-            ).toBe(true);
+            startEditing(editable);
         }
 
-        addScrollbarsToPage(page);
-        // addScrollbarsToPage measures the box with an IntersectionObserver, which reports
-        // after it returns.
-        const rail = await vi.waitFor(() => {
-            const found = page.querySelector(
-                ".bloom-canvas-element > .nicescroll-rails-vr",
-            );
-            if (!found) {
-                throw new Error("The bubble has no scroll bar yet");
-            }
-            return found as HTMLElement;
-        });
+        const rail = await addScrollBar(page);
 
-        const box = rail.getBoundingClientRect();
         expect(
-            box.height,
+            rail.getBoundingClientRect().height,
             "The scroll bar should run down the side of the bubble, or this tests nothing.",
         ).toBeGreaterThan(20);
-        const shown = document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-        );
+        const { x, y } = middleOf(rail);
+        const shown = document.elementFromPoint(x, y);
         expect(
             shown?.closest(".nicescroll-rails"),
             `The scroll bar should be what is shown in the middle of it, but ${shown?.tagName}.${shown?.className} is on top of it.`,
         ).toBe(rail);
+    });
+
+    it("is left to scroll the text, not to drag the bubble, when pressed while the bubble is being edited", async () => {
+        const { page, editable } = setUpOverflowingBubble();
+        startEditing(editable);
+        const rail = await addScrollBar(page);
+        const bubble = editable.closest(".bloom-canvas-element") as HTMLElement;
+        const startDrag = vi.fn();
+        const setActiveElement = vi.fn();
+        new CanvasElementPointerInteractions(
+            {
+                getActiveElement: () => bubble,
+                setActiveElement,
+                getCanvasElementWeAreTextEditing: () => bubble,
+            } as unknown as ICanvasElementPointerInteractionsHost,
+            {} as CanvasSnapProvider,
+            { startDrag } as unknown as CanvasGuideProvider,
+        ).setMouseDragHandlers(bloomCanvas());
+
+        const { x, y } = middleOf(rail);
+        const pressed = document.elementFromPoint(x, y) as HTMLElement;
+        expect(
+            pressed.closest(".nicescroll-rails"),
+            "The press should land on the scroll bar, or this tests nothing.",
+        ).toBe(rail);
+        pressed.dispatchEvent(
+            new MouseEvent("mousedown", {
+                bubbles: true,
+                cancelable: true,
+                button: 0,
+                clientX: x,
+                clientY: y,
+            }),
+        );
+
+        expect(
+            startDrag,
+            "Pressing the scroll bar should not start dragging the bubble.",
+        ).not.toHaveBeenCalled();
+        expect(setActiveElement).not.toHaveBeenCalled();
     });
 });

@@ -850,13 +850,18 @@ export class CanvasElementPointerInteractions {
         if (ev.ctrlKey || ev.altKey) {
             return false;
         }
-        const editable = targetElement.closest(".bloom-editable");
+        // A press in the text being edited places the cursor, and a press on its scroll bar
+        // scrolls it; neither drags the canvas element. niceScroll puts that scroll bar beside
+        // the text's translationGroup, not inside the editable.
+        const textOrScrollBar = targetElement.closest(
+            ".bloom-editable, .nicescroll-rails",
+        );
         const editingCanvasElement =
             this.host.getCanvasElementWeAreTextEditing();
         if (
-            editable &&
+            textOrScrollBar &&
             editingCanvasElement &&
-            editingCanvasElement.contains(editable) &&
+            editingCanvasElement.contains(textOrScrollBar) &&
             ev.button !== 2
         ) {
             return true;
