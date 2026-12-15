@@ -16,9 +16,9 @@ import { LeveledReaderStats } from "./LeveledReaderToolControls";
 (globalThis as unknown as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT =
     true;
 
-// The width the stats get in the toolbox: 200px less the panel's padding and the
-// scrolling region's scrollbar gutter.
-const kStatsWidthPx = 158;
+// The width the stats get in the toolbox, as measured in Bloom: 200px less the panel's
+// left padding and the scrolling region's scrollbar gutter.
+const kStatsWidthPx = 171;
 
 let container: HTMLDivElement;
 

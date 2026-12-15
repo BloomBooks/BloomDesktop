@@ -11,6 +11,31 @@ export const kReaderAccent = "#23b4c7";
 // Book sub-labels, the within/over legend). (BL-16585)
 export const kReaderMuted = "#999999";
 
+// The horizontal padding of each reader tool's panel, which gives every row one
+// shared left edge.
+export const kReaderPanelPaddingPx = 12;
+
+// For a region inside the panel that scrolls on its own (the Leveled Reader's
+// stats, the Decodable Reader's word lists): it extends over the panel's right
+// padding, so its scrollbar sits against the toolbox's right edge, the way the
+// other tools' scrollbars do. The scrollbar gutter is reserved, so the content
+// doesn't shrink and reflow when the scrollbar appears (BL-16585), and that
+// gutter gives the content the space on the right that the padding gives the
+// rest of the panel.
+export const readerScrollRegionCss = css`
+    margin-right: -${kReaderPanelPaddingPx}px;
+    scrollbar-gutter: stable;
+`;
+
+// For an element between the panel and such a scroll region that clips its content
+// (overflow: hidden): it reaches over the panel's right padding too, and takes the
+// same amount back as its own padding, so its other content stays where it was while
+// the scroll region's extension falls inside its clip.
+export const readerScrollRegionHostCss = css`
+    margin-right: -${kReaderPanelPaddingPx}px;
+    padding-right: ${kReaderPanelPaddingPx}px;
+`;
+
 // Section header styling shared across the reader tools: an uppercase accent
 // label with a full-width underline rule. This is the look of "Word Counts"
 // et al. in the Leveled Reader; the Decodable Reader's "Letters in this stage"

@@ -9,6 +9,8 @@ import { ReaderSetupButton } from "../ReaderSetupButton";
 import {
     kReaderAccent,
     kReaderMuted,
+    kReaderPanelPaddingPx,
+    readerScrollRegionCss,
     readerSectionHeaderCss,
     readerTextButtonCss,
 } from "../readerToolStyles";
@@ -675,7 +677,7 @@ export const LeveledReaderToolControls: FunctionComponent = () => {
                     // A single horizontal padding on the whole panel keeps
                     // every row (including "Level x of y") on one left edge,
                     // instead of each section supplying its own left margin.
-                    padding: 8px 12px 0 12px;
+                    padding: 8px ${kReaderPanelPaddingPx}px 0;
                 `}
             >
                 {showTool && (
@@ -711,11 +713,7 @@ export const LeveledReaderToolControls: FunctionComponent = () => {
                                 min-height: 120px;
                                 overflow-y: auto;
                                 overflow-x: hidden;
-                                // Reserve space for the vertical scrollbar so
-                                // its appearance (when the stats grow tall)
-                                // doesn't shrink/reflow the content, matching
-                                // the Decodable Reader's word grids.
-                                scrollbar-gutter: stable;
+                                ${readerScrollRegionCss};
                             `}
                         >
                             {/* The over-level warning banner and the within/over

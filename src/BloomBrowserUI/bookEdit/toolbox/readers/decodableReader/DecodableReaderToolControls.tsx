@@ -22,6 +22,9 @@ import { ReaderSetupButton } from "../ReaderSetupButton";
 import { getWorkspaceBundleExports } from "../../../js/workspaceFrames";
 import {
     kReaderAccent,
+    kReaderPanelPaddingPx,
+    readerScrollRegionCss,
+    readerScrollRegionHostCss,
     readerSectionHeaderCss,
     readerTextButtonCss,
 } from "../readerToolStyles";
@@ -105,10 +108,7 @@ const DecodableGrid: FunctionComponent<{
                     min-height: 0;
                     flex: 1 1 auto;
                     overflow: auto;
-                    // Reserve space for the vertical scrollbar so its appearance
-                    // (when the word list grows tall) doesn't shrink/reflow the
-                    // grid, matching the Leveled Reader stabilization. (BL-16585)
-                    scrollbar-gutter: stable;
+                    ${readerScrollRegionCss};
                     margin-top: 4px;
                     padding-bottom: 0.6em;
                     font-family: ${getTheOneReaderToolsModel().fontName};
@@ -145,6 +145,7 @@ const StageGraphemes: FunctionComponent = () => {
                 flex: 0 1 auto;
                 min-height: 100px;
                 overflow: hidden;
+                ${readerScrollRegionHostCss};
             `}
         >
             <Span
@@ -263,6 +264,7 @@ const SortedStageWords: FunctionComponent<{
                 flex: 1 1 200px;
                 min-height: 200px;
                 overflow: hidden;
+                ${readerScrollRegionHostCss};
             `}
         >
             {/* The section header (styled like the Leveled Reader's "Word Counts")
@@ -421,7 +423,7 @@ export const DecodableReaderToolControls: FunctionComponent = () => {
                     // gives every row one shared left edge (matching
                     // the Leveled Reader), instead of the stage being
                     // hard against the left edge. (BL-16585)
-                    padding: 8px 12px 0 12px;
+                    padding: 8px ${kReaderPanelPaddingPx}px 0;
                 `}
             >
                 {showTool && (
