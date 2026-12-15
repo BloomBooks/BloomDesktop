@@ -678,8 +678,13 @@ const kEditTabQuietPeriodMs = 1500;
  * the count of announcements have both held still for kEditTabQuietPeriodMs, so it returns as
  * soon as that holds.
  *
- * The DOM is no help here. Bloom leaves the previous page in the frame while it loads the next
- * one, so a test looking at the frame sees a settled Edit tab throughout.
+ * The DOM cannot show when the new page has arrived. Bloom leaves the previous page in the frame
+ * while it loads the next one, so a test looking at the frame sees a settled Edit tab throughout.
+ *
+ * With all pages showing, the Edit tab keeps the page being left in a frame renamed
+ * "page-outgoing" until the new page has drawn the pages around it (see loadPageIntoFrame in
+ * pageFrame.ts), seconds after Bloom is editing the new page. page.frame({ name: "page" }) can
+ * still return that departing frame, so the Edit tab is not settled until it has gone.
  *
  * After a change that moves things on every page (a new page size or theme), Bloom shows the page
  * and then brings every page up to date behind a progress box, which empties the editor and then
@@ -708,6 +713,8 @@ export async function waitForEditTabSettled(
                 const quietFor = Date.now() - unchangedSince;
                 if (quietFor < kEditTabQuietPeriodMs)
                     return `Editing, but page ${now.pageId} last announced itself ${quietFor}ms ago`;
+                if ((await page.locator("#page-outgoing").count()) > 0)
+                    return "Editing, but All Pages still shows the page being left";
                 if (await isPageLayoutUpdateUnderwayOrDue(page)) {
                     // The update will empty the editor and load the page again when it is done.
                     lastReading = "";

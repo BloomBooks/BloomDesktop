@@ -2028,7 +2028,8 @@ describe("audio recording tests", () => {
             ).moveRecordingHighlightToElement(getFrameElementById("page", id)!);
         };
 
-        it("is false while the cursor is in an empty box, and true again in a box with text", async () => {
+        // Starts the tool on twoLanguagePage, with the highlight on enBox.
+        const startOnTwoLanguagePage = async () => {
             setupDefaultApiResponses();
             SetupIFrameFromHtml(twoLanguagePage);
             const recording = new AudioRecording();
@@ -2041,6 +2042,11 @@ describe("audio recording tests", () => {
             const enBox = getFrameElementById("page", "enBox")!;
             expect(recording.getCurrentTextBox(false)).toBe(enBox);
             expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
+            return { recording, enBox };
+        };
+
+        it("is false while the cursor is in an empty box, and true again in a box with text", async () => {
+            const { recording, enBox } = await startOnTwoLanguagePage();
 
             await clickOn(recording, "frBox");
             expect(recording.getCurrentTextBox(false) ?? null).toBeNull();
@@ -2051,18 +2057,26 @@ describe("audio recording tests", () => {
             expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
         });
 
-        // BL-17490: a page change leaves the highlight in the previous page's detached document.
-        // The tool must not go on treating that page's box as the current one.
+        // BL-17501: on a picture-only page reached from a page of text, the highlight still names
+        // the previous page's box, which is no longer in the page; that box must not count as the
+        // current one, or the Advanced section's controls are enabled with nothing to act on.
         it("is false on a page with no text box, after a page whose box had the cursor", async () => {
-            setupDefaultApiResponses();
-            SetupIFrameFromHtml(twoLanguagePage);
-            const recording = new AudioRecording();
-            recording.recordingMode = RecordingMode.TextBox;
-            (
-                recording as unknown as { isTalkingBookToolRunning: boolean }
-            ).isTalkingBookToolRunning = true;
+            const { recording } = await startOnTwoLanguagePage();
+
+            SetupIFrameFromHtml(
+                '<div class="bloom-canvas"><img src="placeHolder.png"/></div>',
+            );
             await recording.handleNewPageReady();
-            expect(recording.uiState.cursorIsInRecordableBox).toBe(true);
+
+            expect(recording.getCurrentTextBox(false) ?? null).toBeNull();
+            expect(recording.uiState.cursorIsInRecordableBox).toBe(false);
+        });
+
+        // BL-17490: navigating to another page loads it into a new body, which leaves the
+        // highlight in the previous page's detached document. The tool must not go on treating
+        // that page's box as the current one.
+        it("is false on a page with no text box, after navigating from a page whose box had the cursor", async () => {
+            const { recording } = await startOnTwoLanguagePage();
 
             loadPageIntoNewBody('<div class="bloom-imageContainer"></div>');
             await recording.handleNewPageReady();

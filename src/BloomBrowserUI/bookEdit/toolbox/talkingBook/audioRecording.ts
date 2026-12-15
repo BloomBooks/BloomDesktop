@@ -1447,9 +1447,9 @@ export default class AudioRecording implements IAudioRecorder {
     private async ensureHighlightIsOnTheCurrentPageAsync(): Promise<void> {
         const pageBody = this.getPageDocBody();
         if (!pageBody) return;
-        const highlightOnThisPage = this.getHighlightOnThisPage(pageBody);
-        if (highlightOnThisPage) {
-            this.highlightedElement = highlightOnThisPage;
+        const onThisPage = this.getHighlightOnThisPage(pageBody);
+        if (onThisPage) {
+            this.highlightedElement = onThisPage;
             return;
         }
         await this.setCurrentAudioElementToDefaultAsync();
@@ -2838,11 +2838,10 @@ export default class AudioRecording implements IAudioRecorder {
             return null;
         }
 
-        let highlight = this.getHighlightOnThisPage(pageBody);
-        if (!highlight || !this.isVisible(highlight)) {
-            if (!maySetHighlight) {
-                return null;
-            }
+        let current = this.getHighlightOnThisPage(pageBody);
+        if (current && !this.isVisible(current)) current = null;
+
+        if (!current && maySetHighlight) {
             // Oops, highlightedElement not set or not visible. Just going to have to stick it onto the first element.
 
             // ENHANCE: Theoretically, we should await this. (Or at least, the end of the function should await this promise
@@ -2855,27 +2854,24 @@ export default class AudioRecording implements IAudioRecorder {
             // 1) This original version (that includes the asynchronous fallback)
             // 2) Also a synchronous (but no fallback) version of this function called getCurrentTextBoxSync()
             this.setCurrentAudioElementToDefaultAsync();
-            // On a page with nothing to record, that leaves the highlight where it was.
-            highlight = this.getHighlightOnThisPage(pageBody);
-            if (!highlight) {
-                return null;
-            }
+            current = this.getHighlightOnThisPage(pageBody);
         }
 
-        return <HTMLElement | null>this.getTextBoxOfElement(highlight);
+        return current
+            ? <HTMLElement | null>this.getTextBoxOfElement(current)
+            : null;
     }
 
-    // The highlighted element, or its live equivalent on the page shown now (matched by id), or
-    // null. A page change leaves highlightedElement in the previous page's detached document, and
-    // a box on that page is not one that the cursor can be in now (BL-17490).
+    // The highlighted element as it is in the page now. After a page change, or when the page's
+    // content is replaced, highlightedElement can still be an element of the old content, which is
+    // no longer in the page; then this is the element of the page with the same id, or null when
+    // the page has none (a picture-only page after a page of text, BL-17501). It does not move the
+    // highlight: reestablishCurrentHighlightIfNeeded does that, and refreshes what the page shows.
     private getHighlightOnThisPage(pageBody: HTMLElement): HTMLElement | null {
         const current = this.highlightedElement;
         if (!current || pageBody.contains(current)) return current;
-        const liveEquivalent = current.id
+        return current.id
             ? pageBody.ownerDocument.getElementById(current.id)
-            : null;
-        return liveEquivalent && pageBody.contains(liveEquivalent)
-            ? (liveEquivalent as HTMLElement)
             : null;
     }
 
@@ -3310,15 +3306,15 @@ export default class AudioRecording implements IAudioRecorder {
             return true;
         }
 
-        // Stale: current belongs to a previous (detached) version of the page, or was replaced
-        // within it. Re-point at the equivalent live element, matched by id.
-        const highlightOnThisPage = this.getHighlightOnThisPage(pageBody);
-        if (!highlightOnThisPage) {
+        let mustRefresh = false;
+        // When current belongs to a previous (detached) version of the page, or was replaced
+        // within it, re-point at the equivalent live element, matched by id.
+        const onThisPage = this.getHighlightOnThisPage(pageBody);
+        if (!onThisPage) {
             return false;
         }
-        let mustRefresh = false;
-        if (highlightOnThisPage !== current) {
-            this.highlightedElement = highlightOnThisPage;
+        if (onThisPage !== current) {
+            this.highlightedElement = onThisPage;
             mustRefresh = true;
         }
 
