@@ -392,6 +392,19 @@ export class CanvasElementPointerInteractions {
         if (this.isMouseEventAlreadyHandled(event)) {
             return;
         }
+        // A press on a text box's scroll bar is left to niceScroll, to scroll the text; it never
+        // drags the canvas element. It does select the canvas element the scroll bar is in, so
+        // that it is clear which one is being worked on.
+        const scrollBar = this.scrollBarPressedBy(event);
+        if (scrollBar) {
+            const scrolled = scrollBar.closest<HTMLElement>(
+                kCanvasElementSelector,
+            );
+            if (scrolled && scrolled !== this.host.getActiveElement()) {
+                this.host.setActiveElement(scrolled);
+            }
+            return;
+        }
         // A press on a row or column boundary of a table resizes that row or column,
         // which has to win over dragging the canvas element the table sits in. The
         // table cannot claim the press for itself: we listen in the capture phase, and
@@ -619,10 +632,13 @@ export class CanvasElementPointerInteractions {
         }
         // No resize cursor where the press would not start a resize; see onMouseDown.
         // That includes a control frame handle lying over a table's outer edge: a press
-        // there drags the handle, so the handle keeps its own cursor.
-        const edge = !this.isMouseEventAlreadyHandled(event)
-            ? dragToResize.resizeEdgeAtPoint(event)
-            : undefined;
+        // there drags the handle, so the handle keeps its own cursor. It also includes a
+        // cell's scroll bar, which lies along the cell's right edge: a press there scrolls.
+        const edge =
+            !this.isMouseEventAlreadyHandled(event) &&
+            !this.scrollBarPressedBy(event)
+                ? dragToResize.resizeEdgeAtPoint(event)
+                : undefined;
         if (this.tableResizeCursorElement) {
             this.tableResizeCursorElement.style.cursor = "";
             this.tableResizeCursorElement = undefined;
@@ -801,6 +817,18 @@ export class CanvasElementPointerInteractions {
         }
     };
 
+    // The scroll bar of a text box that a press with this event, other than a right-click, would
+    // land on, if any. niceScroll puts a canvas element's scroll bar beside its translationGroup,
+    // where it is drawn on top (editMode.less).
+    private scrollBarPressedBy(ev: MouseEvent): Element | undefined {
+        if (ev.button === 2) {
+            return undefined;
+        }
+        return (
+            (ev.target as Element).closest?.(".nicescroll-rails") ?? undefined
+        );
+    }
+
     private isMouseEventAlreadyHandled(ev: MouseEvent): boolean {
         if (ev.detail === 2) {
             return true;
@@ -850,18 +878,13 @@ export class CanvasElementPointerInteractions {
         if (ev.ctrlKey || ev.altKey) {
             return false;
         }
-        // A press in the text being edited places the cursor, and a press on its scroll bar
-        // scrolls it; neither drags the canvas element. niceScroll puts that scroll bar beside
-        // the text's translationGroup, not inside the editable.
-        const textOrScrollBar = targetElement.closest(
-            ".bloom-editable, .nicescroll-rails",
-        );
+        const editable = targetElement.closest(".bloom-editable");
         const editingCanvasElement =
             this.host.getCanvasElementWeAreTextEditing();
         if (
-            textOrScrollBar &&
+            editable &&
             editingCanvasElement &&
-            editingCanvasElement.contains(textOrScrollBar) &&
+            editingCanvasElement.contains(editable) &&
             ev.button !== 2
         ) {
             return true;

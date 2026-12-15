@@ -13,6 +13,7 @@ import {
 } from "../toolbox/canvas/canvasElementConstants";
 import { pageScrollsInsteadOfOverflowing } from "../js/scrollingLayouts";
 import { removeScrollOffset } from "../js/scrollOffset";
+import { hasNiceScrollBar } from "../js/niceScrollCleanup";
 import {
     kBoxSelector,
     refreshOverflowIndicatorsSoon,
@@ -1030,11 +1031,13 @@ export default class OverflowChecker {
         return (last.overflowX > 0 || last.overflowY > 0) !== overflows;
     }
 
-    // True for a box in a canvas element that has no scroll bar yet: addScrollbarsToPage may
-    // have left it out because its text overflowed by too little (see fixScrollBarsIfNeeded).
+    // True for a box in a canvas element that niceScroll has given no scroll bar: addScrollbarsToPage
+    // may have left it out because its text overflowed by too little (see fixScrollBarsIfNeeded).
+    // This asks niceScroll rather than looking for the scrolling-bubble class, which
+    // addScrollbarsToPage gives only to the boxes that it treats as bubbles.
     private static mayLackScrollBar(editable: HTMLElement): boolean {
         return (
-            !editable.classList.contains("scrolling-bubble") &&
+            !hasNiceScrollBar(editable) &&
             !!editable.closest(kCanvasElementSelector)
         );
     }

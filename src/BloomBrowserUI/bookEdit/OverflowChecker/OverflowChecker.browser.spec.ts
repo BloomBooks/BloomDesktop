@@ -480,13 +480,15 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
     });
 
     // Puts in the document a box whose text does not fit it, with the given extra classes, and
-    // sets up what its check needs.
+    // sets up what its check needs. The box's overflow is set by a stylesheet, because an inline
+    // one is how niceScroll marks a box that it has given a scroll bar (giveScrollBar).
     function setUpOverflowingBox(classes: string): HTMLElement {
         const [editable] = loadFixture(`
+            <style>.myTest { overflow: hidden; }</style>
             <div class="bloom-page">
                 <div class="marginBox" style="height: 600px">
                     <div class="myTest bloom-editable bloom-visibility-code-on ${classes}"
-                        style="height: 20px; width: 100px; font: 16px Arial; overflow: hidden">${"words ".repeat(40)}</div>
+                        style="height: 20px; width: 100px; font: 16px Arial">${"words ".repeat(40)}</div>
                 </div>
             </div>`);
         vi.useFakeTimers();
@@ -518,6 +520,12 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
     // The same box, as a cell of a table that is a canvas element.
     function setUpOverflowingCellOfCanvasTable(): HTMLElement {
         return wrapIn(setUpOverflowingBubble(), "bloom-cell");
+    }
+
+    // Marks the box as niceScroll does when it gives the box a scroll bar
+    // (canvasElementScrollBar.browser.spec.ts checks the mark against the real niceScroll).
+    function giveScrollBar(editable: HTMLElement): void {
+        editable.style.overflow = "hidden";
     }
 
     // Checks the box with no rebuild waiting, and says whether the check asked for one.
@@ -612,11 +620,30 @@ describe("OverflowChecker.AdjustSizeAndMarkSelfOverflow", () => {
             rebuildIsWaitingAfterCheck(editable),
             "Text that runs past the bubble further than at the last rebuild should ask for another.",
         ).toBe(true);
-        editable.classList.add("scrolling-bubble");
+        giveScrollBar(editable);
         editable.textContent += "more words ".repeat(20);
         expect(
             rebuildIsWaitingAfterCheck(editable),
             "A bubble that has a scroll bar keeps it as its text grows, so no rebuild is needed.",
+        ).toBe(false);
+    });
+
+    // bloom-player gives the scrolling-bubble class only to the boxes it treats as bubbles, so a
+    // cell of a canvas table can have a scroll bar without it.
+    it("does not ask for a rebuild when the text of a canvas table cell that has a scroll bar runs further past it", () => {
+        const editable = setUpOverflowingCellOfCanvasTable();
+        expect(rebuildIsWaitingAfterCheck(editable)).toBe(true);
+        giveScrollBar(editable);
+        expect(
+            editable.classList.contains("scrolling-bubble"),
+            "The cell should not have the scrolling-bubble class, or this tests nothing.",
+        ).toBe(false);
+
+        editable.textContent += "more words ".repeat(20);
+
+        expect(
+            rebuildIsWaitingAfterCheck(editable),
+            "A cell that has a scroll bar keeps it as its text grows, so no rebuild is needed.",
         ).toBe(false);
     });
 

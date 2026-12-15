@@ -14,6 +14,7 @@ import {
 } from "./canvasElementManager/CanvasElementPointerInteractions";
 import { CanvasSnapProvider } from "./canvasElementManager/CanvasSnapProvider";
 import { CanvasGuideProvider } from "./canvasElementManager/CanvasGuideProvider";
+import { hasNiceScrollBar } from "./niceScrollCleanup";
 import {
     bloomCanvas,
     bubbleSpec,
@@ -22,10 +23,11 @@ import {
     tearDownCanvas,
 } from "./canvasTestPage";
 
-// Whether the scroll bar that bloom-player's addScrollbarsToPage gives a bubble whose text does
-// not fit can be seen: drawn on top of the bubble's text and of comicaljs's canvas. This needs
-// real layout and Bloom's real stylesheets, so it runs in the "browser" vitest project rather
-// than jsdom. OverflowChecker asks for these scroll bars while a person types, that is, while the
+// The scroll bar that bloom-player's addScrollbarsToPage gives a bubble whose text does not fit:
+// whether it is drawn on top of the bubble's text and of comicaljs's canvas, whether a press on it
+// scrolls rather than dragging the bubble, and whether hasNiceScrollBar sees it. This needs real
+// layout and Bloom's real stylesheets, so it runs in the "browser" vitest project rather than
+// jsdom. OverflowChecker asks for these scroll bars while a person types, that is, while the
 // bubble's box has focus (BL-17233).
 
 afterEach(() => {
@@ -117,43 +119,93 @@ describe("a bubble's scroll bar", () => {
         ).toBe(rail);
     });
 
-    it("is left to scroll the text, not to drag the bubble, when pressed while the bubble is being edited", async () => {
+    it.each([
+        { state: "its box is being edited", edited: true },
+        { state: "nothing is selected", edited: false },
+    ])(
+        "is left to scroll the text, not to drag the bubble, when pressed while $state",
+        async ({ edited }) => {
+            const { page, editable } = setUpOverflowingBubble();
+            if (edited) {
+                startEditing(editable);
+            }
+            const rail = await addScrollBar(page);
+            const bubble = editable.closest(
+                ".bloom-canvas-element",
+            ) as HTMLElement;
+            const startDrag = vi.fn();
+            let active: HTMLElement | undefined = edited ? bubble : undefined;
+            new CanvasElementPointerInteractions(
+                {
+                    getActiveElement: () => active,
+                    setActiveElement: (element: HTMLElement | undefined) => {
+                        active = element;
+                    },
+                    getCanvasElementWeAreTextEditing: () =>
+                        edited ? bubble : undefined,
+                } as unknown as ICanvasElementPointerInteractionsHost,
+                {} as CanvasSnapProvider,
+                { startDrag } as unknown as CanvasGuideProvider,
+            ).setMouseDragHandlers(bloomCanvas());
+
+            const { x, y } = middleOf(rail);
+            const pressed = document.elementFromPoint(x, y) as HTMLElement;
+            expect(
+                pressed.closest(".nicescroll-rails"),
+                "The press should land on the scroll bar, or this tests nothing.",
+            ).toBe(rail);
+            // The canvas listens in the capture phase, so a press it claims never reaches the rail.
+            // (This listens in the capture phase too, because niceScroll's own handler on the thumb
+            // stops the press from bubbling.)
+            let railGotThePress = false;
+            rail.addEventListener(
+                "mousedown",
+                () => {
+                    railGotThePress = true;
+                },
+                { capture: true },
+            );
+            pressed.dispatchEvent(
+                new MouseEvent("mousedown", {
+                    bubbles: true,
+                    cancelable: true,
+                    button: 0,
+                    clientX: x,
+                    clientY: y,
+                }),
+            );
+
+            expect(
+                startDrag,
+                "Pressing the scroll bar should not start dragging the bubble.",
+            ).not.toHaveBeenCalled();
+            expect(
+                railGotThePress,
+                "The press should be left for the scroll bar.",
+            ).toBe(true);
+            // While its box is being edited the bubble is already selected, so this only shows
+            // that the press keeps it selected; with nothing selected, it shows the press selects it.
+            expect(
+                active,
+                "Pressing the scroll bar should select its bubble.",
+            ).toBe(bubble);
+        },
+    );
+
+    // OverflowChecker asks for another rebuild only for a box that has no scroll bar, and
+    // OverflowChecker.browser.spec.ts marks its boxes as niceScroll does.
+    it("is what hasNiceScrollBar finds: there once the bubble has it, gone once it is cleaned up", async () => {
         const { page, editable } = setUpOverflowingBubble();
-        startEditing(editable);
-        const rail = await addScrollBar(page);
-        const bubble = editable.closest(".bloom-canvas-element") as HTMLElement;
-        const startDrag = vi.fn();
-        const setActiveElement = vi.fn();
-        new CanvasElementPointerInteractions(
-            {
-                getActiveElement: () => bubble,
-                setActiveElement,
-                getCanvasElementWeAreTextEditing: () => bubble,
-            } as unknown as ICanvasElementPointerInteractionsHost,
-            {} as CanvasSnapProvider,
-            { startDrag } as unknown as CanvasGuideProvider,
-        ).setMouseDragHandlers(bloomCanvas());
+        expect(hasNiceScrollBar(editable)).toBe(false);
 
-        const { x, y } = middleOf(rail);
-        const pressed = document.elementFromPoint(x, y) as HTMLElement;
-        expect(
-            pressed.closest(".nicescroll-rails"),
-            "The press should land on the scroll bar, or this tests nothing.",
-        ).toBe(rail);
-        pressed.dispatchEvent(
-            new MouseEvent("mousedown", {
-                bubbles: true,
-                cancelable: true,
-                button: 0,
-                clientX: x,
-                clientY: y,
-            }),
-        );
+        await addScrollBar(page);
+        expect(hasNiceScrollBar(editable)).toBe(true);
 
+        cleanupNiceScroll();
         expect(
-            startDrag,
-            "Pressing the scroll bar should not start dragging the bubble.",
-        ).not.toHaveBeenCalled();
-        expect(setActiveElement).not.toHaveBeenCalled();
+            page.querySelector(".nicescroll-rails"),
+            "Cleaning up should take the scroll bar away, or this tests nothing.",
+        ).toBeNull();
+        expect(hasNiceScrollBar(editable)).toBe(false);
     });
 });
