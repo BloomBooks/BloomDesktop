@@ -586,9 +586,8 @@ test.describe("All Pages follows the book", () => {
             .not.toEqual(before);
         await waitForEditablePage(page);
         await waitForEditTabSettled(page);
-        // As after any page layout update, the old copy of the page stays on screen for a while.
-        await waitForPageToBeShown(page, edited.id);
         await expectGridToMatchBook(page);
+        expect(await getShownPageId(page)).toBe(edited.id);
         const after = await getMarginBoxOnPage(page, edited.id);
         expect(
             others.length,
@@ -910,9 +909,10 @@ test.describe("All Pages follows the book", () => {
             .toBe(level);
         await waitForUpdateBookProgressToClose(shell);
         await waitForEditTabSettled(shell);
-        // All Pages keeps the old copy of the page on screen for a while after the Edit tab
-        // settles, and a read of its frame as it goes away gives nothing.
-        await waitForPageToBeShown(shell, target.id);
+        expect(
+            await getShownPageId(shell),
+            "Bloom did not come back to the page that was clicked.",
+        ).toBe(target.id);
         expect(
             await getUpdateBookProgressCount(shell),
             "The Update Book progress box should have come up exactly once.",
