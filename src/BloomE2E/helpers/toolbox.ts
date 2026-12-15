@@ -64,7 +64,8 @@ export async function isToolboxShowing(page: Page): Promise<boolean> {
 /**
  * Open the toolbox drawer, by clicking the same label a person clicks, and wait until it is open.
  * Does nothing when it is expanded already, so a test can call it without knowing what the book
- * remembered. Throws when Bloom is not showing the Edit tab, where there is no toolbox at all.
+ * remembered. Waits for the toolbox's frame too, so a test can call this straight after switching to
+ * the Edit tab. Throws when Bloom is not showing the Edit tab, where there is no toolbox at all.
  */
 export async function showToolbox(page: Page): Promise<Frame> {
     const label = page.locator(TOOLBOX_LABEL);
@@ -85,7 +86,7 @@ export async function showToolbox(page: Page): Promise<Frame> {
             })
             .toBe(true);
     }
-    return toolboxFrame(page);
+    return waitForToolboxFrame(page);
 }
 
 /** Shut the toolbox drawer, and wait until it is shut. Does nothing when it is shut already. */
@@ -113,6 +114,9 @@ export async function pressToolboxToggle(page: Page): Promise<void> {
 /**
  * The iframe the toolbox's tools are drawn in. The frame exists whether or not the drawer is expanded,
  * so a caller that wants a control in it should showToolbox first.
+ *
+ * This looks once and throws when the frame is not there, which is also so for a moment after the
+ * Edit tab comes up; see waitForToolboxFrame.
  */
 export function toolboxFrame(page: Page): Frame {
     const frame = page.frame({ name: "toolbox" });
@@ -125,6 +129,24 @@ export function toolboxFrame(page: Page): Frame {
                     .join(", ")}.`,
         );
     return frame;
+}
+
+/**
+ * Wait until the toolbox's frame can be found by name, and return it.
+ *
+ * Playwright learns an iframe's name only when the iframe's document starts to load, and the Edit
+ * tab draws the toolbox's iframe before Bloom has answered with that document. On a busy machine
+ * the answer can take seconds, while the Edit tab is already the active tab and the page and the
+ * page list already have their frames.
+ */
+export async function waitForToolboxFrame(page: Page): Promise<Frame> {
+    await expect
+        .poll(() => page.frame({ name: "toolbox" }) !== null, {
+            timeout: slowed(30000),
+            message: "The Edit tab never loaded the toolbox into its frame.",
+        })
+        .toBe(true);
+    return toolboxFrame(page);
 }
 
 /**
