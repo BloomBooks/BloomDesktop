@@ -133,3 +133,39 @@ export async function holdNextResponse(
         },
     };
 }
+
+/**
+ * From now on, let every request whose URL matches `urlPattern` reach Bloom, but hold each of
+ * Bloom's answers back from the page until the test lets them all go. `answered` resolves once
+ * Bloom has answered the first. Unlike holdNextResponse, the route stays in place while it holds:
+ * with the route removed while its handler held the Collection Settings dialog's fonts/metadata
+ * request, the page got its answer at once.
+ */
+export async function holdResponses(
+    page: Page,
+    urlPattern: string,
+): Promise<IHeldResponse> {
+    let sawAnswer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+        sawAnswer = resolve;
+    });
+    let letGo: () => void = () => {};
+    const released = new Promise<void>((resolve) => {
+        letGo = resolve;
+    });
+    const handler = async (route: Route) => {
+        const response = await route.fetch();
+        sawAnswer();
+        await released;
+        // The frame that made it may be gone by now, and then there is nothing left to answer.
+        await route.fulfill({ response }).catch(() => {});
+    };
+    await page.context().route(urlPattern, handler);
+    return {
+        answered,
+        release: async () => {
+            letGo();
+            await page.context().unroute(urlPattern, handler);
+        },
+    };
+}
