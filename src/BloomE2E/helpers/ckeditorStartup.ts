@@ -6,7 +6,7 @@
 // this holds it open by holding back CKEditor's config.js, which every editor on a page waits for.
 // (typing-before-ckeditor-is-ready.spec.ts was the first test to do this.)
 
-import { expect, type Page, type Route } from "@playwright/test";
+import { expect, type Frame, type Page, type Route } from "@playwright/test";
 import { slowed } from "../fixtures/slowMode";
 
 const kConfigPattern = "**/lib/ckeditor/config.js*";
@@ -59,20 +59,9 @@ export async function waitForEditorsToBeReady(page: Page): Promise<void> {
             async () => {
                 const frame = page.frame({ name: "page" });
                 if (!frame) return "no page frame";
-                return frame
-                    .evaluate(() => {
-                        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                        const ckeditor = (window as any).CKEDITOR;
-                        if (!ckeditor) return "no CKEditor";
-                        const editors = Object.values(ckeditor.instances) as {
-                            status: string;
-                        }[];
-                        if (editors.length === 0) return "no editors";
-                        return editors.every((e) => e.status === "ready")
-                            ? "ready"
-                            : "starting";
-                    })
-                    .catch(() => "page frame changing");
+                return readEditorsState(frame).catch(
+                    () => "page frame changing",
+                );
             },
             {
                 timeout: slowed(30000),
@@ -81,6 +70,27 @@ export async function waitForEditorsToBeReady(page: Page): Promise<void> {
             },
         )
         .toBe("ready");
+}
+
+/**
+ * Whether CKEditor is ready on every text box of the page in `frame`, or is still starting on one.
+ * It rejects when the frame's document is replaced meanwhile.
+ */
+export function readEditorsState(
+    frame: Frame,
+): Promise<"no CKEditor" | "no editors" | "starting" | "ready"> {
+    return frame.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const ckeditor = (window as any).CKEDITOR;
+        if (!ckeditor) return "no CKEditor";
+        const editors = Object.values(ckeditor.instances) as {
+            status: string;
+        }[];
+        if (editors.length === 0) return "no editors";
+        return editors.every((e) => e.status === "ready")
+            ? "ready"
+            : "starting";
+    });
 }
 
 /**
