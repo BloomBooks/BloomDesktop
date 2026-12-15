@@ -1447,14 +1447,9 @@ export default class AudioRecording implements IAudioRecorder {
     private async ensureHighlightIsOnTheCurrentPageAsync(): Promise<void> {
         const pageBody = this.getPageDocBody();
         if (!pageBody) return;
-        const current = this.highlightedElement;
-        if (current && pageBody.contains(current)) return;
-
-        const liveEquivalent = current?.id
-            ? pageBody.ownerDocument.getElementById(current.id)
-            : null;
-        if (liveEquivalent) {
-            this.highlightedElement = liveEquivalent as HTMLElement;
+        const highlightOnThisPage = this.getHighlightOnThisPage(pageBody);
+        if (highlightOnThisPage) {
+            this.highlightedElement = highlightOnThisPage;
             return;
         }
         await this.setCurrentAudioElementToDefaultAsync();
@@ -2843,12 +2838,11 @@ export default class AudioRecording implements IAudioRecorder {
             return null;
         }
 
-        let audioCurrentElements =
-            this.highlightedElement && this.isVisible(this.highlightedElement)
-                ? [this.highlightedElement]
-                : [];
-
-        if (audioCurrentElements.length === 0 && maySetHighlight) {
+        let highlight = this.getHighlightOnThisPage(pageBody);
+        if (!highlight || !this.isVisible(highlight)) {
+            if (!maySetHighlight) {
+                return null;
+            }
             // Oops, highlightedElement not set or not visible. Just going to have to stick it onto the first element.
 
             // ENHANCE: Theoretically, we should await this. (Or at least, the end of the function should await this promise
@@ -2861,20 +2855,28 @@ export default class AudioRecording implements IAudioRecorder {
             // 1) This original version (that includes the asynchronous fallback)
             // 2) Also a synchronous (but no fallback) version of this function called getCurrentTextBoxSync()
             this.setCurrentAudioElementToDefaultAsync();
-            audioCurrentElements = this.highlightedElement
-                ? [this.highlightedElement]
-                : [];
-
-            if (audioCurrentElements.length <= 0) {
+            // On a page with nothing to record, that leaves the highlight where it was.
+            highlight = this.getHighlightOnThisPage(pageBody);
+            if (!highlight) {
                 return null;
             }
         }
 
-        const currentTextBox = audioCurrentElements[0];
-        console.assert(!!currentTextBox, "CurrentTextBox should not be null");
-        return <HTMLElement | null>(
-            this.getTextBoxOfElement(audioCurrentElements[0])
-        );
+        return <HTMLElement | null>this.getTextBoxOfElement(highlight);
+    }
+
+    // The highlighted element, or its live equivalent on the page shown now (matched by id), or
+    // null. A page change leaves highlightedElement in the previous page's detached document, and
+    // a box on that page is not one that the cursor can be in now (BL-17490).
+    private getHighlightOnThisPage(pageBody: HTMLElement): HTMLElement | null {
+        const current = this.highlightedElement;
+        if (!current || pageBody.contains(current)) return current;
+        const liveEquivalent = current.id
+            ? pageBody.ownerDocument.getElementById(current.id)
+            : null;
+        return liveEquivalent && pageBody.contains(liveEquivalent)
+            ? (liveEquivalent as HTMLElement)
+            : null;
     }
 
     public getAudioCurrentElement(): HTMLElement | null {
@@ -2990,6 +2992,11 @@ export default class AudioRecording implements IAudioRecorder {
         // a page we have already set up, a highlight that is still usable stays where it is.
         const isPageAlreadySetUp = !!docBody && docBody === this.pageBodySetUp;
         this.pageBodySetUp = docBody ?? undefined;
+        if (docBody && !isPageAlreadySetUp) {
+            // A page change leaves the highlight in the previous page's document. Carry it onto
+            // this page by id, or drop it, so that nothing reads the previous page's box.
+            this.highlightedElement = this.getHighlightOnThisPage(docBody);
+        }
 
         // The proper display setup must be in place before trying to update the audio markup.
         // See BL-14436.
@@ -3303,17 +3310,15 @@ export default class AudioRecording implements IAudioRecorder {
             return true;
         }
 
+        // Stale: current belongs to a previous (detached) version of the page, or was replaced
+        // within it. Re-point at the equivalent live element, matched by id.
+        const highlightOnThisPage = this.getHighlightOnThisPage(pageBody);
+        if (!highlightOnThisPage) {
+            return false;
+        }
         let mustRefresh = false;
-        if (!liveDocument.contains(current)) {
-            // Stale: current belongs to a previous (detached) version of the page, or was
-            // replaced within it. Re-point at the equivalent live element, matched by id.
-            const liveEquivalent = current.id
-                ? liveDocument.getElementById(current.id)
-                : null;
-            if (!liveEquivalent) {
-                return false;
-            }
-            this.highlightedElement = liveEquivalent as HTMLElement;
+        if (highlightOnThisPage !== current) {
+            this.highlightedElement = highlightOnThisPage;
             mustRefresh = true;
         }
 
