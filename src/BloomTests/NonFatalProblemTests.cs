@@ -1,3 +1,4 @@
+using System;
 using Bloom;
 using NUnit.Framework;
 
@@ -31,6 +32,51 @@ namespace BloomTests
         )
         {
             Assert.That(NonFatalProblem.WouldShowDialog(threshold, channel), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// The e2e line carries the message, its details and the exception, all on one line
+        /// (see NonFatalProblem.E2eProblemLine for why).
+        /// </summary>
+        [TestCase(true, NonFatalProblem.kE2eDialogMarker)]
+        [TestCase(false, NonFatalProblem.kE2eMarker)]
+        public void E2eProblemLine_PutsMessageDetailsAndExceptionOnOneLine(
+            bool wouldShowDialog,
+            string marker
+        )
+        {
+            var exception = Assert.Throws<ArgumentException>(ThrowForTest);
+
+            var line = NonFatalProblem.E2eProblemLine(
+                wouldShowDialog,
+                "Error in /bloom/api/common/instanceInfo\r\nmore details",
+                exception
+            );
+
+            Assert.That(line, Does.Not.Contain("\n").And.Not.Contain("\r"));
+            Assert.That(
+                line,
+                Does.StartWith(marker + "Error in /bloom/api/common/instanceInfo | more details | ")
+            );
+            Assert.That(line, Does.Contain("System.ArgumentException: what threw"));
+            Assert.That(line, Does.Contain(nameof(ThrowForTest)));
+        }
+
+        /// <summary>
+        /// A problem reported without an exception keeps just the message and its details.
+        /// </summary>
+        [Test]
+        public void E2eProblemLine_WithoutException_HasOnlyTheMessage()
+        {
+            Assert.That(
+                NonFatalProblem.E2eProblemLine(false, "short\nlonger", null),
+                Is.EqualTo(NonFatalProblem.kE2eMarker + "short | longer")
+            );
+        }
+
+        private static void ThrowForTest()
+        {
+            throw new ArgumentException("what threw");
         }
     }
 }

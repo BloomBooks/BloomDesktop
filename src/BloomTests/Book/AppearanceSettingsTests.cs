@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Dynamic;
 using System.IO;
 using System.Linq;
+using Bloom;
 using Bloom.Book;
 using BloomTemp;
 using Newtonsoft.Json;
@@ -32,6 +33,37 @@ namespace BloomTests.Book
                 ((IDictionary<string, object>)appearance.TestOnlyPropertiesAccess).Keys,
                 Does.Not.Contain("marginBox-border-color")
             );
+        }
+
+        // coverIsImage is a legacy field that BookStorage.MigrateToLevel14CoverIsImageToCustomLayout
+        // removes, so this version of Bloom knows it; a field that no version of Bloom has is
+        // still reported. (BL-17500)
+        [TestCase("coverIsImage", false)]
+        [TestCase("noSuchAppearanceField", true)]
+        public void GetCssOwnPropsDeclaration_ReportsOnlyFieldsThatThisBloomDoesNotKnow(
+            string field,
+            bool expectReport
+        )
+        {
+            var appearance = new AppearanceSettings();
+            appearance.UpdateFromJson("{\"" + field + "\":true}");
+            Assert.That(
+                ((IDictionary<string, object>)appearance.TestOnlyPropertiesAccess).Keys,
+                Does.Contain(field),
+                "Sanity check: the field should be among the appearance properties"
+            );
+            NonFatalProblem.LastNonFatalProblemReported = null;
+
+            var css = appearance.GetCssOwnPropsDeclaration();
+
+            Assert.That(css, Does.Not.Contain(field));
+            if (expectReport)
+                Assert.That(
+                    NonFatalProblem.LastNonFatalProblemReported,
+                    Does.Contain("Unexpected field " + field)
+                );
+            else
+                Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
         }
 
         [Test]

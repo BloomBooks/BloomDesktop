@@ -1072,6 +1072,15 @@ export async function waitForPageToSettle(page: Page): Promise<void> {
 }
 
 /**
+ * How long the page in the Edit tab may take to have nothing left to send Bloom: as long as
+ * waitForEditablePage gives a page to load. Sending a change takes milliseconds, but a page that has
+ * just loaded may still be loading when a test asks: Bloom reports that it is editing before
+ * CKEditor has started on the page's text boxes and before the page has sent its first snapshot,
+ * and on a busy machine Bloom can take tens of seconds to answer those requests.
+ */
+const kPageSendTimeoutMs = slowed(90000);
+
+/**
  * Wait until the page being edited has nothing left to send Bloom: no change waiting out the quiet
  * time, no gather under way, and no post unanswered (isSnapshotStreamIdle in pageSnapshot.ts).
  * Only for a page known to be loaded and editable; a frame still loading its page has no stream to
@@ -1092,7 +1101,7 @@ export async function waitForSnapshotStreamIdle(page: Page): Promise<void> {
                 return idle;
             },
             {
-                timeout: slowed(15000),
+                timeout: kPageSendTimeoutMs,
                 message:
                     "The page being edited never finished sending itself to Bloom.",
             },
@@ -1123,7 +1132,7 @@ export async function waitForBloomToHavePageAsItIs(page: Page): Promise<void> {
             {
                 // The page waits only kQuietMs (25 ms) before it sends a snapshot.
                 intervals: [50],
-                timeout: slowed(15000),
+                timeout: kPageSendTimeoutMs,
                 message:
                     "The page being left never finished sending itself to Bloom.",
             },
