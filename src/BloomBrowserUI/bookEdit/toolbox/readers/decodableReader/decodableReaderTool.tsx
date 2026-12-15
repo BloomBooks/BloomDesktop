@@ -9,7 +9,7 @@ import {
     reconcilePageWithBookReaderKinds,
 } from "../bookReaderKinds";
 import { isLongPressEvaluating, IToolboxSettings } from "../../toolbox";
-import { updateMarkupAfterUndoOrRedo } from "../../pageEditingMarkup";
+import { updateMarkupAfterEditorAction } from "../../pageEditingMarkup";
 import StyleEditor from "../../../StyleEditor/StyleEditor";
 
 // This class renders the DecodableReaderToolControls React component
@@ -198,7 +198,7 @@ export class DecodableReaderTool extends ToolboxToolReactAdaptor {
                     // Both of those restore a saved innerHTML, which replaces the text
                     // nodes our highlights are painted over, so the markup has to be
                     // redone before they can paint anything again (BL-16558).
-                    updateMarkupAfterUndoOrRedo();
+                    updateMarkupAfterEditorAction();
                     return false;
                 }
             }

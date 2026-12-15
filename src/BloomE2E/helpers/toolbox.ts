@@ -21,6 +21,16 @@ import { apiPost, getUiString } from "./api";
 import { editBook } from "./bookMaking";
 import { realClick, waitForClickToSettle } from "./realClick";
 import { slowed } from "../fixtures/slowMode";
+import { createRequire } from "node:module";
+
+// toolIds.ts is product code in src/BloomBrowserUI, a CommonJS package, and this suite runs as ES
+// modules (BloomE2E's package.json), so a static import cannot see its named exports. It is the one
+// place that knows how a tool's id is spelled in the book's saved settings.
+const { toCanonicalToolId, toPersistedToolName } = createRequire(
+    import.meta.url,
+)(
+    "../../BloomBrowserUI/bookEdit/toolbox/toolIds",
+) as typeof import("../../BloomBrowserUI/bookEdit/toolbox/toolIds");
 
 /** The tool ids Bloom's toolbox uses, as the accordion headers carry them in data-toolid. */
 export type ToolId =
@@ -414,6 +424,43 @@ export async function enableToolForBook(
             message: `The toolbox never offered the "${tool}" tool after it was enabled and the Edit tab was re-entered.`,
         })
         .toBe(true);
+}
+
+/**
+ * Have the book being edited remember `tool` as its expanded tool, the setting that the toolbox
+ * saves when a person expands a tool, without expanding it: the toolbox goes on showing whatever
+ * it shows. The toolbox expands the remembered tool when a page loads, unless something else asked
+ * for a tool in the meantime.
+ */
+export async function rememberToolForBook(
+    page: Page,
+    tool: ToolId,
+): Promise<void> {
+    await apiPost(
+        page,
+        "editView/saveToolboxSetting",
+        `current\t${toPersistedToolName(tool)}`,
+        "text/plain",
+    );
+}
+
+/**
+ * Start listening for the next time the toolbox has the book remember its expanded tool, and
+ * return a promise of that tool, once Bloom has saved it. The toolbox does this when another tool
+ * becomes the expanded one, and as the last step of restoring the book's settings when a page
+ * becomes ready (restoreToolboxSettingsWhenPageReady in toolbox.ts), so a test waits on it to know
+ * that the restore has finished. Call it before the action that leads to the save.
+ */
+export async function nextToolRememberedForBook(page: Page): Promise<ToolId> {
+    const response = await page.waitForResponse(
+        (r) =>
+            r.url().includes("/bloom/api/editView/saveToolboxSetting") &&
+            r.request().method() === "POST" &&
+            (r.request().postData() ?? "").startsWith("current\t"),
+        { timeout: slowed(60000) },
+    );
+    const savedName = (response.request().postData() ?? "").split("\t")[1];
+    return toCanonicalToolId(savedName) as ToolId;
 }
 
 /**
