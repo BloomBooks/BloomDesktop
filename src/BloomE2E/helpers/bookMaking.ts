@@ -32,6 +32,7 @@ import {
     readUnlessDocumentReplaced,
     waitForEditablePageReload,
 } from "./pageThumbnails";
+import { waitForToolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
 import type { IBloomApp } from "../fixtures/bloomTest";
@@ -563,6 +564,8 @@ export async function waitForBloomEditing(
  * reports a perfectly good rectangle for it. Without this wait, a helper that measures an inline
  * image would fail in a test that is about something else.
  *
+ * It waits for the toolbox's frame as well, which loads on its own and can come after the page.
+ *
  * Finally, Bloom reports that it is editing before the page's own script has decided which
  * language boxes to show. Until it has, every box on the page is hidden, so an inline image inside
  * one is in the DOM but has no box on the screen, and measuring it fails in the same misleading
@@ -593,6 +596,7 @@ export async function waitForEditablePage(
         timeoutMs,
         "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
     );
+    await waitForToolboxFrame(page, timeoutMs);
     await expect
         .poll(
             async () => {
