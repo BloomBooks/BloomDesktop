@@ -2,20 +2,62 @@
 /// <reference path="../StyleEditor/StyleEditor.ts" />
 /// <reference path="../js/bloomQtipUtils.ts" />
 
-import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
-import bloomQtipUtils from "../js/bloomQtipUtils";
 import { MeasureText } from "../../utils/measureText";
 import { theOneCanvasElementManager } from "../js/canvasElementManager/CanvasElementManager";
-import { playingBloomGame } from "../toolbox/games/DragActivityTabControl";
 import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import { isInDragActivity } from "../toolbox/games/GameInfo";
 import $ from "jquery";
-import { kBloomButtonClass } from "../toolbox/canvas/canvasElementPageBridge";
+import {
+    kCanvasElementClass,
+    kCanvasElementSelector,
+} from "../toolbox/canvas/canvasElementConstants";
 import { pageScrollsInsteadOfOverflowing } from "../js/scrollingLayouts";
+import { removeScrollOffset } from "../js/scrollOffset";
+import {
+    kBoxSelector,
+    refreshOverflowIndicatorsSoon,
+} from "./overflowIndicators";
+
+// What the content of a box needs, measured in an auto-height clone of it (CSS pixels).
+interface IContentMeasurement {
+    // The box's computed width when it was measured.
+    width: string;
+    // The computed height the box would have if its height were automatic.
+    height: number;
+    // How far the last block of text reaches below everything else in the box: negative when
+    // something else (a picture docked below the text or floated beside it, a blank paragraph
+    // after it) ends lower, Infinity when the box has no text block or nothing else.
+    textReachBelowOthers: number;
+}
 
 interface qtipInterface extends JQuery {
     qtip(options: string): JQuery;
 }
+
+// The part of a CKEditor instance that ckEditorsStillLoading needs. (instanceReady is not on
+// CKEditor's TypeScript type; toolbox.ts declares it the same way.)
+interface ILoadingCkEditor {
+    instanceReady?: boolean;
+    on(event: "instanceReady", listener: () => void): void;
+}
+
+// The CKEditor instances on this page that have not finished loading their boxes. None when the
+// page has no CKEditor, as in the off-screen pages of the page layout update.
+// Enhance: waiting for CKEditor is roughly duplicated in toolbox.ts function
+// doWhenCkEditorReadyCore and StyleEditor.ts function AttachToBox.
+function ckEditorsStillLoading(): ILoadingCkEditor[] {
+    const ckEditor = (
+        window as { CKEDITOR?: { instances: Record<string, ILoadingCkEditor> } }
+    ).CKEDITOR;
+    if (!ckEditor) return [];
+    return Object.values(ckEditor.instances).filter(
+        (editor) => !editor.instanceReady,
+    );
+}
+
+// The loading editors that already have a listener to rebuild the scroll bars once they are ready,
+// so that each rebuild put off while they load does not add another.
+const editorsBeingWaitedFor = new WeakSet<ILoadingCkEditor>();
 
 // logically a function of OverflowChecker, but it doesn't need any member variables, and with the
 // way the old JQuery code here is messing with 'this', it's easier to just call it as an independent function
@@ -23,6 +65,7 @@ function getElementsThatCanOverflowOrNeedToBeResized(
     container: HTMLElement,
 ): HTMLElement[] {
     //NB: for some historical reason in March 2014 the calendar still uses textareas
+    // (kBoxSelector in overflowIndicators.ts lists the same two kinds of box.)
     // I think .bloom-visibility-code-on is more reliable here than :visible;
     // possibly this is set up before everything has been computed to be visible?
     // Note: this can probably be done with querySelectorAll, but a simple substitution
@@ -43,85 +86,125 @@ function getElementsThatCanOverflowOrNeedToBeResized(
     return results;
 }
 
+// BL-1260: a page with more boxes than this is not checked for overflow at all, and shows no marks.
+const kMaxBoxesToCheck = 30;
+
+// Whether the page was cleared because it had more than kMaxBoxesToCheck boxes, when it loaded or
+// since, so that, once it is back under the limit, all of its boxes are checked again. One flag is
+// enough: each page is loaded into a frame of its own (pageFrame.ts), so this module only ever
+// sees one page.
+let pageWasClearedForTheLimit = false;
+
+// Remove every overflow mark from `container` and everything in it, and redraw the indicators to
+// match: what a page over kMaxBoxesToCheck shows, since it is not checked.
+function clearOverflowMarks(container: HTMLElement): void {
+    pageWasClearedForTheLimit = true;
+    const markClasses = [
+        "overflow",
+        "thisOverflowingParent",
+        "childOverflowingThis",
+        "Layout-Problem-Detected",
+        "pageOverflows",
+    ];
+    const marked = [
+        container,
+        ...Array.from(
+            container.querySelectorAll<HTMLElement>(
+                markClasses.map((className) => "." + className).join(","),
+            ),
+        ),
+    ].filter((element) =>
+        markClasses.some((className) => element.classList.contains(className)),
+    );
+    // Every check of such a page ends here, so redraw the indicators only when a mark went.
+    if (marked.length === 0) {
+        return;
+    }
+    marked.forEach((element) => element.classList.remove(...markClasses));
+    refreshOverflowIndicatorsSoon();
+}
+
 // The page-wide overflow check waiting to run for each margin box (see
 // CheckPageAncestorOverflowSoon).
 const pageChecksWaiting = new WeakMap<Element, ReturnType<typeof setTimeout>>();
 
+// Checks a text box for overflow as it is typed or pasted in: every box of the page, including
+// ones added or shown after it loaded (a new table row, a language shown in a table cell or a
+// canvas text box), as one handler on the page's body (addTypingHandler).
+function checkTheBoxTypedIn(e: Event): void {
+    // Don't test for overflow on navigation keys.
+    if (e instanceof KeyboardEvent && e.keyCode >= 33 && e.keyCode <= 40) {
+        return;
+    }
+    // BL-2892 The box, not the paste target, which may be inside it (e.g. a <p>): tested for
+    // overflow, that would overflow artificially. Only a box on the page: a dialog may hold a copy
+    // of one (the Letter Drag prompt). Boxes in game targets are duplicates that don't need to
+    // show overflow (as in getElementsThatCanOverflowOrNeedToBeResized).
+    const editable =
+        e.target instanceof Element
+            ? e.target.closest<HTMLElement>(kBoxSelector)
+            : null;
+    if (
+        !editable ||
+        !editable.closest(".bloom-page") ||
+        editable.closest("[data-target-of]")
+    ) {
+        return;
+    }
+    // Give the browser time to get the pasted text into the DOM first, before testing for overflow
+    // GJM -- One place I read suggested that 0ms would work, it just needs to delay one 'cycle'.
+    //        At first I was concerned that this might slow typing, but it doesn't seem to.
+    setTimeout(() => {
+        if (e.type === "paste") {
+            // If we're pasting, show as much of the text as possible even it can't all be shown.
+            // See BL-14632.
+            OverflowChecker.AdjustSizeOrMarkOverflow(editable, false, true);
+        } else {
+            OverflowChecker.AdjustSizeOrMarkOverflow(editable);
+        }
+
+        //REVIEW: why is this here, in the overflow detection?
+
+        // This will make sure that any language tags on this div stay in position with editing.
+        // Reposition all language tips, not just the tip for this item because sometimes the edit moves other controls.
+        (<qtipInterface>(
+            $(getElementsThatCanOverflowOrNeedToBeResized(document.body))
+        )).qtip("reposition");
+    }, 100); // 100 milliseconds
+}
+
+// Gives the page its typing handler. It listens as the event comes down to the box, so nothing
+// that handles the key or paste at the box (CKEditor, say) can stop it from seeing it. Page setup
+// calls this for every container it sets up; the browser adds the same listener to a document
+// only once.
+function addTypingHandler(doc: Document): void {
+    doc.body.addEventListener("keyup", checkTheBoxTypedIn, true);
+    doc.body.addEventListener("paste", checkTheBoxTypedIn, true);
+}
+
 export default class OverflowChecker {
     private;
 
-    // When a div is overfull, these handlers will add the overflow class so it gets a red background or something
+    // When a div is overfull, these handlers will add the overflow class, which overflowIndicators.ts shows
     // But this function should just do some basic checks and ADD the HANDLERS!
     public AddOverflowHandlers(container: HTMLElement) {
         const $editablePageElements = $(
             getElementsThatCanOverflowOrNeedToBeResized(container),
         );
 
-        // BL-1260: disable overflow checking for pages with too many elements
-        if ($editablePageElements.length > 30) {
-            // since we're not going to check it, remove any indications from
-            // previous checking. (Normal code also removes some qtips. I don't
-            // think those survive from one page load to the next, so we don't
-            // need to remove them here.)
-            const cleanup = (className: string) => {
-                Array.from(container.getElementsByClassName(className)).forEach(
-                    (x) => x.classList.remove(className),
-                );
-            };
-            cleanup("overflow");
-            cleanup("thisOverflowingParent");
-            cleanup("childOverflowingThis");
-            cleanup("Layout-Problem-Detected");
-            cleanup("pageOverflows");
+        addTypingHandler(container.ownerDocument);
 
-            return;
-        }
-
-        //Add the handler so that when the elements change, we test for overflow
-        $editablePageElements.on("keyup paste", (e) => {
-            // Don't test for overflow on navigation keys.
-            if (e.keyCode >= 33 && e.keyCode <= 40) {
-                return;
-            }
-
-            // BL-2892 There's no guarantee that the paste target isn't inside one of the editablePageElements
-            // If we allow an embedded paste target (e.g. <p>) to get tested for overflow, it will overflow artificially.
-            const editable = $(e.target).closest($editablePageElements)[0];
-            // Give the browser time to get the pasted text into the DOM first, before testing for overflow
-            // GJM -- One place I read suggested that 0ms would work, it just needs to delay one 'cycle'.
-            //        At first I was concerned that this might slow typing, but it doesn't seem to.
-            setTimeout(() => {
-                if (e.type === "paste") {
-                    // If we're pasting, show as much of the text as possible even it can't all be shown.
-                    // See BL-14632.
-                    OverflowChecker.AdjustSizeOrMarkOverflow(
-                        editable,
-                        false,
-                        true,
-                    );
-                } else {
-                    OverflowChecker.AdjustSizeOrMarkOverflow(editable);
-                }
-
-                //REVIEW: why is this here, in the overflow detection?
-
-                // This will make sure that any language tags on this div stay in position with editing.
-                // Reposition all language tips, not just the tip for this item because sometimes the edit moves other controls.
-                (<qtipInterface>(
-                    $(
-                        getElementsThatCanOverflowOrNeedToBeResized(
-                            document.body,
-                        ),
-                    )
-                )).qtip("reposition");
-            }, 100); // 100 milliseconds
-            e.stopPropagation();
-        });
+        // The resize handlers check their boxes one at a time, which is the work that the limit
+        // exists to save, so neither checks a page cleared for the limit (split-pane set-up resizes
+        // as the page loads); such a page is checked whole once it is back under the limit.
 
         // Add another handler so that when the user resizes an origami pane, we check the overflow again
         $(container)
             .find(".split-pane-component-inner")
             .bind("_splitpaneparentresize", function () {
+                if (pageWasClearedForTheLimit) {
+                    return;
+                }
                 const $this = $(this);
                 $(getElementsThatCanOverflowOrNeedToBeResized($this[0])).each(
                     function () {
@@ -132,6 +215,9 @@ export default class OverflowChecker {
 
         // Add a handler to check overflow when button canvas elements are resized
         $(container).on("buttonCanvasElementResized", function () {
+            if (pageWasClearedForTheLimit) {
+                return;
+            }
             $(getElementsThatCanOverflowOrNeedToBeResized(container)).each(
                 function () {
                     OverflowChecker.AdjustSizeOrMarkOverflowSoon(this);
@@ -153,8 +239,28 @@ export default class OverflowChecker {
         // other events to get in between, and also, if multiple sources request an overflow check
         // on the same element during startup, only one of them really happens. The delay is also
         // helpful in letting the page stabilize before we start resizing canvas text overlays.
-        for (const editable of $editablePageElements.get()) {
-            OverflowChecker.AdjustSizeOrMarkOverflowSoon(editable);
+        // BL-1260: a page with too many elements is not checked when it loads, and shows no marks.
+        // Typing is still handled: it sizes the box typed in, and once the page is back under the
+        // limit (a table row deleted) the first check covers the whole page; resizes are checked
+        // only from then on (CheckPageAncestorOverflow keeps the limit for marks).
+        if ($editablePageElements.length > kMaxBoxesToCheck) {
+            // since we're not going to check it, remove any indications from
+            // previous checking.
+            clearOverflowMarks(container);
+        } else if ($editablePageElements.length === 0) {
+            // No box check will run, and on page setup only a box check would update the page's own
+            // mark, so a page saved while a box (since deleted) overflowed would keep its mark
+            // forever (BL-17375).
+            $(container)
+                .find(".bloom-page")
+                .addBack(".bloom-page")
+                .each((_, page) =>
+                    OverflowChecker.UpdatePageOverflowMark(page),
+                );
+        } else {
+            for (const editable of $editablePageElements.get()) {
+                OverflowChecker.AdjustSizeOrMarkOverflowSoon(editable);
+            }
         }
     }
 
@@ -168,6 +274,10 @@ export default class OverflowChecker {
     public static getSelfOverflowAmounts(
         element: HTMLElement,
     ): [number, number] {
+        const measured = this.batch?.selfOverflowAmounts.get(element);
+        if (measured) {
+            return measured;
+        }
         // Ignore Topic divs as they are chosen from a list
         if (
             element.hasAttribute("data-book") &&
@@ -182,6 +292,15 @@ export default class OverflowChecker {
         )
             return [0, 0]; //display:inline always returns zero width, so there's no way to know if it's overflowing
 
+        if (element instanceof HTMLTextAreaElement) {
+            // The calendar still uses textareas. A textarea has no line boxes to measure, so we
+            // compare its whole-pixel scrollHeight and clientHeight.
+            return [
+                element.scrollWidth - element.clientWidth,
+                element.scrollHeight - element.clientHeight,
+            ];
+        }
+
         // I'm going to leave this comment and variable as a reminder that at one point we had to fudge things a
         // little to make it look right. This might be because we weren't correctly preventing flex grow and shrink
         // before measuring the content height.
@@ -193,44 +312,54 @@ export default class OverflowChecker {
         // the focussedBorderFudgeFactor takes care of 2 pixels, this adds one more.
         const shortBoxFudgeFactor = 0;
 
-        // Fonts like Andika New Basic have internal metric data that indicates
-        // a descent a bit larger than what letters typically have...I think
-        // intended to leave room for diacritics. Gecko calculates the space
-        // needed to render the text as including this, so it is part of the
-        // element.scrollHeight. But in the absence of such diacritics, the extra
-        // space is not needed. This is particularly annoying for auto-sized elements
-        // like the front cover title, which (due to line-height specs) may auto-size
-        // to leave room for the actually visible text, but not the extra white space
-        // the font calls for (and which we reduced the line height to hide).
-        // To avoid spuriously reporting overflow in such cases (BL-6338), we adjust
-        // for the discrepancy.
-        const measurements = MeasureText.getDescentMeasurementsOfBox(element);
+        // The content's height is the height the box would have if its height were automatic,
+        // which ends with the lower of the last line box and everything else in the box. What
+        // is drawn on the last line ends `descentBelowLineBox` below that line box: how far the
+        // lowest descender is drawn below the baseline (actualDescent) less how far the line box
+        // reaches below it (layoutDescent). So the content needs whichever ends lower, the
+        // other content or the last line's ink. A line box with room to spare can then end below
+        // the box without reporting overflow, as with the front cover title (BL-6338), and
+        // descenders drawn below the box are reported even when the line boxes fit.
+        // The heights are unrounded computed heights. Don't use clientHeight or scrollHeight:
+        // they are whole pixels, and scrollHeight includes the font's own descent, which at
+        // fractional display scaling the browser rounds to whole device pixels. Comparing them
+        // reports overflow in a box that fits its text exactly (BL-17118).
+        const content = this.contentMeasurement(element);
+        const measurements = this.descentMeasurementsOf(element);
         // console.log(
         //     "actual descent: " +
         //         measurements.actualDescent +
         //         " layout descent: " +
-        //         measurements.layoutDescent +
-        //         " font descent: " +
-        //         measurements.fontDescent
+        //         measurements.layoutDescent
         // );
-        const fontFudgeFactor = Math.max(
-            measurements.fontDescent - measurements.actualDescent,
-            0,
-        );
+        const descentBelowLineBox =
+            measurements.actualDescent - measurements.layoutDescent;
+        // inkCorrection moves the bottom of the content from where layout puts it (the last line
+        // box, as line-height and the font's metrics size it) to where pixels are actually painted.
+        // It is positive when descenders or marks below letters hang below the last line box
+        // (tight line spacing), and negative when the line box leaves empty room below the
+        // lowest ink (generous line spacing), which gives that room back. When other content
+        // ends below the last line box (a picture, a blank paragraph), the content's height
+        // already ends there, so the ink counts only as far as it reaches past that content.
+        // In symbols, with line = bottom of the last line box, others = bottom of everything
+        // else, and reach = line - others:
+        //   inkCorrection = max(others, line + descentBelowLineBox) - max(others, line)
+        const reach = content.textReachBelowOthers;
+        const inkCorrection =
+            Math.max(descentBelowLineBox, -reach) + Math.min(reach, 0);
 
+        const boxHeight = parseFloat(window.getComputedStyle(element).height);
         const overflowY =
-            this.contentHeight(element) -
-            fontFudgeFactor -
-            (element.clientHeight + shortBoxFudgeFactor);
+            content.height + inkCorrection - (boxHeight + shortBoxFudgeFactor);
         // console.log(
         //     "overflowY: " +
         //         overflowY +
-        //         " contentHeight: " +
-        //         this.contentHeight(element) +
-        //         " fontFudgeFactor: " +
-        //         fontFudgeFactor +
-        //         " clientHeight: " +
-        //         element.clientHeight +
+        //         " content height: " +
+        //         content.height +
+        //         " inkCorrection: " +
+        //         inkCorrection +
+        //         " boxHeight: " +
+        //         boxHeight +
         //         " shortBoxFudgeFactor: " +
         //         shortBoxFudgeFactor
         // );
@@ -243,78 +372,184 @@ export default class OverflowChecker {
         return [overflowX, overflowY];
     }
 
-    private static contentHeight(element: HTMLElement): number {
-        if (element.childNodes.length === 0) {
-            return 0;
-        }
+    // What AdjustSizeOrMarkOverflowOfAll has measured so far, while it runs; undefined at other
+    // times, when descentMeasurementsOf also neither remembers nor reuses measurements.
+    // - contentMeasurements: the content it measured together, with the width each element
+    //   had when it was measured. contentMeasurement uses one only while the element still has
+    //   that width, since the layout of wrapped text depends on nothing else.
+    // - selfOverflowAmounts: the self overflow amounts of the elements it checks, read before it
+    //   marks any of them. A mark written between two reads makes the second read lay out the
+    //   page again, and the marks do not change the size of any box.
+    private static batch:
+        | {
+              contentMeasurements: Map<HTMLElement, IContentMeasurement>;
+              selfOverflowAmounts: Map<HTMLElement, [number, number]>;
+          }
+        | undefined;
 
+    // Descent measurements that AdjustSizeOrMarkOverflowOfAll has made, keyed by their
+    // DescentMeasurementInputs, which are everything a measurement depends on. Kept from one call to the next: during a row drag every frame measures the same text at
+    // the same width, and a measurement lays out the page twice and paints the text on a canvas.
+    private static rememberedDescentMeasurements = new Map<
+        string,
+        ReturnType<typeof MeasureText.getDescentMeasurements>
+    >();
+
+    // MeasureText.getDescentMeasurementsOfBox(element), reusing an earlier measurement of the same
+    // text, font and width while AdjustSizeOrMarkOverflowOfAll runs.
+    private static descentMeasurementsOf(element: HTMLElement) {
+        if (!this.batch) {
+            return MeasureText.getDescentMeasurementsOfBox(element);
+        }
+        const inputs = MeasureText.getDescentMeasurementInputsOfBox(element);
+        const key = JSON.stringify(inputs);
+        const remembered = this.rememberedDescentMeasurements.get(key);
+        if (remembered) {
+            return remembered;
+        }
+        const measurements = MeasureText.getDescentMeasurements(inputs);
+        // A font that is still loading is measured as its fallback, which must not be reused
+        // once the real font arrives.
+        if (document.fonts.status === "loaded") {
+            // Text is typed and widths are dragged through, so the keys keep changing; this
+            // only needs to hold the current page's.
+            if (this.rememberedDescentMeasurements.size > 1000) {
+                this.rememberedDescentMeasurements.clear();
+            }
+            this.rememberedDescentMeasurements.set(key, measurements);
+        }
+        return measurements;
+    }
+
+    // What the content of `element` needs.
+    private static contentMeasurement(
+        element: HTMLElement,
+    ): IContentMeasurement {
+        if (element.childNodes.length === 0) {
+            return { width: "", height: 0, textReachBelowOthers: Infinity };
+        }
+        const measured = this.batch?.contentMeasurements.get(element);
+        if (
+            measured &&
+            measured.width === window.getComputedStyle(element).width
+        ) {
+            return measured;
+        }
+        return this.measureContentTogether([element]).get(element)!;
+    }
+
+    // Measure the content of every element in `elements` with one layout of the page, by putting
+    // all their clones in the page before reading any of them. Measuring them one at a time costs
+    // a layout each, because each clone that goes in changes the page.
+    private static measureContentTogether(
+        elements: HTMLElement[],
+    ): Map<HTMLElement, IContentMeasurement> {
+        const result = new Map<HTMLElement, IContentMeasurement>();
+        const measurable = elements.filter(
+            (element) => element.childNodes.length > 0,
+        );
+        const widths = measurable.map(
+            (element) => window.getComputedStyle(element).width,
+        );
+        const clones = measurable.map((element, i) =>
+            this.makeMeasuringClone(element, widths[i]),
+        );
+        clones.forEach((clone, i) =>
+            measurable[i].parentElement!.appendChild(clone),
+        );
+        try {
+            clones.forEach((clone, i) =>
+                result.set(measurable[i], {
+                    width: widths[i],
+                    // The clone's height is automatic, so its height is its content's.
+                    height: parseFloat(window.getComputedStyle(clone).height),
+                    textReachBelowOthers: OverflowChecker.textReachBelowOthers(
+                        Array.from(clone.children) as HTMLElement[],
+                    ),
+                }),
+            );
+        } finally {
+            clones.forEach((clone) => clone.remove());
+        }
+        return result;
+    }
+
+    // How far the last of `children` (a box's child elements, laid out) that is a block of text
+    // reaches below all the others, in CSS pixels. Text blocks are what BloomField's
+    // kBlockElementSelector selects. This uses offsets (whole pixels) because a rotated canvas
+    // element does not change them.
+    private static textReachBelowOthers(children: HTMLElement[]): number {
+        const textBlocks = children.filter((child) =>
+            /^(P|H[1-6])$/.test(child.tagName),
+        );
+        // A blank paragraph after the text (where Enter was pressed) is content below the text;
+        // with no text at all, the last block stands for it.
+        const lastTextBlock =
+            textBlocks.filter((block) => block.textContent!.trim()).pop() ??
+            textBlocks.pop();
+        if (!lastTextBlock) {
+            return Infinity;
+        }
+        const bottom = (child: HTMLElement) =>
+            child.offsetTop + child.offsetHeight;
+        // Other content needs its bottom margin too: the box's automatic height includes it, as
+        // with a floated picture that has a bottom margin.
+        const otherBottom = (child: HTMLElement) =>
+            bottom(child) +
+            parseFloat(window.getComputedStyle(child).marginBottom);
+        // With no other children, Math.max() is -Infinity and the reach Infinity.
+        return (
+            bottom(lastTextBlock) -
+            Math.max(
+                ...children
+                    .filter((child) => child !== lastTextBlock)
+                    .map(otherBottom),
+            )
+        );
+    }
+
+    // A hidden copy of `element`, ready to be put next to it in the page so that its content
+    // can be measured. `width` is the element's computed width.
+    private static makeMeasuringClone(
+        element: HTMLElement,
+        width: string,
+    ): HTMLElement {
         // Use a temporary clone so we don't modify the actual element.
         // Otherwise, the text box can get scrolled back to the top when the user types. See BL-13942.
         const elementClone = element.cloneNode(true) as HTMLElement;
         elementClone.style.visibility = "hidden";
+        // The clone is not scrolled, so it must not keep the original's scroll offset, which would
+        // move its language label down and add to its height.
+        removeScrollOffset(elementClone);
         elementClone.style.position = "absolute"; // prevent any inadvertent layout effects
         // position:absolute is not enough for accurate layout, we also need to make sure the width
         // of the cloned element is the same as the original.  This is because position:absolute
         // makes the clone's containing box include the area used by the parent's padding: see
         // https://stackoverflow.com/questions/17115344/absolute-positioning-ignoring-padding-of-parent.
-        // Height is not as critical because either the scrollHeight is accurate (which we detect),
-        // or we calculate the height ourselves below.  See BL-14053.
-        elementClone.style.width = element.clientWidth + "px";
-        element.parentElement!.appendChild(elementClone);
+        // See BL-14053. The computed width is unrounded: a clone even a fraction of a pixel
+        // narrower might wrap its text onto another line.
+        elementClone.style.width = width;
+        // The clone's own height is what we measure, so it must be the height its content needs.
+        // These must be important: canvas elements' boxes have an important min-height.
+        elementClone.style.setProperty("height", "auto", "important");
+        elementClone.style.setProperty("min-height", "0", "important");
+        elementClone.style.setProperty("max-height", "none", "important");
 
-        let result = 0;
-        try {
-            let maxContentBottom = 0;
+        // First, we need to make sure that the size and position of the children are not affected
+        // by flex grow or shrink. Currently, there is no reason to set these back because we are
+        // operating on a temporary clone.
 
-            // First, we need to make sure that the size and position of the children are not affected
-            // by flex grow or shrink. Currently, there is no reason to set these back because we are
-            // operating on a temporary clone.
-
-            // Note that there may be no children, even though there are childNodes. We can only set style
-            // for elements, but we need to measure all the nodes (at least for one unit test).
-            const children = Array.from(elementClone.children);
-            children.forEach((e: HTMLElement) => {
-                e.style.flexGrow = "0";
-                e.style.flexShrink = "0";
-            });
-            // The element itself must not shrink, lest its scrollHeight or clientHeight be inaccurate.
-            elementClone.style.flexGrow = "0";
-            elementClone.style.flexShrink = "0";
-            // scrollHeight is a reliable way to get the information if it is greater than the clientHeight,
-            // and means we don't have to worry about scroll position.  (scrollHeight is never less than
-            // clientHeight.  See https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollHeight.)
-            // (One odd situation is when lineHeight is small, e.g., less than 1.3 for Andika. In that
-            // situation, a paragraph whose height is otherwise unconstrained is not high enough to show
-            // descenders, and even with a single line of text its scrollHeight is greater than clientHeight.
-            // Our auto-sizing code handles this, making a canvas element big enough to show the descenders
-            // (if any are actually present).
-            // However, when the bloom-editable is empty, we don't get the extra scrollHeight we are adjusting
-            // for. There's a kludge to partly handle this in adjustSizeOfContainingCanvasElementToMatchContent,
-            // but there may be a better way to handle things. I think part of the problem may be that if there
-            // is no actual text, the browser can't really pick a font to display it, so some measurements
-            // can't be precisely made.)
-            result = elementClone.scrollHeight;
-            if (elementClone.scrollHeight <= elementClone.clientHeight) {
-                // But if scrollHeight is less than or equal to clientHeight, we use our own algorithm.
-                elementClone.childNodes.forEach((x: HTMLElement) => {
-                    if (!(x instanceof HTMLElement)) return; // not an element; I think this is redundant
-                    if (window.getComputedStyle(x).position === "absolute")
-                        return; // special element like format button
-                    // Not sure if offsetTop can ever be negative, now that I prevented flexShrink.
-                    // But in case it is, we don't want to shrink the content height. And often there is only one
-                    // child so we'll get an accurate figure this way even if there is some scrolling.
-                    const xbottom = Math.max(x.offsetTop, 0) + x.offsetHeight;
-                    if (xbottom > maxContentBottom) {
-                        maxContentBottom = xbottom;
-                    }
-                });
-                result = maxContentBottom;
-            }
-        } finally {
-            // Remove the temporary clone we added.
-            element.parentElement!.removeChild(elementClone);
-        }
-        return result;
+        // Note that there may be no children, even though there are childNodes. We can only set style
+        // for elements, but we need to measure all the nodes (at least for one unit test).
+        const children = Array.from(elementClone.children);
+        children.forEach((e: HTMLElement) => {
+            e.style.flexGrow = "0";
+            e.style.flexShrink = "0";
+        });
+        // The element itself must not shrink, lest its height be inaccurate.
+        elementClone.style.flexGrow = "0";
+        elementClone.style.flexShrink = "0";
+        return elementClone;
     }
 
     // Actual testable determination of Type II overflow or not
@@ -347,6 +582,11 @@ export default class OverflowChecker {
         )[0] as HTMLElement;
         const scaleY =
             scaledElt.getBoundingClientRect().height / scaledElt.offsetHeight;
+        // Text in a table only has to fit its cell. The table's own box can be shorter than its
+        // rows (a row made taller by dragging its boundary), and so can the canvas element the
+        // table fills, so text that fits its cell is not overflowing just because the rows run
+        // past those boxes. The boxes beyond them, up to the marginBox, still count, including
+        // the cell of an outer table that holds a nested one.
         for (let i = 0; i < parents.length; i++) {
             // search ancestors starting with nearest
             const currentAncestor = $(parents[i]);
@@ -379,8 +619,25 @@ export default class OverflowChecker {
             if (currentAncestor.hasClass("marginBox")) {
                 break; // Don't check anything outside of marginBox
             }
+            if (currentAncestor.hasClass("bloom-cell")) {
+                i = parents.index(
+                    OverflowChecker.outermostAncestorRowsMayRunPast(
+                        currentAncestor[0],
+                    ),
+                );
+            }
         }
         return null;
+    }
+
+    // The canvas element holding the table that holds `cell`, or the table itself when it is not
+    // in one.
+    private static outermostAncestorRowsMayRunPast(
+        cell: HTMLElement,
+    ): HTMLElement {
+        const table = cell.closest<HTMLElement>(".bloom-table")!;
+        const parent = table.parentElement!;
+        return parent.classList.contains(kCanvasElementClass) ? parent : table;
     }
 
     // We want to check for overflow, but we can't afford the delay right now.
@@ -454,6 +711,22 @@ export default class OverflowChecker {
         // doesn't overflow internally (i.e. has too much stuff to fit in itself).
         // 2-We also need to check that this element and any OTHER elements on the page
         // haven't been pushed outside the margins
+        // A page cleared for the limit and back under it is checked whole, as a table check would,
+        // however it got back under.
+        if (pageWasClearedForTheLimit) {
+            const marginBox = editable.closest<HTMLElement>(".marginBox");
+            if (
+                marginBox &&
+                getElementsThatCanOverflowOrNeedToBeResized(marginBox).length <=
+                    kMaxBoxesToCheck
+            ) {
+                OverflowChecker.AdjustSizeOrMarkOverflowOfAll([editable]);
+                // That checked this box as an ordinary check would; a paste checks it again.
+                if (!doNotShrink && !growAsMuchAsPossible) {
+                    return;
+                }
+            }
+        }
         OverflowChecker.AdjustSizeAndMarkSelfOverflow(
             editable,
             doNotShrink,
@@ -461,6 +734,64 @@ export default class OverflowChecker {
         );
         OverflowChecker.CheckPageAncestorOverflow(editable);
     } // end AdjustSizeOrMarkOverflow
+
+    // AdjustSizeOrMarkOverflow for every element of `editables`, which must all be on the same
+    // page, quickly enough to do on every frame of a drag: the page-wide check runs once rather
+    // than once per element, the content heights of everything both checks look at are measured
+    // together, with one layout of the page instead of one per element, and descent measurements
+    // are reused (see descentMeasurementsOf). Every element is measured before any is marked, so
+    // that marking one does not make the next measurement lay out the page again. For a
+    // table of 34 text boxes this takes about 40 ms on a fast computer, and about 150 ms with its
+    // processor slowed to a quarter of its speed.
+    public static AdjustSizeOrMarkOverflowOfAll(editables: HTMLElement[]) {
+        if (editables.length === 0) return;
+        const marginBox = editables[0].closest<HTMLElement>(".marginBox");
+        const pageElements = marginBox
+            ? getElementsThatCanOverflowOrNeedToBeResized(marginBox)
+            : [];
+        const editablesAndPage = Array.from(
+            new Set([...editables, ...pageElements]),
+        );
+        // On a page over the limit, CheckPageAncestorOverflow reads none of the rest of the page:
+        // it clears the page's marks.
+        const overTheLimit = pageElements.length > kMaxBoxesToCheck;
+        // A page back under the limit (a row deleted) has had every mark cleared, so all its
+        // boxes are checked this once, not only the ones asked for.
+        const checkWholePage = pageWasClearedForTheLimit && !overTheLimit;
+        if (checkWholePage) {
+            pageWasClearedForTheLimit = false;
+        }
+        const toCheck = checkWholePage ? editablesAndPage : editables;
+        // AdjustSizeAndMarkSelfOverflow changes the padding of a bloom-padForOverflow box
+        // before it measures it, so a height measured beforehand would be out of date.
+        // getSelfOverflowAmounts measures a textarea without a clone.
+        const measurable = (overTheLimit ? editables : editablesAndPage).filter(
+            (element) =>
+                !element.classList.contains("bloom-padForOverflow") &&
+                !(element instanceof HTMLTextAreaElement),
+        );
+        const batch: NonNullable<typeof OverflowChecker.batch> = {
+            contentMeasurements:
+                OverflowChecker.measureContentTogether(measurable),
+            selfOverflowAmounts: new Map<HTMLElement, [number, number]>(),
+        };
+        OverflowChecker.batch = batch;
+        try {
+            // The rest of the page is read by CheckPageAncestorOverflow, before it marks anything.
+            toCheck.forEach((editable) =>
+                batch.selfOverflowAmounts.set(
+                    editable,
+                    OverflowChecker.getSelfOverflowAmounts(editable),
+                ),
+            );
+            toCheck.forEach((editable) =>
+                OverflowChecker.AdjustSizeAndMarkSelfOverflow(editable),
+            );
+            OverflowChecker.CheckPageAncestorOverflow(toCheck[0]);
+        } finally {
+            OverflowChecker.batch = undefined;
+        }
+    }
 
     // Whether a bloom-padForOverflow box should measure its descenders and store the resulting
     // padding-bottom in its style attribute.
@@ -502,9 +833,6 @@ export default class OverflowChecker {
         growAsMuchAsPossible?: boolean,
     ) {
         const $editable = $(editable);
-        if ($editable.hasClass("overflow")) {
-            OverflowChecker.RemoveOverflowQtip($editable);
-        }
 
         // We used to remove the "overflow" class unconditionally, then add it back if needed.
         // But in 6.0, that started causing the box to scroll back to the top sometimes. See BL-13942.
@@ -512,12 +840,6 @@ export default class OverflowChecker {
         // $box.removeClass("overflow");
 
         $editable.removeClass("thisOverflowingParent");
-        $editable.off("mousemove.overflow");
-        $editable.off("mouseleave.overflow");
-        $editable.parents(".childOverflowingThis").each((dummy, parent) => {
-            OverflowChecker.RemoveOverflowQtip($(parent));
-        });
-        OverflowChecker.RemoveOverflowQtip($editable);
         $editable.parents().removeClass("childOverflowingThis");
 
         const preventOverflowY = editable.classList.contains(
@@ -528,6 +850,7 @@ export default class OverflowChecker {
             preventOverflowY &&
             OverflowChecker.shouldMeasurePaddingForOverflow(editable)
         ) {
+            const oldPadding = editable.style.paddingBottom;
             editable.style.paddingBottom = "0";
             const measurements =
                 MeasureText.getDescentMeasurementsOfBox(editable);
@@ -536,6 +859,16 @@ export default class OverflowChecker {
             if (excessDescent > 0) {
                 editable.style.paddingBottom =
                     "" + Math.ceil(excessDescent) + "px";
+            }
+            // The box has a new height, so a picture that shares the page's height with it (the front
+            // cover's, below the title) has more or less room than it was fitted to. While canvas
+            // element editing is suspended, the bloom-canvas may not have its usual size; resuming
+            // refits the pictures.
+            if (
+                editable.style.paddingBottom !== oldPadding &&
+                theOneCanvasElementManager.isCanvasElementEditingOn
+            ) {
+                theOneCanvasElementManager.adjustAfterContainerResize();
             }
         }
 
@@ -547,6 +880,12 @@ export default class OverflowChecker {
             OverflowChecker.getSelfOverflowAmounts(editable);
         const overflowX = overflowAmounts[0];
         let overflowY = overflowAmounts[1];
+        // During AdjustSizeOrMarkOverflowOfAll, the canvas element whose height decides whether
+        // the overflow amounts that the batch read beforehand for the boxes in it still hold.
+        const canvasElement = OverflowChecker.batch
+            ? editable.closest<HTMLElement>(kCanvasElementSelector)
+            : undefined;
+        const canvasElementHeight = canvasElement?.style.height;
         overflowY =
             theOneCanvasElementManager.adjustSizeOfContainingCanvasElementToMatchContent(
                 editable,
@@ -554,6 +893,21 @@ export default class OverflowChecker {
                 doNotShrink,
                 growAsMuchAsPossible,
             );
+        if (
+            canvasElement &&
+            canvasElement.style.height !== canvasElementHeight
+        ) {
+            // Every box in the canvas element may have a new size (the boxes of its other
+            // languages share its height), so what was read before no longer holds for any of them.
+            const amounts = OverflowChecker.batch!.selfOverflowAmounts;
+            Array.from(amounts.keys())
+                .filter((box) => canvasElement.contains(box))
+                .forEach((box) => amounts.delete(box));
+        }
+        OverflowChecker.fixScrollBarsIfNeeded(
+            editable,
+            overflowX > 0 || overflowY > 0,
+        );
         if (preventOverflowY) {
             // The usual fairly crude calculation may indicate it's overflowing, but
             // above we did a much more precise calculation and gave it just enough padding
@@ -578,47 +932,10 @@ export default class OverflowChecker {
 
         if (overflowY > 0 || overflowX > 0) {
             $editable.addClass("overflow");
-            const page = $editable.closest(".bloom-page");
-            if (overflowY > 0 && page.length) {
-                OverflowChecker.fixScrollBarsSoon(page[0]);
-            }
-            const isButton =
-                $editable.closest("." + kBloomButtonClass).length > 0;
-            // don't show an overflow warning if we have scrolling available (unless it's a button)
-            const scrollingWillBeAvailable =
-                !!page[0] &&
-                OverflowChecker.GetScrollInsteadOfOverflow(page[0]);
-            if (!scrollingWillBeAvailable || isButton) {
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "EditTab.Overflow",
-                        "This box has more text than will fit",
-                        "",
-                    )
-                    .done((overflowText) => {
-                        $editable.qtip({
-                            content:
-                                '<img data-overflow="true" height="20" width="20" style="vertical-align:middle" src="/bloom/images/Attention.svg">' +
-                                overflowText,
-                            show: { event: "mouseenter" },
-                            hide: { event: "mouseleave" },
-                            position: {
-                                // Anchor the tooltip at the top left of buttons to avoid overlap with the canvas-element-context-controls
-                                // and avoid getting cut off by the left edge of the editing pane
-                                my: isButton ? "bottom left" : "top right",
-                                at: isButton ? "left top" : "right bottom",
-                                container: bloomQtipUtils.qtipZoomContainer(),
-                            },
-                        });
-                    });
-            }
         } else {
             $editable.removeClass("overflow");
-            const page = $editable.closest(".bloom-page");
-            if (page.length) {
-                OverflowChecker.fixScrollBarsSoon(page[0]);
-            }
         }
+        refreshOverflowIndicatorsSoon();
     }
 
     // Type 2 overflow handling: scans all editable elements on the page (within the same
@@ -640,29 +957,37 @@ export default class OverflowChecker {
         const editablePageElements = $(
             getElementsThatCanOverflowOrNeedToBeResized(container.get(0)),
         );
+        // BL-1260: a page over the limit shows no marks. Every check that can mark a box ends
+        // with this one (typing, a pane or button resize, the format dialog, a table), so this is
+        // where the limit is kept, for a page that grew past it while open as for one that loaded
+        // over it; the checks before it still size their boxes and update their scroll bars.
+        if (editablePageElements.length > kMaxBoxesToCheck) {
+            clearOverflowMarks(container.closest(".bloom-page").get(0)!);
+            return;
+        }
 
-        // Type 2 Overflow - We'll check ALL of these for overflow past any ancestor
-        editablePageElements.each(function () {
+        // Type 2 Overflow - We'll check ALL of these for overflow past any ancestor.
+        // Every element is measured before any is marked: a mark written between two
+        // measurements makes the second one lay out the page again.
+        const measurements = editablePageElements.get().map((element) => {
+            const ancestor = OverflowChecker.overflowingAncestor(element);
+            return {
+                overflowingAncestor: ancestor,
+                overflowingSelf:
+                    ancestor === null &&
+                    OverflowChecker.IsOverflowingSelf(element),
+            };
+        });
+        editablePageElements.each(function (index) {
             const $this = $(this);
-            const overflowingAncestor = OverflowChecker.overflowingAncestor(
-                $this[0],
-            );
+            const { overflowingAncestor, overflowingSelf } =
+                measurements[index];
             if (overflowingAncestor == null) {
-                if (!OverflowChecker.IsOverflowingSelf($this[0])) {
+                if (!overflowingSelf) {
                     $this.removeClass("overflow"); // might be a remnant from earlier overflow
                     $this.removeClass("thisOverflowingParent");
                 }
             } else {
-                const $overflowingAncestor = $(overflowingAncestor);
-                // We may already have a qtip on this parent in the form of a hint or source
-                // bubble.  We don't want to override that qtip with an overflow warning since
-                // we have other indications of overflow available on the child.
-                // See https://silbloom.myjetbrains.com/youtrack/issue/BL-6295.
-                const oldQtip =
-                    OverflowChecker.GetQtipContent($overflowingAncestor);
-                if (oldQtip && !OverflowChecker.DoesQtipMarkOverflow(oldQtip)) {
-                    return; // don't override existing qtip (probably hint or source bubble)
-                }
                 // BL-1261: don't want the typed-in box to be marked overflow just because it made another box
                 // go past the margins
                 // $box.addClass('overflow'); // probably typing in the focused element caused this
@@ -671,59 +996,49 @@ export default class OverflowChecker {
                     return;
                 }
                 $this.addClass("thisOverflowingParent"); // but it's this one that is actually overflowing
-                $overflowingAncestor.addClass("childOverflowingThis");
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "EditTab.OverflowContainer",
-                        "A container on this page is overflowing",
-                        "",
-                    )
-                    .done((overflowText) => {
-                        $overflowingAncestor.qtip({
-                            content:
-                                '<img data-overflow="true" height="20" width="20" style="vertical-align:middle" src="/bloom/images/Attention.svg">' +
-                                overflowText,
-                            show: { event: "enterBorder" }, // nonstandard events triggered by mouse move in code below
-                            hide: { event: "leaveBorder" },
-                            position: {
-                                my: "top right",
-                                at: "right bottom",
-                                container: bloomQtipUtils.qtipZoomContainer(),
-                            },
-                        });
-                    });
-                let showing = false;
-                $overflowingAncestor.on("mousemove.overflow", (event) => {
-                    if (overflowingAncestor === null) return; // prevent bad static analysis
-                    const bounds = overflowingAncestor.getBoundingClientRect();
-                    const scaleY =
-                        bounds.height / overflowingAncestor.offsetHeight;
-                    const offsetY = (event.clientY - bounds.top) / scaleY;
-                    // The cursor is likely to be a text cursor at this point, so it's hard to point exactly at the line. If the mouse is close,
-                    // show the tooltip.
-                    const shouldShow =
-                        offsetY >= $overflowingAncestor.innerHeight() - 10 &&
-                        offsetY <=
-                            $overflowingAncestor.outerHeight(false) + 10 &&
-                        // I don't like this module knowing about this, but how else to hide it?
-                        !playingBloomGame(overflowingAncestor);
-                    if (shouldShow && !showing) {
-                        showing = true;
-                        $overflowingAncestor.trigger("enterBorder");
-                    } else if (!shouldShow && showing) {
-                        showing = false;
-                        $overflowingAncestor.trigger("leaveBorder");
-                    }
-                });
-                $overflowingAncestor.on("mouseleave.overflow", () => {
-                    if (showing) {
-                        showing = false;
-                        $overflowingAncestor.trigger("leaveBorder");
-                    }
-                });
+                overflowingAncestor.classList.add("childOverflowingThis");
             }
         });
-        OverflowChecker.UpdatePageOverflow(container.closest(".bloom-page"));
+        OverflowChecker.UpdatePageOverflowMark(
+            container.closest(".bloom-page").get(0)!,
+        );
+    }
+
+    // Brings the page's own overflow mark ('pageOverflows', which the page's thumbnail shows) into
+    // line with the marks on its boxes, without measuring anything. A box check calls it once it
+    // has marked the boxes. It is also called when no box check will run: after a box is taken off
+    // the page (a canvas element deleted), or when the page has no box left at all (BL-17375).
+    // Taking a box away cannot make another box overflow, so the marks on the boxes left still
+    // hold.
+    public static UpdatePageOverflowMark(page: HTMLElement) {
+        OverflowChecker.UpdatePageOverflow($(page));
+        refreshOverflowIndicatorsSoon();
+    }
+
+    // Whether each box's text overflowed it when it was last checked, whatever the box's mark
+    // says: bloom-padForOverflow boxes and boxes in drag activities are never marked.
+    private static overflowedWhenLastChecked = new WeakMap<
+        HTMLElement,
+        boolean
+    >();
+
+    // addScrollbarsToPage gives a scroll bar to each box whose text does not fit it, so the
+    // page's scroll bars need rebuilding only when a box's text starts or stops fitting; a scroll
+    // bar resizes itself as the text in its box grows or shrinks. Rebuilding the scroll bars of a
+    // page with a big table takes seconds on a slow computer, so a check that changes nothing
+    // only postpones a rebuild that is already waiting, which then runs once a drag pauses.
+    private static fixScrollBarsIfNeeded(
+        editable: HTMLElement,
+        overflows: boolean,
+    ) {
+        const changed =
+            OverflowChecker.overflowedWhenLastChecked.get(editable) !==
+            overflows;
+        OverflowChecker.overflowedWhenLastChecked.set(editable, overflows);
+        const page = editable.closest(".bloom-page");
+        if (page && (changed || OverflowChecker.fixScrollBarsTimeout)) {
+            OverflowChecker.fixScrollBarsSoon(page);
+        }
     }
 
     // Fix the NiceScroll scrollbars after a short delay to prevent flickering
@@ -737,58 +1052,28 @@ export default class OverflowChecker {
         // flicker if we do it continuously. This is hopefully a long enough delay so it
         // just happens after the user stops dragging.
         this.fixScrollBarsTimeout = window.setTimeout(() => {
+            this.fixScrollBarsTimeout = 0;
+            // When CKEditor finishes loading a box, it writes its copy of the content back into
+            // the box, which replaces the box's paragraphs. addScrollbarsToPage watches a box's
+            // first and last paragraphs to see whether they fit, and gives up on the whole page if
+            // one of them has left the page before it reports. So a rebuild that starts while an
+            // editor is still loading can leave every box without its scroll bar. Rebuild once the
+            // editors are ready instead.
+            const loading = ckEditorsStillLoading();
+            if (loading.length > 0) {
+                loading
+                    .filter((editor) => !editorsBeingWaitedFor.has(editor))
+                    .forEach((editor) => {
+                        editorsBeingWaitedFor.add(editor);
+                        editor.on("instanceReady", () =>
+                            OverflowChecker.fixScrollBarsSoon(page),
+                        );
+                    });
+                return;
+            }
             cleanupNiceScroll();
             addScrollbarsToPage(page);
         }, 200);
-    }
-
-    // Destroy any qtip on this element that marks overflow, but leave other qtips alone.
-    // This restriction is an attempt not to remove bloom hint and source bubbles.
-    private static RemoveOverflowQtip(element: JQuery) {
-        const qtipContent = OverflowChecker.GetQtipContent(element);
-        if (OverflowChecker.DoesQtipMarkOverflow(qtipContent)) {
-            element.qtip("destroy");
-        }
-    }
-
-    // Test whether this qtip (if it exists) marks an overflow condition.
-    private static DoesQtipMarkOverflow(qtipContent: any): boolean {
-        if (!qtipContent) {
-            return false;
-        }
-        // This is the most reliable way I can find to detect data-overflow tooltips,
-        // at least on canvas element boxes. By experiment in the debugger, qtipContent does
-        // not seem to be an element at all, but some sort of configuration object
-        // for the qtip, so trying to retrieve it as an attribute (as the code below does)
-        // does not work.
-        // Note that qtipContent.text can be an object or a string, so we need to check
-        // that the startsWith method exists before calling it.  (The check verifies that
-        // it's a string.)  See BL-13126.
-        if (
-            qtipContent.text &&
-            qtipContent.text.startsWith &&
-            qtipContent.text.startsWith('<img data-overflow="true"')
-        ) {
-            return true;
-        }
-        // keeping this out of paranoia...old code that no longer seems to work,
-        // but I'm not sure it's never needed.
-        if ($(qtipContent).attr("data-overflow") == "true") {
-            return true;
-        }
-        return false;
-    }
-
-    // Return any qtip content attached to this element, or null if none is attached.
-    private static GetQtipContent(element: JQuery): any {
-        const qtipData = element.data("qtip");
-        if (qtipData) {
-            const options = qtipData.options;
-            if (options) {
-                return options.content;
-            }
-        }
-        return null;
     }
 
     private static GetScrollInsteadOfOverflow(page: HTMLElement): boolean {

@@ -38,6 +38,7 @@ import type { IChooserBloomApp, IBloomApp } from "../fixtures/bloomTest";
 import { apiGet, apiGetJson, apiPost } from "./api";
 import { waitForCollectionReady } from "./collection";
 import { waitForActiveTab } from "./workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /**
  * What the pseudo-locale is called in the menu. Bloom hard-codes this (it is not localizable, and
@@ -135,7 +136,7 @@ export async function openUiLanguageMenu(page: Page): Promise<Locator> {
     await page.locator("#uiLanguageMenuButton").click();
     const menu = page.locator("ul[role='menu']:visible");
     await expect(menu, "the UI language menu should open").toHaveCount(1, {
-        timeout: 10000,
+        timeout: slowed(10000),
     });
     return menu;
 }
@@ -145,7 +146,7 @@ export async function closeUiLanguageMenu(page: Page): Promise<void> {
     await page.keyboard.press("Escape");
     await expect
         .poll(async () => page.getByRole("menuitem").count(), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The UI language menu never closed.",
         })
         .toBe(0);
@@ -181,11 +182,46 @@ export async function chooseUiLanguage(
     bloomApp: IBloomApp,
     languageTag: string,
 ): Promise<Page> {
-    const page = bloomApp.page;
     const { menuText, resolvedTag } = await getMenuTextForLanguageTag(
-        page,
+        bloomApp.page,
         languageTag,
     );
+    return chooseUiLanguageMenuEntry(bloomApp, menuText, resolvedTag);
+}
+
+/** The language tag Bloom reports while its UI is in Pseudo-English. */
+export const kPseudoEnglishUiLanguageTag = "qps-ploc";
+
+/**
+ * Change Bloom's UI language to Pseudo-English the way a user does: open the language menu and
+ * click "Pseudo-English (i18n test)". Every string that goes through Bloom's localization then
+ * comes back in square brackets with its vowels doubled, so a string still in plain English is
+ * one that never asked for a translation. Returns the new shell page, as chooseUiLanguage does.
+ *
+ * Separate from chooseUiLanguage because Bloom does not list the pseudo-locale among its
+ * localizations (the uiLanguages endpoint), only in the menu, under a name it hard-codes.
+ */
+export async function choosePseudoEnglishUiLanguage(
+    bloomApp: IBloomApp,
+): Promise<Page> {
+    return chooseUiLanguageMenuEntry(
+        bloomApp,
+        kPseudoEnglishUiLanguage,
+        kPseudoEnglishUiLanguageTag,
+    );
+}
+
+/**
+ * Click the UI-language menu's entry reading `menuText`, wait out the project reopen that
+ * follows, and return the new shell page once Bloom reports `resolvedTag` as its UI language and
+ * the collection is ready.
+ */
+async function chooseUiLanguageMenuEntry(
+    bloomApp: IBloomApp,
+    menuText: string,
+    resolvedTag: string,
+): Promise<Page> {
+    const page = bloomApp.page;
     const menu = await openUiLanguageMenu(page);
     const item = languageMenuItem(menu, menuText);
     await expect(
@@ -193,7 +229,7 @@ export async function chooseUiLanguage(
         `expected exactly one menu item matching "${menuText}"`,
     ).toHaveCount(1);
 
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     // If the click fails for a reason other than the teardown race below, we rethrow and never
     // await pageClosed; pre-handling its rejection keeps that from surfacing as an unrelated
     // unhandled-rejection error.
@@ -211,7 +247,7 @@ export async function chooseUiLanguage(
     const newPage = await bloomApp.reattachToShell();
     await expect
         .poll(() => getCurrentUiLanguageTag(newPage), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never reported the UI language as "${resolvedTag}" after choosing "${menuText}".`,
         })
         .toBe(resolvedTag);
@@ -248,7 +284,7 @@ export async function setShowUnapprovedTranslations(
     await item.click();
     await expect
         .poll(() => getShowUnapprovedTranslations(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message:
                 "the unapproved-translations setting never changed after clicking its menu item",
         })
@@ -312,7 +348,7 @@ export async function setUiStateViaApi(
             await postShowUnapproved(true);
         }
         const pageClosed = bloomApp.page.waitForEvent("close", {
-            timeout: 60000,
+            timeout: slowed(60000),
         });
         // Pre-handled so a failed POST below, which leaves this never awaited, cannot surface
         // later as an unhandled rejection charged to some other test.
@@ -328,7 +364,7 @@ export async function setUiStateViaApi(
         const newPage = await bloomApp.reattachToShell();
         await expect
             .poll(() => getCurrentUiLanguageTag(newPage), {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: `Bloom never reported the UI language as "${languageTag}" while setting the UI state.`,
             })
             .toBe(languageTag);
@@ -352,7 +388,7 @@ export async function expectUiStrings(
         `language menu button should show "${strings.languageMenuButton}"`,
     ).toContainText(strings.languageMenuButton, {
         ignoreCase: true,
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     await expect(
         page
@@ -363,16 +399,16 @@ export async function expectUiStrings(
             })
             .first(),
         `Templates collection heading (useL10n) should read "${strings.templates}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     await expect(
         page.getByRole("heading", { level: 1, name: strings.sources }).first(),
         `book-sources heading (LocalizableElement) should read "${strings.sources}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
     if (strings.editTab !== undefined) {
         await expect(
             page.getByRole("tab", { name: strings.editTab, exact: true }),
             `Edit tab (top bar Span) should read "${strings.editTab}"`,
-        ).toBeVisible({ timeout: 30000 });
+        ).toBeVisible({ timeout: slowed(30000) });
     }
     await expect(
         page
@@ -380,7 +416,7 @@ export async function expectUiStrings(
             .filter({ hasText: strings.basicBook })
             .first(),
         `Basic Book button (C#-localized API data) should read "${strings.basicBook}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -424,7 +460,7 @@ export async function chooseUiLanguageInChooser(
         item,
         `expected exactly one menu item matching "${menuText}"`,
     ).toHaveCount(1);
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     pageClosed.catch(() => undefined);
     // See chooseUiLanguage: a "page closed" error means the click landed while the dialog was
     // already being torn down.
@@ -438,7 +474,7 @@ export async function chooseUiLanguageInChooser(
     const newPage = await chooserApp.reattachToChooser();
     await expect
         .poll(() => getCurrentUiLanguageTag(newPage), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Bloom never reported the UI language as "${resolvedTag}" after choosing "${menuText}" in the chooser.`,
         })
         .toBe(resolvedTag);
@@ -459,16 +495,16 @@ export async function expectChooserStrings(
         `chooser language button should show "${strings.languageMenuButton}"`,
     ).toContainText(strings.languageMenuButton, {
         ignoreCase: true,
-        timeout: 30000,
+        timeout: slowed(30000),
     });
     await expect(
         page.locator("#draggable-dialog-title h1"),
         `chooser title should read "${strings.title}"`,
-    ).toHaveText(strings.title, { timeout: 30000 });
+    ).toHaveText(strings.title, { timeout: slowed(30000) });
     await expect(
         page.getByRole("button", { name: strings.createButton }),
         `Create New Collection button should read "${strings.createButton}"`,
-    ).toBeVisible({ timeout: 30000 });
+    ).toBeVisible({ timeout: slowed(30000) });
 }
 
 /**
@@ -482,7 +518,7 @@ export async function openCollectionFromChooser(
     chooserApp: IChooserBloomApp,
 ): Promise<Page> {
     const page = chooserApp.page;
-    const pageClosed = page.waitForEvent("close", { timeout: 60000 });
+    const pageClosed = page.waitForEvent("close", { timeout: slowed(60000) });
     pageClosed.catch(() => undefined);
     await apiPost(
         page,
@@ -494,4 +530,37 @@ export async function openCollectionFromChooser(
     const newPage = await chooserApp.reattachToShell();
     await waitForCollectionReady(newPage);
     return newPage;
+}
+
+/**
+ * What Bloom shows, in the UI language it is running in, for strings from its localization files.
+ * `strings` maps each string's id (e.g. "EditTab.Table.PaintFormat.Command") to its English;
+ * the answer maps the same ids to the wording in the UI language, which is the English where
+ * there is no translation. This is the question every part of Bloom's web UI asks.
+ *
+ * For a test that has to find a control by its wording while Bloom is not in English.
+ */
+export async function getUiStrings<T extends Record<string, string>>(
+    page: Page,
+    strings: T,
+): Promise<{ [id in keyof T]: string }> {
+    const response = await apiPost(
+        page,
+        "i18n/loadStrings",
+        new URLSearchParams(strings).toString(),
+        "application/x-www-form-urlencoded",
+    );
+    return JSON.parse(response.body) as { [id in keyof T]: string };
+}
+
+/**
+ * Whether `text` reads as Pseudo-English: Bloom's localization puts square brackets round every
+ * string it hands out in that UI language, so wording that has letters in it and no brackets
+ * round it never went through localization. Text with no letters at all (a number) counts as
+ * fine, since there is nothing in it to translate.
+ */
+export function isPseudoEnglish(text: string): boolean {
+    const trimmed = text.trim();
+    if (!/\p{L}/u.test(trimmed)) return true;
+    return trimmed.startsWith("[") && trimmed.endsWith("]");
 }

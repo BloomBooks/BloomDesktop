@@ -3,26 +3,31 @@
 // Bloom license.
 let cleanupTimeout: any = 0;
 
+// Everything a descent measurement (MeasureText.getDescentMeasurements) depends on.
+export interface DescentMeasurementInputs {
+    text: string;
+    // Without the quotes that a computed style puts around a family name with spaces in it.
+    fontFamily: string;
+    // In pixels.
+    fontSize: number;
+    width: number;
+    // null leaves the line height at the font's default.
+    lineHeight: string | null;
+}
+
 export class MeasureText {
-    // Returns an object with three measurements:
+    // Returns an object with two measurements:
     // actualDescent: distance in pixels between the baseline and
     // the bottom of the lowest descender in the last line of text
     // (This is slightly approximate since we really only want to consider the
     // part of the text that is on the last line when text is wrapped in a paragraph
     // of the specified width. We approximate this by measuring the part of the
     // text at the end that fits in the specified width.) (FontSize is in pixels.)
-    // fontDescent: the descent of the font used by the browser to compute scrollHeight; we
-    // think this is the descent actually recorded in the font.
     // layoutDescent: the distance from the baseline of the text to the bottom
     // of an auto-sized box containing it at the specified line height.
     // (this may actually be LESS than the height needed to really draw the descenders!)
-    public static getDescentMeasurements(
-        text: string,
-        fontFamily: string,
-        fontSize: number,
-        width: number,
-        lineHeight: string | null,
-    ) {
+    public static getDescentMeasurements(inputs: DescentMeasurementInputs) {
+        const { text, fontFamily, fontSize, width, lineHeight } = inputs;
         const t0 = performance.now();
         // Get the descent that the browser uses for various purposes,
         // including painting the background of spans, and determining the
@@ -38,8 +43,8 @@ export class MeasureText {
         // and in the absence of other constraints makes the div high enough
         // to contain the text including the kind of descent we want to measure.
         // Thus, the distance from the bottom of the block to the bottom of
-        // the whole div provides the 'wrong' descent that we want to compare
-        // with the real one.
+        // the whole div provides the font's own descent, which is as deep as
+        // the canvas below needs to be.
         // (We call this a LOT when checking overflow of a complex page. Optimizing to
         // only create the div once reduces the time spent in the first half of this
         // routine from about 2ms to 0.1ms.)
@@ -157,31 +162,35 @@ export class MeasureText {
         }, 2000);
 
         return {
-            fontDescent: fontDescent,
             actualDescent: descent,
             layoutDescent: layoutDescent,
         };
     }
 
-    // Same results as getDescentMeasurements(), but gets all the arguments
+    // Same results as getDescentMeasurements(), but gets its inputs
     // from a given element.
     public static getDescentMeasurementsOfBox(box: HTMLElement) {
-        const text = box.textContent ? box.textContent : "";
-        const realStyle = window.getComputedStyle(box, null);
-        // The FontFamily we get here includes quotes if there are spaces,
-        // but we don't want them for the getDescentMeasurements routine.
-        const fontFamily = realStyle
-            .getPropertyValue("font-family")
-            .replace(/"/g, "");
-        const fontSize = realStyle.getPropertyValue("font-size");
-        const lineHeight = realStyle.lineHeight;
         return this.getDescentMeasurements(
-            text,
-            fontFamily,
-            parseInt(fontSize),
-            box.clientWidth,
-            lineHeight,
+            this.getDescentMeasurementInputsOfBox(box),
         );
+    }
+
+    // What getDescentMeasurementsOfBox passes to getDescentMeasurements for `box`.
+    public static getDescentMeasurementInputsOfBox(
+        box: HTMLElement,
+    ): DescentMeasurementInputs {
+        const realStyle = window.getComputedStyle(box, null);
+        return {
+            text: box.textContent ? box.textContent : "",
+            // The FontFamily we get here includes quotes if there are spaces,
+            // but we don't want them for the getDescentMeasurements routine.
+            fontFamily: realStyle
+                .getPropertyValue("font-family")
+                .replace(/"/g, ""),
+            fontSize: parseInt(realStyle.getPropertyValue("font-size")),
+            width: box.clientWidth,
+            lineHeight: realStyle.lineHeight,
+        };
     }
 
     private static createCanvas(

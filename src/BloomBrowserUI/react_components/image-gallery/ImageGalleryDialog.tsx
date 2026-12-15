@@ -16,18 +16,22 @@ import {
     getAsync,
     postJson,
     postJsonAsync,
-    postDataWithConfigAsync,
     trackEvent,
 } from "../../utils/bloomApi";
+import { useLoginState } from "../useLoginState";
 import { useMountEffect } from "../../utils/useMountEffect";
 import { kBloomBlue } from "../../bloomMaterialUITheme";
 import BloomMessageBoxSupport from "../../utils/bloomMessageBoxSupport";
 import { getEditablePageBundleExports } from "../../bookEdit/js/workspaceFrames";
 import { useL10n } from "../l10nHooks";
+import { getLocalizations } from "../../lib/localizationManager/getLocalizations";
 import { ShowEditViewDialog } from "../../bookEdit/workspaceRoot";
 
-// The shape of what C# returns from imageGallery/imageGalleryResult
+// The shape of what C# returns from imageGallery/imageGalleryResult. When the picture is a JPEG
+// that looks like line art and the person answered C#'s JPEG Warning with "Cancel this import",
+// it returns only `cancelled: true`.
 interface IImageGalleryApiResult {
+    cancelled?: boolean;
     src: string;
     copyright: string;
     creator: string;
@@ -55,6 +59,7 @@ const ImageGalleryDialog: React.FunctionComponent<{
     const [initialProviderId, setInitialProviderId] = useState<string>();
     // True once the keys and the remembered source have both been loaded.
     const [startupDataLoaded, setStartupDataLoaded] = useState(false);
+    const bloomLibraryLogin = useLoginState();
 
     // ----- Analytics for this visit to the chooser (BL-16716) -----
     // The unit of analysis is the visit, not the query: people usually run several searches
@@ -112,7 +117,7 @@ const ImageGalleryDialog: React.FunctionComponent<{
     };
 
     // What turns a list of searches into a success rate. Note that a result count could never
-    // do this job: Pixabay and Openverse nearly always return *some* pictures, so the failure
+    // do this job: Pixabay nearly always returns *some* pictures, so the failure
     // we care about isn't an empty page, it's a full page of pictures that are all wrong -- and
     // the only reliable sign of that is what the user did next.
     const reportChooserClosed = (
@@ -158,6 +163,9 @@ const ImageGalleryDialog: React.FunctionComponent<{
                 payload,
             );
             const result = response!.data as IImageGalleryApiResult;
+            // The person cancelled the import at the JPEG Warning: leave the picture as it was,
+            // and keep the chooser open so that they can choose another picture or close it.
+            if (result.cancelled) return;
             exports?.changeImageByElement(props.img, {
                 src: result.src,
                 copyright: result.copyright,
@@ -182,9 +190,10 @@ const ImageGalleryDialog: React.FunctionComponent<{
         } catch (error) {
             // C# replies 502 Bad Gateway when it could not download the picture because the
             // connection failed, which almost always means the computer is offline. The dialog
-            // stays open so the user can try again once they are back online.  Other axios
-            // errors are also likely due to network issues.
-            if (axios.isAxiosError(error)) {
+            // stays open so the user can try again once they are back online. Any other failure,
+            // such as a file from this computer that is not a picture Bloom can read (C# replies
+            // 500), has nothing to do with the internet.
+            if (axios.isAxiosError(error) && error.response?.status === 502) {
                 BloomMessageBoxSupport.CreateAndShowSimpleMessageBox(
                     "ImageLibrary.CouldNotDownloadImage",
                     "Bloom could not download this picture. Check that this computer is connected to the internet, then try again.",
@@ -303,24 +312,10 @@ const ImageGalleryDialog: React.FunctionComponent<{
                                 settingValue: lang,
                             })
                         }
-                        getLocalizations={async (strings) => {
-                            // i18n/loadStrings expects form-encoded data, not JSON
-                            const params = new URLSearchParams();
-                            for (const [key, value] of Object.entries(
-                                strings,
-                            )) {
-                                params.append(key, value);
-                            }
-                            const response = await postDataWithConfigAsync(
-                                "i18n/loadStrings",
-                                params,
-                                {},
-                            );
-                            return (response?.data ?? strings) as Record<
-                                string,
-                                string
-                            >;
-                        }}
+                        getLocalizations={getLocalizations}
+                        gatewayBaseUrl={getBloomApiPrefix() + "gateway"}
+                        bloomLogin={bloomLibraryLogin.loginId}
+                        onBloomLibraryLogin={bloomLibraryLogin.signIn}
                     />
                 )}
             </div>

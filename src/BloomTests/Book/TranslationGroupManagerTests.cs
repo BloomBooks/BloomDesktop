@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Xml;
+using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
 using Bloom.SafeXml;
@@ -18,6 +19,81 @@ namespace BloomTests.Book
     {
         private CollectionSettings _collectionSettings;
         private ILocalizationManager _localizationManager;
+
+        /// <summary>
+        /// BL-17420: the first Edit visit to a book (Book.PrepareForEditing) runs the language-class
+        /// update on a book that selecting it has just brought up to date. It must change nothing,
+        /// because nothing would write a change if the user left Edit before the page loaded. The
+        /// data div's title entry has bloom-contentFirst, as books saved by older Blooms do; it must
+        /// not reach the title page's title, where the update would remove it again.
+        /// </summary>
+        [Test]
+        public void UpdateContentLanguageClasses_RerunOnUpToDateBook_LeavesTitlePageTitleUnchanged()
+        {
+            var dom = new HtmlDom(
+                XmlHtmlConverter.GetXmlDomFromHtml(
+                    @"<html><head></head><body>
+<div id='bloomDataDiv'>
+  <div data-book='bookTitle' lang='xyz' class='bloom-editable bloom-nodefaultstylerule bloom-padForOverflow bloom-contentFirst' contenteditable='true'><p>My Title</p></div>
+</div>
+<div class='bloom-page cover bloom-frontMatter frontCover' data-xmatter-page='frontCover' id='cover'>
+  <div class='bloom-translationGroup' data-default-languages='V,N1' data-visibility-variable='cover-title-LN-show'>
+    <div class='bloom-editable Title-On-Cover-style' lang='xyz' contenteditable='true' data-book='bookTitle'><p>My Title</p></div>
+  </div>
+</div>
+<div class='bloom-page titlePage bloom-frontMatter' data-xmatter-page='titlePage' id='titlePage'>
+  <div class='bloom-translationGroup' data-default-languages='V,N1'>
+    <div class='bloom-editable Title-On-Title-Page-style' lang='xyz' contenteditable='true' data-book='bookTitle'><p>My Title</p></div>
+  </div>
+</div>
+</body></html>"
+                )
+            );
+            var bookData = new BookData(dom, _collectionSettings, null);
+            bookData.SetMultilingualContentLanguages("xyz");
+            var settings = new AppearanceSettings();
+            settings.UpdateFromJson(
+                @"{ ""cssThemeName"": ""default"", ""cover-title-L1-show"": true, ""cover-title-L2-show"": false, ""cover-title-L3-show"": false }"
+            );
+            settings.SetConsistentWithFiles();
+            Assert.That(settings.UsingLegacy, Is.False, "test setup: theme must not be legacy");
+            void UpdateLanguageClasses() =>
+                TranslationGroupManager.UpdateContentLanguageClasses(
+                    dom.RawDom,
+                    bookData,
+                    settings,
+                    "xyz",
+                    null,
+                    null
+                );
+
+            // What selecting the book does (EnsureUpToDate): language classes, then the data div
+            // pushed back into the pages. This is the state Bloom writes to disk.
+            UpdateLanguageClasses();
+            bookData.UpdateDomFromDataset();
+            var coverTitle = dom.SelectSingleNode(
+                "//div[@id='cover']//div[@data-book='bookTitle' and @lang='xyz']"
+            );
+            Assert.That(
+                coverTitle.GetAttribute("class"),
+                Does.Contain("bloom-contentFirst"),
+                "test setup: the appearance system should mark the cover title"
+            );
+            var titlePageTitle = dom.SelectSingleNode(
+                "//div[@id='titlePage']//div[@data-book='bookTitle' and @lang='xyz']"
+            );
+            var classesAsSaved = titlePageTitle.GetAttribute("class");
+
+            // What the first Edit visit does (PrepareForEditing -> UpdateEditableAreasOfElement),
+            // with no save flag set.
+            UpdateLanguageClasses();
+
+            Assert.That(
+                titlePageTitle.GetAttribute("class").Split(' '),
+                Is.EquivalentTo(classesAsSaved.Split(' ')),
+                "Re-running the language-class update on an up-to-date book changed the title page's title, a change nothing writes to disk (BL-17420)"
+            );
+        }
 
         [SetUp]
         public void Setup()
@@ -1285,6 +1361,167 @@ namespace BloomTests.Book
                 ),
                 "The data-default-languages calls for the N1; it should show, even when not in the auto list."
             );
+        }
+
+        // CL1, CL2 and CL3 name the collection's languages, whatever the toolbar checks: here the
+        // toolbar's first language is the collection's L2, French. The role goes through
+        // ProcessLanguageList, as a group's data-default-languages does.
+        [TestCase("xyz", "CL1", true)]
+        [TestCase("fr", "CL1", false)]
+        [TestCase("fr", "V", true)]
+        [TestCase("xyz", "V", false)]
+        [TestCase("fr", "CL2", true)]
+        [TestCase("es", "CL3", true)]
+        [TestCase("fr", "CL3", false)]
+        public void ShouldNormallyShowEditable_CollectionLanguageRoles(
+            string lang,
+            string role,
+            bool expected
+        )
+        {
+            var bookData = new BookData(
+                new HtmlDom("<html><body></body></html>"),
+                _collectionSettings,
+                null
+            );
+            bookData.SetMultilingualContentLanguages("fr");
+            // sanity check: the toolbar's first language is not the collection's first
+            Assert.That(bookData.Language1.Tag, Is.EqualTo("fr"));
+            Assert.That(_collectionSettings.Language1Tag, Is.EqualTo("xyz"));
+
+            Assert.That(
+                TranslationGroupManager.ShouldNormallyShowEditable(
+                    lang,
+                    TranslationGroupManager.ProcessLanguageList(role, bookData),
+                    "",
+                    "",
+                    bookData
+                ),
+                Is.EqualTo(expected),
+                $"Should a box in {lang} show for {role}?"
+            );
+        }
+
+        // A box shown for CL1 may be in a language the toolbar has not checked, so the book's languages
+        // do not give the group one; it must still be made, and run right to left when that language does.
+        [Test]
+        public void PrepareElementsInPageOrDocument_CL1WhenToolbarLacksCollectionL1_MakesAndShowsItsBox()
+        {
+            var contents =
+                @"<html><body><div class='bloom-page'>
+					<div class='bloom-translationGroup' id='cl1' data-default-languages='CL1'>
+						<div class='bloom-editable' lang='fr'><p>French</p></div>
+					</div>
+					<div class='bloom-translationGroup' id='n1' data-default-languages='N1'>
+						<div class='bloom-editable' lang='fr'><p>French</p></div>
+					</div>
+				</div></body></html>";
+            var dom = new HtmlDom(contents);
+            var bookData = new BookData(dom, _collectionSettings, null);
+            bookData.SetMultilingualContentLanguages("fr");
+            _collectionSettings.Language1.IsRightToLeft = true;
+            // sanity check: the book's languages leave out the collection's first
+            Assert.That(
+                bookData.GetAllBookLanguageCodes(includeMetaData2: true),
+                Does.Not.Contain("xyz")
+            );
+            var pageDiv = (SafeXmlElement)
+                dom.SafeSelectNodes("//div[contains(@class,'bloom-page')]")[0];
+
+            TranslationGroupManager.PrepareElementsInPageOrDocument(pageDiv, bookData);
+            TranslationGroupManager.UpdateContentLanguageClasses(
+                pageDiv,
+                bookData,
+                LegacyAppearanceSettings,
+                "fr",
+                "",
+                ""
+            );
+
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath(
+                    "//div[@id='cl1']/div[@lang='xyz' and contains(@class, 'bloom-visibility-code-on') and contains(@class, 'bloom-contentCL1') and @dir='rtl']",
+                    1
+                );
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath(
+                    "//div[@id='cl1']/div[@lang='fr' and not(contains(@class, 'bloom-visibility-code-on'))]",
+                    1
+                );
+            // A group that does not use CL1 gets no box in a language the book does not use.
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath("//div[@id='n1']/div[@lang='xyz']", 0);
+        }
+
+        // A table made in one collection keeps its cells' roles when the book is translated in
+        // another, as a derivative is: a cell set to L1 shows the new collection's L1, and one set to
+        // L1 and L2 shows the new collection's L1 and L2, though the cells only had boxes in the old
+        // collection's languages (here English and German).
+        [Test]
+        public void PrepareElementsInPageOrDocument_CellRolesFromAnotherCollection_ShowThisCollectionsLanguages()
+        {
+            var contents =
+                @"<html><body><div class='bloom-page'>
+					<div class='bloom-translationGroup' id='l1' data-default-languages='CL1'>
+						<div class='bloom-editable' lang='en'><p>Apple</p></div>
+					</div>
+					<div class='bloom-translationGroup' id='l1l2' data-default-languages='CL1,N1'>
+						<div class='bloom-editable' lang='en'><p>Pear</p></div>
+						<div class='bloom-editable' lang='de'><p>Birne</p></div>
+					</div>
+				</div></body></html>";
+            var dom = new HtmlDom(contents);
+            var bookData = new BookData(dom, _collectionSettings, null);
+            bookData.SetMultilingualContentLanguages("xyz");
+            // sanity check: the cells have no box in this collection's languages yet
+            Assert.That(
+                dom.SafeSelectNodes("//div[@lang='xyz' or @lang='fr']").Length,
+                Is.EqualTo(0)
+            );
+            var pageDiv = (SafeXmlElement)
+                dom.SafeSelectNodes("//div[contains(@class,'bloom-page')]")[0];
+
+            TranslationGroupManager.PrepareElementsInPageOrDocument(pageDiv, bookData);
+            TranslationGroupManager.UpdateContentLanguageClasses(
+                pageDiv,
+                bookData,
+                LegacyAppearanceSettings,
+                "xyz",
+                "",
+                ""
+            );
+
+            Assert.That(
+                ShownLanguagesOf(dom, "l1"),
+                Is.EqualTo(new[] { "xyz" }),
+                "A cell set to L1 should show this collection's L1"
+            );
+            Assert.That(
+                ShownLanguagesOf(dom, "l1l2"),
+                Is.EquivalentTo(new[] { "xyz", "fr" }),
+                "A cell set to L1 and L2 should show this collection's L1 and L2"
+            );
+            // The old collection's text is kept, hidden, for a book that goes back there.
+            AssertThatXmlIn
+                .Dom(dom.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath(
+                    "//div[@id='l1l2']/div[@lang='de' and not(contains(@class, 'bloom-visibility-code-on'))]/p[text()='Birne']",
+                    1
+                );
+        }
+
+        // The languages of the boxes that a translation group shows, in document order.
+        private static string[] ShownLanguagesOf(HtmlDom dom, string groupId)
+        {
+            return dom.SafeSelectNodes(
+                    $"//div[@id='{groupId}']/div[contains(@class, 'bloom-visibility-code-on')]"
+                )
+                .Cast<SafeXmlElement>()
+                .Select(box => box.GetAttribute("lang"))
+                .ToArray();
         }
 
         [Test]

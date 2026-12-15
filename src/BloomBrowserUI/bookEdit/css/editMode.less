@@ -10,6 +10,7 @@
 @import "bleedAndCropMarks.less";
 @import "inlineImageEditing.less";
 @import "cropHandles.less";
+@import "../OverflowChecker/overflowIndicators.less";
 
 @focusBorderColor: transparent; // #d6eaed; // @bloom-blue; // rgba(82, 168, 236, 0.6);
 @tipLinkColor: #8e3581; // intentionally a bit darker to be legible
@@ -20,6 +21,8 @@ body {
     --language-tag-color: #1d94a488;
     --selectedEdit-color: #1d94a4c2; //page structure color, but 76% opacity instead of 10%
     --unselectedEdit-color: #1d94a434; // page structure color, but 20% opacity instead of 10%
+    // The dots of every grip that drags something aside, such as a table's menu.
+    --drag-handle-color: rgba(55, 53, 47, 0.45);
 }
 
 .bloom-page.cover {
@@ -59,9 +62,6 @@ body {
 @PageDragBorderColor: #c1e6ca;
 @PageDragInnerItemBorderColor: #787800;
 
-@PageLabelAndChangeLayoutPaneHeight: 45px;
-@PageLabelVerticalDisplacement: -33px;
-
 @imageDescriptionTopBorderWidth: 20px;
 
 body {
@@ -72,10 +72,6 @@ body {
     // Geckofx anymore. However, its purpose is to keep the browser from having redraw errors during
     // Ctrl + mousewheel zooming and I saw some errors doing that, so I left it here.
     transition: transform 20ms;
-}
-
-#labelAndLayoutPane {
-    height: @PageLabelAndChangeLayoutPaneHeight;
 }
 
 .tool-items:after {
@@ -142,14 +138,12 @@ body:has(.qtip.topic-chooser-hint-bubble:hover)
 body:has(#canvas-element-context-controls:hover) .bloom-page,
 #promptDialog {
     textarea,
-    div.bloom-editable,
-    div.pageLabel[contenteditable="true"] {
+    div.bloom-editable {
         outline: thin solid var(--unselectedEdit-color);
         outline-offset: -1px; // else the white of an un-focussed box can just bleed into the white of the margin
     }
     textarea:focus,
-    div.bloom-editable:focus-within,
-    div.pageLabel[contenteditable="true"]:focus {
+    div.bloom-editable:focus-within {
         outline: 1px solid var(--selectedEdit-color) !important;
         outline-offset: -1px; // else the white of an un-focussed box can just bleed into the white of the margin
         // box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.1),
@@ -242,7 +236,10 @@ body:has(#canvas-element-context-controls:hover) .bloom-page,
         line-height: 1; //else it will draw up in the box somewhere if the font is large
         text-shadow: none;
         content: attr(data-languageTipContent);
-        bottom: 2px; // See Bl-10017
+        // See Bl-10017. An absolutely positioned :after of a box that scrolls moves with the
+        // box's text, so --bloom-scroll-top (how far the box is scrolled, set by
+        // bookEdit/js/scrollOffset.ts) keeps it at the bottom of what the box shows.
+        bottom: calc(2px - var(--bloom-scroll-top, 0px));
         margin-right: 2px;
     }
     // show some structure when the page is hovered
@@ -286,14 +283,6 @@ body:has(#canvas-element-context-controls:hover) .bloom-page,
 // even make the "change image" button for a cell.
 .bloom-cell .imageButton {
     display: none !important;
-}
-
-/*....NB: we have 2 rules because some pageLabels may be within the margin box, some outside*/
-.marginBox div.pageLabel {
-    /*+placement:anchor-top-left -1px -29px;*/
-    position: absolute;
-    left: -1px;
-    top: calc(@PageLabelVerticalDisplacement - 48);
 }
 
 // An icon in the top right corner of a hint bubble, floated so the text wraps beside it.
@@ -359,33 +348,10 @@ a.hintBubbleIcon {
     }
 }
 
+// BL-7925. In a template book, the label is edited in the bar of controls above the page
+// (AbovePageControls.tsx).
 .bloom-page .pageLabel {
-    text-align: left;
-    color: @ControlColor;
-    position: absolute;
-    left: 5mm;
-    top: @PageLabelVerticalDisplacement;
-    float: left;
-    font-family: @UIFontStack;
-    font-size: 9pt;
-    line-height: 16px;
-    font-weight: 400;
-
-    &[contenteditable="true"] {
-        color: @ControlColor;
-        padding: 0 2px;
-        display: initial; // must see it to edit it (template pages)
-    }
-
-    display: none; // BL-7925
-}
-
-.evenPage div.pageLabel {
-    margin-left: 2.5cm;
-}
-
-.oddPage div.pageLabel {
-    margin-left: 1.3cm;
+    display: none;
 }
 
 div.page {
@@ -578,8 +544,7 @@ body.bloom-fullBleed {
     // The extra layer of scaling does weird things I haven't fully understood
     // to the code that tries to keep the background image and canvas elements aligned.
     .imageButton,
-    .split-pane-divider,
-    .change-layout-mode-toggle {
+    .split-pane-divider {
         display: none !important;
     }
 
@@ -808,29 +773,8 @@ div.bloom-templateMode {
     border: 3px dashed black;
 }
 
-// We only make a big deal out of "overflow" if the layout is a *paper* size, rather than a *device* or *ebook* size.
-// Or the overflowing text is on a button
-.bloom-page:not([class*="Device"]):not([class*="Ebook"]),
-.bloom-page .bloom-canvas-button.bloom-canvas-button {
-    // We need this three times to beat a rule that gives the focusd editable box a blue outline
-    // And for buttons we need to beat the rule on .bloom-canvas-element[data-bloom-active="true"] div.bloom-editable
-    .overflow.overflow.overflow {
-        // Since bloom-editables are made up of paragraphs, this has much the same visible effect
-        // as putting the red border on the bloom-editable itself, but changing the color of the
-        // bloom-editable can get picked up by the style editor and cause a newly-defined style
-        // to unexpectedly be red.
-        p {
-            color: @OverflowColor !important;
-        }
-
-        outline: solid thin @OverflowColor !important; //rather than border so it doesn't affect layout
-
-        p:empty:after {
-            //br:after would be great but it doesn't work
-            content: "¶";
-        }
-    }
-}
+// A box with more text than fits is shown by OverflowChecker/overflowIndicators.ts, which draws
+// on a layer beside the page, styled by OverflowChecker/overflowIndicators.less.
 
 // The fix for the language label does not work with niceScroll, so I've commented it out.
 // .bloom-page[class*="Device"] {
@@ -844,23 +788,6 @@ div.bloom-templateMode {
 //         }
 //     }
 // }
-
-// We want a thick red line at the bottom. Outline can't do a line on just one side.
-// We don't want a border on the box itself because that takes up space; a box that
-// once starts overflowing might be stuck that way because of the extra space needed
-// for the border. So we use a pseudo-element to draw the line.
-.childOverflowingThis:not(.bloom-ignoreOverflow):after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    right: 0;
-    box-sizing: border-box;
-    pointer-events: none;
-    border-bottom: solid thick @OverflowColor !important;
-    // no, that's really confusing when text far from the crime turns red color: red !important;
-}
 
 //we do both in case one is already used and !important
 .Layout-Problem-Detected:before,
@@ -929,85 +856,6 @@ div.textWholePage ul {
     visibility: hidden;
     overflow: hidden;
     position: absolute;
-}
-
-// Now sometimes, the format button lands under the page number.
-// Changing the z-index did not help. So we allow themes to "dodge" it.
-// Kind of a hack, I know. See BL-13206.
-// The dodge only makes sense when the page number actually sits at the bottom left,
-// which depends on two things (BL-14901):
-//  - the theme's automatic placement, expressed as --formatButton-pageNumber-dodge on
-//    the page (themes set it to 0 on pages where they move the number elsewhere,
-//    e.g. pictureOnRight);
-//  - the user's Book Settings > Page Numbers choice, which beats the theme. It reaches
-//    CSS as the pageNumber margin overrides (see AppearanceSettings.SetPageNumberProperties):
-//    Center sets both overrides to 50%; Right sets the left override to deliberately-invalid;
-//    Left sets the right override to deliberately-invalid; Automatic/Hidden set neither.
-// The rules below fold all of that into --formatButton-pageNumber-dodge-effective,
-// which is what the margin actually uses.
-@container style(--pageNumber-show-multiplicand:1) {
-    #formatButton {
-        // Default: the theme's automatic-placement decision. The 0px fallback matters:
-        // legacy-theme books get no appearance-theme-default.css block (see
-        // AppearanceSettings.ToCss), so nothing defines the variable there, and an
-        // undefined var() would invalidate the margin calc() below entirely.
-        --formatButton-pageNumber-dodge-effective: var(
-            --formatButton-pageNumber-dodge,
-            0px
-        );
-    }
-    .split-pane-component.position-left
-        > .split-pane-component-inner
-        > .bloom-translationGroup
-        > #formatButton,
-    .split-pane-component.position-bottom
-        > .split-pane-component-inner
-        > .bloom-translationGroup
-        > #formatButton,
-    // text-only page
-    .marginBox
-        > .split-pane-component-inner
-        > .bloom-translationGroup
-        > #formatButton {
-        // this "3px" is there from long ago, nothing to do with this nudging
-        margin-left: calc(3px + var(--formatButton-pageNumber-dodge-effective));
-    }
-}
-// The user put the page number at the center or the right: nothing to dodge,
-// whatever the theme wanted.
-@container style(--pageNumber-left-margin-override: 50%) or
-    style(--pageNumber-left-margin-override: deliberately-invalid) {
-    #formatButton {
-        --formatButton-pageNumber-dodge-effective: 0px;
-    }
-}
-// The user forced the page number to the left: dodge, even on pages where the theme's
-// automatic placement would have moved the number away (e.g. pictureOnRight). Themes
-// that waive the dodge per-page publish the distance to use in this situation as
-// --formatButton-pageNumber-dodge-when-forced-left; stylesheets that never waive it
-// per-page (e.g. the EFL migration books' customBookStyles.css) don't define it, so
-// fall back to their ordinary dodge value.
-@container style(--pageNumber-right-margin-override: deliberately-invalid) {
-    #formatButton {
-        --formatButton-pageNumber-dodge-effective: var(
-            --formatButton-pageNumber-dodge-when-forced-left,
-            var(--formatButton-pageNumber-dodge, 0px)
-        );
-    }
-}
-// A text box with any position-right or position-top split among its ancestors sits
-// somewhere in the right or top portion of the page, so it can never be over a
-// bottom-left page number and never needs the dodge — whatever the rules above decided.
-// Deliberately no child combinators: however deep the origami nesting, one top/right
-// ancestor is enough. (The margin rule above does use child combinators, and there they
-// matter: they anchor the dodge to a pane's own immediate text box and keep
-// canvas-element text boxes out of it.) These selectors still out-rank the plain
-// #formatButton rules above.
-@container style(--pageNumber-show-multiplicand:1) {
-    .split-pane-component.position-right #formatButton,
-    .split-pane-component.position-top #formatButton {
-        --formatButton-pageNumber-dodge-effective: 0px;
-    }
 }
 
 /*Toolbox*/
@@ -1475,11 +1323,6 @@ body.hideAllCKEditors .cke_chrome {
 }
 
 // ----- Bloom Games ----
-// Width is handled here; top-strip alignment is controlled alongside the other above-page controls.
-#drag-activity-tab-control {
-    width: 100%;
-}
-
 // we want :blank, but it's not in browsers yet. So we simulate it by a mutation observer
 // that adds a class to the editable when it is empty.
 // The data-place-holder-value gets set from the best available localization of
@@ -1573,7 +1416,12 @@ canvas.moving {
     }
     // the "crop" handles on left and right are visible for text boxes
     // (though with a different function).
-    &.has-text:not(.moving):not(.is-button) {
+    // A table counts as a text box, because every cell holds one, but it has no side handles: it
+    // resizes by its corners alone, which set width and height freely. A text box's side handles
+    // would run the text-box resize, which refits the box's height to its text, and there is no
+    // top one. A plausible alternative is to show all four side handles on a table, with code of
+    // their own that simply resizes it in one direction rather than as a text box.
+    &.has-text:not(.moving):not(.is-button):not(.holds-table) {
         .bloom-ui-canvas-element-side-handle-e,
         .bloom-ui-canvas-element-side-handle-w {
             display: block;
@@ -1585,10 +1433,9 @@ canvas.moving {
         // Enhance: Canva uses these handles on text boxes to resize the box by modifying
         // font size. This is nice for tweaking things but it's not clear how it should interact
         // with our style system. For now we're just not showing them for text boxes.
-        // A table keeps them: it counts as a text box because every cell holds one, but its rows
-        // share out the height the way its columns share out the width, so a person needs the
-        // corner that changes both at once.
-        &:not(.holds-table) .bloom-ui-canvas-element-resize-handle {
+        // A table keeps them: its rows share out the height the way its columns share out the
+        // width, so a person needs the corner that changes both at once.
+        .bloom-ui-canvas-element-resize-handle {
             display: none;
         }
     }
@@ -1646,25 +1493,28 @@ canvas.moving {
             background-color: var(--canvas-element-control-color);
         }
     }
+    // Each handle's cursor depends on the element's rotation, so alignControlFrameWithActiveElement
+    // puts the cursor for each handle in a --handle-cursor-<handle> property on the frame
+    // (setHandleCursorsForRotation). The side handles read theirs in .crop-side-handle-positions.
     .bloom-ui-canvas-element-resize-handle-nw {
         top: -@resizeHandleRadius;
         left: -@resizeHandleRadius;
-        cursor: nw-resize;
+        cursor: var(--handle-cursor-nw, nw-resize);
     }
     .bloom-ui-canvas-element-resize-handle-ne {
         top: -@resizeHandleRadius;
         right: -@resizeHandleRadius;
-        cursor: ne-resize;
+        cursor: var(--handle-cursor-ne, ne-resize);
     }
     .bloom-ui-canvas-element-resize-handle-sw {
         bottom: -@resizeHandleRadius;
         left: -@resizeHandleRadius;
-        cursor: sw-resize;
+        cursor: var(--handle-cursor-sw, sw-resize);
     }
     .bloom-ui-canvas-element-resize-handle-se {
         bottom: -@resizeHandleRadius;
         right: -@resizeHandleRadius;
-        cursor: se-resize;
+        cursor: var(--handle-cursor-se, se-resize);
     }
 
     // The move crop handle is the small circle in the center, used to change how an
@@ -1813,14 +1663,6 @@ canvas.moving {
         display: none;
     }
     pointer-events: none; // overridden for children, but the outer bit that's just for positioning should not be clickable
-}
-
-#promptButton {
-    visibility: hidden;
-}
-
-.drag-activity-start #promptButton {
-    visibility: unset;
 }
 
 @videoIconSize: 30px;

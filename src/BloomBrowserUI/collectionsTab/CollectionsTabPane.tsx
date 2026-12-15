@@ -397,10 +397,7 @@ export const CollectionsTabPane: React.FunctionComponent = () => {
         {
             label: "Open or Create Another Collection",
             l10nId: "CollectionTab.OpenCreateCollectionMenuItem",
-            onClick: () => {
-                handleClose();
-                setCollectionChooserOpen(true);
-            },
+            onClick: () => setCollectionChooserOpen(true),
             addEllipsis: true,
         },
         {
@@ -408,7 +405,6 @@ export const CollectionsTabPane: React.FunctionComponent = () => {
             l10nId: "CollectionTab.ImportBloomSource",
             icon: <ImportIcon />,
             onClick: () => {
-                handleClose();
                 // Choose the file(s) first; the reply tells us both the chosen paths and whether any
                 // chosen book is already in the collection, so we can show the one dialog that fits.
                 //
@@ -439,9 +435,7 @@ export const CollectionsTabPane: React.FunctionComponent = () => {
         {
             label: "Make Reader Template Bloom Pack...",
             l10nId: "CollectionTab.AddMakeReaderTemplateBloomPackToolStripMenuItem",
-            onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-                showMakeReaderTemplateBloomPackDialog();
-            },
+            onClick: () => showMakeReaderTemplateBloomPackDialog(),
         },
         {
             label: "Troubleshooting",
@@ -617,6 +611,7 @@ export const CollectionsTabPane: React.FunctionComponent = () => {
                     }}
                 >
                     <div
+                        data-testid="collections-tab-collections-pane"
                         css={css`
                             margin: 10px;
                         `}

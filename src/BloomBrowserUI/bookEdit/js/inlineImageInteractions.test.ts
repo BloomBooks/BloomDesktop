@@ -23,11 +23,15 @@ vi.mock("../../react_components/featureStatus", () => ({
 }));
 // There is no toolbox frame in these tests. A test that needs the reader tools to have a markup
 // tool selected sets readerToolsHandleUndoKeys.
-const toolboxStub = vi.hoisted(() => ({ readerToolsHandleUndoKeys: false }));
+const toolboxStub = vi.hoisted(() => ({
+    readerToolsHandleUndoKeys: false,
+    restartReaderToolsHistoryIn: vi.fn(),
+}));
 vi.mock("./workspaceFrames", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./workspaceFrames")>()),
     getToolboxBundleExports: () => ({
         readerToolsHandleUndoKeys: () => toolboxStub.readerToolsHandleUndoKeys,
+        restartReaderToolsHistoryIn: toolboxStub.restartReaderToolsHistoryIn,
     }),
 }));
 // Unit tests must not reach the network (see vitest.setup.ts). The image menu asks Bloom for the
@@ -55,23 +59,21 @@ import {
     getInlineImage,
     getInlineImageInEditable,
     getInlineImages,
-    inlineImageCanUndo,
-    inlineImageUndo,
     insertInlineImage,
     kInlineImageBottomClass,
-    kInlineImageClass,
-    kInlineImageIdAttr,
     kInlineImageLeftClass,
     kInlineImageMiddleClass,
     kInlineImageOffsetBasedOnAttr,
     kInlineImageRightClass,
     kInlineImageSelectedClass,
     kInlineImageWidthVar,
+    InlineImageDock,
     prepareInlineImageUndo,
     setInlineImageDock,
     setupInlineImages,
     syncInlineImagesFromEditable,
 } from "./inlineImages";
+import { kInlineImageClass, kInlineImageIdAttr } from "./inlineImageConstants";
 import {
     adjustInlineImageOffsetsIfBlockSizeChanged,
     buildInlineImageMenuItems,
@@ -82,7 +84,8 @@ import {
     computeBlockContentBox,
     computeInlineImageDragScrollLayoutPx,
     shouldRevertInlineImageMove,
-    computeInlineImageClusterIndex,
+    computeInlineImageFloatOrder,
+    IInlineImageFloatPlacement,
     computeInlineImageDock,
     computeInlineImageWidthPercent,
     computeInlineImageMovedCrop,
@@ -96,6 +99,9 @@ import {
     getInlineImageActionTarget,
     getInlineImageDock,
     getInlineImageHandleHorizontalSign,
+    inlineImageResizeKeepsBottom,
+    computeInlineImageOffsetNoLowerThanAsked,
+    computeInlineImageKeptBottomOrderTopRange,
     getInlineImageMenuItemsForClick,
     inlineImagePictureChanged,
     kInlineImageContextControlsId,
@@ -118,6 +124,16 @@ import { resetChangeOrderForTests } from "../undo/changeOrder";
 import BloomField from "../bloomField/BloomField";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import { theOneUndoStack } from "../undo/UndoStack";
+import { installUndoKeys } from "../undo/undoKeys";
+
+/** Undo the stack's next entry, after checking that it is an entry of the stack's own. */
+function undoNextEntry(): void {
+    expect(
+        theOneUndoStack.getEntryForNextUndo(),
+        "The next Undo should be an entry on the stack, not a legacy mechanism's.",
+    ).toBeDefined();
+    void theOneUndoStack.undo();
+}
 
 // jsdom reports every element's box as empty, so these tests cannot check where a drag put the
 // image. The calculations that decide that are in exported functions with no side effects,
@@ -165,9 +181,6 @@ function pointerEvent(
 // A block 300px wide and 200px tall at the origin, so that its thirds fall on round numbers
 // (100 and 200).
 const kEditableBox = { left: 0, top: 0, width: 300, height: 200 };
-// Which dock a position calls for depends on how tall the image is, because the bottom dock
-// starts where the middle band can no longer fit the image inside the block's content.
-const kImageHeightViewportPx = 40;
 
 let pageCounter = 0;
 
@@ -247,11 +260,7 @@ describe("inlineImageInteractions", () => {
     describe("computeInlineImageDock", () => {
         it("switches dock at the thirds of the block's width", () => {
             const dockAt = (x: number) =>
-                computeInlineImageDock(
-                    { x, y: 10 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                );
+                computeInlineImageDock({ x, y: 10 }, kEditableBox);
             expect(dockAt(1)).toBe(kInlineImageLeftClass);
             expect(dockAt(99)).toBe(kInlineImageLeftClass);
             // A position exactly on a boundary belongs to the middle band.
@@ -264,72 +273,67 @@ describe("inlineImageInteractions", () => {
 
         it("keeps the dock of a position beyond the sides of the block", () => {
             expect(
-                computeInlineImageDock(
-                    { x: -500, y: 10 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                ),
+                computeInlineImageDock({ x: -500, y: 10 }, kEditableBox),
             ).toBe(kInlineImageLeftClass);
             expect(
-                computeInlineImageDock(
-                    { x: 900, y: 10 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                ),
+                computeInlineImageDock({ x: 900, y: 10 }, kEditableBox),
             ).toBe(kInlineImageRightClass);
         });
 
-        it("hands the middle third to the bottom dock exactly where the band can no longer fit the image", () => {
-            // The block's content ends at 200 and the image is 40 tall, so the middle band can
-            // hold it while its center is above 180, and not a pixel lower. Every position
-            // above that belongs to the band, because a user moving the picture down expects to
-            // be able to stop anywhere. (John: "it seems like I should be able to put it
-            // vertically anywhere I want".)
+        it("keeps every position inside the block out of the bottom dock, all the way down", () => {
+            // The block's content ends at 200. The bottom dock puts the picture straight after
+            // the text, which can be well above the bottom of the block, so a picture dragged
+            // down inside the block stays in the dock its third calls for. continueDrag stops it
+            // with its bottom edge on the bottom of the block.
             expect(
-                computeInlineImageDock(
-                    { x: 150, y: 179 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                ),
+                computeInlineImageDock({ x: 150, y: 180 }, kEditableBox),
             ).toBe(kInlineImageMiddleClass);
             expect(
-                computeInlineImageDock(
-                    { x: 150, y: 180 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                ),
-            ).toBe(kInlineImageBottomClass);
-            // A taller image runs out of room higher up, since the bottom of the image has to
-            // stay inside the content.
+                computeInlineImageDock({ x: 150, y: 199 }, kEditableBox),
+            ).toBe(kInlineImageMiddleClass);
             expect(
-                computeInlineImageDock({ x: 150, y: 150 }, kEditableBox, 100),
-            ).toBe(kInlineImageBottomClass);
-            // In the left and right thirds the side docks apply all the way down, so an image
-            // can be placed in a lower corner.
-            expect(
-                computeInlineImageDock(
-                    { x: 20, y: 199 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                ),
+                computeInlineImageDock({ x: 20, y: 199 }, kEditableBox),
             ).toBe(kInlineImageLeftClass);
             expect(
-                computeInlineImageDock(
-                    { x: 280, y: 199 },
-                    kEditableBox,
-                    kImageHeightViewportPx,
-                ),
+                computeInlineImageDock({ x: 280, y: 199 }, kEditableBox),
             ).toBe(kInlineImageRightClass);
+            // The bottom dock starts where the block's content ends.
+            expect(
+                computeInlineImageDock({ x: 150, y: 200 }, kEditableBox),
+            ).toBe(kInlineImageBottomClass);
+        });
+
+        it("docks at the bottom for an image in the middle third whose top is within a line below where the bottom dock puts it", () => {
+            // The bottom dock puts the top at 100 and a line is 20 tall, so tops from 100 to 120 are caught.
+            const dockAt = (x: number, imageTopViewportPx: number) =>
+                computeInlineImageDock(
+                    { x, y: imageTopViewportPx + 30 },
+                    kEditableBox,
+                    {
+                        imageTopViewportPx,
+                        bottomDockTopViewportPx: 100,
+                        lineHeightViewportPx: 20,
+                    },
+                );
+            expect(
+                dockAt(150, 99),
+                "top above where the bottom dock puts it",
+            ).toBe(kInlineImageMiddleClass);
+            expect(dockAt(150, 100)).toBe(kInlineImageBottomClass);
+            expect(dockAt(150, 110)).toBe(kInlineImageBottomClass);
+            expect(dockAt(150, 120)).toBe(kInlineImageBottomClass);
+            expect(dockAt(150, 121), "more than a line below").toBe(
+                kInlineImageMiddleClass,
+            );
+            // The side thirds keep their docks at the same height.
+            expect(dockAt(20, 110)).toBe(kInlineImageLeftClass);
+            expect(dockAt(280, 110)).toBe(kInlineImageRightClass);
         });
 
         it("docks at the bottom for a position below the block altogether, whatever the horizontal position", () => {
             [20, 150, 280].forEach((x) => {
                 expect(
-                    computeInlineImageDock(
-                        { x, y: 5000 },
-                        kEditableBox,
-                        kImageHeightViewportPx,
-                    ),
+                    computeInlineImageDock({ x, y: 5000 }, kEditableBox),
                     `x=${x} below the block`,
                 ).toBe(kInlineImageBottomClass);
             });
@@ -340,14 +344,12 @@ describe("inlineImageInteractions", () => {
                 computeInlineImageDock(
                     { x: 0, y: 0 },
                     { left: 0, top: 0, width: 0, height: 0 },
-                    0,
                 ),
             ).toBe(kInlineImageBottomClass);
             expect(
                 computeInlineImageDock(
                     { x: 0, y: -10 },
                     { left: 0, top: 0, width: 0, height: 0 },
-                    0,
                 ),
             ).toBe(kInlineImageMiddleClass);
         });
@@ -368,24 +370,30 @@ describe("inlineImageInteractions", () => {
         // 532.159 screen pixels showing 484 layout pixels: the page is drawn at 110%.
         viewportPxPerLayoutPx: 532.159 / 484,
         scrollHeightLayoutPx: 841,
+        clientHeightLayoutPx: 484,
         // The image had an offset of 661 layout pixels on the A4 page, which puts it below
         // everything the smaller page can show at once.
         imageCenterYViewportPxWhenScrolledToTop: 888,
-        // The picture of a ball was 40% as wide as the 353-pixel block, and about this tall on
-        // screen.
-        imageHeightViewportPx: 163,
     };
 
     describe("computeBlockContentBox", () => {
-        it("gives a block that fits its text its own rectangle", () => {
-            const box = { left: 71, top: 87, width: 353, height: 200 };
-            expect(computeBlockContentBox(box, 200, 0, 1)).toEqual(box);
-        });
+        // A block 300.5px tall has a whole-pixel scrollHeight of 301, which would reach past it.
+        it.each([200, 300.5])(
+            "gives a block %spx tall that fits its text its own rectangle",
+            (heightPx) => {
+                const box = { left: 71, top: 87, width: 353, height: heightPx };
+                const wholePx = Math.round(heightPx);
+                expect(
+                    computeBlockContentBox(box, wholePx, wholePx, 0, 1),
+                ).toEqual(box);
+            },
+        );
 
         it("reaches past the bottom of a block whose text overflows", () => {
             const content = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -399,6 +407,7 @@ describe("inlineImageInteractions", () => {
             const scrolled = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 324.667,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -408,7 +417,7 @@ describe("inlineImageInteractions", () => {
 
         it("returns the rectangle unchanged when nothing is laid out (jsdom)", () => {
             const box = { left: 0, top: 0, width: 0, height: 0 };
-            expect(computeBlockContentBox(box, 0, 0, 1)).toEqual(box);
+            expect(computeBlockContentBox(box, 0, 0, 0, 1)).toEqual(box);
         });
     });
 
@@ -482,6 +491,12 @@ describe("inlineImageInteractions", () => {
             expect(shouldRevertInlineImageMove(0, 1)).toBe(false);
         });
 
+        it("still guards a block left with a pixel of overflow by the last gesture", () => {
+            expect(shouldRevertInlineImageMove(1, 40)).toBe(true);
+            expect(shouldRevertInlineImageMove(1, 2)).toBe(true);
+            expect(shouldRevertInlineImageMove(1, 1)).toBe(false);
+        });
+
         it("keeps every move in a block whose text already overflowed", () => {
             // The bug this rule was rewritten for: at offset 680 in the developer's A6 block
             // the text already needed 344 layout pixels more than the block had, and dragging
@@ -506,7 +521,6 @@ describe("inlineImageInteractions", () => {
                     y: kA6Report.imageCenterYViewportPxWhenScrolledToTop,
                 },
                 kA6Report.visibleBoxViewportPx,
-                kA6Report.imageHeightViewportPx,
             );
             // Measured against the block's rectangle, the image is below the bottom of what the
             // small page shows, so every drag of it asked for the bottom dock. That caused the
@@ -517,6 +531,7 @@ describe("inlineImageInteractions", () => {
             const contentBox = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -527,7 +542,6 @@ describe("inlineImageInteractions", () => {
                         y: kA6Report.imageCenterYViewportPxWhenScrolledToTop,
                     },
                     contentBox,
-                    kA6Report.imageHeightViewportPx,
                 ),
                 "The image is inside the block's text, so a drag there is an ordinary move, " +
                     "not a request for the bottom dock.",
@@ -554,6 +568,7 @@ describe("inlineImageInteractions", () => {
             const contentBox = computeBlockContentBox(
                 kA6Report.visibleBoxViewportPx,
                 kA6Report.scrollHeightLayoutPx,
+                kA6Report.clientHeightLayoutPx,
                 0,
                 kA6Report.viewportPxPerLayoutPx,
             );
@@ -571,14 +586,43 @@ describe("inlineImageInteractions", () => {
         });
     });
 
-    describe("computeInlineImageClusterIndex", () => {
-        it("counts how many neighbors sit at or above the target", () => {
-            expect(computeInlineImageClusterIndex(50, [])).toBe(0);
-            expect(computeInlineImageClusterIndex(50, [100, 300])).toBe(0);
-            expect(computeInlineImageClusterIndex(150, [100, 300])).toBe(1);
-            expect(computeInlineImageClusterIndex(500, [100, 300])).toBe(2);
-            // When two tops are equal, the image goes after the one already at that height.
-            expect(computeInlineImageClusterIndex(100, [100, 300])).toBe(1);
+    describe("computeInlineImageFloatOrder", () => {
+        const float =
+            (dock: InlineImageDock) =>
+            (top: number, height = 100): IInlineImageFloatPlacement => ({
+                dock,
+                wantedTopViewportPx: top,
+                heightViewportPx: height,
+            });
+        const right = float(kInlineImageRightClass);
+        const left = float(kInlineImageLeftClass);
+        const middle = float(kInlineImageMiddleClass);
+
+        it("orders images that are not in each other's way from the top down", () => {
+            expect(
+                computeInlineImageFloatOrder([left(300), right(0), right(150)]),
+            ).toEqual([1, 2, 0]);
+        });
+
+        // Steve's case: the upper right picture is dragged down to 120, onto the one below it at
+        // 150, which has to move down below the dragged one's bottom (120 + 100). The left picture
+        // wants 200, lower than the second right picture's top. Ordered by wanted top it would
+        // come after the pushed picture and be pushed down to 220 with it.
+        it("puts a picture on the other side ahead of a picture that is pushed below it", () => {
+            const floats = [right(120), right(150), left(200)];
+            // sanity check: the push reaches past the left picture's top
+            expect(floats[2].wantedTopViewportPx).toBeLessThan(120 + 100);
+            expect(computeInlineImageFloatOrder(floats)).toEqual([0, 2, 1]);
+        });
+
+        it("keeps the pictures below a middle band after it, on either side", () => {
+            expect(
+                computeInlineImageFloatOrder([
+                    left(120),
+                    middle(50),
+                    right(10),
+                ]),
+            ).toEqual([2, 1, 0]);
         });
     });
 
@@ -697,6 +741,138 @@ describe("inlineImageInteractions", () => {
             expect(getInlineImageHandleHorizontalSign("nw")).toBe(-1);
             expect(getInlineImageHandleHorizontalSign("sw")).toBe(-1);
         });
+
+        it("keeps the bottom of the picture for a top corner and its top for a bottom corner", () => {
+            expect(inlineImageResizeKeepsBottom("nw", false)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("ne", false)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("sw", false)).toBe(false);
+            expect(inlineImageResizeKeepsBottom("se", false)).toBe(false);
+        });
+
+        it("keeps the bottom of a picture resting on the bottom of its block, whichever corner", () => {
+            expect(inlineImageResizeKeepsBottom("sw", true)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("se", true)).toBe(true);
+            expect(inlineImageResizeKeepsBottom("nw", true)).toBe(true);
+        });
+    });
+
+    describe("computeInlineImageOffsetNoLowerThanAsked", () => {
+        it("moves the picture up by taking the distance off its offset, at the page's zoom", () => {
+            // 30 screen pixels up at 1.5x zoom is 20 layout pixels.
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -30, 1.5),
+            ).toBe(80);
+        });
+
+        it("rounds so the picture ends no lower than asked, whichever way it moves", () => {
+            // Up 10.4: 89.6 would be exact, and 90 would leave the picture 0.4px too low, so
+            // that a bottom resting on the block would hang below it.
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -10.4, 1),
+            ).toBe(89);
+            // Down 10.4: 110 leaves it 0.4px higher than asked, never lower.
+            expect(computeInlineImageOffsetNoLowerThanAsked(100, 10.4, 1)).toBe(
+                110,
+            );
+        });
+
+        it("leaves the offset alone for no movement, or floating point noise", () => {
+            expect(computeInlineImageOffsetNoLowerThanAsked(100, 0, 1)).toBe(
+                100,
+            );
+            expect(
+                computeInlineImageOffsetNoLowerThanAsked(100, -0.001, 1),
+            ).toBe(100);
+        });
+
+        it("never puts the picture above the top of its block, so it grows down from there", () => {
+            expect(computeInlineImageOffsetNoLowerThanAsked(15, -40, 1)).toBe(
+                0,
+            );
+        });
+    });
+
+    describe("computeInlineImageKeptBottomOrderTopRange", () => {
+        // Two right pictures stacked at the top, the second starting at 200.
+        const rightPictures: {
+            dock: InlineImageDock;
+            topViewportPx: number;
+        }[] = [
+            { dock: kInlineImageRightClass, topViewportPx: 0 },
+            { dock: kInlineImageRightClass, topViewportPx: 200 },
+        ];
+
+        it("leaves a picture free to go before or after pictures on the other side", () => {
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageLeftClass,
+                    rightPictures,
+                ),
+            ).toEqual({
+                min: Number.NEGATIVE_INFINITY,
+                max: Number.POSITIVE_INFINITY,
+            });
+        });
+
+        it("keeps a picture between the nearest pictures above and below it that it stacks with", () => {
+            const others: { dock: InlineImageDock; topViewportPx: number }[] = [
+                ...rightPictures,
+                { dock: kInlineImageLeftClass, topViewportPx: 100 },
+                { dock: kInlineImageLeftClass, topViewportPx: 180 },
+                { dock: kInlineImageLeftClass, topViewportPx: 500 },
+                { dock: kInlineImageLeftClass, topViewportPx: 400 },
+            ];
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageLeftClass,
+                    others,
+                ),
+            ).toEqual({ min: 180, max: 400 });
+        });
+
+        it("counts pictures on both sides as stacked with a middle picture", () => {
+            expect(
+                computeInlineImageKeptBottomOrderTopRange(
+                    310,
+                    kInlineImageMiddleClass,
+                    rightPictures,
+                ),
+            ).toEqual({ min: 200, max: Number.POSITIVE_INFINITY });
+        });
+
+        it("lets a growing picture go before the lower of two pictures stacked on the other side, and keeps the stacked pair in order", () => {
+            // A float starts no higher than any float before it in the DOM, so a left picture
+            // that began at 310 and has grown up to 150 can be there only if it comes before
+            // the lower right picture, which starts at 200.
+            const range = computeInlineImageKeptBottomOrderTopRange(
+                310,
+                kInlineImageLeftClass,
+                rightPictures,
+            );
+            const order = computeInlineImageFloatOrder([
+                {
+                    dock: kInlineImageRightClass,
+                    wantedTopViewportPx: 0,
+                    heightViewportPx: 200,
+                },
+                {
+                    dock: kInlineImageRightClass,
+                    wantedTopViewportPx: 200,
+                    heightViewportPx: 60,
+                },
+                {
+                    dock: kInlineImageLeftClass,
+                    wantedTopViewportPx: Math.min(
+                        range.max,
+                        Math.max(range.min, 150),
+                    ),
+                    heightViewportPx: 250,
+                },
+            ]);
+            expect(order).toEqual([0, 2, 1]);
+        });
     });
 
     describe("getInlineImageActionTarget", () => {
@@ -720,6 +896,48 @@ describe("inlineImageInteractions", () => {
                     editableFor(group, "en").querySelector("p") as HTMLElement,
                 ).kind,
             ).toBe("none");
+        });
+
+        it("offers adding an image in a table cell, even when the table is inside a canvas element", () => {
+            // A table on a Canvas page lives inside a canvas element, but its cell holds an
+            // ordinary text box of fixed size, as a cell of a table made through Change Layout does.
+            const root = getTestRoot();
+            root.innerHTML =
+                `<div class="bloom-page"><div class="bloom-canvas-element"><div class="bloom-table">` +
+                `<div class="bloom-cell"><div class="bloom-translationGroup">` +
+                `<div class="bloom-editable" lang="en"><p>cell</p></div>` +
+                `</div></div></div></div></div>`;
+            const paragraph = root.querySelector("p") as HTMLElement;
+            expect(
+                paragraph.closest(".bloom-canvas-element"),
+                "The cell should be inside a canvas element for this test",
+            ).not.toBeNull();
+
+            const target = getInlineImageActionTarget(paragraph);
+
+            expect(target.kind).toBe("add");
+        });
+
+        it("offers nothing in a text overlay on an image cell's picture", () => {
+            // An image cell holds a bloom-canvas, whose canvas elements can include text
+            // overlays. Such a text is a canvas element's, though it is inside a cell, so a
+            // picture pasted there belongs to the canvas, not inside the text.
+            const root = getTestRoot();
+            root.innerHTML =
+                `<div class="bloom-page"><div class="bloom-table">` +
+                `<div class="bloom-cell" data-content-type="image"><div class="bloom-canvas">` +
+                `<div class="bloom-canvas-element"><div class="bloom-translationGroup">` +
+                `<div class="bloom-editable" lang="en"><p>overlay</p></div>` +
+                `</div></div></div></div></div></div>`;
+            const paragraph = root.querySelector("p") as HTMLElement;
+            expect(
+                paragraph.closest(".bloom-cell"),
+                "The overlay should be inside a cell for this test",
+            ).not.toBeNull();
+
+            const target = getInlineImageActionTarget(paragraph);
+
+            expect(target.kind).toBe("none");
         });
 
         it("offers nothing inside an image description", () => {
@@ -921,11 +1139,11 @@ describe("inlineImageInteractions", () => {
                 ).toBe(true),
             );
 
-            expect(inlineImageCanUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined();
 
             // This throws if the entry was recorded before the change was copied to the other
             // language, because the entry checks that every copy is as it left it.
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             // The undo has to take back the transparency, and leave the insert that put the
             // picture there. The commands come from the canvas element registry, which knows
@@ -1003,7 +1221,7 @@ describe("inlineImageInteractions", () => {
                 ),
             );
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             const restored = getInlineImage(group);
             expect(
@@ -1100,7 +1318,7 @@ describe("inlineImageInteractions", () => {
         });
 
         // Undo does not need a selected picture or the caret in the block: the delete is the
-        // newest entry on the one undo stack, and that is all inlineImageCanUndo asks.
+        // newest entry on the one undo stack, and that is all Ctrl+Z asks.
         it("Delete can be undone with nothing selected", () => {
             const group = makeSimpleGroup();
             const wrapper = insertInlineImage(group);
@@ -1117,9 +1335,9 @@ describe("inlineImageInteractions", () => {
             expect(
                 document.querySelector("." + kInlineImageSelectedClass),
             ).toBeNull();
-            expect(inlineImageCanUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined();
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             expect(
                 document.querySelectorAll(`[${kInlineImageIdAttr}="${id}"]`)
@@ -1255,7 +1473,7 @@ describe("inlineImageInteractions", () => {
             syncInlineImagesFromEditable(editableFor(group, "en"));
             commitPendingInlineImageUndo(group);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             // Undo rebuilds the wrapper from saved markup, so this is a new element.
             const restored = getInlineImageInEditable(editableFor(group, "en"));
@@ -1282,7 +1500,7 @@ describe("inlineImageInteractions", () => {
             setInlineImageDock(wrapper, kInlineImageBottomClass);
             syncInlineImagesFromEditable(editableFor(group, "en"));
             commitPendingInlineImageUndo(group);
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
             const afterUndo = getInlineImageInEditable(
                 editableFor(group, "en"),
             );
@@ -1322,7 +1540,7 @@ describe("inlineImageInteractions", () => {
             // Sanity check: selecting the picture showed the toolbar.
             expect(barBuiltForTheOldWrapper).not.toBeNull();
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             const bar = document.getElementById(kInlineImageContextControlsId);
             expect(bar, "expected the toolbar to still be up").not.toBeNull();
@@ -1340,7 +1558,7 @@ describe("inlineImageInteractions", () => {
                 document.getElementById(kInlineImageContextControlsId),
             ).not.toBeNull();
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             expect(getInlineImages(group).length).toBe(0);
             expect(
@@ -1488,7 +1706,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             BloomField.ManageField(english);
             runMenuCommand(getInlineImageInEditable(english)!, "Common.Delete");
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
             // Sanity check: the undo brought the picture back.
             expect(getInlineImageInEditable(english)).not.toBeNull();
 
@@ -1504,6 +1722,10 @@ describe("inlineImageInteractions", () => {
     // CKEditor claims Ctrl+Z and Ctrl+Y inside a text block, and does nothing with them when it
     // has nothing of its own to undo or redo, so the page takes them first for picture changes.
     describe("Ctrl+Z and Ctrl+Y", () => {
+        // The page installs these keys as it sets up undo (pageUndo.ts); installing again on the
+        // same document does nothing.
+        beforeEach(() => installUndoKeys(document));
+
         const pressKey = (
             target: HTMLElement,
             key: string,
@@ -1587,17 +1809,6 @@ describe("inlineImageInteractions", () => {
 
             expect(event.defaultPrevented).toBe(false);
             expect(widthIn(group, "fr")).toBe("60%");
-        });
-
-        it("leaves Ctrl+Z alone when the next undo is not a picture change", () => {
-            setupInlineImageInteractions(getTestRoot());
-            const group = makeSimpleGroup();
-            // Sanity check: nothing on the stack.
-            expect(inlineImageCanUndo()).toBe(false);
-
-            const event = pressKey(editableFor(group, "en"), "z");
-
-            expect(event.defaultPrevented).toBe(false);
         });
 
         it("Ctrl+Y and Ctrl+Shift+Z redo the picture change Ctrl+Z took back", () => {
@@ -1696,7 +1907,7 @@ describe("inlineImageInteractions", () => {
             resizeTo(group, "60%");
             const english = editableFor(group, "en");
             // Sanity check: without the reader tools, Ctrl+Z would be taken.
-            expect(inlineImageCanUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined();
             toolboxStub.readerToolsHandleUndoKeys = true;
             try {
                 const undoEvent = pressKey(english, "z");
@@ -1708,6 +1919,23 @@ describe("inlineImageInteractions", () => {
             } finally {
                 toolboxStub.readerToolsHandleUndoKeys = false;
             }
+        });
+
+        // The reader tools' Ctrl+Z restores a snapshot of one block's HTML, pictures included, so
+        // a snapshot from before a picture change would put the old picture back in one language.
+        it("starts the reader tools' history again after a picture change", () => {
+            setupInlineImageInteractions(getTestRoot());
+            const group = makeSimpleGroup();
+            const wrapper = insertInlineImage(group);
+            const img = wrapper.querySelector("img") as HTMLElement;
+            toolboxStub.restartReaderToolsHistoryIn.mockClear();
+
+            img.setAttribute("src", "flower.jpg");
+            inlineImagePictureChanged(img);
+
+            expect(
+                toolboxStub.restartReaderToolsHistoryIn,
+            ).toHaveBeenCalledWith(group);
         });
     });
 
@@ -1862,7 +2090,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             const undoManagers = attachFakeEditors(group);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             // Sanity check: the undo took the picture out.
             expect(getInlineImages(group).length).toBe(0);
@@ -1921,7 +2149,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             const undoManagers = attachFakeEditors(group);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             undoManagers.forEach((undoManager) =>
                 expect(
@@ -1936,7 +2164,7 @@ describe("inlineImageInteractions", () => {
             insertInlineImage(group);
             const undoManagers = attachFakeEditors(group, false);
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             undoManagers.forEach((undoManager) =>
                 expect(undoManager.reset).not.toHaveBeenCalled(),
@@ -2223,6 +2451,35 @@ describe("inlineImageInteractions", () => {
             expect(capturedPointers.has(wrapper)).toBe(false);
         });
 
+        // A resize can change the order of the floats, which takes the wrapper out of the
+        // document and puts it back, and that releases its pointer capture in a browser. Without
+        // the capture, a release outside Bloom's window would never end the resize.
+        it("captures the pointer again during a resize when it was released", () => {
+            setupInlineImageInteractions(getTestRoot());
+            const group = makeSimpleGroup();
+            const wrapper = insertInlineImage(group);
+            // A resize needs a block with a width to take a percentage of.
+            Object.defineProperty(editableFor(group, "en"), "clientWidth", {
+                value: 300,
+                configurable: true,
+            });
+            selectInlineImage(wrapper);
+            const handle = wrapper.querySelector(
+                "." + kInlineImageHandleClass,
+            ) as HTMLElement;
+            handle.dispatchEvent(pointerEvent("pointerdown", 200, 100));
+            // Sanity check: the resize took the capture.
+            expect(capturedPointers.get(wrapper)).toBe(kTestPointerId);
+
+            // What reinserting the wrapper in the DOM does in a browser.
+            capturedPointers.delete(wrapper);
+            document.dispatchEvent(pointerEvent("pointermove", 230, 100));
+
+            expect(capturedPointers.get(wrapper)).toBe(kTestPointerId);
+            document.dispatchEvent(pointerEvent("pointerup", 230, 100));
+            expect(capturedPointers.has(wrapper)).toBe(false);
+        });
+
         it("changes nothing for a press that never became a drag", () => {
             setupInlineImageInteractions(getTestRoot());
             const group = makeSimpleGroup();
@@ -2326,8 +2583,8 @@ describe("inlineImageInteractions", () => {
                     90,
                 );
                 expect(result.widthPercent).toBe(kMaxInlineImageWidthPercent);
-                // 80% of the picture was 90% of the block; 95% of the block is 84.44% of it.
-                expect(result.crop.left).toBeCloseTo(15.56, 2);
+                // 80% of the picture was 90% of the block; 100% of the block is 88.89% of it.
+                expect(result.crop.left).toBeCloseTo(11.11, 2);
             });
         });
 
@@ -2470,7 +2727,7 @@ describe("inlineImageInteractions", () => {
                 ),
             ).toEqual(crop(10, 5, 30, 20));
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             expect(getInlineImageCrop(getInlineImage(group)!)).toEqual(
                 crop(10, 20, 30, 5),
@@ -2598,7 +2855,7 @@ describe("inlineImageInteractions", () => {
             const french = getInlineImageInEditable(editableFor(group, "fr"))!;
             expect(getInlineImageCrop(french)).toEqual(crop(0, 25, 0, 0));
 
-            expect(inlineImageUndo()).toBe(true);
+            undoNextEntry();
 
             const restored = getInlineImage(group)!;
             expect(getInlineImageCrop(restored)).toEqual(kNoInlineImageCrop);
@@ -2622,8 +2879,8 @@ describe("inlineImageInteractions", () => {
 
             expect(getInlineImageCrop(wrapper)).toEqual(kNoInlineImageCrop);
             // Nor does the press start a drag of the image.
-            expect(inlineImageCanUndo()).toBe(true); // the insert
-            expect(inlineImageUndo()).toBe(true);
+            expect(theOneUndoStack.getEntryForNextUndo()).toBeDefined(); // the insert
+            undoNextEntry();
             expect(getInlineImage(group)).toBeNull();
         });
     });

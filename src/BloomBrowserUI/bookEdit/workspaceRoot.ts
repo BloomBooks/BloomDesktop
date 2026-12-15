@@ -11,6 +11,9 @@ import { postJson } from "../utils/bloomApi";
 import { Link } from "../react_components/BookGridSetup/BookLinkTypes";
 import "../modified_libraries/jquery-ui/jquery-ui-1.10.3.custom.min.js"; //for dialog()
 import $ from "jquery";
+import * as React from "react";
+import { css, SerializedStyles } from "@emotion/react";
+import { kBloomDisabledOpacity } from "../utils/colorUtils";
 
 export interface IWorkspaceExports {
     showDialog(
@@ -18,7 +21,24 @@ export interface IWorkspaceExports {
         options: JQueryUI.DialogOptions,
     ): JQuery;
     closeDialog(id: string): void;
-    setToolboxEnabled(enabled: boolean): void;
+    pageFrameIsReadyToShow(pageLoadNumber: number): void;
+    showPageLoadingCover(): void;
+    storeClickedPageRecord(record: IClickedPageRecord): void;
+    isClickedPage(pageId: string): boolean;
+    takeClickedPageRecord(): IClickedPageRecord | undefined;
+    pageClickWasRefused(pageId: string): void;
+    isShowingOtherPages(): boolean;
+    storeShowingOtherPages(show: boolean): void;
+    getStoredZoomOfMode(mode: PageViewMode): number | undefined;
+    storeZoomOfMode(mode: PageViewMode, zoom: number): void;
+    listenForPageViewSettings(listener: () => void): () => void;
+    noteAllPagesShown(): void;
+    listenForAllPagesShown(listener: () => void): () => void;
+    setEditingDisabled(disabled: boolean): void;
+    updateAbovePageControls(
+        stateUpdate: Partial<IAbovePageControlsState>,
+    ): void;
+    showTemplatePageLabel(l10nKey: string | undefined, english: string): void;
     toolboxIsShowing(): boolean;
     doWhenToolboxLoaded(
         task: (toolboxFrameExports: IToolboxFrameExports) => unknown,
@@ -96,6 +116,52 @@ import { showBookGridSetupDialog } from "../react_components/BookGridSetup/BookG
 export { showBookGridSetupDialog };
 import { showDuplicateManyDialog } from "./duplicateManyDialog";
 export { showDuplicateManyDialog };
+import {
+    isClickedPage,
+    loadPageIntoFrame,
+    pageClickWasRefused,
+    pageFrameIsReadyToShow,
+    showPageLoadingCover,
+    storeClickedPageRecord,
+    takeClickedPageRecord,
+    type IClickedPageRecord,
+} from "./js/pageFrame";
+export {
+    isClickedPage,
+    pageClickWasRefused,
+    pageFrameIsReadyToShow,
+    showPageLoadingCover,
+    storeClickedPageRecord,
+    takeClickedPageRecord,
+};
+import {
+    getStoredZoomOfMode,
+    isShowingOtherPages,
+    listenForAllPagesShown,
+    listenForPageViewSettings,
+    noteAllPagesShown,
+    storeShowingOtherPages,
+    storeZoomOfMode,
+    type PageViewMode,
+} from "./js/pageViewSettings";
+export {
+    getStoredZoomOfMode,
+    isShowingOtherPages,
+    listenForAllPagesShown,
+    listenForPageViewSettings,
+    noteAllPagesShown,
+    storeShowingOtherPages,
+    storeZoomOfMode,
+};
+
+// The page sets what the bar of controls above it shows through these.
+import {
+    resetAbovePageControls,
+    showTemplatePageLabel,
+    updateAbovePageControls,
+    type IAbovePageControlsState,
+} from "./js/AbovePageControls";
+export { showTemplatePageLabel, updateAbovePageControls };
 
 import "../lib/errorHandler";
 import { showBookSettingsDialog } from "./bookAndPageSettings/BookAndPageSettingsDialog";
@@ -148,7 +214,34 @@ export function switchThumbnailPage(newSource: string) {
     updateWorkspaceUrlParam("pageListSrc", newSource);
 }
 
+// The id of the page that a page frame source shows. C# names the file after it (see the
+// "-memsim-" files in BloomServer).
+function getPageIdOfSource(source: string): string | undefined {
+    return /page-memsim-([0-9a-fA-F-]+)\.html?/.exec(source)?.[1];
+}
+
+/**
+ * Before the page frame loads a page: the page the bar of controls above it is for, with none of
+ * the previous page's controls, out of Change Layout mode (which shows the toolbox again); and
+ * editing enabled, as the page being left may have disabled it (a game in Play). The new page sets
+ * these again as it loads, if it needs to.
+ */
+export function prepareForPageLoad(source: string): void {
+    resetAbovePageControls(getPageIdOfSource(source));
+    setEditingDisabled(false);
+}
+
 export function switchContentPage(newSource: string) {
+    // With the other pages showing, the page being left shows at once which page is opening.
+    const newPageId = getPageIdOfSource(newSource);
+    if (newPageId) {
+        try {
+            getEditablePageBundleExports()?.showPageBeingOpened(newPageId);
+        } catch (e) {
+            // Only a visual hint; it must not stop the page change.
+            console.error(e);
+        }
+    }
     try {
         const editablePageBundle = getEditablePageBundleExports();
         if (editablePageBundle?.pageUnloading) {
@@ -167,38 +260,17 @@ export function switchContentPage(newSource: string) {
             // swallow
         }
     }
-    const iframe = <HTMLIFrameElement>document.getElementById("page");
+    prepareForPageLoad(newSource);
     // We want to call getToolboxBundleExports().applyToolboxStateToPage() to allow
     // any tool that is active to update its state to match the new page content.
-    // This gets a bit complicated because we want the tool to actually see the new
-    // content in the DOM, and it won't be present right when we set the src attribute.
-    // The normal way to deal with this is to wait and call the function after the new
-    // page is loaded. But sometimes (see comment below) the load event doesn't get
-    // raised, so we have a fall-back.
-    // Enhance: Should this use DOMContentLoaded instead of load?
-    let handlerCalled = false;
-    const handler = () => {
-        handlerCalled = true;
-        iframe.removeEventListener("load", handler);
+    // The tool has to see the new page, which is not there when we set the src attribute,
+    // so loadPageIntoFrame calls this once it is.
+    loadPageIntoFrame(newSource, () =>
         doWhenToolboxLoaded((toolboxFrameExports: IToolboxFrameExports) => {
             toolboxFrameExports.applyToolboxStateToPage();
-        });
-    };
-    iframe.removeEventListener("load", handler);
-    iframe.addEventListener("load", handler);
-    iframe.src = newSource;
+        }),
+    );
     updateWorkspaceUrlParam("pageSrc", newSource);
-    // When we don't already have a video (either a new page, or it has been deleted),
-    // and record a new one, we switchContentPage to make the new video show up.
-    // And for no known reason, the load event never fires. There may possibly be
-    // other cases since I have no explanation. Rather than leaving control state
-    // permanently wrong, if the event is delayed much longer than expected we just
-    // call the handler.
-    window.setTimeout(() => {
-        if (!handlerCalled) {
-            handler();
-        }
-    }, 1500);
 }
 
 // This function allows code in the toolbox (or other) frame to create a dialog with dynamic content in the root frame
@@ -243,6 +315,49 @@ export function setToolboxEnabledHandler(
 export function setToolboxEnabled(enabled: boolean): void {
     toolboxEnabled = enabled;
     toolboxEnabledHandler?.(enabled);
+}
+
+// While editing is disabled, the toolbox and the editing controls in the top bar are disabled and
+// dimmed. Today the one reason is a game page in its Play tab, where the user is trying out how the
+// game will behave when published, not editing it: GameTool's setActiveDragActivityTab sets this,
+// and leaving the page clears it.
+let editingDisabled = false;
+const editingDisabledListeners = new Set<() => void>();
+
+export function setEditingDisabled(disabled: boolean): void {
+    if (disabled === editingDisabled) {
+        return;
+    }
+    editingDisabled = disabled;
+    editingDisabledListeners.forEach((listener) => listener());
+}
+
+// True while editing is disabled (see setEditingDisabled), for the components that disable their
+// editing controls then.
+export function useEditingDisabled(): boolean {
+    return React.useSyncExternalStore(
+        (listener) => {
+            editingDisabledListeners.add(listener);
+            return () => editingDisabledListeners.delete(listener);
+        },
+        () => editingDisabled,
+    );
+}
+
+// Props for an element whose whole content is disabled while editing is: `inert` makes everything
+// inside it unclickable and unfocusable, including controls added there later. Use it with
+// editingDisabledCss, whose dimming shows why. (React 18 doesn't know `inert`, but passes it
+// through to the element.)
+export function editingDisabledProps(
+    disabled: boolean,
+): React.HTMLAttributes<HTMLElement> {
+    return disabled ? ({ inert: "" } as React.HTMLAttributes<HTMLElement>) : {};
+}
+
+export function editingDisabledCss(disabled: boolean): SerializedStyles {
+    return css`
+        opacity: ${disabled ? kBloomDisabledOpacity : 1};
+    `;
 }
 
 // Do this task when the toolbox is loaded. If it isn't already, we set a timeout and do it when we can.
@@ -432,9 +547,22 @@ interface WorkspaceBundleApi {
     handleUndo: typeof handleUndo;
     switchThumbnailPage: typeof switchThumbnailPage;
     switchContentPage: typeof switchContentPage;
+    pageFrameIsReadyToShow: typeof pageFrameIsReadyToShow;
+    showPageLoadingCover: typeof showPageLoadingCover;
+    storeClickedPageRecord: typeof storeClickedPageRecord;
+    isClickedPage: typeof isClickedPage;
+    takeClickedPageRecord: typeof takeClickedPageRecord;
+    pageClickWasRefused: typeof pageClickWasRefused;
+    isShowingOtherPages: typeof isShowingOtherPages;
+    storeShowingOtherPages: typeof storeShowingOtherPages;
+    getStoredZoomOfMode: typeof getStoredZoomOfMode;
+    storeZoomOfMode: typeof storeZoomOfMode;
+    listenForPageViewSettings: typeof listenForPageViewSettings;
+    noteAllPagesShown: typeof noteAllPagesShown;
+    listenForAllPagesShown: typeof listenForAllPagesShown;
     showDialog: typeof showDialog;
     closeDialog: typeof closeDialog;
-    setToolboxEnabled: typeof setToolboxEnabled;
+    setEditingDisabled: typeof setEditingDisabled;
     toolboxIsShowing: typeof toolboxIsShowing;
     doWhenToolboxLoaded: typeof doWhenToolboxLoaded;
     canUndo: typeof canUndo;
@@ -482,9 +610,24 @@ window.workspaceBundle = {
     handleUndo,
     switchThumbnailPage,
     switchContentPage,
+    pageFrameIsReadyToShow,
+    showPageLoadingCover,
+    storeClickedPageRecord,
+    isClickedPage,
+    takeClickedPageRecord,
+    pageClickWasRefused,
+    isShowingOtherPages,
+    storeShowingOtherPages,
+    getStoredZoomOfMode,
+    storeZoomOfMode,
+    listenForPageViewSettings,
+    noteAllPagesShown,
+    listenForAllPagesShown,
     showDialog,
     closeDialog,
-    setToolboxEnabled,
+    setEditingDisabled,
+    updateAbovePageControls,
+    showTemplatePageLabel,
     toolboxIsShowing,
     doWhenToolboxLoaded,
     canUndo,

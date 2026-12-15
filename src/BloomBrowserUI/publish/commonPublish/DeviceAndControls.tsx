@@ -1,14 +1,13 @@
 import { css } from "@emotion/react";
 import * as React from "react";
 import "./DeviceFrame.less";
-import { useState, useEffect } from "react";
 import { useDrawAttention } from "../../react_components/UseDrawAttention";
 import BloomButton from "../../react_components/bloomButton";
 /*
   Example usage:
-  <DeviceFrame defaultLandscape={true}>
+  <DeviceAndControls landscape={true} canRotate={false} url="...">
     <iframe..../>
-  </DeviceFrame>
+  </DeviceAndControls>
 */
 
 const commonDeviceFrameCss = `
@@ -29,7 +28,9 @@ transition: all 200ms;
 `;
 
 export const DeviceAndControls: React.FunctionComponent<{
-    defaultLandscape: boolean;
+    // the orientation that the device shows; the caller keeps it, since the user's pick with the
+    // orientation buttons must outlive this component when the preview is rebuilt
+    landscape: boolean;
     canRotate: boolean;
     url: string;
     iframeClass?: string;
@@ -38,13 +39,9 @@ export const DeviceAndControls: React.FunctionComponent<{
     onPreviewButtonClicked?: () => void;
     // hide theactual preview (typically if we're waiting for some data, especially orientation)
     hidePreview?: boolean;
+    // called when the user picks an orientation with the orientation buttons
+    onLandscapeChosen?: (landscape: boolean) => void;
 }> = (props) => {
-    const [landscape, setLandscape] = useState(props.defaultLandscape);
-
-    useEffect(() => {
-        setLandscape(props.defaultLandscape);
-    }, [props]);
-
     const attentionClass = useDrawAttention(
         props.highlightPreviewButton ? 1 : 0,
         () => {
@@ -74,7 +71,7 @@ export const DeviceAndControls: React.FunctionComponent<{
                     `}
                     className={
                         "preview-controls-row" +
-                        (landscape ? " landscape" : "") +
+                        (props.landscape ? " landscape" : "") +
                         (props.canRotate ? " with-orientation-buttons" : "")
                     }
                 >
@@ -96,14 +93,14 @@ export const DeviceAndControls: React.FunctionComponent<{
                     {props.canRotate && (
                         <React.Fragment>
                             <OrientationButton
-                                selected={!landscape}
+                                selected={!props.landscape}
                                 landscape={false}
-                                onClick={() => setLandscape(false)}
+                                onClick={() => props.onLandscapeChosen?.(false)}
                             />
                             <OrientationButton
-                                selected={landscape}
+                                selected={props.landscape}
                                 landscape={true}
-                                onClick={() => setLandscape(true)}
+                                onClick={() => props.onLandscapeChosen?.(true)}
                             />
                         </React.Fragment>
                     )}
@@ -118,7 +115,7 @@ export const DeviceAndControls: React.FunctionComponent<{
                 `}
                 className={
                     "deviceFrame fullSize " +
-                    (landscape ? "landscape" : "portrait")
+                    (props.landscape ? "landscape" : "portrait")
                 }
             >
                 <iframe

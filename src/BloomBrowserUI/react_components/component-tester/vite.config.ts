@@ -21,6 +21,7 @@ import { spawn } from "node:child_process";
 import { resolve, normalize } from "path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { compileLessFiles } from "../../scripts/compileLess.mjs";
 
 const useMocks = process.env.BLOOM_COMPONENT_TESTER_USE_BACKEND !== "1";
 
@@ -50,6 +51,26 @@ const assetRedirects: Array<{
         ),
     },
 ];
+
+/**
+ * Compiles the UI's Less into output/browser, where `assetRedirects` finds its stylesheets.
+ * A worktree that has not been built has none of them, and without this the tests would run
+ * without those styles, so a layout bug that only they cause could not happen here. The compile
+ * is the incremental one that `pnpm build` and the dev scripts use: it rewrites only stylesheets
+ * whose Less changed. A stylesheet that is still missing afterwards stops the server from
+ * starting, rather than letting every request for it get a 404.
+ */
+async function ensureStylesheetsAreBuilt() {
+    await compileLessFiles();
+    const missing = assetRedirects
+        .filter((entry) => !existsSync(entry.filePath))
+        .map((entry) => entry.filePath);
+    if (missing.length > 0) {
+        throw new Error(
+            `Component tester: compiling the Less did not produce ${missing.join(", ")}.`,
+        );
+    }
+}
 
 const tryServeStaticAsset = (
     req: import("node:http").IncomingMessage,
@@ -242,7 +263,10 @@ export default defineConfig({
         },
         {
             name: "component-tester-mock-api",
-            configureServer(server) {
+            async configureServer(server) {
+                if (useMocks) {
+                    await ensureStylesheetsAreBuilt();
+                }
                 server.middlewares.use((req, res, next) => {
                     if (!useMocks) {
                         next();
@@ -432,6 +456,18 @@ export default defineConfig({
                 find: /^@mui\/icons-material\/(?!esm\/)([A-Za-z0-9]+)$/,
                 replacement: "@mui/icons-material/esm/$1",
             },
+            // Use the language chooser's ESM build, for the same reason: any CommonJS module that
+            // `require`s @mui/material makes the pre-bundle wrap all of it in lazy initializers,
+            // and an ESM icon then calls createSvgIcon before SvgIcon is initialized ("Cannot read
+            // properties of undefined (reading 'muiName')"). The package ships index.mjs, but its
+            // `exports` names only the CommonJS index.js, so point at the file directly.
+            {
+                find: /^@ethnolib\/language-chooser-react-mui$/,
+                replacement: resolve(
+                    __dirname,
+                    "../../node_modules/@ethnolib/language-chooser-react-mui/index.mjs",
+                ),
+            },
         ],
     },
     build: {
@@ -540,7 +576,7 @@ const handleMockBookFileRequest = (
         if (validatedPath === "appearance.css") {
             const appearancePath = resolve(
                 __dirname,
-                "../../../../output/browser/appearanceThemes/appearance-theme-default.css",
+                "../../../content/appearanceThemes/appearance-theme-default.css",
             );
             if (!existsSync(appearancePath)) {
                 res.statusCode = 404;

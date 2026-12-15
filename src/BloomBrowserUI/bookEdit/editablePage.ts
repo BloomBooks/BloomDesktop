@@ -7,7 +7,10 @@
 
 import $ from "jquery";
 import { bootstrap, IImageInfo } from "./js/bloomEditing";
+import { keepBarLinedUpWithPage } from "./js/pageEdgesForBar";
+import { isLongPressAttachedTo } from "./js/longPressSetup";
 import { EditableDivUtils } from "./js/editableDivUtils";
+import { localizePageUi } from "./js/localizePageUi";
 import "../lib/long-press/jquery.longpress.js";
 import "../lib/jquery.i18n.custom"; // side-effect: adds .localize() to $.fn (kept via sideEffects allow-list)
 import "errorHandler";
@@ -16,7 +19,22 @@ import {
     CanvasElementManager,
 } from "./js/canvasElementManager/CanvasElementManager";
 import { kCanvasElementSelector } from "./toolbox/canvas/canvasElementConstants";
-import { renderDragActivityTabControl } from "./js/AbovePageControls";
+import { installPlayModeEditBlocker } from "./js/playModeEditBlocker";
+import { keepSelectionToolbarsPlacedWhileScrolling } from "./js/selectionToolbars";
+import {
+    isShowingOtherPagesHere,
+    replayTheClickThatOpenedThisPage,
+    setupBookGridView,
+    setShowingOtherPages,
+    showPageBeingOpened,
+    updatePageLayoutIfNeeded,
+} from "./js/bookGridView";
+import { markPageForRemoval } from "./js/pageRemovalMark";
+import {
+    kPageLoadNumberAttribute,
+    isLiveEditTabPage,
+    tryGetWorkspaceBundleExports,
+} from "./js/workspaceFrames";
 import {
     getPageLoadId,
     isSnapshotStreamIdle,
@@ -31,6 +49,8 @@ import {
     setUpPageUndo,
 } from "./undo/pageUndo";
 import { tableCanUndo } from "./undo/tableUndo";
+import { getCkeditorsToUndo, undoCkeditorTyping } from "./undo/ckeditorChanges";
+import { isInChangeLayoutMode } from "./undo/undoKeys";
 
 function getPageId(): string {
     const page = document.querySelector(".bloom-page");
@@ -50,18 +70,63 @@ function getPageId(): string {
 //
 // The load id goes with it: once C# answers, it accepts snapshots only from this load (see
 // getPageLoadId()), so the page snapshot waits for that answer before it starts.
+//
+// So does the navigation number C# put in the URL of a page it loads into the Edit tab (see
+// EditingModel.GetUrlForCurrentPage). C# acts on the notification only when that number is the
+// navigation it is waiting for. Pages loaded any other way have none: the page layout update
+// loads every page of the book off-screen, and they must not be taken for the page being edited
+// (BL-17089). C# answers them all the same, so everything here carries on as usual.
 let pageDomLoadedAnswered: Promise<unknown> | undefined;
 function tellCSharpPageDomLoaded(): Promise<unknown> {
     if (!pageDomLoadedAnswered)
         pageDomLoadedAnswered = postJson("editView/pageDomLoaded", {
             pageId: getPageId(),
             loadId: getPageLoadId(),
+            // Left out of the JSON when undefined.
+            navigationNumber: getNavigationNumber(),
         });
     return pageDomLoadedAnswered;
+}
+
+// The navigation number in this page's URL, if it has one (see tellCSharpPageDomLoaded). The
+// parameter name matches EditingModel.kNavigationNumberUrlParam.
+function getNavigationNumber(): number | undefined {
+    const value = new URLSearchParams(window.location.search).get("navigation");
+    return value === null ? undefined : Number(value);
 }
 document.addEventListener("DOMContentLoaded", () => {
     void tellCSharpPageDomLoaded();
 });
+
+// Which load of the page frame this page is, as the workspace numbered it (see numberPageLoad in
+// pageFrame.ts). The page passes it back when it says it is ready to show, because the workspace
+// cannot tell from the window: in One Page the frame is reused, and its window is the same object for
+// the page being left and the page replacing it.
+const kPageLoadNumber = Number(
+    window.frameElement?.getAttribute(kPageLoadNumberAttribute),
+);
+
+// Resolves once the page looks the way it will: its pictures and the fonts it uses are in, and a
+// frame has been drawn with them. Call it after the page has been set up for editing.
+//
+// It deliberately does not wait for the window's load event. That waits for every script, and once
+// the page is set up CKEditor loads its configuration, language and plugin files one after another,
+// which takes hundreds of milliseconds and changes nothing on screen. Nothing done when the page is
+// shown needs CKEditor: replaying the click that opened the page waits for it separately.
+function whenPageIsDrawn(): Promise<void> {
+    const pictures = Array.from(
+        document.querySelectorAll<HTMLImageElement>(".bloom-page img"),
+    ).map((img) =>
+        // A picture that cannot be shown is drawn as missing; that is how the page looks.
+        img.decode().catch(() => undefined),
+    );
+    return Promise.all([...pictures, document.fonts.ready]).then(
+        () =>
+            new Promise<void>((resolve) =>
+                requestAnimationFrame(() => resolve()),
+            ),
+    );
+}
 
 // This allows strong typing to be done for exported functions.
 // Note: although these function are exported, which I think is necessary to make this cross-iframe
@@ -78,10 +143,18 @@ export interface IPageFrameExports {
     // disturbing the live page.
     getPageContentForSaveWhenReady(): Promise<string>;
     pageUnloading(): void;
+    // Show or hide the other pages of the book around the page being edited.
+    setShowingOtherPages(show: boolean): void;
+    showPageBeingOpened(pageId: string): void;
+    // Bring the page being edited into view and draw a red X across it, while the user confirms
+    // removing it. Returns a function that takes the X away.
+    markPageForRemoval(): () => void;
     // See pageSnapshot.ts.
     notePageContentMayHaveChanged(): void;
     // See pageSnapshot.ts. For the e2e suite.
     isSnapshotStreamIdle(): boolean;
+    // See bloomEditing.ts. For the e2e suite.
+    isLongPressAttachedTo(element: Element): boolean;
     copySelection(): void;
     cutSelection(): void;
     pasteClipboard(): void;
@@ -93,6 +166,9 @@ export interface IPageFrameExports {
     ): JQuery;
     SetupElements(container: HTMLElement): void;
     attachToCkEditor(element: any): void;
+    showLanguagesInTranslationGroup: typeof showLanguagesInTranslationGroup;
+    setUpBoxesBuiltAfterLoad: typeof setUpBoxesBuiltAfterLoad;
+    languagesShownBySetting: typeof languagesShownBySetting;
 
     origamiCanUndo(): boolean;
     origamiUndo(): void;
@@ -135,8 +211,15 @@ export interface IPageFrameExports {
     e2eClearCanExpandToFillSpaceOverride(): void;
 
     SayHello(): void;
-    renderDragActivityTabControl(currentTab: number): void;
     showGamePromptDialog: (onlyIfEmpty: boolean) => void;
+    // The bar of controls above the page calls these (see AbovePageControls.tsx).
+    getPageId(): string;
+    setChangeLayoutMode(on: boolean): void;
+    chooseCoverLayout(
+        selection: "standard" | "custom",
+        keepCustomLayoutDataWhenSwitchingToStandard: boolean,
+    ): Promise<void>;
+    setTemplatePageLabel(text: string): void;
     changeImage(imageInfo: IImageInfo): void;
     changeImageByElement(
         imgOrImageContainer: HTMLElement,
@@ -169,10 +252,18 @@ import {
     imageOperationUndo,
 } from "./js/bloomEditing";
 import {
+    showLanguagesInTranslationGroup,
+    setUpBoxesBuiltAfterLoad,
+    languagesShownBySetting,
+} from "./js/translationGroupLanguages";
+import {
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
 } from "./js/pageContentDelays";
 import { showGamePromptDialog } from "./toolbox/games/GameTool";
+import { setChangeLayoutMode } from "./js/origami";
+import { chooseCoverLayout } from "./toolbox/canvas/customXmatterPage";
+import { setTemplatePageLabel } from "./js/bloomEditing";
 // Called from the AI Image Editor overlay in the top window, which owns the session but
 // cannot touch this page itself; see aiImageEditorPageCommands.ts and aiImageEditorOverlay.ts.
 import {
@@ -190,6 +281,7 @@ export {
     pageUnloading,
     notePageContentMayHaveChanged,
     isSnapshotStreamIdle,
+    isLongPressAttachedTo,
     topBarButtonClick,
     copySelection,
     cutSelection,
@@ -197,6 +289,9 @@ export {
     makeElement,
     SetupElements,
     attachToCkEditor,
+    showLanguagesInTranslationGroup,
+    setUpBoxesBuiltAfterLoad,
+    languagesShownBySetting,
     removeImageId,
     changeImage,
     changeImageByElement,
@@ -204,9 +299,12 @@ export {
     imageOperationUndo,
     addRequestPageContentDelay,
     removeRequestPageContentDelay,
-    renderDragActivityTabControl,
     getTheOneCanvasElementManager,
     showGamePromptDialog,
+    getPageId,
+    setChangeLayoutMode,
+    chooseCoverLayout,
+    setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
 };
@@ -362,40 +460,20 @@ function e2eClearCanExpandToFillSpaceOverride(): void {
 // be the only way to get at whether ckeditor thinks there is something it can undo.
 // And we really NEED to get at the ckeditor undo mechanism, since ckeditor intercepts paste
 // in such a way that after a paste the C# browser object answers false to CanUndo.
+// Which box's typing an Undo takes back is decided in undo/ckeditorChanges.ts (getCkeditorsToUndo):
+// the box typed in most recently, wherever the focus is now.
 export function ckeditorCanUndo(): boolean {
-    // review: do we need to examine all instances?
-    // C# may apparently call this before the module that defines the variable CKEDITOR
-    // is even loaded. To avoid an error, we have to check both that it is defined AND
-    // that it has a value.
-    if (
-        typeof CKEDITOR !== "undefined" &&
-        CKEDITOR &&
-        CKEDITOR.currentInstance &&
-        (<any>CKEDITOR.currentInstance).undoManager &&
-        (<any>CKEDITOR.currentInstance).undoManager.undoable() &&
-        // Not an editor whose box has gone from the page (a table undo rebuilds its cells, for
-        // instance): undoing there would change nothing anyone can see, and would stop the Undo
-        // button reaching whatever comes next.
-        (<any>CKEDITOR.currentInstance).element.$.isConnected
-    ) {
-        return true;
-    }
-    return false;
+    return getCkeditorsToUndo().length > 0 && typingUndoIsAvailable();
 }
 
-/**
- * Undo the most recent change ckeditor knows about, and say whether it undid anything.
- *
- * undo() answers false when it finds nothing to restore, which happens even after
- * ckeditorCanUndo() said yes: ckeditor sets its hasUndo flag on the first keystroke of a
- * group and clears it only when it next refreshes its state, so a manager whose snapshots
- * have already been restored keeps claiming an undo it cannot perform. The caller needs to
- * know, so that an Undo the person pressed is not swallowed here. (See the CKEditor provider in
- * undo/legacyUndoProviders.ts.)
- */
+/** Undo typing (see undoCkeditorTyping), and say whether anything was undone. */
 export function ckeditorUndo(): boolean {
-    // review: do we need to examine all instances?
-    return (<any>CKEDITOR.currentInstance).undoManager.undo();
+    return typingUndoIsAvailable() && undoCkeditorTyping();
+}
+
+// Not in Change Layout mode, where the text cannot be edited and an Undo belongs to the layout.
+function typingUndoIsAvailable(): boolean {
+    return !isInChangeLayoutMode(document);
 }
 
 // The bloom-table library's undo is an entry on the one undo stack (undo/tableUndo.ts). This is
@@ -445,8 +523,29 @@ window["RelockOriginalCredits"] = () => {
 };
 
 $(document).ready(() => {
-    $("body").find("*[data-i18n]").localize();
+    localizePageUi(document.body);
     bootstrap();
+    // Only the live Edit tab has the bar of controls above the page and the book's other pages; the
+    // same code also loads pages off-screen to process them.
+    if (isLiveEditTabPage()) {
+        keepSelectionToolbarsPlacedWhileScrolling();
+        // The page being left stays on screen until this one looks the way it will (see
+        // switchContentPage), so the Edit tab holds steady while it changes pages.
+        void Promise.all([whenPageIsDrawn(), setupBookGridView()]).then(() => {
+            // Before the frame shows, so the bar's controls appear with the page, lined up with it.
+            keepBarLinedUpWithPage();
+            tryGetWorkspaceBundleExports()?.pageFrameIsReadyToShow(
+                kPageLoadNumber,
+            );
+            replayTheClickThatOpenedThisPage();
+            if (isShowingOtherPagesHere()) {
+                tryGetWorkspaceBundleExports()?.noteAllPagesShown();
+            }
+            // C# can start the update only once it is editing this page, which it is not until it
+            // has answered the notice that the page loaded.
+            void tellCSharpPageDomLoaded().then(updatePageLayoutIfNeeded);
+        });
+    }
     // Step 1 of the off-screen page-capture handshake (see __bloomEditablePageReady in the
     // `declare global` block below): bootstrap()/SetupElements() has now run. That applies the
     // load-time DOM fix-ups (canvas-element layout, image sizing, etc.) — but note that some of them,
@@ -460,6 +559,8 @@ $(document).ready(() => {
     // The one undo stack lives in this frame and starts empty with each page load (see
     // undo/pageUndo.ts). This registers the pre-existing undo mechanisms with it and binds Ctrl+Y.
     setUpPageUndo();
+    // Keys and clipboard actions don't edit a game page while it is being played.
+    installPlayModeEditBlocker(window);
     // Start sending the page's content to C# (see pageSnapshot.ts), but not until C# has accepted
     // this load, or it would refuse what we send. (The notice normally went at DOMContentLoaded;
     // asking again just returns that post.)
@@ -487,6 +588,9 @@ interface EditablePageBundleApi {
     captureContentForExternalProcessing: typeof captureContentForExternalProcessing;
     getPageContentForSaveWhenReady: typeof getPageContentForSaveWhenReady;
     pageUnloading: typeof pageUnloading;
+    setShowingOtherPages: typeof setShowingOtherPages;
+    showPageBeingOpened: typeof showPageBeingOpened;
+    markPageForRemoval: typeof markPageForRemoval;
     notePageContentMayHaveChanged: typeof notePageContentMayHaveChanged;
     copySelection: typeof copySelection;
     cutSelection: typeof cutSelection;
@@ -495,6 +599,9 @@ interface EditablePageBundleApi {
     makeElement: typeof makeElement;
     SetupElements: typeof SetupElements;
     attachToCkEditor: typeof attachToCkEditor;
+    showLanguagesInTranslationGroup: typeof showLanguagesInTranslationGroup;
+    setUpBoxesBuiltAfterLoad: typeof setUpBoxesBuiltAfterLoad;
+    languagesShownBySetting: typeof languagesShownBySetting;
     removeImageId: typeof removeImageId;
     changeImage: typeof changeImage;
     changeImageByElement: typeof changeImageByElement;
@@ -525,9 +632,13 @@ interface EditablePageBundleApi {
     e2eOverrideCanExpandToFillSpace: typeof e2eOverrideCanExpandToFillSpace;
     e2eClearCanExpandToFillSpaceOverride: typeof e2eClearCanExpandToFillSpaceOverride;
     isSnapshotStreamIdle: typeof isSnapshotStreamIdle;
+    isLongPressAttachedTo: typeof isLongPressAttachedTo;
     SayHello: typeof SayHello;
-    renderDragActivityTabControl: typeof renderDragActivityTabControl;
     showGamePromptDialog: typeof showGamePromptDialog;
+    getPageId: typeof getPageId;
+    setChangeLayoutMode: typeof setChangeLayoutMode;
+    chooseCoverLayout: typeof chooseCoverLayout;
+    setTemplatePageLabel: typeof setTemplatePageLabel;
     applyAiImageEditorReplacements: typeof applyAiImageEditorReplacements;
     getAiImageEditorPageMetrics: typeof getAiImageEditorPageMetrics;
 }
@@ -573,6 +684,9 @@ window.editablePageBundle = {
     captureContentForExternalProcessing,
     getPageContentForSaveWhenReady,
     pageUnloading,
+    setShowingOtherPages,
+    showPageBeingOpened,
+    markPageForRemoval,
     notePageContentMayHaveChanged,
     copySelection,
     cutSelection,
@@ -581,6 +695,9 @@ window.editablePageBundle = {
     makeElement,
     SetupElements,
     attachToCkEditor,
+    showLanguagesInTranslationGroup,
+    setUpBoxesBuiltAfterLoad,
+    languagesShownBySetting,
     removeImageId,
     changeImage,
     changeImageByElement,
@@ -611,9 +728,13 @@ window.editablePageBundle = {
     e2eOverrideCanExpandToFillSpace,
     e2eClearCanExpandToFillSpaceOverride,
     isSnapshotStreamIdle,
+    isLongPressAttachedTo,
     SayHello,
-    renderDragActivityTabControl,
     showGamePromptDialog,
+    getPageId,
+    setChangeLayoutMode,
+    chooseCoverLayout,
+    setTemplatePageLabel,
     applyAiImageEditorReplacements,
     getAiImageEditorPageMetrics,
 };

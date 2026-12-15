@@ -12,13 +12,19 @@ import {
     kBackgroundImageClass,
     kCanvasElementClass,
     kBloomButtonClass,
+    kComicalGeneratedClass,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { CanvasElementType } from "../../toolbox/canvas/canvasElementTypes";
 import { kDraggableIdAttribute } from "../../toolbox/canvas/canvasElementDraggables";
 import { changeImageInfo } from "../bloomEditing";
 import { addSkeletonIfEmpty } from "../linkGrid";
+import { languageClassesOf } from "../translationGroupLanguages";
 import { AttachNewTableThatFillsItsSpace } from "../tableEditing";
 import { kImageContainerClass, kImageContainerSelector } from "../bloomImages";
+import {
+    isPictureCanvasElement,
+    isVideoCanvasElement,
+} from "../../toolbox/canvas/canvasElementDomUtils";
 import { getExactClientSize } from "../../../utils/elementUtils";
 import { CanvasSnapProvider } from "./CanvasSnapProvider";
 import { kVideoContainerClass } from "../videoUtils";
@@ -404,8 +410,9 @@ export class CanvasElementFactories {
         if (!bloomCanvas) {
             return; // shouldn't happen...
         }
-        const comicalGenerated =
-            bloomCanvas.getElementsByClassName("comical-generated");
+        const comicalGenerated = bloomCanvas.getElementsByClassName(
+            kComicalGeneratedClass,
+        );
         if (comicalGenerated.length > 0) {
             Comical.update(bloomCanvas);
         }
@@ -439,13 +446,13 @@ export class CanvasElementFactories {
             undefined,
         );
         // Detect if the original is a picture over picture or video over picture element.
-        if (this.isPictureCanvasElement(originalElement)) {
+        if (isPictureCanvasElement(originalElement)) {
             return this.addPictureCanvasElement(
                 positionInBloomCanvas,
                 $(bloomCanvas),
             );
         }
-        if (this.isVideoCanvasElement(originalElement)) {
+        if (isVideoCanvasElement(originalElement)) {
             return this.addVideoCanvasElement(
                 positionInBloomCanvas,
                 $(bloomCanvas),
@@ -455,33 +462,6 @@ export class CanvasElementFactories {
             positionInBloomCanvas,
             $(bloomCanvas),
             style,
-        );
-    }
-
-    private isCanvasElementWithClass(
-        canvasElement: HTMLElement,
-        className: string,
-    ): boolean {
-        for (let i = 0; i < canvasElement.childElementCount; i++) {
-            const child = canvasElement.children[i] as HTMLElement;
-            if (child && child.classList.contains(className)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private isPictureCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kImageContainerClass,
-        );
-    }
-
-    private isVideoCanvasElement(canvasElement: HTMLElement): boolean {
-        return this.isCanvasElementWithClass(
-            canvasElement,
-            kVideoContainerClass,
         );
     }
 
@@ -601,8 +581,12 @@ export class CanvasElementFactories {
     ): string {
         const defaultNewTextLanguage = GetSettings().languageForNewTextBoxes;
         const userDefinedStyle = userDefinedStyleName ?? "Bubble";
-        // add a draggable text canvas element to the html dom of the current page
-        const editableDivClasses = `bloom-editable bloom-content1 bloom-visibility-code-on ${userDefinedStyle}-style`;
+        // add a draggable text canvas element to the html dom of the current page, its box
+        // carrying the language classes page load would give it
+        const languageClasses = languageClassesOf(defaultNewTextLanguage).join(
+            " ",
+        );
+        const editableDivClasses = `bloom-editable ${languageClasses} bloom-visibility-code-on ${userDefinedStyle}-style`;
         const editableDivHtml =
             "<div class='" +
             editableDivClasses +

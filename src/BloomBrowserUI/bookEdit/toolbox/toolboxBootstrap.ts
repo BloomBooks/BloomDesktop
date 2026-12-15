@@ -5,17 +5,18 @@ import {
     applyToolboxStateToUpdatedPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
+    stopToolPlayback,
 } from "./toolbox";
 import {
     scheduleMarkupUpdateAfterPaste,
-    updateMarkupAfterUndoOrRedo,
+    updateMarkupAfterEditorAction,
 } from "./pageEditingMarkup";
 import { simulateBlurOnPageFrameMouseDown } from "../../utils/menuCloseOnBlur";
 import { getTheOneReaderToolsModel } from "./readers/readerToolsModel";
 import { ToolBox } from "./toolbox";
 import TalkingBookTool from "./talkingBook/talkingBookTool";
 import "errorHandler";
-import { setActiveDragActivityTab } from "./games/GameTool";
+import { isGamePageInPlay, setActiveDragActivityTab } from "./games/GameTool";
 import { registerAllToolboxTools } from "./registerAllToolboxTools";
 // Explicit imports needed so that these symbols are in local scope for the window.toolboxBundle object
 import {
@@ -30,7 +31,7 @@ import {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-import { activateLongPressFor } from "../js/bloomEditing";
+import { activateLongPressFor } from "../js/longPressSetup";
 import { IAudioRecorder } from "./talkingBook/IAudioRecorder";
 import { theOneAudioRecorder } from "./talkingBook/audioRecording";
 import { renderToolboxRoot } from "./ToolboxRoot";
@@ -76,17 +77,20 @@ export interface IToolboxFrameExports {
     getTheOneToolbox(): ToolBox;
 
     scheduleMarkupUpdateAfterPaste(): void;
-    updateMarkupAfterUndoOrRedo(): void;
+    updateMarkupAfterEditorAction(): void;
 
     canUndo(): boolean;
     undo(): void;
     readerToolsHandleUndoKeys(): boolean;
+    restartReaderToolsHistoryIn(container: HTMLElement): void;
 
     applyToolboxStateToPage(): void;
 
     removeToolboxMarkup(): void;
     removeToolMarkupFromPageClone(pageClone: HTMLElement): void;
     setActiveDragActivityTab(tab: number): void;
+    isGamePageInPlay(): boolean;
+    stopToolPlayback(): void;
     getTheOneAudioRecorderForExportOnly(): IAudioRecorder;
     simulateBlurOnPageFrameMouseDown(): void;
 }
@@ -96,6 +100,8 @@ export {
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
     setActiveDragActivityTab,
+    isGamePageInPlay,
+    stopToolPlayback,
 };
 export {
     showSetupDialog,
@@ -114,11 +120,11 @@ export {
     removeSampleTextFilesChangedListener,
     removeWordListChangedListener,
 } from "./readers/readerTools";
-export { activateLongPressFor } from "../js/bloomEditing";
+export { activateLongPressFor } from "../js/longPressSetup";
 export { TalkingBookTool }; // one function is called by CSharp.
 
 export { getTheOneToolbox };
-export { scheduleMarkupUpdateAfterPaste, updateMarkupAfterUndoOrRedo };
+export { scheduleMarkupUpdateAfterPaste, updateMarkupAfterEditorAction };
 
 // Import the functions we're re-exporting so we can use them in the bundle
 import {
@@ -144,6 +150,15 @@ export function canUndo(): boolean {
  */
 export function readerToolsHandleUndoKeys(): boolean {
     return !!getTheOneReaderToolsModel()?.shouldHandleUndo();
+}
+
+/**
+ * Starts the reader tools' undo history again if the text block it belongs to is inside
+ * `container`. The inline image code calls this after a picture change (see
+ * ReaderToolsModel.restartHistoryIn).
+ */
+export function restartReaderToolsHistoryIn(container: HTMLElement): void {
+    getTheOneReaderToolsModel()?.restartHistoryIn(container);
 }
 
 export function undo() {
@@ -182,7 +197,7 @@ registerAllToolboxTools();
 const toolboxBundle: ToolboxBundleApi = {
     getTheOneToolbox,
     scheduleMarkupUpdateAfterPaste,
-    updateMarkupAfterUndoOrRedo,
+    updateMarkupAfterEditorAction,
     applyToolboxStateToPage,
     removeToolboxMarkup,
     removeToolMarkupFromPageClone,
@@ -204,7 +219,10 @@ const toolboxBundle: ToolboxBundleApi = {
     canUndo,
     undo,
     readerToolsHandleUndoKeys,
+    restartReaderToolsHistoryIn,
     setActiveDragActivityTab,
+    isGamePageInPlay,
+    stopToolPlayback,
     getTheOneAudioRecorderForExportOnly,
     copyLeveledReaderStatsToClipboard,
     simulateBlurOnPageFrameMouseDown,

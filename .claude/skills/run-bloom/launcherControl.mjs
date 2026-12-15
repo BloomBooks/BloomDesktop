@@ -10,13 +10,23 @@
 //   node ... --quit-bloom [--json]                  # durably stop Bloom, launcher stays
 //   node ... --shutdown [--json]                    # stop Bloom + launcher + Vite
 //   node ... --ensure-running [--wait-ready] [--nowatch] [--vite-port <n>] [--json]  # start the stack if nobody's home
+//   node ... --show [--monitor <n>] [--json]       # bring this worktree's Bloom onto a monitor and to the front
 //   options: --repo-root <path> (default: this checkout), --timeout-ms <n> (default 300000),
 //            --nowatch (only with --ensure-running: pass --nowatch through to go.mjs, so
 //            Bloom runs without "dotnet watch" - halves the time to a running Bloom, at the
 //            cost of C# edits no longer rebuilding by themselves; use --restart for those),
 //            --vite-port <n> (only with --ensure-running: pass --vite-port through to go.mjs.
 //            The Edit tab's page list and toolbox load only from a dev server on 5173, so pass
-//            5173 when a check needs them)
+//            5173 when a check needs them),
+//            --monitor <n> (only with --show: 0, the default, is the primary monitor; 1, 2, ...
+//            count the monitors left to right, as BLOOM_AUTOMATION_MONITOR does)
+//
+// --show is for a developer who asks to see the Bloom that an agent started. Under
+// BLOOM_AUTOMATION_MONITOR=0 or "headless" that Bloom's window sits off every monitor, and
+// activating it alone leaves it there; --show moves it onto a monitor (showBloomWindow.ps1).
+// Bloom opens a new Shell window, off-screen again, whenever it reopens the collection in the same
+// process (turning on an experimental feature that is marked [RequiresRestart], for one): run
+// --show again then.
 //
 // --ensure-running always starts go.mjs with --dont-disturb: this script is how an agent starts
 // Bloom, and a Bloom an agent drives must not take the foreground or the keyboard from the person
@@ -36,11 +46,18 @@ import {
     writeFileSync,
 } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
     asksForHelp,
     getDefaultRepoRoot,
     requireOptionValue,
 } from "./bloomProcessCommon.mjs";
+import {
+    describeWaitingPrompt,
+    findWaitingPrompt,
+    lastRows,
+    readTerminalScreen,
+} from "./launchTabPrompt.mjs";
 import {
     getDiscoveryFilePath,
     readDiscoveryFile,
@@ -53,6 +70,7 @@ const actionNames = [
     "--quit-bloom",
     "--shutdown",
     "--ensure-running",
+    "--show",
 ];
 
 const usage = `Command the go.sh launcher for this worktree.
@@ -62,10 +80,12 @@ const usage = `Command the go.sh launcher for this worktree.
   actions: ${actionNames.join(", ")}
   options: --json, --wait-ready, --repo-root <path>, --timeout-ms <n>
            --nowatch, --vite-port <n>   (--ensure-running only) passed through to go.mjs
+           --monitor <n>   (--show only) 0 = primary (default); 1, 2, ... left to right
            --help, -h   Print this and exit without commanding anything.
 
   --restart rebuilds and relaunches; --quit-bloom stops Bloom and leaves the launcher;
-  --shutdown stops Bloom, the launcher, and Vite.`;
+  --shutdown stops Bloom, the launcher, and Vite; --show brings Bloom's window onto a
+  monitor and to the front, for a developer who wants to see it.`;
 
 const parseArgs = () => {
     const args = process.argv.slice(2);
@@ -84,6 +104,8 @@ const parseArgs = () => {
         // Only meaningful for --ensure-running, the one action that starts go.mjs.
         noWatch: false,
         vitePort: undefined,
+        // Only meaningful for --show.
+        monitor: undefined,
     };
 
     for (let i = 0; i < args.length; i++) {
@@ -138,6 +160,17 @@ const parseArgs = () => {
             continue;
         }
 
+        if (arg === "--monitor") {
+            options.monitor = Number(requireOptionValue(args, i, "--monitor"));
+            if (!Number.isInteger(options.monitor) || options.monitor < 0) {
+                throw new Error(
+                    "--monitor must be 0 (the primary monitor) or a monitor's number, 1 or more, counted left to right.",
+                );
+            }
+            i++;
+            continue;
+        }
+
         if (arg === "--repo-root") {
             options.repoRoot = path.resolve(
                 requireOptionValue(args, i, "--repo-root"),
@@ -161,7 +194,7 @@ const parseArgs = () => {
         }
 
         throw new Error(
-            `Unsupported option ${arg}. Actions: ${actionNames.join(", ")}; options: --json, --wait-ready, --nowatch, --vite-port <n>, --repo-root <path>, --timeout-ms <n>.`,
+            `Unsupported option ${arg}. Actions: ${actionNames.join(", ")}; options: --json, --wait-ready, --nowatch, --vite-port <n>, --monitor <n>, --repo-root <path>, --timeout-ms <n>.`,
         );
     }
 
@@ -180,6 +213,10 @@ const parseArgs = () => {
         throw new Error(
             "--vite-port only applies to --ensure-running (it is passed through to go.mjs when the stack is started).",
         );
+    }
+
+    if (options.monitor !== undefined && options.action !== "show") {
+        throw new Error("--monitor only applies to --show.");
     }
 
     return options;
@@ -375,7 +412,7 @@ const launchViaOrca = (repoRoot, goArgs) => {
         throw new Error(`orca terminal create failed: ${output}`);
     }
 
-    return { method: "orca-terminal", orcaResult: parsed.result };
+    return { method: "orca-terminal", orcaResult: parsed.result, command };
 };
 
 // Non-Orca fallback: a fully detached process. It has no terminal window, but
@@ -444,17 +481,65 @@ const releaseStartingLock = (lockPath) => {
     } catch {}
 };
 
-const waitForLauncher = async (repoRoot, deadline, note) => {
+const launchTabCheckIntervalMs = 5000;
+const launchTabLastReadWindowMs = 2500;
+
+// note: why the wait happens, for the timeout message. launchTerminalHandle: the Orca tab that
+// this call typed launchCommand into, if any. That tab is read every few seconds; while go.mjs
+// has not written its "starting" record, a shell that waits at a prompt of its own ends the wait
+// at once with what it asks.
+const waitForLauncher = async (
+    repoRoot,
+    deadline,
+    { note, launchTerminalHandle, launchCommand } = {},
+) => {
+    // The timeout message quotes the last screen read here. Each read gets at most the time left,
+    // and one more read is made in the last moments before the deadline, so that the message
+    // shows the tab as it is then, also when the whole wait is shorter than the interval.
+    let lastScreen = null;
+    let readNearDeadline = false;
+    let nextTabCheck = Date.now() + launchTabCheckIntervalMs;
     while (Date.now() < deadline) {
         const probe = await probeLauncher(repoRoot);
         if (probe.launcherFound) {
             return probe;
         }
+        const remainingMs = deadline - Date.now();
+        const nearDeadline = remainingMs <= launchTabLastReadWindowMs;
+        if (
+            launchTerminalHandle &&
+            remainingMs > 0 &&
+            (Date.now() >= nextTabCheck || (nearDeadline && !readNearDeadline))
+        ) {
+            nextTabCheck = Date.now() + launchTabCheckIntervalMs;
+            readNearDeadline = nearDeadline;
+            const screen = readTerminalScreen(
+                launchTerminalHandle,
+                remainingMs,
+            );
+            lastScreen = screen ?? lastScreen;
+            const prompt =
+                !probe.starting &&
+                screen &&
+                findWaitingPrompt(screen.tail, screen.tailRows);
+            if (prompt) {
+                throw new Error(describeWaitingPrompt(prompt, launchCommand));
+            }
+        }
         await sleep(1000);
     }
 
+    // A launcher that appeared during the last read of the tab or the last sleep is not a timeout.
+    const lastProbe = await probeLauncher(repoRoot);
+    if (lastProbe.launcherFound) {
+        return lastProbe;
+    }
+    const tabRows = lastRows(lastScreen?.tail, 6);
     throw new Error(
-        `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.`,
+        `Timed out waiting for a launcher to appear for ${repoRoot}${note ? ` (${note})` : ""}.` +
+            (tabRows.length
+                ? `\nThe last lines of the "go.sh" tab in Orca:\n${tabRows.map((row) => `  ${row}`).join("\n")}`
+                : ""),
     );
 };
 
@@ -465,22 +550,18 @@ const ensureRunning = async (options, deadline) => {
     if (!probe.launcherFound && probe.starting) {
         // A launcher (possibly human-started) is mid-startup — init.sh or the
         // Vite dev server can take minutes. Wait for it instead of launching.
-        probe = await waitForLauncher(
-            options.repoRoot,
-            deadline,
-            `a launcher is already starting (phase: ${probe.phase})`,
-        );
+        probe = await waitForLauncher(options.repoRoot, deadline, {
+            note: `a launcher is already starting (phase: ${probe.phase})`,
+        });
         launch = { method: "waited-for-starting-launcher" };
     } else if (!probe.launcherFound) {
         const lock = tryAcquireStartingLock(options.repoRoot);
 
         if (!lock.acquired) {
             // Another agent is already starting the stack; wait for it.
-            probe = await waitForLauncher(
-                options.repoRoot,
-                deadline,
-                "another agent holds the starting lock",
-            );
+            probe = await waitForLauncher(options.repoRoot, deadline, {
+                note: "another agent holds the starting lock",
+            });
             launch = { method: "waited-for-other-agent" };
         } else {
             try {
@@ -494,7 +575,10 @@ const ensureRunning = async (options, deadline) => {
                 launch = isOrcaRuntimeReachable()
                     ? launchViaOrca(options.repoRoot, goArgs)
                     : launchDetached(options.repoRoot, goArgs);
-                probe = await waitForLauncher(options.repoRoot, deadline);
+                probe = await waitForLauncher(options.repoRoot, deadline, {
+                    launchTerminalHandle: launch.orcaResult?.terminal?.handle,
+                    launchCommand: launch.command,
+                });
             } finally {
                 releaseStartingLock(lock.lockPath);
             }
@@ -519,6 +603,44 @@ const ensureRunning = async (options, deadline) => {
     }
 
     return { launcherFound: true, launch, status };
+};
+
+// --- show helpers ------------------------------------------------------------
+
+// Moves the Bloom process's main window onto a monitor and activates it (see showBloomWindow.ps1,
+// which prints one line of JSON). Throws with the script's own message when it fails.
+const showBloomWindow = (processId, monitor) => {
+    const scriptPath = path.join(
+        path.dirname(fileURLToPath(import.meta.url)),
+        "showBloomWindow.ps1",
+    );
+    try {
+        const output = execFileSync(
+            "powershell",
+            [
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                scriptPath,
+                "-ProcessId",
+                String(processId),
+                ...(monitor !== undefined ? ["-Monitor", String(monitor)] : []),
+            ],
+            {
+                encoding: "utf8",
+                timeout: 60000,
+                windowsHide: true,
+                stdio: ["ignore", "pipe", "pipe"],
+            },
+        );
+        return JSON.parse(output.trim());
+    } catch (error) {
+        const stderr = error?.stderr?.toString().trim();
+        throw new Error(
+            `showBloomWindow.ps1 could not show Bloom (PID ${processId}): ${stderr || (error instanceof Error ? error.message : String(error))}`,
+        );
+    }
 };
 
 // --- main --------------------------------------------------------------------
@@ -573,6 +695,12 @@ const report = (result, exitCode = 0) => {
             );
             console.log(
                 `Launch ${s.launchNumber}, control ${result.controlUrl ?? ""}`,
+            );
+        }
+        if (result.shown) {
+            const w = result.shown;
+            console.log(
+                `Bloom's window "${w.title}" is on the ${w.monitor === "primary" ? "primary monitor" : `monitor ${w.monitor} (left to right)`} at [${w.after.join(", ")}]${w.showsAtCentre ? ", on top of the other windows" : ", but another window covers its centre"}${w.foreground ? ", with the keyboard focus" : " (Windows kept the keyboard focus elsewhere)"}.`,
             );
         }
         if (result.shutdownComplete !== undefined) {
@@ -641,6 +769,22 @@ try {
             },
             shutdownComplete ? 0 : 1,
         );
+    }
+
+    if (options.action === "show") {
+        const status = probe.status;
+        if (!status.bloomProcessId) {
+            throw new Error(
+                `This worktree's launcher has no Bloom running (state: ${status.state}). Start it with --ensure-running or --start first.`,
+            );
+        }
+        report({
+            launcherFound: true,
+            action: "show",
+            controlUrl,
+            status,
+            shown: showBloomWindow(status.bloomProcessId, options.monitor),
+        });
     }
 
     if (options.action === "quit-bloom") {

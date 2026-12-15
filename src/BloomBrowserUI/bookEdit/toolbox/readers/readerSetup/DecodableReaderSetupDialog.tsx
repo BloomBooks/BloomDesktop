@@ -165,12 +165,21 @@ const DecodableReaderSetupDialogLauncher: React.FunctionComponent<{
                     `}
                 >
                     {props.editingForbiddenMessage ? (
-                        <div>{props.editingForbiddenMessage}</div>
+                        <div
+                            css={css`
+                                white-space: pre-line;
+                            `}
+                        >
+                            {props.editingForbiddenMessage}
+                        </div>
                     ) : (
                         <DecodableStagesSetup
                             settings={settings}
                             setSettings={setSettings}
-                            fontName={model.fontName}
+                            languageFont={{
+                                name: model.fontName,
+                                toolSizeInPoints: model.toolFontSizeInPoints,
+                            }}
                             maxAllowedWords={model.maxAllowedWords}
                             curTab={curTab}
                             setCurTab={setCurTab}

@@ -11,6 +11,7 @@ import {
     kConfigrDialogSizeCss,
     kConfigrPaneClassName,
     kConfigrThemeOverrides,
+    useConfigrSearchBox,
 } from "../../react_components/ConfigrDialogMiddle";
 import { useSetupBloomDialog } from "../../react_components/BloomDialog/BloomDialogPlumbing";
 import {
@@ -194,6 +195,7 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
         undefined,
     );
     const dialogRef = React.useRef<HTMLDivElement>(null);
+    const { searchBox, searchBoxProps } = useConfigrSearchBox();
 
     const setDialogVisibleWhileColorPickerOpen = React.useCallback(
         (open: boolean) => {
@@ -268,8 +270,12 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
 
     // This effect synchronizes dialog state with the editable page iframe, which is outside React.
     // The iframe body can exist slightly before .bloom-page is inserted, so wait for that element
-    // once on mount before snapshotting settings used by Cancel and the initial config-r values.
+    // while the dialog is open before snapshotting settings used by Cancel and the initial config-r
+    // values. Closing the dialog leaves this component mounted, so the wait stops when it closes.
     React.useEffect(() => {
+        if (!propsForBloomDialog.open) {
+            return;
+        }
         return whenBloomPageIsReady((currentPageElement) => {
             setPageSettings(getCurrentPageSettings());
             initialPageAttributeSnapshot.current =
@@ -279,7 +285,7 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
                     currentPageElement.classList.contains("bloom-backMatter"),
             );
         });
-    }, []);
+    }, [propsForBloomDialog.open]);
 
     // If the dialog unmounts while a nested color picker is open, clear the shared visibility flag
     // so the parent dialog does not stay hidden after this component is gone.
@@ -446,7 +452,7 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
             draggable={false}
             maxWidth={false}
         >
-            <DialogTitle title={bookSettingsTitle} />
+            <DialogTitle title={bookSettingsTitle}>{searchBox}</DialogTitle>
             <ConfigrDialogMiddle>
                 {configrInitialValues && (
                     <ConfigrPane
@@ -457,6 +463,7 @@ export const BookAndPageSettingsDialog: React.FunctionComponent<{
                         themeOverrides={kConfigrThemeOverrides}
                         showAppBar={false}
                         showJson={false}
+                        {...searchBoxProps}
                         onChange={(s) => {
                             const parsedPageSettings =
                                 parsePageSettingsFromConfigrValue(s);

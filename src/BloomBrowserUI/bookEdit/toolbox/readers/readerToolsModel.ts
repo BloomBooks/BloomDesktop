@@ -20,6 +20,7 @@ import {
 } from "./libSynphony/synphony_lib";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
 import {
+    clearWordCache,
     DataGPC,
     DataWord,
     TextFragment,
@@ -41,7 +42,7 @@ import {
     allPromiseSettled,
     setTimeoutPromise,
 } from "../../../utils/asyncUtils";
-import { updateReaderNumbersOnCurrentPage } from "./readerToolPageState";
+import { applyBookReaderStateToPage } from "./bookReaderKinds";
 import { isToolboxUiMounted } from "../toolboxState";
 
 const SortType = {
@@ -59,7 +60,6 @@ export const MarkupType = {
 export class DRTState {
     public stage: number = 1;
     public level: number = 1;
-    public markupType: number = MarkupType.Decodable;
 }
 
 /**
@@ -137,6 +137,8 @@ export class ReaderToolsModel {
     public texts: string[] = [];
     public setupType: string = "";
     public fontName: string = "";
+    // The language's "Font size when displayed in tools", in points; 0 for Auto.
+    public toolFontSizeInPoints: number = 0;
     public directoryWatcher: DirectoryWatcher | undefined;
     public maxAllowedWords: number = 10000;
     public refreshFuncLeveled?: () => void;
@@ -196,6 +198,7 @@ export class ReaderToolsModel {
         this.texts = [];
         this.setupType = "";
         this.fontName = "";
+        this.toolFontSizeInPoints = 0;
         this.directoryWatcher = undefined;
         this.maxAllowedWords = 10000;
         this.pageIDToText = [];
@@ -276,7 +279,7 @@ export class ReaderToolsModel {
         this.stageNumber = stage;
         this.hasBeenGivenAPhase = true;
         this.updateStageNumberIfNeeded(); // May change the stage number
-        updateReaderNumbersOnCurrentPage(this.levelNumber, this.stageNumber);
+        applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
 
         return setTimeoutPromise(async () => {
             if (this.stageNumber === stage) {
@@ -351,7 +354,7 @@ export class ReaderToolsModel {
         this.hasBeenGivenAPhase = true;
         this.updateLevelNumberIfNeeded(); // May change the level number
         // A branding stylesheet draws its grade from these attributes on the page body.
-        updateReaderNumbersOnCurrentPage(this.levelNumber, this.stageNumber);
+        applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
         if (!skipSave) {
             this.saveState();
             // When we're actually changing the level is the only time we want
@@ -700,6 +703,19 @@ export class ReaderToolsModel {
         });
     }
 
+    /**
+     * Starts the undo history again from the current content of the text block that last had the
+     * focus, if that block is inside `container`. The history holds snapshots of the block's HTML,
+     * inline images included, and every language's block has a copy of each picture, so after a
+     * picture change an older snapshot would put the old picture back in one language alone. The
+     * inline image code calls this after each picture change, as it does for CKEditor's history.
+     * Typing done before the picture change can then no longer be undone with Ctrl+Z.
+     */
+    public restartHistoryIn(container: HTMLElement): void {
+        if (this.activeElement && container.contains(this.activeElement))
+            this.noteFocus(this.activeElement);
+    }
+
     public shouldHandleUndo(): boolean {
         return this.currentMarkupType !== MarkupType.None;
     }
@@ -713,8 +729,10 @@ export class ReaderToolsModel {
         ) {
             this.redoStack.push(this.undoStack.pop());
         }
-        this.activeElement.innerHTML =
-            this.undoStack[this.undoStack.length - 1].html;
+        EditableDivUtils.replaceContentKeepingLiveInlineImages(
+            this.activeElement,
+            this.undoStack[this.undoStack.length - 1].html,
+        );
         const restoreOffset = this.undoStack[this.undoStack.length - 1].offset;
         if (restoreOffset < 0) return;
         EditableDivUtils.makeSelectionIn(
@@ -746,8 +764,10 @@ export class ReaderToolsModel {
         if (this.redoStack.length > 0) {
             this.undoStack.push(this.redoStack.pop());
         }
-        this.activeElement.innerHTML =
-            this.undoStack[this.undoStack.length - 1].html;
+        EditableDivUtils.replaceContentKeepingLiveInlineImages(
+            this.activeElement,
+            this.undoStack[this.undoStack.length - 1].html,
+        );
         const restoreOffset = this.undoStack[this.undoStack.length - 1].offset;
         if (restoreOffset < 0) return;
         EditableDivUtils.makeSelectionIn(
@@ -1551,6 +1571,10 @@ export class ReaderToolsModel {
         // add words to the word list
         ReadersSynphonyWrapper.addWords(this.allWords);
         theOneLibSynphony.processVocabularyGroups();
+        // The word cache answers by the graphemes asked about, not by the word list. A question
+        // asked while the list was being reloaded, and so empty, would otherwise keep getting
+        // its empty answer until someone asked about other graphemes. (BL-17314)
+        clearWordCache();
     }
 
     /**
@@ -1714,8 +1738,6 @@ export class ReaderToolsModel {
         if (!isToolboxUiMounted()) return;
 
         const state = new DRTState();
-
-        if (!this.currentMarkupType) this.currentMarkupType = state.markupType;
 
         if (this.hasBeenGivenAPhase) {
             // Something has already said which stage and level to show -- the user working

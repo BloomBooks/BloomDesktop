@@ -9,6 +9,7 @@
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost } from "./api";
 import { waitForEditablePage, waitForEditTabSettled } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** One of the sizes Bloom offers for the book, as its layout-choice API describes it. */
 interface ILayoutChoice {
@@ -57,7 +58,7 @@ export async function setPageSize(page: Page, layoutId: string): Promise<void> {
     );
     await expect
         .poll(async () => getPageSize(page), {
-            timeout: 60000,
+            timeout: slowed(60000),
             message: `Asking for "${layoutId}" did not change the page's size.`,
         })
         .toBe(layoutId);
@@ -65,6 +66,22 @@ export async function setPageSize(page: Page, layoutId: string): Promise<void> {
     // The rebuilt page announces itself more than once, and the Edit tab drops a request that
     // changes the page (such as adding one) if it comes between those announcements.
     await waitForEditTabSettled(page);
+}
+
+/**
+ * Ask for a page size as setPageSize() does, and return at once, without waiting for Bloom to
+ * draw the page at it. For a test of what happens while Bloom is still busy with the change.
+ */
+export async function askForPageSize(
+    page: Page,
+    layoutId: string,
+): Promise<void> {
+    await apiPost(
+        page,
+        "editView/topBar/layoutChoiceChange",
+        JSON.stringify({ layoutChoiceId: layoutId }),
+        "application/json",
+    );
 }
 
 /**
@@ -84,4 +101,33 @@ export async function getPageSize(page: Page): Promise<string> {
                 ) ?? "",
         )
         .catch(() => "");
+}
+
+/**
+ * A paper size of the book's present orientation other than the one it has, e.g. "A4Portrait" for
+ * a book at "A5Portrait". Throws if the book offers none.
+ */
+export async function getAnotherPaperSizeOfThisOrientation(
+    page: Page,
+): Promise<string> {
+    const { choices, currentLayoutChoiceId } = await getPageSizeChoices(page);
+    const orientation = /(Portrait|Landscape)$/.exec(currentLayoutChoiceId)![1];
+    const other = choices.find(
+        (c) =>
+            c.id !== currentLayoutChoiceId &&
+            c.id.endsWith(orientation) &&
+            !/Device|Ebook/.test(c.id),
+    );
+    if (!other)
+        throw new Error(
+            `test setup: the book offers no other ${orientation} paper size than ${currentLayoutChoiceId}`,
+        );
+    return other.id;
+}
+
+/** The same size in the other orientation: "A5Landscape" for "A5Portrait", and back. */
+export function otherOrientation(layoutId: string): string {
+    return layoutId.endsWith("Portrait")
+        ? layoutId.replace(/Portrait$/, "Landscape")
+        : layoutId.replace(/Landscape$/, "Portrait");
 }

@@ -73,6 +73,18 @@ export async function getTextAreaDistancesFromEdge(
     );
 }
 
+/**
+ * How far `target`, an element on the page being edited, sits from each edge of the finished
+ * page. With `insidePadding`, measure the area inside its padding: for a text box, where its text
+ * goes.
+ */
+export async function getDistancesFromEdge(
+    target: Locator,
+    insidePadding = false,
+): Promise<IDistancesFromEdge> {
+    return measureFromEdge(target, insidePadding);
+}
+
 /** How far the page's first picture box sits from each edge of the finished page. */
 export async function getPictureDistancesFromEdge(
     page: Page,
@@ -151,9 +163,19 @@ async function measureFromEdge(
                 (fullBleed && bloomPage.closest(".bloom-mediaBox")) ||
                 bloomPage
             ).getBoundingClientRect();
-            const pageWidthMm = parseFloat(
-                getComputedStyle(bloomPage).getPropertyValue("--page-width"),
-            );
+            // Sizes give --page-width in mm, in (Letter) or CSS px (Ebook 2x3 and 7x5), so the
+            // unit counts.
+            const pageWidthMm = ((value: string) => {
+                const match = /^\s*([\d.]+)(mm|cm|in|px|pt)\s*$/.exec(value);
+                const mmPerUnit: Record<string, number> = {
+                    mm: 1,
+                    cm: 10,
+                    in: 25.4,
+                    px: 25.4 / 96,
+                    pt: 25.4 / 72,
+                };
+                return match ? parseFloat(match[1]) * mmPerUnit[match[2]] : NaN;
+            })(getComputedStyle(bloomPage).getPropertyValue("--page-width"));
             if (!(pageWidthMm > 0))
                 throw new Error(
                     `The page does not say how wide it is (--page-width is "${getComputedStyle(
@@ -188,4 +210,43 @@ async function measureFromEdge(
         },
         { insidePadding, bleedMm: kBleedMm },
     );
+}
+
+/** One corner of a box on the page. */
+export type Corner = "topLeft" | "topRight" | "bottomRight" | "bottomLeft";
+
+/** All four corners, in the order getMarginBoxRoundedCorners reports them. */
+export const kAllCorners: Corner[] = [
+    "topLeft",
+    "topRight",
+    "bottomRight",
+    "bottomLeft",
+];
+
+/**
+ * Which corners of the page's margin box are drawn rounded. A theme such as Rounded Border Ebook
+ * draws the margin box as a frame with rounded corners; most themes leave every corner square.
+ */
+export async function getMarginBoxRoundedCorners(
+    page: Page,
+): Promise<Corner[]> {
+    const marginBox = editablePageFrame(page)
+        .locator(".bloom-page .marginBox")
+        .first();
+    if ((await marginBox.count()) === 0)
+        throw new Error("The page being edited has no margin box to measure.");
+    return marginBox.evaluate((element, corners) => {
+        const style = getComputedStyle(element);
+        // A computed corner radius reads "15px", or "15px 10px" when the corner is an ellipse:
+        // its horizontal radius, then its vertical one. A corner is round only when both are
+        // more than nothing.
+        const isRounded = (corner: string) =>
+            style
+                .getPropertyValue(
+                    `border-${corner.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())}-radius`,
+                )
+                .split(/s+/)
+                .every((radius) => parseFloat(radius) > 0);
+        return corners.filter(isRounded);
+    }, kAllCorners);
 }

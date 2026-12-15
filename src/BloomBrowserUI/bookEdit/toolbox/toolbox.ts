@@ -11,8 +11,13 @@ import {
     getPageIframeBody,
 } from "../../utils/shared";
 import { GameTool } from "./games/GameTool";
+import {
+    endPlayModeAsPageUnloads,
+    removePlayModeMarkupFromClone,
+} from "./games/gamePlayMode";
 import { isLongPressEvaluating } from "../longPressShared";
 import { configurePageEditingHandlers } from "./pageEditingMarkup";
+import { setBookReaderKinds } from "./readers/bookReaderKinds";
 import {
     callOnBlur,
     setExtraFunctionToHandleBlurTasks,
@@ -93,7 +98,9 @@ export interface ITool {
     // tool starts running, so it also serves to make the tool's state track the
     // current book. The returned promise must resolve when the tool is ready to be shown.
     beginRestoreSettings(settings: IToolboxSettings): Promise<void>;
-    configureElements(container: HTMLElement);
+    // Sets up the page's text boxes (.bloom-editable elements) for this tool, e.g. by binding
+    // its key and focus handlers on them.
+    configureElements(boxes: JQuery);
     // Called when the tool starts running -- it has become the expanded tool of a showing
     // toolbox, or it was already expanded and a new page arrived. Expanding this tool's own
     // accordion section is not by itself what triggers it; starting to run is.
@@ -109,7 +116,9 @@ export interface ITool {
     // To guard against this, it should make no changes to the document; rather, it returns a function which will,
     // synchronously, make the changes. Toolbox will call this returned function iff no more keystrokes have been received.
     // Note, new implementations of updateMarkupAsync may need to implement something like cleanUpCkEditorHtml() in audioRecording.ts.
-    updateMarkupAsync(): Promise<() => void>;
+    // editedBox is the .bloom-editable that the user edited. This is called a moment after the
+    // edit, so the focus may be somewhere else by then.
+    updateMarkupAsync(editedBox: HTMLElement): Promise<() => void>;
     isUpdateMarkupAsync(): boolean; // should return true if updateMarkupAsync should be called and awaited instead of updateMarkup.
     // called when a new page is displayed or the tool starts running (called after showTool completes).
     // To guard against certain race conditions, we currently call this again after 600ms. Tools should
@@ -132,6 +141,11 @@ export interface ITool {
     // implementation calls removeToolMarkup() on the live page. Override it only to add live-only
     // teardown, and call super.detachFromPage() where the markup should come off.
     detachFromPage(): void;
+    // Stop anything this tool is playing or previewing on the page (a Motion preview, Talking Book
+    // playback, a preview of the background music), leaving the page as it would be had it
+    // finished. Does nothing if nothing is playing. Called before the bar of controls above the
+    // page changes the page (see stopToolPlayback).
+    stopPlayback(): void;
     id(): string; // the canonical id, without trailing "Tool"!
     // True if the last detachFromPage() reached ToolboxToolReactAdaptor's implementation. Used only
     // by detachToolFromPage() to catch an override that forgot to call super.
@@ -235,11 +249,14 @@ export class ToolBox {
         };
         doAdjustment();
     }
-    public configureElementsForTools(container: HTMLElement) {
+    // Has every tool set up these text boxes (.bloom-editable elements).
+    public configureElementsForTools(textBoxes: HTMLElement[]) {
+        // This frame's jQuery, whose bookkeeping releaseElementsForTools undoes.
+        const boxes = $(textBoxes);
         for (let i = 0; i < masterToolList.length; i++) {
-            masterToolList[i].configureElements(container);
+            masterToolList[i].configureElements(boxes);
         }
-        configurePageEditingHandlers(container, this);
+        configurePageEditingHandlers(boxes, this);
     }
 
     /// Undoes the jQuery bookkeeping that configureElementsForTools (and the
@@ -312,12 +329,17 @@ export class ToolBox {
     }
 
     /**
-     * The tools the book has enabled, as a comma-separated list of tool names. This is the
-     * one place we ask; the answer drives which tools the toolbox offers.
+     * The tools the book has enabled, and whether the book is a leveled reader and a decodable
+     * reader. This is the one place we ask; the answer drives which tools the toolbox offers, and
+     * what the reader tools show (see bookReaderKinds.ts).
      */
-    private getEnabledTools() {
+    private getBookToolState() {
         // Using axios directly because we want the promise.
-        return axios.get<string>("/bloom/api/toolbox/enabledTools");
+        return axios.get<{
+            enabledTools: string[];
+            isLeveledReader: boolean;
+            isDecodableReader: boolean;
+        }>("/bloom/api/toolbox/bookToolState");
     }
 
     // Called from document.ready, initializes the whole toolbox.
@@ -348,17 +370,20 @@ export class ToolBox {
         hookupLinkHandler();
 
         wrapAxios(
-            this.getEnabledTools().then((enabledTools) => {
+            this.getBookToolState().then((bookToolState) => {
+                // Before any tool is offered, so no reader tool panel renders without knowing.
+                setBookReaderKinds({
+                    leveled: bookToolState.data.isLeveledReader,
+                    decodable: bookToolState.data.isDecodableReader,
+                });
                 // TODO: give each experimental tool its own setting once we have any
                 // experimental tools again. Presumably use the tool id as the keyword in
                 // the list of experimental features.
                 // The names in this list come from the book's meta.json, so they may have
                 // the historical "Tool" suffix; from here on we work in canonical ids.
-                const toolsToLoad = enabledTools.data
-                    .split(",")
-                    .map((toolName: string) => toolName.trim())
-                    .filter((toolName: string) => toolName.length > 0)
-                    .map((toolName: string) => toCanonicalToolId(toolName));
+                const toolsToLoad = bookToolState.data.enabledTools.map(
+                    (toolName: string) => toCanonicalToolId(toolName),
+                );
                 // remove any tools we don't know about. This might happen where settings were saved in a later version of Bloom.
                 for (let i = toolsToLoad.length - 1; i >= 0; i--) {
                     if (
@@ -405,6 +430,7 @@ export class ToolBox {
 
     // Enables a tool (canonical id) from an in-page action, ensuring the toolbox is visible.
     public enableToolFromPage(toolId: string): void {
+        theLoadedPageAskedForATool = true;
         if (!this.toolboxIsShowing()) {
             this.toggleToolbox();
         }
@@ -506,6 +532,15 @@ function findExpandedTool(): ITool | undefined {
  */
 export function runTasksForClosingTool(): void {
     getTheOneToolbox()?.runTasksForClosingTool();
+}
+
+/**
+ * Stop anything the expanded tool is playing or previewing on the page (see ITool.stopPlayback).
+ * Only the expanded tool can be playing anything. The bar of controls above the page calls this,
+ * through the toolbox's exports, before it does what one of its controls asks.
+ */
+export function stopToolPlayback(): void {
+    findExpandedTool()?.stopPlayback();
 }
 
 // This primarily calls the detachFromPage method of the expanded tool, if any.
@@ -784,7 +819,8 @@ function doWhenCkEditorReadyCore(
         // This wipes out (at least) our page initialization.
         // To prevent this we hold our initialization until CKEditor has done initializing.
         // If any instance on the page (e.g., one per div) is not ready, wait until all are.
-        // Enhance: this logic is roughly duplicated in StyleEditor.ts function AttachToBox.
+        // Enhance: this logic is roughly duplicated in StyleEditor.ts function AttachToBox
+        // and in OverflowChecker.ts function ckEditorsStillLoading.
         // There may be some way to refactor it into a common place, but I don't know where.
         // (The instances property leads to an object in which each property is an instance of CkEditor)
         let gotOne = false;
@@ -907,7 +943,14 @@ function restoreToolboxSettingsWhenPageReady(
         const somebodyChoseATool =
             getToolboxUiState().expandedToolId !==
             stateWhenFetched.expandedToolId;
-        if (!somebodyChoseATool) {
+        if (theLoadedPageAskedForATool) {
+            // The page's tool stays expanded, and the book remembers it, as it does when the
+            // page's request changed the expanded tool. When the page asked for the tool that was
+            // already expanded, nothing changed in the store and so nothing saved it; the next page
+            // would then find the book remembering another tool, and expand that one.
+            lastPersistedToolId = undefined;
+            persistExpandedToolIfItChanged();
+        } else if (!somebodyChoseATool) {
             // Before we set stage/level, as it initializes them to 1.
             // Forget what we last persisted first, so that this book records its own expanded
             // tool even if the book before it was using the same one.
@@ -923,8 +966,20 @@ function restoreToolboxSettingsWhenPageReady(
 // Remove any markup the toolbox is inserting. Called when the page is going away; it detaches the
 // current tool from the live page, which leaves the page unusable for further editing.
 export function removeToolboxMarkup() {
+    theLoadedPageAskedForATool = false;
     detachExpandedTool();
+    // A game page's Play mode is not any tool's: the tester can be playing with any tool open.
+    endPlayModeAsPageUnloads();
 }
+
+// Whether the page in front of us has asked for a tool (enableToolFromPage), as a page with a custom
+// layout asks for the Canvas tool as it sets itself up, until the page goes away. Restoring the
+// book's saved settings when the page is ready then leaves the expanded tool alone. Comparing the
+// expanded tool with what it was when the settings were requested does not catch this: the page
+// often asks before the request, and when it asks for the tool that is already expanded (the same
+// custom page loaded again), nothing changes at all. toolThePageRequires is a different request,
+// a page's data-tool-id, which lasts only until the toolbox moves on.
+let theLoadedPageAskedForATool = false;
 
 // The tool we last told Bloom to remember. Only a cache, to keep us from re-posting the
 // same setting on every state change; the store remains the one place that says which tool
@@ -932,11 +987,14 @@ export function removeToolboxMarkup() {
 // setting once even when two books in a row use the same tool.
 let lastPersistedToolId: string | undefined = undefined;
 
-// Strip from 'pageClone', a detached clone of the page div, the current tool's editing markup.
+// Strip from 'pageClone', a detached clone of the page div, the current tool's editing markup, and
+// the markup of a game page's Play mode.
 // The rest of detaching (doWhenClosingTool, live-only teardown) is deliberately skipped: the user
 // is still on this page and still using this tool. Called from the page iframe when saving.
 export function removeToolMarkupFromPageClone(pageClone: HTMLElement): void {
     findExpandedTool()?.removeToolMarkup(pageClone);
+    // Whatever tool is open, or none: a game page can be in Play mode with any of them.
+    removePlayModeMarkupFromClone(pageClone);
 }
 
 /**

@@ -21,6 +21,7 @@ namespace Bloom.web
     {
         private readonly BookSelection _bookSelection;
         private readonly CollectionModel _collectionModel;
+        private readonly PageClickOrder _clickOrder = new PageClickOrder();
 
         internal PageThumbnailList PageList { get; set; }
 
@@ -108,6 +109,23 @@ namespace Bloom.web
             var shiftIsDown = (Control.ModifierKeys & Keys.Shift) == Keys.Shift;
             var label = shiftIsDown ? "Select Page (SHIFT)" : "Select Page";
 
+            string clickSession = requestData.IsDefined("clickSession")
+                ? requestData.clickSession
+                : null;
+            int? clickNumber = requestData.IsDefined("clickNumber")
+                ? (int?)(int)requestData.clickNumber
+                : null;
+            if (!_clickOrder.IsNewest(clickSession, clickNumber))
+            {
+                // A later click has already been acted on (see PageClickOrder).
+                Logger.WriteEvent(
+                    $"PageListApi: the click on page {pageId} came before one already acted on, so it was ignored."
+                );
+                request.ReplyWithBoolean(false);
+                return;
+            }
+
+            var pageChangeStarted = false;
             // Note this only measures getting the change under way; the new page still has to be
             // built and displayed.
             using (
@@ -120,10 +138,30 @@ namespace Bloom.web
                 IPage page = PageFromId(pageId);
 
                 if (page != null)
+                {
                     PageList.PageClicked(page);
+                    pageChangeStarted = IsOnTheWayToPage(PageList.Model.StateMachine, pageId);
+                }
             }
 
-            request.PostSucceeded();
+            // The All Pages view shows a wait cursor from a click until the page opens. Bloom does
+            // not open the page when it cannot save the one being left (see
+            // EditingModel.MergeCurrentPageThenSave), so say whether it is opening it, and the
+            // front end takes the wait cursor away at once rather than waiting for it to time out.
+            if (!pageChangeStarted)
+                Logger.WriteEvent($"PageListApi: the click on page {pageId} did not open it.");
+            request.ReplyWithBoolean(pageChangeStarted);
+        }
+
+        /// <summary>
+        /// True if the Edit tab is on its way to the page with this id: a click on it has been taken
+        /// and the page has not loaded yet. The page cannot finish loading while a click is being
+        /// handled, because the browser's report that it has loaded (editView/pageDomLoaded) waits for
+        /// the same API lock, so straight after a click this says whether the click was taken.
+        /// </summary>
+        internal static bool IsOnTheWayToPage(EditingStateMachine stateMachine, string pageId)
+        {
+            return stateMachine.Navigating && stateMachine.CurrentPageId == pageId;
         }
 
         private void HandleContextMenuItemEnabled(ApiRequest request)
@@ -259,24 +297,38 @@ namespace Bloom.web
                 return;
             }
 
-            IPage[] pages = book == null ? new IPage[0] : book.GetPages().ToArray();
+            // While the page layout update (BookProcessor.ProcessBook) rewrites the book on another
+            // thread, this request, which runs on one of the server's threads, must not read it: a
+            // page that the update is replacing is not in the book's DOM, so reading it throws
+            // (BL-17492). Answer with nothing to draw instead. The page list loses nothing by that:
+            // when the update is done, the Edit tab draws the page list afresh
+            // (EditingModel.ReturnToPageAfterPageLayoutUpdate), and its new requests get the pages as
+            // the update left them. Without a pageLayout, the page list keeps its default one for
+            // its empty list.
+            if (BookProcessor.IsPageLayoutUpdateUnderway(book))
+            {
+                request.ReplyWithJson(new { pages = new object[0], selectedPageId = "" });
+                return;
+            }
+
+            IPage[] pages = book.GetPages().ToArray();
             int pageNumber = 0;
             dynamic answer = new ExpandoObject();
             answer.pages = pages.Select(p => GetPageObject(p, ref pageNumber)).ToArray();
-            var isCurrentBook =
-                book != null && ReferenceEquals(book, _bookSelection.CurrentSelection);
+            var isCurrentBook = ReferenceEquals(book, _bookSelection.CurrentSelection);
             // this is bit gross, semantically, but originally this api call was only
             // called while editing a book and the selected page is part of the .net model.
             // In other (newer) contexts, we may be asking about another book and there is semantically no selected page so this will be null.
             answer.selectedPageId = isCurrentBook && SelectedPage != null ? SelectedPage.Id : "";
-            answer.pageLayout = book?.GetLayout()?.SizeAndOrientation?.ClassName ?? "A5Portrait";
+            answer.pageLayout = book.GetLayout()?.SizeAndOrientation?.ClassName ?? "A5Portrait";
             request.ReplyWithJson(answer);
         }
 
-        // Requests the content that should be displayed in a single page thumbnail.
+        // Requests the content of a single page, as the page list and the All Pages view show it.
         // Parameters:
         //    page-id - the page ID
         //    book-id - the book ID (optional)
+        //    full-size - "true" to leave the pictures at full size (optional)
         public void HandlePageContentRequest(ApiRequest request)
         {
             var id = request.RequiredParam("page-id");
@@ -289,18 +341,43 @@ namespace Bloom.web
                 return;
             }
 
+            dynamic answer = new ExpandoObject();
+            // Give the page list nothing to draw, without reading the book, in two cases:
+            // - The page layout update is rewriting the book (see HandlePagesRequest).
+            // - A page list still showing after the book's folder was renamed would ask for this
+            //   page's pictures in the old folder, where they no longer are. It is about to be
+            //   replaced by one from the new folder, which asks again (BL-17055; see
+            //   EditingView.HandleBookRenamed). A request that got here just before the rename
+            //   still fails; BloomServer.ShouldReportFailedRequest keeps that from being reported.
+            if (
+                BookProcessor.IsPageLayoutUpdateUnderway(book)
+                || BloomServer.IsBookDocumentOutsideFolder(request.Referer, book.FolderPath)
+            )
+            {
+                answer.content = string.Empty;
+                request.ReplyWithJson(answer);
+                return;
+            }
+
             var page = book.GetPages().FirstOrDefault(p => p.Id == id);
             if (page == null)
             {
                 request.Failed(System.Net.HttpStatusCode.NotFound, "Could not find page");
                 return;
             }
-            dynamic answer = new ExpandoObject();
-            answer.content = GetPageContentForThumbnail(page);
+            // The page list shows pages small, and its pictures are made small to match. The All Pages
+            // view (bookGridView.ts) shows them at full size, so it asks for the pictures themselves.
+            var fullSizePictures = request.GetParamOrNull("full-size") == "true";
+            answer.content = GetReadOnlyPageContent(page, fullSizePictures);
             request.ReplyWithJson(answer);
         }
 
-        private static string GetPageContentForThumbnail(IPage page)
+        /// <summary>
+        /// The page's HTML as the page list and the All Pages view show it: read-only, without its
+        /// videos, and with its pictures marked to be served small (see MarkPicturesToBeServedSmall)
+        /// unless <paramref name="fullSizePictures"/> is true.
+        /// </summary>
+        internal static string GetReadOnlyPageContent(IPage page, bool fullSizePictures)
         {
             if (page == null)
             {
@@ -314,7 +391,8 @@ namespace Bloom.web
                 video.ParentNode.RemoveChild(video);
             }
 
-            MarkImageNodesForThumbnail(pageElement);
+            if (!fullSizePictures)
+                MarkPicturesToBeServedSmall(pageElement);
 
             var pageNeedsTransparent = HtmlDom.PageNeedsTransparentImages(pageElement);
             foreach (
@@ -336,7 +414,7 @@ namespace Bloom.web
                 }
             }
 
-            // For WebView2, this prevents any interaction with elements in the page thumbnail.
+            // For WebView2, this prevents any interaction with elements in the page shown.
             // We put an overlay over it to try to prevent such interaction, but this is more
             // reliable. Nothing in the page will ever get focus, be tabbed to, be read by
             // screen readers, etc. In particular, we finally concluded that BL-11528 was caused
@@ -346,13 +424,12 @@ namespace Bloom.web
             return XmlHtmlConverter.ConvertElementToHtml5(pageElement);
         }
 
-        // As a further form of optimization, mark img elements as being thumbnails. The server
+        // As a further form of optimization, ask the server for small copies of the page's pictures
+        // (img elements and background images), by adding thumbnail=1 to their URLs. The server
         // produces miniatures that take up less memory.
-        internal static void MarkImageNodesForThumbnail(SafeXmlElement pageElementForThumbnail)
+        internal static void MarkPicturesToBeServedSmall(SafeXmlElement pageElement)
         {
-            var imgNodes = HtmlDom.SelectChildImgAndBackgroundImageElements(
-                pageElementForThumbnail
-            );
+            var imgNodes = HtmlDom.SelectChildImgAndBackgroundImageElements(pageElement);
             if (imgNodes != null)
             {
                 foreach (SafeXmlElement imgNode in imgNodes)

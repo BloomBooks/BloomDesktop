@@ -370,6 +370,7 @@
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.AdvancedProgramSettingsTabLabel">
         <source xml:lang="en">Advanced Program Settings</source>
         <note>ID: CollectionSettingsDialog.AdvancedTab.AdvancedProgramSettingsTabLabel</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.AutoUpdate">
         <source xml:lang="en">Automatically Update Bloom</source>
@@ -378,6 +379,7 @@
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.ExperimentalFeatures">
         <source xml:lang="en">Experimental Features</source>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.ExperimentalFeatures</note>
+        <note>Obsolete as of 6.6</note>
         <note>This string is now a heading for a collection of checkboxes rather than a checkbox itself.</note>
         <note xml:lang="en">OLD TEXT (before 5.0): Show Experimental Features</note>
         <note xml:lang="en">OLD TEXT (before 4.3): Show Experimental Commands</note>
@@ -386,6 +388,7 @@
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.ShowExperimentalBookSources">
         <source xml:lang="en">Show Experimental Book Sources</source>
         <note>ID: CollectionSettingsDialog.AdvancedTab.Experimental.ShowExperimentalBookSources</note>
+        <note>Obsolete as of 6.6</note>
         <note>OLD TEXT (before 5.0/3.9): Show Experimental Templates (e.g. Picture Dictionary)</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BloomLibraryPage" translate="no">
@@ -396,6 +399,7 @@
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.BookMakingTabLabel">
         <source xml:lang="en">Book Making</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.BookMakingTabLabel</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Branding.None" sil:dynamic="true">
         <source xml:lang="en">None</source>
@@ -415,25 +419,50 @@
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Device</note>
         <note>Name of a Front/Back Matter Pack used for Bloom Reader</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Device.Description" sil:dynamic="true">
+        <source xml:lang="en">This is automatically applied when publishing to Bloom Reader (Android). It moves front matter pages (other than the cover) to the back.</source>
+        <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Device.Description</note>
+        <note>Description of the "Device" Front/Back Matter Pack, shown below the pack chooser in the Collection Settings dialog. Bloom Reader is a product name.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver" sil:dynamic="true">
         <source xml:lang="en">Paper Saver</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver</note>
         <note>Name of a Front/Back Matter Pack that puts credits on the inside of the front cover</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver.Description" sil:dynamic="true">
+        <source xml:lang="en">Designed to save paper, this puts the credits on the inside of the front cover.</source>
+        <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Paper Saver.Description</note>
+        <note>Description of the "Paper Saver" Front/Back Matter Pack, shown below the pack chooser in the Collection Settings dialog.</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.SIL-PNG" sil:dynamic="true">
         <source xml:lang="en">SIL-PNG</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.SIL-PNG</note>
         <note>Name of a Front/Back Matter Pack that has SIL Papua New Guinea customizations</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.SIL PNG.Description" sil:dynamic="true">
+        <source xml:lang="en">Has SIL Papua New Guinea customizations, including hiding some fields and changing instructions in others.</source>
+        <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.SIL PNG.Description</note>
+        <note>Description of the "SIL-PNG" Front/Back Matter Pack, shown below the pack chooser in the Collection Settings dialog.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver" sil:dynamic="true">
         <source xml:lang="en">Super Paper Saver</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver</note>
         <note>Name of a Front/Back Matter Pack that puts title page on the inside of the front cover and credits on the inside of the back cover</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver.Description" sil:dynamic="true">
+        <source xml:lang="en">Designed to save paper, this puts the title page on the inside of the front cover, and the credits on the inside of the back cover.</source>
+        <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Super Paper Saver.Description</note>
+        <note>Description of the "Super Paper Saver" Front/Back Matter Pack, shown below the pack chooser in the Collection Settings dialog.</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional" sil:dynamic="true">
         <source xml:lang="en">Traditional</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional</note>
         <note>Name of the default Front/Back Matter Pack</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional.Description" sil:dynamic="true">
+        <source xml:lang="en">Like a printed book, this puts the credits on the back side of the title page.</source>
+        <note>ID: CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Traditional.Description</note>
+        <note>Description of the "Traditional" Front/Back Matter Pack, shown below the pack chooser in the Collection Settings dialog.</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Front/BackMatterPack.Video" sil:dynamic="true">
         <source xml:lang="en">Video</source>
@@ -582,6 +611,7 @@
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.SpecialScriptSettingsLink">
         <source xml:lang="en">Special Script Settings</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.SpecialScriptSettingsLink</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.Title">
         <source xml:lang="en">Collection Settings</source>
@@ -689,10 +719,12 @@
       <trans-unit id="CollectionSettingsDialog.LanguageTab.SignLanguageOptional">
         <source xml:lang="en">Sign Language   (Optional)</source>
         <note>ID: CollectionSettingsDialog.LanguageTab.SignLanguageOptional</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.ProjectInformationTab.BloomCollectionName">
         <source xml:lang="en">Bloom Collection Name</source>
         <note>ID: CollectionSettingsDialog.ProjectInformationTab.BloomCollectionName</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.ProjectInformationTab.Country">
         <source xml:lang="en">Country</source>
@@ -705,6 +737,7 @@
       <trans-unit id="CollectionSettingsDialog.ProjectInformationTab.ProjectInformationTabLabel">
         <source xml:lang="en">Project Information</source>
         <note>ID: CollectionSettingsDialog.ProjectInformationTab.ProjectInformationTabLabel</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="CollectionSettingsDialog.ProjectInformationTab.Province">
         <source xml:lang="en">Province</source>
@@ -1061,11 +1094,17 @@
       <trans-unit id="Common.HelpButton">
         <source xml:lang="en">&amp;Help</source>
         <note>ID: Common.HelpButton</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="Common.Info">
         <source xml:lang="en">Info</source>
         <note>ID: Common.Info</note>
         <note>Used as a label for additional information, like duration etc in the Sign Language Tool</note>
+      </trans-unit>
+      <trans-unit id="Common.Languages" translate="no">
+        <source xml:lang="en">Languages</source>
+        <note>ID: Common.Languages</note>
+        <note>A heading over a list of the languages of a book or collection, for example the languages that a table cell shows.</note>
       </trans-unit>
       <trans-unit id="Common.LearnMore" sil:dynamic="true">
         <source xml:lang="en">Learn More</source>
@@ -1950,6 +1989,11 @@
         <note>ID: EditTab.ImageMetadata.Corrupt</note>
         <note>{0} is required, and will be replaced with a file path.</note>
       </trans-unit>
+      <trans-unit id="EditTab.ImageMetadata.MoreInfo" sil:dynamic="true" translate="no">
+        <source xml:lang="en">More Information</source>
+        <note>ID: EditTab.ImageMetadata.MoreInfo</note>
+        <note>Label of a button in the message Bloom shows when it has a problem with an image's information (credits, copyright and license). The button opens a web page that explains the problem.</note>
+      </trans-unit>
       <trans-unit id="EditTab.Image.EditMetadata" sil:dynamic="true">
         <source xml:lang="en">Edit image credits, copyright, &amp; license</source>
         <note>ID: EditTab.Image.EditMetadata</note>
@@ -2082,11 +2126,22 @@
       <trans-unit id="EditTab.Overflow" sil:dynamic="true">
         <source xml:lang="en">This box has more text than will fit</source>
         <note>ID: EditTab.Overflow</note>
+        <note>Obsolete as of 6.6 — the Edit tab no longer shows this tooltip; a box with too much text has an "Overflowing" label where its text is cut off instead (EditTab.Overflow.Overflowing).</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Overflow.Overflowing" sil:dynamic="true" translate="no">
+        <source xml:lang="en">Overflowing</source>
+        <note>ID: EditTab.Overflow.Overflowing</note>
+        <note>A small red label on a red zigzag line in a text box that has more text than fits. The line is where the text gets cut off; the text below it will be cut off when the book is printed or made into a PDF. (Bloom Reader and ePUB books scroll, so they show it.) Keep it very short.</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Overflow.PageOverflowing" sil:dynamic="true" translate="no">
+        <source xml:lang="en">Page overflowing</source>
+        <note>ID: EditTab.Overflow.PageOverflowing</note>
+        <note>A small red label on a red line at the bottom of a page whose text boxes, together, take more room than the page has, though each box fits its own text. It goes with "Overflowing" (EditTab.Overflow.Overflowing), the label on a single text box that has more text than fits. Keep it very short.</note>
       </trans-unit>
       <trans-unit id="EditTab.OverflowContainer" sil:dynamic="true">
         <source xml:lang="en">A container on this page is overflowing</source>
         <note>ID: EditTab.OverflowContainer</note>
-        <note>This shows up in pages like the cover where sizing is very flexible. No one thing is too big, but not everything on the page will fit. To see it, put a lot of text on a cover page, until a red bar appears at the bottom; then hover over the bar. </note>
+        <note>Obsolete as of 6.6 — the Edit tab no longer shows this tooltip; a container that boxes push past is marked on the page instead ("Page overflowing", EditTab.Overflow.PageOverflowing).</note>
       </trans-unit>
       <trans-unit id="EditTab.PageList.CantMoveXMatter">
         <source xml:lang="en">That change is not allowed. Front matter and back matter pages must remain where they are.</source>
@@ -3009,12 +3064,12 @@
       <trans-unit id="Errors.DefenderFolderProtection">
         <source xml:lang="en">This might be caused by Windows Defender "Controlled Folder Access" or some other virus protection.</source>
         <note>ID: Errors.DefenderFolderProtection</note>
-        <note>After an October 2017 windows update, this appears when Bloom opens a collection and tries to write out the collection settings.</note>
+        <note>Obsolete as of 6.6 — replaced by Errors.FolderAntivirusProtection, which doesn't blame Windows Defender when something else may be the cause (BL-16728).</note>
       </trans-unit>
       <trans-unit id="Errors.DefenderFolderProtectionHeading">
         <source xml:lang="en">This program cannot write to the folder {0}.</source>
         <note>ID: Errors.DefenderFolderProtectionHeading</note>
-        <note>This only happens on Windows after an October 2017 update, {0} is the folder that Bloom failed to write to.</note>
+        <note>First line of a message shown on Windows when Bloom cannot write in a folder it needs (a collection's folder, or Documents), for example because it is read-only, the user lacks permission, or antivirus blocks it. Also shown when Bloom opened a collection but cannot do some of the things it does to books there. {0} is the folder that Bloom failed to write to.</note>
       </trans-unit>
       <trans-unit id="Errors.DeniedAccess">
         <source xml:lang="en">Your computer denied Bloom access to the book. You may need technical help in setting the operating system permissions for this file.</source>
@@ -3222,7 +3277,7 @@
       <trans-unit id="ImageLibrary.OnlineSources">
         <source xml:lang="en">Online Sources</source>
         <note>ID: ImageLibrary.OnlineSources</note>
-        <note>Tab or section header in the image library dialog for online image providers such as Pixabay and Openverse.</note>
+        <note>Tab or section header in the image library dialog for online image providers such as Pixabay.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.OpenFile">
         <source xml:lang="en">Open File...</source>
@@ -3250,6 +3305,12 @@
         <source xml:lang="en">To use Pixabay, you need an API key:</source>
         <note>ID: ImageLibrary.PixabayApiKeyInstructions</note>
         <note>Introductory sentence for a numbered list of steps to obtain a Pixabay API key.</note>
+        <note>Obsolete as of 6.5 — a key is now optional, so the gallery uses ImageLibrary.PixabayOwnApiKeyInstructions instead.</note>
+      </trans-unit>
+      <trans-unit id="ImageLibrary.PixabayOwnApiKeyInstructions">
+        <source xml:lang="en">This search normally uses Bloom's own API key. If you encounter problems, you have the option of searching Pixabay with your own API key:</source>
+        <note>ID: ImageLibrary.PixabayOwnApiKeyInstructions</note>
+        <note>Introductory sentences for the optional numbered steps, in the collapsed "More" section of the Pixabay information panel of the image chooser, for getting and entering your own Pixabay API key. "Pixabay" is a product name and must not be translated.</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayApiKeyLabel">
         <source xml:lang="en">Pixabay API Key</source>
@@ -4111,6 +4172,18 @@
         <note>ID: PublishTab.PDF.Booklet.HelpHeader</note>
         <note>heading for list of setting recommendations</note>
       </trans-unit>
+      <trans-unit id="PublishTab.PDF.Booklet.Layout.Landscape" translate="no">
+        <source xml:lang="en">1. Layout: Landscape</source>
+        <note>ID: PublishTab.PDF.Booklet.Layout.Landscape</note>
+        <note>first recommendation is the page layout (landscape)</note>
+        <note>This should follow how Microsoft translated these terms in the print dialog.</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.PDF.Booklet.Layout.Portrait" translate="no">
+        <source xml:lang="en">1. Layout: Portrait</source>
+        <note>ID: PublishTab.PDF.Booklet.Layout.Portrait</note>
+        <note>first recommendation is the page layout (portrait)</note>
+        <note>This should follow how Microsoft translated these terms in the print dialog.</note>
+      </trans-unit>
       <trans-unit id="PublishTab.PDF.Booklet.Flip.ShortEdge">
         <source xml:lang="en">2. Print on both sides: "Flip on short edge"</source>
         <note>ID: PublishTab.PDF.Booklet.Flip.ShortEdge</note>
@@ -4133,6 +4206,12 @@
         <source xml:lang="en">3. More settings &gt; Paper size: "Letter"</source>
         <note>ID: PublishTab.PDF.Booklet.PaperSize.Letter</note>
         <note>third recommendation is paper size (Letter, the standard paper size in the U.S.)</note>
+        <note>This should follow how Microsoft translated these terms in the print dialog.</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.PDF.Booklet.Scale.ActualSize" translate="no">
+        <source xml:lang="en">4. More settings &gt; Scale: "Actual size"</source>
+        <note>ID: PublishTab.PDF.Booklet.Scale.ActualSize</note>
+        <note>fourth recommendation is to print at the actual size, without scaling</note>
         <note>This should follow how Microsoft translated these terms in the print dialog.</note>
       </trans-unit>
       <trans-unit id="PublishTab.PDF.Booklet.TwoPages.CutAndStack">
@@ -4439,6 +4518,7 @@
       <trans-unit id="PublishTab.RecordVideo.TurnPageAfter">
         <source xml:lang="en">Turn pages without narration after:</source>
         <note>ID: PublishTab.RecordVideo.TurnPageAfter</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.ScreenTooSmall">
         <source xml:lang="en">Ideally, this video target should be {0}. However that is larger than your screen, so Bloom will produce a video that is {1}.</source>
@@ -5259,14 +5339,17 @@ Do you want to go ahead?</note>
       <trans-unit id="ScriptSettingsDialog.RightToLeftScriptCheckBox">
         <source xml:lang="en">This script is written right to left like Arabic, Hebrew, and Urdu</source>
         <note>ID: ScriptSettingsDialog.RightToLeftScriptCheckBox</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="ScriptSettingsDialog.ScriptSettingsWindowTitle">
         <source xml:lang="en">Special Script Settings...</source>
         <note>ID: ScriptSettingsDialog.ScriptSettingsWindowTitle</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="ScriptSettingsDialog.TallerLinesCheckBox">
         <source xml:lang="en">Use special line spacing</source>
         <note>ID: ScriptSettingsDialog.TallerLinesCheckBox</note>
+        <note>Obsolete as of 6.6</note>
       </trans-unit>
       <trans-unit id="Common.BloomSubscription">
         <source xml:lang="en">Bloom Subscription</source>

@@ -5,9 +5,8 @@
 // pageSnapshot.ts; BL-13502). If the page Bloom saves predates the change, the rebuilt page loses
 // either the split or the typing.
 //
-// Covers part of "Change Layout Splits" (Test Case ID 366), which stays Planned for the rest: this
-// test makes one split, and does not try every section type or delete splits. Automates "Change
-// Layout Keeps Typing" (Test Case ID 843).
+// "Change Layout Splits" (Test Case ID 366) is automated by change-layout-splits.spec.ts; this test
+// makes one split. Automates "Change Layout Keeps Typing" (Test Case ID 843).
 
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -23,6 +22,7 @@ import {
     splitSection,
 } from "../helpers/origami";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "change-layout-keeps-typing", languages: ["en"] },
@@ -31,7 +31,7 @@ test.use({
 test("splitting a section keeps the typing and saves the new layout [Test Case ID 843]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const custom = await addCustomTextPage(page);
 
@@ -63,7 +63,7 @@ test("typing straight before changing the layout is kept too [Test Case ID 843]"
 }) => {
     // No wait between typing and the layout change: the save on leaving Change Layout mode sends
     // the page to Bloom at once (sendSnapshotNow) rather than relying on the snapshot already sent.
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     const bookFolder = await makeBookFromTemplate(page, "Basic Book");
     const custom = await addCustomTextPage(page);
 

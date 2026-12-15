@@ -12,6 +12,7 @@ using System.Text;
 using System.Windows.Forms;
 using Bloom.Book;
 using Bloom.ErrorReporter;
+using Bloom.FreezeDoctor;
 using Bloom.SafeXml;
 using Bloom.ToPalaso;
 using Bloom.Utils;
@@ -875,13 +876,51 @@ namespace Bloom.ImageProcessing
             return destPath;
         }
 
+        /// <summary>
+        /// Tell the user that Bloom could not read or write the metadata (copyright, license...)
+        /// of the image at filePath, and that the file may be corrupt.
+        /// </summary>
         public static void ReportImageMetadataProblem(string filePath, Exception ex)
         {
             var msgFmt = LocalizationManager.GetString(
                 "EditTab.ImageMetadata.Corrupt",
                 "Bloom had a problem with {0}. The file may be corrupted. Please try another image, or try with Bloom 6.0 or newer."
             );
-            var msg = string.Format(msgFmt, Path.GetFileName(filePath));
+            NotifyUserOfImageMetadataProblem(string.Format(msgFmt, Path.GetFileName(filePath)), ex);
+        }
+
+        /// <summary>
+        /// Tell the user that Bloom could not save the copyright and license they just chose in the
+        /// Copyright and License dialog for the image at filePath. A file that is merely in use is
+        /// not corrupt, so that case gets a message of its own. (BL-17093)
+        /// </summary>
+        public static void ReportImageMetadataSaveProblem(string filePath, Exception ex)
+        {
+            if (!RobustFileIO.IsFileInUseError(ex))
+            {
+                ReportImageMetadataProblem(filePath, ex);
+                return;
+            }
+            // The message must not depend on the user recognizing the file name: names of pictures
+            // from Pixabay and the like mean nothing to most users. The user has just
+            // clicked OK in the dialog, so "the information you just entered" says which picture;
+            // the name comes last, for whoever is helping them.
+            Logger.WriteEvent($"Could not save image metadata because {filePath} is in use");
+            // We can't tell what has the file open (antivirus, or briefly Bloom itself), so the
+            // message says only that it was busy.
+            var msgFmt = LocalizationManager.GetString(
+                "EditTab.ImageMetadata.CouldNotSaveBecauseFileInUse",
+                "Bloom could not save the copyright and license information you just entered, because the picture's file was busy. Please wait a moment, then open Copyright and License for this picture again and enter the information again. If this keeps happening, restarting your computer may help. (The picture's file is {0}.)"
+            );
+            NotifyUserOfImageMetadataProblem(string.Format(msgFmt, Path.GetFileName(filePath)), ex);
+        }
+
+        /// <summary>
+        /// Show msg about a problem with an image's metadata, with a button that opens the docs
+        /// page about such problems.
+        /// </summary>
+        private static void NotifyUserOfImageMetadataProblem(string msg, Exception ex)
+        {
             var btnLabel = LocalizationManager.GetString(
                 "EditTab.ImageMetadata.MoreInfo",
                 "More Information"
@@ -897,6 +936,47 @@ namespace Bloom.ImageProcessing
                 }
             );
             BloomErrorReport.NotifyUserOfProblem(msg, ex, settings);
+        }
+
+        /// <summary>
+        /// The log line for a picture saved into a book: where it came from, how big it is, what it became
+        /// and how long that took. Bloom's log is often the only record of what happened just before a
+        /// freeze, and without these the reader cannot tell a ten-megapixel photo from a small drawing.
+        /// </summary>
+        /// <param name="chosenFile">The file the picture came from, or null for a picture with none.</param>
+        /// <param name="chosenPixels">The picture's size as chosen, before any shrinking on import.</param>
+        /// <param name="savedPath">The file the picture became in the book's folder.</param>
+        /// <param name="took">How long processing and saving the picture took.</param>
+        internal static string DescribePictureSaved(
+            string chosenFile,
+            Size? chosenPixels,
+            string savedPath,
+            TimeSpan took
+        )
+        {
+            var source = string.IsNullOrEmpty(chosenFile)
+                ? "a picture with no source file"
+                : $"{Path.GetFileName(chosenFile)} ({DescribeFileSize(chosenFile)})";
+            var pixels =
+                chosenPixels == null
+                    ? "unknown size"
+                    : $"{chosenPixels.Value.Width}x{chosenPixels.Value.Height} pixels";
+            return $"Picture saved into book: {source}, {pixels}, saved as {Path.GetFileName(savedPath)} "
+                + $"({DescribeFileSize(savedPath)}) in {took.TotalMilliseconds:F0} ms";
+        }
+
+        /// <summary>A file's size for the log, or why it could not be read.</summary>
+        private static string DescribeFileSize(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                return file.Exists ? $"{file.Length} bytes" : "file not found";
+            }
+            catch (Exception e)
+            {
+                return $"size unreadable: {e.Message}";
+            }
         }
 
         /// <summary>
@@ -928,6 +1008,10 @@ namespace Bloom.ImageProcessing
             }
             if (!Directory.Exists(bookFolderPath))
                 throw new DirectoryNotFoundException(bookFolderPath + " does not exist");
+            // Read before processing, which replaces a picture over the import limit with a smaller copy.
+            var chosenFile = imageInfo.OriginalFilePath;
+            var chosenPixels = imageInfo.Image?.Size;
+            var processing = Stopwatch.StartNew();
             bool isEncodedAsJpeg = false;
             try
             {
@@ -1026,6 +1110,16 @@ namespace Bloom.ImageProcessing
                         RobustFile.Delete(_createdTempImageFile);
                     _createdTempImageFile = null;
                 }
+                // The caller opened FreezeDoctorSupport.WorkingOnPicture where the user chose the picture.
+                FreezeDoctorSupport.NotePictureSavedAs(destinationPath);
+                Logger.WriteEvent(
+                    DescribePictureSaved(
+                        chosenFile,
+                        chosenPixels,
+                        destinationPath,
+                        processing.Elapsed
+                    )
+                );
                 return imageFileName;
             }
             catch (IOException)
@@ -1062,6 +1156,25 @@ namespace Bloom.ImageProcessing
                     error
                 );
             }
+        }
+
+        /// <summary>
+        /// Copies a GIF into the book's folder byte for byte, since processing it as a picture would
+        /// strip its animation frames, and records the copy for the Freeze Doctor.
+        /// </summary>
+        /// <returns>The name of the copy, now in the book's folder.</returns>
+        public static string CopyGifIntoBookFolder(string sourcePath, string bookFolderPath)
+        {
+            var destName = GetUnusedFilename(
+                bookFolderPath,
+                Path.GetFileNameWithoutExtension(sourcePath),
+                ".gif",
+                "gif"
+            );
+            var destPath = Path.Combine(bookFolderPath, destName);
+            RobustFile.Copy(sourcePath, destPath);
+            FreezeDoctorSupport.NotePictureSavedAs(destPath);
+            return destName;
         }
 
         /// <summary>
@@ -1950,11 +2063,18 @@ namespace Bloom.ImageProcessing
                     if (makeTransparent)
                         ApplyBloomTransparencyToFile(path);
                     // Copy metadata from older file to the new one.  GraphicsMagick does a poor job on metadata.
-                    using (var newMeta = RobustFileIO.CreateTaglibFile(path))
-                    {
-                        CopyTags(oldMetaData, newMeta);
-                        RobustFileIO.SaveTaglibFile(newMeta);
-                    }
+                    // We just rewrote the file, so something may still have it open. (BL-17093)
+                    RobustFileIO.RetryOnceIfFileInUse(
+                        path,
+                        () =>
+                        {
+                            using (var newMeta = RobustFileIO.CreateTaglibFile(path))
+                            {
+                                CopyTags(oldMetaData, newMeta);
+                                RobustFileIO.SaveTaglibFile(newMeta);
+                            }
+                        }
+                    );
                     if (progress != null)
                         Application.DoEvents(); // allow progress report to work
                     return true;
@@ -3087,52 +3207,50 @@ namespace Bloom.ImageProcessing
             {
                 imageBeingModified.Metadata = metadata;
                 imageBeingModified.Metadata.StoreAsExemplar(Metadata.FileCategory.Image);
-                try
-                {
-                    imageBeingModified.SaveUpdatedMetadataIfItMakesSense();
-                }
-                catch (Exception e)
-                {
-                    if (e.Source == "TagLibSharp")
+                RobustFileIO.RetryOnceIfFileInUse(
+                    Path.Combine(folderPath, filename),
+                    () =>
                     {
-                        // The metadata is corrupt in a way that prevents writing it back to the file.
-                        // Try to remove the old, corrupt metadata from the file and write the new metadata.
-                        ImageUtils.StripMetadataFromImageFile(imageBeingModified);
-                        imageBeingModified.SaveUpdatedMetadataIfItMakesSense();
+                        try
+                        {
+                            imageBeingModified.SaveUpdatedMetadataIfItMakesSense();
+                        }
+                        catch (Exception e) when (e.Source == "TagLibSharp")
+                        {
+                            // The metadata is corrupt in a way that prevents writing it back to the file.
+                            // Try to remove the old, corrupt metadata from the file and write the new metadata.
+                            ImageUtils.StripMetadataFromImageFile(imageBeingModified);
+                            imageBeingModified.SaveUpdatedMetadataIfItMakesSense();
+                        }
                     }
-                    else
-                    {
-                        throw;
-                    }
-                }
+                );
             }
         }
 
         public static void SaveImageMetadata(PalasoImage imageInfo, string imagePath)
         {
-            try
-            {
-                // It would seem more natural to use a metadata-saving method on imageInfo,
-                // but the imageInfo has the source file's path locked into it, and the API
-                // gives us no way to change it, so such a save would go to the wrong file.
-                imageInfo.Metadata.Write(imagePath);
-            }
-            catch (Exception ex)
-            {
-                // We must have bad metadata in the original file.
-                if (ex.Source == "TagLibSharp")
+            RobustFileIO.RetryOnceIfFileInUse(
+                imagePath,
+                () =>
                 {
-                    // The metadata is corrupt in a way that prevents writing it back to the file.
-                    // Try to remove the old, corrupt metadata from the file and write the new metadata.
-                    imageInfo.SetCurrentFilePath(imagePath);
-                    ImageUtils.StripMetadataFromImageFile(imageInfo);
-                    imageInfo.Metadata.Write(imagePath);
+                    try
+                    {
+                        // It would seem more natural to use a metadata-saving method on imageInfo,
+                        // but the imageInfo has the source file's path locked into it, and the API
+                        // gives us no way to change it, so such a save would go to the wrong file.
+                        imageInfo.Metadata.Write(imagePath);
+                    }
+                    catch (Exception ex) when (ex.Source == "TagLibSharp")
+                    {
+                        // We must have bad metadata in the original file.
+                        // The metadata is corrupt in a way that prevents writing it back to the file.
+                        // Try to remove the old, corrupt metadata from the file and write the new metadata.
+                        imageInfo.SetCurrentFilePath(imagePath);
+                        ImageUtils.StripMetadataFromImageFile(imageInfo);
+                        imageInfo.Metadata.Write(imagePath);
+                    }
                 }
-                else
-                {
-                    throw;
-                }
-            }
+            );
         }
 
         /// <summary>
@@ -3452,6 +3570,28 @@ namespace Bloom.ImageProcessing
         }
 
         /// <summary>
+        /// Replace all the metadata in the image file at path with just the intellectual-property
+        /// fields (copyright, license, creator...) of meta. Existing tags are cleared first because
+        /// stray tags can trip up TagLib when we write (BL-16058). The file has usually just been
+        /// written, so this waits for it if something else still has it open (BL-17093).
+        /// </summary>
+        public static void ReplaceMetadataWithIntellectualPropertyOnly(Metadata meta, string path)
+        {
+            RobustFileIO.RetryOnceIfFileInUse(
+                path,
+                () =>
+                {
+                    using (var tagFile = RobustFileIO.CreateTaglibFile(path))
+                    {
+                        tagFile.RemoveTags(TagTypes.AllTags);
+                        RobustFileIO.SaveTaglibFile(tagFile);
+                    }
+                    meta.WriteIntellectualPropertyOnly(path);
+                }
+            );
+        }
+
+        /// <summary>
         /// Copy the handful of intellectual-property and collection fields Bloom cares about from
         /// one image file onto another, discarding everything else the source carried. Used both
         /// when trimming an image on its way into a publication and to carry an image's credits
@@ -3473,14 +3613,6 @@ namespace Bloom.ImageProcessing
                 {
                     try
                     {
-                        // Remove all metadata that came from the source file and then restore the
-                        // minimal metadata we care about.  The existing metadata can sometimes
-                        // cause problems in the the TagSharp library.  (BL-16058)
-                        using (var tagFile = RobustFileIO.CreateTaglibFile(destPath))
-                        {
-                            tagFile.RemoveTags(TagTypes.AllTags);
-                            RobustFileIO.SaveTaglibFile(tagFile);
-                        }
                         var newMeta = new Metadata
                         {
                             Creator = metadata.Creator,
@@ -3490,7 +3622,9 @@ namespace Bloom.ImageProcessing
                             CollectionName = metadata.CollectionName,
                             CollectionUri = metadata.CollectionUri,
                         };
-                        newMeta.WriteIntellectualPropertyOnly(destPath);
+                        // Remove all metadata that came from the source file and then restore the
+                        // minimal metadata we care about.
+                        ReplaceMetadataWithIntellectualPropertyOnly(newMeta, destPath);
                     }
                     catch (Exception e)
                     {

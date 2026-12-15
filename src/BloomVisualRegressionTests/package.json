@@ -12,13 +12,13 @@
         "@argos-ci/cli": "6.0.0",
         "@types/node": "24.13.0",
         "typescript": "6.0.3",
-        "vite": "7.1.5",
+        "vite": "7.3.8",
         "vitest": "4.1.10"
     },
     "packageManager": "pnpm@11.5.2",
     "dependencies": {
         "@argos-ci/playwright": "0.0.7",
-        "@playwright/test": "1.56.1",
+        "@playwright/test": "1.60.0",
         "@types/chalk": "2.2.0",
         "@types/pixelmatch": "5.2.4",
         "@types/pngjs": "6.0.2",

@@ -14,6 +14,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { editablePageFrame } from "./bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 /** One of Bloom's undo mechanisms, in the order the Undo button consults them. */
 export type UndoMechanism =
@@ -106,11 +107,11 @@ export async function watchUndoMechanisms(page: Page): Promise<void> {
         count(pageExports, "ckeditorUndo", "ckeditor");
         count(
             toolboxExports,
-            "updateMarkupAfterUndoOrRedo",
+            "updateMarkupAfterEditorAction",
             "readerMarkupRepaint",
         );
-        // The one undo stack lives in the page frame, and its Ctrl+Y binding redoes through the
-        // page bundle's handleRedo.
+        // The one undo stack lives in the page frame, and the page's Ctrl+Y (undo/undoKeys.ts in
+        // BloomBrowserUI) redoes through the page bundle's handleRedo.
         count(pageExports, "handleRedo", "stackRedo");
     });
     await editablePageFrame(page).evaluate(() => {
@@ -171,7 +172,7 @@ export async function expectUndoMechanismCalls(
     page: Page,
     expected: Partial<IUndoMechanismCalls>,
     gesture: string,
-    timeoutMs = 30000,
+    timeoutMs = slowed(30000),
 ): Promise<void> {
     await expect
         .poll(async () => getUndoMechanismCalls(page), {
@@ -219,7 +220,7 @@ export async function waitForUndoAvailableFrom(
                     }
                 }, mechanism),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `The ${mechanism} undo never had anything to undo.`,
             },
         )
@@ -243,7 +244,7 @@ export async function canUndo(page: Page): Promise<boolean> {
 
 /**
  * True when the one undo stack has something Ctrl+Y would redo. There is no Redo button, so this
- * is the only way to see that state; the page bundle's canRedo is what the Ctrl+Y binding asks.
+ * is the only way to see that state; the page bundle's canRedo asks the stack.
  */
 export async function canRedo(page: Page): Promise<boolean> {
     return page.evaluate(() =>
@@ -269,7 +270,7 @@ export async function clickUndoButton(page: Page): Promise<void> {
     await expect(
         button,
         "The Undo button never became enabled, so Bloom says there is nothing to undo.",
-    ).toBeEnabled({ timeout: 30000 });
+    ).toBeEnabled({ timeout: slowed(30000) });
     await button.click();
 }
 

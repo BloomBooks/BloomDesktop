@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Bloom.Book;
 using Bloom.Collection;
-using L10NSharp;
 
 namespace Bloom.Api
 {
@@ -56,6 +55,31 @@ namespace Bloom.Api
         public void SetCollectionSettingsDuringInitialization(CollectionSettings collectionSettings)
         {
             CurrentCollectionSettings = collectionSettings;
+        }
+
+        /// <summary>
+        /// Run <paramref name="action"/> on the UI thread's next idle turn, after the current API
+        /// request has returned and released the global API sync lock, instead of right now.
+        /// </summary>
+        /// <remarks>
+        /// A handler registered to run on the UI thread may hold the sync lock. Work that needs
+        /// the UI thread and makes its own sync-locked API calls must not run inside it:
+        /// BookProcessor.ProcessBook, for one, drives off-screen editing pages that call the API as
+        /// they load (image sizing, language tips, etc.), and those calls would block behind the
+        /// handler. Deferring with BeginInvoke lets the handler return and release the lock first.
+        /// The same goes for an action that starts from another thread, such as a progress dialog
+        /// reporting itself closed, and has to touch the UI. When there is no shell form (e.g.
+        /// under test) the action runs inline.
+        /// </remarks>
+        public static void RunOffTheApiLock(Action action)
+        {
+            var form = Shell.GetShellOrOtherOpenForm();
+            if (form == null || !form.IsHandleCreated)
+            {
+                action();
+                return;
+            }
+            form.BeginInvoke(action);
         }
 
         /// <summary>
@@ -363,10 +387,9 @@ namespace Bloom.Api
 
         private static void ReportMissingApiEndpoint(IRequestInfo info, string localPath)
         {
-            var userMsg = LocalizationManager.GetString(
-                "WebServer.Warning.NoApiEndpoint",
-                "Cannot Find API Endpoint"
-            );
+            // Not localized: a missing endpoint is a bug in Bloom, so this message is for the
+            // developers who receive the problem report.
+            var userMsg = "Cannot Find API Endpoint";
             var detailMsg = String.Format(
                 "Server could not find an API endpoint for {0}. LocalPath was {1}. Method was {2}.{3}",
                 info.RawUrl,

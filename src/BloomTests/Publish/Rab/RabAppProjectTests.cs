@@ -148,7 +148,7 @@ namespace BloomTests.Publish.Rab
             Assert.That(contentsItems[0].Element("title")?.Value, Is.EqualTo("First Book"));
             Assert.That(
                 contentsItems[0].Element("image-filename")?.Value,
-                Is.EqualTo("thumbnail.png")
+                Is.EqualTo("book-1-cover.png")
             );
             Assert.That(
                 contentsItems[0].Element("link")?.Attribute("target")?.Value,
@@ -157,7 +157,7 @@ namespace BloomTests.Publish.Rab
             Assert.That(contentsItems[1].Element("title")?.Value, Is.EqualTo("Second/Book"));
             Assert.That(
                 contentsItems[1].Element("image-filename")?.Value,
-                Is.EqualTo("thumbnail.jpg")
+                Is.EqualTo("book-2-cover.jpg")
             );
             Assert.That(
                 contentsItems[1].Element("link")?.Attribute("target")?.Value,
@@ -385,7 +385,7 @@ namespace BloomTests.Publish.Rab
             + "@font-face {font-family:'Charis SIL'; font-weight:bold; font-style:normal; src:url('CharisSIL-Bold.ttf') format('truetype');}";
 
         [Test]
-        public void CopyEmbeddedFontFiles_CopiesEachFaceOutOfTheBloomPubs()
+        public void CopyFilesFromBloomPubs_CopiesEachFontFaceOutOfTheBloomPubs()
         {
             using var tempFolder = new TemporaryFolder("RabAppProjectTests");
             var bookA = Path.Combine(tempFolder.Path, "a.bloompub");
@@ -405,13 +405,14 @@ namespace BloomTests.Publish.Rab
             var fontsFolder = Path.Combine(tempFolder.Path, "App_data", "fonts");
             Assert.That(Directory.Exists(fontsFolder), Is.False, "test setup: no fonts folder yet");
 
-            RabProjectService.CopyEmbeddedFontFiles(
+            RabProjectService.CopyFilesFromBloomPubs(
                 new[]
                 {
                     new RabBookPublishInfo { BloomPubPath = bookA },
                     new RabBookPublishInfo { BloomPubPath = bookB },
                 },
-                fontsFolder
+                fontsFolder,
+                Path.Combine(tempFolder.Path, "images")
             );
 
             Assert.That(
@@ -426,7 +427,7 @@ namespace BloomTests.Publish.Rab
         }
 
         [Test]
-        public void CopyEmbeddedFontFiles_ReplacesAnOlderCopyAndKeepsOtherFiles()
+        public void CopyFilesFromBloomPubs_ReplacesAnOlderFontCopyAndKeepsOtherFiles()
         {
             using var tempFolder = new TemporaryFolder("RabAppProjectTests");
             var book = Path.Combine(tempFolder.Path, "a.bloompub");
@@ -443,9 +444,10 @@ namespace BloomTests.Publish.Rab
             RobustFile.WriteAllText(regularPath, "old");
             RobustFile.WriteAllText(rabFontPath, "put here by RAB");
 
-            RabProjectService.CopyEmbeddedFontFiles(
+            RabProjectService.CopyFilesFromBloomPubs(
                 new[] { new RabBookPublishInfo { BloomPubPath = book } },
-                fontsFolder
+                fontsFolder,
+                Path.Combine(tempFolder.Path, "images")
             );
 
             Assert.That(
@@ -456,20 +458,98 @@ namespace BloomTests.Publish.Rab
         }
 
         [Test]
-        public void CopyEmbeddedFontFiles_ThrowsWhenTheBloomPubLacksAFontFile()
+        public void CopyFilesFromBloomPubs_ThrowsWhenTheBloomPubLacksAFontFile()
         {
             using var tempFolder = new TemporaryFolder("RabAppProjectTests");
             var book = Path.Combine(tempFolder.Path, "a.bloompub");
             WriteBloomPubWithFonts(book, kCharisRegularAndBoldCss, "CharisSIL-Regular.ttf");
 
             var exception = Assert.Throws<ApplicationException>(() =>
-                RabProjectService.CopyEmbeddedFontFiles(
+                RabProjectService.CopyFilesFromBloomPubs(
                     new[] { new RabBookPublishInfo { BloomPubPath = book } },
-                    Path.Combine(tempFolder.Path, "fonts")
+                    Path.Combine(tempFolder.Path, "fonts"),
+                    Path.Combine(tempFolder.Path, "images")
                 )
             );
 
             Assert.That(exception.Message, Does.Contain("CharisSIL-Bold.ttf"));
+        }
+
+        [Test]
+        public void CopyFilesFromBloomPubs_CopiesEachBooksThumbnailUnderItsOwnName()
+        {
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            RabBookPublishInfo MakeBook(string bookId, string thumbnailFileName)
+            {
+                var bloomPubPath = Path.Combine(tempFolder.Path, bookId + ".bloompub");
+                using var archive = ZipFile.Open(bloomPubPath, ZipArchiveMode.Create);
+                if (thumbnailFileName != null)
+                {
+                    using var writer = new StreamWriter(
+                        archive.CreateEntry(thumbnailFileName).Open()
+                    );
+                    writer.Write("cover of " + bookId);
+                }
+                return new RabBookPublishInfo
+                {
+                    BookId = bookId,
+                    BloomPubPath = bloomPubPath,
+                    ThumbnailFileName = thumbnailFileName,
+                    EmbeddedFonts = new List<RabAppFontDefinition>(),
+                };
+            }
+            var books = new[]
+            {
+                MakeBook("png-book", "thumbnail.png"),
+                MakeBook("jpg-book", "thumbnail.jpg"),
+                MakeBook("no-cover-book", null),
+            };
+            var imagesFolder = Path.Combine(tempFolder.Path, "contents", "images");
+
+            RabProjectService.CopyFilesFromBloomPubs(
+                books,
+                Path.Combine(tempFolder.Path, "fonts"),
+                imagesFolder
+            );
+
+            Assert.That(
+                RobustFile.ReadAllText(Path.Combine(imagesFolder, "png-book-cover.png")),
+                Is.EqualTo("cover of png-book")
+            );
+            Assert.That(
+                RobustFile.ReadAllText(Path.Combine(imagesFolder, "jpg-book-cover.jpg")),
+                Is.EqualTo("cover of jpg-book")
+            );
+            Assert.That(
+                Directory.GetFiles(imagesFolder).Select(Path.GetFileName),
+                Is.EquivalentTo(new[] { "png-book-cover.png", "jpg-book-cover.jpg" }),
+                "a book without a thumbnail gets no picture, and RAB leaves its picture out"
+            );
+        }
+
+        [Test]
+        public void GetContentsImageFileName_KeepsABookIdFromNamingAnotherFolder()
+        {
+            var name = RabAppProject.GetContentsImageFileName(
+                new RabBookPublishInfo
+                {
+                    BookId = @"..\..\victim/x",
+                    ThumbnailFileName = "thumbnail.jpg",
+                }
+            );
+
+            Assert.That(name, Is.EqualTo("victimx-cover.jpg"));
+            Assert.That(
+                RabAppProject.GetContentsImageFileName(
+                    new RabBookPublishInfo
+                    {
+                        BookId = "56f64b9b-1d18-4257-902e-779f20ef33a1",
+                        ThumbnailFileName = "thumbnail.png",
+                    }
+                ),
+                Is.EqualTo("56f64b9b-1d18-4257-902e-779f20ef33a1-cover.png"),
+                "a real (GUID) book id is used as it is"
+            );
         }
 
         [TestCase("My Collection", "my-collection", "org.sil.bloom.my.collection")]
@@ -2547,7 +2627,108 @@ namespace BloomTests.Publish.Rab
                     ?.Element("contents-item")
                     ?.Element("image-filename")
                     ?.Value,
-                Is.EqualTo("thumbnail.jpg")
+                Is.EqualTo("book-1-cover.jpg"),
+                "the contents menu should use the book's own copy of its (now .jpg) thumbnail"
+            );
+            Assert.That(
+                RobustFile.Exists(
+                    Path.Combine(Path.GetDirectoryName(contentsPath), "images", "book-1-cover.jpg")
+                ),
+                Is.True
+            );
+        }
+
+        [Test]
+        public void Build_GivesEachBookItsOwnContentsImage()
+        {
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var paths = new RabWorkspacePaths(tempFolder.Path);
+            var trackedBooks = new[] { "Flower", "Tree" }
+                .Select(title => new RabBookPublishInfo
+                {
+                    BookId = title.ToLowerInvariant(),
+                    FolderPath = Path.Combine(tempFolder.Path, title),
+                    Title = title,
+                    BloomPubPath = Path.Combine(paths.BloomPubRoot, title + ".bloompub"),
+                    ThumbnailFileName = "thumbnail.png",
+                })
+                .ToList();
+            trackedBooks.ForEach(book => Directory.CreateDirectory(book.FolderPath));
+            var service = new TestRabProjectService(paths, "Sample App", trackedBooks);
+
+            service.Prepare();
+            service.Build();
+
+            var appDefPath = service.GetStatus().AppDefPath;
+            var contentsFolder = Path.Combine(
+                Path.GetDirectoryName(appDefPath),
+                Path.GetFileNameWithoutExtension(appDefPath) + "_data",
+                "contents"
+            );
+            var imageNames = XDocument
+                .Load(Path.Combine(contentsFolder, "contents.xml"))
+                .Root.Element("contents-items")
+                .Elements("contents-item")
+                .Select(item => item.Element("image-filename").Value)
+                .ToList();
+            Assert.That(
+                imageNames,
+                Is.EqualTo(new[] { "flower-cover.png", "tree-cover.png" }),
+                "RAB packages contents images by name, so books whose thumbnails share a name would all show one picture"
+            );
+            for (var index = 0; index < imageNames.Count; index++)
+            {
+                var imagePath = Path.Combine(contentsFolder, "images", imageNames[index]);
+                Assert.That(
+                    RobustFile.Exists(imagePath),
+                    Is.True,
+                    imageNames[index] + " was not copied where RAB looks for contents images"
+                );
+                Assert.That(
+                    RobustFile.ReadAllText(imagePath),
+                    Is.EqualTo("thumbnail of " + trackedBooks[index].Title),
+                    "each book's menu picture should be its own thumbnail"
+                );
+            }
+        }
+
+        [Test]
+        public void GetStatus_AppBuiltWithAnotherRabVersionNeedsBuilding()
+        {
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var paths = new RabWorkspacePaths(tempFolder.Path);
+            var trackedBooks = new List<RabBookPublishInfo>
+            {
+                new RabBookPublishInfo
+                {
+                    BookId = "book-1",
+                    FolderPath = Path.Combine(tempFolder.Path, "book-1"),
+                    Title = "Book One",
+                    BloomPubPath = Path.Combine(paths.BloomPubRoot, "book-1.bloompub"),
+                },
+            };
+            Directory.CreateDirectory(trackedBooks[0].FolderPath);
+            var service = new TestRabProjectService(paths, "Sample App", trackedBooks);
+            service.Prepare();
+            service.Build();
+            Assert.That(service.GetStatus().BuildNeeded, Is.False, "test setup: just built");
+
+            // Make the saved build look like one an older Bloom made with another RAB.
+            var state = JObject.Parse(RobustFile.ReadAllText(paths.PrepareStatePath));
+            var signature = JObject.Parse((string)state["LastBuiltInputSignature"]);
+            Assert.That(
+                signature["rabVersion"],
+                Is.Not.Null,
+                "test setup: the signature has a RAB version"
+            );
+            signature["rabVersion"] = "14-0-1";
+            state["LastBuiltInputSignature"] = signature.ToString(Formatting.None);
+            RobustFile.WriteAllText(paths.PrepareStatePath, state.ToString());
+
+            Assert.That(
+                service.GetStatus().BuildNeeded,
+                Is.True,
+                "after Prepare updates RAB, an app built with the old RAB still has its bugs"
             );
         }
 
@@ -3093,6 +3274,50 @@ namespace BloomTests.Publish.Rab
         }
 
         [Test]
+        public void GetSizeEstimates_BookFileLocked_ReportsLastEstimateOrZero()
+        {
+            // A book file that can't be read part way through (here the HTML, as while Bloom
+            // saves it) must not fail the whole size request (BL-17097).
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var paths = new RabWorkspacePaths(tempFolder.Path);
+            var bookFolder = Path.Combine(tempFolder.Path, "book-1");
+            Directory.CreateDirectory(bookFolder);
+            var htmlPath = Path.Combine(bookFolder, "book-1.htm");
+            RobustFile.WriteAllText(htmlPath, "<html><head></head><body></body></html>");
+            var htmlBytes = new FileInfo(htmlPath).Length;
+            var trackedBooks = new List<RabBookPublishInfo>
+            {
+                new RabBookPublishInfo
+                {
+                    BookId = "book-1",
+                    FolderPath = bookFolder,
+                    Title = "Book One",
+                },
+            };
+            long SizeWhileHtmlLocked(RabProjectService service)
+            {
+                using (new FileStream(htmlPath, FileMode.Open, FileAccess.Read, FileShare.None))
+                    return service.GetSizeEstimates().Books.Single().SizeBytes;
+            }
+
+            var freshService = new TestRabProjectService(paths, "Sample App", trackedBooks);
+            Assert.That(SizeWhileHtmlLocked(freshService), Is.EqualTo(0), "no estimate yet");
+
+            var service = new TestRabProjectService(paths, "Sample App", trackedBooks);
+            var first = service.GetSizeEstimates().Books.Single();
+            Assert.That(first.SizeBytes, Is.EqualTo(htmlBytes), "test setup: the first estimate");
+            // A changed file, so the earlier estimate is no longer simply reused.
+            RobustFile.WriteAllBytes(Path.Combine(bookFolder, "a.css"), new byte[1000]);
+
+            Assert.That(SizeWhileHtmlLocked(service), Is.EqualTo(htmlBytes));
+            Assert.That(
+                service.GetSizeEstimates().Books.Single().SizeBytes,
+                Is.EqualTo(htmlBytes + 1000),
+                "once the file can be read again, the estimate is worked out properly"
+            );
+        }
+
+        [Test]
         public void GetSizeEstimates_UsesBloomPubSizeWhenAvailable()
         {
             using var tempFolder = new TemporaryFolder("RabAppProjectTests");
@@ -3152,6 +3377,36 @@ namespace BloomTests.Publish.Rab
         }
 
         [Test]
+        public void GetKeptBloomPubSize_CacheFolderGone_ReturnsNoSize()
+        {
+            // The whole cache folder lives in temp, which Windows and users clear; that must not
+            // fail the size request (BL-17097). A test can't make it vanish at the exact moment
+            // between the currency check and reading the size, so this only checks the result
+            // before and after.
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var bookFolder = Path.Combine(tempFolder.Path, "book-1");
+            Directory.CreateDirectory(bookFolder);
+            RobustFile.WriteAllText(Path.Combine(bookFolder, "book-1.htm"), "<html></html>");
+            var cacheFolder = Path.Combine(tempFolder.Path, "cache");
+            Directory.CreateDirectory(cacheFolder);
+            var bloomPubPath = Path.Combine(cacheFolder, "book-1.bloompub");
+            WriteCurrentBloomPub(bloomPubPath, bookFolder, 1234);
+            var book = new RabTrackedBookInfo() { FolderPath = bookFolder };
+            Assert.That(
+                RabProjectService.GetKeptBloomPubSize(bloomPubPath, book),
+                Is.EqualTo(((long?)1234, true)),
+                "test setup: a current BloomPUB reports its size"
+            );
+
+            Directory.Delete(cacheFolder, true);
+
+            Assert.That(
+                RabProjectService.GetKeptBloomPubSize(bloomPubPath, book),
+                Is.EqualTo(((long?)null, false))
+            );
+        }
+
+        [Test]
         public void GetSizeEstimates_BloomPubOutOfDateOrUnrecorded_UsesEstimate()
         {
             using var tempFolder = new TemporaryFolder("RabAppProjectTests");
@@ -3202,6 +3457,44 @@ namespace BloomTests.Publish.Rab
             Assert.That(edited.SizeBytes, Is.EqualTo(new FileInfo(editedHtmlPath).Length));
             Assert.That(unrecorded.IsActual, Is.False);
             Assert.That(unrecorded.SizeBytes, Is.LessThan(5000));
+        }
+
+        [Test]
+        public void GetSizeEstimates_BloomPubFromEarlierBloom_UsesItsSizeAsEstimate()
+        {
+            // After Bloom is updated, a BloomPUB the old Bloom made from the unchanged book is
+            // still the best guide to its size, but it isn't measured by this Bloom.
+            using var tempFolder = new TemporaryFolder("RabAppProjectTests");
+            var paths = new RabWorkspacePaths(tempFolder.Path);
+            var bookFolder = Path.Combine(tempFolder.Path, "book-1");
+            Directory.CreateDirectory(bookFolder);
+            RobustFile.WriteAllText(Path.Combine(bookFolder, "book-1.htm"), "<html></html>");
+            Directory.CreateDirectory(paths.BloomPubRoot);
+            var bloomPubPath = Path.Combine(paths.BloomPubRoot, "book-1.bloompub");
+            WriteCurrentBloomPub(bloomPubPath, bookFolder, 4000);
+            BloomTests.Publish.BloomPub.BloomPubCacheTests.PretendMadeByAnotherBloom(bloomPubPath);
+            Assert.That(
+                BloomPubCache.IsCurrent(bloomPubPath, bookFolder, null),
+                Is.False,
+                "test setup: the BloomPUB should now look made by another Bloom"
+            );
+
+            var trackedBooks = new List<RabBookPublishInfo>
+            {
+                new RabBookPublishInfo
+                {
+                    BookId = "book-1",
+                    FolderPath = bookFolder,
+                    Title = "Book One",
+                    BloomPubPath = bloomPubPath,
+                },
+            };
+            var service = new TestRabProjectService(paths, "Sample App", trackedBooks);
+
+            var estimate = service.GetSizeEstimates().Books.Single();
+
+            Assert.That(estimate.SizeBytes, Is.EqualTo(4000));
+            Assert.That(estimate.IsActual, Is.False);
         }
 
         [Test]
@@ -4997,7 +5290,7 @@ namespace BloomTests.Publish.Rab
                     )
                 )
                 {
-                    thumbnailWriter.Write("thumbnail");
+                    thumbnailWriter.Write("thumbnail of " + book.Title);
                 }
 
                 if (!FontsCssByFolderPath.TryGetValue(book.FolderPath, out var fontsCss))

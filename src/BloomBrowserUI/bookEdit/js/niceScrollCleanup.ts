@@ -11,6 +11,45 @@ const kVerticalAlignClassesRemovedForNiceScroll = [
     "bloom-vertical-align-center",
     "bloom-vertical-align-bottom",
 ];
+const kRemovedForNiceScrollSuffix = "-removed";
+
+/**
+ * The vertical alignment class that a translation group has: bloom-vertical-align-center or
+ * -bottom, whether it is in force or set aside as a marker while a box of the group has a scroll
+ * bar; undefined for the default, top.
+ */
+export function getVerticalAlignClass(group: Element): string | undefined {
+    return kVerticalAlignClassesRemovedForNiceScroll.find(
+        (alignClass) =>
+            group.classList.contains(alignClass) ||
+            group.classList.contains(alignClass + kRemovedForNiceScrollSuffix),
+    );
+}
+
+/**
+ * Give a translation group the vertical alignment class `alignClass`, or none (top) when it is
+ * undefined, in place of whatever it had. While the group's alignment is set aside as a marker for
+ * a scroll bar, the new one is set aside too, so that the scroll bar's cleanup puts the new
+ * alignment in force rather than bringing the old one back beside it.
+ */
+export function setVerticalAlignClass(
+    group: Element,
+    alignClass: string | undefined,
+): void {
+    const heldForScrollBar = kVerticalAlignClassesRemovedForNiceScroll.some(
+        (c) => group.classList.contains(c + kRemovedForNiceScrollSuffix),
+    );
+    for (const c of kVerticalAlignClassesRemovedForNiceScroll) {
+        group.classList.remove(c, c + kRemovedForNiceScrollSuffix);
+    }
+    if (alignClass) {
+        group.classList.add(
+            heldForScrollBar
+                ? alignClass + kRemovedForNiceScrollSuffix
+                : alignClass,
+        );
+    }
+}
 
 /**
  * Undo, within 'root', everything that giving an overflowing text box a scroll bar did to the page,
@@ -43,7 +82,7 @@ export function removeNiceScrollArtifacts(root: HTMLElement): void {
     }
 
     for (const alignClass of kVerticalAlignClassesRemovedForNiceScroll) {
-        const removedMarker = alignClass + "-removed";
+        const removedMarker = alignClass + kRemovedForNiceScrollSuffix;
         // getElementsByClassName is live and we remove the class it selects on, so copy it first.
         for (const translationGroup of Array.from(
             root.getElementsByClassName(removedMarker),

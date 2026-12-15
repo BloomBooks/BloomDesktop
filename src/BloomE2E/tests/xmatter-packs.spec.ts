@@ -1,9 +1,10 @@
 // The front/back matter packs Bloom ships. Automates the manual test "Try Different Xmatter
 // Options": give a collection each pack in turn, and see that a book gets that pack's pages.
 //
-// A pack is chosen in the collection Settings dialog, a WinForms surface CDP cannot reach, so each
-// test here changes the pack by rewriting the .bloomCollection and restarting Bloom (see
-// AUTOMATION-DEBT.md). What the test then measures is what a tester looks at: the front and back
+// A person chooses a pack on the Front & Back Matter page of the Collection Settings dialog;
+// collection-settings-front-back-matter.spec.ts covers that journey. Each test here changes the pack
+// by rewriting the .bloomCollection and restarting Bloom, which is quicker for trying every pack and
+// keeps this file about the pages a pack gives. What the test then measures is what a tester looks at: the front and back
 // matter pages the Edit tab shows for the book, in order, and the stylesheet each was shown with.
 //
 // Story Producer is not in the Settings dialog's list at all. It is a project-specific pack that a
@@ -28,6 +29,7 @@ import {
     setBranding,
 } from "../helpers/collectionSettings";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const COLLECTION_NAME = "xmatter-packs";
 const LANGUAGES = ["en"];
@@ -146,7 +148,7 @@ function expectPackPages(
 
 test.describe("the front/back matter packs Bloom ships", () => {
     test("builds a book to try each pack on", async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await makeBookFromTemplate(page, "Basic Book");
         await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
         // One content page, so the book has an inside for the front and back matter to wrap.
@@ -166,7 +168,7 @@ test.describe("the front/back matter packs Bloom ships", () => {
         test(`${pack.option} gives a book its front and back matter pages [Test Case ID 66]`, async ({
             bloomApp,
         }) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             const page = await restartWithCollectionSettings(bloomApp, {
                 languages: LANGUAGES,
                 xmatterPack: pack.key,
@@ -181,7 +183,7 @@ test.describe("the front/back matter packs Bloom ships", () => {
     test(`${STORY_PRODUCER.option} gives a book its front and back matter pages [Test Case ID 66]`, async ({
         bloomApp,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         // Start from the default pack, so the pages seen below can only have come from the
         // branding. The branding is applied from the Collections tab, where the book is selected
         // but not being edited.

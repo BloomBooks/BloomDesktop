@@ -39,8 +39,7 @@ import {
     computeCroppedInlineImageAspectRatio,
     getInlineImageCrop,
 } from "./inlineImageCrop";
-
-export const kInlineImageClass = "bloom-inlineImage";
+import { kInlineImageClass, kInlineImageIdAttr } from "./inlineImageConstants";
 
 export const kInlineImageLeftClass = "bloom-inlineImageLeft";
 export const kInlineImageRightClass = "bloom-inlineImageRight";
@@ -70,16 +69,6 @@ export const kInlineImageSelectedClass = "bloom-inlineImage-selected";
 // wrappers, so that anything attached to the old elements can be rebuilt. See
 // restoreInlineImageGroupState.
 export const kInlineImagesRestoredEvent = "bloom-inlineImagesRestored";
-
-// Identifies one inline image. Its copy in every language's editable has the same value. A
-// text block can hold any number of inline images, so there may be no single "wrapper in this
-// editable", and sync, normalize and undo all pair up the copies by this value. It has to be
-// a data attribute rather than an id, because TranslationGroupManager removes the id from an
-// editable it clones for a new language (TranslationGroupManager.cs:998). None of the C# code
-// that cleans up book markup touches a data attribute it does not know, and StripOutText only
-// removes p/br/u/b/i elements and text nodes, so the wrapper and this attribute reach the new
-// language with the value unchanged.
-export const kInlineImageIdAttr = "data-bloom-inline-image-id";
 
 // Custom properties that hold the picture's size and position. See inlineImages.less for what
 // each one does.
@@ -529,6 +518,28 @@ export function normalizeInlineImages(translationGroup: HTMLElement): void {
 }
 
 /**
+ * Removes the data-cke-* attributes from the inline images in an editable that CKEditor manages.
+ * When CKEditor loads a box, it writes the box's content back through its own HTML processing,
+ * which gives every img a copy of its src in data-cke-saved-src, and its getData(), which the page
+ * is saved through, writes that copy out as the src. The copy keeps the picture the page loaded
+ * with, whatever the src is changed to later, so the page would be saved with the old picture.
+ * With the copy gone, getData() writes the current src. Called when the editor is ready.
+ */
+export function removeCkEditorAttributesFromInlineImages(
+    editable: HTMLElement,
+): void {
+    editable
+        .querySelectorAll(`.${kInlineImageClass}, .${kInlineImageClass} *`)
+        .forEach((element) =>
+            Array.from(element.attributes)
+                .filter((attribute) => attribute.name.startsWith("data-cke-"))
+                .forEach((attribute) =>
+                    element.removeAttribute(attribute.name),
+                ),
+        );
+}
+
+/**
  * Sets up, when the page loads, every translation group in the container that has an inline
  * image. It normalizes the copies, and arranges for each picture's real shape to be recorded
  * and the page's overflow checked again once the picture loads. Called from SetupElements.
@@ -607,10 +618,6 @@ type PendingInlineImageUndo = {
 
 let pendingInlineImageUndo: PendingInlineImageUndo | undefined;
 
-// The entries this file has pushed, so that inlineImageCanUndo can tell whether the stack's next
-// undo is one of them.
-const inlineImageUndoEntries = new WeakSet<IUndoEntry>();
-
 /**
  * Records the inline images of a translation group before an operation on them, which
  * commitPendingInlineImageUndo then turns into an entry on the undo stack once the operation has
@@ -659,7 +666,6 @@ export function commitPendingInlineImageUndo(element: HTMLElement): boolean {
         pending.before,
         after,
     );
-    inlineImageUndoEntries.add(entry);
     theOneUndoStack.push(entry);
     return true;
 }
@@ -667,33 +673,6 @@ export function commitPendingInlineImageUndo(element: HTMLElement): boolean {
 /** Throws away a prepared operation, for one that turned out not to happen. */
 export function discardPendingInlineImageUndo(): void {
     pendingInlineImageUndo = undefined;
-}
-
-/**
- * Whether the next Undo would take back an inline image operation: the one undo stack's next
- * undo is one of the entries this file pushed, and no legacy mechanism (CKEditor, for typing
- * newer than it) has the turn first. The Undo button needs no help from this; the stack decides
- * for it. This is for Ctrl+Z, which CKEditor handles in the text and which never reaches the
- * stack. CKEditor would undo only the copy in the focused editable, so the page's Ctrl+Z
- * handler asks this first and, when it says yes, calls inlineImageUndo instead.
- *
- * An inline image operation recorded as part of a larger gesture (undo/runUndoable.ts) is one
- * entry with the rest of the gesture, which this does not recognize, so Ctrl+Z leaves it to the
- * Undo button.
- */
-export function inlineImageCanUndo(): boolean {
-    const next = theOneUndoStack.getEntryForNextUndo();
-    return !!next && inlineImageUndoEntries.has(next);
-}
-
-/**
- * Undoes the most recent inline image operation, through the one undo stack, if that is what
- * the next Undo would do (see inlineImageCanUndo). Returns whether it did.
- */
-export function inlineImageUndo(): boolean {
-    if (!inlineImageCanUndo()) return false;
-    void theOneUndoStack.undo();
-    return true;
 }
 
 /**

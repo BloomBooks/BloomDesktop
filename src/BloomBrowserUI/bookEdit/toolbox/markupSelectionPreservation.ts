@@ -52,14 +52,9 @@ function getEditorOfBox(editableDiv: HTMLElement): CKEDITOR.editor | undefined {
  * Whether this box participates in markup at all.
  *
  * Normally every editable box has a rich-text editor attached, so this is true. Boxes without one
- * are treated as not needing markup: the caller skips the whole update for them.
- *
- * (The comment this replaced claimed such boxes are the ArithmeticTemplate number boxes, "because
- * the logic that invokes WireToCKEditor is looking for classes like bloom-content1 that are not
- * present in ArithmeticTemplate". That explanation is wrong: ckeditableSelector in utils/shared.ts
- * explicitly includes .Equation-style, added for that very template. The real case of a box with no
- * editor is one whose computed cursor is `not-allowed`, which attachToCkEditor skips. Behaviour is
- * unchanged either way; only the explanation is corrected.)
+ * are treated as not needing markup: the caller skips the whole update for them. A box has no
+ * editor when page load did not attach one: it attaches one only to boxes that match
+ * ckeditableSelector (utils/shared.ts).
  */
 export function boxParticipatesInMarkup(editableDiv: HTMLElement): boolean {
     return !!getEditorOfBox(editableDiv);
@@ -112,6 +107,11 @@ export function saveSelectionForMarkup(
  * code sat inside `if (ckeditorOfThisBox)` and so would have thrown. Unreachable in practice —
  * `bloomCkEditor` is assigned once per div (BloomField.WireToCKEditor) and never cleared — but the
  * difference is real, so it is written down rather than left to be rediscovered.
+ *
+ * A box that no longer has the focus only loses its marker spans: its caret is not put back.
+ * Selecting the bookmarks would focus the box, and a focused box in a canvas element makes that
+ * element the selected one, taking the selection from whatever the person selected since they
+ * typed (BL-17244). The person has left the box, so there is no caret in it to keep.
  */
 export function restoreSelectionAfterMarkup(
     editableDiv: HTMLElement,
@@ -124,7 +124,34 @@ export function restoreSelectionAfterMarkup(
     if (!editor) {
         return;
     }
-    editor.getSelection().selectBookmarks(saved.bookmarks);
+    if (editableDiv.contains(editableDiv.ownerDocument.activeElement)) {
+        editor.getSelection().selectBookmarks(saved.bookmarks);
+    } else {
+        removeMarkersFromUnfocusedBox(editor, saved.bookmarks);
+    }
+}
+
+/**
+ * Take the marker spans out of a box that has lost the focus, without selecting anything.
+ *
+ * CKEditor keeps a copy of that box's selection: it locked one when the box lost the focus, to put
+ * the caret back when the box gets it again without a click. The copy was taken while the marker
+ * spans were in the box, so once they are gone its ranges point at children that are no longer
+ * there, and CKEditor's next undo snapshot of the box throws when the person clicks back in it
+ * (BL-17447). Nor could the copy be moved to the caret's place and kept: the caller then merges the
+ * text nodes that the spans split (mergeAdjacentTextNodes), and CKEditor's ranges do not follow such
+ * changes. So the copy is dropped. A click back in the box puts the caret where the person clicks,
+ * as it always did; a box that gets the focus back without a click (Tab) gets the caret where the
+ * browser puts it.
+ */
+function removeMarkersFromUnfocusedBox(
+    editor: CKEDITOR.editor,
+    bookmarks: unknown[],
+): void {
+    for (const bookmark of bookmarks) {
+        editor.createRange().moveToBookmark(bookmark as object); // removes its marker spans
+    }
+    editor.unlockSelection(false); // drops the copy without selecting anything
 }
 
 /**

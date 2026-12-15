@@ -23,15 +23,21 @@ import theOneLocalizationManager from "../../lib/localizationManager/localizatio
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import {
     IsPageXMatter,
+    matchGroupFontSizesToLanguage1,
     SetupThingsSensitiveToStyleChanges,
 } from "../js/bloomEditing";
 import "../../lib/jquery.alphanum";
 import axios from "axios";
 import { get, wrapAxios } from "../../utils/bloomApi";
 import { EditableDivUtils } from "../js/editableDivUtils";
+import { languageNameForBox } from "../js/languageName";
 import { ensureFieldFitsOnCustomPage } from "../toolbox/canvas/derivedFieldFitting";
 import { renderRoot } from "../../utils/reactRender";
 import FontSelectComponent, { IFontMetaData } from "./fontSelectComponent";
+import {
+    getDistanceToClearPageNumber,
+    getPageNumberRect,
+} from "./pageNumberDodge";
 import * as React from "react";
 import {
     ISimpleColorPickerDialogProps,
@@ -42,9 +48,13 @@ import { kBloomYellow } from "../../bloomMaterialUITheme";
 import { RenderRoot } from "./AudioHilitePage";
 import { RenderCanvasElementRoot } from "./CanvasElementFormatPage";
 import { CanvasElementManager } from "../js/canvasElementManager/CanvasElementManager";
-import { kCanvasElementSelector } from "../toolbox/canvas/canvasElementConstants";
+import {
+    isInCanvasElementOutsideTableCell,
+    kCanvasElementSelector,
+} from "../toolbox/canvas/canvasElementConstants";
 import { getPageIFrame } from "../../utils/shared";
 import { getEditablePageBundleExports } from "../js/workspaceFrames";
+import { updateOtherPagesUserModifiedStyles } from "../js/bookGridView";
 
 // Controls the CSS text-align value
 // Note: CSS text-align W3 standard does not specify "start" or "end", but Firefox/Chrome/Edge do support it.
@@ -1112,10 +1122,7 @@ export default class StyleEditor {
             fmtButton.style.top = bottom / scale - this.fmtButtonHeight + "px";
             fmtButton.style.left = "unset";
             fmtButton.style.right = "0";
-        } else if (
-            element.closest(kCanvasElementSelector) &&
-            !element.closest(".bloom-cell")
-        ) {
+        } else if (isInCanvasElementOutsideTableCell(element)) {
             // This element is inside a text-over-picture element. (A table cell is
             // excluded: a canvas element holding a table has a box per cell, so the
             // button belongs inside the cell, where the code below puts it, and not
@@ -1142,7 +1149,41 @@ export default class StyleEditor {
             }
 
             fmtButton.style.left = leftPx + "px";
+            // Only here: the canvas-element gear is hidden (editMode.less), and the quiz gear
+            // sits at the right edge, where moving right cannot help.
+            this.moveFormatButtonClearOfPageNumber(fmtButton, scale);
         }
+    }
+
+    /**
+     * If the page number covers the format button, move the button right until it is clear,
+     * unless that would take it out of its text box (an origami pane may clip it there).
+     * Call it after setting the button's style.left, which this adds to.
+     */
+    private moveFormatButtonClearOfPageNumber(
+        fmtButton: HTMLElement,
+        scale: number,
+    ): void {
+        const page = fmtButton.closest(".bloom-page") as HTMLElement | null;
+        const textBox = fmtButton.parentElement;
+        if (!page || !textBox) return;
+        // The button's own rectangle is empty while it is hidden, so use its known size.
+        const buttonBounds = fmtButton.getBoundingClientRect();
+        const button = {
+            left: buttonBounds.left,
+            top: buttonBounds.top,
+            right: buttonBounds.left + this.fmtButtonWidth * scale,
+            bottom: buttonBounds.top + this.fmtButtonHeight * scale,
+        };
+        const distance = getDistanceToClearPageNumber(
+            button,
+            getPageNumberRect(page, scale),
+            2 * scale,
+            textBox.getBoundingClientRect().right,
+        );
+        if (distance > 0)
+            fmtButton.style.left =
+                parseFloat(fmtButton.style.left) + distance / scale + "px";
     }
 
     private updateFontControl(
@@ -1163,8 +1204,8 @@ export default class StyleEditor {
                 // But, see the long explanation in bloomDialog.less of why @dialogZindex
                 // is 60,000. Looks like fixing that would be a project.
                 // (Earlier, this high z-index was built into WinFormsStyleSelect, but
-                // in other contexts, such as the Book Making tab, we need to NOT mess with
-                // the z-index. See BL-11271.)
+                // in other contexts, such as the Languages page of the Collection Settings
+                // dialog, we need to NOT mess with the z-index. See BL-11271.)
                 // Another option worth considering is to make a wrapper for the FontSelectComponent
                 // when it is used in this context, move the Theme management into the wrapper,
                 // and let the wrapper mess with the lightTheme in the way that WinFormsStyleSelect
@@ -1216,7 +1257,8 @@ export default class StyleEditor {
         // config.allowedContent, and data-cke-survive did not work.
         // The only solution we have found is to postpone adding the gear icon until CkEditor has done
         // its nefarious work. The following block achieves this.
-        // Enhance: this logic is roughly duplicated in toolbox.ts function doWhenCkEditorReadyCore.
+        // Enhance: this logic is roughly duplicated in toolbox.ts function doWhenCkEditorReadyCore
+        // and in OverflowChecker.ts function ckEditorsStillLoading.
         // There may be some way to refactor it into a common place, but I don't know where.
         // CKEditor is the rich-text editor. It can be entirely absent: off-screen book processing
         // (external/process-book) strips it because nothing ever types into the page, yet a focusin
@@ -1571,15 +1613,14 @@ export default class StyleEditor {
                     styleName,
                 )
                 .done((translation) => {
-                    $("#formatCharDesc").html(translation);
+                    $("#formatCharDesc").text(translation);
                 });
             return;
         }
         //BL-982 Use language name that appears on text windows
-        let lang = theOneLocalizationManager.getLanguageName(tag);
-        if (!lang) {
-            lang = tag;
-        }
+        // The language name and style name come from the book, so the description is set as
+        // text, never parsed as HTML.
+        const lang = languageNameForBox(this.boxBeingEdited);
         theOneLocalizationManager
             .asyncGetText(
                 "BookEditor.ForTextInLang",
@@ -1589,7 +1630,7 @@ export default class StyleEditor {
                 styleName,
             )
             .done((translation) => {
-                $("#formatCharDesc").html(translation);
+                $("#formatCharDesc").text(translation);
             });
     }
 
@@ -2291,6 +2332,11 @@ export default class StyleEditor {
     }
 
     public UpdateControlsToReflectAppliedStyle(oldFontName: string) {
+        // A style that names no size of its own takes the box's size from its group, so the
+        // group's size must follow the new style before the box's size is read.
+        matchGroupFontSizesToLanguage1(
+            $(this.boxBeingEdited).closest(".bloom-translationGroup").toArray(),
+        );
         const current = this.getFormatValues();
         // While we push the new style's values into the controls, their change handlers
         // must not treat those updates as user edits. The finally is essential: if any
@@ -2372,6 +2418,7 @@ export default class StyleEditor {
     }
 
     public cleanupAfterStyleChange(doNotShrink?: boolean) {
+        updateOtherPagesUserModifiedStyles();
         const editable = this.boxBeingEdited;
         const styleName = StyleEditor.GetStyleNameForElement(editable);
         if (!styleName) {

@@ -2,22 +2,18 @@
 // edited, as opposed to editing what a stage contains.
 //
 // Both go through the dialog's clone-change-publish helper, and neither had any test. Neither
-// test saves, deliberately: what is being checked is that the list the user is looking at comes
-// out right, and keeping both in one file needs the file to save at most once (see
-// AUTOMATION-DEBT.md, "Saving the reader settings costs the next test in the file its shell
-// document"). What reaches disk is covered by the other specs. (BL-16607)
+// test saves: what is being checked is that the list the user is looking at comes out right.
+// What reaches disk is covered by the other specs. (BL-16607)
 
 import { expect, test } from "../fixtures/bloomTest";
-import { makeBookFromTemplate } from "../helpers/bookMaking";
 import {
     cancelReaderSetup,
     dragStage,
-    enableDecodableReaderTool,
     getStageRowTexts,
     openDecodableStagesSetup,
     removeSelectedStage,
     selectStage,
-    useKnownReaderStages,
+    makeDecodableBookWithKnownStages,
 } from "../helpers/readerSetup";
 
 test.use({ collectionSpec: { name: "reader-stage-list", languages: ["en"] } });
@@ -25,9 +21,7 @@ test.use({ collectionSpec: { name: "reader-stage-list", languages: ["en"] } });
 test("builds a book with the Decodable Reader tool turned on, and known stages", async ({
     page,
 }) => {
-    await makeBookFromTemplate(page, "Basic Book");
-    await enableDecodableReaderTool(page);
-    await useKnownReaderStages(page);
+    await makeDecodableBookWithKnownStages(page);
 });
 
 test("removing the selected stage takes that stage out of the list", async ({

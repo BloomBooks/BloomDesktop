@@ -29,6 +29,13 @@ namespace Bloom.Book
     public static class TranslationGroupManager
     {
         /// <summary>
+        /// The prefix of the language-role classes (bloom-content1, bloom-contentNational1,
+        /// bloom-contentCL1, bloom-contentFirst and the like). Each box's are worked out from where
+        /// the box is: every class with this prefix is removed and the ones that fit are added back.
+        /// </summary>
+        public const string kLanguageRoleClassPrefix = "bloom-content";
+
+        /// <summary>
         /// For each group of editable elements in the div which have lang attributes  (normally, a .bloom-translationGroup div),
         /// make sure we have child elements with the lang codes we need (most often, a .bloom-editable in the vernacular
         /// is added).
@@ -51,8 +58,27 @@ namespace Bloom.Book
             // for all the languages in use in the book at all. It is somewhat rare even to have
             // L3, and even when we do, the overhead is small (and invisible stuff is removed from
             // publications).
-            foreach (var code in bookData.GetAllBookLanguageCodes(includeMetaData2: true))
+            var bookLanguages = bookData.GetAllBookLanguageCodes(includeMetaData2: true);
+            foreach (var code in bookLanguages)
                 PrepareElementsOnPageOneLanguage(pageOrDocumentNode, code);
+
+            // A group that shows CL1, the collection's first language, needs a box in it even when
+            // the book's languages (the ones the toolbar checks) leave that language out.
+            var collectionLanguage1 = bookData.CollectionSettings.Language1Tag;
+            if (!bookLanguages.Contains(collectionLanguage1))
+            {
+                foreach (
+                    var group in GetTranslationGroups(pageOrDocumentNode)
+                        .Where(g =>
+                            ProcessLanguageList(
+                                    g.GetAttribute("data-default-languages") ?? "",
+                                    bookData
+                                )
+                                .Contains("CL1")
+                        )
+                )
+                    MakeElementWithLanguageForOneGroup(group, collectionLanguage1);
+            }
 
             FixGroupStyleSettings(pageOrDocumentNode);
         }
@@ -148,11 +174,14 @@ namespace Bloom.Book
                 )
             )
             {
-                var englishText = editableDiv.InnerText;
+                // The template's markup puts the closing tag on its own line, so the text ends in
+                // a newline and indentation that the English the lookups fall back to does not.
+                var englishText = editableDiv.InnerText.Trim();
                 var l10nId = editableDiv.GetAttribute("data-i18n");
                 if (String.IsNullOrWhiteSpace(l10nId))
                     continue;
 
+                var group = (SafeXmlElement)editableDiv.ParentNode;
                 foreach (var uiLanguage in LocalizationManager.GetAvailableLocalizedLanguages())
                 {
                     // The pseudo-locale is a UI-testing device, not a translation; this loop
@@ -169,11 +198,16 @@ namespace Bloom.Book
                     );
                     if (translation == englishText)
                         continue;
+                    // Two of L10NSharp's language tags can shorten to the same one ("qaa-x-test"
+                    // and "qaa", "pt-PT" and "pt-BR"); the group gets one box per language.
+                    var lang = IetfLanguageTag.GetGeneralCode(uiLanguage);
+                    if (HtmlDom.GetEditableChildInLang(group, lang) != null)
+                        continue;
                     var newEditableDiv = ownerDoc.CreateElement("div");
                     newEditableDiv.SetAttribute("class", "bloom-editable");
-                    newEditableDiv.SetAttribute("lang", IetfLanguageTag.GetGeneralCode(uiLanguage));
+                    newEditableDiv.SetAttribute("lang", lang);
                     newEditableDiv.InnerText = translation;
-                    editableDiv.ParentNode.AppendChild(newEditableDiv);
+                    group.AppendChild(newEditableDiv);
                 }
 
                 editableDiv.RemoveAttribute("data-generate-translations");
@@ -359,10 +393,19 @@ namespace Bloom.Book
                     );
                 }
             }
-            return languagesAttributeString.Split(
-                new char[] { ',', ' ' },
-                StringSplitOptions.RemoveEmptyEntries
-            );
+            // CL2 and CL3, the collection's second and third languages, are other names for N1
+            // and N2, so the readers of this list need only know N1 and N2.
+            return languagesAttributeString
+                .Split(new char[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(role =>
+                {
+                    if (role == "CL2")
+                        return "N1";
+                    if (role == "CL3")
+                        return "N2";
+                    return role;
+                })
+                .ToArray();
         }
 
         public static bool IsPageAffectedByLanguageMenu(SafeXmlElement page, bool legacy)
@@ -492,7 +535,7 @@ namespace Bloom.Book
             string[] dataDefaultLanguages
         )
         {
-            HtmlDom.RemoveClassesBeginningWith(editable, "bloom-content");
+            HtmlDom.RemoveClassesBeginningWith(editable, kLanguageRoleClassPrefix);
             if (editable.ParentWithClass("bloom-customLayout") != null)
             {
                 // On a custom layout page, assign bloom-contentFirst/Second/Third based on the
@@ -502,8 +545,7 @@ namespace Bloom.Book
                 // we prevent that by renaming bloom-editable and bloom-translationGroup.
                 if (IsVisible(editable))
                 {
-                    var group = editable.ParentNode as SafeXmlElement;
-                    switch (group?.GetAttribute("data-default-languages")?.Trim())
+                    switch (dataDefaultLanguages.Length == 1 ? dataDefaultLanguages[0] : null)
                     {
                         case "V":
                             editable.AddClass("bloom-contentFirst");
@@ -520,6 +562,7 @@ namespace Bloom.Book
             var lang = editable.GetAttribute("lang");
 
             //These bloom-content* classes are used by some stylesheet rules, primarily to boost the font-size of some languages.
+            //languageClassesOf (translationGroupLanguages.ts) gives a box added after page load the same ones; keep it in step.
             //Enhance: this is too complex; the semantics of these overlap with each other and with bloom-visibility-code-on, and with data-language-order.
             //It would be better to have non-overlapping things; 1 for order, 1 for visibility, one for the lang's role in this collection.
             string orderClass;
@@ -543,6 +586,16 @@ namespace Bloom.Book
             if (lang == bookData.Language3Tag || lang == bookData.MetadataLanguage2Tag)
             {
                 editable.AddClass("bloom-contentNational2");
+            }
+
+            // The collection's first language, which the role CL1 names, as bloom-contentNational1
+            // and 2 mark its second and third. Among other things it puts the rich-text editor on a
+            // CL1 box whose language the toolbar has not checked (ckeditableSelector).
+            // When the N1 and N2 roles are retired in favor of CL2 and CL3, bloom-contentNational1
+            // and 2 might become bloom-contentCL2 and CL3 to match.
+            if (lang == bookData.CollectionSettings.Language1Tag)
+            {
+                editable.AddClass("bloom-contentCL1");
             }
 
             // At the time of this writing (6.0) this class only affects cover page titles.
@@ -724,6 +777,12 @@ namespace Bloom.Book
                     lang == bookData.MetadataLanguage1Tag
                     && bookData.MetadataLanguage1.IsRightToLeft
                 )
+                // A box for CL1 can be in the collection's first language when the toolbar has not
+                // checked it.
+                || (
+                    lang == bookData.CollectionSettings.Language1Tag
+                    && bookData.CollectionSettings.Language1.IsRightToLeft
+                )
             )
             {
                 HtmlDom.AddRtlDir(e);
@@ -743,9 +802,9 @@ namespace Bloom.Book
         {
             if (string.IsNullOrEmpty(lang))
                 return false; // if by any bizarre chance we have a block with an empty language code, we don't want to show it!
-            // Note: There is code in bloom-player that is modeled after this code.
-            //       If this function changes, you should check in bloom-player's bloom-player-core.tsx file, function shouldNormallyShowEditable().
-            //       It may benefit from being updated too.
+            // Note: bloom-player reads these roles too, in updateDivVisibilityByLangCode (langVisibility.ts),
+            //       to show a "vernacular" box (V, L1 or CL1) in the language a reader chooses.
+            //       If this function changes, check whether that needs updating too.
             if (
                 dataDefaultLanguages == null
                 || dataDefaultLanguages.Length == 0
@@ -766,10 +825,18 @@ namespace Bloom.Book
                 // But, the new model makes L2 and L3 mean the second and third checked languages, while N1 and N2 are the
                 // second and third metadata languages, currently locked to the collection L2 and L3.
                 // V and L1 both mean the first checked language.
+                // CL1 is the collection's first language, whatever the toolbar checks. (CL2 and CL3,
+                // its second and third, arrive here as N1 and N2; see ProcessLanguageList.)
                 // Changes here should result in consistent ones in Book.IsLanguageWanted and BookData.GatherDataItemsFromXElement
-                // and RuntimeInformationInjector.AddUIDictionaryToDom and I18ApiHandleI18nRequest
+                // and RuntimeInformationInjector.AddUIDictionaryToDom and I18ApiHandleI18nRequest,
+                // and in languagesShownBySetting (translationGroupLanguages.ts), which applies these
+                // rules to a box shown after the page has loaded.
                 return (lang == bookData.Language1.Tag && dataDefaultLanguages.Contains("V"))
                     || (lang == bookData.Language1.Tag && dataDefaultLanguages.Contains("L1"))
+                    || (
+                        lang == bookData.CollectionSettings.Language1Tag
+                        && dataDefaultLanguages.Contains("CL1")
+                    )
                     || (
                         lang == bookData.MetadataLanguage1Tag && dataDefaultLanguages.Contains("N1")
                     )

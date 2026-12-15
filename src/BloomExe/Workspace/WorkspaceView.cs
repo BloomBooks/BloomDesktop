@@ -37,7 +37,6 @@ namespace Bloom.Workspace
     public partial class WorkspaceView : UserControl
     {
         private readonly WorkspaceModel _model;
-        private readonly CollectionSettingsDialog.Factory _settingsDialogFactory;
         private readonly SelectedTabAboutToChangeEvent _selectedTabAboutToChangeEvent;
         private readonly SelectedTabChangedEvent _selectedTabChangedEvent;
         private readonly LocalizationChangedEvent _localizationChangedEvent;
@@ -62,7 +61,6 @@ namespace Bloom.Workspace
         private WorkspaceTabSelection _tabSelection;
         private CollectionApi _collectionApi;
         private AudioRecording _audioRecording;
-        private CollectionSettingsApi _collectionSettingsApi;
         private NewCollectionWizardApi _newCollectionWizardApi;
 
         internal Browser MainBrowser => _mainBrowser;
@@ -80,7 +78,6 @@ namespace Bloom.Workspace
             CollectionTabView.Factory collectionsTabViewFactory,
             EditingView.Factory editingViewFactory,
             PublishView.Factory publishViewFactory,
-            CollectionSettingsDialog.Factory settingsDialogFactory,
             EditBookCommand editBookCommand,
             SelectedTabAboutToChangeEvent selectedTabAboutToChangeEvent,
             SelectedTabChangedEvent selectedTabChangedEvent,
@@ -97,14 +94,12 @@ namespace Bloom.Workspace
             WorkspaceApi workspaceApi,
             WorkspaceTabSelection tabSelection,
             AudioRecording audioRecording,
-            CollectionSettingsApi collectionSettingsApi,
             NewCollectionWizardApi newCollectionWizardApi,
             TeamCollectionApi teamCollectionApi
         )
         {
             Current = this;
             _model = model;
-            _settingsDialogFactory = settingsDialogFactory;
             _selectedTabAboutToChangeEvent = selectedTabAboutToChangeEvent;
             _selectedTabChangedEvent = selectedTabChangedEvent;
             _bookSelection = bookSelection;
@@ -118,7 +113,6 @@ namespace Bloom.Workspace
             appApi.WorkspaceView = this; // it needs to know, and there's some circularity involved in having factory pass it in
             workspaceApi.WorkspaceView = this; // and yet one more
             teamCollectionApi.WorkspaceView = this;
-            _collectionSettingsApi = collectionSettingsApi;
             _newCollectionWizardApi = newCollectionWizardApi;
 
             _collectionSettings = collectionSettings;
@@ -692,7 +686,25 @@ window.showWorkspaceInitializationFailure = function(message) {
             _webSocketServer.SendString("book-selection", "changed", result);
         }
 
-        string _tempBookInfoHtmlPath;
+        InMemoryHtmlFile _bookInfoHtmlFile;
+
+        /// <summary>
+        /// Make the page that the Collections tab shows for a book's ReadMe-xx.md. The server
+        /// serves it as if it were a file in the book's folder, so that the Markdown's relative
+        /// links, such as a picture in a template's ReadMeImages folder, find their files there.
+        /// </summary>
+        public static InMemoryHtmlFile MakeAboutBookHtmlFile(string mdPath, string bookFolderPath)
+        {
+            var html = string.Format(
+                "<html><head><meta charset=\"utf-8\"/></head><body>{0}</body></html>",
+                Markdig.Markdown.ToHtml(RobustFile.ReadAllText(mdPath))
+            );
+            return BloomServer.MakeInMemoryHtmlFileInFolder(
+                bookFolderPath,
+                Path.GetFileNameWithoutExtension(mdPath),
+                html
+            );
+        }
 
         public string GetCurrentSelectedBookInfo(bool forceNotSaveable = false)
         {
@@ -713,19 +725,12 @@ window.showWorkspaceInitializationFailure = function(message) {
                 }
                 else if (RobustFile.Exists(book.AboutBookMdPath))
                 {
-                    var mdContent = RobustFile.ReadAllText(book.AboutBookMdPath);
-                    var htmlContent = string.Format(
-                        "<html><head><meta charset=\"utf-8\"/></head><body>{0}</body></html>",
-                        Markdig.Markdown.ToHtml(mdContent)
-                    );
-                    if (_tempBookInfoHtmlPath != null && RobustFile.Exists(_tempBookInfoHtmlPath))
-                        RobustFile.Delete(_tempBookInfoHtmlPath);
-                    _tempBookInfoHtmlPath = Path.Combine(
-                        Path.GetTempPath(),
-                        Path.GetFileNameWithoutExtension(book.AboutBookMdPath) + ".html"
-                    );
-                    RobustFile.WriteAllText(_tempBookInfoHtmlPath, htmlContent);
-                    aboutBookInfoUrl = _tempBookInfoHtmlPath.ToLocalhost();
+                    var file = MakeAboutBookHtmlFile(book.AboutBookMdPath, book.FolderPath);
+                    // The same ReadMe gets the same address, which must stay served.
+                    if (_bookInfoHtmlFile != null && _bookInfoHtmlFile.Key != file.Key)
+                        _bookInfoHtmlFile.Dispose();
+                    _bookInfoHtmlFile = file;
+                    aboutBookInfoUrl = file.Key;
                 }
             }
 
@@ -748,13 +753,18 @@ window.showWorkspaceInitializationFailure = function(message) {
             return result;
         }
 
+        /// <summary>
+        /// Why a Team Collection member who is not an administrator may not change the collection's
+        /// settings, and who the administrators are, as plain text: the two parts are separated by a
+        /// blank line, which the dialogs that show it keep (white-space: pre-line).
+        /// </summary>
         public static string MustBeAdminMessage(CollectionSettings collectionSettings)
         {
             return LocalizationManager.GetString(
                     "TeamCollection.MustBeAdmin",
                     "You must be an administrator to change collection settings"
                 )
-                + "<br><br>"
+                + "\n\n"
                 + LocalizationManager.GetString(
                     "TeamCollection.AdministratorEmails",
                     "Administrator Emails:"
@@ -1069,10 +1079,9 @@ window.showWorkspaceInitializationFailure = function(message) {
         {
             _applicationUpdateCheckTimer.Enabled = false;
             if (
-                !Debugger.IsAttached
-                && Platform.IsWindows
+                Platform.IsWindows
                 && !InstallerSupport.SharedByAllUsers() // currently always false; see its comment
-                && !ApplicationUpdateSupport.IsDev
+                && ApplicationUpdateSupport.WhyThisBloomCannotUpdateItself() == null
             )
             {
                 ApplicationUpdateSupport.CheckForAVelopackUpdate(
@@ -1501,57 +1510,6 @@ window.showWorkspaceInitializationFailure = function(message) {
             OpenSpecificCollection(selectedPath);
         }
 
-        private CollectionSettingsDialog _currentlyOpenSettingsDialog;
-
-        public void OpenLegacySettingsDialog(
-            string tab = null,
-            bool forFixingEnterpriseSubscription = false
-        )
-        {
-            if (InvokeRequired)
-            {
-                SafeInvoke.Invoke(
-                    "OpenSettingsDialog",
-                    this,
-                    true,
-                    false,
-                    () => OpenLegacySettingsDialog(tab, forFixingEnterpriseSubscription)
-                );
-            }
-            else
-            {
-                if (_currentlyOpenSettingsDialog != null)
-                {
-                    _currentlyOpenSettingsDialog.SetDesiredTab(tab);
-                    return;
-                }
-
-                DialogResult result = DialogResult.Cancel;
-                if (!_tcManager.OkToEditCollectionSettings)
-                {
-                    BloomMessageBox.ShowInfo(MustBeAdminMessage(_collectionSettings));
-                }
-                else
-                {
-                    _collectionSettingsApi.PrepareToShowDialog();
-                    using (LegacyDpiDialogLauncher.EnterLegacyDpiScope())
-                    using (var dlg = _settingsDialogFactory())
-                    {
-                        dlg.FixingEnterpriseSubscriptionCode = forFixingEnterpriseSubscription;
-                        _currentlyOpenSettingsDialog = dlg;
-                        dlg.SetDesiredTab(tab);
-                        result = dlg.ShowDialog(this);
-                        _currentlyOpenSettingsDialog = null;
-                        CollectionSettingsApi.DialogClosed();
-                    }
-                }
-                if (result == DialogResult.Yes)
-                {
-                    Invoke(ReopenCurrentProject);
-                }
-            }
-        }
-
         /// <summary>
         /// Opens the React Collection Settings dialog (rendered by the workspace's App), on the
         /// page with the given key if there is one.
@@ -1571,23 +1529,6 @@ window.showWorkspaceInitializationFailure = function(message) {
         public void ReopenCollection()
         {
             Invoke(ReopenCurrentProject);
-        }
-
-        public void CheckForInvalidBranding()
-        {
-            if (_collectionSettings.InvalidBranding == null || _collectionSettings.IgnoreExpiration)
-                return;
-            // I'm not very happy with this, but the only place I could find to detect that we're opening a new project
-            // is too soon to bring up a dialog; it comes up before the main window is fully initialized, which can
-            // leave the main window in the wrong place. Waiting until idle gives a much better effect.
-            StartupScreenManager.AddStartupAction(
-                () =>
-                {
-                    OpenSettingsDialog("subscription");
-                },
-                shouldHideSplashScreen: true,
-                lowPriority: true
-            );
         }
 
         private static WorkspaceTab? GetWorkspaceTab(IBloomTabArea view)
@@ -1870,9 +1811,10 @@ window.showWorkspaceInitializationFailure = function(message) {
 
         private void CheckForUpdatesImpl()
         {
-            if (Debugger.IsAttached)
+            var whyNot = ApplicationUpdateSupport.WhyThisBloomCannotUpdateItself();
+            if (whyNot != null)
             {
-                MessageBox.Show(this, "Sorry, you cannot check for updates from the debugger.");
+                MessageBox.Show(this, whyNot);
             }
             // Currently dead: SharedByAllUsers is always false now (see its comment).
             else if (InstallerSupport.SharedByAllUsers())
@@ -1883,13 +1825,6 @@ window.showWorkspaceInitializationFailure = function(message) {
                         "CollectionTab.AdminManagesUpdates",
                         "Your system administrator manages Bloom updates for this computer."
                     )
-                );
-            }
-            else if (ApplicationUpdateSupport.IsDev)
-            {
-                MessageBox.Show(
-                    this,
-                    "Checking for updates is disabled on developer builds. No relevant channel."
                 );
             }
             else

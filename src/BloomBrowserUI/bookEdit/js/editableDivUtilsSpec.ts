@@ -227,6 +227,33 @@ describe("EditableDivUtils Tests", () => {
         expect(div.innerHTML).toEqual(ckEditorData);
     });
 
+    // The reader tools run doCkEditorCleanup whenever the text loses focus, which right-clicking
+    // an inline image does, and saving the page runs it too. The image's menu and toolbar hold
+    // the wrapper element.
+    it("doCkEditorCleanup keeps the live inline image wrappers", () => {
+        const div = document.createElement("div");
+        document.body.appendChild(div);
+        div.innerHTML =
+            '<div class="bloom-inlineImage bloom-inlineImageRight" contenteditable="false" data-bloom-inline-image-id="i1"><img src="new.png"></div><p>Cat​</p>';
+        const wrapper = div.querySelector(".bloom-inlineImage") as HTMLElement;
+        const ckEditorData =
+            '<div class="bloom-inlineImage bloom-inlineImageRight" contenteditable="false" data-bloom-inline-image-id="i1"><img src="old.png"></div><p>Cat</p>';
+        (div as HTMLElement & { bloomCkEditor?: object }).bloomCkEditor = {
+            getData: () => ckEditorData,
+        };
+        // sanity check the setup: the rewrite will happen
+        expect(div.innerHTML).not.toEqual(ckEditorData);
+
+        EditableDivUtils.doCkEditorCleanup([div as HTMLDivElement], false);
+
+        // The text came from CKEditor's data, so the rewrite did happen.
+        expect(div.querySelector("p")!.innerHTML).toBe("Cat");
+        expect(wrapper.isConnected).toBe(true);
+        expect(div.querySelectorAll(".bloom-inlineImage").length).toBe(1);
+        expect(div.querySelector("img")!.getAttribute("src")).toBe("new.png");
+        div.remove();
+    });
+
     // copyCkEditorDataToClone runs on every save gather of a page with a text box. These give the
     // live box a stand-in editor; without one the function returns early and none of it runs.
     const pageWithEditor = (liveHtml: string, editorData: string) => {
@@ -760,6 +787,143 @@ describe("EditableDivUtils Tests", () => {
 
         div.remove();
     });
+
+    // BL-17288: Chromium will not insert a typed character inside a grapheme cluster, so a
+    // Devanagari user replacing the second consonant of a conjunct depends on the split that
+    // Backspace leaves at the caret. Built from code points so no invisible character hides in
+    // the source.
+    const ii = String.fromCharCode(0x0908); // Devanagari letter II
+    const sha = String.fromCharCode(0x0936); // SHA
+    const virama = String.fromCharCode(0x094d);
+    const zwj = String.fromCharCode(0x200d);
+    const vowelSignAa = String.fromCharCode(0x093e);
+    const raIi = String.fromCharCode(0x0930, 0x0940); // RA, vowel sign II
+    const ya = String.fromCharCode(0x092f);
+    const raIiYa = raIi + ya;
+
+    it("the grapheme rules in use treat consonant + virama + consonant as one cluster", () => {
+        // Sanity check for the tests below: they mean nothing on a JavaScript engine whose
+        // Intl.Segmenter predates Unicode 15.1's conjunct rule (GB9c).
+        const clusters = Array.from(
+            new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(
+                ii + sha + virama + raIiYa,
+            ),
+            (s) => s.segment,
+        );
+        expect(clusters).toEqual([ii, sha + virama + raIi, ya]);
+    });
+
+    // Each moment is a split with the caret at it, as the reporter's keystrokes leave it; the
+    // caret can be expressed against either text node or against the paragraph itself.
+    const moments = [
+        {
+            moment: "after Backspace, before the virama is typed",
+            first: ii + sha,
+        },
+        {
+            moment: "after the virama, before the ZWJ",
+            first: ii + sha + virama,
+        },
+        {
+            moment: "after the virama and ZWJ, before the consonant",
+            first: ii + sha + virama + zwj,
+        },
+    ];
+    const caretPlacements = [
+        {
+            caretAt: "the end of the first node",
+            place: (p: HTMLElement, first: string) =>
+                document
+                    .getSelection()!
+                    .collapse(p.childNodes[0], first.length),
+        },
+        {
+            caretAt: "the start of the second node",
+            place: (p: HTMLElement) =>
+                document.getSelection()!.collapse(p.childNodes[1], 0),
+        },
+        {
+            caretAt: "the paragraph, between the nodes",
+            place: (p: HTMLElement) => document.getSelection()!.collapse(p, 1),
+        },
+    ];
+    it.each(
+        moments.flatMap((m) => caretPlacements.map((c) => ({ ...m, ...c }))),
+    )(
+        "mergeAdjacentTextNodes keeps a Devanagari split $moment, caret at $caretAt",
+        ({ first, place }) => {
+            const div = makeParagraphSplitByABookmark(
+                first + raIiYa,
+                first.length,
+            );
+            const p = div.firstChild as HTMLParagraphElement;
+            // sanity check the setup
+            expect(Array.from(p.childNodes, (n) => n.textContent)).toEqual([
+                first,
+                raIiYa,
+            ]);
+            place(p, first);
+
+            EditableDivUtils.mergeAdjacentTextNodes(div);
+
+            expect(Array.from(p.childNodes, (n) => n.textContent)).toEqual([
+                first,
+                raIiYa,
+            ]);
+            div.remove();
+        },
+    );
+
+    it("mergeAdjacentTextNodes merges a kept Devanagari split once the caret has moved on", () => {
+        const div = makeParagraphSplitByABookmark(
+            ii + sha + virama + raIiYa,
+            3,
+        );
+        const p = div.firstChild as HTMLParagraphElement;
+        // sanity check: with the caret at the split, it is kept
+        document.getSelection()!.collapse(p.childNodes[0], 3);
+        EditableDivUtils.mergeAdjacentTextNodes(div);
+        expect(p.childNodes.length).toBe(2);
+
+        document.getSelection()!.collapse(p.childNodes[1], raIiYa.length); // the end of the word
+
+        EditableDivUtils.mergeAdjacentTextNodes(div);
+
+        expect(p.childNodes.length).toBe(1);
+        expect(p.textContent).toBe(ii + sha + virama + raIiYa);
+        div.remove();
+    });
+
+    it.each([
+        {
+            // After a vowel sign, a virama cannot make the next consonant part of the
+            // cluster, so the caret will be at a boundary whatever is typed.
+            case: "a Devanagari split where no conjunct can form",
+            text: ii + sha + vowelSignAa + raIiYa,
+            caret: 3,
+        },
+        {
+            // The BL-16717 case: the split is in the middle of "ffl".
+            case: "a Latin ligature split",
+            text: "overfflow",
+            caret: 5,
+        },
+    ])(
+        "mergeAdjacentTextNodes still merges $case at the caret",
+        ({ text, caret }) => {
+            const div = makeParagraphSplitByABookmark(text, caret);
+            const p = div.firstChild as HTMLParagraphElement;
+            // sanity check the setup
+            expect(p.childNodes.length).toBe(2);
+            document.getSelection()!.collapse(p.childNodes[0], caret);
+
+            EditableDivUtils.mergeAdjacentTextNodes(div);
+
+            expect(p.childNodes.length).toBe(1);
+            expect(p.textContent).toBe(text);
+            div.remove();
+        },
+    );
 
     it("mergeAdjacentTextNodes leaves an already-normal paragraph alone", () => {
         const div = document.createElement("div");

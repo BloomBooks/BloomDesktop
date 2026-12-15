@@ -1,6 +1,9 @@
 import { get } from "../../../../utils/bloomApi";
 import ToolboxToolReactAdaptor from "../../toolboxToolReactAdaptor";
-import { isReaderToolEnabledOnCurrentPage } from "../readerToolPageState";
+import {
+    isBookAReader,
+    reconcilePageWithBookReaderKinds,
+} from "../bookReaderKinds";
 import { beginInitializeLeveledReaderTool } from "../readerTools";
 import { getTheOneReaderToolsModel } from "../readerToolsModel";
 import { removeReaderMarkup } from "../removeReaderMarkup";
@@ -79,8 +82,8 @@ export class LeveledReaderTool extends ToolboxToolReactAdaptor {
         });
     }
 
-    public configureElements(_container: HTMLElement) {
-        // Leveled reader makes use of the setup in this.setupReaderKeyAndFocusHandlers(container).
+    public configureElements(_boxes: JQuery) {
+        // Leveled reader makes use of the setup in this.setupReaderKeyAndFocusHandlers(boxes).
         // This would be the place to call it, but it is called by decodableReaderTool.tsx' configureElements().
         // And configureElements gets called for every tool, whether or not that tool is expanded,
         // so it always get initialized by decodableReaderTool.tsx, and we don't want to call it twice.
@@ -91,7 +94,8 @@ export class LeveledReaderTool extends ToolboxToolReactAdaptor {
     public newPageReady(): void {
         const model = getTheOneReaderToolsModel();
         model.clearWholeBookCache();
-        model.setMarkupType(isReaderToolEnabledOnCurrentPage(true) ? 2 : 0);
+        reconcilePageWithBookReaderKinds(model.levelNumber, model.stageNumber);
+        model.setMarkupType(isBookAReader(true) ? 2 : 0);
         model.updateControlContents();
         // usually updateMarkup will do this, unless we are coming from showTool
         model.doMarkup();
@@ -123,6 +127,5 @@ export class LeveledReaderTool extends ToolboxToolReactAdaptor {
     public showTool() {
         // change markup based on visible options
         getTheOneReaderToolsModel().setCkEditorLoaded(); // we don't call showTool until it is.
-        // Toggle render is handled in newPageReady(), where page reader classes are settled.
     }
 }

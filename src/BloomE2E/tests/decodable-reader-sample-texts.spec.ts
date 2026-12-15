@@ -7,11 +7,9 @@
 // where the conversion's real bugs have been. (BL-16607)
 
 import { expect, test } from "../fixtures/bloomTest";
-import { makeBookFromTemplate } from "../helpers/bookMaking";
 import {
     cancelReaderSetup,
     changeSavedReaderSettings,
-    enableDecodableReaderTool,
     getMatchingWords,
     getSampleTextFiles,
     isShowingNoSampleTextsMessage,
@@ -21,8 +19,9 @@ import {
     getSavedReaderSettings,
     setSampleTexts,
     setTypedSampleWords,
-    useKnownReaderStages,
+    makeDecodableBookWithKnownStages,
 } from "../helpers/readerSetup";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reader-sample-texts", languages: ["en"] },
@@ -31,9 +30,7 @@ test.use({
 test("builds a book with the Decodable Reader tool turned on, and known stages", async ({
     page,
 }) => {
-    await makeBookFromTemplate(page, "Basic Book");
-    await enableDecodableReaderTool(page);
-    await useKnownReaderStages(page);
+    await makeDecodableBookWithKnownStages(page);
 });
 
 // The old dialog listed files it could not read, with a reason. The React conversion dropped
@@ -129,7 +126,7 @@ test("the matching-words preview gains a sample-text word when its letter is tau
 
     await expect
         .poll(async () => (await getMatchingWords(page)).includes("art"), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "Teaching 't' never brought 'art' -- a word straight out of the sample text file -- into the preview.",
         })
@@ -167,7 +164,7 @@ test("sample words come from typed words, the Sample Texts folder, or both, incl
     await openReaderSetupTab(page, "stages");
     await expect
         .poll(async () => (await getMatchingWords(page)).includes("tré"), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "'tré', the only word in the Sample Texts folder, never reached the preview.",
         })
@@ -182,7 +179,7 @@ test("sample words come from typed words, the Sample Texts folder, or both, incl
     await openReaderSetupTab(page, "stages");
     await expect
         .poll(async () => (await getMatchingWords(page)).includes("tré"), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "'tré' is still in the preview after the Sample Texts folder was emptied.",
         })
@@ -206,7 +203,7 @@ test("sample words come from typed words, the Sample Texts folder, or both, incl
                 return words.includes("tré") && words.includes("été");
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "With words both typed and in the Sample Texts folder, the preview did not show one from each.",
             },

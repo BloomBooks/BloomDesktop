@@ -1,19 +1,32 @@
 import * as React from "react";
 import { css } from "@emotion/react";
 import { get } from "../utils/bloomApi";
-import { setToolboxEnabledHandler } from "../bookEdit/workspaceRoot";
+import {
+    editingDisabledCss,
+    editingDisabledProps,
+    prepareForPageLoad,
+    setToolboxEnabledHandler,
+    useEditingDisabled,
+} from "../bookEdit/workspaceRoot";
+import { createPageFrame, numberPageLoad } from "../bookEdit/js/pageFrame";
+import { takePageViewSettingsFromBloom } from "../bookEdit/js/pageViewSettings";
+import { AbovePageControls } from "../bookEdit/js/AbovePageControls";
 
 interface IEditFrameSources {
     pageListSrc: string;
     pageSrc: string;
     toolboxSrc: string;
     toolboxIsShowing?: boolean;
+    // The page view settings (the mode, and the zoom of each mode) that Bloom keeps for
+    // pageViewSettings.ts, as the JSON string that module gave it.
+    pageViewSettings: string;
 }
 
 const defaultEditFrameSources: IEditFrameSources = {
     pageListSrc: "about:blank",
     pageSrc: "about:blank",
     toolboxSrc: "/bloom/toolboxContent",
+    pageViewSettings: "",
 };
 
 export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
@@ -24,6 +37,10 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
     );
     const [toolboxIsShowing, setToolboxIsShowing] = React.useState(true);
     const [toolboxIsEnabled, setToolboxIsEnabled] = React.useState(true);
+    const editingDisabled = useEditingDisabled();
+    // The toolbox's show/hide toggle is disabled when the toolbox is, and while editing is: showing
+    // a hidden toolbox restarts its tool, which might, say, show image descriptions.
+    const toolboxToggleEnabled = toolboxIsEnabled && !editingDisabled;
 
     // Request edit-frame URLs from C# when edit mode becomes active so app.tsx controls iframe rendering.
     React.useEffect(() => {
@@ -36,10 +53,32 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                 typeof result.data === "string"
                     ? (JSON.parse(result.data) as IEditFrameSources)
                     : (result.data as IEditFrameSources);
+            // Before the page frame is created, since the page reads it as it loads.
+            takePageViewSettingsFromBloom(data.pageViewSettings);
             setSources(data);
             setToolboxIsShowing(data.toolboxIsShowing ?? true);
         });
     }, [props.active]);
+
+    // The page frame is created here, not rendered by React, because with all pages showing
+    // switchContentPage replaces it with a new frame on every page change (keeping the old one on
+    // screen until the new one is ready), and React must not own an element that other code
+    // removes. This effect keeps that frame showing sources.pageSrc, which changes when the Edit
+    // tab is (re)activated.
+    const pageFrameHost = React.useRef<HTMLDivElement>(null);
+    React.useEffect(() => {
+        prepareForPageLoad(sources.pageSrc);
+        let pageFrame = document.getElementById("page") as
+            | HTMLIFrameElement
+            | undefined;
+        if (pageFrame) {
+            pageFrame.src = sources.pageSrc;
+        } else {
+            pageFrame = createPageFrame(sources.pageSrc);
+            pageFrameHost.current!.appendChild(pageFrame);
+        }
+        numberPageLoad(pageFrame);
+    }, [sources.pageSrc]);
 
     React.useEffect(() => {
         // We will use this to disable and hide the toolbox when in Change Layout mode (BL-16069)
@@ -150,9 +189,9 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                     id="pure-toggle-right"
                     data-toggle="right"
                     checked={toolboxIsShowing}
-                    disabled={!toolboxIsEnabled}
+                    disabled={!toolboxToggleEnabled}
                     onChange={(event) => {
-                        if (!toolboxIsEnabled) {
+                        if (!toolboxToggleEnabled) {
                             return;
                         }
                         setToolboxIsShowing(event.currentTarget.checked);
@@ -160,16 +199,22 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                 />
                 <label
                     className={`pure-toggle-label${
-                        toolboxIsEnabled ? "" : " toolbox-disabled"
+                        toolboxToggleEnabled ? "" : " toolbox-disabled"
                     }`}
                     htmlFor="pure-toggle-right"
                     data-toggle-label="right"
-                    aria-disabled={!toolboxIsEnabled}
+                    aria-disabled={!toolboxToggleEnabled}
                 >
                     <span className="pure-toggle-icon" />
                 </label>
                 <nav className="pure-drawer" data-position="right">
-                    <div id="right">
+                    <div
+                        id="right"
+                        // The whole toolbox is for editing, so it is disabled (but left in view, so
+                        // the page doesn't move) while a game page is being played.
+                        {...editingDisabledProps(editingDisabled)}
+                        css={editingDisabledCss(editingDisabled)}
+                    >
                         <iframe
                             id="toolbox"
                             title="toolbox"
@@ -207,17 +252,25 @@ export const EditTabPane: React.FunctionComponent<{ active: boolean }> = (
                                         width: calc(100% - 205px);
                                         padding-left: 5px;
                                         height: 100%;
-                                        display: inline-block;
+                                        display: inline-flex;
+                                        flex-direction: column;
                                         vertical-align: top;
                                         box-sizing: border-box;
                                     `}
                                 >
-                                    <iframe
-                                        id="page"
-                                        title="page"
-                                        width="100%"
-                                        height="100%"
-                                        src={sources.pageSrc}
+                                    {/* The bar lines its controls up with the page by distances
+                                    the page measures from its frame's sides (pageEdgesForBar.ts),
+                                    so the bar and the frame must stay exactly as wide as each
+                                    other, one above the other. */}
+                                    <AbovePageControls />
+                                    <div
+                                        ref={pageFrameHost}
+                                        css={css`
+                                            position: relative;
+                                            width: 100%;
+                                            flex: 1 1 auto;
+                                            min-height: 0;
+                                        `}
                                     />
                                 </div>
                             </div>

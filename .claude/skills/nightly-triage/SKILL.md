@@ -17,13 +17,19 @@ attribution line.
 
 ## 1. Find the runs to look at
 
-Triage the run the developer names. When they name none, take the newest scheduled run:
+Triage the run the developer names. When they name none, take the newest nightly run. The
+Greenhouse Supervisor bot starts the nightly each night with `gh workflow run`, so a nightly run
+is a run of `nightly.yml` on master whose event is `workflow_dispatch` (or `schedule`, from before
+2026-12-02). `gh run list` takes one `--event` at most, so list without it and keep those two:
 
 ```
-gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --event schedule --limit 5 --json databaseId,createdAt,conclusion,headSha
+gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch master --limit 10 --json databaseId,createdAt,conclusion,headSha,attempt,event
 ```
 
-If it passed, say so and stop.
+A developer's own run of the workflow on master counts too. When it left a suite unticked, that
+suite's tests are missing from its results, so they neither fail nor pass there (step 7).
+
+If it passed, say so, close the cards that step 7 says to close, and stop.
 
 ## 2. For each failed run, name what failed
 
@@ -41,18 +47,31 @@ The log is large, so filter it:
 
 Ignore errors from passing suites, such as `AggregateError` stacks in the vitest output.
 
+Account for every job and every step that `--json jobs` shows as failed, not only the failed
+tests: a step that runs no test, such as a step of the report job, fails the nightly too. Each
+such failure gets a card like a failed test (steps 3 and 4), whose `**Test:**` line names the job
+and the step, or the summary (step 5) says in one line why it needs none.
+
 ## 3. Find each failure's card
 
-Every card's description has a `**Test:**` line naming each test it covers, as the spec file (or
-C# class) and the test's title. Search the tagged cards, closed ones included, for the test's
-title, then for its spec file or class:
+Every card has a `**Test:**` line naming each test it covers, as the spec file (or C# class) and
+the test's title. The line is usually in the description but can be in a comment, so read both;
+when a card has more than one `**Test:**` line, the newest one is the one that counts. Search the
+tagged cards, closed ones included, for the test's title, then for its spec file or class:
 
 ```
-/issues?query=tag:%20%7BNightly%20Failure%7D%20%22<words from the test title>%22&fields=idReadable,summary,description,customFields(name,value(name))
+/issues?query=tag:%20%7BNightly%20Failure%7D%20%22<words from the test title>%22&fields=idReadable,summary,description,comments(text,created),customFields(name,value(name))
 ```
 
 A failure that is not tied to one test (a whole suite crashed, a step's teardown failed) has a
-card whose `**Test:**` line names the suite or step; search for that.
+card whose `**Test:**` line names the suite, or the job and step; search for that.
+
+When the tagged search finds nothing, search all BL cards for the test's title and for its
+`[Test Case ID n]`, because a developer may have filed the failure as an ordinary bug. When an
+untagged card clearly covers the failure, use it instead of making a new card: tag it Nightly
+Failure (POST `{"id":"104-289"}` to `/issues/<id>/tags`), add the `**Test:**` line to its
+description after the attribution line if it has none, and comment on it as for "Seen again".
+Without the tag, the card stays out of the Greenhouse's fix order.
 
 Then decide which of these it is:
 
@@ -60,27 +79,60 @@ Then decide which of these it is:
 - **Same test, new symptom:** a card covers this test but it failed in a different way. Comment
   on the card with the new symptom. Make a new card only if the cause is clearly different.
 - **The fix did not hold:** the card is Closed. Comment that it failed again after the fix, and
-  set its State to **Incoming** so it is looked at again.
+  set its State to **Incoming** so it is looked at again. When step 7 closed the card, no fix was
+  made: say instead that it failed again after the nightlies that closed it passed.
 - **New:** no card covers it. Make one (step 4).
 
 One cause can break several tests at once; give them one card and list each test on its
 `**Test:**` line.
 
+**A card that had been accepted is accepted no longer.** A card can have been accepted as
+something to live with: its Bot Recommendation is "Live with for now", or its Kanban Board is
+"Issues We'll Live With for now". When you comment on, tag or reopen such a card because its
+failure failed the nightly (step 2), take the acceptance away, because a person sorting the board
+with the Card Sorter reads those fields and could park a card that is breaking the nightly. Clear
+Bot Recommendation, and when the card is on "Issues We'll Live With for now", move it to the
+current sprint of the Bloom Kanban board, read as for a new card (step 4). One POST to
+`/issues/<id>` does both; leave out the Kanban Board entry when the card is on another board:
+
+```
+{"customFields":[
+  {"name":"Bot Recommendation","$type":"SingleEnumIssueCustomField","value":null},
+  {"name":"Kanban Board","$type":"SingleVersionIssueCustomField","value":{"name":"<current sprint>"}}]}
+```
+
+Then add a sentence to the card's comment, such as: "It had been accepted as one to live with,
+but it now fails the nightly, so this triage cleared its Bot Recommendation and moved it to
+<current sprint>." A test that is marked to fail (`test.fail()`) and passed instead does not count
+here: leave that card's acceptance as it is.
+
 A first look means about one level down, no deeper. Usually that is the error and the trace,
-plus the screenshot or the Bloom log from the run's artifacts (`e2e-report`,
-`component-tester-traces`, `bloom-diagnostics`). `bloom-diagnostics` is uploaded on every run
-that reached the visual-regression suite, green ones included. It holds Bloom's own logs
-(`Log*.txt` from `%TEMP%\SIL\Bloom`, one per Bloom the e2e and visual-regression suites
-launched), the Windows application event log, and the hung-Bloom watchdog's samples. It does not
-hold anything from the C# tests: they point `TEMP` at a folder of their own, which the nightly
-does not upload.
+plus the screenshot or the Bloom log from the run's artifacts (`e2e-report-shard-<n>`,
+`component-tester-traces`, `bloom-diagnostics`, `e2e-bloom-logs-shard-<n>`). The e2e suite runs
+in shards (the e2e job's matrix in `nightly.yml` sets how many), each a job of its own
+("BloomE2E shard 1" and so on), so a failed e2e test's report and logs are in the artifacts of
+the shard that ran it. `bloom-diagnostics` is uploaded
+on every run that reached the visual-regression suite, green ones included. It holds Bloom's own
+logs (`Log*.txt` from `%TEMP%\SIL\Bloom`, one per Bloom the visual-regression suite launched),
+the Windows application event log, and the hung-Bloom watchdog's samples. Each shard's
+`e2e-bloom-logs-shard-<n>` holds the log of the last Bloom that shard launched, not one log per
+test, because each Bloom starts `Log.txt` afresh. Neither holds anything from the C# tests: they
+point `TEMP` at a folder of their own, which the nightly does not upload.
+
+A failed e2e test's own Bloom log is `test-results/<test folder>/bloom-log.txt` in
+`e2e-report-shard-<n>`, beside the `collection/` copy, the screenshot and the trace; read that
+one.
 
 ```
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>
 ```
 
-For a Playwright trace, unzip `trace.zip` and read its `test.trace` (test steps), `0-trace.trace`
-(console) and `0-trace.network` (API calls). Once a sentence or two describes the failure, stop
+A failed e2e test's folder in `e2e-report-shard-<n>` holds `api-timeline.txt`: the calls that
+Bloom's UI made to its API, in the order they started, with each request's body. When the order of
+those calls is what says whether the test or Bloom is wrong, read that first; for a trace without
+one, `node src/BloomE2E/scripts/apiTimeline.mjs <the test's folder>` prints the same. For the rest
+of a Playwright trace, unzip `trace.zip` and read its `test.trace` (test steps) and `0-trace.trace`
+(console). Once a sentence or two describes the failure, stop
 there. Delete the downloaded artifacts when you are done; they have deep paths, so on Windows use
 `rm -rf` from Git Bash.
 
@@ -128,7 +180,7 @@ Also look at any open PR that a card links, and say on the card when its state h
 
 A triage that found something ends with a very short summary, which goes in the thread of the
 nightly's own report in Slack's #bloom-team-developers, so the team sees that the night was
-looked at. When the Bloom bot runs this skill, its job posts the summary there. When a developer
+looked at. When a Greenhouse Worker runs this skill, the Greenhouse posts the summary there. When a developer
 runs it, put the summary in your report so the developer can post it. If the run passed, write no
 summary: the nightly's own report already says it passed.
 
@@ -146,7 +198,7 @@ plain.
 
 ## 6. Report
 
-Tell the developer what each run showed, and which cards you commented on, reopened or made.
+Tell the developer what each run showed, and which cards you commented on, reopened, made or closed.
 That high-level picture is the deliverable. For each new or unexplained failure, say plainly that
 its cause is still open. Whether and when to investigate it further is a separate decision, and
 it is the developer's.
@@ -155,13 +207,48 @@ Never present waiting to see whether a failure recurs as an option. A test that 
 code change to explain it is already flaky, and the no-flaky-tests rule in the root `AGENTS.md`
 applies from its first failure.
 
+## 7. Close a card whose test has passed since
+
+A card tagged Nightly Failure that is not resolved is closed when its test passed in every
+nightly after the last one that failed it or could not show a pass, and there is at
+least one such nightly, unless someone is at work on the card: it is In Progress, or a pull
+request that it links is open. When its `**Test:**` line (the newest one, in its description or a
+comment, as step 3 says) names several tests, every one of them
+must have passed in each of those nightlies. A nightly that cannot show a pass is no failure, so it
+does not reopen anything; it only means that the count of passing nightlies starts after it. Every
+earlier failure is already a comment on the card.
+
+A nightly passed a test only when all of these hold:
+
+- Its results name the test itself as passed. The results are uploaded on every run and kept 14
+  days: `e2e-junit-shard-<n>` for each BloomE2E shard, and `nightly-test-results` for the C#,
+  vitest, visual-regression and component tests (`TestResults.xml` and the `*-junit.xml` files).
+  The HTML report is uploaded only when a shard fails, so it is not where a pass is read. A test
+  that was skipped, left out of the run, or missing from its results did not pass, and a run that
+  succeeded does not count on its own. A nightly whose results have expired cannot show a pass.
+- The job that ran it finished on its own: in `gh run view <id> --json jobs`, its conclusion is
+  `success` or `failure`, not `cancelled` or `timed_out`, and its log does not show Playwright's
+  global time limit. A shard that was cut off still uploads pass entries for the tests that
+  finished, so the results file alone cannot show this.
+- That job was not rerun. GitHub keeps one run id across attempts, so a green rerun can hide a red
+  first attempt. Compare the job with the same job in `gh run view <id> --attempt 1 --json jobs`:
+  when its id is the same, it ran once, and the run counts however many times other jobs, such as
+  the report job, were rerun.
+- The test is not marked to fail (`test.fail()`) or to be skipped in the commit that the nightly
+  ran (its `headSha`). An expected failure shows no failure in the results, so it looks like a
+  pass there.
+
+Add a comment that names the run that failed and each later run in which the test passed, then
+set the card's State to **Closed**. When the test fails again, step 3 reopens the card.
+
 ## Limits
 
 - Make or reopen cards only for nightly failures, as above. Don't make branches or fixes without
   asking.
-- Don't close a card. A card closes through the usual review and testing of its fix.
+- Close a card only as step 7 says. Any other card closes through the usual review and testing of
+  its fix.
 - Don't dispatch a CI run.
 - Commit and push only as the developer directs.
-- Never treat "it passed on a rerun", or "it passed the next night", as an outcome, and never
-  recommend waiting for a failure to recur. The no-flaky-tests rule in the root `AGENTS.md`
-  applies.
+- Never treat "it passed on a rerun" as an outcome. Passing in the nightlies after a
+  failure closes a card only as step 7 says, and never recommend waiting for a failure to recur.
+  The no-flaky-tests rule in the root `AGENTS.md` applies.

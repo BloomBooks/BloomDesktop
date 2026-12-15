@@ -28,13 +28,12 @@ import {
     goToPage,
     makeBookFromTemplate,
     reloadPageBeingEdited,
-    setContentLanguages,
     type IBookPage,
 } from "../helpers/bookMaking";
 import {
+    clearCanvasElementSelection,
     deleteCanvasElement,
     dragCanvasElementCorner,
-    dragCanvasElementSide,
     dragPaletteItemOntoCanvas,
     getCanvasElementCount,
     getCanvasElementToolbarRect,
@@ -48,8 +47,10 @@ import {
     expectSameRect,
     kEdgeTolerance,
 } from "../helpers/geometry";
+import { pressCopyKeys, pressPasteKeys } from "../helpers/clipboard";
 import { chooseImageFile } from "../helpers/images";
 import { pressKey, pressKeyIn } from "../helpers/keys";
+import { realClick } from "../helpers/realClick";
 import {
     chooseSectionType,
     findEmptySection,
@@ -65,12 +66,12 @@ import {
     waitForPageCount,
 } from "../helpers/pageThumbnails";
 import {
+    addRowFromMenu,
     addRowFromMenuThenUndo,
     cell,
     cellTextBox,
     cellVideoBox,
     clickCell,
-    clickTableMenuCommand,
     dragAcrossCellText,
     dragBoundary,
     expectCellsTile,
@@ -83,10 +84,12 @@ import {
     getTableEditingMarkup,
     getTableShape,
     closeAnyMenu,
+    makeTableInCell,
     measureChrome,
     measureTable,
-    openTableMenu,
     rightClickCell,
+    selectTableElement,
+    toggleCellLanguageInCellMenu,
     setCellContentType,
     table,
     typeInCell,
@@ -102,6 +105,7 @@ import {
 } from "../helpers/videos";
 import { canUndo, clickUndoButton, undo } from "../helpers/undo";
 import { getZoom, setZoom, switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -141,6 +145,26 @@ function rowHeight(measurement: ITableMeasurement, row: number): number {
     return first.rect.height;
 }
 
+// Undo with `undoOnce` until the table is back to `rows` rows, or ten tries have not got it there.
+// CKEditor decides for itself how many snapshots some typing is worth, so the number of undos
+// that a row added before typing takes to reach is not fixed.
+async function undoUntilRows(
+    page: import("@playwright/test").Page,
+    rows: number,
+    undoOnce: () => Promise<void>,
+): Promise<void> {
+    for (let attempt = 0; attempt < 10; attempt++) {
+        if ((await getTableShape(page)).rows === rows) break;
+        await undoOnce();
+    }
+    await expect
+        .poll(async () => (await getTableShape(page)).rows, {
+            message:
+                "Undoing past the typing should have reached the row added before it.",
+        })
+        .toBe(rows);
+}
+
 // The pages and the book folder, all set by the first test.
 let sectionPage: IBookPage;
 let canvasPage: IBookPage;
@@ -154,7 +178,7 @@ test.describe("more ways to use a table", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Make a book and add a text page", async () => {
             bookFolder = await makeBookFromTemplate(page, "Basic Book");
             // A page whose layout a person is allowed to change; that is what offers the list of
@@ -235,9 +259,10 @@ test.describe("more ways to use a table", () => {
     });
 
     // A table has to fit the space its section gives it, and the section here has just lost half
-    // its width. The table library answers that on its own: a column's minimum width gives way to
-    // an equal share of the table when 60px each will not fit, and columns with widths in pixels
-    // shrink in proportion. See buildColumnTemplate in bloom-table's src/table-renderer.ts.
+    // its width. The table library answers that on its own: each column keeps a minimum width (an
+    // equal share of the table when the minimums will not all fit), and columns with widths in
+    // pixels share what the minimums leave in proportion. See buildTrackTemplate in bloom-table's
+    // src/table-renderer.ts.
     test("re-fits the table to a section that has been made narrower", async ({
         page,
     }) => {
@@ -477,14 +502,7 @@ test.describe("more ways to use a table", () => {
             "Add a row, so the table's history has something to undo",
             async () => {
                 const rowsBefore = (await getTableShape(page)).rows;
-                await clickCell(page, 0, 0);
-                await openTableMenu(page, "row", 0);
-                await clickTableMenuCommand(page, "Add Row Below");
-                await expect
-                    .poll(async () => (await getTableShape(page)).rows, {
-                        message: "Add Row Below should have added a row.",
-                    })
-                    .toBe(rowsBefore + 1);
+                await addRowFromMenu(page, "before Change Layout");
                 expect(
                     await tableCanUndo(),
                     "Sanity check: the table's history should hold the row just added.",
@@ -655,9 +673,11 @@ test.describe("more ways to use a table", () => {
 
         await step("Press Ctrl+C and Ctrl+V in the cell", async () => {
             // Ctrl+C then Ctrl+V with the caret in a cell copies and pastes text. What it must
-            // not do is copy and paste the canvas element the cell is in.
-            await pressKey(page, "Control+c");
-            await pressKey(page, "Control+v");
+            // not do is copy and paste the canvas element the cell is in. The keys reach the
+            // page's handlers, and the copy and the paste go through Bloom's clipboard, not the
+            // Windows one (helpers/clipboard.ts).
+            await pressCopyKeys(page);
+            await pressPasteKeys(page);
             expect(
                 await getCanvasElementCount(page),
                 "Ctrl+C and Ctrl+V with the caret in a cell should not copy the canvas element.",
@@ -752,16 +772,9 @@ test.describe("more ways to use a table", () => {
         page,
         step,
     }) => {
-        await step("Add a row from the row menu", async () => {
-            await clickCell(page, 0, 0);
-            await openTableMenu(page, "row", 1);
-            await clickTableMenuCommand(page, "Add Row Below");
-            await expect
-                .poll(async () => (await getTableShape(page)).rows, {
-                    message: "The row menu should have added a row.",
-                })
-                .toBe(3);
-        });
+        await step("Add a row from the row menu", () =>
+            addRowFromMenu(page, "below the second row", 1),
+        );
 
         await step("Type in the new row, key by key", async () => {
             // Key by key because CKEditor's undo stack is built from key events, and the quick
@@ -818,16 +831,9 @@ test.describe("more ways to use a table", () => {
             await typeInCellKeyByKey(page, 1, 0, "en", "Banana");
         });
 
-        await step("Add a row from the row menu", async () => {
-            await clickCell(page, 0, 0);
-            await openTableMenu(page, "row", 1);
-            await clickTableMenuCommand(page, "Add Row Below");
-            await expect
-                .poll(async () => (await getTableShape(page)).rows, {
-                    message: "The row menu should have added a row.",
-                })
-                .toBe(3);
-        });
+        await step("Add a row from the row menu", () =>
+            addRowFromMenu(page, "below the second row", 1),
+        );
 
         await step("Undo, and check the typing is still there", async () => {
             await undo(page);
@@ -860,6 +866,126 @@ test.describe("more ways to use a table", () => {
             .not.toBe("Banana");
     });
 
+    // The cases above undo through the Undo button's code. Ctrl+Z in a cell takes another route:
+    // CKEditor claims it there and knows nothing of the table's operations, so the page has to
+    // take the key first when the next undo is one (undo/undoKeys.ts in BloomBrowserUI), and the
+    // reader tools, which are not open here, must not say the key is theirs (BL-16900).
+    test("Ctrl+Z in a cell undoes a row that was added through the row menu", async ({
+        page,
+        step,
+    }) => {
+        await step("Add a row from the row menu", () =>
+            addRowFromMenu(page, "below the second row", 1),
+        );
+
+        await step("Press Ctrl+Z in a cell", async () => {
+            await pressKeyIn(
+                await cellTextBox(page, 0, 0, "en"),
+                "Control+z",
+                "the first cell's text box",
+            );
+            await expect
+                .poll(async () => (await getTableShape(page)).rows, {
+                    message:
+                        "Ctrl+Z in a cell should have taken the row back off.",
+                })
+                .toBe(2);
+        });
+    });
+
+    // The keyboard twin of "undoes the typing that came after the row, and then the row": Ctrl+Z
+    // has to leave the typing to CKEditor while it is the newer change, and reach the row after.
+    test("Ctrl+Z takes back typing in a new row before the row", async ({
+        page,
+        step,
+    }) => {
+        await step("Add a row from the row menu", () =>
+            addRowFromMenu(page, "below the second row", 1),
+        );
+        await step("Type in the new row, key by key", async () => {
+            await typeInCellKeyByKey(page, 2, 0, "en", "Cherry");
+        });
+
+        await step("Press Ctrl+Z in that cell", async () => {
+            await pressKeyIn(
+                await cellTextBox(page, 2, 0, "en"),
+                "Control+z",
+                "the new row's text box",
+            );
+            await expect
+                .poll(async () => getCellText(page, 2, 0, "en"), {
+                    message:
+                        "Ctrl+Z should have taken back the typing, the newer of the two changes.",
+                })
+                .not.toBe("Cherry");
+            expect(
+                (await getTableShape(page)).rows,
+                "Ctrl+Z took the row as well as the typing in it.",
+            ).toBe(3);
+        });
+
+        await step("Keep pressing Ctrl+Z, and check the row goes", () =>
+            undoUntilRows(page, 2, () => pressKey(page, "Control+z")),
+        );
+    });
+
+    // CKEditor's side of the undo decision used to ask only the cell with the focus, which had
+    // nothing to undo, so the row went with the text typed in it and could not be redone
+    // (BL-16900). Now the typing is undone where it was typed, from the keyboard or the button.
+    test("undoes typing in a new row before the row, though another cell has the focus", async ({
+        page,
+        step,
+    }) => {
+        await step("Add a row from the row menu", () =>
+            addRowFromMenu(page, "below the second row", 1),
+        );
+
+        await step(
+            "Type in the new row, click the first cell, press Ctrl+Z",
+            async () => {
+                await typeInCellKeyByKey(page, 2, 0, "en", "Cherry");
+                await pressKeyIn(
+                    await cellTextBox(page, 0, 0, "en"),
+                    "Control+z",
+                    "the first cell's text box",
+                );
+                await expect
+                    .poll(async () => getCellText(page, 2, 0, "en"), {
+                        message:
+                            "Ctrl+Z in another cell should have taken back the typing in the new row.",
+                    })
+                    .not.toBe("Cherry");
+                expect(
+                    (await getTableShape(page)).rows,
+                    "Ctrl+Z in another cell took the row away, with the text typed in it.",
+                ).toBe(3);
+            },
+        );
+
+        await step(
+            "Type in the new row again, click the first cell, click Undo",
+            async () => {
+                await typeInCellKeyByKey(page, 2, 0, "en", "Date");
+                await clickCell(page, 0, 0);
+                await clickUndoButton(page);
+                await expect
+                    .poll(async () => getCellText(page, 2, 0, "en"), {
+                        message:
+                            "The Undo button should have taken back the typing in the new row.",
+                    })
+                    .not.toBe("Date");
+                expect(
+                    (await getTableShape(page)).rows,
+                    "The Undo button took the row away, with the text typed in it.",
+                ).toBe(3);
+            },
+        );
+
+        await step("Undo until the row goes", () =>
+            undoUntilRows(page, 2, () => undo(page)),
+        );
+    });
+
     test("re-tiles the cells when the whole table is made wider", async ({
         page,
         step,
@@ -869,20 +995,29 @@ test.describe("more ways to use a table", () => {
             await chooseImageFile(page, IMAGE_FILE, await cell(page, 1, 1));
         });
 
-        await step("Drag the table's side handle outwards", async () => {
+        await step("Drag the table's corner sideways", async () => {
             await clickCell(page, 0, 0);
-            // The east side handle, which changes the width alone. The case that follows
-            // covers the corner, which changes width and height together.
-            const { before, after } = await dragCanvasElementSide(
+            // A table has no side handles, so dragging a corner sideways is how the width
+            // alone changes.
+            const rowHeightsBefore = (await getTableShape(page)).rowHeights;
+            const { before, after } = await dragCanvasElementCorner(
                 page,
-                "e",
+                "se",
                 60,
+                0,
             );
             expect(
                 after.width > before.width,
-                `Dragging the east handle out should have made the table wider, but it went ` +
-                    `from ${Math.round(before.width)} to ${Math.round(after.width)} wide.`,
+                `Dragging the bottom right corner sideways should have made the table wider, ` +
+                    `but it went from ${Math.round(before.width)} to ` +
+                    `${Math.round(after.width)} wide.`,
             ).toBe(true);
+            // The tests after this one are written for the row sizing that the tests before it
+            // left; only the corner case near the end of the file changes the height.
+            expect(
+                (await getTableShape(page)).rowHeights,
+                "Making the table wider should have left its row heights as they were.",
+            ).toEqual(rowHeightsBefore);
         });
 
         await step(
@@ -938,7 +1073,7 @@ test.describe("more ways to use a table", () => {
     });
 
     test("takes a video in a cell", async ({ page, step }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Turn a cell into a video cell", async () => {
             await setCellContentType(page, 1, 0, "video");
         });
@@ -969,17 +1104,7 @@ test.describe("more ways to use a table", () => {
 
     test("holds a table inside a cell", async ({ page, step }) => {
         await step("Turn a cell into a table", async () => {
-            await setCellContentType(page, 0, 1, "table");
-            await expect
-                .poll(async () => getTableCount(page), {
-                    message:
-                        "Choosing the table content type should have made a table inside the " +
-                        "cell.",
-                })
-                .toBe(2);
-            // The inner table comes second in the document, so it is table 1, and the library
-            // rather than Bloom is what attached it.
-            await waitForNestedTableAttached(page, 1);
+            await makeTableInCell(page, 0, 1);
         });
 
         await step("Check the inner table, and type in it", async () => {
@@ -1001,6 +1126,34 @@ test.describe("more ways to use a table", () => {
                     await getCellText(page, 0, 0, "en", 1),
                     "The inner table's text should survive the page being rebuilt.",
                 ).toBe("Inner");
+            },
+        );
+
+        // While the outer table is the table library's current one, it gives a single press
+        // inside the inner table to the outer cell, and only a double-click goes into the inner
+        // table. Bloom must not then put the caret in the inner cell's text itself, which it
+        // would do for a press on the text of any selected canvas element (BL-17269).
+        await step(
+            "Press once on the inner table's text, with the outer table current and selected",
+            async () => {
+                // A cell of the outer table makes the outer table the current one.
+                await clickCell(page, 0, 0);
+                // Then a press away from the table, so that the table is no longer being typed
+                // in, and a press on its corner to select it again.
+                await clearCanvasElementSelection(page);
+                await selectTableElement(page);
+                const innerBox = await cellTextBox(page, 0, 0, "en", 1);
+                await realClick(innerBox);
+                await expect(
+                    await cell(page, 0, 1),
+                    "A single press inside the inner table should select the outer cell that " +
+                        "holds it.",
+                ).toHaveClass(/\bcell--selected\b/, { timeout: slowed(5000) });
+                await expect(
+                    innerBox,
+                    "A single press inside the inner table should not put the caret in the " +
+                        "inner cell; that takes a double-click.",
+                ).not.toBeFocused();
             },
         );
     });
@@ -1045,16 +1198,17 @@ test.describe("more ways to use a table", () => {
         await closeAnyMenu(page);
     });
 
-    test("shows every content language in every text cell", async ({
+    test("shows a second language in a text cell when L2 is ticked in its Cell menu", async ({
         page,
         step,
     }) => {
-        await step("Turn on a second content language", async () => {
-            await setContentLanguages(page, ["en", "fr"]);
-            await waitForTableAttached(page);
+        await step("Tick L2 in the cell's menu", async () => {
+            // A new text cell shows L1 only; its other languages are chosen in the table's own
+            // menus (tables-cell-languages.spec.ts).
+            await toggleCellLanguageInCellMenu(page, 0, 0, "L2");
             expect(
                 await getCellLanguages(page, 0, 0),
-                "A text cell should show a box for each of the book's content languages.",
+                "A text cell with L2 ticked should show a box for L1 and one for L2.",
             ).toEqual(["en", "fr"]);
         });
 
@@ -1074,9 +1228,9 @@ test.describe("more ways to use a table", () => {
             ).toBe("Apple");
         });
 
-        await step("Go back to one content language", async () => {
-            await setContentLanguages(page, ["en"]);
-            await waitForTableAttached(page);
+        await step("Untick L2 again", async () => {
+            await toggleCellLanguageInCellMenu(page, 0, 0, "L2");
+            expect(await getCellLanguages(page, 0, 0)).toEqual(["en"]);
         });
     });
 
@@ -1085,7 +1239,7 @@ test.describe("more ways to use a table", () => {
         bloomApp,
         step,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         const sourcePage = await step(
             "Read the page that is about to be copied",
             async () => {
@@ -1133,7 +1287,6 @@ test.describe("more ways to use a table", () => {
         await step("Copy the page with the table on it", async () => {
             await selectBook(page, bookFolder);
             await switchTab(page, "edit");
-            await goToPage(page, canvasPage.id);
             await selectPage(page, canvasPage.id);
             await runPageMenuCommand(page, canvasPage.id, "Copy Page");
             // The page is on Bloom's clipboard once Paste Page is enabled.

@@ -335,6 +335,16 @@ namespace Bloom
                 {
                     if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead)
                         e.State = CoreWebView2PermissionState.Allow;
+                    // An e2e test that records a video asks for a fake camera (see
+                    // UseFakeCameraForE2eTests), and Chromium then has nothing to ask the user.
+                    else if (
+                        UseFakeCameraForE2eTests
+                        && (
+                            e.PermissionKind == CoreWebView2PermissionKind.Camera
+                            || e.PermissionKind == CoreWebView2PermissionKind.Microphone
+                        )
+                    )
+                        e.State = CoreWebView2PermissionState.Allow;
                     // An e2e run starts from a fresh browser profile, so the first thing the Sign
                     // Language tool does (ask for the camera) would put up WebView2's permission
                     // prompt, which no test can dismiss. Refuse, which is what happens on a machine
@@ -348,6 +358,7 @@ namespace Bloom
                     )
                         e.State = CoreWebView2PermissionState.Deny;
                 };
+                SlowComputerSimulation.RegisterWebView(_webview);
                 _readyToNavigate = true;
             };
         }
@@ -399,6 +410,84 @@ namespace Bloom
         private static string _uiLanguageOfThisRun;
         private static bool _alreadyOpenedAWebView2Instance;
 
+        /// <summary>
+        /// Write into Bloom's log the command line that the browser process behind
+        /// <paramref name="core"/> was started with: the switches Bloom passes, among them the
+        /// display scaling an e2e test asked for (DeviceScaleFactorSwitchForE2eTests), and any that
+        /// WebView2 adds of its own, so a failed test can show which of them the browser really got
+        /// (BL-17273). Called only under --e2e.
+        ///
+        /// The command line comes from Windows: Chromium's own Browser.getBrowserCommandLine
+        /// answers only a browser started with --enable-automation, which Bloom's is not.
+        /// </summary>
+        private static async void LogBrowserCommandLineForE2eTests(CoreWebView2 core)
+        {
+            try
+            {
+                var processId = (int)core.BrowserProcessId;
+                var commandLine = await Task.Run(() => MiscUtils.GetProcessCommandLine(processId));
+                Logger.WriteEvent(
+                    $"e2e: WebView2 browser process {processId} command line: {commandLine ?? "(none: the process has gone)"}"
+                );
+            }
+            catch (Exception e)
+            {
+                // This method is async void, so anything not caught here would surface as an
+                // error report, and a missing diagnostic is not worth one.
+                Logger.WriteEvent(
+                    $"e2e: could not read the WebView2 browser command line: {e.Message}"
+                );
+            }
+        }
+
+        /// <summary>
+        /// True only in an e2e run whose test records a video: the BloomE2E fixture sets
+        /// BLOOM_E2E_FAKE_CAMERA=1 for it, and the run's browsers then get a camera and microphone
+        /// that Chromium makes up. Read only under --e2e, so it changes nothing for a user.
+        /// </summary>
+        private static bool UseFakeCameraForE2eTests =>
+            Program.RunningE2eTests
+            && Environment.GetEnvironmentVariable("BLOOM_E2E_FAKE_CAMERA") == "1";
+
+        /// <summary>
+        /// The Chromium switch that makes an e2e run's browsers draw at the display scaling its test
+        /// asked for, or null when it asked for none. The BloomE2E fixture sets
+        /// BLOOM_E2E_DEVICE_SCALE_FACTOR (1.25 for Windows' 125%) for a test that draws at a
+        /// scaling of its own. Bloom passes the switch with its own browser arguments, not through
+        /// WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: on the nightly's GitHub runner, the switch set in
+        /// that variable did not appear on the browser's command line, while the switches that
+        /// Bloom passes did (BL-17273; why the runner drops it is not known). Read only under
+        /// --e2e, so it changes nothing for a user.
+        /// </summary>
+        private static string DeviceScaleFactorSwitchForE2eTests =>
+            Program.RunningE2eTests
+                ? DeviceScaleFactorSwitch(
+                    Environment.GetEnvironmentVariable("BLOOM_E2E_DEVICE_SCALE_FACTOR")
+                )
+                : null;
+
+        /// <summary>
+        /// Chromium's --force-device-scale-factor switch for <paramref name="scale"/>, written
+        /// the way Chromium reads it whatever the culture, or null when <paramref name="scale"/>
+        /// is empty or is not a positive number. Nothing else reaches the browser's command line.
+        /// </summary>
+        internal static string DeviceScaleFactorSwitch(string scale)
+        {
+            if (
+                !double.TryParse(
+                    scale,
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out var factor
+                )
+                || !(factor > 0)
+                || double.IsInfinity(factor)
+            )
+                return null;
+            return "--force-device-scale-factor="
+                + factor.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         static int dataFolderCounter = 0;
 
         // The one environment every browser of an e2e run shares, so the run has a single browser
@@ -449,7 +538,8 @@ namespace Bloom
         /// <summary>
         /// Works around a WebView2 bug (BL-16876) that truncates our content whenever the browser is
         /// hosted in one of the dialogs that LegacyDpiDialogLauncher shows under a SYSTEM_AWARE thread
-        /// DPI context (see that class, and WorkspaceView.OpenLegacySettingsDialog).
+        /// DPI context (see that class; the ones that host a browser are Configurator's ConfigurationDialog
+        /// and Program's LicenseDialog).
         ///
         /// WebView2 ties DPI awareness to the msedgewebview2.exe browser process, which inherits the
         /// awareness of the HWND that hosts it. Bloom's process is PerMonitorV2, so a browser created for
@@ -620,6 +710,17 @@ namespace Bloom
                 // (seen as flaky BookUploadAndDownloadTests upload failures on agents also running Bloom automation).
                 additionalBrowserArgs += $" --remote-debugging-port={RemoteDebuggingPort.Value} "; // allow external inspector connect
             }
+            if (UseFakeCameraForE2eTests)
+            {
+                // Chromium makes up a camera and a microphone, and answers their permission
+                // prompts itself. The same for every browser of the run, since it depends only on
+                // how this Bloom was started.
+                additionalBrowserArgs +=
+                    " --use-fake-device-for-media-stream --use-fake-ui-for-media-stream";
+            }
+            var deviceScaleFactorSwitch = DeviceScaleFactorSwitchForE2eTests;
+            if (deviceScaleFactorSwitch != null)
+                additionalBrowserArgs += " " + deviceScaleFactorSwitch;
             if (featuresToDisable.Count > 0)
                 additionalBrowserArgs +=
                     " --disable-features=" + string.Join(",", featuresToDisable);
@@ -703,6 +804,7 @@ namespace Bloom
             // never appeared.
             if (env == null && Program.RunningE2eTests && Program.RunningOnUiThread)
                 env = _environmentForE2eTests;
+            var madeEnvironmentForE2eTests = false;
             if (env == null)
             {
                 string dataFolder;
@@ -731,9 +833,15 @@ namespace Bloom
                     && Program.RunningOnUiThread
                     && RemoteDebuggingPort.HasValue
                 )
+                {
                     _environmentForE2eTests = env;
+                    madeEnvironmentForE2eTests = true;
+                }
             }
             await _webview.EnsureCoreWebView2Async(env);
+            // The browser process that the e2e run's tests attach to has just started.
+            if (madeEnvironmentForE2eTests)
+                LogBrowserCommandLineForE2eTests(_webview.CoreWebView2);
             // WebView2 has now created its host window, which is where it gets the size wrong
             // (BL-16876), so correct it. In practice this one call is enough: once the host window
             // has the right size, WebView2's own resizing keeps it that way.

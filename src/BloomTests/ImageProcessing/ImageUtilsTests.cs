@@ -8,12 +8,14 @@ using System.Text.RegularExpressions;
 using Bloom;
 using Bloom.Book;
 using Bloom.Collection;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.SafeXml;
 using NUnit.Framework;
 using SIL.IO;
 using SIL.TestUtilities;
 using SIL.Windows.Forms.ImageToolbox;
+using Metadata = SIL.Windows.Forms.ClearShare.Metadata;
 
 namespace BloomTests.ImageProcessing
 {
@@ -379,6 +381,223 @@ namespace BloomTests.ImageProcessing
         public void ProcessAndSaveImageIntoFolder_OneColor_SavesAsPng()
         {
             ProcessAndSaveImageIntoFolder_AndTestResults("bird.png", ImageFormat.Png);
+        }
+
+        /// <summary>
+        /// Every way of putting a picture into a book goes through ProcessAndSaveImageIntoFolder (the AI
+        /// image editor's save calls it directly, not through ChangePicture), so the log line that says
+        /// what picture went in is written there.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_LogsThePictureSaved()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests picture log source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests picture log dest"))
+            {
+                using (var picture = new Bitmap(30, 20))
+                    picture.Save(src.Combine("drawing.png"), ImageFormat.Png);
+                var sourceBytes = new FileInfo(src.Combine("drawing.png")).Length;
+                SIL.Reporting.Logger.Init();
+                try
+                {
+                    string fileName;
+                    using (var image = PalasoImage.FromFileRobustly(src.Combine("drawing.png")))
+                        fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                            image,
+                            dest.Path,
+                            false
+                        );
+                    Assert.That(
+                        File.Exists(dest.Combine(fileName)),
+                        "sanity check: the picture should be in the book's folder"
+                    );
+                    var savedBytes = new FileInfo(dest.Combine(fileName)).Length;
+
+                    Assert.That(
+                        SIL.Reporting.Logger.LogText,
+                        Does.Match(
+                            $@"Picture saved into book: drawing\.png \({sourceBytes} bytes\), "
+                                + $@"30x20 pixels, saved as {Regex.Escape(fileName)} "
+                                + $@"\({savedBytes} bytes\) in \d+ ms"
+                        )
+                    );
+                }
+                finally
+                {
+                    SIL.Reporting.Logger.ShutDown();
+                }
+            }
+        }
+
+        /// <summary>
+        /// While the Freeze Doctor's record of a picture is open, ProcessAndSaveImageIntoFolder adds the
+        /// copy it saved in the book; the record is finished only when the work on the picture ends.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_RecordsTheBookCopyForTheFreezeDoctor()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests doctor picture source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests doctor picture dest"))
+            {
+                var sourcePath = src.Combine("drawing.png");
+                using (var picture = new Bitmap(30, 20))
+                    picture.Save(sourcePath, ImageFormat.Png);
+
+                string fileName;
+                using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
+                {
+                    using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                        fileName = ImageUtils.ProcessAndSaveImageIntoFolder(
+                            image,
+                            dest.Path,
+                            false
+                        );
+                    var whileWorking = FreezeDoctorSupport.RecentPicture;
+                    Assert.That(whileWorking.SourcePath, Is.EqualTo(sourcePath));
+                    Assert.That(whileWorking.BookCopyPath, Is.EqualTo(dest.Combine(fileName)));
+                    Assert.That(whileWorking.FinishedAtUtc, Is.Null);
+                }
+
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded.BookCopyPath, Is.EqualTo(dest.Combine(fileName)));
+                Assert.That(recorded.FinishedAtUtc, Is.GreaterThanOrEqualTo(recorded.StartedAtUtc));
+            }
+        }
+
+        /// <summary>
+        /// When processing a picture fails, the record says that Bloom finished with it, and that it saved
+        /// no copy in the book.
+        /// </summary>
+        [Test]
+        public void ProcessAndSaveImageIntoFolder_Fails_RecordsThePictureAsFinishedWithNoCopy()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests doctor failed source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests doctor failed dest"))
+            {
+                var sourcePath = src.Combine("broken.png");
+                using (var picture = new Bitmap(30, 20))
+                    picture.Save(sourcePath, ImageFormat.Png);
+
+                using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
+                using (var image = PalasoImage.FromFileRobustly(sourcePath))
+                {
+                    // With its file gone, copying the picture into the book fails.
+                    File.Delete(sourcePath);
+                    Assert.Catch(() =>
+                        ImageUtils.ProcessAndSaveImageIntoFolder(image, dest.Path, false)
+                    );
+                }
+
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded.SourcePath, Is.EqualTo(sourcePath));
+                Assert.That(recorded.FinishedAtUtc, Is.Not.Null);
+                Assert.That(recorded.BookCopyPath, Is.Null);
+            }
+        }
+
+        /// <summary>
+        /// WorkingOnPicture records the chosen file as soon as it is opened, before Bloom has read the
+        /// picture at all, so a picture that hangs Bloom while it is decoded is still on record.
+        /// </summary>
+        [Test]
+        public void WorkingOnPicture_RecordsThePictureBeforeBloomReadsIt()
+        {
+            var before = DateTimeOffset.UtcNow;
+            using (FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\huge.tif"))
+            {
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded.SourcePath, Is.EqualTo(@"C:\pictures\huge.tif"));
+                Assert.That(recorded.StartedAtUtc, Is.GreaterThanOrEqualTo(before));
+                Assert.That(recorded.BookCopyPath, Is.Null);
+                Assert.That(recorded.FinishedAtUtc, Is.Null);
+            }
+            Assert.That(FreezeDoctorSupport.RecentPicture.FinishedAtUtc, Is.Not.Null);
+        }
+
+        /// <summary>
+        /// A save reported after the work on the picture has finished, or a second finish, leaves the
+        /// record alone: it belongs to some other work, or to none.
+        /// </summary>
+        [Test]
+        public void WorkingOnPicture_AfterItEnds_LaterNotesChangeNothing()
+        {
+            var work = FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\bird.png");
+            work.Dispose();
+            var finished = FreezeDoctorSupport.RecentPicture;
+            Assert.That(finished.FinishedAtUtc, Is.Not.Null, "sanity check: the work has finished");
+
+            FreezeDoctorSupport.NotePictureSavedAs(@"C:\book\elsewhere.png");
+            work.Dispose();
+
+            Assert.That(FreezeDoctorSupport.RecentPicture, Is.EqualTo(finished));
+        }
+
+        /// <summary>
+        /// When a second picture's work begins before the first one's ends, the first one ending does
+        /// not mark the second as finished.
+        /// </summary>
+        [Test]
+        public void WorkingOnPicture_AnOlderWorkEnding_DoesNotFinishTheNewerPicture()
+        {
+            var older = FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\first.png");
+            using (FreezeDoctorSupport.WorkingOnPicture(@"C:\pictures\second.png"))
+            {
+                older.Dispose();
+                var recorded = FreezeDoctorSupport.RecentPicture;
+                Assert.That(recorded.SourcePath, Is.EqualTo(@"C:\pictures\second.png"));
+                Assert.That(recorded.FinishedAtUtc, Is.Null);
+            }
+        }
+
+        /// <summary>
+        /// A GIF goes into the book as a byte-for-byte copy, which the Freeze Doctor's record names as
+        /// the book's copy.
+        /// </summary>
+        [Test]
+        public void CopyGifIntoBookFolder_CopiesItAndRecordsTheCopy()
+        {
+            using (var src = new TemporaryFolder("ImageUtilsTests gif source"))
+            using (var dest = new TemporaryFolder("ImageUtilsTests gif dest"))
+            {
+                var sourcePath = src.Combine("dance.gif");
+                File.WriteAllBytes(sourcePath, new byte[] { 0x47, 0x49, 0x46, 0x38, 1, 2, 3 });
+
+                string name;
+                using (FreezeDoctorSupport.WorkingOnPicture(sourcePath))
+                    name = ImageUtils.CopyGifIntoBookFolder(sourcePath, dest.Path);
+
+                Assert.That(
+                    File.ReadAllBytes(dest.Combine(name)),
+                    Is.EqualTo(File.ReadAllBytes(sourcePath))
+                );
+                Assert.That(
+                    FreezeDoctorSupport.RecentPicture.BookCopyPath,
+                    Is.EqualTo(dest.Combine(name))
+                );
+            }
+        }
+
+        /// <summary>A picture that came from no file is described as having no source file.</summary>
+        [Test]
+        public void DescribePictureSaved_PictureWithNoFile_SaysItHasNoSourceFile()
+        {
+            using (var dest = new TemporaryFolder("ImageUtilsTests picture log dest"))
+            {
+                var line = ImageUtils.DescribePictureSaved(
+                    null,
+                    new Size(7, 3),
+                    dest.Combine("image.png"),
+                    TimeSpan.FromMilliseconds(20)
+                );
+
+                Assert.That(
+                    line,
+                    Is.EqualTo(
+                        "Picture saved into book: a picture with no source file, 7x3 pixels, "
+                            + "saved as image.png (file not found) in 20 ms"
+                    )
+                );
+            }
         }
 
         private static void ProcessAndSaveImageIntoFolder_AndTestResults(
@@ -1176,6 +1395,168 @@ namespace BloomTests.ImageProcessing
             }
         }
 
+        /// <summary>
+        /// BL-17093: right after a photo is pasted, something (antivirus, a thumbnailer, another
+        /// reader) may still have the new file open for a few seconds. Saving the copyright and
+        /// license into it then must wait for the file to be free, not fail and call it corrupt.
+        /// </summary>
+        [Test]
+        public void SaveImageMetadataIfNeeded_FileBrieflyHeldOpenByAnotherReader_WaitsAndSaves()
+        {
+            AssertSaveWaitsForFileHeldOpenBriefly(
+                (imagePath, copyright) =>
+                    ImageUtils.SaveImageMetadataIfNeeded(
+                        new Metadata { CopyrightNotice = copyright },
+                        Path.GetDirectoryName(imagePath),
+                        Path.GetFileName(imagePath)
+                    )
+            );
+        }
+
+        /// <summary>
+        /// BL-17093: pasting a picture writes its metadata into the new file in the book folder
+        /// a moment after Bloom creates it, which is just when antivirus may be scanning it. That
+        /// write must also wait for the file to be free.
+        /// </summary>
+        [Test]
+        public void SaveImageMetadata_FileBrieflyHeldOpenByAnotherReader_WaitsAndSaves()
+        {
+            AssertSaveWaitsForFileHeldOpenBriefly(
+                (imagePath, copyright) =>
+                {
+                    using (var image = PalasoImage.FromFileRobustly(imagePath))
+                    {
+                        image.Metadata.CopyrightNotice = copyright;
+                        ImageUtils.SaveImageMetadata(image, imagePath);
+                    }
+                }
+            );
+        }
+
+        /// <summary>
+        /// BL-17093: cropping, rotating and trimming a picture copy its credits into a file
+        /// Bloom has just written, which antivirus may still be scanning. Rather than silently
+        /// dropping the credits, the copy must wait for the file to be free.
+        /// </summary>
+        [Test]
+        public void CopyCoreMetadata_DestinationBrieflyHeldOpenByAnotherReader_WaitsAndCopies()
+        {
+            AssertSaveWaitsForFileHeldOpenBriefly(
+                (imagePath, copyright) =>
+                {
+                    // The reader only blocks writing, so the destination can serve as the source's
+                    // starting point.
+                    var sourcePath = Path.Combine(Path.GetDirectoryName(imagePath), "source.jpg");
+                    RobustFile.Copy(imagePath, sourcePath);
+                    new Metadata { CopyrightNotice = copyright }.Write(sourcePath);
+                    ImageUtils.CopyCoreMetadata(sourcePath, imagePath);
+                }
+            );
+        }
+
+        /// <summary>
+        /// Copy a test image into a temporary folder and call save(imagePath, copyright) while
+        /// another reader holds the image open for four seconds: longer than libpalaso's own
+        /// retries (about two seconds) but only a few seconds in all, as a virus scan of a fresh
+        /// photo might. The save must succeed and leave the copyright in the file.
+        /// </summary>
+        private static void AssertSaveWaitsForFileHeldOpenBriefly(Action<string, string> save)
+        {
+            using (var folder = new TemporaryFolder("SaveImageMetadataWhileFileHeldOpen"))
+            {
+                var imagePath = CopyTestImageTo(folder, kPastedImageName);
+                const string copyright = "Copyright © 2026 BL-17093 Test";
+                Assert.That(
+                    Metadata.FromFile(imagePath).CopyrightNotice,
+                    Is.Not.EqualTo(copyright),
+                    "The test image should not start out with the copyright this test saves"
+                );
+
+                var reader = new FileStream(
+                    imagePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read
+                );
+                var releaseReader = System.Threading.Tasks.Task.Run(() =>
+                {
+                    System.Threading.Thread.Sleep(4000);
+                    reader.Dispose();
+                });
+                try
+                {
+                    save(imagePath, copyright);
+                }
+                finally
+                {
+                    releaseReader.Wait();
+                }
+
+                Assert.That(Metadata.FromFile(imagePath).CopyrightNotice, Is.EqualTo(copyright));
+            }
+        }
+
+        /// <summary>
+        /// BL-17093: when something keeps the file open for longer than Bloom waits, the save
+        /// fails, and the failure must be recognizable as the file being in use, so that the user
+        /// can be told that rather than that the file may be corrupt.
+        /// </summary>
+        [Test]
+        public void SaveImageMetadataIfNeeded_FileHeldOpenThroughout_FailsWithFileInUseError()
+        {
+            using (var folder = new TemporaryFolder("SaveImageMetadataWhileFileHeldOpenThroughout"))
+            {
+                var imagePath = CopyTestImageTo(folder, kPastedImageName);
+                var metadata = new Metadata { CopyrightNotice = "Copyright © 2026 BL-17093 Test" };
+
+                Exception error;
+                using (new FileStream(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    error = Assert.Catch(
+                        () =>
+                            ImageUtils.SaveImageMetadataIfNeeded(
+                                metadata,
+                                folder.Path,
+                                kPastedImageName
+                            ),
+                        "The save should fail while the file is held open"
+                    );
+                }
+
+                Assert.That(
+                    RobustFileIO.IsFileInUseError(error),
+                    Is.True,
+                    "The failure should be recognized as the file being in use: " + error
+                );
+            }
+        }
+
+        [Test]
+        public void IsFileInUseError_OtherFailures_False()
+        {
+            Assert.That(RobustFileIO.IsFileInUseError(new IOException("disk full")), Is.False);
+            Assert.That(
+                RobustFileIO.IsFileInUseError(new InvalidOperationException("other")),
+                Is.False
+            );
+        }
+
+        private const string kPastedImageName = "pasted.jpg";
+
+        /// <summary>
+        /// Copy the man.jpg test image into folder under fileName and return its path.
+        /// </summary>
+        private static string CopyTestImageTo(TemporaryFolder folder, string fileName)
+        {
+            var source = FileLocationUtilities.GetFileDistributedWithApplication(
+                _pathToTestImages,
+                "man.jpg"
+            );
+            var imagePath = Path.Combine(folder.Path, fileName);
+            RobustFile.Copy(source, imagePath);
+            return imagePath;
+        }
+
         [TestCase("myFolder", "myFile.png")]
         [TestCase("மரியாதை ராமன் கதைகள்", "テスト画像.png")]
         public void TryGetImageSize_NonAsciiFilePath_GetsSize(string folderName, string fileName)
@@ -1340,14 +1721,16 @@ namespace BloomTests.ImageProcessing
             string src,
             string ceStyle,
             string imgStyle = null,
-            bool background = false
+            bool background = false,
+            string dataBook = null
         )
         {
             var backgroundString = background ? " bloom-backgroundImage" : "";
             var imgStyleString = imgStyle == null ? "" : $"style=\"{imgStyle}\"";
+            var dataBookString = dataBook == null ? "" : $"data-book=\"{dataBook}\"";
             return $"<div class=\"bloom-canvas-element{backgroundString}\" style=\"{ceStyle}\" data-bubble=\"{{`version`:`1.0`,`style`:`none`,`tails`:[],`level`:4,`backgroundColors`:[`transparent`],`shadowOffset`:0}}\">"
                 + $"  <div tabindex=\"0\" class=\"bloom-imageContainer bloom-leadingElement\">"
-                + $"      <img id=\"{imgId}\" src=\"{src}\" {imgStyleString} />"
+                + $"      <img id=\"{imgId}\" src=\"{src}\" {imgStyleString} {dataBookString} />"
                 + $"  </div>"
                 + $"</div>";
         }

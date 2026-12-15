@@ -1,5 +1,11 @@
-import { describe, it, expect, vi } from "vitest";
-import { addRow, getTableInfo, setupContentsOfCell } from "bloom-table";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
+import {
+    addRow,
+    getTableInfo,
+    setGetLocalizations,
+    setupContentsOfCell,
+} from "bloom-table";
+import { getLocalizations } from "../../lib/localizationManager/getLocalizations";
 // A new video cell asks the server to put the video placeholder in the book
 // folder; there is no server here, and the call is also what proves the wiring
 // ran.
@@ -17,10 +23,36 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
 // directly, so the mock above does not catch it. With no server here each request fails a
 // moment later and logs; when that lands after vitest has torn this file's environment down,
 // vitest fails the whole run although every test passed. Nothing here is about long-press.
-vi.mock("./bloomEditing", async (importOriginal) => ({
-    ...((await importOriginal()) as object),
+vi.mock("./longPressSetup", () => ({
     activateLongPressFor: () => {},
 }));
+// SetupTableEditing hands the library Bloom's getLocalizations, which asks the
+// server. Mocked, the library keeps its English, and the SetupTableEditing test
+// below can see what it was handed.
+vi.mock("bloom-table", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("bloom-table")>()),
+    setGetLocalizations: vi.fn(() => Promise.resolve()),
+}));
+
+// The tests of cell resizing below need to know when a table takes and releases its delay, which
+// the register cannot show: the CKEditor stand-in never reports an editor ready, so the register
+// never empties here.
+const tableDelayChanges = vi.hoisted(() => [] as string[]);
+vi.mock("./pageContentDelays", async (importOriginal) => {
+    const original =
+        (await importOriginal()) as typeof import("./pageContentDelays");
+    return {
+        ...original,
+        addRequestPageContentDelay: (id: string) => {
+            if (id === "tableOverflowCheck") tableDelayChanges.push("taken");
+            original.addRequestPageContentDelay(id);
+        },
+        removeRequestPageContentDelay: (id: string) => {
+            if (id === "tableOverflowCheck") tableDelayChanges.push("released");
+            original.removeRequestPageContentDelay(id);
+        },
+    };
+});
 
 import {
     AttachNewTable,
@@ -29,11 +61,19 @@ import {
     TeardownTableEditing,
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
+import OverflowChecker from "../OverflowChecker/OverflowChecker";
+
+// Every table operation checks the table's text for overflow, and that check needs the canvas
+// element manager, which no test here sets up. Nothing here is about overflow.
+vi.spyOn(OverflowChecker, "AdjustSizeOrMarkOverflowOfAll").mockImplementation(
+    () => {},
+);
 
 // GetSettings is injected into the page by RuntimeInformationInjector (C#). The
-// text cell template needs the language new text boxes use.
+// text cell template needs the collection's first language and the toolbar's first.
 (globalThis as unknown as { GetSettings: unknown }).GetSettings = () => ({
     languageForNewTextBoxes: "xyz",
+    collectionLanguage1: "xyz",
 });
 
 // CKEditor is loaded into the real editing page by a script tag, and
@@ -51,6 +91,32 @@ import {
         ui: { addButton: () => {} },
     }),
 };
+
+describe("SetupTableEditing", () => {
+    it("hands the library Bloom's getLocalizations once, when a page has tables", () => {
+        const page = document.createElement("div");
+        document.body.appendChild(page);
+        SetupTableEditing(page);
+        // A page without tables does not ask for the table's translations.
+        expect(setGetLocalizations).not.toHaveBeenCalled();
+
+        for (let i = 0; i < 2; i++) {
+            const tableDiv = document.createElement("div");
+            tableDiv.classList.add("bloom-table");
+            page.appendChild(tableDiv);
+        }
+        SetupTableEditing(page);
+        // A second setup on the same page, as when a canvas element is added,
+        // must not ask again.
+        SetupTableEditing(page);
+
+        expect(setGetLocalizations).toHaveBeenCalledExactlyOnceWith(
+            getLocalizations,
+        );
+        TeardownTableEditing(page);
+        page.remove();
+    });
+});
 
 describe("AttachNewTableThatFillsItsSpace", () => {
     it("gives every row and column the growing size", () => {
@@ -128,7 +194,7 @@ describe("cells the library builds after the page has loaded", () => {
         TeardownTableEditing(document.body);
     });
 
-    it("include the cells of a nested table, which the library attaches itself", () => {
+    it("include the cells of a nested table, which the library attaches itself", async () => {
         document.body.innerHTML = "";
         const tableDiv = document.createElement("div");
         tableDiv.classList.add("bloom-table");
@@ -150,6 +216,8 @@ describe("cells the library builds after the page has loaded", () => {
                 detail: { cell: hostCell, contentType: "table" },
             }),
         );
+        // The cells an operation announces are wired together at the end of the task.
+        await Promise.resolve();
 
         expect(
             nested.querySelectorAll(".bloom-editable[contenteditable='true']")
@@ -166,7 +234,7 @@ describe("cells the library builds after the page has loaded", () => {
 });
 
 describe("video cells", () => {
-    it("hold Bloom's own video container, wired for editing", () => {
+    it("hold Bloom's own video container, wired for editing", async () => {
         document.body.innerHTML = "";
         postMock.mockClear();
         const tableDiv = document.createElement("div");
@@ -182,6 +250,8 @@ describe("video cells", () => {
 
         // What picking Video in the cell menu does.
         setupContentsOfCell(cell, "video");
+        // The cells an operation announces are wired together at the end of the task.
+        await Promise.resolve();
 
         expect(cell.dataset.contentType).toBe("video");
         // The library's own template would put a bare <video> here, which none
@@ -260,5 +330,162 @@ describe("removeTableEditingMarkupFromClone", () => {
         expect(page.outerHTML).toContain('data-column-widths="fill"');
         expect(page.outerHTML).toContain("color: green");
         expect(page.outerHTML).toContain("text");
+    });
+});
+
+// A ResizeObserver that remembers what it watches and lets a test report a resize, so the tests
+// below can play the part of a row being dragged.
+class RecordingResizeObserver {
+    public static instances: RecordingResizeObserver[] = [];
+    public readonly observed = new Set<Element>();
+    public constructor(private readonly callback: ResizeObserverCallback) {
+        RecordingResizeObserver.instances.push(this);
+    }
+    /** Remember that `target` is watched. */
+    public observe(target: Element): void {
+        this.observed.add(target);
+    }
+    /** Forget `target`. */
+    public unobserve(target: Element): void {
+        this.observed.delete(target);
+    }
+    /** Forget everything watched. */
+    public disconnect(): void {
+        this.observed.clear();
+    }
+    /** Tell the observer's owner that `targets` are now `height` pixels tall, as the browser would. */
+    public reportResize(targets: Element[], height: number): void {
+        this.callback(
+            targets.map(
+                (target) =>
+                    ({
+                        target,
+                        borderBoxSize: [{ inlineSize: 100, blockSize: height }],
+                    }) as unknown as ResizeObserverEntry,
+            ),
+            this as unknown as ResizeObserver,
+        );
+    }
+}
+
+describe("watching the size of table cells", () => {
+    // Animation frames run only when a test calls runFrame, so it can say what happens between
+    // them, as a browser does when it reports resizes after one frame's callbacks.
+    let frames: FrameRequestCallback[] = [];
+    const runFrame = () => frames.splice(0).forEach((callback) => callback(0));
+
+    let tableDiv: HTMLElement;
+    let cellObserver: RecordingResizeObserver;
+
+    beforeEach(() => {
+        frames = [];
+        vi.stubGlobal(
+            "requestAnimationFrame",
+            (callback: FrameRequestCallback) => {
+                frames.push(callback);
+                return frames.length;
+            },
+        );
+        RecordingResizeObserver.instances = [];
+        vi.stubGlobal("ResizeObserver", RecordingResizeObserver);
+        vi.mocked(OverflowChecker.AdjustSizeOrMarkOverflowOfAll).mockClear();
+        document.body.innerHTML = "";
+        tableDiv = document.createElement("div");
+        tableDiv.classList.add("bloom-table");
+        document.body.appendChild(tableDiv);
+        SetupTableEditing(document.body);
+        AttachNewTable(tableDiv);
+        // The observer of cell sizes is the one that watches the cells.
+        const cell = tableDiv.querySelector(".bloom-cell")!;
+        cellObserver = RecordingResizeObserver.instances.find((observer) =>
+            observer.observed.has(cell),
+        )!;
+        expect(cellObserver, "no observer is watching the cells").toBeDefined();
+        // What the browser does as soon as it starts watching a cell: it reports its size.
+        cellObserver.reportResize(
+            Array.from(tableDiv.querySelectorAll(".bloom-cell")),
+            100,
+        );
+    });
+
+    afterEach(() => {
+        TeardownTableEditing(document.body);
+        vi.unstubAllGlobals();
+    });
+
+    it("makes saves wait for a whole drag, and releases them once a frame passes with no check", () => {
+        // Sanity check: nothing is waiting for a frame before the drag starts.
+        expect(frames).toEqual([]);
+        tableDelayChanges.length = 0;
+        const cells = Array.from(tableDiv.querySelectorAll(".bloom-cell"));
+
+        // Three frames of a row drag: each frame's check runs, then the browser reports that
+        // the row's cells changed size again.
+        let height = 90;
+        cellObserver.reportResize(cells, height);
+        for (let frame = 0; frame < 3; frame++) {
+            runFrame();
+            height -= 10;
+            cellObserver.reportResize(cells, height);
+        }
+        runFrame();
+
+        expect(
+            OverflowChecker.AdjustSizeOrMarkOverflowOfAll,
+        ).toHaveBeenCalledTimes(4);
+        // Held from the first resize, and never released between frames: each release would
+        // make the page send C# a snapshot.
+        expect(tableDelayChanges).toEqual(["taken"]);
+
+        // The drag stops: a frame passes with no check waiting.
+        runFrame();
+
+        expect(tableDelayChanges).toEqual(["taken", "released"]);
+        expect(frames).toEqual([]);
+    });
+
+    // The page's check on loading, and the check each table operation schedules, already cover
+    // a cell that the observer has just started watching.
+    it("checks nothing when the browser first reports a cell, or reports one that kept its size", () => {
+        // beforeEach has made the browser's first report of every cell.
+        expect(
+            frames,
+            "The first report of each cell should schedule no check.",
+        ).toEqual([]);
+        const cells = Array.from(tableDiv.querySelectorAll(".bloom-cell"));
+
+        cellObserver.reportResize(cells, 100);
+        expect(
+            frames,
+            "A report of the same size should schedule no check.",
+        ).toEqual([]);
+
+        cellObserver.reportResize(cells, 80);
+        runFrame();
+        expect(
+            OverflowChecker.AdjustSizeOrMarkOverflowOfAll,
+        ).toHaveBeenCalledTimes(1);
+    });
+
+    it("stops watching the cells of a table that is deleted", () => {
+        const cells = Array.from(tableDiv.querySelectorAll(".bloom-cell"));
+        // Sanity check: every cell is watched.
+        expect(cells.length).toBe(4);
+        cells.forEach((cell) =>
+            expect(cellObserver.observed.has(cell)).toBe(true),
+        );
+
+        // What the library does when the user deletes the table: it takes the table out of the
+        // page, then reports the operation with the table it removed.
+        tableDiv.remove();
+        document.dispatchEvent(
+            new CustomEvent("tableHistoryUpdated", {
+                detail: { table: tableDiv, operation: "deleteTable" },
+            }),
+        );
+
+        cells.forEach((cell) =>
+            expect(cellObserver.observed.has(cell)).toBe(false),
+        );
     });
 });

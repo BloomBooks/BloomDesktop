@@ -14,6 +14,7 @@ using Bloom.CollectionTab;
 using Bloom.Edit;
 using Bloom.FontProcessing;
 using Bloom.ImageProcessing;
+using Bloom.MiscUI;
 using Bloom.Publish;
 using Bloom.Publish.AccessibilityChecker;
 using Bloom.Publish.BloomPub;
@@ -52,6 +53,15 @@ namespace Bloom
         /// </summary>
         private BloomServer _server;
 
+        /// <summary>
+        /// The application-level BookSelection and BookRenamedEvent, which our project-level objects
+        /// subscribe to. Kept so that Dispose can take those subscriptions off again, including the
+        /// ones made by objects that never unsubscribe. See ReleaseApplicationLevelProjectState.
+        /// (BL-17439)
+        /// </summary>
+        private BookSelection _bookSelection;
+        private BookRenamedEvent _bookRenamedEvent;
+
         //		private CommandAvailabilityPublisher _commandAvailabilityPublisher;
         public Form ProjectWindow { get; private set; }
 
@@ -75,6 +85,10 @@ namespace Bloom
         )
         {
             Logger.WriteMinorEvent("starting to construct the project context");
+            // Before anything in our scope can subscribe to them, so that a failure part way through
+            // still lets Dispose take those subscriptions off. (BL-17439)
+            _bookSelection = parentContainer.Resolve<BookSelection>();
+            _bookRenamedEvent = parentContainer.Resolve<BookRenamedEvent>();
             try
             {
                 // Settle which settings file we are really opening before anything uses the path. The
@@ -88,7 +102,17 @@ namespace Bloom
                 // file in ..." that GetCollectionSettings throws with a bare FileNotFoundException
                 // about the lock, sending the next developer to look in the wrong place. (BL-16678)
                 if (RobustFile.Exists(SettingsPath))
+                {
                     _collectionLock.Lock();
+                    // Editing needs a writable folder; a command-line run (the harvester, font
+                    // analytics, bulk upload) may only read. Check before the Team Collection
+                    // manager syncs the collection's files, so that an unwritable folder is
+                    // reported as such rather than as a Team Collection failure. (BL-16728)
+                    if (!Program.RunningInConsoleMode)
+                        FolderWriteCheck.ThrowIfCollectionFolderNotWritable(
+                            Path.GetDirectoryName(SettingsPath)
+                        );
+                }
 
                 // BL-8019: A couple lines down, BuildSubContainerForThisProject() starts BloomServer with the new project.
                 // While we are starting (or restarting, in the case of switching collections) BloomServer we need to use
@@ -218,7 +242,6 @@ namespace Bloom
                                 typeof(RabPublishApi),
                                 typeof(AccessibilityCheckApi),
                                 typeof(CollectionSettingsApi),
-                                typeof(SubscriptionSettingsEditorApi),
                                 typeof(E2eTestingApi),
                                 typeof(FeatureStatusApi),
                                 typeof(CollectionTabView),
@@ -251,6 +274,7 @@ namespace Bloom
                                 typeof(PublishApi),
                                 typeof(LibraryPublishApi),
                                 typeof(AccountApi),
+                                typeof(GatewayApi),
                                 typeof(AvatarApi),
                                 typeof(WorkspaceApi),
                                 typeof(BookCollectionHolder),
@@ -479,7 +503,6 @@ namespace Bloom
                 .Resolve<BloomWebSocketServer>()
                 .Init(BloomServer.WebSocketPort.ToString(CultureInfo.InvariantCulture));
             HelpLauncher.RegisterWithApiHandler(server.ApiHandler);
-            ExternalLinkController.RegisterWithApiHandler(server.ApiHandler);
             ToolboxView.RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<PageTemplatesApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AddOrChangePageApi>().RegisterWithApiHandler(server.ApiHandler);
@@ -491,9 +514,6 @@ namespace Bloom
             _scope.Resolve<PublishEpubApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<AccessibilityCheckApi>().RegisterWithApiHandler(server.ApiHandler);
             _scope.Resolve<CollectionSettingsApi>().RegisterWithApiHandler(server.ApiHandler);
-            _scope
-                .Resolve<SubscriptionSettingsEditorApi>()
-                .RegisterWithApiHandler(server.ApiHandler);
             // Endpoints that exist only to support end-to-end/visual-regression testing. They let a
             // caller do things no real user should, so we register them only when Bloom was launched
             // in e2e test mode (--e2e); a normal run never exposes them, in any build configuration.
@@ -536,6 +556,7 @@ namespace Bloom
             var accountApi = _scope.Resolve<AccountApi>();
             accountApi.RegisterWithApiHandler(server.ApiHandler);
             accountApi.RestoreSavedLoginIfAny();
+            _scope.Resolve<GatewayApi>().RegisterWithApiHandler(server.ApiHandler);
             // Register the avatar endpoint. (The persisted known-photo map that gives a previously
             // logged-in user their nicer avatar source across restarts is loaded lazily by AvatarCache
             // on its first use -- serving the first avatar request -- not eagerly here.)
@@ -670,9 +691,6 @@ namespace Bloom
                 Path.Combine(BloomFileLocator.BrowserRoot, "bookEdit/StyleEditor")
             );
 
-            yield return FileLocationUtilities.GetDirectoryDistributedWithApplication(
-                Path.Combine(BloomFileLocator.BrowserRoot, "collection")
-            );
             yield return FileLocationUtilities.GetDirectoryDistributedWithApplication(
                 Path.Combine(BloomFileLocator.BrowserRoot, "collectionsTab/collectionsTabBookPane")
             );
@@ -893,14 +911,20 @@ namespace Bloom
             }
         }
 
+        /// <summary>
+        /// Where installed collections live (Collections in AppDataPath), worked out without making
+        /// any folder; GetInstalledCollectionsDirectory makes it.
+        /// </summary>
+        public static string InstalledCollectionsPath => Path.Combine(AppDataPath, "Collections");
+
+        /// <summary>
+        /// InstalledCollectionsPath, made (with the folders above it) if it isn't there yet.
+        /// </summary>
         public static string GetInstalledCollectionsDirectory()
         {
             //we want this path of directories sitting there, waiting for the user
-            var d = GetBloomAppDataFolder();
-            var collections = d.CombineForPath("Collections");
-
-            if (!Directory.Exists(collections))
-                Directory.CreateDirectory(collections);
+            var collections = InstalledCollectionsPath;
+            Directory.CreateDirectory(collections);
             return collections;
         }
 
@@ -909,12 +933,8 @@ namespace Bloom
             get
             {
                 //we want this path of directories sitting there, waiting for the user
-                var d = GetBloomAppDataFolder();
-                if (!Directory.Exists(d))
-                    Directory.CreateDirectory(d);
-                d = d.CombineForPath("XMatter");
-                if (!Directory.Exists(d))
-                    Directory.CreateDirectory(d);
+                var d = Path.Combine(AppDataPath, "XMatter");
+                Directory.CreateDirectory(d);
                 return d;
             }
         }
@@ -949,16 +969,24 @@ namespace Bloom
         public TeamCollectionManager TeamCollectionManager =>
             _scope.Resolve<TeamCollectionManager>();
 
+        /// <summary>
+        /// Where Bloom keeps its per-user data (SIL\Bloom in the user's local app data), worked out
+        /// without making any folder; GetBloomAppDataFolder makes it.
+        /// </summary>
+        public static string AppDataPath =>
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "SIL",
+                "Bloom"
+            );
+
+        /// <summary>
+        /// AppDataPath, made (with the folders above it) if it isn't there yet.
+        /// </summary>
         public static string GetBloomAppDataFolder()
         {
-            var d = Environment
-                .GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-                .CombineForPath("SIL");
-            if (!Directory.Exists(d))
-                Directory.CreateDirectory(d);
-            d = d.CombineForPath("Bloom");
-            if (!Directory.Exists(d))
-                Directory.CreateDirectory(d);
+            var d = AppDataPath;
+            Directory.CreateDirectory(d);
             return d;
         }
 
@@ -984,8 +1012,9 @@ namespace Bloom
 
         /// <summary>
         /// Undo the marks a project leaves on objects that outlive it: the API endpoint handlers it
-        /// registered on the application-level server, and the collection it advertised to the
-        /// application-level CommonApi. Safe to call repeatedly, and with no server.
+        /// registered on the application-level server, the collection it advertised to the
+        /// application-level CommonApi, and its subscriptions to the application-level BookSelection
+        /// and BookRenamedEvent. Safe to call repeatedly, and with nulls.
         /// </summary>
         /// <remarks>
         /// This is not just tidiness. The next project registers the same endpoint patterns, and
@@ -1003,8 +1032,22 @@ namespace Bloom
         /// Collections dialog is up -- settings describing the collection we just left are a better
         /// answer than null. The next project overwrites them.
         /// </remarks>
-        internal static void ReleaseApplicationLevelProjectState(BloomServer server)
+        internal static void ReleaseApplicationLevelProjectState(
+            BloomServer server,
+            BookSelection bookSelection,
+            BookRenamedEvent bookRenamedEvent
+        )
         {
+            // These two outlast every collection, and objects belonging to this one subscribed to them
+            // (some, such as WorkspaceModel and PageTemplatesApi, never unsubscribe). Left subscribed,
+            // they would go on reacting to book selection and renames after the workspace reopens for
+            // a UI language change, a Collection Settings restart or a Team Collection reload. This
+            // comes before the server check because our scope can subscribe before we resolve the
+            // server. Null, like a null server, means a second Dispose, which must leave alone the
+            // subscribers of whatever project is live by then. (BL-17439)
+            bookSelection?.ClearProjectLevelSubscribers();
+            bookRenamedEvent?.ClearProjectLevelSubscribers();
+
             // No server means we failed before we ever got hold of one, so we had not registered any
             // handlers and had not advertised our collection either -- there is nothing of ours to take
             // back. Bailing out first also keeps a second Dispose() the no-op it has always been,
@@ -1058,8 +1101,10 @@ namespace Bloom
             // scope first, then those requests will find the handlers, but they may rely on objects that
             // have been disposed. On the whole, I think it's best to clear the handlers first; that way,
             // at least we avoid mysterious errors in the API handlers due to disposed objects.
-            ReleaseApplicationLevelProjectState(_server);
+            ReleaseApplicationLevelProjectState(_server, _bookSelection, _bookRenamedEvent);
             _server = null;
+            _bookSelection = null;
+            _bookRenamedEvent = null;
 
             // Unlock after that, not before: CollectionLock.Unlock rethrows in a DEBUG build, and on the
             // ordinary collection-switch path nothing catches it -- so unlocking first meant a failing

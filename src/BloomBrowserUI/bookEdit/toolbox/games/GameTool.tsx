@@ -21,17 +21,21 @@ import {
     CanvasElementVideoItem,
     setGeneratedDraggableId,
 } from "../canvas/CanvasElementItem";
-import { getBloomPageElement, getPageIframeBody } from "../../../utils/shared";
+import { getBloomPageElement } from "../../../utils/shared";
 import {
     adjustDraggablesForLanguage,
     classSetter,
     getTarget,
     playInitialElements,
-    prepareActivity,
-    setDefaultSoundUrls,
     shuffle,
-    undoPrepareActivity,
 } from "bloom-player";
+import {
+    defaultCorrectSoundUrl,
+    defaultWrongSoundUrl,
+    preparePageForPlay,
+    takePageOutOfPlayMode,
+} from "./gamePlayMode";
+import { areImageDescriptionsShowing } from "../imageDescription/imageDescriptionUtils";
 import theOneLocalizationManager from "../../../lib/localizationManager/localizationManager";
 import {
     getWithPromise,
@@ -42,12 +46,12 @@ import {
 import {
     getEditablePageBundleExports,
     getToolboxBundleExports,
+    tryGetWorkspaceBundleExports,
 } from "../../js/workspaceFrames";
 import { MenuItem, Select } from "@mui/material";
 import { useL10n } from "../../../react_components/l10nHooks";
 import { BloomTooltip } from "../../../react_components/BloomToolTip";
 import { BubbleSpec } from "comicaljs";
-import { setPlayerUrlPrefixFromWindowLocationHref } from "bloom-player";
 import { renderGamePromptDialog } from "./GamePromptDialog";
 import { kBackgroundImageClass } from "../canvas/canvasElementConstants";
 import { pxToNumber } from "../canvas/canvasElementCssUtils";
@@ -62,7 +66,15 @@ import { copyContentToTargetAndCleanup } from "../../js/dragActivityRuntimeUtils
 import { ThemeChooser } from "./ThemeChooser";
 import { SoundSelect } from "./SoundSelect";
 import GameIntroText, { Instructions } from "./GameIntroText";
-import { getGameType, isPageBloomGame } from "./GameInfo";
+import {
+    correctTabIndex,
+    getGameType,
+    isDragGamePage,
+    isPageBloomGame,
+    playTabIndex,
+    startTabIndex,
+    wrongTabIndex,
+} from "./GameInfo";
 import {
     getImageFromCanvasElement,
     kImageContainerSelector,
@@ -71,7 +83,6 @@ import {
 import { doesContainingPageHaveSameSizeMode } from "./gameUtilities";
 import { CanvasSnapProvider } from "../../js/canvasElementManager/CanvasSnapProvider";
 import { CanvasGuideProvider } from "../../js/canvasElementManager/CanvasGuideProvider";
-import { kIdForDragActivityTabControl } from "./DragActivityTabControl";
 import { RequiresSubscriptionOverlayWrapper } from "../../../react_components/requiresSubscription";
 
 // This is the main code that manages the Bloom Games, including Drag Activities.
@@ -660,21 +671,13 @@ const stopDraggingTarget = (_: MouseEvent) => {
     page.removeEventListener("mousemove", dragTarget);
 };
 
-export const startTabIndex = 0;
-export const correctTabIndex = 1;
-export const wrongTabIndex = 2;
-export const playTabIndex = 3;
-
 // Set a class that CSS rules can use to modify the appearance of elements based on which
 // tab we are in.
 // The class is put on the parent element of the page. This is better than putting it on
 // the page itself, because we don't want it saved. It's better than putting it on the body,
 // because that doesn't work in Bloom Player due to the way we polyfill scoped styles.
 const updateTabClass = (tabIndex: number) => {
-    const pageBody = getPageIframeBody();
-    const page = pageBody?.getElementsByClassName(
-        "bloom-page",
-    )[0] as HTMLElement;
+    const page = getBloomPageElement();
     if (!page) {
         // try again in a bit (this might happen if the toolbox iframe loads faster than the page iframe)
         setTimeout(() => {
@@ -697,11 +700,6 @@ const updateTabClass = (tabIndex: number) => {
         const className = classes[i];
         classSetter(page, className, isDragActivityPage && i === tabIndex);
     }
-};
-
-const getPage = () => {
-    const pageBody = getPageIframeBody();
-    return pageBody?.getElementsByClassName("bloom-page")[0] as HTMLElement;
 };
 
 const getSoundFilesAsync = async (prefix: string): Promise<string[]> => {
@@ -882,7 +880,7 @@ const DragActivityControls: React.FunctionComponent<{
             setCurrentDraggableTarget(undefined);
             return;
         }
-        const page = getPage();
+        const page = getBloomPageElement();
         setCurrentDraggableTarget(
             page?.querySelector(
                 `[data-target-of="${currentCanvasElementTargetId}"]`,
@@ -912,7 +910,7 @@ const DragActivityControls: React.FunctionComponent<{
                 adjustTarget(currentCanvasElement, currentDraggableTarget);
             }
         } else {
-            const page = getPage();
+            const page = getBloomPageElement();
             const arrow = page?.querySelector("#target-arrow") as HTMLElement;
             if (arrow) {
                 arrow.remove();
@@ -971,10 +969,7 @@ const DragActivityControls: React.FunctionComponent<{
     // Get various state values from the current page, initially and whenever it changes.
     useEffect(() => {
         const getStateFromPage = () => {
-            const pageBody = getPageIframeBody();
-            const page = pageBody?.getElementsByClassName(
-                "bloom-page",
-            )[0] as HTMLElement;
+            const page = getBloomPageElement();
             if (!page) {
                 // Hopefully the only way this happens is if the toolbox iframe loads faster than the page iframe.
                 setTimeout(() => {
@@ -1009,7 +1004,7 @@ const DragActivityControls: React.FunctionComponent<{
             return;
         }
 
-        const page = getPage();
+        const page = getBloomPageElement()!;
         const copyBuiltIn = false; // already copied, and not in our sounds folder
         setSound(soundType, newSoundId, copyBuiltIn);
         playSound(newSoundId, page);
@@ -1085,7 +1080,7 @@ const DragActivityControls: React.FunctionComponent<{
         newSoundId: string,
         copyBuiltIn: boolean,
     ) => {
-        const page = getPage();
+        const page = getBloomPageElement()!;
         // The sound attributes hold the plain file name, deliberately NOT URL-encoded (unlike
         // data-backgroundaudio, which the toolbox does encode). C# reads these straight back as
         // file names. See the encoding conventions note on UrlPathString.cs.
@@ -1116,7 +1111,7 @@ const DragActivityControls: React.FunctionComponent<{
     const toggleAllSameSize = () => {
         const newAllSameSize = !allItemsSameSize;
         setAllItemsSameSize(newAllSameSize);
-        const page = getPage();
+        const page = getBloomPageElement()!;
         page.setAttribute("data-same-size", newAllSameSize ? "true" : "false");
         if (newAllSameSize) {
             const canvasElementManager = getCanvasElementManager();
@@ -1151,7 +1146,7 @@ const DragActivityControls: React.FunctionComponent<{
         const newShowAnswersInTargets = !showAnswersInTargets;
         // This will trigger a new render that sets up the observer if needed.
         setShowAnswersInTargets(newShowAnswersInTargets);
-        const page = getPage();
+        const page = getBloomPageElement()!;
         page.setAttribute(
             "data-show-answers-in-targets",
             newShowAnswersInTargets ? "true" : "false",
@@ -1162,7 +1157,7 @@ const DragActivityControls: React.FunctionComponent<{
     const toggleShowTargetsDuringPlay = () => {
         const newShowTargetsDuringPlay = !showTargetsDuringPlay;
         setShowTargetsDuringPlay(newShowTargetsDuringPlay);
-        const page = getPage();
+        const page = getBloomPageElement()!;
         page.setAttribute(
             "data-show-targets-during-play",
             newShowTargetsDuringPlay ? "true" : "false",
@@ -1348,7 +1343,10 @@ const DragActivityControls: React.FunctionComponent<{
                     `}
                 >
                     <GameIntroText
-                        gameType={getGameType(activityType, getPage())}
+                        gameType={getGameType(
+                            activityType,
+                            getBloomPageElement(),
+                        )}
                     />
                     <ThemeChooser pageGeneration={props.pageGeneration} />
                     {legacyGame && (
@@ -1545,7 +1543,7 @@ const SoundControls: React.FunctionComponent<{
     onSoundItemChosen: (soundType: SoundType, value: string) => void;
 }> = (props) => {
     return (
-        <div css={playAudioCss}>
+        <div css={playAudioCss} data-testid={`game-${props.soundType}-sound`}>
             <Div
                 css={css`
                     margin-bottom: 5px;
@@ -1680,10 +1678,6 @@ img {
 }
 }`;
 
-const defaultGameSoundsBaseUrl = "/bloom/bookEdit/toolbox/games/";
-let defaultCorrectSoundUrl = defaultGameSoundsBaseUrl + "right_answer.mp3";
-let defaultWrongSoundUrl = defaultGameSoundsBaseUrl + "wrong_answer.mp3";
-
 export function getActiveGameTab(): number {
     const toolbox = getToolboxBundleExports()?.getTheOneToolbox();
     if (!toolbox) {
@@ -1742,12 +1736,10 @@ export class GameTool extends ToolboxToolReactAdaptor {
         this.tab = tab;
         this.notifyPanel();
     }
+    // True when the page being edited is a game page that shows the game tabs above it.
     public static areGameTabsActive(): boolean {
         const page = getBloomPageElement();
-        return (
-            !!page &&
-            !!page.ownerDocument.getElementById(kIdForDragActivityTabControl)
-        );
+        return !!page && isDragGamePage(page);
     }
 
     // If we're on a game page, return which tab of the game tool is active (even if the game tool is not running).
@@ -1812,11 +1804,7 @@ export class GameTool extends ToolboxToolReactAdaptor {
     private lastPageId = "";
 
     public newPageReady() {
-        // This really only needs to be done once, but I haven't found a good place to do that,
-        // and it's not expensive.
-        setDefaultSoundUrls(defaultCorrectSoundUrl, defaultWrongSoundUrl);
         const page = getBloomPageElement();
-        randomlyAssignTargetsIfNeeded(page);
 
         const pageFrameExports = getEditablePageBundleExports();
         if (!getCanvasElementManager() || !page || !pageFrameExports) {
@@ -1825,16 +1813,13 @@ export class GameTool extends ToolboxToolReactAdaptor {
             window.setTimeout(() => this.newPageReady(), 100);
             return;
         }
+        randomlyAssignTargetsIfNeeded(page);
         adjustDraggablesForLanguage(page);
-
-        setPlayerUrlPrefixFromWindowLocationHref(
-            page.ownerDocument.defaultView!.location.href,
-        );
 
         const pageId = page.getAttribute("id") ?? "";
         if (pageId === this.lastPageId) {
-            // reinitialize for the current tab. This is especially important in Play mode,
-            // because detachFromPage() undoes some of the initialization for that tab.
+            // reinitialize for the current tab, so that the tab control and this tool agree on it.
+            // (If the page is already in play mode, this leaves it be: see preparePageForPlay.)
             const currentTab = getActiveDragActivityTab();
             getToolboxBundleExports()?.setActiveDragActivityTab(currentTab);
         } else {
@@ -1855,13 +1840,10 @@ export class GameTool extends ToolboxToolReactAdaptor {
         }
     }
 
-    // On the Play tab, prepareActivity() has put the page into play mode, which must not be saved.
-    // undoPrepareActivity changes only the element it is given, so a saved clone gets the
-    // draggables where the author put them while the live page goes on being played (bloom-player's
-    // tests cover that guarantee).
-    public removeToolMarkup(pageOrClone: HTMLElement): void {
-        undoPrepareActivity(pageOrClone);
-    }
+    // No removeToolMarkup override. The only thing on a game page that changes the DOM in a way a
+    // save must undo is Play mode, and that is controlled by the game tabs, not this tool: Play
+    // works whatever tool is open, so every save cleans it off its copy of the page through
+    // gamePlayMode.ts, whether or not this tool is open.
 }
 export function playSound(
     newSoundId: string,
@@ -1995,11 +1977,26 @@ export function setActiveDragActivityTab(tab: number) {
     ).startsWith("drag-");
     // Non-drag games can still pass through this API during page setup. Force Start mode there
     // so drag-only positioning logic (for Correct/Wrong/Play) cannot mutate their canvas elements.
-    const effectiveTab = isDragActivityPage ? tab : startTabIndex;
+    let effectiveTab = isDragActivityPage ? tab : startTabIndex;
+    // Play is not available while image descriptions are showing (see the note above isGamePageInPlay); this
+    // catches a page load that would restore it.
+    if (
+        effectiveTab === playTabIndex &&
+        areImageDescriptionsShowing(page.ownerDocument.body)
+    ) {
+        effectiveTab = startTabIndex;
+    }
     window.top!["dragActivityPage"] = effectiveTab;
+    // Play is for seeing how the game behaves when published, not for editing it.
+    // (Off-screen, e.g. process-book, there is no workspace.)
+    tryGetWorkspaceBundleExports()?.setEditingDisabled(
+        effectiveTab === playTabIndex,
+    );
 
     updateTabClass(effectiveTab);
-    pageFrameExports.renderDragActivityTabControl(effectiveTab);
+    tryGetWorkspaceBundleExports()?.updateAbovePageControls({
+        activeGameTab: effectiveTab,
+    });
     // Update the toolbox.
     /// Review: might it not exist yet? Do we need a timeout if so?
     // I think we're OK, if for no other reason, because both the dragActivityTool code and the
@@ -2013,51 +2010,16 @@ export function setActiveDragActivityTab(tab: number) {
 
     const canvasElementManager = getCanvasElementManager();
     if (effectiveTab === playTabIndex) {
-        canvasElementManager!.suspendComicEditing("forGamePlayMode");
+        canvasElementManager!.suspendCanvasElementEditing("forGamePlayMode");
         // Enhance: perhaps the next/prev page buttons could do something even here?
         // If so, would we want them to work only in TryIt mode, or always?
-        prepareActivity(page, (_next) => {
-            /* nothing to do */
-        });
-        playInitialElements(page, true);
-
-        // Follow image hyperlinks to external sites.
-        // Bloom player has its own image hyperlink handling and follows both links to external sites and links to other
-        // pages and books, which we can't do here in the Edit tab.
-        const imagesWithLinks = Array.from(
-            page.querySelectorAll("[data-href]"),
-        ).filter((elt: HTMLElement) => {
-            return (
-                elt.classList.contains("bloom-imageContainer") &&
-                !elt.closest(kDraggableIdAttribute)
-            );
-        });
-        imagesWithLinks.forEach((elt: HTMLElement) => {
-            elt.addEventListener("click", (e: MouseEvent) => {
-                const linkElement = (e.target as HTMLElement).closest(
-                    "[href], [data-href]",
-                ) as HTMLElement;
-                if (!linkElement) return;
-
-                const href: string | undefined =
-                    (linkElement.getAttribute("href") ||
-                        linkElement.getAttribute("data-href")) ??
-                    undefined;
-                if (!href) return;
-                if (href.startsWith("http://") || href.startsWith("https://")) {
-                    // This is a generic external link. We open it in a new window or tab.
-                    // (The host possibly could intercept this and open a browser to handle it.)
-                    e.preventDefault();
-                    e.stopPropagation();
-                    postString("link", href);
-                    return;
-                }
-            });
-        });
+        if (preparePageForPlay(page)) {
+            setUpPlayOnPreparedPage(page);
+        }
         //Slider: wrapper?.removeEventListener("click", designTimeClickOnSlider);
     } else {
-        undoPrepareActivity(page);
-        canvasElementManager?.resumeComicEditing();
+        takePageOutOfPlayMode(page);
+        canvasElementManager?.endGamePlayModeSuspension();
         canvasElementManager?.checkActiveElementIsVisible();
         //Slider: wrapper?.addEventListener("click", designTimeClickOnSlider);
     }
@@ -2081,6 +2043,65 @@ export function setActiveDragActivityTab(tab: number) {
     // selection state, even if copied by external runtime code paths.
     removeBloomSelectedFromTargets(page);
     scheduleRemoveBloomSelectedFromTargets(page);
+}
+
+// A game's Play tab and image descriptions (shown by the Image Description tool, or by the Talking
+// Book tool when asked) don't go together. Nobody who needs image descriptions is likely to play a
+// dragging game, and both take over the page's canvas elements, so we don't let them overlap: Play
+// is disabled while they show, and they never show during Play. Like setActiveDragActivityTab, both
+// of these must be called through getToolboxBundleExports().
+
+// True while the page being edited is a game page in Play, when image descriptions must not show.
+// (In Play the whole toolbox, its show/hide toggle included, is disabled, so no tool should ask
+// for them then; showImageDescriptions checks this so that they still can't.)
+export function isGamePageInPlay(): boolean {
+    const page = getBloomPageElement();
+    return (
+        !!page &&
+        isPageBloomGame(page) &&
+        getActiveDragActivityTab() === playTabIndex
+    );
+}
+
+// The rest of starting play on a page that preparePageForPlay() has just put into play mode. Like
+// that, it must happen only once per time the page enters Play, or the opening audio plays again and
+// each image link gets a second click handler.
+function setUpPlayOnPreparedPage(page: HTMLElement): void {
+    playInitialElements(page, true);
+
+    // Follow image hyperlinks to external sites.
+    // Bloom player has its own image hyperlink handling and follows both links to external sites and links to other
+    // pages and books, which we can't do here in the Edit tab.
+    const imagesWithLinks = Array.from(
+        page.querySelectorAll("[data-href]"),
+    ).filter((elt: HTMLElement) => {
+        return (
+            elt.classList.contains("bloom-imageContainer") &&
+            !elt.closest(kDraggableIdAttribute)
+        );
+    });
+    imagesWithLinks.forEach((elt: HTMLElement) => {
+        elt.addEventListener("click", (e: MouseEvent) => {
+            const linkElement = (e.target as HTMLElement).closest(
+                "[href], [data-href]",
+            ) as HTMLElement;
+            if (!linkElement) return;
+
+            const href: string | undefined =
+                (linkElement.getAttribute("href") ||
+                    linkElement.getAttribute("data-href")) ??
+                undefined;
+            if (!href) return;
+            if (href.startsWith("http://") || href.startsWith("https://")) {
+                // This is a generic external link. We open it in a new window or tab.
+                // (The host possibly could intercept this and open a browser to handle it.)
+                e.preventDefault();
+                e.stopPropagation();
+                postString("link", href);
+                return;
+            }
+        });
+    });
 }
 
 // Replace the origami control with the Game tab control if the page is a game.

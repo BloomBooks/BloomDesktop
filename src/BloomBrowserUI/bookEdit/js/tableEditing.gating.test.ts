@@ -24,19 +24,34 @@ vi.mock("../../utils/bloomApi", async (importOriginal) => ({
 }));
 // Every new cell editor gets long-press, which asks the server whether it is on, with axios
 // directly, so the mock above does not catch it. Nothing here is about long-press.
-vi.mock("./bloomEditing", async (importOriginal) => ({
-    ...((await importOriginal()) as object),
+vi.mock("./longPressSetup", () => ({
     activateLongPressFor: () => {},
+}));
+
+// SetupTableEditing hands the library Bloom's getLocalizations, which asks the
+// server, and the library shows no chrome until the answer comes. These tests are
+// about the Pro gate, so the library is left with its English, which it shows at once.
+vi.mock("bloom-table", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("bloom-table")>()),
+    setGetLocalizations: vi.fn(() => Promise.resolve()),
 }));
 
 import { findParagraphForTextContextMenu } from "../textContextMenu/noIndent";
 import { AttachNewTable, SetupTableEditing } from "./tableEditing";
 import { setTablesMayBeRestructuredForTests } from "./tableFeature";
+import OverflowChecker from "../OverflowChecker/OverflowChecker";
+
+// Every table operation checks the table's text for overflow, and that check needs the canvas
+// element manager, which no test here sets up. Nothing here is about overflow.
+vi.spyOn(OverflowChecker, "AdjustSizeOrMarkOverflowOfAll").mockImplementation(
+    () => {},
+);
 
 // GetSettings is injected into the page by RuntimeInformationInjector (C#). The
-// text cell template needs the language new text boxes use.
+// text cell template needs the collection's first language and the toolbar's first.
 (globalThis as unknown as { GetSettings: unknown }).GetSettings = () => ({
     languageForNewTextBoxes: "xyz",
+    collectionLanguage1: "xyz",
 });
 
 // CKEditor is loaded into the real editing page by a script tag, and

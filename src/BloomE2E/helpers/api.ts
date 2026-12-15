@@ -1,21 +1,23 @@
 // Call Bloom's HTTP API from a test.
 //
-// The calls go THROUGH THE PAGE (page.evaluate + fetch with a relative URL) rather than straight
-// from Node, and that is not incidental. Two constraints pull in opposite directions:
+// Every call goes straight from Node to http://localhost:<httpPort>/bloom/api/..., the port taken
+// from the Bloom page the caller passes. Two things make that the way:
 //
-//  - Bloom's HTTP server validates the Host header and accepts only "localhost". A fetch from Node
-//    to http://127.0.0.1:<httpPort>/bloom/api/... comes back 400 with a generic HTML error page,
-//    and Host is a forbidden header, so you cannot override it.
-//  - Our CDP connection has to use 127.0.0.1, because WebView2's debugging port does not answer on
-//    ::1, which is what "localhost" resolves to first on Windows.
-//
-// Issuing the request from inside the page satisfies both: the page's own origin is
-// http://localhost:<httpPort>, so the Host header is right, while the Node-to-CDP link stays IPv4.
+//  - Bloom's HTTP server validates the Host header and accepts only "localhost": a request to
+//    http://127.0.0.1:<httpPort>/... comes back 400 with a generic HTML error page. So the
+//    address here is always "localhost". (The CDP connection is the other way round: WebView2's
+//    debugging port answers only on 127.0.0.1; see fixtures/bloomTest.ts.)
+//  - A request sent from inside one of Bloom's pages (page.evaluate + fetch) can fail to leave the
+//    browser: every page of Bloom's browser shares one small pool of connections to Bloom's
+//    server, and while a modal dialog holds Bloom's UI thread, requests waiting on that thread can
+//    fill the pool. A request from Node has connections of its own. It also outlives a reload of
+//    the page it was given the port by.
 //
 // Per the UI-vs-API policy in README.md, use these for setup, navigation, and assertions. The
 // behavior a test measures is always driven through the real UI.
 
-import type { Page } from "@playwright/test";
+import { expect, type Page, type Request, type Route } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** The response of a Bloom API call: its HTTP status and its body as text. */
 export interface IApiResponse {
@@ -25,7 +27,8 @@ export interface IApiResponse {
 
 /**
  * GET a Bloom API endpoint, e.g. apiGet(page, "workspace/tabs"). `endpoint` is the part after
- * /bloom/api/. Throws when Bloom answers with an error status.
+ * /bloom/api/, and `page` is any page that Bloom serves, for its port. Throws when Bloom
+ * answers with an error status.
  */
 export async function apiGet(
     page: Page,
@@ -48,10 +51,78 @@ export async function apiPost(
     return request(page, endpoint, { method: "POST", body, contentType });
 }
 
+/**
+ * What a notice's button other than Close sends Bloom as it closes the notice:
+ * "closedByReportButton" for Report, "closedByAlternateButton" for an extra button such as Retry
+ * (NotifyDialog.tsx).
+ */
+export type NoticeCloseSource =
+    | "closedByReportButton"
+    | "closedByAlternateButton";
+
+/**
+ * Close the React dialog (ReactDialog.cs) showing now, such as a problem dialog or a Bloom message
+ * box, the way its own Close button does, with common/closeReactDialog, which never submits a
+ * report. `page` is any of Bloom's pages, for the port. Fails when Bloom has not answered in 30
+ * seconds.
+ *
+ * `closeSource` closes it the way another of its buttons does instead: the dialog's own buttons
+ * send the same request with the button's name as the body, which Bloom gives the code that showed
+ * the dialog (ReactDialog.CloseSource).
+ */
+export async function closeReactDialog(
+    page: Page,
+    closeSource?: NoticeCloseSource,
+): Promise<void> {
+    await request(page, "common/closeReactDialog", {
+        method: "POST",
+        body: closeSource,
+        // Bloom reads no body from a request that names no content type.
+        contentType: closeSource === undefined ? undefined : "text/plain",
+        timeoutMs: slowed(30000),
+    });
+}
+
 /** Read a Bloom API endpoint that replies with JSON, parsed into T. */
 export async function apiGetJson<T>(page: Page, endpoint: string): Promise<T> {
     const response = await apiGet(page, endpoint);
     return JSON.parse(response.body) as T;
+}
+
+/**
+ * The string with localization id `key` in Bloom's current UI language, as the UI shows it, or
+ * `englishText` when that language has no translation of it. For finding or checking what the UI
+ * says without assuming that it is in English: a test Bloom starts in the Windows UI language.
+ */
+export async function getUiString(
+    page: Page,
+    key: string,
+    englishText: string,
+): Promise<string> {
+    const query = new URLSearchParams({ key, englishText, langId: "UI" });
+    const answer = await apiGetJson<{ text: string }>(
+        page,
+        `i18n/translate?${query}`,
+    );
+    return answer.text;
+}
+
+/**
+ * The port of the Bloom that serves `page`, from its address. A closed page is refused, as any
+ * other use of it would be: a test still holding the shell page that Bloom replaced has lost track
+ * of Bloom, even though the replacement serves on the same port.
+ */
+function bloomPort(page: Page): number {
+    if (page.isClosed())
+        throw new Error(
+            `Cannot call Bloom through a closed page (${page.url()}); use the page that replaced it.`,
+        );
+    const url = new URL(page.url());
+    if (url.hostname !== "localhost" || !url.port)
+        throw new Error(
+            `Cannot tell which Bloom to call: ${page.url()} is not a page that Bloom serves.`,
+        );
+    return Number(url.port);
 }
 
 // The pages whose Bloom has been seen to answer app/runningE2eTests with "true".
@@ -67,8 +138,6 @@ const pagesOnE2eBlooms = new WeakSet<Page>();
  */
 async function requireE2eBloom(page: Page): Promise<void> {
     if (pagesOnE2eBlooms.has(page)) return;
-    // Through request(), so a reload of the shell mid-question is retried like any GET, whatever
-    // the method of the e2e/ call that asked.
     const answer = await request(page, "app/runningE2eTests", {
         method: "GET",
     });
@@ -83,59 +152,134 @@ async function requireE2eBloom(page: Page): Promise<void> {
 async function request(
     page: Page,
     endpoint: string,
-    options: { method: string; body?: string; contentType?: string },
+    options: {
+        method: string;
+        body?: string;
+        contentType?: string;
+        timeoutMs?: number;
+    },
 ): Promise<IApiResponse> {
-    // Bloom reloads the shell document when it switches workspace tabs (and rebuilds it
-    // entirely for things like a UI language change), so a call that is in flight at that
-    // moment dies - as "Execution context was destroyed" when the evaluate loses the race, or
-    // as the fetch's own "TypeError: Failed to fetch" when the navigation aborts the request.
-    // Both are transients of the reload, so GETs retry briefly (a genuinely dead server also
-    // reads "Failed to fetch"; the deadline keeps that from hiding long). POSTs never retry
-    // here: the server may have processed the request before the reload killed the reply, and
-    // repeating a non-idempotent action would, say, make a second book - a call site that
-    // knowingly races a reload tolerates the lost reply itself and confirms the effect
-    // instead (see makeBookFromTemplate). A CLOSED page stays closed - not retried.
     if (endpoint.startsWith("e2e/")) await requireE2eBloom(page);
-    const deadline = Date.now() + 15000;
-    for (;;) {
-        try {
-            return await attemptRequest(page, endpoint, options);
-        } catch (error) {
-            if (
-                options.method !== "GET" ||
-                !/Execution context was destroyed|Failed to fetch/i.test(
-                    String(error),
-                ) ||
-                Date.now() > deadline
-            )
-                throw error;
-            await new Promise((resolve) => setTimeout(resolve, 250));
-        }
+    const url = `http://localhost:${bloomPort(page)}/bloom/api/${endpoint}`;
+    let result: IApiResponse;
+    try {
+        const response = await fetch(url, {
+            method: options.method,
+            headers: options.contentType
+                ? { "Content-Type": options.contentType }
+                : undefined,
+            body: options.body,
+            signal:
+                options.timeoutMs === undefined
+                    ? undefined
+                    : AbortSignal.timeout(options.timeoutMs),
+        });
+        result = { status: response.status, body: await response.text() };
+    } catch (error) {
+        throw new NoAnswerError(
+            `Bloom's ${options.method} /bloom/api/${endpoint} got no answer: ${String(error)}`,
+            { cause: error },
+        );
     }
-}
-
-async function attemptRequest(
-    page: Page,
-    endpoint: string,
-    options: { method: string; body?: string; contentType?: string },
-): Promise<IApiResponse> {
-    const result = await page.evaluate(
-        async (call) => {
-            const response = await fetch(`/bloom/api/${call.endpoint}`, {
-                method: call.method,
-                headers: call.contentType
-                    ? { "Content-Type": call.contentType }
-                    : undefined,
-                body: call.body,
-            });
-            return { status: response.status, body: await response.text() };
-        },
-        { endpoint, ...options },
-    );
     if (result.status >= 400)
         throw new Error(
             `Bloom's ${options.method} /bloom/api/${endpoint} returned ${result.status}. ` +
                 `Body: ${result.body.slice(0, 500)}`,
         );
     return result;
+}
+
+class NoAnswerError extends Error {}
+
+/**
+ * Whether `error`, thrown by apiGet or apiPost, says that Bloom closed the connection before it
+ * had answered in full, as a Bloom that quits while answering does. A refused connection (no
+ * Bloom listening) or a timeout is not that.
+ */
+export function isDroppedConnection(error: unknown): boolean {
+    if (!(error instanceof NoAnswerError)) return false;
+    for (let cause = error.cause; cause; cause = (cause as Error).cause) {
+        const code = (cause as NodeJS.ErrnoException).code;
+        if (code === "ECONNRESET" || code === "UND_ERR_SOCKET") return true;
+    }
+    return false;
+}
+
+/** Some of Bloom's answers to its own front end, held back until `release` is called. */
+export interface IHeldBackAnswers {
+    /**
+     * Wait until the front end has asked the held-back question at least once since the hold
+     * began, and every OTHER question matching `others` that it asked since then has been
+     * answered. From then on the held-back answer is the only one of them the page lacks.
+     */
+    onlyTheseAreMissing: () => Promise<void>;
+    /** Let the held-back answers through, and stop holding. */
+    release: () => Promise<void>;
+}
+
+/**
+ * Hold back Bloom's answers to some of the API calls its own front end makes, so that a test can
+ * look at the UI in the moment before an answer arrives, a moment that otherwise lasts a few
+ * milliseconds and cannot be aimed at. Nothing is changed or made up: each request goes on to
+ * Bloom untouched when `release` is called, and Bloom's real answer comes back.
+ *
+ * `endpoint` matches the URLs to watch; `isHeld` picks which of those requests to hold, and
+ * `isOther` picks the ones `onlyTheseAreMissing` waits to see answered. Always call `release`,
+ * in a `finally`, or the page being edited is left waiting.
+ */
+export async function holdBackAnswers(
+    page: Page,
+    endpoint: RegExp,
+    isHeld: (request: Request) => boolean,
+    others: RegExp,
+    isOther: (request: Request) => boolean,
+): Promise<IHeldBackAnswers> {
+    const waiting: Route[] = [];
+    let holding = true;
+    const othersAsked = new Set<Request>();
+    const othersAnswered = new Set<Request>();
+    const noteAsked = (request: Request) => {
+        if (others.test(request.url()) && isOther(request))
+            othersAsked.add(request);
+    };
+    const noteAnswered = (request: Request) => {
+        if (othersAsked.has(request)) othersAnswered.add(request);
+    };
+    const hold = async (route: Route) => {
+        if (holding && isHeld(route.request())) waiting.push(route);
+        else await route.fallback();
+    };
+    page.on("request", noteAsked);
+    page.on("requestfinished", noteAnswered);
+    page.on("requestfailed", noteAnswered);
+    await page.route(endpoint, hold);
+    return {
+        onlyTheseAreMissing: async () => {
+            await expect
+                .poll(
+                    () =>
+                        waiting.length > 0 &&
+                        othersAsked.size > 0 &&
+                        othersAnswered.size === othersAsked.size,
+                    {
+                        timeout: slowed(30000),
+                        message:
+                            `Waiting for the page to have asked ${endpoint} and to have had ` +
+                            `every answer from ${others}.`,
+                    },
+                )
+                .toBe(true);
+        },
+        release: async () => {
+            holding = false;
+            page.off("request", noteAsked);
+            page.off("requestfinished", noteAnswered);
+            page.off("requestfailed", noteAnswered);
+            await page.unroute(endpoint, hold);
+            // A request from a page that has since been left has nobody waiting for it, and
+            // letting it through fails; that is not a problem for the page showing now.
+            for (const route of waiting.splice(0))
+                await route.continue().catch(() => undefined);
+        },
+    };
 }

@@ -35,6 +35,11 @@
         <target xml:lang="pt-PT" state="final">Trabalhando…</target>
         <note>ID: Common.Working</note>
       </trans-unit>
+      <trans-unit id="Common.ClickHereForHelp" translate="no">
+        <source xml:lang="en">Please click [here] to get help from the Bloom support team.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Please click [here] to get help from the Bloom support team.</target>
+        <note>ID: Common.ClickHereForHelp</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.AdvancedTab.Experimental.AppBuilder" approved="yes">
         <source xml:lang="en">App Builder</source>
         <target xml:lang="pt-PT" state="final">Criador de Aplicativos</target>
@@ -70,10 +75,80 @@
         <target xml:lang="pt-PT" state="needs-translation">Projects that have Bloom Enterprise subscriptions can arrange for one or more bookshelves on the Bloom Library. All books uploaded from this collection will go into the selected bookshelf.</target>
         <note>ID: CollectionSettingsDialog.BloomLibraryPage.BookshelfDescription</note>
       </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.FrontBackMatterPage.Places" translate="no">
+        <source xml:lang="en">Places</source>
+        <target xml:lang="pt-PT" state="needs-translation">Places</target>
+        <note>ID: CollectionSettingsDialog.FrontBackMatterPage.Places</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.FrontBackMatterPage.Places.Description" translate="no">
+        <source xml:lang="en">Some front matters will show the following place names. If there are any that you don't want to show, leave them empty.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Some front matters will show the following place names. If there are any that you don't want to show, leave them empty.</target>
+        <note>ID: CollectionSettingsDialog.FrontBackMatterPage.Places.Description</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.FrontBackMatterPage.Style" translate="no">
+        <source xml:lang="en">Style</source>
+        <target xml:lang="pt-PT" state="needs-translation">Style</target>
+        <note>ID: CollectionSettingsDialog.FrontBackMatterPage.Style</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.LineSpacing.Description" translate="no">
+        <source xml:lang="en">Use this to increase the default line spacing if this language has tall characters that tend to run into other lines of text.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Use this to increase the default line spacing if this language has tall characters that tend to run into other lines of text.</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.LineSpacing.Description</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.ReaderTools.Language1Changed" translate="no">
+        <source xml:lang="en">These belong to the language you are replacing. To change them for the new language, click OK, then open these settings again.</source>
+        <target xml:lang="pt-PT" state="needs-translation">These belong to the language you are replacing. To change them for the new language, click OK, then open these settings again.</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.ReaderTools.Language1Changed</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.RightToLeft.Description" translate="no">
+        <source xml:lang="en">If you are not **SURE**, then do not turn this on. If your language is written starting on the right and moving left, you will **KNOW**.</source>
+        <target xml:lang="pt-PT" state="needs-translation">If you are not **SURE**, then do not turn this on. If your language is written starting on the right and moving left, you will **KNOW**.</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.RightToLeft.Description</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.ToolFontSize.Description" translate="no">
+        <source xml:lang="en">Use this to increase the font size when this language is shown in places like the Decodable Reader Tool.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Use this to increase the font size when this language is shown in places like the Decodable Reader Tool.</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.ToolFontSize.Description</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.WrittenLanguage1.Description" translate="no">
+        <source xml:lang="en">Example: the local language</source>
+        <target xml:lang="pt-PT" state="needs-translation">Example: the local language</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.WrittenLanguage1.Description</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.WrittenLanguage2.Description" translate="no">
+        <source xml:lang="en">Example: national language</source>
+        <target xml:lang="pt-PT" state="needs-translation">Example: national language</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.WrittenLanguage2.Description</note>
+      </trans-unit>
+      <trans-unit id="CollectionSettingsDialog.LanguagesPage.WrittenLanguage3.Description" translate="no">
+        <source xml:lang="en">Example: regional language</source>
+        <target xml:lang="pt-PT" state="needs-translation">Example: regional language</target>
+        <note>ID: CollectionSettingsDialog.LanguagesPage.WrittenLanguage3.Description</note>
+      </trans-unit>
       <trans-unit id="Feature.AiImageEditing" approved="yes">
         <source xml:lang="en">Edit Images with AI</source>
         <target xml:lang="pt-PT" state="final">Editar imagens com IA</target>
         <note>ID: Feature.AiImageEditing</note>
+      </trans-unit>
+      <trans-unit id="EditTab.CopyrightThisDerivedVersion" translate="no">
+        <source xml:lang="en">Copyright and license this translated version</source>
+        <target xml:lang="pt-PT" state="needs-translation">Copyright and license this translated version</target>
+        <note>ID: EditTab.CopyrightThisDerivedVersion</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Image.ImageFailed" translate="no">
+        <source xml:lang="en">Failed to load image</source>
+        <target xml:lang="pt-PT" state="needs-translation">Failed to load image</target>
+        <note>ID: EditTab.Image.ImageFailed</note>
+      </trans-unit>
+      <trans-unit id="EditTab.ImageMetadata.CannotEditEmbeddedImage" translate="no">
+        <source xml:lang="en">Bloom can't edit image information for this image because it is embedded data, not a file image.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Bloom can't edit image information for this image because it is embedded data, not a file image.</target>
+        <note>ID: EditTab.ImageMetadata.CannotEditEmbeddedImage</note>
+      </trans-unit>
+      <trans-unit id="EditTab.NoGifOnClipboard" translate="no">
+        <source xml:lang="en">To paste a Gif, copy a path to a Gif file, or copy from another Bloom GIF element</source>
+        <target xml:lang="pt-PT" state="needs-translation">To paste a Gif, copy a path to a Gif file, or copy from another Bloom GIF element</target>
+        <note>ID: EditTab.NoGifOnClipboard</note>
       </trans-unit>
       <trans-unit id="EditTab.Image.RotateRight" translate="no">
         <source xml:lang="en">Rotate right</source>
@@ -119,6 +194,26 @@
         <source xml:lang="en">Do Not Indent This Paragraph</source>
         <target xml:lang="pt-PT" state="final">Não recuar este parágrafo</target>
         <note>ID: EditTab.TextContextMenu.NoIndent</note>
+      </trans-unit>
+      <trans-unit id="EditTab.PageView.OnePage.Tooltip" translate="no">
+        <source xml:lang="en">Show one page at a time</source>
+        <target xml:lang="pt-PT" state="needs-translation">Show one page at a time</target>
+        <note>ID: EditTab.PageView.OnePage.Tooltip</note>
+      </trans-unit>
+      <trans-unit id="EditTab.PageView.AllPages.Tooltip" translate="no">
+        <source xml:lang="en">Show all pages</source>
+        <target xml:lang="pt-PT" state="needs-translation">Show all pages</target>
+        <note>ID: EditTab.PageView.AllPages.Tooltip</note>
+      </trans-unit>
+      <trans-unit id="EditTab.PageView.BlankPage" translate="no">
+        <source xml:lang="en">Blank page</source>
+        <target xml:lang="pt-PT" state="needs-translation">Blank page</target>
+        <note>ID: EditTab.PageView.BlankPage</note>
+      </trans-unit>
+      <trans-unit id="EditTab.PageView.BlankPage.Note" translate="no">
+        <source xml:lang="en">The printed book has an empty page here, so that the inside back cover and the back cover are the two sides of one sheet.</source>
+        <target xml:lang="pt-PT" state="needs-translation">The printed book has an empty page here, so that the inside back cover and the back cover are the two sides of one sheet.</target>
+        <note>ID: EditTab.PageView.BlankPage.Note</note>
       </trans-unit>
       <trans-unit id="EditTab.InlineImage.InsertImage" translate="no">
         <source xml:lang="en">Insert Image</source>
@@ -695,10 +790,455 @@
         <target xml:lang="pt-PT" state="final">Navegação</target>
         <note>ID: EditTab.Toolbox.CanvasTool.Navigation</note>
       </trans-unit>
-      <trans-unit id="EditTab.Toolbox.CanvasTool.Table" translate="no">
+      <trans-unit id="EditTab.Toolbox.CanvasTool.Table" approved="yes">
         <source xml:lang="en">A table whose cells can hold text or pictures</source>
-        <target xml:lang="pt-PT" state="needs-translation">A table whose cells can hold text or pictures</target>
+        <target xml:lang="pt-PT" state="final">Uma tabela cujas células podem conter texto ou imagens</target>
         <note>ID: EditTab.Toolbox.CanvasTool.Table</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Pill.ColumnMenu" approved="yes">
+        <source xml:lang="en">Column menu</source>
+        <target xml:lang="pt-PT" state="final">Menu da coluna</target>
+        <note>ID: EditTab.Table.Pill.ColumnMenu</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Pill.RowMenu" approved="yes">
+        <source xml:lang="en">Row menu</source>
+        <target xml:lang="pt-PT" state="final">Menu da linha</target>
+        <note>ID: EditTab.Table.Pill.RowMenu</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Pill.TableMenu" approved="yes">
+        <source xml:lang="en">Table menu</source>
+        <target xml:lang="pt-PT" state="final">Menu da tabela</target>
+        <note>ID: EditTab.Table.Pill.TableMenu</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.AddButton.ColumnAtRightEdge" approved="yes">
+        <source xml:lang="en">Add column at the right edge</source>
+        <target xml:lang="pt-PT" state="final">Adicionar uma coluna na borda direita</target>
+        <note>ID: EditTab.Table.AddButton.ColumnAtRightEdge</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.AddButton.RowAtBottomEdge" approved="yes">
+        <source xml:lang="en">Add row at the bottom edge</source>
+        <target xml:lang="pt-PT" state="final">Adicionar uma linha na borda inferior</target>
+        <note>ID: EditTab.Table.AddButton.RowAtBottomEdge</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.Heading" approved="yes">
+        <source xml:lang="en">Row</source>
+        <target xml:lang="pt-PT" state="final">Linha</target>
+        <note>ID: EditTab.Table.RowMenu.Heading</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.AddAbove" approved="yes">
+        <source xml:lang="en">Add Row Above</source>
+        <target xml:lang="pt-PT" state="final">Inserir linha acima</target>
+        <note>ID: EditTab.Table.RowMenu.AddAbove</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.AddBelow" approved="yes">
+        <source xml:lang="en">Add Row Below</source>
+        <target xml:lang="pt-PT" state="final">Inserir linha abaixo</target>
+        <note>ID: EditTab.Table.RowMenu.AddBelow</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.MoveUp" approved="yes">
+        <source xml:lang="en">Move Row Up</source>
+        <target xml:lang="pt-PT" state="final">Mover linha para cima</target>
+        <note>ID: EditTab.Table.RowMenu.MoveUp</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.MoveDown" approved="yes">
+        <source xml:lang="en">Move Row Down</source>
+        <target xml:lang="pt-PT" state="final">Mover linha para baixo</target>
+        <note>ID: EditTab.Table.RowMenu.MoveDown</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.Duplicate" approved="yes">
+        <source xml:lang="en">Duplicate Row</source>
+        <target xml:lang="pt-PT" state="final">Duplicar linha</target>
+        <note>ID: EditTab.Table.RowMenu.Duplicate</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.RowMenu.Delete" approved="yes">
+        <source xml:lang="en">Delete Row</source>
+        <target xml:lang="pt-PT" state="final">Eliminar linha</target>
+        <note>ID: EditTab.Table.RowMenu.Delete</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.Heading" approved="yes">
+        <source xml:lang="en">Column</source>
+        <target xml:lang="pt-PT" state="final">Coluna</target>
+        <note>ID: EditTab.Table.ColumnMenu.Heading</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.AddLeft" approved="yes">
+        <source xml:lang="en">Add Column Left</source>
+        <target xml:lang="pt-PT" state="final">Inserir coluna à esquerda</target>
+        <note>ID: EditTab.Table.ColumnMenu.AddLeft</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.AddRight" approved="yes">
+        <source xml:lang="en">Add Column Right</source>
+        <target xml:lang="pt-PT" state="final">Inserir coluna à direita</target>
+        <note>ID: EditTab.Table.ColumnMenu.AddRight</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.MoveLeft" approved="yes">
+        <source xml:lang="en">Move Left</source>
+        <target xml:lang="pt-PT" state="final">Mover para a esquerda</target>
+        <note>ID: EditTab.Table.ColumnMenu.MoveLeft</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.MoveRight" approved="yes">
+        <source xml:lang="en">Move Right</source>
+        <target xml:lang="pt-PT" state="final">Mover para a direita</target>
+        <note>ID: EditTab.Table.ColumnMenu.MoveRight</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.Duplicate" approved="yes">
+        <source xml:lang="en">Duplicate Column</source>
+        <target xml:lang="pt-PT" state="final">Duplicar coluna</target>
+        <note>ID: EditTab.Table.ColumnMenu.Duplicate</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ColumnMenu.Delete" approved="yes">
+        <source xml:lang="en">Delete Column</source>
+        <target xml:lang="pt-PT" state="final">Eliminar coluna</target>
+        <note>ID: EditTab.Table.ColumnMenu.Delete</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Menu.CellMenuNote" approved="yes">
+        <source xml:lang="en">Right click on a cell for Cell menu</source>
+        <target xml:lang="pt-PT" state="final">Clique numa célula com o botão direito para abrir o menu da célula</target>
+        <note>ID: EditTab.Table.Menu.CellMenuNote</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.Heading" approved="yes">
+        <source xml:lang="en">Table</source>
+        <target xml:lang="pt-PT" state="final">Tabela</target>
+        <note>ID: EditTab.Table.TableMenu.Heading</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.HorizontalSpace" approved="yes">
+        <source xml:lang="en">Horizontal space between cells</source>
+        <target xml:lang="pt-PT" state="final">Espaço horizontal entre as células</target>
+        <note>ID: EditTab.Table.TableMenu.HorizontalSpace</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.VerticalSpace" approved="yes">
+        <source xml:lang="en">Vertical space between cells</source>
+        <target xml:lang="pt-PT" state="final">Espaço vertical entre as células</target>
+        <note>ID: EditTab.Table.TableMenu.VerticalSpace</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.CopyProperties" approved="yes">
+        <source xml:lang="en">Copy properties</source>
+        <target xml:lang="pt-PT" state="final">Copiar a formatação</target>
+        <note>ID: EditTab.Table.TableMenu.CopyProperties</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.PasteProperties" approved="yes">
+        <source xml:lang="en">Paste properties</source>
+        <target xml:lang="pt-PT" state="final">Colar a formatação</target>
+        <note>ID: EditTab.Table.TableMenu.PasteProperties</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.CopyTable" approved="yes">
+        <source xml:lang="en">Copy Table</source>
+        <target xml:lang="pt-PT" state="final">Copiar tabela</target>
+        <note>ID: EditTab.Table.TableMenu.CopyTable</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.CutTable" approved="yes">
+        <source xml:lang="en">Cut Table</source>
+        <target xml:lang="pt-PT" state="final">Cortar tabela</target>
+        <note>ID: EditTab.Table.TableMenu.CutTable</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.TableMenu.DeleteTable" approved="yes">
+        <source xml:lang="en">Delete Table</source>
+        <target xml:lang="pt-PT" state="final">Eliminar tabela</target>
+        <note>ID: EditTab.Table.TableMenu.DeleteTable</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.CellMenu.Heading" approved="yes">
+        <source xml:lang="en">Table Cell</source>
+        <target xml:lang="pt-PT" state="final">Célula da tabela</target>
+        <note>ID: EditTab.Table.CellMenu.Heading</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.CellMenu.MergeRight" approved="yes">
+        <source xml:lang="en">Merge with cell to the right</source>
+        <target xml:lang="pt-PT" state="final">Mesclar com a célula à direita</target>
+        <note>ID: EditTab.Table.CellMenu.MergeRight</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.CellMenu.MergeDown" approved="yes">
+        <source xml:lang="en">Merge with cell below</source>
+        <target xml:lang="pt-PT" state="final">Mesclar com a célula abaixo</target>
+        <note>ID: EditTab.Table.CellMenu.MergeDown</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.CellMenu.Split" approved="yes">
+        <source xml:lang="en">Split</source>
+        <target xml:lang="pt-PT" state="final">Dividir</target>
+        <note>ID: EditTab.Table.CellMenu.Split</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.PaintFormat.Command" approved="yes">
+        <source xml:lang="en">Paint format</source>
+        <target xml:lang="pt-PT" state="final">Pincel de formatação</target>
+        <note>ID: EditTab.Table.PaintFormat.Command</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.PaintFormat.End" approved="yes">
+        <source xml:lang="en">End format painting</source>
+        <target xml:lang="pt-PT" state="final">Parar o pincel de formatação</target>
+        <note>ID: EditTab.Table.PaintFormat.End</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.PaintFormat.EndWithShortcut" approved="yes">
+        <source xml:lang="en">End format painting (Esc)</source>
+        <target xml:lang="pt-PT" state="final">Parar o pincel de formatação (Esc)</target>
+        <note>ID: EditTab.Table.PaintFormat.EndWithShortcut</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.Label" approved="yes">
+        <source xml:lang="en">Size</source>
+        <target xml:lang="pt-PT" state="final">Tamanho</target>
+        <note>ID: EditTab.Table.Size.Label</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.Grow" approved="yes">
+        <source xml:lang="en">Grow</source>
+        <target xml:lang="pt-PT" state="final">Expandir</target>
+        <note>ID: EditTab.Table.Size.Grow</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.Hug" approved="yes">
+        <source xml:lang="en">Hug</source>
+        <target xml:lang="pt-PT" state="final">Ajustar ao conteúdo</target>
+        <note>ID: EditTab.Table.Size.Hug</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.Fixed" approved="yes">
+        <source xml:lang="en">Fixed size</source>
+        <target xml:lang="pt-PT" state="final">Tamanho fixo</target>
+        <note>ID: EditTab.Table.Size.Fixed</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Size.FixedButton" approved="yes">
+        <source xml:lang="en">mm</source>
+        <target xml:lang="pt-PT" state="final">mm</target>
+        <note>ID: EditTab.Table.Size.FixedButton</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Units.Pixels" approved="yes">
+        <source xml:lang="en">{0}px</source>
+        <target xml:lang="pt-PT" state="final">{0} px</target>
+        <note>ID: EditTab.Table.Units.Pixels</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Units.Millimetres" approved="yes">
+        <source xml:lang="en">{0}mm</source>
+        <target xml:lang="pt-PT" state="final">{0} mm</target>
+        <note>ID: EditTab.Table.Units.Millimetres</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ContentType.Label" approved="yes">
+        <source xml:lang="en">Content Type</source>
+        <target xml:lang="pt-PT" state="final">Tipo de conteúdo</target>
+        <note>ID: EditTab.Table.ContentType.Label</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ContentType.Text" approved="yes">
+        <source xml:lang="en">Text</source>
+        <target xml:lang="pt-PT" state="final">Texto</target>
+        <note>ID: EditTab.Table.ContentType.Text</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ContentType.Table" approved="yes">
+        <source xml:lang="en">Table</source>
+        <target xml:lang="pt-PT" state="final">Tabela</target>
+        <note>ID: EditTab.Table.ContentType.Table</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ContentType.Image" approved="yes">
+        <source xml:lang="en">Image</source>
+        <target xml:lang="pt-PT" state="final">Imagem</target>
+        <note>ID: EditTab.Table.ContentType.Image</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.ContentType.Video" approved="yes">
+        <source xml:lang="en">Video</source>
+        <target xml:lang="pt-PT" state="final">Vídeo</target>
+        <note>ID: EditTab.Table.ContentType.Video</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Heading" approved="yes">
+        <source xml:lang="en">Format</source>
+        <target xml:lang="pt-PT" state="final">Formatação</target>
+        <note>ID: EditTab.Table.Format.Heading</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Alignment" approved="yes">
+        <source xml:lang="en">Alignment</source>
+        <target xml:lang="pt-PT" state="final">Alinhamento</target>
+        <note>ID: EditTab.Table.Format.Alignment</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Align.Left" approved="yes">
+        <source xml:lang="en">Left</source>
+        <target xml:lang="pt-PT" state="final">Esquerda</target>
+        <note>ID: EditTab.Table.Format.Align.Left</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Align.Center" approved="yes">
+        <source xml:lang="en">Center</source>
+        <target xml:lang="pt-PT" state="final">Centro</target>
+        <note>ID: EditTab.Table.Format.Align.Center</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Align.Right" approved="yes">
+        <source xml:lang="en">Right</source>
+        <target xml:lang="pt-PT" state="final">Direita</target>
+        <note>ID: EditTab.Table.Format.Align.Right</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.VAlign.Top" approved="yes">
+        <source xml:lang="en">Top</source>
+        <target xml:lang="pt-PT" state="final">Superior</target>
+        <note>ID: EditTab.Table.Format.VAlign.Top</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.VAlign.Middle" approved="yes">
+        <source xml:lang="en">Middle</source>
+        <target xml:lang="pt-PT" state="final">No meio</target>
+        <note>ID: EditTab.Table.Format.VAlign.Middle</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.VAlign.Bottom" approved="yes">
+        <source xml:lang="en">Bottom</source>
+        <target xml:lang="pt-PT" state="final">Inferior</target>
+        <note>ID: EditTab.Table.Format.VAlign.Bottom</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Padding.Text" approved="yes">
+        <source xml:lang="en">Padding between border and text</source>
+        <target xml:lang="pt-PT" state="final">Margem entre a borda e o texto</target>
+        <note>ID: EditTab.Table.Format.Padding.Text</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Padding.Image" approved="yes">
+        <source xml:lang="en">Padding between border and image</source>
+        <target xml:lang="pt-PT" state="final">Margem entre a borda e a imagem</target>
+        <note>ID: EditTab.Table.Format.Padding.Image</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Padding.Video" approved="yes">
+        <source xml:lang="en">Padding between border and video</source>
+        <target xml:lang="pt-PT" state="final">Margem entre a borda e o vídeo</target>
+        <note>ID: EditTab.Table.Format.Padding.Video</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Padding.Table" approved="yes">
+        <source xml:lang="en">Padding between border and table</source>
+        <target xml:lang="pt-PT" state="final">Margem entre a borda e a tabela</target>
+        <note>ID: EditTab.Table.Format.Padding.Table</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Padding.Cell" approved="yes">
+        <source xml:lang="en">Padding inside the cell</source>
+        <target xml:lang="pt-PT" state="final">Margem interna da célula</target>
+        <note>ID: EditTab.Table.Format.Padding.Cell</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Fill" approved="yes">
+        <source xml:lang="en">Fill</source>
+        <target xml:lang="pt-PT" state="final">Preenchimento</target>
+        <note>ID: EditTab.Table.Format.Fill</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.Corners" approved="yes">
+        <source xml:lang="en">Corners</source>
+        <target xml:lang="pt-PT" state="final">Cantos</target>
+        <note>ID: EditTab.Table.Format.Corners</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Format.CornerRadius" approved="yes">
+        <source xml:lang="en">Corner radius {0}</source>
+        <target xml:lang="pt-PT" state="final">Raio dos cantos {0}</target>
+        <note>ID: EditTab.Table.Format.CornerRadius</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeTabs" approved="yes">
+        <source xml:lang="en">Which borders to change</source>
+        <target xml:lang="pt-PT" state="final">Bordas a alterar</target>
+        <note>ID: EditTab.Table.Border.ScopeTabs</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Scope.All" approved="yes">
+        <source xml:lang="en">All</source>
+        <target xml:lang="pt-PT" state="final">Todos</target>
+        <note>ID: EditTab.Table.Border.Scope.All</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Scope.Outer" approved="yes">
+        <source xml:lang="en">Outer</source>
+        <target xml:lang="pt-PT" state="final">Externos</target>
+        <note>ID: EditTab.Table.Border.Scope.Outer</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Scope.Inner" approved="yes">
+        <source xml:lang="en">Inner</source>
+        <target xml:lang="pt-PT" state="final">Internos</target>
+        <note>ID: EditTab.Table.Border.Scope.Inner</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Scope.Brush" approved="yes">
+        <source xml:lang="en">Border Brush</source>
+        <target xml:lang="pt-PT" state="final">Pincel de borda</target>
+        <note>ID: EditTab.Table.Border.Scope.Brush</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.All.Cell" approved="yes">
+        <source xml:lang="en">Every edge of this cell</source>
+        <target xml:lang="pt-PT" state="final">Todas as bordas desta célula</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.All.Cell</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.All.Row" approved="yes">
+        <source xml:lang="en">Every edge in this row</source>
+        <target xml:lang="pt-PT" state="final">Todas as bordas desta linha</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.All.Row</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.All.Column" approved="yes">
+        <source xml:lang="en">Every edge in this column</source>
+        <target xml:lang="pt-PT" state="final">Todas as bordas desta coluna</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.All.Column</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.All.Table" approved="yes">
+        <source xml:lang="en">Every edge in the table</source>
+        <target xml:lang="pt-PT" state="final">Todas as bordas da tabela</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.All.Table</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Outer.Cell" approved="yes">
+        <source xml:lang="en">The four edges of this cell</source>
+        <target xml:lang="pt-PT" state="final">As quatro bordas desta célula</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Outer.Cell</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Outer.Row" approved="yes">
+        <source xml:lang="en">The outside edges of this row</source>
+        <target xml:lang="pt-PT" state="final">As bordas externas desta linha</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Outer.Row</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Outer.Column" approved="yes">
+        <source xml:lang="en">The outside edges of this column</source>
+        <target xml:lang="pt-PT" state="final">As bordas externas desta coluna</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Outer.Column</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Outer.Table" approved="yes">
+        <source xml:lang="en">The four outside edges of the table</source>
+        <target xml:lang="pt-PT" state="final">As quatro bordas externas da tabela</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Outer.Table</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Inner.Row" approved="yes">
+        <source xml:lang="en">Only the edges between cells in this row</source>
+        <target xml:lang="pt-PT" state="final">Apenas as bordas entre as células desta linha</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Inner.Row</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Inner.Column" approved="yes">
+        <source xml:lang="en">Only the edges between cells in this column</source>
+        <target xml:lang="pt-PT" state="final">Apenas as bordas entre as células desta coluna</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Inner.Column</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Inner.Table" approved="yes">
+        <source xml:lang="en">Only the edges between cells</source>
+        <target xml:lang="pt-PT" state="final">Apenas as bordas entre as células</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Inner.Table</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.ScopeCaption.Brush" approved="yes">
+        <source xml:lang="en">Set the color, style and weight below, then click edges in the table</source>
+        <target xml:lang="pt-PT" state="final">Escolha a cor, o estilo e a espessura abaixo e depois clique nas bordas da tabela</target>
+        <note>ID: EditTab.Table.Border.ScopeCaption.Brush</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Color" approved="yes">
+        <source xml:lang="en">Border color</source>
+        <target xml:lang="pt-PT" state="final">Cor da borda</target>
+        <note>ID: EditTab.Table.Border.Color</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Style.Label" approved="yes">
+        <source xml:lang="en">Border Style</source>
+        <target xml:lang="pt-PT" state="final">Estilo da borda</target>
+        <note>ID: EditTab.Table.Border.Style.Label</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Style.None" approved="yes">
+        <source xml:lang="en">None</source>
+        <target xml:lang="pt-PT" state="final">Nenhum</target>
+        <note>ID: EditTab.Table.Border.Style.None</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Style.Solid" approved="yes">
+        <source xml:lang="en">Solid</source>
+        <target xml:lang="pt-PT" state="final">Contínua</target>
+        <note>ID: EditTab.Table.Border.Style.Solid</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Style.Dashed" approved="yes">
+        <source xml:lang="en">Dashed</source>
+        <target xml:lang="pt-PT" state="final">Tracejada</target>
+        <note>ID: EditTab.Table.Border.Style.Dashed</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Style.Dotted" approved="yes">
+        <source xml:lang="en">Dotted</source>
+        <target xml:lang="pt-PT" state="final">Pontilhada</target>
+        <note>ID: EditTab.Table.Border.Style.Dotted</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Style.Double" approved="yes">
+        <source xml:lang="en">Double</source>
+        <target xml:lang="pt-PT" state="final">Dupla</target>
+        <note>ID: EditTab.Table.Border.Style.Double</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Weight.Label" approved="yes">
+        <source xml:lang="en">Border Weight</source>
+        <target xml:lang="pt-PT" state="final">Espessura da borda</target>
+        <note>ID: EditTab.Table.Border.Weight.Label</note>
+      </trans-unit>
+      <trans-unit id="EditTab.Table.Border.Weight.None" approved="yes">
+        <source xml:lang="en">0 (None)</source>
+        <target xml:lang="pt-PT" state="final">0 (nenhuma)</target>
+        <note>ID: EditTab.Table.Border.Weight.None</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.SetDest" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Set Destination</source>
@@ -849,6 +1389,16 @@
         <source xml:lang="en">This feature is available only on the Windows version of Bloom. We apologize for the inconvenience.</source>
         <target xml:lang="pt-PT" state="final">Este recurso está disponível somente na versão Windows do Bloom. Pedimos desculpas pela inconveniência.</target>
         <note>ID: PublishTab.RecordVideo.ApologiesForNoLinux</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.RecordVideo.PauseAfterNarration" translate="no">
+        <source xml:lang="en">After playing narration on a page, pause for:</source>
+        <target xml:lang="pt-PT" state="needs-translation">After playing narration on a page, pause for:</target>
+        <note>ID: PublishTab.RecordVideo.PauseAfterNarration</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.RecordVideo.TurnPageAfterNoNarration" translate="no">
+        <source xml:lang="en">If a page does not have any narration, turn after:</source>
+        <target xml:lang="pt-PT" state="needs-translation">If a page does not have any narration, turn after:</target>
+        <note>ID: PublishTab.RecordVideo.TurnPageAfterNoNarration</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.WhyShareOnBlorg" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Why you should publish on the Web</source>
@@ -1275,6 +1825,11 @@
         <target xml:lang="pt-PT" state="final">(tudo)</target>
         <note>ID: BookSettings.Fonts.All</note>
       </trans-unit>
+      <trans-unit id="BookSettings.Fonts.NoLanguage" translate="no">
+        <source xml:lang="en">(no language)</source>
+        <target xml:lang="pt-PT" state="needs-translation">(no language)</target>
+        <note>ID: BookSettings.Fonts.NoLanguage</note>
+      </trans-unit>
       <trans-unit id="BookSettings.Fonts.PageNumber" sil:dynamic="true" approved="yes">
         <source xml:lang="en">Page {0}</source>
         <target xml:lang="pt-PT" state="final">Página {0}</target>
@@ -1654,6 +2209,36 @@
         <target xml:lang="pt-PT" state="final">Aplicativos têm um tamanho máximo de aproximadamente %1. A estimativa atual para este aplicativo é %0.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.Total</note>
       </trans-unit>
+      <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates">
+        <source xml:lang="en">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</source>
+        <target xml:lang="pt-PT" state="needs-translation">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</target>
+        <note>ID: PublishTab.Apps.SizeEstimate.OverLimitWithEstimates</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount">
+        <source xml:lang="en">%0 of %1 books have been measured. The striped ones are estimates.</source>
+        <target xml:lang="pt-PT" state="needs-translation">%0 of %1 books have been measured. The striped ones are estimates.</target>
+        <note>ID: PublishTab.Apps.SizeEstimate.MeasuredCount</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix">
+        <source xml:lang="en">(actual)</source>
+        <target xml:lang="pt-PT" state="translated">(atual)</target>
+        <note>ID: PublishTab.Apps.SizeEstimate.ActualSuffix</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix">
+        <source xml:lang="en">(estimate)</source>
+        <target xml:lang="pt-PT" state="translated">(estimado)</target>
+        <note>ID: PublishTab.Apps.SizeEstimate.EstimateSuffix</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.Apps.MeasureBooks">
+        <source xml:lang="en">Measure exact sizes</source>
+        <target xml:lang="pt-PT" state="translated">Medir tamanhos exatos</target>
+        <note>ID: PublishTab.Apps.MeasureBooks</note>
+      </trans-unit>
+      <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip">
+        <source xml:lang="en">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</source>
+        <target xml:lang="pt-PT" state="needs-translation">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</target>
+        <note>ID: PublishTab.Apps.MeasureBooks.Tooltip</note>
+      </trans-unit>
       <trans-unit id="ImageLibrary.FailedToAddImage" approved="yes">
         <source xml:lang="en">Sorry, there was a problem adding the image.</source>
         <target xml:lang="pt-PT" state="final">Desculpe, houve um problema ao adicionar a imagem.</target>
@@ -1949,9 +2534,9 @@
         <target xml:lang="pt-PT" state="final">Colar uma imagem para adicionar um personagem</target>
         <note>ID: AiImageEditor.Characters.PasteToAdd</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Error.AddReferenceImage">
+      <trans-unit id="AiImageEditor.Error.AddReferenceImage" approved="yes">
         <source xml:lang="en">Please add a reference image for this tool (drag from history or upload).</source>
-        <target xml:lang="pt-PT" state="translated">Adicione uma imagem de referência para esta ferramenta (arraste do histórico ou envie um arquivo).</target>
+        <target xml:lang="pt-PT" state="final">Adicione uma imagem de referência para esta ferramenta (arraste do histórico ou envie um arquivo).</target>
         <note>ID: AiImageEditor.Error.AddReferenceImage</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Error.CouldNotStartAuthentication" approved="yes">
@@ -1994,14 +2579,14 @@
         <target xml:lang="pt-PT" state="final">Ótimo, mas caro</target>
         <note>ID: AiImageEditor.Model.Badge.GreatButExpensive</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Model.google-gemini-3-1-flash-image.Description">
+      <trans-unit id="AiImageEditor.Model.google-gemini-3-1-flash-image.Description" approved="yes">
         <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It does not follow your instructions quite as well as Gemini 3 Pro.</source>
-        <target xml:lang="pt-PT" state="translated">Funciona bem para alterar uma imagem. Preserva as partes que você não pediu para mudar. Não segue as suas instruções tão bem quanto o Gemini 3 Pro.</target>
+        <target xml:lang="pt-PT" state="final">Funciona bem para alterar uma imagem. Preserva as partes que você não pediu para mudar. Não segue as suas instruções tão bem quanto o Gemini 3 Pro.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-1-flash-image.Description</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
+      <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description" approved="yes">
         <source xml:lang="en">Good for changing an image. It leaves alone the parts you did not ask it to change. It follows your instructions better than the others here, but it costs more.</source>
-        <target xml:lang="pt-PT" state="translated">Funciona bem para alterar uma imagem. Preserve as partes que você não pediu para mudar. Segue as suas instruções melhor do que as outras opções, mas custa mais.</target>
+        <target xml:lang="pt-PT" state="final">Funciona bem para alterar uma imagem. Preserve as partes que você não pediu para mudar. Segue as suas instruções melhor do que as outras opções, mas custa mais.</target>
         <note>ID: AiImageEditor.Model.google-gemini-3-pro-image.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.openai-gpt-image-2-5-sunburst.Description" approved="yes">
@@ -2174,14 +2759,14 @@
         <target xml:lang="pt-PT" state="final">Executar</target>
         <note>ID: AiImageEditor.Run.Go</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Run.NotAvailableInLookAround">
+      <trans-unit id="AiImageEditor.Run.NotAvailableInLookAround" approved="yes">
         <source xml:lang="en">Not available in look-around mode</source>
-        <target xml:lang="pt-PT" state="translated">Não disponível no modo "apenas explorar"</target>
+        <target xml:lang="pt-PT" state="final">Não disponível no modo "apenas explorar"</target>
         <note>ID: AiImageEditor.Run.NotAvailableInLookAround</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.ScaleUp.ModelLimit">
+      <trans-unit id="AiImageEditor.ScaleUp.ModelLimit" approved="yes">
         <source xml:lang="en">Scale up as far as this model can, about {0}% of the size this page needs.</source>
-        <target xml:lang="pt-PT" state="translated">Ampliar o máximo que este modelo permite, cerca de {0}% do tamanho que esta página precisa.</target>
+        <target xml:lang="pt-PT" state="final">Ampliar o máximo que este modelo permite, cerca de {0}% do tamanho que esta página precisa.</target>
         <note>ID: AiImageEditor.ScaleUp.ModelLimit</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Section.Enhance" approved="yes">
@@ -2224,24 +2809,24 @@
         <target xml:lang="pt-PT" state="final">Configurações das Ferramentas de imagem com IA</target>
         <note>ID: AiImageEditor.Settings.Title</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Shape.MatchContainer">
+      <trans-unit id="AiImageEditor.Shape.MatchContainer" approved="yes">
         <source xml:lang="en">Match Container</source>
-        <target xml:lang="pt-PT" state="translated">Ajustar ao espaço da imagem</target>
+        <target xml:lang="pt-PT" state="final">Ajustar ao espaço da imagem</target>
         <note>ID: AiImageEditor.Shape.MatchContainer</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Shape.MatchContainerTooltip">
+      <trans-unit id="AiImageEditor.Shape.MatchContainerTooltip" approved="yes">
         <source xml:lang="en">Image container on the page is {0} x {1}</source>
-        <target xml:lang="pt-PT" state="translated">O espaço da imagem na página mede {0} x {1}</target>
+        <target xml:lang="pt-PT" state="final">O espaço da imagem na página mede {0} x {1}</target>
         <note>ID: AiImageEditor.Shape.MatchContainerTooltip</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Shape.MatchImage">
+      <trans-unit id="AiImageEditor.Shape.MatchImage" approved="yes">
         <source xml:lang="en">Match Image</source>
-        <target xml:lang="pt-PT" state="translated">Manter a proporção da imagem</target>
+        <target xml:lang="pt-PT" state="final">Manter a proporção da imagem</target>
         <note>ID: AiImageEditor.Shape.MatchImage</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Shape.MatchImageTooltip">
+      <trans-unit id="AiImageEditor.Shape.MatchImageTooltip" approved="yes">
         <source xml:lang="en">This image is {0} x {1}</source>
-        <target xml:lang="pt-PT" state="translated">Esta imagem mede {0} x {1}</target>
+        <target xml:lang="pt-PT" state="final">Esta imagem mede {0} x {1}</target>
         <note>ID: AiImageEditor.Shape.MatchImageTooltip</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Slot.DropOrPasteToEdit" approved="yes">
@@ -2279,9 +2864,9 @@
         <target xml:lang="pt-PT" state="final">Imagens do livro</target>
         <note>ID: AiImageEditor.Strip.bookImages.Label</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Strip.bookImages.Tip">
+      <trans-unit id="AiImageEditor.Strip.bookImages.Tip" approved="yes">
         <source xml:lang="en">Book images supplied by the current book.</source>
-        <target xml:lang="pt-PT" state="translated">Imagens fornecidas do livro atual.</target>
+        <target xml:lang="pt-PT" state="final">Imagens fornecidas do livro atual.</target>
         <note>ID: AiImageEditor.Strip.bookImages.Tip</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Strip.characters.Label" approved="yes">
@@ -2314,19 +2899,19 @@
         <target xml:lang="pt-PT" state="final">Favoritas</target>
         <note>ID: AiImageEditor.Strip.starred.Label</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Strip.starred.Tip">
+      <trans-unit id="AiImageEditor.Strip.starred.Tip" approved="yes">
         <source xml:lang="en">Star images to keep them handy.</source>
-        <target xml:lang="pt-PT" state="translated">Marque imagens com uma estrela para deixá-las em destaque.</target>
+        <target xml:lang="pt-PT" state="final">Marque imagens com uma estrela para deixá-las em destaque.</target>
         <note>ID: AiImageEditor.Strip.starred.Tip</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.apply_localized_characters.Param.furtherInstructions.Placeholder">
+      <trans-unit id="AiImageEditor.Tool.apply_localized_characters.Param.furtherInstructions.Placeholder" approved="yes">
         <source xml:lang="en">Optional: explain which references map to which characters, or note any details to preserve.</source>
-        <target xml:lang="pt-PT" state="translated">Opcional: explique quais imagens de referência correspondem a quais personagens ou indique os detalhes a serem preservados.</target>
+        <target xml:lang="pt-PT" state="final">Opcional: explique quais imagens de referência correspondem a quais personagens ou indique os detalhes a serem preservados.</target>
         <note>ID: AiImageEditor.Tool.apply_localized_characters.Param.furtherInstructions.Placeholder</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.apply_localized_characters.Title">
+      <trans-unit id="AiImageEditor.Tool.apply_localized_characters.Title" approved="yes">
         <source xml:lang="en">Apply Localized Characters</source>
-        <target xml:lang="pt-PT" state="translated">Aplicar as personagens adaptadas</target>
+        <target xml:lang="pt-PT" state="final">Aplicar as personagens adaptadas</target>
         <note>ID: AiImageEditor.Tool.apply_localized_characters.Title</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.change_style.Param.extraInstructions" approved="yes">
@@ -2354,9 +2939,9 @@
         <target xml:lang="pt-PT" state="final">Texto novo</target>
         <note>ID: AiImageEditor.Tool.change_text.Param.replace</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.change_text.Param.replace.Placeholder">
+      <trans-unit id="AiImageEditor.Tool.change_text.Param.replace.Placeholder" approved="yes">
         <source xml:lang="en">e.g. "In a galaxy far away"</source>
-        <target xml:lang="pt-PT" state="translated">ex: "Em uma galáxia muito distante"</target>
+        <target xml:lang="pt-PT" state="final">ex: "Em uma galáxia muito distante"</target>
         <note>ID: AiImageEditor.Tool.change_text.Param.replace.Placeholder</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.change_text.Title" approved="yes">
@@ -2389,9 +2974,9 @@
         <target xml:lang="pt-PT" state="final">Livro de colorir</target>
         <note>ID: AiImageEditor.Tool.coloring_book.Title</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.custom.Description">
+      <trans-unit id="AiImageEditor.Tool.custom.Description" approved="yes">
         <source xml:lang="en">Edit the image, optionally with additional reference images.</source>
-        <target xml:lang="pt-PT" state="translated">Editar a imagem (opcionalmente, com imagens de referência adicionais).</target>
+        <target xml:lang="pt-PT" state="final">Editar a imagem (opcionalmente, com imagens de referência adicionais).</target>
         <note>ID: AiImageEditor.Tool.custom.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.custom.Param.prompt.Placeholder" approved="yes">
@@ -2404,9 +2989,9 @@
         <target xml:lang="pt-PT" state="final">Edição personalizada</target>
         <note>ID: AiImageEditor.Tool.custom.Title</note>
       </trans-unit>
-      <trans-unit id="AiImageEditor.Tool.ethnicity.Param.character">
+      <trans-unit id="AiImageEditor.Tool.ethnicity.Param.character" approved="yes">
         <source xml:lang="en">Target Character (optional; leave blank for all)</source>
-        <target xml:lang="pt-PT" state="translated">Personagem a alterar (opcional; deixe em branco para adaptar todas as personagens)</target>
+        <target xml:lang="pt-PT" state="final">Personagem a alterar (opcional; deixe em branco para adaptar todas as personagens)</target>
         <note>ID: AiImageEditor.Tool.ethnicity.Param.character</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Tool.ethnicity.Param.ethnicity" approved="yes">

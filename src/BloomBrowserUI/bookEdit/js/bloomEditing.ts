@@ -24,10 +24,12 @@ import { SetupWidgetEditing } from "./bloomWidgets";
 import {
     clearInlineImageSelection,
     commitInlineImageUndoForImageChange,
-    kInlineImageClass,
     prepareInlineImageUndoForImageChange,
+    removeCkEditorAttributesFromInlineImages,
     setupInlineImages,
 } from "./inlineImages";
+import { kInlineImageClass } from "./inlineImageConstants";
+import { noteBoxesSetUp } from "./boxesSetUp";
 import {
     cleanupInlineImageInteractions,
     adjustInlineImageOffsetsIfBlockSizeChanged,
@@ -49,6 +51,7 @@ import {
     removeTableEditingMarkupFromClone,
 } from "./tableEditing";
 import theOneLocalizationManager from "../../lib/localizationManager/localizationManager";
+import { languageNameForBox, storedAiLanguageName } from "./languageName";
 import StyleEditor from "../StyleEditor/StyleEditor";
 import OverflowChecker from "../OverflowChecker/OverflowChecker";
 import BloomField from "../bloomField/BloomField";
@@ -68,6 +71,7 @@ import {
     theOneCanvasElementManager,
 } from "./canvasElementManager/CanvasElementManager";
 import { getCanvasElementManager } from "../toolbox/canvas/canvasElementPageBridge";
+import type { ToolBox } from "../toolbox/toolbox";
 import {
     canUndoImageOperation,
     clearImageOperationUndoState,
@@ -87,6 +91,8 @@ import "../../lib/long-press/jquery.longpress.js";
 import {
     doWhenWorkspaceBundleLoaded,
     getToolboxBundleExports,
+    getWorkspaceBundleExports,
+    isLiveEditTabPage,
 } from "./workspaceFrames";
 import { handleUndo } from "../undo/pageUndo";
 import { showInvisibles, hideInvisibles } from "./showInvisibles";
@@ -94,7 +100,7 @@ import { showInvisibles, hideInvisibles } from "./showInvisibles";
 //promise may be needed to run tests with phantomjs
 //import promise = require('es6-promise');
 //promise.Promise.polyfill();
-import axios from "axios";
+import { activateLongPressFor } from "./longPressSetup";
 import { post, postBoolean, postJson } from "../../utils/bloomApi";
 import { showRequestStringDialog } from "../../react_components/RequestStringDialog";
 
@@ -104,6 +110,10 @@ import {
     getHexColorsForPalette,
 } from "../../react_components/color-picking/bloomPalette";
 import { ckeditableSelector } from "../../utils/shared";
+import {
+    isShowingOtherPagesHere,
+    wasOpenedByClickingItInTheGrid,
+} from "./bookGridView";
 import { EditableDivUtils } from "./editableDivUtils";
 import {
     externalCaptureErrorForPendingWork,
@@ -112,6 +122,7 @@ import {
 import { setupDragActivityTabControl } from "../toolbox/games/GameTool";
 import { addScrollbarsToPage, cleanupNiceScroll } from "bloom-player";
 import { removeNiceScrollArtifacts } from "./niceScrollCleanup";
+import { removeScrollOffsets, trackScrollOffsets } from "./scrollOffset";
 import { removeEditorChromeFromClone } from "./editorChromeCleanup";
 import { sendSnapshotNow, stopWatchingPageForSnapshots } from "./pageSnapshot";
 import { setupBookLinkGrids } from "./linkGrid";
@@ -120,7 +131,6 @@ import PlaceholderProvider from "./PlaceholderProvider";
 import { initChoiceWidgetsForEditing } from "./simpleComprehensionQuiz";
 import { setupPageLayoutMenu } from "../toolbox/canvas/customXmatterPage";
 import { setupTextContextMenu } from "../textContextMenu/TextContextMenu";
-import { resetAbovePageControls } from "./AbovePageControls";
 import { trackCkeditorChanges } from "../undo/ckeditorChanges";
 import { keepTypingWhenCkEditorLoads } from "./keepTypingWhenCkEditorLoads";
 import { theOneUndoStack } from "../undo/UndoStack";
@@ -129,6 +139,8 @@ import {
     readClipboardText,
     writeClipboardText,
 } from "../../utils/bloomClipboard";
+import { cleanTemplatePageLabel } from "./templatePageLabel";
+import { selectionToolbarTop } from "./ckeditorToolbarPlacement";
 
 // Allows toolbox code to make an element properly in the context of this iframe.
 export function makeElement(
@@ -148,6 +160,35 @@ export function makeElement(
         result.draggable(draggableArgs);
     }
     return result;
+}
+
+// Focus the text box Bloom picks for the user when a page loads. With the other pages of the book
+// showing, bookGridView.ts has already put the page where it belongs in the view (where the user
+// clicked it, or in the middle), and the browser's usual scroll to a focused box that is off
+// screen would move it from there. So when the page does not fit in the page frame (a large zoom,
+// a small window), the box Bloom picked can have the focus while it is off screen, and the user
+// does not see the text cursor until they scroll to it or type: the browser scrolls the text
+// cursor into view when they type. (A page opened by clicking it gets its focus from that click
+// instead, so that box is one the user could see; see replayTheClickThatOpenedThisPage().)
+function focusTextBoxOnNewPage(textBox: Element): void {
+    (textBox as HTMLElement).focus({
+        preventScroll: isShowingOtherPagesHere(),
+    });
+}
+
+// Starts noting whether the user presses the mouse (or touches) anywhere in this page. The function
+// returned stops noting and says whether they did. Code that moves the focus after a delay uses it
+// so as not to undo a click that the user made in the meantime (BL-17300).
+function startNotingAPress(): () => boolean {
+    let pressed = false;
+    const note = () => {
+        pressed = true;
+    };
+    document.addEventListener("pointerdown", note, { capture: true });
+    return () => {
+        document.removeEventListener("pointerdown", note, { capture: true });
+        return pressed;
+    };
 }
 
 function isBrOrWhitespace(node) {
@@ -248,80 +289,69 @@ function SetupDeletable(containerDiv) {
     return $(containerDiv);
 }
 
-// Add various editing key handlers
-function AddEditKeyHandlers(container) {
+// The key handlers a bloom-editable gets for editing: F6 superscript, F7/F8 and Ctrl+Alt+0/1/2
+// paragraph styles, and Ctrl+Shift+Space to show invisibles. Page load gives them to every box
+// (AddEditKeyHandlers); setUpBoxesBuiltAfterLoad gives them to a box added later.
+export function addEditKeyHandlersToBoxes(boxes: JQuery) {
     //Make F6 apply a superscript style (later we'll change to ctrl+shift+plus, as word does. But capturing those in js by hand is a pain.
     //nb: we're avoiding ctrl+plus and ctrl+shift+plus (as used by MS Word), because they means zoom in browser. also three keys is too much
-    $(container)
-        .find("div.bloom-editable")
-        .on("keydown", (e) => {
-            const isF6 = e.key === "F6";
-            if (!isF6) return;
-            const selection = document.getSelection();
-            if (selection) {
-                // NB: by using execCommand, we get undo-ability
-                document.execCommand(
-                    "insertHTML",
-                    false,
-                    "<sup>" + document.getSelection() + "</sup>",
-                );
-            }
-        });
+    boxes.on("keydown", (e) => {
+        const isF6 = e.key === "F6";
+        if (!isF6) return;
+        const selection = document.getSelection();
+        if (selection) {
+            // NB: by using execCommand, we get undo-ability
+            document.execCommand(
+                "insertHTML",
+                false,
+                "<sup>" + document.getSelection() + "</sup>",
+            );
+        }
+    });
 
     //ctrl alt 0 is from google drive for "normal text"
-    $(container)
-        .find("div.bloom-editable")
-        .on("keydown", (e) => {
-            const isCtrlAlt0 =
-                e.ctrlKey && e.altKey && !e.shiftKey && e.key === "0";
-            if (!isCtrlAlt0) return;
-            e.preventDefault();
-            document.execCommand("formatBlock", false, "P");
-        });
+    boxes.on("keydown", (e) => {
+        const isCtrlAlt0 =
+            e.ctrlKey && e.altKey && !e.shiftKey && e.key === "0";
+        if (!isCtrlAlt0) return;
+        e.preventDefault();
+        document.execCommand("formatBlock", false, "P");
+    });
 
     // Make F7 apply top-level header style (H1)
-    $(container)
-        .find("div.bloom-editable")
-        .on("keydown", (e) => {
-            const isF7 = e.key === "F7";
-            if (!isF7) return;
-            e.preventDefault();
-            document.execCommand("formatBlock", false, "H1");
-        });
-    $(container)
-        .find("div.bloom-editable")
-        .on("keydown", (e) => {
-            const isCtrlAlt1 =
-                e.ctrlKey && e.altKey && !e.shiftKey && e.key === "1";
-            if (!isCtrlAlt1) return;
-            // ctrl alt 1 is from google drive
-            e.preventDefault();
-            document.execCommand("formatBlock", false, "H1");
-        });
+    boxes.on("keydown", (e) => {
+        const isF7 = e.key === "F7";
+        if (!isF7) return;
+        e.preventDefault();
+        document.execCommand("formatBlock", false, "H1");
+    });
+    boxes.on("keydown", (e) => {
+        const isCtrlAlt1 =
+            e.ctrlKey && e.altKey && !e.shiftKey && e.key === "1";
+        if (!isCtrlAlt1) return;
+        // ctrl alt 1 is from google drive
+        e.preventDefault();
+        document.execCommand("formatBlock", false, "H1");
+    });
 
     // Make F8 apply header style (H2)
-    $(container)
-        .find("div.bloom-editable")
-        .on("keydown", (e) => {
-            const isF8 = e.key === "F8";
-            if (!isF8) return;
-            e.preventDefault();
-            document.execCommand("formatBlock", false, "H2");
-        });
-    $(container)
-        .find("div.bloom-editable")
-        .on("keydown", (e) => {
-            const isCtrlAlt2 =
-                e.ctrlKey && e.altKey && !e.shiftKey && e.key === "2";
-            if (!isCtrlAlt2) return;
-            // ctrl alt 2 is from google drive
-            e.preventDefault();
-            document.execCommand("formatBlock", false, "H2");
-        });
+    boxes.on("keydown", (e) => {
+        const isF8 = e.key === "F8";
+        if (!isF8) return;
+        e.preventDefault();
+        document.execCommand("formatBlock", false, "H2");
+    });
+    boxes.on("keydown", (e) => {
+        const isCtrlAlt2 =
+            e.ctrlKey && e.altKey && !e.shiftKey && e.key === "2";
+        if (!isCtrlAlt2) return;
+        // ctrl alt 2 is from google drive
+        e.preventDefault();
+        document.execCommand("formatBlock", false, "H2");
+    });
 
     // for testing only: show invisibles
-    $(container)
-        .find("div.bloom-editable")
+    boxes
         .on("keydown", (e) => {
             const isCtrlShiftSpace =
                 e.ctrlKey && e.shiftKey && !e.altKey && e.key === " ";
@@ -333,6 +363,11 @@ function AddEditKeyHandlers(container) {
         .on("keyup blur", (e) => {
             hideInvisibles(e);
         });
+}
+
+// Add various editing key handlers
+function AddEditKeyHandlers(container) {
+    addEditKeyHandlersToBoxes($(container).find("div.bloom-editable"));
 
     // Ctrl+Space: "clear formatting" on the current selection. We route this through the CKEditor
     // instance that currently has focus (rather than the browser's document.execCommand) so that
@@ -350,35 +385,117 @@ function AddEditKeyHandlers(container) {
         }
     });
 
+    // Ctrl+R is a reload key in WebView2, and reloading the page being edited is never what the
+    // user wants, so swallow it.
     $(document).on("keydown", (e) => {
-        // Ctrl+R: right justify
         if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "r") {
             e.preventDefault();
-            document.execCommand("justifyright", false);
-            return;
-        }
-        // Ctrl+L: left justify
-        if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key === "l") {
-            e.preventDefault();
-            document.execCommand("justifyleft", false);
-            return;
-        }
-        // Ctrl+Shift+E: center (matches Google Docs behavior)
-        if (
-            e.ctrlKey &&
-            e.shiftKey &&
-            !e.altKey &&
-            e.key &&
-            e.key.toLowerCase() === "e"
-        ) {
-            e.preventDefault();
-            document.execCommand("justifycenter", false);
-            return;
         }
     });
 
     // Note, CTRL+N is also caught, but up on the Shell where it is turned into an event,
     // so that it can be caught even when the focus isn't on the browser
+}
+
+// Runs `task` with the toolbox once the toolbox frame has loaded.
+function doWithToolbox(task: (toolbox: ToolBox) => void) {
+    doWhenWorkspaceBundleLoaded((rootFrameExports) => {
+        rootFrameExports.doWhenToolboxLoaded((toolboxFrameExports) => {
+            const toolbox = toolboxFrameExports.getTheOneToolbox();
+            // toolbox might be undefined in unit testing?
+            if (toolbox) {
+                task(toolbox);
+            }
+        });
+    });
+}
+
+// Lets whichever toolbox tool is open (Talking Book, the readers and others) set up the text
+// boxes in `container`, and adjusts the tool list when `container` holds the page.
+function configureContainerForTools(container: HTMLElement) {
+    doWithToolbox((toolbox) => {
+        toolbox.configureElementsForTools(
+            $(container).find(".bloom-editable").toArray(),
+        );
+        const page = container.getElementsByClassName("bloom-page")[0] as
+            | HTMLElement
+            | undefined;
+        // When this is called initially on page load, container is the body,
+        // and we will find a bloom-page and adjust the tool list.
+        // If it is called later to adjust something like an image-container,
+        // the toolbox should already be set for this page.
+        // In that case we won't find a page inside it, which is fine since
+        // we don't need to adjust the tool list again.
+        if (page) {
+            toolbox.adjustToolListForPage(page);
+        }
+    });
+}
+
+// Lets the toolbox tools set up `boxes`, text boxes added after page load. Only the new boxes
+// are passed: passing their groups would bind the tools' handlers a second time on the groups'
+// other boxes.
+export function configureElementsForTools(boxes: HTMLElement[]) {
+    doWithToolbox((toolbox) => toolbox.configureElementsForTools(boxes));
+}
+
+// Keeps a data-text attribute on each box equal to its text, for stylesheets that need to see the
+// text (a translation group with bloom-text-for-css).
+export function keepDataTextUpToDate(boxes: JQuery) {
+    boxes.each(function () {
+        // initially fill it
+        $(this).attr("data-text", this.textContent);
+        // keep it up to date
+        $(this).on("blur paste input", function () {
+            $(this).attr("data-text", this.textContent);
+        });
+    });
+}
+
+// In a box whose translation group has bloom-userCannotModifyStyles (BL-5575), paste only the
+// clipboard's plain text, so a paste cannot bring in formatting. (Converting standard format
+// verse markers on paste is BloomField.convertStandardFormatVerseMarkersToSuperscript's job.)
+export function addPlainTextPasteHandler(boxes: JQuery) {
+    boxes.on("paste", function (e) {
+        const theEvent = e.originalEvent as ClipboardEvent;
+        if (!theEvent.clipboardData) return;
+
+        const s = theEvent.clipboardData.getData("text/plain");
+        if (s === null || s === "") return;
+
+        if ($(this).parent().hasClass("bloom-userCannotModifyStyles")) {
+            e.preventDefault();
+            document.execCommand("insertText", false, s);
+            //NB: odd that this doesn't work?! document.execCommand("paste", false, s);
+            return;
+        }
+    });
+}
+
+//html5 provides for a placeholder attribute, but not for contenteditable divs like we use.
+//So one of our foundational stylesheets looks for @data-placeholder and simulates the
+//@placeholder behavior.
+//Now, what's going on here is that we also support
+//<label class='placeholder'> inside a div.bloom-translationGroup to get this placeholder
+//behavior on each of the fields inside the group .
+//Using <label> instead of the attribute makes the html much easier to read, write, and add additional
+//behaviors through classes.
+//So the job of this bit here is to take the label.placeholder and create the data-placeholders.
+export function addPlaceholdersFromLabels(labels: JQuery) {
+    labels.each(function () {
+        const labelText = $(this).text();
+
+        //put the attributes on the individual child divs
+        $(this)
+            .parent()
+            .find(".bloom-editable")
+            .each(function () {
+                //enhance: it would make sense to allow each of these to be customized for their div
+                //so that you could have a placeholder that said "Name in {lang}", for example.
+                $(this).attr("data-placeholder", labelText);
+                //next, it's up to CSS to draw the placeholder when the field is empty.
+            });
+    });
 }
 
 // Add little language tags. (At one point we limited this to visible .bloom-editable divs,
@@ -387,55 +504,71 @@ function AddEditKeyHandlers(container) {
 // such as image descriptions. We don't seem to need the optimization, so let's just do
 // them all.)
 export function AddLanguageTags(container) {
-    $(container)
-        .find(".bloom-editable[contentEditable=true]")
-        .each(function () {
-            const $this = $(this);
+    addLanguageTagsToBoxes($(container).find(".bloom-editable"));
+}
 
-            // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
-            if ($this.hasAttr("data-languageTipContent")) {
-                $this.removeAttr("data-languageTipContent");
-            }
-
-            // With a really small box that also had a hint qtip, there wasn't enough room and the two fought
-            // with each other, leading to flashing back and forth
-            // Of course that was from when Language Tags were qtips too, but I think I'll leave the restriction for now.
-            // August 2024: for canvas elements, the language is now displayed in the context controls box, and isn't
-            // a problem for small text boxes.
-            if ($this.width() < 100 && !this.closest(kCanvasElementSelector)) {
-                return;
-            }
-
-            const key = $this.attr("lang");
-            if (key !== undefined && (key === "*" || key.length < 1)) {
-                return; //seeing a "*" was confusing even to me
-            }
-            // z is not a real language, it is used for prototype blocks, which are NEVER visible.
-            // Searching for it causes missing-localization toasts if attempted.
-            if (key === "z") {
-                return;
-            }
-
-            // if this or any parent element has the class bloom-hideLanguageNameDisplay, we don't want to show any of these tags
-            // first usage (for instance) was turning off language tags for a whole page
-            if (
-                $this.hasClass("bloom-hideLanguageNameDisplay") ||
-                $this.parents(".bloom-hideLanguageNameDisplay").length !== 0
-            ) {
-                return;
-            }
-
-            let whatToSay = "";
-            if (key !== undefined) {
-                whatToSay = theOneLocalizationManager.getText(key);
-                if (!whatToSay) {
-                    whatToSay = key; //just show the code
-                }
-            }
-
+// The language tags of AddLanguageTags, for the editable ones among `boxes`. Every box's tag is
+// worked out before any box is changed, so the page is laid out once to measure the boxes rather
+// than once per box. (The tag is drawn by an absolutely positioned :after, so it does not change a
+// box's width.)
+export function addLanguageTagsToBoxes(boxes: JQuery) {
+    // An AI translation's box keeps the name stored with it (see languageName.ts), even where
+    // languageTagFor would give it no tag: removing the attribute would lose the name from the
+    // book when the page is saved.
+    const editableBoxes = boxes
+        .filter("[contentEditable=true]")
+        .toArray()
+        .filter((box) => !storedAiLanguageName(box));
+    const tags = editableBoxes.map((box) => languageTagFor(box));
+    editableBoxes.forEach((box, index) => {
+        // If this DIV already had a language tag, remove the content in case we decide the situation has changed.
+        box.removeAttribute("data-languageTipContent");
+        const whatToSay = tags[index];
+        if (whatToSay !== undefined) {
             // Put whatToSay into data attribute for pickup by the css
-            $this.attr("data-languageTipContent", whatToSay);
-        });
+            box.setAttribute("data-languageTipContent", whatToSay);
+        }
+    });
+}
+
+// What the language tag of `box` should say, or undefined if it should have none.
+// The checks that need no layout come before the one that measures the box.
+function languageTagFor(box: HTMLElement): string | undefined {
+    const $this = $(box);
+
+    const key = $this.attr("lang");
+    if (key !== undefined && (key === "*" || key.length < 1)) {
+        return undefined; //seeing a "*" was confusing even to me
+    }
+    // z is not a real language, it is used for prototype blocks, which are NEVER visible.
+    // Searching for it causes missing-localization toasts if attempted.
+    if (key === "z") {
+        return undefined;
+    }
+
+    // if this or any parent element has the class bloom-hideLanguageNameDisplay, we don't want to show any of these tags
+    // first usage (for instance) was turning off language tags for a whole page
+    if (
+        $this.hasClass("bloom-hideLanguageNameDisplay") ||
+        $this.parents(".bloom-hideLanguageNameDisplay").length !== 0
+    ) {
+        return undefined;
+    }
+
+    // With a really small box that also had a hint qtip, there wasn't enough room and the two fought
+    // with each other, leading to flashing back and forth
+    // Of course that was from when Language Tags were qtips too, but I think I'll leave the restriction for now.
+    // August 2024: for canvas elements, the language is now displayed in the context controls box, and isn't
+    // a problem for small text boxes. (So a canvas element's box is not measured at all, which
+    // spares laying out the page to measure it.)
+    if (!box.closest(kCanvasElementSelector) && $this.width()! < 100) {
+        return undefined;
+    }
+
+    if (key === undefined) {
+        return "";
+    }
+    return languageNameForBox(box);
 }
 
 function SetBookCopyrightAndLicenseButtonVisibility(container) {
@@ -455,20 +588,30 @@ function GetOverflowChecker() {
 
 // this is also called by the StyleEditor
 export function SetupThingsSensitiveToStyleChanges(container: HTMLElement) {
-    $(container)
-        .find(".bloom-translationGroup")
-        .each(function () {
-            // set our font size so that we can use em units when setting padding of the translation group
-            // If visibility is under the control of the appearance system for this field the child we
-            // want has bloom-contentFirst, otherwise, bloom-content1.
-            // At the time of this writing (6.0) this is only used for cover page titles.
-            let mainChild = $(this).find(".bloom-contentFirst").first();
-            if (mainChild.length === 0) {
-                mainChild = $(this).find(".bloom-content1").first();
-            }
-            const fontSizeOfL1 = mainChild.css("font-size");
-            $(this).css("font-size", fontSizeOfL1);
-        });
+    matchGroupFontSizesToLanguage1(
+        $(container).find(".bloom-translationGroup").toArray(),
+    );
+}
+
+// Gives each group the font size of its main box, so that we can use em units when setting
+// padding of the translation group. Every size is read before any is written, so the page's
+// styles are worked out once however many groups there are.
+// A box whose style names no size of its own (such as Normal) inherits the group's size, so the
+// size an earlier call gave the group is cleared before the boxes are measured; otherwise a box
+// switched to such a style would keep the size of the style it had before.
+export function matchGroupFontSizesToLanguage1(groups: HTMLElement[]) {
+    groups.forEach((group) => group.style.removeProperty("font-size"));
+    const sizes = groups.map((group) => {
+        // If visibility is under the control of the appearance system for this field the child we
+        // want has bloom-contentFirst, otherwise, bloom-content1.
+        // At the time of this writing (6.0) this is only used for cover page titles.
+        let mainChild = $(group).find(".bloom-contentFirst").first();
+        if (mainChild.length === 0) {
+            mainChild = $(group).find(".bloom-content1").first();
+        }
+        return mainChild.css("font-size");
+    });
+    groups.forEach((group, index) => $(group).css("font-size", sizes[index]));
 }
 
 // called by C# to remove the id attribute from the image element
@@ -661,6 +804,9 @@ function hasOrigami(container: HTMLElement) {
 // can add new elements (such as during layout mode) and call this on only newly added elements.
 // Now document.load calls this with $('body') as the container.
 // REVIEW: Some of these would be better off in OneTimeSetup, but too much risk to try to decide right now.
+// A box (bloom-editable) added to a translation group after load is set up by
+// setUpBoxesBuiltAfterLoad (translationGroupLanguages.ts), which calls the same per-box helpers in
+// the same order; a per-box step added here belongs there too.
 export function SetupElements(
     container: HTMLElement,
     // undefined means it will do its best to find something to focus. "none" means don't focus anything.
@@ -735,44 +881,18 @@ export function SetupElements(
             this.innerHTML = this.value;
         });
 
-    doWhenWorkspaceBundleLoaded((rootFrameExports) => {
-        rootFrameExports.doWhenToolboxLoaded((toolboxFrameExports) => {
-            const toolbox = toolboxFrameExports.getTheOneToolbox();
-            // toolbox might be undefined in unit testing?
-
-            if (toolbox) {
-                toolbox.configureElementsForTools(container);
-                const page = container.getElementsByClassName(
-                    "bloom-page",
-                )[0] as HTMLElement;
-                // When this is called initially on page load, container is the body,
-                // and we will find a bloom-page and adjust the tool list.
-                // If it is called later to adjust something like an image-container,
-                // the toolbox should already be set for this page.
-                // In that case we won't find a page inside it, which is fine since
-                // we don't need to adjust the tool list again.
-                if (page) {
-                    toolbox.adjustToolListForPage(page);
-                }
-            }
-        });
-    });
+    configureContainerForTools(container);
 
     SetBookCopyrightAndLicenseButtonVisibility(container);
 
     //CSS normally can't get at the text in order to, for example, show something different if it is empty.
     //This allows you to add .bloom-needs-data-text to a bloom-translationGroup in order to get
     //its child bloom-editable's to have data-placeholders on them
-    $(container)
-        .find(".bloom-translationGroup.bloom-text-for-css .bloom-editable")
-        .each(function () {
-            // initially fill it
-            $(this).attr("data-text", this.textContent);
-            // keep it up to date
-            $(this).on("blur paste input", function () {
-                $(this).attr("data-text", this.textContent);
-            });
-        });
+    keepDataTextUpToDate(
+        $(container).find(
+            ".bloom-translationGroup.bloom-text-for-css .bloom-editable",
+        ),
+    );
     SetupThingsSensitiveToStyleChanges(container);
 
     $(container)
@@ -815,25 +935,7 @@ export function SetupElements(
             }
         });
 
-    //Convert Standard Format Markers in the pasted text to html spans
-    // Also (see BL-5575), if the parent div has .bloom-userCannotModifyStyles,
-    // only allow plain text paste.
-    $(container)
-        .find("div.bloom-editable")
-        .on("paste", function (e) {
-            const theEvent = e.originalEvent as ClipboardEvent;
-            if (!theEvent.clipboardData) return;
-
-            const s = theEvent.clipboardData.getData("text/plain");
-            if (s === null || s === "") return;
-
-            if ($(this).parent().hasClass("bloom-userCannotModifyStyles")) {
-                e.preventDefault();
-                document.execCommand("insertText", false, s);
-                //NB: odd that this doesn't work?! document.execCommand("paste", false, s);
-                return;
-            }
-        });
+    addPlainTextPasteHandler($(container).find("div.bloom-editable"));
 
     AddEditKeyHandlers(container);
 
@@ -850,53 +952,14 @@ export function SetupElements(
             $(this).CenterVerticallyInParent();
         });
 
-    //html5 provides for a placeholder attribute, but not for contenteditable divs like we use.
-    //So one of our foundational stylesheets looks for @data-placeholder and simulates the
-    //@placeholder behavior.
-    //Now, what's going on here is that we also support
-    //<label class='placeholder'> inside a div.bloom-translationGroup to get this placeholder
-    //behavior on each of the fields inside the group .
-    //Using <label> instead of the attribute makes the html much easier to read, write, and add additional
-    //behaviors through classes.
-    //So the job of this bit here is to take the label.placeholder and create the data-placeholders.
-    $(container)
-        .find("*.bloom-translationGroup > label.placeholder")
-        .each(function () {
-            const labelText = $(this).text();
-
-            //put the attributes on the individual child divs
-            $(this)
-                .parent()
-                .find(".bloom-editable")
-                .each(function () {
-                    //enhance: it would make sense to allow each of these to be customized for their div
-                    //so that you could have a placeholder that said "Name in {lang}", for example.
-                    $(this).attr("data-placeholder", labelText);
-                    //next, it's up to CSS to draw the placeholder when the field is empty.
-                });
-        });
+    addPlaceholdersFromLabels(
+        $(container).find("*.bloom-translationGroup > label.placeholder"),
+    );
 
     $(container)
         .find("div.bloom-editable")
         .each(function () {
             $(this).attr("contentEditable", "true");
-        });
-
-    // Bloom needs to make some fields readonly. E.g., the original license when the user is translating a shellbook
-    // Normally, we'd control this is a style in editTranslationMode.css/editOriginalMode.css. However, "readonly" isn't a style, just
-    // an attribute, so it can't be included in css.
-    // The solution here is to add the readonly attribute when we detect that the css has set the cursor to "not-allowed".
-    $(container)
-        .find("textarea, div")
-        .focus(function () {
-            //        if ($(this).css('border-bottom-color') == 'transparent') {
-            if ($(this).css("cursor") === "not-allowed") {
-                $(this).attr("readonly", "true");
-                $(this).removeAttr("contentEditable");
-            } else {
-                $(this).removeAttr("readonly");
-                //review: do we need to add contentEditable... that could lead to making things editable that shouldn't be
-            }
         });
 
     AddLanguageTags(container);
@@ -932,7 +995,11 @@ export function SetupElements(
     // bloomQtipUtils.mightCauseHorizontallyOverlappingBubbles(); see the comment on this last method.
     // For getting focus set reliably, it seems best to do this whole loop inside one delay, rather than
     // have separate delays invoked each time through the loop.
+    const stopNotingAPress = startNotingAPress();
     setTimeout(() => {
+        // A click made during the delay put the focus where the user wants it, so the code
+        // below must not move it (BL-17300).
+        const userPressedDuringTheDelay = stopNotingAPress();
         makeSourceBubblesIntoQtips(bubbleDivs, divsThatHaveSourceBubbles);
         BloomSourceBubbles.setupSizeChangedHandling(divsThatHaveSourceBubbles);
         if (theOneCanvasElementManager.isCanvasElementEditingOn) {
@@ -1003,7 +1070,7 @@ export function SetupElements(
                 return;
             }
 
-            if (elementToFocus !== "none") {
+            if (elementToFocus !== "none" && !userPressedDuringTheDelay) {
                 // the check for visibility-code-on here prevents focusing a bloom-editable that we are just
                 // showing as a prompt.
                 const focusable = elementToFocus
@@ -1016,7 +1083,7 @@ export function SetupElements(
                 // I'm not sure whether this is desirable when we found one from data-bloom-active,
                 // but there may be a case where the page gets reloaded while a text-editable canvas element is active.
                 if (elementToFocus && focusable) {
-                    focusable.focus();
+                    focusable.each((_, e) => focusTextBoxOnNewPage(e));
                     // Ideally calling focus above has this as a side effect.
                     // However, the focusin event handler doesn't seem to get called at this point
                     // for image containers, even though we have set tabindex to zero,
@@ -1026,7 +1093,8 @@ export function SetupElements(
                     BloomSourceBubbles.ShowSourceBubbleForElement(
                         elementToFocus,
                     );
-                } else {
+                } else if (!wasOpenedByClickingItInTheGrid()) {
+                    // (A page opened by clicking it in the grid gets the focus from that click.)
                     // It's OK not to focus anything.  The priority for focusing text boxes is:
                     // 1) empty canvas element "Text Box" which has no border to indicate that it's there
                     // 2) empty text box, whether canvas element or origami
@@ -1063,11 +1131,11 @@ export function SetupElements(
                         );
                         if (emptyTextBlockCanvasElement) {
                             // We want to focus on the first empty canvas element text with style "none".
-                            $(emptyTextBlockCanvasElement).focus();
+                            focusTextBoxOnNewPage(emptyTextBlockCanvasElement);
                             return;
                         } else {
                             // otherwise, focus on the first empty text box, whether canvas element or origami.
-                            $(emptyEditables[0]).focus();
+                            focusTextBoxOnNewPage(emptyEditables[0]);
                             return;
                         }
                     }
@@ -1077,7 +1145,7 @@ export function SetupElements(
                     );
                     if (editable) {
                         // focus on the first available origami text box
-                        $(editable).focus();
+                        focusTextBoxOnNewPage(editable);
                     }
                 }
             }
@@ -1107,6 +1175,9 @@ export function SetupElements(
     const editableJQuery = $(container).find(".bloom-editable");
 
     activateLongPressFor(editableJQuery);
+    // So that a table operation that follows does not set these boxes up a second time, while it
+    // still sets up the copies it makes of them.
+    noteBoxesSetUp(editableJQuery);
 
     // make any added over-picture elements draggable and clickable
     if (theOneCanvasElementManager) {
@@ -1114,7 +1185,6 @@ export function SetupElements(
     }
 
     AddXMatterLabelAfterPageLabel(container);
-    ConstrainContentsOfPageLabel(container);
 }
 
 function prepareSourceAndHintBubbles(container: HTMLElement): {
@@ -1212,28 +1282,53 @@ function SetupCustomMissingTitleStylesheet() {
 
 const pageLabelL18nPrefix = "TemplateBooks.PageLabel.";
 
-function ConstrainContentsOfPageLabel(_container) {
-    const pageLabel = <HTMLDivElement>(
-        document.getElementsByClassName("pageLabel")[0]
+// The label of a page of a template book, which Bloom marks contenteditable: the template's author
+// can rename the page.
+function getTemplatePageLabel(): HTMLElement | null {
+    return document.querySelector(
+        ".bloom-page .pageLabel[contenteditable='true']",
     );
+}
+
+/**
+ * A page of a template book has a label that the template's author can rename. The label is edited
+ * in the bar of controls above the page (see AbovePageControls.tsx); this shows the page's label
+ * there, as the page is set up. The bar translates it. After that, the label changes only when the
+ * bar sets it.
+ */
+function offerTemplatePageLabelAbovePage(): void {
+    // A page being replaced (kept on screen in All Pages until the next is drawn) is no longer the
+    // live page, and must not put its label in the bar.
+    if (!isLiveEditTabPage()) return;
+    const pageLabel = getTemplatePageLabel();
     if (!pageLabel) return;
-    $(pageLabel).blur((_event) => {
-        // characters that cause problem in windows file names (linux is less picky, according to mono source)
-        pageLabel.innerText = pageLabel.innerText
-            .split(/[\/\\*:?"<>|]/)
-            .join("");
-        // characters that mess something else up, found through experimentation
-        pageLabel.innerText = pageLabel.innerText.split(/[#%\r\n]/).join("");
-        // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
-        let localizationAttr = pageLabel.getAttribute("data-i18n");
-        if (
-            localizationAttr !== null &&
-            localizationAttr.startsWith(pageLabelL18nPrefix)
-        ) {
-            localizationAttr = pageLabelL18nPrefix + pageLabel.innerText;
-            pageLabel.setAttribute("data-i18n", localizationAttr);
-        }
-    });
+    // The key of a label that has a translation is the prefix followed by the label in English
+    // (setTemplatePageLabel keeps it so). The page's localization may already have put the
+    // translation in the label itself, so the English comes from the key.
+    const l10nKey = pageLabel.getAttribute("data-i18n") ?? undefined;
+    const english = l10nKey?.startsWith(pageLabelL18nPrefix)
+        ? l10nKey.slice(pageLabelL18nPrefix.length)
+        : (pageLabel.textContent ?? "");
+    getWorkspaceBundleExports().showTemplatePageLabel(l10nKey, english);
+}
+
+/**
+ * Set the label of the page being edited, a page of a template book, to the text, less the
+ * characters a label may not have. Called by the bar of controls above the page, through the page
+ * frame's exports.
+ */
+export function setTemplatePageLabel(text: string): void {
+    const pageLabel = getTemplatePageLabel()!;
+    const label = cleanTemplatePageLabel(text);
+    pageLabel.textContent = label;
+    // update data-i18n attribute to prevent this change being forgotten on reload; BL-5855
+    const localizationAttr = pageLabel.getAttribute("data-i18n");
+    if (
+        localizationAttr !== null &&
+        localizationAttr.startsWith(pageLabelL18nPrefix)
+    ) {
+        pageLabel.setAttribute("data-i18n", pageLabelL18nPrefix + label);
+    }
 }
 
 function AddXMatterLabelAfterPageLabel(_container) {
@@ -1271,6 +1366,7 @@ function OneTimeSetup() {
     hookupLinkHandler();
     setupDragActivityTabControl();
     setupPageLayoutMenu();
+    offerTemplatePageLabelAbovePage();
     setupTextContextMenu();
 }
 
@@ -1361,6 +1457,7 @@ export function bootstrap() {
     if ($("div.bloom-page").length === 1) {
         addScrollbarsToPage($("div.bloom-page")[0]);
     }
+    trackScrollOffsets(document);
     setupWheelZooming();
 }
 // The minimum time between two zoom requests to the server, in milliseconds.
@@ -1563,10 +1660,13 @@ function cleanCloneOfPageForSave(
     // live page and writes into the clone.
     //
     // Only when canvas-element editing is on: otherwise this would write balloon position and tail
-    // data on pages where editing is suspended (the Image Description and Motion tools, a game page
-    // in Play mode), whose balloon data a save must leave as it found it.
+    // data on pages where editing is suspended (the Image Description tool, a game page in Play
+    // mode), whose balloon data a save must leave as it found it.
     if (theOneCanvasElementManager.isCanvasElementEditingOn) {
-        theOneCanvasElementManager.prepareCloneOfPageForSave(clonedPage);
+        theOneCanvasElementManager.prepareCloneOfPageForSave(
+            livePage,
+            clonedPage,
+        );
     }
 
     // The toolbox is in a separate iframe, hence the call to getToolboxBundleExports(). (Off-screen,
@@ -1574,6 +1674,7 @@ function cleanCloneOfPageForSave(
     getToolboxBundleExports()?.removeToolMarkupFromPageClone(clonedPage);
 
     removeNiceScrollArtifacts(clonedPage);
+    removeScrollOffsets(clonedPage);
 
     removeEditingDebrisFromClone(clonedPage);
 }
@@ -1733,9 +1834,6 @@ export const pageUnloading = () => {
     getToolboxBundleExports()
         ?.getTheOneToolbox()
         ?.releaseElementsForTools(document.body);
-    // Unmount the React root for the controls above the page and re-enable the toolbox (the
-    // Change Layout toggle disables it).
-    resetAbovePageControls();
 };
 
 export function topBarButtonClick(button: { command: string }) {
@@ -2029,60 +2127,6 @@ async function pasteImpl(imageAvailable: boolean) {
     }
 }
 
-export function activateLongPressFor(jQuerySetOfMatchedElements) {
-    const ensureLongPressPluginLoaded = async (): Promise<boolean> => {
-        if (typeof $.fn.longPress === "function") {
-            return true;
-        }
-
-        try {
-            await import("../../lib/long-press/jquery.longpress.js");
-        } catch (e) {
-            console.error("Failed to import longpress plugin:", e);
-            return false;
-        }
-
-        if (typeof $.fn.longPress !== "function") {
-            console.error(
-                "Longpress plugin import completed, but $.fn.longPress is still undefined.",
-            );
-            return false;
-        }
-
-        return true;
-    };
-
-    // using axios directly because we already have a catch...though not obviously better than the Bloom Api one?
-    axios
-        .get("/bloom/api/keyboarding/useLongpress")
-        .then(async (response) => {
-            if (response.data) {
-                const pluginIsLoaded = await ensureLongPressPluginLoaded();
-                if (!pluginIsLoaded) {
-                    return;
-                }
-
-                theOneLocalizationManager
-                    .asyncGetText(
-                        "BookEditor.CharacterMap.Instructions",
-                        "To select, use your mouse wheel or point at what you want, or press the key shown in purple. Finally, release the key that you pressed to show this list.",
-                        "",
-                    )
-                    .done((translation) => {
-                        jQuerySetOfMatchedElements.longPress({
-                            instructions:
-                                "<div class='instructions'>" +
-                                translation +
-                                "</div>",
-                        });
-                    });
-            } else {
-                console.log("Longpress disabled");
-            }
-        })
-        .catch((e) => console.log("useLongpress query failed:" + e));
-}
-
 export function IsPageXMatter($target: JQuery): boolean {
     return (
         typeof $target.closest(".bloom-frontMatter")[0] !== "undefined" ||
@@ -2095,6 +2139,20 @@ function updateCkEditorButtonStatus(editor: CKEDITOR.editor) {
     // This method is a placeholder for future use.
 }
 
+// The CKEditor commands that rebuild the text nodes of the box, so that the tools' highlights
+// need a markup pass (see updateMarkupAfterEditorAction): undo and redo, and the formatting of
+// Ctrl+B, Ctrl+I, Ctrl+U, Remove Formatting (Ctrl+Space) and the selection toolbar's buttons.
+// (The toolbar's text color button runs no command; see the bloomTextColorApplied event.)
+const kCommandsThatRebuildText = [
+    "undo",
+    "redo",
+    "bold",
+    "italic",
+    "underline",
+    "superscript",
+    "removeFormat",
+];
+
 export function attachToCkEditor(element) {
     // Map from ckeditor id strings to the div the ckeditor is wrapping.
     const mapCkeditDiv = new Object();
@@ -2102,23 +2160,6 @@ export function attachToCkEditor(element) {
     if (!element) {
         return;
     }
-
-    // Cover-title investigation (BL-17022): when an editor becomes ready it
-    // writes its copy of the box back into the box, and keepTypingWhenCkEditorLoads makes that copy
-    // include a title typed before then (BL-17022). These two lines
-    // announce every attach on a title box, with what the box holds going in and what it holds
-    // once the editor is ready, so that if the nightly loses a title again, its trace (Playwright
-    // keeps the page's console) shows whether this is still where. Remove with the rest of this
-    // investigation once the nightly has gone several runs without losing a title (the reminder
-    // is on BL-17022).
-    const isBookTitleBox =
-        !!element.getAttribute &&
-        element.getAttribute("data-book") === "bookTitle";
-    const titleBoxText = () => (element.innerText || "").trim();
-    if (isBookTitleBox)
-        console.warn(
-            `[cover-title] attaching an editor; box holds "${titleBoxText()}"`,
-        );
 
     // For any element with class="bloom-userCannotModifyStyles" (which might be on the translationGroup),
     // we never want to show the toolbar.  We do want to allow pasting and other editing tasks. (BL-14947)
@@ -2128,12 +2169,15 @@ export function attachToCkEditor(element) {
             .parentsUntil(".marginBox")
             .hasClass("bloom-userCannotModifyStyles");
 
-    if ($(element).css("cursor") === "not-allowed") return;
-
     // see bl-12448. Here we add a rule blocking visibility of the toolbar
     $("body").addClass("hideAllCKEditors");
     const ckedit = CKEDITOR.inline(element);
     keepTypingWhenCkEditorLoads(ckedit, element);
+    // Registered here, before the undo plugin's own instanceReady listener, so that CKEditor's
+    // first undo snapshot is taken without the attributes this removes.
+    ckedit.on("instanceReady", () =>
+        removeCkEditorAttributesFromInlineImages(element),
+    );
 
     // Until this editor is ready, a gather reads the box from the DOM rather than from getData(),
     // and they differ: SetupElements puts an empty <p></p> into an empty editable, which getData()
@@ -2162,7 +2206,8 @@ export function attachToCkEditor(element) {
         // Length of selected text is more reliable than comparing
         // endpoints of the first range.  Mozilla can return multiple
         // ranges with the first one being empty.
-        const textSelected = editor.getSelection().getSelectedText();
+        const selection = editor.getSelection();
+        const textSelected = selection.getSelectedText();
         const show =
             !alwaysHideToolbar && textSelected && textSelected.length > 0;
         const bar = $("body").find("." + editor.id);
@@ -2177,16 +2222,24 @@ export function attachToCkEditor(element) {
         // (Note that offsets are not defined if it's not visible.)
         if (show) {
             updateCkEditorButtonStatus(editor);
-            const barTop = bar.offset()?.top ?? 0;
-            const div = mapCkeditDiv[editor.id];
-            const rect = div.getBoundingClientRect();
-            const parent = bar.scrollParent();
-            const scrollTop = parent ? parent.scrollTop() : 0;
-            const boxTop = rect.top + scrollTop;
-            if (boxTop - barTop < 5) {
-                const barLeft = bar.offset()?.left ?? 0;
-                const barHeight = bar.height();
-                bar.offset({ top: boxTop - barHeight, left: barLeft });
+            const barRect = bar[0].getBoundingClientRect();
+            const boxRect = mapCkeditDiv[editor.id].getBoundingClientRect();
+            const top = selectionToolbarTop(
+                barRect.top,
+                barRect.height,
+                boxRect,
+                // The toolbar shows only while some text is selected, so there is a range.
+                () =>
+                    selection.getNative()!.getRangeAt(0).getBoundingClientRect()
+                        .bottom,
+                document.documentElement.clientHeight,
+            );
+            if (top !== undefined) {
+                // offset() is in document pixels.
+                bar.offset({
+                    top: top + window.scrollY,
+                    left: bar.offset()?.left ?? 0,
+                });
             }
             // for some reason when the color-choices panel has been shown once, it keeps coming
             // up immediately each time the toolbar is shown. Any change of selection is good reason
@@ -2221,12 +2274,18 @@ export function attachToCkEditor(element) {
     // runs them as the "undo" and "redo" commands. Undo writes a whole saved snapshot over the
     // editable, so the active tool's markup no longer matches the text and, worse, the tools'
     // ::highlight() Ranges are left pointing at text nodes that no longer exist. Tell the
-    // toolbox, which knows how to put both right. See updateMarkupAfterUndoOrRedo().
+    // toolbox, which knows how to put both right. The formatting commands leave those Ranges
+    // just as dead, by moving the formatted text into new elements. See
+    // updateMarkupAfterEditorAction().
     ckedit.on("afterCommandExec", (evt) => {
-        const commandName = evt.data.name;
-        if (commandName === "undo" || commandName === "redo") {
-            getToolboxBundleExports()?.updateMarkupAfterUndoOrRedo();
+        if (kCommandsThatRebuildText.includes(evt.data.name)) {
+            getToolboxBundleExports()?.updateMarkupAfterEditorAction();
         }
+    });
+    // The selection toolbar's text color button restyles the text without running a command;
+    // our copy of its plugin fires this event instead.
+    ckedit.on("bloomTextColorApplied", () => {
+        getToolboxBundleExports()?.updateMarkupAfterEditorAction();
     });
 
     // A table's operations are entries on the one undo stack, separate from this history, and
@@ -2240,12 +2299,6 @@ export function attachToCkEditor(element) {
         const editor = evt["editor"];
         const bar = $("body").find("." + editor.id);
         bar.hide();
-
-        // Cover-title investigation: see the note at the top of this function.
-        if (isBookTitleBox)
-            console.warn(
-                `[cover-title] editor ready; box now holds "${titleBoxText()}"`,
-            );
 
         // Protect Bloom's structural spans from the removeFormat ("clear formatting") command.
         // The only spans the format toolbar itself produces are bare <span style="color:..."> (and

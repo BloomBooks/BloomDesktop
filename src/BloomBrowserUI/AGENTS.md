@@ -51,7 +51,6 @@ Tests for components under /react_components have a playwright test system based
 
 Don't check for styles in tests as a way to know the status of something. That is fragile. If necessary have components add css classes or whatever that tests can check.
 
-Don't use timeouts in tests, that slows things down and is fragile. If a timeout is justified, get my approval and add a comment explaining it.
 
 Unit tests (vitest) must not reach the network. `vitest.setup.ts` refuses every request and fails the test that made it, naming the URL. Mock the call with `vi.mock` of `utils/bloomApi`, replacing just the function the code under test calls (a `bloomApi` helper that calls another one internally is not intercepted, so mock the one the code imports). Don't use `bloomApi`'s `mockReplies` for this: it is global and is never reset between tests.
 
@@ -64,6 +63,22 @@ Usually if you get stuck, the best thing to do is to look at the real thing: att
 Localizable strings live in `DistFiles/localization/en/Bloom*.xlf`. Whenever you add, change,
 review or retire one, follow `.claude/skills/xlf-strings/SKILL.md`; the root `AGENTS.md` states
 the two rules that hold even outside that skill (edit only `en/`; never delete a `<trans-unit>`).
+
+A library that Bloom hosts (bloom-image-gallery, bloom-table, bloom-ai-image-tools) gets its
+strings translated in one way, and a new one follows it too:
+
+- The library exports every string it shows, keyed by its id in Bloom's XLF, with its English, and
+  Bloom's XLF has a `<trans-unit>` for each. A Bloom test checks that the two agree, using
+  `expectXlfMatches` in `utils/xlfTestHelper.ts` (`tableUiStrings.test.ts` for bloom-table,
+  `galleryUiStrings.test.ts` for bloom-image-gallery). bloom-ai-image-tools does not have
+  this test yet.
+- The library takes `getLocalizations: (strings: Record<string, string>) => Promise<Record<string, string>>`,
+  calls it once with all those strings, and shows the English for any id the answer lacks.
+- The library shows none of its UI until the answer arrives, so the user never sees English change
+  into their language.
+- Bloom passes `getLocalizations` from `lib/localizationManager/getLocalizations.ts`, never its
+  own preload or a synchronous localizer. bloom-ai-image-tools runs in its own frame, so it posts
+  to the same `i18n/loadStrings` endpoint itself.
 
 ## Other notes
 
@@ -80,7 +95,9 @@ has Bloom's WebView2 load the UI from it (not from a `vite build --watch`). Two 
   reload); a `.tsx` edit often triggers a Vite full page reload (React Fast Refresh falls back
   to it), and for app-shell / entry components that reload briefly blanks the view until Bloom
   re-navigates. So when observing over CDP, wait for the page to settle (or switch tabs and
-  back) before concluding an edit "didn't apply". (A few entry points aren't served by the dev
+  back) before concluding an edit "didn't apply". If the view stays blank with "File not
+  found", restart Bloom with the `run-bloom` skill's `launcherControl.mjs --restart` (see
+  "Never reload the workspace page" in its `reference.md`). (A few entry points aren't served by the dev
   server and rely on a separate `pnpm watch` = `vite build --watch`; if the developer is
   running that instead, your edits are still rebuilt for you — you still don't build.)
 - **Don't run `pnpm build` here** (see below): it wipes and repopulates the shared
