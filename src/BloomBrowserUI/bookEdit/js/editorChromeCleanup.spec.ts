@@ -225,6 +225,33 @@ describe("removeEditorChromeFromClone", () => {
         expect(paths.map(fillTarget)).toEqual(gradients);
     });
 
+    it("numbers the hidden drawing of another language with the page's current one", () => {
+        // When the language changes, the drawing saved for the old language stays on the page,
+        // hidden, as a comical-alternate, with the ids it was saved with. The new drawing must
+        // not be given those ids, or its fill finds the hidden gradient, which paints nothing.
+        document.body.innerHTML = `<div class="bloom-page" id="page-1"><div class="bloom-canvas">
+            <svg class="comical-alternate" data-lang="fr" style="display: none;">
+                <defs>${gradient("comical-page-1-1")}</defs>
+                <path d="M1,1v1h1z" fill="url(#comical-page-1-1)"></path>
+            </svg>
+            <svg class="comical-generated" data-lang="en">
+                <defs>${gradient(`i${guidOfFirstDraw}color-1`)}</defs>
+                <path d="M2,2v1h1z" fill="url(#i${guidOfFirstDraw}color-1)"></path>
+            </svg></div></div>`;
+
+        removeEditorChromeFromClone(document.body);
+
+        const gradients = Array.from(
+            document.querySelectorAll("linearGradient"),
+        );
+        expect(gradients.map((g) => g.id)).toEqual([
+            "comical-page-1-1",
+            "comical-page-1-2",
+        ]);
+        const paths = Array.from(document.querySelectorAll("path"));
+        expect(paths.map(fillTarget)).toEqual(gradients);
+    });
+
     it("leaves ids alone on an svg that is not Comical's", () => {
         const body = document.createElement("div");
         body.innerHTML = `<div class="bloom-page"><svg class="hand-drawn"><path id="keep-me"></path></svg></div>`;

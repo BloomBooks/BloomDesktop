@@ -2332,6 +2332,42 @@ namespace BloomTests.Book
         }
 
         [Test]
+        public void DuplicatePage_WithAnotherLanguagesBubbleDrawing_RenamesItsIdsToTheNewPage()
+        {
+            var book = CreateBook();
+            var existingPage = book.GetPages().Last();
+            var pageDiv = book.GetPageElements().Cast<SafeXmlElement>().Last();
+            var oldId = $"comical-{existingPage.Id}-1";
+            var canvas = pageDiv.OwnerDocument.CreateElement("div");
+            canvas.SetAttribute("class", "bloom-canvas");
+            pageDiv.AppendChild(canvas);
+            // The hidden drawing that a canvas keeps for a language other than the current one.
+            canvas.InnerXml =
+                "<svg class='comical-alternate' data-lang='fr' style='display: none;'><defs>"
+                + $"<linearGradient id='{oldId}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
+                + "</defs>"
+                + $"<path d='M0,0h1v1z' fill='url(#{oldId})'/>"
+                + "</svg>";
+
+            book.DuplicatePage(existingPage);
+
+            var newPage = book.GetPages().Last();
+            Assert.That(newPage.Id, Is.Not.EqualTo(existingPage.Id));
+            var newDiv = newPage.GetDivNodeForThisPage();
+            var newId = $"comical-{newPage.Id}-1";
+            Assert.That(
+                ((SafeXmlElement)newDiv.SafeSelectNodes(".//linearGradient").First()).GetAttribute(
+                    "id"
+                ),
+                Is.EqualTo(newId)
+            );
+            Assert.That(
+                ((SafeXmlElement)newDiv.SafeSelectNodes(".//path").First()).GetAttribute("fill"),
+                Is.EqualTo($"url(#{newId})")
+            );
+        }
+
+        [Test]
         public void DuplicatePage_WithAudio_CopiesAudioAndAssignsNewId()
         {
             var book = CreateBook(); // has pages from  BookTestsBase.GetThreePageDom()

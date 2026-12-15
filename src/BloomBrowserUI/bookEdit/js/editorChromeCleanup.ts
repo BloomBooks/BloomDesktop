@@ -78,10 +78,16 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
 // - n counts the referenced elements of the page's drawings in document order, so ids are unique
 //   within the page (as EPUB's XHTML requires), even for identical elements such as the gradients
 //   of a thought bubble and its tail dots.
+// - The count includes the hidden drawings that a canvas keeps for its other languages
+//   (comical-alternate, see CanvasElementAlternates.ts). They keep the ids they were saved with,
+//   so the current drawing would otherwise be given the same ids, and its fills would find the
+//   hidden gradients.
 function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
     let idsKeptOnPage = 0;
     for (const svg of Array.from(
-        clonedPage.querySelectorAll("svg.comical-generated"),
+        clonedPage.querySelectorAll(
+            "svg.comical-generated, svg.comical-alternate",
+        ),
     )) {
         const elementsInSvg = Array.from(svg.querySelectorAll("*"));
         const attrs = [svg, ...elementsInSvg].flatMap((e) =>

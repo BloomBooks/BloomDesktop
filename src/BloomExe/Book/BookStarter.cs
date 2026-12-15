@@ -877,7 +877,8 @@ namespace Bloom.Book
         private static readonly Regex UrlIdReferencePattern = new Regex(@"url\(#([^)]+)\)");
 
         /// <summary>
-        /// Give the ids in a page's bubble drawing (svg.comical-generated) the page's own (new) id, and
+        /// Give the ids in a page's bubble drawings (svg.comical-generated, and the hidden comical-alternate
+        /// that a canvas keeps for each of its other languages) the page's own (new) id, and
         /// rename every url(#id) and href="#id" that refers to them. Otherwise a page made from another
         /// one, until it is edited and saved, shares those ids with the page it came from. Preview and
         /// publishing put every page in one document, where a reference finds the first element with
@@ -887,7 +888,11 @@ namespace Bloom.Book
         internal static void RenameComicalSvgIdsForPage(SafeXmlElement pageDiv)
         {
             var pageId = pageDiv.GetAttribute("id");
-            foreach (SafeXmlElement svg in pageDiv.SafeSelectNodes("." + BookStorage.ComicalXpath))
+            foreach (
+                SafeXmlElement svg in pageDiv.SafeSelectNodes(
+                    ".//*[@class='comical-generated' or @class='comical-alternate']"
+                )
+            )
             {
                 var newIds = new Dictionary<string, string>();
                 foreach (SafeXmlElement element in svg.SafeSelectNodes(".//*[@id]"))
