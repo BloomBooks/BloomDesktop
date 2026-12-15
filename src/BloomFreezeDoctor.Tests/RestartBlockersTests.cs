@@ -14,7 +14,11 @@ namespace BloomFreezeDoctor.Tests;
 public class RestartBlockersTests
 {
     private static LiveBloom Bloom(int pid, TargetState state, bool? holdsToken) =>
-        new(pid, state, holdsToken);
+        new(
+            new ProcessIdentity(pid, new DateTime(2026, 12, 11, 8, 0, 0, DateTimeKind.Utc)),
+            state,
+            holdsToken
+        );
 
     [Test]
     public void IsInTheWay_HoldsToken_True()
@@ -64,7 +68,7 @@ public class RestartBlockersTests
         var inTheWay = RestartBlockers.InTheWay(watched);
 
         Assert.That(
-            inTheWay.Select(bloom => bloom.ProcessId),
+            inTheWay.Select(bloom => bloom.Bloom.Id),
             Is.EqualTo(new[] { 2, 4 }),
             "the token holder and the one we cannot rule out"
         );

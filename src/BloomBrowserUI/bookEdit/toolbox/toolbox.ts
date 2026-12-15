@@ -17,6 +17,7 @@ import {
 } from "./games/gamePlayMode";
 import { isLongPressEvaluating } from "../longPressShared";
 import { configurePageEditingHandlers } from "./pageEditingMarkup";
+import { setBookReaderKinds } from "./readers/bookReaderKinds";
 import {
     callOnBlur,
     setExtraFunctionToHandleBlurTasks,
@@ -328,12 +329,17 @@ export class ToolBox {
     }
 
     /**
-     * The tools the book has enabled, as a comma-separated list of tool names. This is the
-     * one place we ask; the answer drives which tools the toolbox offers.
+     * The tools the book has enabled, and whether the book is a leveled reader and a decodable
+     * reader. This is the one place we ask; the answer drives which tools the toolbox offers, and
+     * what the reader tools show (see bookReaderKinds.ts).
      */
-    private getEnabledTools() {
+    private getBookToolState() {
         // Using axios directly because we want the promise.
-        return axios.get<string>("/bloom/api/toolbox/enabledTools");
+        return axios.get<{
+            enabledTools: string[];
+            isLeveledReader: boolean;
+            isDecodableReader: boolean;
+        }>("/bloom/api/toolbox/bookToolState");
     }
 
     // Called from document.ready, initializes the whole toolbox.
@@ -364,17 +370,20 @@ export class ToolBox {
         hookupLinkHandler();
 
         wrapAxios(
-            this.getEnabledTools().then((enabledTools) => {
+            this.getBookToolState().then((bookToolState) => {
+                // Before any tool is offered, so no reader tool panel renders without knowing.
+                setBookReaderKinds({
+                    leveled: bookToolState.data.isLeveledReader,
+                    decodable: bookToolState.data.isDecodableReader,
+                });
                 // TODO: give each experimental tool its own setting once we have any
                 // experimental tools again. Presumably use the tool id as the keyword in
                 // the list of experimental features.
                 // The names in this list come from the book's meta.json, so they may have
                 // the historical "Tool" suffix; from here on we work in canonical ids.
-                const toolsToLoad = enabledTools.data
-                    .split(",")
-                    .map((toolName: string) => toolName.trim())
-                    .filter((toolName: string) => toolName.length > 0)
-                    .map((toolName: string) => toCanonicalToolId(toolName));
+                const toolsToLoad = bookToolState.data.enabledTools.map(
+                    (toolName: string) => toCanonicalToolId(toolName),
+                );
                 // remove any tools we don't know about. This might happen where settings were saved in a later version of Bloom.
                 for (let i = toolsToLoad.length - 1; i >= 0; i--) {
                     if (
@@ -421,6 +430,7 @@ export class ToolBox {
 
     // Enables a tool (canonical id) from an in-page action, ensuring the toolbox is visible.
     public enableToolFromPage(toolId: string): void {
+        theLoadedPageAskedForATool = true;
         if (!this.toolboxIsShowing()) {
             this.toggleToolbox();
         }
@@ -933,7 +943,14 @@ function restoreToolboxSettingsWhenPageReady(
         const somebodyChoseATool =
             getToolboxUiState().expandedToolId !==
             stateWhenFetched.expandedToolId;
-        if (!somebodyChoseATool) {
+        if (theLoadedPageAskedForATool) {
+            // The page's tool stays expanded, and the book remembers it, as it does when the
+            // page's request changed the expanded tool. When the page asked for the tool that was
+            // already expanded, nothing changed in the store and so nothing saved it; the next page
+            // would then find the book remembering another tool, and expand that one.
+            lastPersistedToolId = undefined;
+            persistExpandedToolIfItChanged();
+        } else if (!somebodyChoseATool) {
             // Before we set stage/level, as it initializes them to 1.
             // Forget what we last persisted first, so that this book records its own expanded
             // tool even if the book before it was using the same one.
@@ -949,10 +966,20 @@ function restoreToolboxSettingsWhenPageReady(
 // Remove any markup the toolbox is inserting. Called when the page is going away; it detaches the
 // current tool from the live page, which leaves the page unusable for further editing.
 export function removeToolboxMarkup() {
+    theLoadedPageAskedForATool = false;
     detachExpandedTool();
     // A game page's Play mode is not any tool's: the tester can be playing with any tool open.
     endPlayModeAsPageUnloads();
 }
+
+// Whether the page in front of us has asked for a tool (enableToolFromPage), as a page with a custom
+// layout asks for the Canvas tool as it sets itself up, until the page goes away. Restoring the
+// book's saved settings when the page is ready then leaves the expanded tool alone. Comparing the
+// expanded tool with what it was when the settings were requested does not catch this: the page
+// often asks before the request, and when it asks for the tool that is already expanded (the same
+// custom page loaded again), nothing changes at all. toolThePageRequires is a different request,
+// a page's data-tool-id, which lasts only until the toolbox moves on.
+let theLoadedPageAskedForATool = false;
 
 // The tool we last told Bloom to remember. Only a cache, to keep us from re-posting the
 // same setting on every state change; the store remains the one place that says which tool

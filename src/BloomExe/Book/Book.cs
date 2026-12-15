@@ -6458,6 +6458,18 @@ namespace Bloom.Book
                 : 0;
         }
 
+        /// <summary>
+        /// Whether the book is a leveled reader: the "leveled-reader" class on its body, which
+        /// SetIsLeveled changes.
+        /// </summary>
+        public bool IsLeveledReader => OurHtmlDom.HasClassOnBody("leveled-reader");
+
+        /// <summary>
+        /// Whether the book is a decodable reader: the "decodable-reader" class on its body, which
+        /// SetIsDecodable changes.
+        /// </summary>
+        public bool IsDecodableReader => OurHtmlDom.HasClassOnBody("decodable-reader");
+
         public void SetIsDecodable(bool isDecodable)
         {
             OurHtmlDom.SetClassOnBody(isDecodable, "decodable-reader");

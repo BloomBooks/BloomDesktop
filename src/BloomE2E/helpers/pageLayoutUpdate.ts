@@ -90,10 +90,19 @@ export async function isPageLayoutUpdateUnderwayOrDue(
  * From now on, count each time the Update Book progress box appears in the Edit tab, however
  * briefly. Read the count with getUpdateBookProgressCount(). The shell page is the same for the
  * whole of a Bloom session, so the count lasts until Bloom restarts.
+ *
+ * A box that is fading out when counting starts belongs to an update that has already finished,
+ * so this waits for it to go before counting, rather than count it as a new one.
  */
 export async function startCountingUpdateBookProgress(
     page: Page,
 ): Promise<void> {
+    await expect
+        .poll(() => getUpdateBookProgressState(page), {
+            timeout: slowed(30000),
+            message: "The Update Book progress box never finished fading out.",
+        })
+        .not.toBe("closing");
     await page.evaluate((title) => {
         const w = window as unknown as Record<string, unknown>;
         (

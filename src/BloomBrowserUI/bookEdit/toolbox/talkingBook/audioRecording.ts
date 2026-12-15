@@ -277,8 +277,7 @@ export default class AudioRecording implements IAudioRecorder {
             listen: Status.Disabled,
         },
         recordingMode: RecordingMode.Unknown,
-        hasAudio: false,
-        hasRecordableDivs: false,
+        cursorIsInRecordableBox: false,
         haveACurrentTextboxModeRecording: false,
         inShowPlaybackOrderMode: false,
         showingImageDescriptions: false,
@@ -1448,14 +1447,9 @@ export default class AudioRecording implements IAudioRecorder {
     private async ensureHighlightIsOnTheCurrentPageAsync(): Promise<void> {
         const pageBody = this.getPageDocBody();
         if (!pageBody) return;
-        const current = this.highlightedElement;
-        if (current && pageBody.contains(current)) return;
-
-        const liveEquivalent = current?.id
-            ? pageBody.ownerDocument.getElementById(current.id)
-            : null;
-        if (liveEquivalent) {
-            this.highlightedElement = liveEquivalent as HTMLElement;
+        const onThisPage = this.getHighlightOnThisPage(pageBody);
+        if (onThisPage) {
+            this.highlightedElement = onThisPage;
             return;
         }
         await this.setCurrentAudioElementToDefaultAsync();
@@ -2844,12 +2838,10 @@ export default class AudioRecording implements IAudioRecorder {
             return null;
         }
 
-        let audioCurrentElements =
-            this.highlightedElement && this.isVisible(this.highlightedElement)
-                ? [this.highlightedElement]
-                : [];
+        let current = this.getHighlightOnThisPage(pageBody);
+        if (current && !this.isVisible(current)) current = null;
 
-        if (audioCurrentElements.length === 0 && maySetHighlight) {
+        if (!current && maySetHighlight) {
             // Oops, highlightedElement not set or not visible. Just going to have to stick it onto the first element.
 
             // ENHANCE: Theoretically, we should await this. (Or at least, the end of the function should await this promise
@@ -2862,20 +2854,25 @@ export default class AudioRecording implements IAudioRecorder {
             // 1) This original version (that includes the asynchronous fallback)
             // 2) Also a synchronous (but no fallback) version of this function called getCurrentTextBoxSync()
             this.setCurrentAudioElementToDefaultAsync();
-            audioCurrentElements = this.highlightedElement
-                ? [this.highlightedElement]
-                : [];
-
-            if (audioCurrentElements.length <= 0) {
-                return null;
-            }
+            current = this.getHighlightOnThisPage(pageBody);
         }
 
-        const currentTextBox = audioCurrentElements[0];
-        console.assert(!!currentTextBox, "CurrentTextBox should not be null");
-        return <HTMLElement | null>(
-            this.getTextBoxOfElement(audioCurrentElements[0])
-        );
+        return current
+            ? <HTMLElement | null>this.getTextBoxOfElement(current)
+            : null;
+    }
+
+    // The highlighted element as it is in the page now. After a page change, or when the page's
+    // content is replaced, highlightedElement can still be an element of the old content, which is
+    // no longer in the page; then this is the element of the page with the same id, or null when
+    // the page has none (a picture-only page after a page of text, BL-17501). It does not move the
+    // highlight: reestablishCurrentHighlightIfNeeded does that, and refreshes what the page shows.
+    private getHighlightOnThisPage(pageBody: HTMLElement): HTMLElement | null {
+        const current = this.highlightedElement;
+        if (!current || pageBody.contains(current)) return current;
+        return current.id
+            ? pageBody.ownerDocument.getElementById(current.id)
+            : null;
     }
 
     public getAudioCurrentElement(): HTMLElement | null {
@@ -2991,6 +2988,11 @@ export default class AudioRecording implements IAudioRecorder {
         // a page we have already set up, a highlight that is still usable stays where it is.
         const isPageAlreadySetUp = !!docBody && docBody === this.pageBodySetUp;
         this.pageBodySetUp = docBody ?? undefined;
+        if (docBody && !isPageAlreadySetUp) {
+            // A page change leaves the highlight in the previous page's document. Carry it onto
+            // this page by id, or drop it, so that nothing reads the previous page's box.
+            this.highlightedElement = this.getHighlightOnThisPage(docBody);
+        }
 
         // The proper display setup must be in place before trying to update the audio markup.
         // See BL-14436.
@@ -3305,16 +3307,14 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         let mustRefresh = false;
-        if (!liveDocument.contains(current)) {
-            // Stale: current belongs to a previous (detached) version of the page, or was
-            // replaced within it. Re-point at the equivalent live element, matched by id.
-            const liveEquivalent = current.id
-                ? liveDocument.getElementById(current.id)
-                : null;
-            if (!liveEquivalent) {
-                return false;
-            }
-            this.highlightedElement = liveEquivalent as HTMLElement;
+        // When current belongs to a previous (detached) version of the page, or was replaced
+        // within it, re-point at the equivalent live element, matched by id.
+        const onThisPage = this.getHighlightOnThisPage(pageBody);
+        if (!onThisPage) {
+            return false;
+        }
+        if (onThisPage !== current) {
+            this.highlightedElement = onThisPage;
             mustRefresh = true;
         }
 
@@ -5180,12 +5180,16 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     private updateDisplay(maySetHighlight = true): void {
-        // It's a bit expensive to do the test for text present, but without it,
-        // Import Recording will be improperly enabled on an empty page.
         const hasRecordableDivs =
             this.getRecordableDivs(true, false).length > 0;
-        const currentPlaybackMode =
-            this.getCurrentPlaybackMode(maySetHighlight);
+        const currentTextBox = this.getCurrentTextBox(maySetHighlight);
+        const currentPlaybackMode = currentTextBox
+            ? this.getPlaybackMode(currentTextBox)
+            : RecordingMode.Sentence;
+        // The Advanced section's controls act on the box that has the cursor, so they are
+        // enabled only while there is a current box, which always has something to record.
+        // Clicking in an empty box leaves no current box, however much text other boxes have.
+        const cursorIsInRecordableBox = !!currentTextBox;
         let haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
         if (
@@ -5204,8 +5208,7 @@ export default class AudioRecording implements IAudioRecorder {
         // update uiState and rerender the React talking book tool controls
         this.uiState.haveACurrentTextboxModeRecording =
             haveACurrentTextboxModeRecording;
-        this.uiState.hasAudio = this.haveAudio;
-        this.uiState.hasRecordableDivs = hasRecordableDivs;
+        this.uiState.cursorIsInRecordableBox = cursorIsInRecordableBox;
         this.uiState.inShowPlaybackOrderMode = this.inShowPlaybackOrderMode;
         this.uiState.showingImageDescriptions = this.showingImageDescriptions;
         this.uiState.recordingMode = this.recordingMode;

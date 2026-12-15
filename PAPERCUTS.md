@@ -19,23 +19,11 @@ House rules:
 
 ---
 
-## 2026-12-03 — `--ensure-running` times out silently when the new Orca tab's shell prompts for an SSH passphrase
-
-- **Cut:** `launcherControl.mjs --ensure-running` opens an Orca "go.sh" tab and types the go.mjs command into it. When the shell profile runs `ssh-add` and stops at `Enter passphrase for ~/.ssh/id_rsa`, the prompt swallows that command, so go.mjs never starts. The agent only sees "Timed out waiting for a launcher to appear", with no log file, and has to find the prompt in `orca terminal list`. Even after the developer answers it, nothing starts until `--ensure-running` is run again.
-- **Idea:** On timeout, have the launcher read the go.sh tab's last line and report a waiting prompt (passphrase, password) as the reason. Or start go.mjs as the tab's command rather than typing it into an interactive shell.
-- **Context:** BL-17288, live check of the fix. Claude Opus 5.5.
-
 ## 2026-11-30 — Nightly BloomE2E shards are split by file count, not by time
 
 - **Cut:** Playwright's `--shard` deals out spec files by count, so shards of the same size take very different times and the slowest one sets the night's length. In [run 46467746606](https://github.com/BloomBooks/BloomDesktop/actions/runs/46467746606) six shards of about 128 tests each took from 46 to over 90 minutes.
 - **Idea:** Before the shards start, read the previous night's `e2e-junit-shard-*` artifacts, total each spec file's time, and deal the files out longest-first to the shard with the least time so far; each shard runs `playwright test <its files>`, falling back to `--shard` when no timings are available.
 - **Context:** BL-17210 (PR #8889), which went to 12 shards with a 3-hour limit instead.
-
-## 2026-11-23 — An e2e failure's "bloom-log" is often another Bloom's log
-
-- **Cut:** the fixture attaches `%TEMP%\SIL\Bloom\Log.txt`, which every Bloom on the machine writes, so while another worktree's e2e run overlaps, the attached log is that Bloom's. Four failures in the BL-17089 worktree on 2026-11-23 came with logs from the overnight-failures and BL-17105 worktrees, leaving the state machine's transitions unreadable.
-- **Idea:** have each `--e2e` Bloom log to a file of its own (in its temp collection or user-settings folder) and attach that file.
-- **Context:** worked around by temporarily writing the state machine's log to a scratch file.
 
 ## 2026-11-05 — No supported way to run a worktree's Bloom on the production bundle
 
@@ -106,22 +94,6 @@ House rules:
   first URL match, and when the requested tab is absent say which tabs *are* present (and that a
   book may need selecting) instead of the generic not-found message.
 - **Context:** BloomDesktop PR #8283 preflight; worked around by driving Playwright directly.
-
-## 2026-09-06 — The e2e suite can hijack and then kill the developer's own Bloom
-
-- **Cut:** Running `pnpm exec playwright test` while a Bloom from the same worktree is running
-  ended that Bloom, its `dotnet watch`, the go.sh launcher and the Vite dev server. Bloom hands a
-  collection off to an already-running instance of itself (the case `launchBloom.ts:666` allows
-  for), so the developer's Bloom became the one serving the test collection, discovery matched it,
-  and `stopBloom` killed its whole process tree. Nothing warns about this: `launchBloom.ts` says
-  it "ALWAYS launches its own Bloom", and the README's only note about a running Bloom is about
-  port 5173.
-- **Idea:** Refuse to start when a Bloom from this repo root is already running (the
-  `bloom-automation` skill's `bloomProcessStatus.mjs` already detects it), or make discovery
-  refuse a serving pid that is not a descendant of the pid we spawned. At the least, say it in
-  README.md and in `launchBloom.ts`.
-- **Context:** branch inline-images, while running the whole suite for the inline-image toolbar
-  tests.
 
 ## 2026-09-04 — Launcher times out waiting for BLOOM_AUTOMATION_READY while a direct dotnet watch works
 - **Cut:** `go.mjs` / `launcherControl.mjs --ensure-running` built Bloom in ~6s, printed `dotnet watch ⌚ Loaded 2 project(s)`, then never saw the ready marker and tore the whole stack down after the 120s `launchTimeoutMs` in `scripts/watchBloomExe.mjs` — three times in a row. Running `dotnet watch run --project src/BloomExe/BloomExe.csproj --non-interactive -- --automation` by hand from the same shell started Bloom and printed `BLOOM_AUTOMATION_READY` within seconds (alongside a running BetaInternal, so it was not the single-instance token).
@@ -288,19 +260,12 @@ content-copy steps the tests need.
 - **Context:** BL-16558 preflight. Full suite 611 passing; this test failed on two
   consecutive runs then passed on the third with no code change in between.
 
-## 2026-07-24 — agent-dotnet.sh collides with itself when a build and a test run overlap
-- **Cut:** The wrapper isolates per *terminal*, not per *command*, so a `build` started while
-  that same terminal's `test` is still running fails with MSB3027 — "Bloom.dll ... locked by:
-  testhost". Agents that kick a full suite into the background and keep working hit this and
-  can mistake it for a real build break.
-- **Idea:** Either serialize (a lock file in `output/agent/<key>/`) or give a concurrent
-  invocation its own subtree, and make the error message say "another agent-dotnet command is
-  using this tree" instead of a raw MSBuild copy failure.
-- **Context:** BloomDesktop, `/preflight` of PR #8107 (dev launcher control API).
-- **seen again 2026-08-26:** `/preflight` of PR #8239 (BL-16763). The failed copy was read as a
-  build break for a comment-only commit, which had already been pushed.
-- **seen again 2026-09-11:** a new mechanism for the same lock — stopping the backgrounded
-  `agent-dotnet.sh test` task (TaskStop) does **not** kill its `testhost.exe` child, which keeps
-  holding `Bloom.dll`, so every later build in that terminal fails MSB3027 until you
-  `taskkill //PID <testhost> //F` by hand. Killing the task is not enough; the wrapper should reap
-  its own test host, or say that an orphan is still holding the tree.
+## 2026-12-14 — branding-report control panel fails with `selectBook -> HTTP 503` when `--book` has forward slashes
+- **Cut:** `capture-core.mjs` sends `path.dirname(--book)` as the `collection-id`. Bloom matches
+  that id against the open collection's folder written with backslashes, so
+  `C:/Users/.../LZB-Branding` gets HTTP 503 while `C:\Users\...\LZB-Branding` gets 200. Starting
+  `control.mjs` from Git Bash with a `/`-style path is the easy way to hit it.
+- **Workaround:** pass `--book` as a Windows path with backslashes.
+- **Idea:** have `capture-core.mjs` run the book path through `path.win32.normalize` (or
+  `path.resolve`) before taking its folder.
+- **Context:** BL-17461, restarting the panel for Little Zebra back covers.

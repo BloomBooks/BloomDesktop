@@ -1,3 +1,5 @@
+using BloomFreezeDoctor.Gathering;
+
 namespace BloomFreezeDoctor.Outbox;
 
 /// <summary>
@@ -21,9 +23,15 @@ public static class RecurrenceArtifacts
     /// <summary>
     /// Which of a recurrence's artifacts are worth adding to the card, given what it already carries.
     ///
-    /// One rule: a crash dump, and only when the card has none. That gives a card exactly one dump per
-    /// problem - the thing a developer needs and cannot reconstruct - without letting a machine in a bad
-    /// state pile 16 MB onto the same card every time it crashes.
+    /// A crash dump, and only when the card has none. That gives a card exactly one dump per problem -
+    /// the thing a developer needs and cannot reconstruct - without letting a machine in a bad state pile
+    /// 16 MB onto the same card every time it crashes.
+    ///
+    /// And the picture Bloom was working on (see RecentPictureCollector), unless the card already has
+    /// that very picture. Unlike a second dump, a second picture is not a near-duplicate: when the same
+    /// freeze follows a different picture each time, the pictures are what show what they have in
+    /// common. Its name carries a hash of its bytes, so a picture the card already has is recognised by
+    /// name alone.
     ///
     /// Logs are not included even when the card has no log attachment, because they are not attached in
     /// the first place: the report body inlines the tail of Bloom's log in a collapsed section, so the
@@ -39,15 +47,58 @@ public static class RecurrenceArtifacts
     /// bucket and linked from a comment, so the card HAS the dump and has no attachment; a recurrence that
     /// looked only at attachments would upload a second copy and announce that the card had none.
     /// </param>
+    /// <param name="cardAttachmentNames">The names of the files the card already has attached.</param>
+    /// <param name="cardText">The card's description and comments, where a picture too large to
+    /// attach appears as a Markdown link into the support bucket, <c>[name](url)</c>, written by
+    /// YouTrackSubmitter.UploadTheseToTheBucketAsync.</param>
     public static IReadOnlyList<string> WorthAttaching(
         IEnumerable<string> artifactPaths,
-        bool cardAlreadyHasADump
-    )
-    {
-        if (cardAlreadyHasADump)
-            return Array.Empty<string>();
-        return artifactPaths.Where(path => IsADump(Path.GetFileName(path))).ToList();
-    }
+        bool cardAlreadyHasADump,
+        IReadOnlyCollection<string> cardAttachmentNames,
+        IReadOnlyCollection<string> cardText
+    ) =>
+        artifactPaths
+            .Where(path =>
+            {
+                var name = Path.GetFileName(path);
+                if (IsADump(name))
+                    return !cardAlreadyHasADump;
+                // Only a link counts: the card's text also names a picture in a recurrence comment
+                // and in a note that it could not be attached, and neither means the card has it.
+                return IsAPicture(name)
+                    && !cardAttachmentNames.Contains(name)
+                    && !cardText.Any(text => text.Contains($"[{name}](", StringComparison.Ordinal));
+            })
+            .ToList();
+
+    /// <summary>
+    /// What a recurrence adds to the card (see <see cref="WorthAttaching"/>), split into the files to
+    /// attach and those to upload to the support bucket. A picture can be up to 30 MB, so one too large
+    /// to attach is uploaded, as it would be for a new card. A dump too large to attach is not: the
+    /// card gets one dump, and the folder the recurrence comment names holds this one.
+    /// </summary>
+    /// <param name="attachable">The recurrence's artifacts that fit as attachments.</param>
+    /// <param name="tooBigToAttach">The rest of its artifacts.</param>
+    public static (IReadOnlyList<string> Attach, IReadOnlyList<string> Upload) WhatToAdd(
+        IReadOnlyList<string> attachable,
+        IReadOnlyList<string> tooBigToAttach,
+        bool cardAlreadyHasADump,
+        IReadOnlyCollection<string> cardAttachmentNames,
+        IReadOnlyCollection<string> cardText
+    ) =>
+        (
+            WorthAttaching(attachable, cardAlreadyHasADump, cardAttachmentNames, cardText),
+            WorthAttaching(
+                tooBigToAttach.Where(path => IsAPicture(Path.GetFileName(path))),
+                cardAlreadyHasADump,
+                cardAttachmentNames,
+                cardText
+            )
+        );
+
+    /// <summary>Whether a file name is a picture that RecentPictureCollector attached.</summary>
+    internal static bool IsAPicture(string fileName) =>
+        fileName.StartsWith(RecentPictureCollector.ArtifactPrefix, StringComparison.Ordinal);
 
     /// <summary>
     /// Whether any of these - a card's attachment names, and the text of its description and comments -

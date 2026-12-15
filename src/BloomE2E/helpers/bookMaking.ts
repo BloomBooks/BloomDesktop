@@ -16,6 +16,8 @@ import { copyToClipboard, pasteFromClipboard } from "./clipboard";
 import {
     isPageLayoutUpdateUnderwayOrDue,
     kPageLayoutUpdateTimeout,
+    makeBookLookOlder,
+    readPageLayoutUpdateLevel,
 } from "./pageLayoutUpdate";
 import {
     chooseFromSelectedBookMenuByTestId,
@@ -30,8 +32,10 @@ import {
     readUnlessDocumentReplaced,
     waitForEditablePageReload,
 } from "./pageThumbnails";
+import { waitForToolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
+import type { IBloomApp } from "../fixtures/bloomTest";
 
 /** What editView/topBar/contentLanguageUsage replies with. */
 interface IContentLanguageUsage {
@@ -73,6 +77,25 @@ export async function makeBookFromSourceBook(
 ): Promise<string> {
     await selectSourceBook(page, sourceCollectionName, bookTitle);
     return makeBookFromSelectedBook(page, bookTitle);
+}
+
+/**
+ * Make a Basic Book with this title in English and one "Just Text" page whose English text is the
+ * title followed by a period, leave it saved, and return its folder. Bloom is left in the Edit tab, on the cover.
+ */
+export async function makeBasicBookWithText(
+    page: Page,
+    title: string,
+): Promise<string> {
+    await makeBookFromTemplate(page, "Basic Book"); // lands on the cover in the Edit tab
+    await typeInGroup(page, ".bookTitle", "en", title);
+    await addPage(page, "Just Text");
+    const [contentPage] = await getContentPages(page);
+    await goToPage(page, contentPage.id);
+    await typeInGroup(page, ".bloom-translationGroup", "en", `${title}.`);
+    // Leave the content page (back to the cover) so Bloom saves what was typed.
+    await goToPage(page, (await getPages(page))[0].id);
+    return findBookFolder(page, title);
 }
 
 /**
@@ -541,6 +564,8 @@ export async function waitForBloomEditing(
  * reports a perfectly good rectangle for it. Without this wait, a helper that measures an inline
  * image would fail in a test that is about something else.
  *
+ * It waits for the toolbox's frame as well, which loads on its own and can come after the page.
+ *
  * Finally, Bloom reports that it is editing before the page's own script has decided which
  * language boxes to show. Until it has, every box on the page is hidden, so an inline image inside
  * one is in the DOM but has no box on the screen, and measuring it fails in the same misleading
@@ -571,6 +596,7 @@ export async function waitForEditablePage(
         timeoutMs,
         "Bloom never finished loading the page in the Edit tab (its editing state never became Editing).",
     );
+    await waitForToolboxFrame(page, timeoutMs);
     await expect
         .poll(
             async () => {
@@ -656,8 +682,13 @@ const kEditTabQuietPeriodMs = 1500;
  * the count of announcements have both held still for kEditTabQuietPeriodMs, so it returns as
  * soon as that holds.
  *
- * The DOM is no help here. Bloom leaves the previous page in the frame while it loads the next
- * one, so a test looking at the frame sees a settled Edit tab throughout.
+ * The DOM cannot show when the new page has arrived. Bloom leaves the previous page in the frame
+ * while it loads the next one, so a test looking at the frame sees a settled Edit tab throughout.
+ *
+ * With all pages showing, the Edit tab keeps the page being left in a frame renamed
+ * "page-outgoing" until the new page has drawn the pages around it (see loadPageIntoFrame in
+ * pageFrame.ts), seconds after Bloom is editing the new page. page.frame({ name: "page" }) can
+ * still return that departing frame, so the Edit tab is not settled until it has gone.
  *
  * After a change that moves things on every page (a new page size or theme), Bloom shows the page
  * and then brings every page up to date behind a progress box, which empties the editor and then
@@ -686,6 +717,8 @@ export async function waitForEditTabSettled(
                 const quietFor = Date.now() - unchangedSince;
                 if (quietFor < kEditTabQuietPeriodMs)
                     return `Editing, but page ${now.pageId} last announced itself ${quietFor}ms ago`;
+                if ((await page.locator("#page-outgoing").count()) > 0)
+                    return "Editing, but All Pages still shows the page being left";
                 if (await isPageLayoutUpdateUnderwayOrDue(page)) {
                     // The update will empty the editor and load the page again when it is done.
                     lastReading = "";
@@ -1364,6 +1397,31 @@ export async function visitXmatterPages(
         });
     }
     return shown;
+}
+
+/**
+ * Restart Bloom with the book in `bookFolder` made to look as if an older Bloom had saved it (it
+ * records no pageLayoutUpdateLevel), show it in the Edit tab, and return the new shell page. The
+ * Edit tab's One Page view leaves the page layout update of such a book for the All Pages view or
+ * a Publish tool, so the book still needs the update when this returns; this checks that.
+ *
+ * Bloom reopens the book that was being edited when it quit, so this goes to the Collections tab
+ * first.
+ */
+export async function reopenBookAsIfAnOlderBloomSavedIt(
+    page: Page,
+    bloomApp: IBloomApp,
+    bookFolder: string,
+): Promise<Page> {
+    await switchTab(page, "collection");
+    const newPage = await bloomApp.restart(() => makeBookLookOlder(bookFolder));
+    await editBook(newPage, bookFolder);
+    await waitForEditTabSettled(newPage);
+    expect(
+        readPageLayoutUpdateLevel(bookFolder),
+        "test setup: the Edit tab's One Page view should have left the book needing the page layout update",
+    ).toBe("missing");
+    return newPage;
 }
 
 /**

@@ -42,6 +42,10 @@ import {
     showFormatDialogTab,
 } from "../helpers/formatDialog";
 import { slowed } from "../fixtures/slowMode";
+import {
+    waitForLevelToBeRecordedInTheBook,
+    waitForReaderToolToRestore,
+} from "../helpers/readerTools";
 
 const LANG = "en";
 const GROUP = ".bloom-translationGroup";
@@ -121,7 +125,15 @@ const makeBookAndReadNormal = async (
     page: Page,
     template: string,
 ): Promise<INormalLook> => {
-    await makeBookFromTemplate(page, template);
+    const bookFolder = await makeBookFromTemplate(page, template);
+    if (template === "Leveled Reader") {
+        // The Leveled Reader opens with the book and restores its level; for a new book Bloom
+        // then saves that level on the body and reloads the page (EditingModel.
+        // EnsureLevelAttrCorrect). Bloom drops an add-page request that arrives during that
+        // reload, so wait it out first.
+        await waitForReaderToolToRestore(page, "leveledReader", bookFolder);
+        await waitForLevelToBeRecordedInTheBook(page, bookFolder);
+    }
     const pageId = await addPageAndGetId(page, "Just Text");
     await expect
         .poll(() => getShownPageId(page), {
