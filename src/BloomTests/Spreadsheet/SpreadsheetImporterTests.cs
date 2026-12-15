@@ -2259,9 +2259,8 @@ namespace BloomTests.Spreadsheet
         [Test]
         public async Task EachImportedPageHasItsOwnDrawingIds()
         {
-            const string hash = "0123456789abcdef0123456789abcdef";
             // The page id PageWithJustText writes.
-            var oldId = $"comical-dc90dbe0-7584-4d9f-bc06-0e0326060054-{hash}";
+            var oldId = "comical-dc90dbe0-7584-4d9f-bc06-0e0326060054-1";
             var drawing =
                 "<div class=\"bubble-holder\"><svg class=\"comical-generated\"><defs>"
                 + $"<linearGradient id=\"{oldId}\"><stop offset=\"0\" stop-color=\"#ffffff\"></stop></linearGradient>"
@@ -2320,7 +2319,7 @@ namespace BloomTests.Spreadsheet
             );
             foreach (var contentPage in contentPages)
             {
-                var expectedId = $"comical-{contentPage.GetAttribute("id")}-{hash}";
+                var expectedId = $"comical-{contentPage.GetAttribute("id")}-1";
                 var gradient = (SafeXmlElement)
                     contentPage.SafeSelectNodes(".//linearGradient").Single();
                 Assert.That(gradient.GetAttribute("id"), Is.EqualTo(expectedId));

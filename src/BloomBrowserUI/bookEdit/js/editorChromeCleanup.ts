@@ -1,5 +1,3 @@
-import { getMd5 } from "../toolbox/talkingBook/md5Util";
-
 // Strip, from a CLONE of the .bloom-page element, the chrome that only exists because the page is
 // being edited -- so that what we hand C# is the page, not the editor.
 //
@@ -70,19 +68,18 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
 // background is a <linearGradient> in <defs> that the bubble's shape fills with
 // fill="url(#...)", and a clip path is referenced the same way; dropping those ids leaves the
 // reference dangling and the browser fills the bubble black. So each referenced id is renamed,
-// and its references with it, to one that is the same on every save:
-//   comical-<page id>-<hash of the element's content>[-<n>]
+// and its references with it, to one that is the same on every save of the same drawing:
+//   comical-<page id>-<n>
 // - The page id keeps ids unique across pages. Preview and publishing put every page in one
 //   document, where a reference resolves to the first element with that id, and Chromium paints
-//   nothing from a gradient that sits under display:none, as a hidden page would be.
-// - The content hash means two elements share an id only when their content is the same. A page
-//   made from another one gets its own page id in these ids at once (RenameComicalSvgIdsForPage in
-//   BookStarter.cs); the hash covers any other way a page's saved drawing might end up beside a
-//   different one with the same page id.
-// - The ordinal keeps ids unique within the page (as EPUB's XHTML requires) when two elements have
-//   the same content, as the gradients of a thought bubble and its tail dots do.
+//   nothing from a gradient that sits under display:none, as a hidden page would be. A page made
+//   from another one gets its own page id in these ids at once (RenameComicalSvgIdsForPage in
+//   BookStarter.cs).
+// - n counts the referenced elements of the page's drawings in document order, so ids are unique
+//   within the page (as EPUB's XHTML requires), even for identical elements such as the gradients
+//   of a thought bubble and its tail dots.
 function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
-    const timesUsedOnPage = new Map<string, number>();
+    const idsUsedOnPage = new Map<string, number>();
     for (const svg of Array.from(
         clonedPage.querySelectorAll("svg.comical-generated"),
     )) {
@@ -106,15 +103,12 @@ function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
         }
         if (referencedElements.size === 0) continue;
 
-        // Only now that no element in the SVG has an id can an element's content be hashed
-        // without the GUIDs in it.
         const pageId = svg.closest(".bloom-page")!.id;
         for (const element of referencedElements.values()) {
-            // ComicalSvgIdPattern in BookStarter.cs parses this format; change both together.
-            const baseId = `comical-${pageId}-${getMd5(element.outerHTML)}`;
-            const n = (timesUsedOnPage.get(baseId) ?? 0) + 1;
-            timesUsedOnPage.set(baseId, n);
-            element.setAttribute("id", n === 1 ? baseId : `${baseId}-${n}`);
+            const n = (idsUsedOnPage.get(pageId) ?? 0) + 1;
+            idsUsedOnPage.set(pageId, n);
+            // RenameComicalSvgIdsForPage in BookStarter.cs relies on this format; change both together.
+            element.setAttribute("id", `comical-${pageId}-${n}`);
         }
 
         for (const attr of attrs)

@@ -885,7 +885,7 @@ export async function findEditorLeftovers(
                     findings.push(`the #${id} element`);
             }
             // A gradient or clip path in Comical's SVG keeps an id, "comical-" then the page id and
-            // a hash of its content, so that it is the same on every save (stabilizeComicalSvgIds in
+            // a number, so that it is the same on every save (stabilizeComicalSvgIds in
             // editorChromeCleanup.ts); any other id there is one that changes every redraw.
             for (const element of [
                 ...document.querySelectorAll(

@@ -2276,20 +2276,21 @@ namespace BloomTests.Book
             var book = CreateBook();
             var existingPage = book.GetPages().Last();
             var pageDiv = book.GetPageElements().Cast<SafeXmlElement>().Last();
-            var oldId = $"comical-{existingPage.Id}-0123456789abcdef0123456789abcdef";
+            var oldId1 = $"comical-{existingPage.Id}-1";
+            var oldId2 = $"comical-{existingPage.Id}-2";
             var canvas = pageDiv.OwnerDocument.CreateElement("div");
             canvas.SetAttribute("class", "bloom-canvas");
             pageDiv.AppendChild(canvas);
             // A thought bubble and a tail dot whose gradients have the same content, as
-            // editorChromeCleanup.ts saves them: the second gets "-2".
+            // editorChromeCleanup.ts saves them, numbered in document order.
             canvas.InnerXml =
                 "<svg class='comical-generated'><defs>"
-                + $"<linearGradient id='{oldId}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
-                + $"<linearGradient id='{oldId}-2'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
+                + $"<linearGradient id='{oldId1}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
+                + $"<linearGradient id='{oldId2}'><stop offset='0' stop-color='#ffffff'/></linearGradient>"
                 + "</defs>"
-                + $"<path d='M0,0h1v1z' fill='url(#{oldId})'/>"
-                + $"<path d='M2,2h1v1z' style='fill: url(#{oldId}-2)'/>"
-                + $"<use href='#{oldId}'/>"
+                + $"<path d='M0,0h1v1z' fill='url(#{oldId1})'/>"
+                + $"<path d='M2,2h1v1z' style='fill: url(#{oldId2})'/>"
+                + $"<use href='#{oldId1}'/>"
                 + "</svg>";
             Assert.That(
                 pageDiv
@@ -2304,19 +2305,20 @@ namespace BloomTests.Book
             var newPage = book.GetPages().Last();
             Assert.That(newPage.Id, Is.Not.EqualTo(existingPage.Id));
             var newDiv = newPage.GetDivNodeForThisPage();
-            var newBase = $"comical-{newPage.Id}-0123456789abcdef0123456789abcdef";
+            var newId1 = $"comical-{newPage.Id}-1";
+            var newId2 = $"comical-{newPage.Id}-2";
             var newGradientIds = newDiv
                 .SafeSelectNodes(".//*[contains(@class,'comical-generated')]//linearGradient")
                 .Cast<SafeXmlElement>()
                 .Select(e => e.GetAttribute("id"))
                 .ToArray();
-            Assert.That(newGradientIds, Is.EqualTo(new[] { newBase, newBase + "-2" }));
+            Assert.That(newGradientIds, Is.EqualTo(new[] { newId1, newId2 }));
             var paths = newDiv.SafeSelectNodes(".//path").Cast<SafeXmlElement>().ToArray();
-            Assert.That(paths[0].GetAttribute("fill"), Is.EqualTo($"url(#{newBase})"));
-            Assert.That(paths[1].GetAttribute("style"), Is.EqualTo($"fill: url(#{newBase}-2)"));
+            Assert.That(paths[0].GetAttribute("fill"), Is.EqualTo($"url(#{newId1})"));
+            Assert.That(paths[1].GetAttribute("style"), Is.EqualTo($"fill: url(#{newId2})"));
             Assert.That(
                 ((SafeXmlElement)newDiv.SafeSelectNodes(".//use").First()).GetAttribute("href"),
-                Is.EqualTo("#" + newBase)
+                Is.EqualTo("#" + newId1)
             );
             // The original keeps its own ids.
             Assert.That(
@@ -2325,7 +2327,7 @@ namespace BloomTests.Book
                     .SafeSelectNodes(".//linearGradient")
                     .Cast<SafeXmlElement>()
                     .Select(e => e.GetAttribute("id")),
-                Is.EqualTo(new[] { oldId, oldId + "-2" })
+                Is.EqualTo(new[] { oldId1, oldId2 })
             );
         }
 

@@ -870,11 +870,8 @@ namespace Bloom.Book
         }
 
         // An id in the drawing Comical makes of a page's speech bubbles, as editorChromeCleanup.ts
-        // names it when the page is saved: "comical-<page id>-<hash of the element's content>",
-        // with "-<n>" for a repeat. Group 1 is the part after the page id.
-        private static readonly Regex ComicalSvgIdPattern = new Regex(
-            "^comical-.+-([0-9a-f]{32}(?:-[0-9]+)?)$"
-        );
+        // names it when the page is saved: "comical-<page id>-<n>". Group 1 is n.
+        private static readonly Regex ComicalSvgIdPattern = new Regex("^comical-.+-([0-9]+)$");
 
         // A reference to an id inside an attribute value, as url(#id); group 1 is the id.
         private static readonly Regex UrlIdReferencePattern = new Regex(@"url\(#([^)]+)\)");
