@@ -2281,7 +2281,7 @@ namespace BloomTests.Book
             var canvas = pageDiv.OwnerDocument.CreateElement("div");
             canvas.SetAttribute("class", "bloom-canvas");
             pageDiv.AppendChild(canvas);
-            // A thought bubble and a tail dot whose gradients have the same content, as
+            // A thought bubble and a tail dot, each with its own gradient, as
             // editorChromeCleanup.ts saves them, numbered in document order.
             canvas.InnerXml =
                 "<svg class='comical-generated'><defs>"

@@ -79,7 +79,7 @@ export function removeEditorChromeFromClone(clonedPage: HTMLElement) {
 //   within the page (as EPUB's XHTML requires), even for identical elements such as the gradients
 //   of a thought bubble and its tail dots.
 function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
-    const idsUsedOnPage = new Map<string, number>();
+    let idsKeptOnPage = 0;
     for (const svg of Array.from(
         clonedPage.querySelectorAll("svg.comical-generated"),
     )) {
@@ -94,28 +94,22 @@ function stabilizeComicalSvgIds(clonedPage: HTMLElement) {
                 return id;
             });
 
-        const referencedElements = new Map<string, Element>();
+        const pageId = svg.closest(".bloom-page")!.id;
+        const newIds = new Map<string, string>();
         for (const element of elementsInSvg) {
             const id = element.getAttribute("id");
             if (id === null) continue;
-            if (referencedIds.has(id)) referencedElements.set(id, element);
-            element.removeAttribute("id");
+            if (referencedIds.has(id)) {
+                // RenameComicalSvgIdsForPage in BookStarter.cs relies on this format; change both together.
+                const newId = `comical-${pageId}-${++idsKeptOnPage}`;
+                newIds.set(id, newId);
+                element.setAttribute("id", newId);
+            } else element.removeAttribute("id");
         }
-        if (referencedElements.size === 0) continue;
-
-        const pageId = svg.closest(".bloom-page")!.id;
-        for (const element of referencedElements.values()) {
-            const n = (idsUsedOnPage.get(pageId) ?? 0) + 1;
-            idsUsedOnPage.set(pageId, n);
-            // RenameComicalSvgIdsForPage in BookStarter.cs relies on this format; change both together.
-            element.setAttribute("id", `comical-${pageId}-${n}`);
-        }
+        if (newIds.size === 0) continue;
 
         for (const attr of attrs)
-            attr.value = mapIdReferences(
-                attr,
-                (id) => referencedElements.get(id)?.id ?? id,
-            );
+            attr.value = mapIdReferences(attr, (id) => newIds.get(id) ?? id);
     }
 }
 

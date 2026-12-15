@@ -135,11 +135,8 @@ describe("removeEditorChromeFromClone", () => {
     }
 
     // A page with a bubble whose shape is filled from a gradient in <defs> by id.
-    function pageWithGradientBubble(
-        guid: string,
-        options: { pageId?: string } = {},
-    ): string {
-        return `<div class="bloom-page" id="${options.pageId ?? "page-1"}"><div class="bloom-canvas">
+    function pageWithGradientBubble(guid: string, pageId = "page-1"): string {
+        return `<div class="bloom-page" id="${pageId}"><div class="bloom-canvas">
             <svg class="comical-generated" width="469" height="325">
                 <defs>${gradient(`i${guid}color-1`)}</defs>
                 <path d="M327,136v-109h146v109z" id="i${guid}outlineShape 1" fill="url(#i${guid}color-1)"></path>
@@ -188,7 +185,7 @@ describe("removeEditorChromeFromClone", () => {
         // nothing from a gradient on a page hidden with display:none.
         document.body.innerHTML =
             pageWithGradientBubble(guidOfFirstDraw) +
-            pageWithGradientBubble(guidOfSecondDraw, { pageId: "page-2" });
+            pageWithGradientBubble(guidOfSecondDraw, "page-2");
 
         for (const page of Array.from(document.querySelectorAll(".bloom-page")))
             removeEditorChromeFromClone(page as HTMLElement);
@@ -202,7 +199,7 @@ describe("removeEditorChromeFromClone", () => {
         expect(paths.map(fillTarget)).toEqual(gradients);
     });
 
-    it("gives identical gradients on one page different ids", () => {
+    it("numbers a page's gradients in document order, so identical ones get different ids", () => {
         // A thought bubble's tail dots each get a gradient just like the bubble's. A page is an
         // XHTML file in an ePUB, where ids must be unique.
         const id = (n: number) => `i${guidOfFirstDraw}color-${n}`;
