@@ -1022,6 +1022,23 @@ export default class OverflowChecker {
         { overflowX: number; overflowY: number }
     >();
 
+    // True if a box whose text the last rebuild found overflowing (or not) now fits it (or not).
+    private static startsOrStopsFitting(
+        last: { overflowX: number; overflowY: number },
+        overflows: boolean,
+    ): boolean {
+        return (last.overflowX > 0 || last.overflowY > 0) !== overflows;
+    }
+
+    // True for a box in a canvas element that has no scroll bar yet: addScrollbarsToPage may
+    // have left it out because its text overflowed by too little (see fixScrollBarsIfNeeded).
+    private static mayLackScrollBar(editable: HTMLElement): boolean {
+        return (
+            !editable.classList.contains("scrolling-bubble") &&
+            !!editable.closest(kCanvasElementSelector)
+        );
+    }
+
     // addScrollbarsToPage gives a scroll bar to each box whose text does not fit it, so the
     // page's scroll bars need rebuilding only when a box's text starts or stops fitting; a scroll
     // bar resizes itself as the text in its box grows or shrinks. Rebuilding the scroll bars of a
@@ -1046,13 +1063,11 @@ export default class OverflowChecker {
         const last = OverflowChecker.seenByLastRebuild.get(editable);
         const rebuild =
             !last ||
-            (last.overflowX > 0 || last.overflowY > 0) !== overflows ||
+            OverflowChecker.startsOrStopsFitting(last, overflows) ||
             !!OverflowChecker.fixScrollBarsTimeout ||
-            // Overflowing further than the last rebuild saw, in a box that may lack a scroll bar.
             (overflows &&
                 (overflowX > last.overflowX || overflowY > last.overflowY) &&
-                !editable.classList.contains("scrolling-bubble") &&
-                !!editable.closest(kCanvasElementSelector));
+                OverflowChecker.mayLackScrollBar(editable));
         if (!rebuild) {
             return;
         }
