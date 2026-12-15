@@ -34,7 +34,6 @@ import {
 } from "./pageThumbnails";
 import { waitForToolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
-import { readEditorsState } from "./ckeditorStartup";
 import { slowed } from "../fixtures/slowMode";
 import type { IBloomApp } from "../fixtures/bloomTest";
 
@@ -1073,25 +1072,41 @@ export async function waitForPageToSettle(page: Page): Promise<void> {
 }
 
 /**
+ * How long the page in the Edit tab may take to have nothing left to send Bloom: as long as
+ * waitForEditablePage gives a page to load. Sending a change takes milliseconds, but a page that has
+ * just loaded may still be loading when a test asks: Bloom reports that it is editing before
+ * CKEditor has started on the page's text boxes and before the page has sent its first snapshot,
+ * and on a busy machine Bloom can take tens of seconds to answer those requests.
+ */
+const kPageSendTimeoutMs = slowed(90000);
+
+/**
  * Wait until the page being edited has nothing left to send Bloom: no change waiting out the quiet
  * time, no gather under way, and no post unanswered (isSnapshotStreamIdle in pageSnapshot.ts).
  * Only for a page known to be loaded and editable; a frame still loading its page has no stream to
  * ask, and this fails rather than guess.
  */
 export async function waitForSnapshotStreamIdle(page: Page): Promise<void> {
-    await waitForPageToBeSent(
-        page,
-        async () => {
-            const idle = await readSnapshotStreamIdle(editablePageFrame(page));
-            if (idle === undefined)
-                throw new Error(
-                    "The page being edited has no snapshot stream: it is not an editable page, " +
-                        "or it has not finished loading.",
+    await expect
+        .poll(
+            async () => {
+                const idle = await readSnapshotStreamIdle(
+                    editablePageFrame(page),
                 );
-            return idle;
-        },
-        "The page being edited never finished sending itself to Bloom.",
-    );
+                if (idle === undefined)
+                    throw new Error(
+                        "The page being edited has no snapshot stream: it is not an editable page, " +
+                            "or it has not finished loading.",
+                    );
+                return idle;
+            },
+            {
+                timeout: kPageSendTimeoutMs,
+                message:
+                    "The page being edited never finished sending itself to Bloom.",
+            },
+        )
+        .toBe(true);
 }
 
 /**
@@ -1103,60 +1118,25 @@ export async function waitForSnapshotStreamIdle(page: Page): Promise<void> {
  * reload replaces while this asks, there is no unsent change, so it returns.
  */
 export async function waitForBloomToHavePageAsItIs(page: Page): Promise<void> {
-    await waitForPageToBeSent(
-        page,
-        async () => {
-            const frame = page.frame({ name: "page" });
-            if (!frame) return true;
-            return (
-                (await readUnlessDocumentReplaced(() =>
-                    readSnapshotStreamIdle(frame),
-                )) ?? true
-            );
-        },
-        "The page being left never finished sending itself to Bloom.",
-    );
-}
-
-/**
- * Wait until `isSent` says that the page being edited has nothing left to send Bloom. `message`
- * says what went wrong when a loaded page never gets there.
- *
- * A page that is still loading gets as long as the other waits for a load (waitForEditablePage):
- * Bloom reports that it is editing before CKEditor is ready on the page's text boxes, and the page
- * holds its first snapshot back for CKEditor. While Bloom answers slowly, that can take far longer
- * than sending a change to a page that has loaded.
- */
-async function waitForPageToBeSent(
-    page: Page,
-    isSent: () => Promise<boolean>,
-    message: string,
-): Promise<void> {
-    // The page waits only kQuietMs (25 ms) before it sends a snapshot.
-    const intervals = [50];
     await expect
         .poll(
             async () => {
-                if (await isSent()) return "sent";
                 const frame = page.frame({ name: "page" });
-                const editors =
-                    frame &&
+                if (!frame) return true;
+                return (
                     (await readUnlessDocumentReplaced(() =>
-                        readEditorsState(frame),
-                    ));
-                return editors === "starting" ? "still loading" : "loaded";
+                        readSnapshotStreamIdle(frame),
+                    )) ?? true
+                );
             },
             {
-                intervals,
-                timeout: slowed(90000),
+                // The page waits only kQuietMs (25 ms) before it sends a snapshot.
+                intervals: [50],
+                timeout: kPageSendTimeoutMs,
                 message:
-                    "The page in the Edit tab never finished loading: CKEditor never became ready " +
-                    "on every text box, and the page has not finished sending itself to Bloom.",
+                    "The page being left never finished sending itself to Bloom.",
             },
         )
-        .not.toBe("still loading");
-    await expect
-        .poll(isSent, { intervals, timeout: slowed(15000), message })
         .toBe(true);
 }
 
