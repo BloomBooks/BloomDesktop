@@ -417,6 +417,25 @@ export async function enableToolForBook(
 }
 
 /**
+ * Have the book being edited remember `tool` as its expanded tool, the setting that the toolbox
+ * saves when a person expands a tool, without expanding it: the toolbox goes on showing whatever
+ * it shows. The toolbox expands the remembered tool when a page loads, unless something else asked
+ * for a tool in the meantime.
+ */
+export async function rememberToolForBook(
+    page: Page,
+    tool: ToolId,
+): Promise<void> {
+    // "current", then the tool id with the historical "Tool" suffix that meta.json keeps.
+    await apiPost(
+        page,
+        "editView/saveToolboxSetting",
+        `current\t${tool}Tool`,
+        "text/plain",
+    );
+}
+
+/**
  * Wait until the toolbox has a tool expanded, and return which tool it is. The toolbox expands a
  * tool a moment after the drawer opens, and again a moment after a tool is turned on (so the
  * person sees the check box tick before "More..." closes, BL-16501).
