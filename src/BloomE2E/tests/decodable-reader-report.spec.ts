@@ -5,16 +5,18 @@
 // From Scratch" (Test Case ID 427); the rest of that case is decodable-reader-spanish.spec.ts.
 //
 // Bloom then opens the report in the program the machine opens .txt files with
-// (ProcessExtra.SafeStartInFront, in ReadersApi.MakeLetterAndWordList), under --dont-disturb too, so
-// this test runs only where Bloom may take the foreground: on CI, or with BLOOM_E2E_DONT_DISTURB=0.
-// See "Collection menu commands open Notepad and File Explorer" in AUTOMATION-DEBT.md. The test
-// reads the report from disk, so nothing it checks depends on that window.
+// (ProcessExtra.SafeStartInFront, in ReadersApi.MakeLetterAndWordList). The test has Bloom record
+// that instead of opening it (helpers/programStarts.ts), checks that Bloom opened the report, and
+// reads the report from disk.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
+import {
+    recordProgramStarts,
+    takeRecordedProgramStarts,
+} from "../helpers/programStarts";
 import {
     changeSavedReaderSettings,
     setSampleTexts,
@@ -30,6 +32,12 @@ import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "spanish-decodable-report", languages: ["es"] },
+});
+
+// The fixture's Bloom outlives a test, and other tests check the File Explorer window that Bloom
+// really opens, so recording stops at the end of every test here.
+test.afterEach(async ({ page }) => {
+    await recordProgramStarts(page, false);
 });
 
 const kReportName = "Decodable Books Letters and Words.txt";
@@ -120,12 +128,6 @@ test("Generate Report lists each stage's letters, sight words, new decodable wor
     page,
     bloomApp,
 }) => {
-    test.skip(
-        launchWithDontDisturb(),
-        "Bloom opens the report in Notepad, so this runs only where Bloom may take the " +
-            "foreground: on CI, or with BLOOM_E2E_DONT_DISTURB=0.",
-    );
-
     await makeBookFromTemplate(page, "Decodable Reader");
     // The stages that decodable-reader-spanish.spec.ts builds in the setup dialog, set here
     // directly, since this test is about the report.
@@ -162,7 +164,12 @@ test("Generate Report lists each stage's letters, sight words, new decodable wor
 
     const reportPath = Path.join(bloomApp.collectionDir, kReportName);
     fs.rmSync(reportPath, { force: true });
+    await recordProgramStarts(page, true);
     await generateDecodableReport(page);
+    expect(
+        await takeRecordedProgramStarts(page),
+        "Bloom should open the report it wrote",
+    ).toEqual([{ kind: "start", target: reportPath }]);
     expect(
         fs.existsSync(reportPath),
         `Generate Report did not write ${reportPath}.`,
