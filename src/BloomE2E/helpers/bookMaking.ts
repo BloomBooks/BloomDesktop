@@ -16,6 +16,8 @@ import { copyToClipboard, pasteFromClipboard } from "./clipboard";
 import {
     isPageLayoutUpdateUnderwayOrDue,
     kPageLayoutUpdateTimeout,
+    makeBookLookOlder,
+    readPageLayoutUpdateLevel,
 } from "./pageLayoutUpdate";
 import {
     chooseFromSelectedBookMenuByTestId,
@@ -32,6 +34,7 @@ import {
 } from "./pageThumbnails";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
+import type { IBloomApp } from "../fixtures/bloomTest";
 
 /** What editView/topBar/contentLanguageUsage replies with. */
 interface IContentLanguageUsage {
@@ -1383,6 +1386,31 @@ export async function visitXmatterPages(
         });
     }
     return shown;
+}
+
+/**
+ * Restart Bloom with the book in `bookFolder` made to look as if an older Bloom had saved it (it
+ * records no pageLayoutUpdateLevel), show it in the Edit tab, and return the new shell page. The
+ * Edit tab's One Page view leaves the page layout update of such a book for the All Pages view or
+ * a Publish tool, so the book still needs the update when this returns; this checks that.
+ *
+ * Bloom reopens the book that was being edited when it quit, so this goes to the Collections tab
+ * first.
+ */
+export async function reopenBookAsIfAnOlderBloomSavedIt(
+    page: Page,
+    bloomApp: IBloomApp,
+    bookFolder: string,
+): Promise<Page> {
+    await switchTab(page, "collection");
+    const newPage = await bloomApp.restart(() => makeBookLookOlder(bookFolder));
+    await editBook(newPage, bookFolder);
+    await waitForEditTabSettled(newPage);
+    expect(
+        readPageLayoutUpdateLevel(bookFolder),
+        "test setup: the Edit tab's One Page view should have left the book needing the page layout update",
+    ).toBe("missing");
+    return newPage;
 }
 
 /**
