@@ -44,6 +44,7 @@ import {
 } from "../../../utils/asyncUtils";
 import { applyBookReaderStateToPage } from "./bookReaderKinds";
 import { isToolboxUiMounted } from "../toolboxState";
+import { saveToolState } from "../toolboxSettings";
 
 const SortType = {
     alphabetic: "alphabetic",
@@ -1716,18 +1717,11 @@ export class ReaderToolsModel {
     public saveState(): void {
         if (!isToolboxUiMounted()) return;
 
-        postString(
-            "editView/saveToolboxSetting",
-            "state\tdecodableReader\t" +
-                "stage:" +
-                this.stageNumber +
-                ";sort:" +
-                this.sort,
+        saveToolState(
+            "decodableReader",
+            "stage:" + this.stageNumber + ";sort:" + this.sort,
         );
-        postString(
-            "editView/saveToolboxSetting",
-            "state\tleveledReader\t" + this.levelNumber,
-        );
+        saveToolState("leveledReader", this.levelNumber.toString());
     }
 
     /**
