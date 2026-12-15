@@ -488,9 +488,9 @@ export async function showBloomPubPreview(page: Page): Promise<Frame> {
 /**
  * Turn the BloomPUB preview's device sideways with its landscape orientation button, as a person
  * does to see a Motion Book move, and wait until the device frame is drawn in landscape. The
- * buttons show only for a book that can rotate (subscriptionFeatures.ts getMotionPreviewOffered),
- * and the screen sets the orientation back to its default each time it redraws the preview, so
- * call this after showBloomPubPreview.
+ * buttons show only once the screen knows that the book can rotate (subscriptionFeatures.ts
+ * getMotionPreviewOffered), so call this after showBloomPubPreview. The screen keeps the chosen
+ * orientation when it rebuilds the preview.
  */
 export async function turnBloomPubPreviewToLandscape(
     page: Page,
@@ -612,13 +612,31 @@ export function getPreviewTextBox(previewPage: Locator, text: string): Locator {
 }
 
 /**
+ * Open bloom-player's "Languages in this book:" menu with its Choose Language button.
+ *
+ * bloom-player opens the menu in the middle of its screen. In a short window, such as the
+ * nightly's, that is below the bottom of the publish screen's scrolling panel, and Playwright's own
+ * scrolling does not move that panel for an element inside the preview's scaled iframe, so a click
+ * in the menu times out or misses. The whole iframe fits in the panel, so this scrolls the iframe
+ * into view first, which brings the menu into view with it.
+ */
+export async function openPreviewLanguageMenu(player: Frame): Promise<void> {
+    await (
+        await player.frameElement()
+    ).evaluate((iframe) =>
+        (iframe as Element).scrollIntoView({ block: "nearest" }),
+    );
+    await player.locator('[aria-label="Choose Language"]').click();
+}
+
+/**
  * The languages bloom-player offers in its "Languages in this book:" menu, in the order shown.
  * Each is the name the language calls itself, which is not the name the check box list shows.
  *
  * The menu is closed again, so the preview is left as it was found.
  */
 export async function getPreviewLanguages(player: Frame): Promise<string[]> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const options = player.locator('[aria-label="languages"] label');
     await options.first().waitFor({ state: "visible", timeout: slowed(30000) });
     const names = (await options.allInnerTexts()).map((t) => t.trim());
@@ -631,7 +649,7 @@ export async function getPreviewLanguages(player: Frame): Promise<string[]> {
  * The menu is closed again, so the preview is left as it was found.
  */
 export async function getPreviewLanguageTags(player: Frame): Promise<string[]> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const options = player.locator(
         '[aria-label="languages"] input[type="radio"]',
     );
@@ -653,7 +671,7 @@ export async function choosePreviewLanguage(
     player: Frame,
     languageTag: string,
 ): Promise<void> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const menu = player.locator('[aria-label="languages"]');
     await menu
         .locator(`input[type="radio"][value="${languageTag}"]`)

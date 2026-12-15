@@ -431,6 +431,7 @@ export class ToolBox {
 
     // Enables a tool (canonical id) from an in-page action, ensuring the toolbox is visible.
     public enableToolFromPage(toolId: string): void {
+        theLoadedPageAskedForATool = true;
         if (!this.toolboxIsShowing()) {
             this.toggleToolbox();
         }
@@ -953,7 +954,14 @@ function restoreToolboxSettingsWhenPageReady(
         const somebodyChoseATool =
             getToolboxUiState().expandedToolId !==
             stateWhenFetched.expandedToolId;
-        if (!somebodyChoseATool) {
+        if (theLoadedPageAskedForATool) {
+            // The page's tool stays expanded, and the book remembers it, as it does when the
+            // page's request changed the expanded tool. When the page asked for the tool that was
+            // already expanded, nothing changed in the store and so nothing saved it; the next page
+            // would then find the book remembering another tool, and expand that one.
+            lastPersistedToolId = undefined;
+            persistExpandedToolIfItChanged();
+        } else if (!somebodyChoseATool) {
             // Before we set stage/level, as it initializes them to 1.
             // Forget what we last persisted first, so that this book records its own expanded
             // tool even if the book before it was using the same one.
@@ -969,10 +977,20 @@ function restoreToolboxSettingsWhenPageReady(
 // Remove any markup the toolbox is inserting. Called when the page is going away; it detaches the
 // current tool from the live page, which leaves the page unusable for further editing.
 export function removeToolboxMarkup() {
+    theLoadedPageAskedForATool = false;
     detachExpandedTool();
     // A game page's Play mode is not any tool's: the tester can be playing with any tool open.
     endPlayModeAsPageUnloads();
 }
+
+// Whether the page in front of us has asked for a tool (enableToolFromPage), as a page with a custom
+// layout asks for the Canvas tool as it sets itself up, until the page goes away. Restoring the
+// book's saved settings when the page is ready then leaves the expanded tool alone. Comparing the
+// expanded tool with what it was when the settings were requested does not catch this: the page
+// often asks before the request, and when it asks for the tool that is already expanded (the same
+// custom page loaded again), nothing changes at all. toolThePageRequires is a different request,
+// a page's data-tool-id, which lasts only until the toolbox moves on.
+let theLoadedPageAskedForATool = false;
 
 // The tool we last told Bloom to remember. Only a cache, to keep us from re-posting the
 // same setting on every state change; the store remains the one place that says which tool

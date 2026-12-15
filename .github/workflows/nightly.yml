@@ -331,9 +331,14 @@ jobs:
             # It needs neither build: the harness serves the components from its own Vite dev
             # server, which playwright.config.ts starts as its webServer. So this group depends on
             # nothing above it, and runs even when the builds failed.
+            #
+            # `playwright install` has no time limit of its own, so a stalled one would hold the job
+            # until its timeout-minutes. Playwright before 1.60.0 always stalls on Node 24.16.0, once
+            # the download reaches 100%. This step normally takes under 30 seconds.
             - name: Set up component-tester tests
               id: setup_component_tests
               if: ${{ !cancelled() && env.RUN_COMPONENT_TESTS == 'true' }}
+              timeout-minutes: 5
               working-directory: src/BloomBrowserUI/react_components/component-tester
               shell: bash
               run: |
@@ -393,6 +398,9 @@ jobs:
             - name: Set up visual regression tests
               id: setup_visual_regression
               if: ${{ !cancelled() && steps.build_frontend.outcome == 'success' && steps.build_csharp.outcome == 'success' && env.RUN_VISUAL_REGRESSION == 'true' }}
+              # A stalled `playwright install` would otherwise hold the job until its own
+              # timeout-minutes (see "Set up component-tester tests").
+              timeout-minutes: 5
               working-directory: src/BloomVisualRegressionTests
               shell: bash
               run: |

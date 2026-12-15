@@ -10,6 +10,7 @@ import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiGet, apiGetJson, apiPost, getUiString } from "./api";
 import { waitForPreviewToSettle } from "./bloomPlayer";
 import {
+    openPreviewLanguageMenu,
     refreshBloomPubPreview,
     selectPublishDestination,
     showBloomPubPreview,
@@ -86,7 +87,7 @@ export async function choosePreviewLanguage(
     player: Frame,
     languageName: string,
 ): Promise<void> {
-    await player.locator('[aria-label="Choose Language"]').click();
+    await openPreviewLanguageMenu(player);
     const menu = player.locator('[aria-label="languages"]');
     await menu.waitFor({ state: "visible", timeout: slowed(30000) });
     await menu.locator("label").filter({ hasText: languageName }).click();
