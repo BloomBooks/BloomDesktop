@@ -216,6 +216,7 @@ test("a Default Font can be chosen when its list was opened before Bloom's fonts
 }) => {
     const newFont = await pickFont(page, "microsoft", ["Times New Roman"]);
     const fonts = await holdResponses(page, "**/bloom/api/fonts/metadata*");
+    let choosing: Promise<void> | undefined;
     try {
         await openCollectionSettings(page);
         await showCollectionSettingsPage(page, "Languages");
@@ -226,7 +227,7 @@ test("a Default Font can be chosen when its list was opened before Bloom's fonts
         ).not.toBe(newFont);
 
         const place = await collectionSettingsFontChooser(page, kLanguage1);
-        const choosing = chooseCollectionSettingsLanguageFont(
+        choosing = chooseCollectionSettingsLanguageFont(
             page,
             kLanguage1,
             newFont,
@@ -241,6 +242,9 @@ test("a Default Font can be chosen when its list was opened before Bloom's fonts
         await choosing;
     } finally {
         await fonts.release();
+        // When a check above failed, let the helper finish before cleanup; the check's own
+        // failure is the one to report.
+        await choosing?.catch(() => {});
     }
 
     expect(await getCollectionSettingsLanguageFont(page, kLanguage1)).toBe(
