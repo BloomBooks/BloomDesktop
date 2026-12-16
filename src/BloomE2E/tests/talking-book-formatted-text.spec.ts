@@ -12,8 +12,8 @@
 // segment it narrates. The highlight is read at that moment from the page's CSS highlight
 // registry, where the tool paints the current segment (audioHighlightManager.ts).
 //
-// Page 2 fails until BL-17203 is fixed: a "|" inside a colored span that follows a bold run
-// holding another span is not split there, and the tool nests an empty sentence span in the text.
+// Page 2 puts a "|" inside a colored span that follows a bold run holding another span, which the
+// tool once failed to split there (BL-17203).
 
 import type { Frame, Locator, Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
