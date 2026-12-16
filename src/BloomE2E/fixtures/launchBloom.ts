@@ -1427,6 +1427,9 @@ async function startBloomOn(
     // opens a window or serves anything, and waits there for OK. Close it as a person does, a few
     // seconds of looking at a time, so that a Bloom that exits or serves without it is not waited on.
     let downloadCompleteMessage: string[] | undefined;
+    // Why reading or closing the box failed. The wait below throws it, so that the launch's
+    // cleanup stops Bloom, which would otherwise sit at the box until the deadline.
+    let downloadBoxError: unknown;
     const closingDownloadBox = (async () => {
         const pid = bloomProcess.pid;
         if (!readingOrder || pid === undefined) return;
@@ -1443,7 +1446,9 @@ async function startBloomOn(
                     slowed(5000),
                 )
             )?.texts;
-    })();
+    })().catch((error) => {
+        downloadBoxError = error;
+    });
     // When the process we spawned exits, that is USUALLY a startup crash, but Bloom can also
     // hand off to another instance of itself (which is why the serving pid can differ from the
     // spawned pid). So an exit starts a short grace window in which discovery keeps looking
@@ -1484,6 +1489,11 @@ async function startBloomOn(
     }
     try {
         while (!found && Date.now() < deadline) {
+            if (downloadBoxError)
+                throw new Error(
+                    `Could not close Bloom's "Download complete" box: ${downloadBoxError}\n` +
+                        formatOutput(),
+                );
             found = await findStartedBloom();
             if (found) break;
             if (exitStatus) {
