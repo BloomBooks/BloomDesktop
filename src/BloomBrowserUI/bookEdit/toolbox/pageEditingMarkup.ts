@@ -322,8 +322,10 @@ function handlePageEditing(trigger: MarkupUpdateTrigger = "editing"): void {
     // to prevent the user from trying to save while we're in the middle of making changes.
     // Care would be needed to keep the calls matched up: if there's a timer already running, that
     // would mean we already have a page content delay in place and should not add another.
-    // However, the markup changes that we are making here are stripped out by Save anyway,
-    // so I don't believe we need to worry about suppressing saves while we're doing this.
+    // However, most of the markup changes that we are making here are stripped out by Save anyway.
+    // The Talking Book tool's changes to a text box's recording mode and sentences are saved, but a
+    // save that gets in before them stores a consistent page, which the tool changes the next time
+    // it opens. So I don't believe we need to worry about suppressing saves while we're doing this.
     // We'll initially try this mainTask after 500ms. If the user types another key before that,
     // the code above will cancel that and start a new 500ms timer, so we won't do the mainTask
     // until 500ms after the user stops typing. Also, if we find that the selection state is

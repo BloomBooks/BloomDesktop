@@ -49,6 +49,7 @@ import {
     DialogResult,
 } from "../../../react_components/confirmDialog";
 import {
+    getEditablePageBundleExports,
     getWorkspaceBundleExports,
     getToolboxBundleExports,
 } from "../../js/workspaceFrames";
@@ -425,6 +426,10 @@ export default class AudioRecording implements IAudioRecorder {
         textBoxDiv: Element | null,
     ): RecordingMode {
         if (textBoxDiv) {
+            if (this.mustTreatAsSentenceMode(textBoxDiv)) {
+                return RecordingMode.Sentence;
+            }
+
             // First, attempt to determine it from the text box's explicitly specified value if possible.
             const audioRecordingModeStr = textBoxDiv.getAttribute(
                 "data-audiorecordingmode",
@@ -471,6 +476,24 @@ export default class AudioRecording implements IAudioRecorder {
         // So, check what the collection default has to say
         // Precondition: Assumes this class is the only writer, and doesn't bother attempting to retrieve from API or pull in the changes for next time
         return this.cachedCollectionDefaultRecordingMode;
+    }
+
+    // True for a text box that is marked up by sentence, whatever its saved mode, when the
+    // subscription does not allow recording by whole text box.
+    private mustTreatAsSentenceMode(textBox: Element): boolean {
+        return (
+            this.isWholeTextBoxRecordingDisabled() &&
+            !textBox.classList.contains(kAudioSentence) &&
+            !!textBox.querySelector("span." + kAudioSentence)
+        );
+    }
+
+    // True for a text box that mustTreatAsSentenceMode, but whose saved mode is TextBox.
+    private isSentenceBoxSavedAsTextBox(textBox: Element): boolean {
+        return (
+            textBox.getAttribute("data-audiorecordingmode") ===
+                RecordingMode.TextBox && this.mustTreatAsSentenceMode(textBox)
+        );
     }
 
     // Typecast from string to AudioRecordingMode.
@@ -2408,8 +2431,7 @@ export default class AudioRecording implements IAudioRecorder {
         await Promise.all(promisesToAwait);
 
         if (
-            this.wholeTextBoxAudioFeatureStatus &&
-            !this.wholeTextBoxAudioFeatureStatus.enabled &&
+            this.isWholeTextBoxRecordingDisabled() &&
             this.recordingMode === RecordingMode.TextBox
         ) {
             await this.setRecordingModeAsync(RecordingMode.Sentence);
@@ -2695,7 +2717,7 @@ export default class AudioRecording implements IAudioRecorder {
     ): Promise<void> {
         // Which branch we take below depends on the mode the current text box is in *before*
         // this switch. Use this.recordingMode, which is re-derived from the current box/page
-        // (initializeAudioRecordingMode / updateDisplay). We must NOT use a remembered
+        // (initializeAudioRecordingMode). We must NOT use a remembered
         // "previous mode" field here: this is a session-long singleton and such a field is not
         // reset when the page or current box changes, so a stale value sends us down the wrong
         // branch and skips the textbox->sentence markup conversion. That was BL-15300: after
@@ -2773,6 +2795,12 @@ export default class AudioRecording implements IAudioRecorder {
             recordingMode !== RecordingMode.Unknown,
             "AudioRecordingMode should not be set to Unknown",
         );
+        if (this.isSentenceBoxSavedAsTextBox(element)) {
+            // Keep the saved mode. When Bloom 4.5 split a whole-text-box recording into one per
+            // sentence, it kept the original, which Bloom deletes as unused once the saved mode is
+            // not TextBox.
+            return;
+        }
         element.setAttribute("data-audiorecordingmode", recordingMode);
 
         // This only set the RECORDING mode. Don't touch the audio-sentence markup, which represents the PLAYBACK mode.
@@ -3415,14 +3443,29 @@ export default class AudioRecording implements IAudioRecorder {
         // this code running again.
         const recordables = this.getRecordableDivs(true, true, false);
 
-        const asyncTasks: Promise<() => void>[] = recordables.map(
-            async (elem) => {
-                await new Recordable(elem).setMd5IfMissingAsync();
-                return this.tryGetUpdateMarkupForTextBoxActionAsync(elem);
-            },
+        // Changing the mode of a box is a change that gets saved, so a save must wait for it.
+        const mayChangeModes = recordables.some(
+            (elem) =>
+                this.isInDisallowedTextBoxMode(elem) ||
+                this.isSentenceBoxSavedAsTextBox(elem),
         );
-        const updateFuncs = await Promise.all(asyncTasks);
-        updateFuncs.forEach((x) => x());
+        const pageToHoldSavesOf = mayChangeModes
+            ? getEditablePageBundleExports()
+            : null;
+        const delayId = "changeTextBoxesToSentenceMode";
+        pageToHoldSavesOf?.addRequestPageContentDelay(delayId);
+        try {
+            const asyncTasks: Promise<() => void>[] = recordables.map(
+                async (elem) => {
+                    await new Recordable(elem).setMd5IfMissingAsync();
+                    return this.tryGetUpdateMarkupForTextBoxActionAsync(elem);
+                },
+            );
+            const updateFuncs = await Promise.all(asyncTasks);
+            updateFuncs.forEach((x) => x());
+        } finally {
+            pageToHoldSavesOf?.removeRequestPageContentDelay(delayId);
+        }
 
         // seting the current audio element right now is optional - we could also just wait around
         // for the first thing that calls getCurrentTextbox.
@@ -3635,9 +3678,28 @@ export default class AudioRecording implements IAudioRecorder {
 
     // Asynchronously works out how to update the markup on the specified text box, but only if the operation is currently allowed.
     // Returns a function which will actually do the update (but should only be executed if no further edits happened in the meantime).
+    // Exception: it corrects a wrong saved recording mode at once, since that does not affect the markup.
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
+        const mustSplit = this.isInDisallowedTextBoxMode(textBox);
+        // If the box has a whole-text-box recording, we leave its saved mode alone, because
+        // changing it would orphan the recording.
+        if (
+            (mustSplit || this.isSentenceBoxSavedAsTextBox(textBox)) &&
+            !(textBox.id && (await Recordable.isSentenceRecordedAsync(textBox)))
+        ) {
+            if (mustSplit) {
+                return () => this.changeTextBoxToSentenceMode(textBox);
+            }
+            // The sentences may have recordings, so only the saved mode changes. Duplicating and
+            // pasting go by it when they copy recordings.
+            textBox.setAttribute(
+                "data-audiorecordingmode",
+                RecordingMode.Sentence,
+            );
+        }
+
         const recordable = new Recordable(textBox);
 
         const shouldUpdateMarkup = await recordable.shouldUpdateMarkupAsync();
@@ -3656,6 +3718,42 @@ export default class AudioRecording implements IAudioRecorder {
                 // No notification right now, which I think in many cases would be fine
                 // But if you want to add some notification UI, it can go here.
             };
+        }
+    }
+
+    // True if the collection's subscription does not allow recording by whole text box.
+    // (False if we don't know yet.)
+    private isWholeTextBoxRecordingDisabled(): boolean {
+        return this.wholeTextBoxAudioFeatureStatus?.enabled === false;
+    }
+
+    // True if the text box is set up for recording by whole text box, which the subscription
+    // does not allow.
+    private isInDisallowedTextBoxMode(textBox: HTMLElement): boolean {
+        return (
+            this.isWholeTextBoxRecordingDisabled() &&
+            this.getRecordingModeOfTextBox(textBox) === RecordingMode.TextBox
+        );
+    }
+
+    // Changes a text box that is set up for a single recording of the whole box, but doesn't have one,
+    // so that it can be recorded by sentence. Needed when a book that was set up by someone whose
+    // subscription allows recording by whole text box is edited in a collection whose subscription
+    // doesn't (BL-17522).
+    private changeTextBoxToSentenceMode(textBox: HTMLElement): void {
+        // These describe a recording of the whole box, which this box doesn't have.
+        // (They can be copied from the box that this one's text came from.)
+        this.removeAudioSplitMarkup(textBox);
+        textBox.removeAttribute("recordingmd5");
+
+        this.updateMarkupForTextBox(
+            textBox,
+            RecordingMode.Sentence,
+            RecordingMode.Sentence,
+        );
+        // Callers go on to choose what to highlight according to this.recordingMode.
+        if (this.getCurrentTextBoxSync() === textBox) {
+            this.recordingMode = RecordingMode.Sentence;
         }
     }
 
@@ -5110,13 +5208,17 @@ export default class AudioRecording implements IAudioRecorder {
     private clearAudioSplit() {
         const currentTextBox = this.getCurrentTextBox();
         if (currentTextBox) {
-            currentTextBox.classList.remove("bloom-postAudioSplit");
-            currentTextBox.removeAttribute("data-audioRecordingEndTimes");
+            this.removeAudioSplitMarkup(currentTextBox);
         }
 
         this.audioHighlightManager.clearSplitHighlights(
             currentTextBox ?? undefined,
         );
+    }
+
+    private removeAudioSplitMarkup(textBox: HTMLElement) {
+        textBox.classList.remove("bloom-postAudioSplit");
+        textBox.removeAttribute(kEndTimeAttributeName);
     }
 
     private getElementsToUpdateForCursor(): (Element | null)[] {
@@ -5218,19 +5320,20 @@ export default class AudioRecording implements IAudioRecorder {
         // enabled only while there is a current box, which always has something to record.
         // Clicking in an empty box leaves no current box, however much text other boxes have.
         const cursorIsInRecordableBox = !!currentTextBox;
-        let haveACurrentTextboxModeRecording =
+        const haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
+        // Only what we show. this.recordingMode must go on matching the current text box, because
+        // this can run before we know whether the box has audio, and clearing a whole-text-box
+        // recording later depends on it.
+        let recordingModeToShow = this.recordingMode;
         if (
-            this.wholeTextBoxAudioFeatureStatus &&
-            !this.wholeTextBoxAudioFeatureStatus.enabled &&
-            this.recordingMode === RecordingMode.TextBox
+            this.isWholeTextBoxRecordingDisabled() &&
+            this.recordingMode === RecordingMode.TextBox &&
+            (!haveACurrentTextboxModeRecording || !hasRecordableDivs)
         ) {
             // If the feature is disabled, we can't record in TextBox mode, but can still play back.
-            // If we don't have any audio, we should switch to Sentence mode.
-            if (!haveACurrentTextboxModeRecording || !hasRecordableDivs) {
-                this.recordingMode = RecordingMode.Sentence;
-                haveACurrentTextboxModeRecording = false;
-            }
+            // If we don't have any audio, we should show Sentence mode.
+            recordingModeToShow = RecordingMode.Sentence;
         }
 
         // update uiState and rerender the React talking book tool controls
@@ -5239,7 +5342,7 @@ export default class AudioRecording implements IAudioRecorder {
         this.uiState.cursorIsInRecordableBox = cursorIsInRecordableBox;
         this.uiState.inShowPlaybackOrderMode = this.inShowPlaybackOrderMode;
         this.uiState.showingImageDescriptions = this.showingImageDescriptions;
-        this.uiState.recordingMode = this.recordingMode;
+        this.uiState.recordingMode = recordingModeToShow;
         this.notifyStateChanged();
     }
 
