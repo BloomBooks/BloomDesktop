@@ -57,6 +57,26 @@ export function listBookHtmlFiles(bookFolder: string): string[] {
 }
 
 /**
+ * The text of the meta.json in `bookFolder`, once it can be read. Bloom rewrites meta.json each
+ * time it saves the book, by writing a temp file and swapping it in with File.Replace
+ * (BookMetaData.WriteToFolder). While that swap runs, a reader in another process finds no
+ * meta.json (ENOENT) or finds it locked (EBUSY), so a single read straight after an action that
+ * saves the book can fail. This waits until a read succeeds, and fails, naming the last error,
+ * when none does before the deadline.
+ */
+export async function readMetaJsonText(
+    bookFolder: string,
+    timeoutMs = slowed(30000),
+): Promise<string> {
+    const metaPath = Path.join(bookFolder, "meta.json");
+    let text = "";
+    await expect(() => {
+        text = fs.readFileSync(metaPath, "utf8");
+    }, `Could not read ${metaPath}`).toPass({ timeout: timeoutMs });
+    return text;
+}
+
+/**
  * The folders directly under `collectionDir` that hold the book with this id, by each folder's
  * meta.json. A folder whose meta.json could not be read (none, or one Bloom is in the middle of
  * writing) is not counted; it is listed in `unreadable` with the reason, so that a wait that

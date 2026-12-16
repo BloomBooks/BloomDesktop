@@ -486,6 +486,35 @@ namespace Bloom.Api
             {
                 HtmlDom.RestoreImageSrcs(transparencyModifications);
             }
+            StoreSimulatedPage(key, html5String);
+            return new InMemoryHtmlFile { Key = url };
+        }
+
+        /// <summary>
+        /// Serve <paramref name="html"/> as if it were a file in <paramref name="folderPath"/>, so
+        /// that its relative links, and links to a spot in the page itself (#id), work as they
+        /// would in a real file there, without writing anything into the folder. Unlike
+        /// MakeInMemoryHtmlFileInBookFolder, it takes the HTML as it is, which need not be XML.
+        /// The same folder and name give the same address, now serving the new HTML. Dispose the
+        /// result when nothing shows the page any more.
+        /// </summary>
+        public static InMemoryHtmlFile MakeInMemoryHtmlFileInFolder(
+            string folderPath,
+            string name,
+            string html
+        )
+        {
+            var key = Path.Combine(
+                    folderPath,
+                    name + InMemoryHtmlFileNameEnding(InMemoryHtmlFileSource.Normal)
+                )
+                .Replace('\\', '/');
+            StoreSimulatedPage(key, html);
+            return new InMemoryHtmlFile { Key = key.ToLocalhost() };
+        }
+
+        private static void StoreSimulatedPage(string key, string html)
+        {
             lock (_theOneInstance._queue)
             {
                 foreach (var item in _theOneInstance._idleTasks)
@@ -501,10 +530,8 @@ namespace Bloom.Api
             }
             lock (_urlToSimulatedPageContent)
             {
-                _urlToSimulatedPageContent[key] = html5String;
+                _urlToSimulatedPageContent[key] = html;
             }
-
-            return new InMemoryHtmlFile { Key = url };
         }
 
         private const string vidPlaceHolderDivContents = @"<img src='video-placeholder.svg' />";
@@ -689,6 +716,10 @@ namespace Bloom.Api
                     PassiveIf.None,
                     "Test of bringing dialog in front of Browser."
                 );
+                // The e2e test of would-be dialogs (would-be-dialog-problems.spec.ts) waits for
+                // this answer.
+                request.ResponseContentType = "text/plain";
+                request.WriteCompleteOutput("reported");
                 return true;
             }
             // NB: I (JH) am just migrating this here, I don't know what it's about. See commit d15088342a12a97fd5deb16032a456e4a74d82d1

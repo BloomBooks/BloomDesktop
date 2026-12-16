@@ -3,13 +3,13 @@
 //
 // The rule this file measures is the canvas rule: localize, don't create. Someone who receives a
 // book with a table in it must be able to work on it -- type in its text cells, replace the
-// picture in a picture cell, publish a derivative of it -- while everything that would make or
-// reshape a table is withheld: the "+" buttons, the row, column and table pills, the Cell menu,
-// a boundary drag, Duplicate on the element's toolbar, the Table item in the Canvas tool's
-// palette, and the Table entry in the page layout controls. Below Pro the last two explain
-// themselves (a dimmed entry with a subscription badge, and the dialog naming the tier); with the
-// experiment off they are simply absent, because an experiment nobody has turned on should not
-// advertise itself.
+// picture in a picture cell, drag a row or column boundary to fit the table to its content,
+// publish a derivative of it -- while everything that would make or restructure a table is
+// withheld: the "+" buttons, the row, column and table pills, the Cell menu, Duplicate on the
+// element's toolbar, the Table item in the Canvas tool's palette, and the Table entry in the page
+// layout controls. Below Pro the last two explain themselves (a dimmed entry with a subscription
+// badge, and the dialog naming the tier); with the experiment off they are simply absent, because
+// an experiment nobody has turned on should not advertise itself.
 //
 // Three states, one Bloom, in order. Each test puts Bloom into the state it is about by quitting
 // it and starting it again: the tier comes from a real subscription code in the .bloomCollection,
@@ -19,11 +19,12 @@
 // fixture in the tests after the first.
 //
 // tables-core.spec.ts is the file to read first when tables break. This one says nothing about
-// whether tables work; it is entirely about what is withheld, and every assertion here should
-// fail if a gate is removed.
+// whether tables work; it is about what is withheld and what stays allowed, and every assertion
+// about a withheld command should fail if its gate is removed.
 
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import { readBook } from "../helpers/bookHtml";
 import {
@@ -74,7 +75,7 @@ import {
     cellVideoBox,
     clickCell,
     closeAnyMenu,
-    expectBoundaryDragDoesNothing,
+    dragBoundary,
     expectCellsTile,
     expectTablesRenderAsGrids,
     getCellText,
@@ -123,6 +124,25 @@ let videoTablePage: IBookPage;
 let textPage: IBookPage;
 // The folder of the derivative the first test makes below Pro; the video-table test reads it.
 let derivativeFolder: string;
+
+// Drag column 0's right-hand boundary of the first table 40px to the left, and check that column 0
+// took a size of its own while column 1 went on filling the rest. `when` names the state Bloom is
+// in, for the failure message.
+async function expectBoundaryDragResizesColumn(
+    page: Page,
+    when: string,
+): Promise<void> {
+    const { before, after } = await dragBoundary(page, "column", 0, -40);
+    expect(
+        { column0: after.columnWidths[0], column1: after.columnWidths[1] },
+        `${when}, dragging column 0's boundary should give column 0 a size of its own and leave ` +
+            `column 1 filling the rest. Before the drag the columns were ` +
+            `${before.columnWidths.join(", ")}; after it they are ${after.columnWidths.join(", ")}.`,
+    ).toEqual({
+        column0: expect.not.stringMatching(/^fill$/),
+        column1: "fill",
+    });
+}
 
 test.describe("a book with a table where tables cannot be made", () => {
     test("below Pro, a derivative's table can be filled in but not restructured", async ({
@@ -413,7 +433,7 @@ test.describe("a book with a table where tables cannot be made", () => {
         );
 
         await step(
-            "Check dragging a column boundary does nothing",
+            "Check dragging a column boundary resizes the column",
             async () => {
                 await clickCell(belowPro, 0, 0);
                 const shape = await getTableShape(belowPro);
@@ -422,7 +442,9 @@ test.describe("a book with a table where tables cannot be made", () => {
                     `Sanity check before the drag: both columns should still be sharing the space, ` +
                         `but they are ${shape.columnWidths.join(", ")}.`,
                 ).toBe(true);
-                await expectBoundaryDragDoesNothing(belowPro, "column", 0, -40);
+                // Resizing is fitting a table to its content, not restructuring it, so it stays
+                // allowed below Pro (BL-17193).
+                await expectBoundaryDragResizesColumn(belowPro, "Below Pro");
             },
         );
 
@@ -700,14 +722,13 @@ test.describe("a book with a table where tables cannot be made", () => {
         );
 
         await step(
-            "Check dragging a column boundary does nothing",
+            "Check dragging a column boundary resizes the column",
             async () => {
                 await clickCell(withoutExperiment, 0, 0);
-                await expectBoundaryDragDoesNothing(
+                // Resizing stays allowed with the experiment off, as it does below Pro (BL-17193).
+                await expectBoundaryDragResizesColumn(
                     withoutExperiment,
-                    "column",
-                    0,
-                    -40,
+                    "With the experiment off",
                 );
             },
         );

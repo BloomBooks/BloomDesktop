@@ -3,11 +3,13 @@
 // Sign Language tool, among other things. It is a native window, out of CDP's reach, so this goes
 // through Windows UI Automation, which reads and presses its controls with no pointer or keystroke.
 //
-// The box and its controls are found by their WinForms names, which UI Automation gives as their
-// AutomationId, so that nothing depends on the words of Bloom's UI language.
+// The box and its controls are found by window handle (uiaWindowsByHandle.ts), and told apart by
+// their WinForms names, which UI Automation gives as their AutomationId, so that nothing depends on
+// the words of Bloom's UI language.
 
 import { execFile } from "node:child_process";
 import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /**
  * Wait up to `timeoutMs` for the Recycle Bin box of the Bloom with process id `bloomPid`, press its
@@ -35,27 +37,18 @@ public static class Fg {
 }
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
-$A = [System.Windows.Automation.AutomationElement]
-$Scope = [System.Windows.Automation.TreeScope]
+${kUiaWindowsByHandle}
 $bloomPid = [int]$env:BLOOM_E2E_PID
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, $bloomPid)
-function ById($id) { New-Object System.Windows.Automation.PropertyCondition($A::AutomationIdProperty, $id) }
-# The box is owned by Bloom's main window, so UI Automation may show it inside that window.
-function FindBox {
-  foreach ($top in $A::RootElement.FindAll($Scope::Children, $byPid)) {
-    $box = $top.FindFirst($Scope::Subtree, (ById 'ConfirmRecycleDialog'))
-    if ($box) { return $box }
-  }
-  return $null
-}
+function FindBox { TopLevelWindowWithId $bloomPid 'ConfirmRecycleDialog' }
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   $box = FindBox
   if ($box) {
-    $delete = $box.FindFirst($Scope::Descendants, (ById 'deleteBtn'))
+    $controls = @(WindowsInside $box)
+    $delete = ControlWithId $controls 'deleteBtn'
     if (-not $delete) { throw 'The Recycle Bin box has no Delete button.' }
     # Read before Delete is pressed: the box is gone once it has been.
-    $label = $box.FindFirst($Scope::Descendants, (ById '_messageLabel'))
+    $label = ControlWithId $controls '_messageLabel'
     $message = if ($label) { $label.Current.Name } else { '' }
     $before = [Fg]::GetForegroundWindow()
     $beforeWasBloom = (ForegroundPid) -eq $bloomPid

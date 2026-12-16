@@ -18,7 +18,11 @@ import {
 } from "../fixtures/launchBloom";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { waitForCollectionReady } from "./collection";
-import type { IFontChooserPlace } from "./fontChooser";
+import {
+    chooseFont,
+    openFontList,
+    type IFontChooserPlace,
+} from "./fontChooser";
 import {
     confirmLanguageChooser,
     pickLanguageInChooser,
@@ -162,10 +166,16 @@ export const kLocalCommunitySubscriptionCode = "Fake-LC-009926-1483";
 
 /**
  * The bookshelves the Test subscription (kEnterpriseSubscriptionCode) owns on Bloom Library, by
- * url key, which Contentful knows about. A collection under that code can name either as the
- * bookshelf its books are uploaded to, as the Settings dialog offers a person.
+ * url key, which Contentful knows about. A collection under that code can name any of them as the
+ * bookshelf its books are uploaded to, as the Settings dialog offers a person. The third is the
+ * one the collection editor test account may change books on (kCollectionEditorBookshelf in
+ * bloomLibraryAccount.ts); other tests use the first two.
  */
-export const kTestBookshelves = ["test-bookshelf-1", "test-bookshelf-2"];
+export const kTestBookshelves = [
+    "test-bookshelf-1",
+    "test-bookshelf-2",
+    "e2e-test-bookshelf",
+];
 
 /**
  * What Bloom says about one feature, as features/status reports it. It answers with more than
@@ -278,9 +288,18 @@ export async function showCollectionSettingsPage(
 export async function getShowingCollectionSettingsPage(
     page: Page,
 ): Promise<string | undefined> {
-    const selected = selectedCollectionSettingsTab(page);
-    if ((await selected.count()) !== 1) return undefined;
-    return (await selected.innerText()).trim();
+    return textOfOnly(selectedCollectionSettingsTab(page));
+}
+
+/**
+ * The trimmed text of the one element that `locator` matches now, or undefined when it matches
+ * none or several. It reads once and does not wait, so a helper that a test polls can use it: a
+ * count() followed by innerText() waits out the whole timeout when the element goes between the
+ * two calls, and the poll then never gets a second call.
+ */
+async function textOfOnly(locator: Locator): Promise<string | undefined> {
+    const texts = await locator.allInnerTexts();
+    return texts.length === 1 ? texts[0].trim() : undefined;
 }
 
 /** What the Subscription page of the Collection Settings dialog shows. */
@@ -315,13 +334,10 @@ export async function getSubscriptionPage(
         box,
         "the Collection Settings dialog is not showing its Subscription page",
     ).toHaveCount(1);
-    const tier = dialog.getByTestId("subscription-tier");
     return {
         code: await box.inputValue(),
-        tier:
-            (await tier.count()) === 1
-                ? (await tier.innerText()).trim()
-                : undefined,
+        // The page removes the tier when Bloom answers about a new code, so read it without waiting.
+        tier: await textOfOnly(dialog.getByTestId("subscription-tier")),
         communityInvitation:
             (await dialog
                 .locator('a[href="https://bloomlibrary.org/subscriptions"]')
@@ -1164,21 +1180,20 @@ export async function getCollectionSettingsLanguageFont(
 
 /**
  * Choose `font` as the Default Font of one language on the Languages page, as a person does by
- * opening its font list and clicking the font, and return once the list shows it. Fails naming the
- * fonts offered when there is no such font. Nothing is saved until OK.
+ * opening its font list and clicking the font, and return once the list shows it and has closed.
+ * Fails when the list has no such font. Nothing is saved until OK.
  */
 export async function chooseCollectionSettingsLanguageFont(
     page: Page,
     heading: string,
     font: string,
 ): Promise<void> {
-    await expectLanguageGroup(page, heading);
-    await chooseInList(
-        page,
-        languageFontList(page, heading),
-        `${heading}: Default Font`,
-        font,
-    );
+    // openFontList opens the list again when the fonts' arrival shuts it.
+    const place = await collectionSettingsFontChooser(page, heading);
+    const menusBeforeOpening = await countMenus(page);
+    await openFontList(page, place);
+    await chooseFont(page, font, place);
+    await waitForListToClose(page, menusBeforeOpening);
 }
 
 /**

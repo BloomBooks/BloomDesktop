@@ -130,6 +130,23 @@ export function putSavedUserSetting(
 }
 
 /**
+ * Take one user setting out of the user.config in `folder`, so that the next Bloom to start there
+ * has the setting's default, as a newly installed Bloom does. Does nothing when there is no
+ * user.config yet or it does not hold the setting. Call it only while Bloom is stopped (inside a
+ * restart's callback), or Bloom's next save writes the setting back.
+ */
+export function removeSavedUserSetting(folder: string, name: string): void {
+    const file = Path.join(folder, "user.config");
+    if (!fs.existsSync(file)) return;
+    const xml = fs.readFileSync(file, "utf8");
+    const setting = new RegExp(
+        `[ \\t]*<setting name="${name}"[^>]*>[\\s\\S]*?</setting>\\r?\\n?`,
+    );
+    if (!setting.test(xml)) return;
+    fs.writeFileSync(file, xml.replace(setting, ""), "utf8");
+}
+
+/**
  * The text that XML text content stands for: user.config escapes `&`, `<` and `>` (a folder path
  * can hold an ampersand), and a test compares the setting with the value it expects.
  */

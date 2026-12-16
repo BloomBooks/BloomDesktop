@@ -21,6 +21,7 @@ import * as Path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { apiGetJson, apiPost, getUiString } from "./api";
 import { makeBookFromTemplate, waitForEditablePage } from "./bookMaking";
+import { cssPxToPt } from "./cssValues";
 import { expandTool, toolboxFrame } from "./toolbox";
 import { switchTab } from "./workspace";
 import { slowed } from "../fixtures/slowMode";
@@ -502,6 +503,49 @@ export async function getStageSightWords(page: Page): Promise<string> {
     return page
         .locator('[data-testid="reader-setup-sight-words-box"]')
         .inputValue();
+}
+
+/** What a person sees of the Decodable Stages tab without scrolling. */
+export interface IStagesTabView {
+    /** The font sizes of the letters in the letter grid, in points. One, when all is well. */
+    letterFontSizes: number[];
+    /** The letters of the grid whose button is partly or wholly cut off or covered. */
+    hiddenLetters: string[];
+    /** The numbers (from 1) of the stages whose row in the stage list is cut off or covered. */
+    hiddenStages: number[];
+}
+
+/**
+ * Which of the letter grid's letters and the stage list's rows a person sees whole without
+ * scrolling, and the size of the letters. The caller must be on the Decodable Stages tab.
+ */
+export async function readStagesTabView(page: Page): Promise<IStagesTabView> {
+    // Runs in the page: whether the element is what a person would touch just inside each corner.
+    // (3px in, to be clear of a rounded corner.)
+    const areHidden = (elements: Element[]) =>
+        elements.map((element) => {
+            const box = element.getBoundingClientRect();
+            return [box.left + 3, box.right - 3].some((x) =>
+                [box.top + 3, box.bottom - 3].some((y) => {
+                    const hit = document.elementFromPoint(x, y);
+                    return !hit || !element.contains(hit);
+                }),
+            );
+        });
+    const letters = page.locator('[data-testid^="reader-setup-letter-"]');
+    const names = await letters.allInnerTexts();
+    const hiddenLetters = await letters.evaluateAll(areHidden);
+    const hiddenRows = await page.locator(PHASE_ROW).evaluateAll(areHidden);
+    const sizes = await letters.evaluateAll((buttons) =>
+        buttons.map((button) => getComputedStyle(button).fontSize),
+    );
+    return {
+        letterFontSizes: [...new Set(sizes.map(cssPxToPt))],
+        hiddenLetters: names.filter((_, i) => hiddenLetters[i]),
+        hiddenStages: hiddenRows.flatMap((hidden, i) =>
+            hidden ? [i + 1] : [],
+        ),
+    };
 }
 
 /**

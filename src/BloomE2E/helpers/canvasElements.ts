@@ -6,11 +6,11 @@
 // gestures ARE the subject: an element only exists because someone dragged its icon out of the
 // palette, and what can be done to it is only what its toolbar and menu offer.
 //
-// Ported from src/BloomBrowserUI/bookEdit/canvas-e2e-tests/helpers/, which drives the same UI in a
-// browser harness rather than in Bloom. Two differences worth knowing if you compare them: that
-// suite reaches into the page bundle's e2e hooks for several operations, which this one does not,
-// and it retries drags up to three times, which this one does not either (a drag that needs three
-// attempts is a product problem, and retries: 0 is the point of this suite).
+// The canvas suite (tests/canvas) has helpers of its own in helpers/canvasSuite/, which drive the
+// same UI. Two differences worth knowing if you compare them: that suite reaches into the page
+// bundle's e2e hooks for several operations, which these helpers do not, and it retries drags up to
+// three times, which these do not either (a drag that needs three attempts is a product problem,
+// and retries: 0 is the point of BloomE2E).
 
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import {
@@ -21,8 +21,17 @@ import {
     goToPage,
     waitForBloomToHaveTyping,
 } from "./bookMaking";
-import { type IRect } from "./geometry";
+import {
+    bottom,
+    describeRect,
+    type IRect,
+    kEdgeTolerance,
+    right,
+} from "./geometry";
+import { chooseLinkTarget, type LinkTarget } from "./linkTargetChooser";
 import { emptyTextBox, getTextBoxView } from "./overflowMarks";
+import { getVisiblePartOfPageFrame } from "./pageView";
+import { makeAllTextBold } from "./selectionToolbar";
 import { realClick, realClickAt, waitForClickToSettle } from "./realClick";
 import { waitForScrollBarOf } from "./textBoxScrollBars";
 import {
@@ -50,8 +59,12 @@ export type PaletteItem =
     | "caption"
     | "sound"
     | "none"
-    // A picture button, in the Navigation section; see openCanvasToolNavigationSection.
-    | "navigation-image-button";
+    // The buttons and the book grid in the Navigation section; see
+    // openCanvasToolNavigationSection.
+    | "navigation-image-button"
+    | "navigation-image-with-label-button"
+    | "navigation-label-button"
+    | "book-link-grid";
 
 /** The controls the Canvas tool shows once it is open. */
 const CANVAS_TOOL_CONTROLS = "#canvasToolControls";
@@ -539,14 +552,129 @@ export async function getCanvasElementControlFrameRect(
     );
 }
 
+// The selected canvas element's toolbar's buttons. Measure these, not the container: the container
+// is a full-width layer with pointer-events off, so its rect says nothing about where a person can
+// click.
+function canvasElementToolbarButtons(page: Page): Locator {
+    return editablePageFrame(page).locator(`${TOOLBAR}:visible button`);
+}
+
 /** Where on the page the selected canvas element's floating toolbar is drawn. */
 export async function getCanvasElementToolbarRect(page: Page): Promise<IRect> {
-    // Measure the row of buttons, not the container: the container is a full-width layer with
-    // pointer-events off, so its rect says nothing about where a person can click.
     return requireBox(
-        editablePageFrame(page).locator(`${TOOLBAR}:visible button`).first(),
+        canvasElementToolbarButtons(page).first(),
         "the canvas element toolbar",
     );
+}
+
+/** Where on the page the selected canvas element's toolbar's row of buttons is drawn, first to last. */
+async function getCanvasElementToolbarRowRect(page: Page): Promise<IRect> {
+    const first = await getCanvasElementToolbarRect(page);
+    const last = await requireBox(
+        canvasElementToolbarButtons(page).last(),
+        "the canvas element toolbar's last button",
+    );
+    const top = Math.min(first.y, last.y);
+    return {
+        x: first.x,
+        y: top,
+        width: right(last) - first.x,
+        height: Math.max(bottom(first), bottom(last)) - top,
+    };
+}
+
+/**
+ * Scroll the page frame so the selected canvas element is at the bottom of the view, its bottom
+ * edge just above the bottom of the frame, or in the middle of the view. A script's scroll takes
+ * effect at once, so this returns with the frame scrolled.
+ */
+export async function scrollSelectedCanvasElementTo(
+    page: Page,
+    where: "bottom" | "middle",
+): Promise<void> {
+    await activeCanvasElement(page).evaluate((element, where) => {
+        const r = element.getBoundingClientRect();
+        const viewHeight = document.documentElement.clientHeight;
+        const dy =
+            where === "bottom"
+                ? r.bottom - (viewHeight - 15)
+                : (r.top + r.bottom) / 2 - viewHeight / 2;
+        window.scrollBy(0, dy);
+    }, where);
+}
+
+/**
+ * Which side of the selected canvas element its floating toolbar is on: "below" or "above" when it
+ * is centred on the element's control frame and close to its bottom or top edge, the way Bloom
+ * places it (below unless there is no room in the window, then above), and "elsewhere" when it has
+ * been left somewhere else. `inView` says whether the toolbar's whole row of buttons is in the
+ * part of the page frame a person can see (getVisiblePartOfPageFrame). The rects come back too, so
+ * a failure can say where the toolbar went.
+ */
+export async function getCanvasElementToolbarSide(page: Page): Promise<{
+    side: "below" | "above" | "elsewhere";
+    inView: boolean;
+    frame: IRect;
+    toolbar: IRect;
+    visible: IRect;
+}> {
+    const frame = await getCanvasElementControlFrameRect(page);
+    const toolbar = await getCanvasElementToolbarRowRect(page);
+    const visible = await getVisiblePartOfPageFrame(page);
+    const inView =
+        toolbar.x >= visible.x - kEdgeTolerance &&
+        right(toolbar) <= right(visible) + kEdgeTolerance &&
+        toolbar.y >= visible.y - kEdgeTolerance &&
+        bottom(toolbar) <= bottom(visible) + kEdgeTolerance;
+    // The toolbar's buttons are within this many screen pixels of the frame's edge: an 11px gap,
+    // plus the rotate handle above an element that has one, both scaled by the zoom.
+    const reach = 80;
+    // The row of buttons is centred on the frame, give or take the toolbar's padding.
+    const centred =
+        Math.abs(toolbar.x + toolbar.width / 2 - (frame.x + frame.width / 2)) <=
+        12;
+    const gapBelow = toolbar.y - bottom(frame);
+    const gapAbove = frame.y - bottom(toolbar);
+    let side: "below" | "above" | "elsewhere" = "elsewhere";
+    if (centred && gapBelow >= -kEdgeTolerance && gapBelow <= reach)
+        side = "below";
+    else if (centred && gapAbove >= -kEdgeTolerance && gapAbove <= reach)
+        side = "above";
+    return { side, inView, frame, toolbar, visible };
+}
+
+/**
+ * Wait until the selected canvas element's floating toolbar is beside the element, below or above
+ * it, and where a person can see it (getCanvasElementToolbarSide). `when` says in the failure
+ * message what had just happened.
+ */
+export async function expectCanvasElementToolbarShownBesideElement(
+    page: Page,
+    when: string,
+): Promise<void> {
+    let last:
+        | Awaited<ReturnType<typeof getCanvasElementToolbarSide>>
+        | undefined;
+    await expect
+        .poll(
+            async () => {
+                last = await getCanvasElementToolbarSide(page);
+                return last.side !== "elsewhere" && last.inView;
+            },
+            {
+                timeout: slowed(10000),
+                message: `${when}, the selected picture's toolbar was not shown beside it.`,
+            },
+        )
+        .toBe(true)
+        .catch((error: Error) => {
+            throw new Error(
+                `${error.message}\nSide: ${last?.side}, in view: ${last?.inView}\n` +
+                    `Control frame: ${last && describeRect(last.frame)}\n` +
+                    `Toolbar's row of buttons: ${last && describeRect(last.toolbar)}\n` +
+                    `Visible part of the page frame: ${last && describeRect(last.visible)}`,
+            );
+        });
 }
 
 /**
@@ -1040,8 +1168,14 @@ export async function closeCanvasElementMenu(page: Page): Promise<void> {
         if ((await getOpenCanvasElementMenuCount(page)) === 0) return;
     }
     // On the menu itself, not page.keyboard: the menu closes on an Escape it receives, and the
-    // focus may be elsewhere, e.g. on a picture in a table cell that was just pressed.
-    await menu.press("Escape");
+    // focus may be elsewhere, e.g. on a picture in a table cell that was just pressed. The
+    // submenu's Escape can shut the menu a moment after the count above saw it still open, and
+    // then there is no menu left to press Escape on.
+    await menu
+        .press("Escape", { timeout: slowed(5000) })
+        .catch(async (error) => {
+            if ((await getOpenCanvasElementMenuCount(page)) > 0) throw error;
+        });
     await expect
         .poll(async () => getOpenCanvasElementMenuCount(page), {
             timeout: slowed(30000),
@@ -1167,8 +1301,18 @@ export async function dragCanvasElementCorner(
     );
     await handle.waitFor({ state: "visible", timeout: slowed(30000) });
     // In a window shorter than the page, a handle low on the page can be below what is showing,
-    // where a press lands on nothing. A person would scroll to it first.
-    await handle.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
+    // where a press lands on nothing; and a handle just inside the edge of what is showing leaves
+    // no room to drag it outwards, since the pointer cannot leave the window. A person would
+    // scroll the handle well into view first, so put it in the middle of the page frame's view.
+    // (Scrolling the page frame's window only: scrollIntoView would also scroll the Edit tab's own
+    // containers.)
+    await handle.evaluate((element) => {
+        const r = element.getBoundingClientRect();
+        window.scrollBy(
+            r.left + r.width / 2 - document.documentElement.clientWidth / 2,
+            r.top + r.height / 2 - document.documentElement.clientHeight / 2,
+        );
+    });
     const before = await getActiveCanvasElementRect(page);
     const box = await requireBox(handle, `the ${corner} resize handle`);
     const x = box.x + box.width / 2;
@@ -1206,8 +1350,8 @@ export type Side = "n" | "e" | "s" | "w";
  * positive number on the east or south side, and for a negative one on the west or north.
  *
  * A canvas element holding text gets the east and west handles, plus the south one when its
- * height is not automatic, and no corners (`has-text` in `editMode.less`). A table gets these and
- * the corners as well, so either helper works on one.
+ * height is not automatic, and no corners (`has-text` in `editMode.less`). A table gets the corners
+ * and no side handles (`holds-table`), so only dragCanvasElementCorner works on one.
  *
  * Returns the element's rect before and after, so the caller can say what should have changed.
  */
@@ -1408,7 +1552,10 @@ export async function rightClickCanvasElementEdge(page: Page): Promise<void> {
  * bloomImages.ts) and leaves the stylesheet to decide whether it shows (`.bloom-canvas:hover` in
  * editMode.less), so it is always in the page and only its visibility changes.
  */
-function changeImageButton(page: Page, pictureCanvas?: Locator): Locator {
+export function changeImageButton(
+    page: Page,
+    pictureCanvas?: Locator,
+): Locator {
     return (pictureCanvas ?? canvas(page)).locator(
         ":scope > .changeImageButton",
     );
@@ -1611,18 +1758,85 @@ export async function getPaletteItemTooltip(
     const toolbox = await openCanvasTool(page);
     const source = toolbox.locator(`[data-testid="palette-${item}"]:visible`);
     await source.first().waitFor({ state: "visible", timeout: slowed(20000) });
+    // Mark the item hovered, and count the pointer events it gets, so that a failure can say
+    // whether the item was replaced under the pointer or never saw it arrive.
+    await source.first().evaluate((element) => {
+        const marked = element as HTMLElement & { e2ePointerEvents?: string[] };
+        marked.e2ePointerEvents = [];
+        for (const type of ["mouseover", "mouseenter", "mousemove"])
+            element.addEventListener(type, () =>
+                marked.e2ePointerEvents?.push(type),
+            );
+    });
+    const hoverBox = await requireBox(
+        source.first(),
+        `the ${item} palette item`,
+    );
     await source.first().hover();
     const tooltip = toolbox.locator('[role="tooltip"]:visible');
-    await expect(
-        tooltip,
-        `Resting the pointer on the ${item} palette item brought up no tooltip.`,
-    ).toHaveCount(1, { timeout: slowed(10000) });
+    try {
+        await expect(tooltip).toHaveCount(1, { timeout: slowed(10000) });
+    } catch {
+        throw new Error(
+            `Resting the pointer on the ${item} palette item brought up no tooltip. ` +
+                (await describePointerOverPaletteItem(toolbox, item, hoverBox)),
+        );
+    }
+    // A tooltip can show before its wording does: the Table item's wording is a localized element
+    // with no English of its own, so its tooltip is empty until Bloom answers the request for the
+    // wording, and a busy Bloom can take a second or more. A person resting the pointer sees the
+    // wording arrive, so wait for some wording as they would.
+    try {
+        await expect(tooltip).toHaveText(/\S/, { timeout: slowed(10000) });
+    } catch {
+        throw new Error(
+            `Resting the pointer on the ${item} palette item brought up a tooltip, but no ` +
+                `wording arrived in it.`,
+        );
+    }
     const text = (await tooltip.innerText()).replace(/\s+/g, " ").trim();
     // Take the pointer off the item again, so the tooltip is not over the palette for whatever
     // the test does next.
     await page.mouse.move(0, 0);
     await expect(tooltip).toHaveCount(0, { timeout: slowed(10000) });
     return text;
+}
+
+// For a palette item that showed no tooltip: whether the item the pointer rested on is still the
+// one in the palette (or was replaced), which pointer events it got, what is under the pointer
+// now, and what tooltips the toolbox holds.
+async function describePointerOverPaletteItem(
+    toolbox: Frame,
+    item: PaletteItem,
+    hoverBox: IRect,
+): Promise<string> {
+    return toolbox
+        .evaluate(
+            ({ selector, box }) => {
+                const items = Array.from(
+                    document.querySelectorAll(selector),
+                ) as Array<HTMLElement & { e2ePointerEvents?: string[] }>;
+                const hovered = items.find((e) => e.e2ePointerEvents);
+                const frame = window.frameElement!.getBoundingClientRect();
+                const under = document.elementFromPoint(
+                    box.x + box.width / 2 - frame.left,
+                    box.y + box.height / 2 - frame.top,
+                );
+                const tooltips = Array.from(
+                    document.querySelectorAll('[role="tooltip"]'),
+                ).map((t) => (t as HTMLElement).innerText.trim() || "(empty)");
+                return [
+                    hovered
+                        ? `The item hovered is still in the palette and got these pointer events: ${hovered.e2ePointerEvents!.join(", ") || "none"}.`
+                        : `The item hovered is no longer in the palette (it has ${items.length} such items now): it was replaced after the pointer arrived.`,
+                    `Under the pointer now: ${under ? `${under.tagName.toLowerCase()} in ${under.closest("[data-testid]")?.getAttribute("data-testid") ?? "nothing with a test id"}` : "nothing"}.`,
+                    `Tooltips in the toolbox: ${tooltips.join("; ") || "none"}.`,
+                    `The toolbox ${document.hasFocus() ? "has" : "does not have"} the focus.`,
+                ].join(" ");
+            },
+            { selector: `[data-testid="palette-${item}"]`, box: hoverBox },
+        )
+        .catch((error) => `(Could not describe the palette: ${error}.)`);
 }
 
 /**
@@ -1672,6 +1886,33 @@ export async function chooseCanvasElementLanguage(
         shownTextBoxOfActiveElement(page),
         `Choosing "${languageName}" did not leave the element showing its "${languageTag}" box.`,
     ).toHaveAttribute("lang", languageTag, { timeout: slowed(15000) });
+}
+
+/**
+ * The names that the selected canvas element's Language submenu offers, in order. Opens the
+ * submenu, reads it, and shuts the menus again (closeCanvasElementMenu).
+ */
+export async function getCanvasElementLanguageChoices(
+    page: Page,
+): Promise<string[]> {
+    const languageMenu = "EditTab.Toolbox.ComicTool.Options.Language";
+    await openCanvasElementSubmenu(page, languageMenu);
+    const names = (
+        await canvasElementSubmenu(page, languageMenu)
+            .getByRole("menuitem")
+            .allInnerTexts()
+    ).map((label) => label.trim());
+    await closeCanvasElementMenu(page);
+    return names;
+}
+
+/**
+ * Make all the text in the box that the selected canvas element is showing bold (makeAllTextBold).
+ */
+export async function makeCanvasElementTextBold(page: Page): Promise<void> {
+    const box = shownTextBoxOfActiveElement(page);
+    await realClick(box);
+    await makeAllTextBold(box, "the selected canvas element");
 }
 
 /** One language's box of a canvas element's text, as getCanvasElementTextBoxes reports it. */
@@ -2010,4 +2251,85 @@ export async function getAutoHeightShownInMenu(page: Page): Promise<boolean> {
         .evaluate((svg) => getComputedStyle(svg).visibility === "visible");
     await closeCanvasElementMenu(page);
     return ticked;
+}
+
+/**
+ * Say where the navigation button at `index` on the page being edited takes a reader, the way a
+ * person does: select it, choose Set Destination on its "..." menu, and choose `target` in the
+ * Choose Link Target dialog that opens. Bloom keeps the destination on the canvas element, as its
+ * data-href. Returns that destination, once the element has it.
+ */
+export async function setCanvasElementDestination(
+    page: Page,
+    index: number,
+    target: LinkTarget,
+): Promise<string> {
+    await selectCanvasElement(page, index);
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.CanvasTool.SetDest",
+    );
+    const address = await chooseLinkTarget(page, target);
+    await expect(
+        canvasElement(page, index),
+        "The navigation button did not get the destination chosen in the dialog.",
+    ).toHaveAttribute("data-href", address, { timeout: slowed(15000) });
+    return address;
+}
+
+/**
+ * Choose the books that the book grid at `index` on the page being edited links to, the way a
+ * person does: select the grid, choose "Choose books..." on its "..." menu, and in the Book Grid
+ * Setup dialog that opens click each book, by id, and Add Book, then OK. Returns once the grid
+ * holds a button for each book, in the order given.
+ */
+export async function chooseBooksForBookGrid(
+    page: Page,
+    index: number,
+    bookIds: string[],
+): Promise<void> {
+    await selectCanvasElement(page, index);
+    await clickCanvasElementMenuItem(
+        page,
+        "EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks",
+    );
+    // Bloom shows the dialog from the workspace root (linkGrid.ts), so it is on `page`.
+    const dialog = page.locator(
+        '[role="dialog"]:has([data-testid="BookGridSetup.AddBook"])',
+    );
+    await expect(
+        dialog,
+        "The Book Grid Setup dialog did not open.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    for (const bookId of bookIds) {
+        await dialog
+            .locator(`[data-testid="source-book-${bookId}"] .MuiCard-root`)
+            .click();
+        await dialog.locator('[data-testid="BookGridSetup.AddBook"]').click();
+        await expect(
+            dialog.locator(`[data-testid="target-book-${bookId}"]`),
+            `Add Book did not put the book ${bookId} in the grid's list of links.`,
+        ).toHaveCount(1, { timeout: slowed(15000) });
+    }
+    await dialog.locator('[data-testid="dialog-ok"]').click();
+    await expect(
+        dialog,
+        "The Book Grid Setup dialog did not close when OK was pressed.",
+    ).toHaveCount(0, { timeout: slowed(30000) });
+    await expect
+        .poll(
+            () =>
+                canvasElement(page, index)
+                    .locator(".bloom-link-grid .bloom-bookButton")
+                    .evaluateAll((buttons) =>
+                        buttons.map((b) =>
+                            b.getAttribute("data-bloom-book-id"),
+                        ),
+                    ),
+            {
+                timeout: slowed(15000),
+                message: "The book grid does not link to the books chosen.",
+            },
+        )
+        .toEqual(bookIds);
 }

@@ -655,7 +655,9 @@ export class EditableDivUtils {
     // Splitting does not itself paint anything wrong: the damage appears at the NEXT edit,
     // which for the user is simply the next letter they type. So the rule this enforces is
     // that a .bloom-editable never sits holding adjacent text nodes, whoever split it - which
-    // means calling this without knowing, or caring, what did.
+    // means calling this without knowing, or caring, what did. The exceptions are a split that
+    // ckeditor's filling char needs and a split at the caret that conjunct typing needs; see
+    // below.
     //
     // The tempting shortcut is to stop the browser forming ligatures in the edit view at all
     // (font-variant-ligatures: none), which is what code editors do - CodeMirror disables them
@@ -691,11 +693,125 @@ export class EditableDivUtils {
         // We hand the node down rather than giving up on the whole box, so a filling char in
         // one paragraph doesn't stop us repairing another: only the runs whose merge would
         // reach it are skipped, and they come back to us on the next keystroke.
-        EditableDivUtils.mergeAdjacentTextNodeRuns(
-            element,
+        // Likewise leave alone the split at the caret when merging it would break typing in a
+        // script with conjuncts; see caretSplitToKeep().
+        const nodesToLeaveAlone = [
             EditableDivUtils.ckEditorFillingCharNodeIn(element),
-        );
+            EditableDivUtils.caretSplitToKeep(element),
+        ].filter((node): node is Node => !!node);
+        EditableDivUtils.mergeAdjacentTextNodeRuns(element, nodesToLeaveAlone);
     }
+
+    // When the caret is collapsed exactly at a boundary between two adjacent text nodes in
+    // element, and typing there needs the split, return one of those text nodes, so that
+    // mergeAdjacentTextNodes() leaves that split alone.
+    //
+    // Chromium will not insert a typed character inside a grapheme cluster: it moves the
+    // insertion point to the end of the cluster first. In Devanagari (and the other scripts
+    // whose conjuncts Unicode treats as one cluster), consonant + virama + consonant (श्र) is a
+    // single cluster, so in a single text node holding ईशरीय, a virama typed after श makes श्री,
+    // and the caret, and the ZWJ or consonant typed next, end up after री. At the END of a text
+    // node, however, Chromium inserts where the caret is. Backspacing inside a word leaves
+    // exactly that - the paragraph in two text nodes with the caret at the split - and that is
+    // what lets a user replace the second consonant of a conjunct: click after श्व in ईश्वरीय,
+    // Backspace twice, type virama, ZWJ, व, and get a half-form श followed by a full व. Merging
+    // the split before each key lands would make that ईश्रीवय instead (BL-17288).
+    // So the split is needed while the caret is inside a cluster, and also while a virama typed
+    // at the caret would put it inside one. We ask the second question of Intl.Segmenter by
+    // trying it with U+094D: Unicode's conjunct rule (GB9c) joins any conjunct-forming consonant
+    // across any linking virama, whatever the script.
+    // Latin text never needs the split: the ligatures that the merge exists for (BL-16717: ff,
+    // fl in Andika and Charis) are not grapheme clusters, and no Latin letter forms a conjunct.
+    // A kept split is merged on a later keystroke, once the caret has moved on.
+    private static caretSplitToKeep(element: HTMLElement): Text | undefined {
+        const selection = element.ownerDocument.getSelection();
+        if (!selection || !selection.isCollapsed || !selection.anchorNode) {
+            return undefined;
+        }
+        const container = selection.anchorNode;
+        const offset = selection.anchorOffset;
+        if (!element.contains(container)) {
+            return undefined;
+        }
+        // The nodes on either side of the caret.
+        let before: Node | null;
+        let after: Node | null;
+        if (container.nodeType === Node.TEXT_NODE) {
+            const text = container as Text;
+            if (offset === text.length) {
+                before = text;
+                after = text.nextSibling;
+            } else if (offset === 0) {
+                before = text.previousSibling;
+                after = text;
+            } else {
+                return undefined; // inside one text node, not at a split
+            }
+        } else {
+            before = container.childNodes[offset - 1] ?? null;
+            after = container.childNodes[offset] ?? null;
+        }
+        if (
+            before?.nodeType !== Node.TEXT_NODE ||
+            after?.nodeType !== Node.TEXT_NODE
+        ) {
+            return undefined;
+        }
+        const textBefore = EditableDivUtils.runText(before, "previousSibling");
+        const textAfter = EditableDivUtils.runText(after, "nextSibling");
+        if (
+            EditableDivUtils.isInsideGraphemeCluster(
+                textBefore + textAfter,
+                textBefore.length,
+            ) ||
+            EditableDivUtils.isInsideGraphemeCluster(
+                textBefore + EditableDivUtils.anyConjunctLinker + textAfter,
+                textBefore.length + EditableDivUtils.anyConjunctLinker.length,
+            )
+        ) {
+            return before as Text;
+        }
+        return undefined;
+    }
+
+    // Stands for whichever virama the user might type: Devanagari's (U+094D), but because GB9c
+    // does not care which script's linker joins two conjunct-forming consonants, it answers for
+    // Bengali, Gujarati, Oriya, Telugu and Malayalam text as well. No per-script table is needed.
+    private static readonly anyConjunctLinker = String.fromCharCode(0x094d);
+
+    // The text of the run of adjacent text nodes that starts at `node` and goes towards
+    // `direction`, in document order.
+    private static runText(
+        node: Node,
+        direction: "previousSibling" | "nextSibling",
+    ): string {
+        const pieces: string[] = [];
+        for (
+            let n: Node | null = node;
+            n?.nodeType === Node.TEXT_NODE;
+            n = n[direction]
+        ) {
+            pieces.push((n as Text).data);
+        }
+        if (direction === "previousSibling") pieces.reverse();
+        return pieces.join("");
+    }
+
+    // Is `index` strictly inside a grapheme cluster of `text`, rather than at a boundary
+    // between two clusters (or at either end)?
+    private static isInsideGraphemeCluster(
+        text: string,
+        index: number,
+    ): boolean {
+        const cluster = EditableDivUtils.graphemeSegmenter
+            .segment(text)
+            .containing(index);
+        return !!cluster && cluster.index !== index;
+    }
+
+    private static readonly graphemeSegmenter = new Intl.Segmenter(undefined, {
+        granularity: "grapheme",
+    });
 
     // Merge each run of adjacent sibling text nodes back into one.
     //
@@ -723,7 +839,7 @@ export class EditableDivUtils {
     // behind in the saved book.
     private static mergeAdjacentTextNodeRuns(
         element: HTMLElement,
-        fillingCharNodeToLeaveAlone?: Node,
+        nodesToLeaveAlone: Node[],
     ): void {
         const doc = element.ownerDocument;
         // The node each run will collapse into: normalize() appends a run's text onto its
@@ -759,12 +875,9 @@ export class EditableDivUtils {
             // A text node always has a parent element here: we are walking inside element.
             const parent = survivor.parentElement!;
             // normalize() is DEEP - it merges every text node under `parent`, not just this
-            // run - so the filling char is out of reach only if it is outside `parent`
-            // altogether. See mergeAdjacentTextNodes() for why we must not touch it.
-            if (
-                fillingCharNodeToLeaveAlone &&
-                parent.contains(fillingCharNodeToLeaveAlone)
-            ) {
+            // run - so a node we must not merge is out of reach only if it is outside `parent`
+            // altogether. See mergeAdjacentTextNodes() for why we must not touch them.
+            if (nodesToLeaveAlone.some((node) => parent.contains(node))) {
                 return;
             }
             parent.normalize();

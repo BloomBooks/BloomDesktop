@@ -5,10 +5,6 @@
 // The counts come from the files in the Sample Texts folder, not from the book. The panel lists a
 // stage's words and its sight words together; sorted by frequency, the most frequent come first,
 // and words that occur equally often are in alphabetical order.
-//
-// One test, because it saves the setup dialog: a save costs the next test in the same file its
-// shell document ("Saving the reader settings costs the next test in the file its shell document"
-// in AUTOMATION-DEBT.md).
 
 import { expect, test } from "../fixtures/bloomTest";
 import {

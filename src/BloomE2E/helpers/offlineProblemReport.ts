@@ -10,15 +10,17 @@
 // YouTrackIssueSubmitter sends a report with; so it proves that the report will go to the proxy too.
 // (The S3 client's startup requests are not proof: it sets its proxy itself.)
 //
-// Submit also saves the email typed into Bloom's registration, which lives in the Windows account's
-// own Bloom folder rather than the test's user-settings folder (Registration.cs), whenever no email
-// was registered there. So withBloomOfflineForReports puts that file back as it found it.
+// Submit also saves the email typed into Bloom's registration whenever no email was registered.
+// The registration is in this Bloom's user-settings folder, which a restart keeps, so the next test
+// in the worker would start registered. So withBloomOfflineForReports puts that file back as it
+// found it.
 
 import * as fs from "node:fs";
 import type { Page } from "@playwright/test";
 import { expect } from "../fixtures/bloomTest";
 import type { IBloomApp } from "../fixtures/bloomTest";
 import { getUiString } from "./api";
+import { registrationFileOf } from "./registration";
 import { type IRefusingProxy, startRefusingProxy } from "./refusingProxy";
 import { slowed } from "../fixtures/slowMode";
 import {
@@ -51,7 +53,8 @@ export async function withBloomOfflineForReports(
     bloomApp: IBloomApp,
     body: (offline: IOfflineBloom) => Promise<void>,
 ): Promise<void> {
-    const registration = readRegistrationFile();
+    const registrationFile = registrationFileOf(bloomApp.userSettingsDir);
+    const registration = readRegistrationFile(registrationFile);
     const proxy = await startRefusingProxy();
     const toDelete: string[] = [];
     let finished = false;
@@ -75,7 +78,7 @@ export async function withBloomOfflineForReports(
         const cleanUps: Array<[string, () => unknown]> = [
             [
                 "put back the registration",
-                () => restoreRegistrationFile(registration),
+                () => restoreRegistrationFile(registrationFile, registration),
             ],
             [
                 "delete the report's zip",
@@ -92,7 +95,7 @@ export async function withBloomOfflineForReports(
             // In case the Bloom that was offline wrote the registration again as it went.
             [
                 "put back the registration again",
-                () => restoreRegistrationFile(registration),
+                () => restoreRegistrationFile(registrationFile, registration),
             ],
             ["close the proxy", () => proxy.close()],
         ];

@@ -5,8 +5,9 @@
 // in the case, since formatting and narration together once came through the import mangled
 // (BL-12435): the new book must have the same sentences, each with its recording.
 //
-// Automates the manual test "Formatting Round-Trips Import" (Test Case ID 634), with the set-up
-// that "Inline Formatting In Spreadsheet" (Test Case ID 633) gives it.
+// Automates the manual test "Formatting Round-Trips Import" (Test Case ID 634), and the manual
+// test "Inline Formatting In Spreadsheet" (Test Case ID 633), which makes the same book and checks
+// that the exported spreadsheet's cell has the same formatting, as Excel would show it.
 //
 // The selection toolbar's other two buttons are not formatting the spreadsheet carries: Remove
 // Format takes formatting away, and a hyperlink is not among what a spreadsheet cell holds
@@ -46,6 +47,8 @@ import {
 import {
     exportSelectedBookToSpreadsheet,
     importSpreadsheetIntoSelectedBook,
+    readSpreadsheetFormattedRows,
+    type ISpreadsheetRun,
 } from "../helpers/spreadsheet";
 import {
     addNarration,
@@ -313,7 +316,7 @@ function fileHash(path: string): string {
         .digest("hex");
 }
 
-test("text formatted with the selection toolbar keeps its formatting through a spreadsheet [Test Case ID 634]", async ({
+test("text formatted with the selection toolbar keeps its formatting through a spreadsheet [Test Case ID 633] [Test Case ID 634]", async ({
     bloomApp,
     step,
 }, testInfo) => {
@@ -398,6 +401,45 @@ test("text formatted with the selection toolbar keeps its formatting through a s
         return exportSelectedBookToSpreadsheet(page, exportFolder);
     });
     if (!spreadsheet) throw new Error("The book was not exported.");
+
+    await step(
+        "Check the spreadsheet's cell has the text with the same formatting",
+        async () => {
+            const rows = await readSpreadsheetFormattedRows(page, spreadsheet);
+            const cellText = (runs: ISpreadsheetRun[] | undefined) =>
+                (runs ?? []).map((run) => run.text).join("");
+            const labels = (rows[0] ?? []).map(cellText);
+            const textColumn = labels.indexOf("[en]");
+            expect(
+                textColumn,
+                `the spreadsheet should have an "[en]" column; its labels are ${JSON.stringify(labels)}`,
+            ).toBeGreaterThanOrEqual(0);
+            const boxRows = rows.filter((row) =>
+                cellText(row[textColumn]).includes("bold italic"),
+            );
+            expect(
+                boxRows.length,
+                `one row should hold the text box's text; the "[en]" column has ${JSON.stringify(rows.map((row) => cellText(row[textColumn])))}`,
+            ).toBe(1);
+            // A spreadsheet program shows two runs formatted alike as one stretch of text, so
+            // they are joined before comparing.
+            const runs: IRun[] = [];
+            for (const { text, ...formatting } of boxRows[0][textColumn]) {
+                const last = runs.at(-1);
+                if (
+                    last &&
+                    JSON.stringify(last.formatting) ===
+                        JSON.stringify(formatting)
+                )
+                    last.text += text;
+                else runs.push({ text, formatting });
+            }
+            expect(
+                runs,
+                "each word of the spreadsheet's cell should have the formatting it was given in the book, and nothing else any",
+            ).toEqual(expectedRuns());
+        },
+    );
 
     const newBookId = await step("Make a new blank book", async () => {
         return readBookId(await makeBookFromTemplate(page, "Basic Book"));

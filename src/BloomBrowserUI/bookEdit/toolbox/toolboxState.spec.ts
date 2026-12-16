@@ -247,7 +247,7 @@ describe("toolboxState", () => {
 
     describe("whether the toolbox UI exists", () => {
         // This is what keeps reader stage/level persistence from firing in unit tests and
-        // before ToolboxRoot has mounted; see readerToolsModel saveState/restoreState.
+        // before ToolboxRoot has mounted; see the readerToolsModel save and restore methods.
         it("is false until ToolboxRoot says otherwise", () => {
             expect(isToolboxUiMounted()).toBe(false);
 

@@ -8,9 +8,10 @@
 // - Opening a Team Collection's join file shows the Registration dialog first. "I'm stuck" goes no
 //   further: Bloom quits and nothing is joined.
 //
-// Bloom keeps the registration in the account's own Registration.json, so the test deletes that
-// file to play someone who has not registered, and the bloomTest fixture puts it back afterwards
-// (fixtures/registrationFile.ts).
+// The test's Bloom keeps the registration in Registration.json in its own user-settings folder, so
+// the test deletes that file to play User A, who has not registered, and the bloomTest fixture puts
+// it back afterwards (fixtures/registrationFile.ts). User B's joining Bloom starts with a
+// user-settings folder of its own, which startJoiningBloom leaves unregistered when given no user.
 //
 // Automates part of the "Settings, creating and joining" steps (Dokimion TC97) of the manual test
 // "Team Collections" (Test Case ID 809).
@@ -20,10 +21,7 @@ import * as os from "node:os";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import {
-    kRegistrationFile,
-    noteTestChangesRegistration,
-} from "../fixtures/registrationFile";
+import { noteTestChangesRegistration } from "../fixtures/registrationFile";
 import { slowed } from "../fixtures/slowMode";
 import { makeBookFromTemplate } from "../helpers/bookMaking";
 import {
@@ -39,6 +37,7 @@ import {
     type IJoiningBloom,
 } from "../helpers/joinTeamCollection";
 import { realClick } from "../helpers/realClick";
+import { registrationFileOf } from "../helpers/registration";
 import { clickBookTile, listEditableBooks } from "../helpers/collection";
 import {
     bookTileAvatar,
@@ -85,7 +84,8 @@ test("Creating or joining a Team Collection asks someone who has not registered 
     step,
 }) => {
     test.setTimeout(slowed(6 * 60 * 1000));
-    noteTestChangesRegistration();
+    const registrationFile = registrationFileOf(bloomApp.userSettingsDir);
+    noteTestChangesRegistration(registrationFile);
     const joinedFolder = joinedCollectionFolder(kCollectionName);
     // The clean-up deletes this folder, so it must be one that this test would make.
     expect(
@@ -103,7 +103,7 @@ test("Creating or joining a Team Collection asks someone who has not registered 
                 await makeBookFromTemplate(bloomApp.page, "Basic Book");
                 await switchTab(bloomApp.page, "collection");
                 await bloomApp.restart(() =>
-                    fs.rmSync(kRegistrationFile, { force: true }),
+                    fs.rmSync(registrationFile, { force: true }),
                 );
                 const button = await fillCreateTeamCollectionDialog(
                     bloomApp.page,
@@ -244,11 +244,11 @@ test("Creating or joining a Team Collection asks someone who has not registered 
         await step(
             'With nobody registered, opening the join file asks User B to register, and "I\'m stuck" goes no further',
             async () => {
-                // User A's Bloom keeps its registration in memory.
-                fs.rmSync(kRegistrationFile, { force: true });
                 let joining: IJoiningBloom | undefined;
                 try {
-                    joining = await startJoiningBloom(sharedFolder);
+                    joining = await startJoiningBloom(sharedFolder, {
+                        registeredAs: null,
+                    });
                     const page = await findPageShowing(
                         joining.browser,
                         '[data-testid="registerButton"]',

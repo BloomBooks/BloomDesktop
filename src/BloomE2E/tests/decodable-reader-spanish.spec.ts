@@ -13,10 +13,6 @@
 //   the pack's path, and writes the pack's collection into the machine's own
 //   %LOCALAPPDATA%\SIL\Bloom\Collections, which the developer's Bloom shares.
 // - The word count. The Decodable Reader tool shows none; only the Leveled Reader counts words.
-//
-// One test, because the setup dialog is saved twice: a save costs the next test in the same file
-// its shell document ("Saving the reader settings costs the next test in the file its shell
-// document" in AUTOMATION-DEBT.md).
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";

@@ -9,8 +9,8 @@
 //
 // Recording needs a microphone, which a test has not got: the test imports a recording for the
 // whole text box through the Talking Book tool's Import Recording button, which Bloom offers in
-// its By Whole Text Box mode. Bloom learns a recording's length (data-duration) when it plays it,
-// so the test listens to the page once, as a person checking the recording does.
+// its By Whole Text Box mode. Bloom learns a recording's length (data-duration) when it loads or
+// plays it; the test listens to the page once, as a person checking the recording does.
 //
 // What a test can see of the motion: the animated copy of the picture, whose transform changes on
 // each frame while it moves. The test notes when it first moves and when it last changes.
@@ -41,6 +41,7 @@ import { getMotionPreviewOffered } from "../helpers/subscriptionFeatures";
 import {
     clickTalkingBookButton,
     getTextBoxRecordingMode,
+    getWholeBoxRecordedLength,
     importNarration,
     openToolboxWithTalkingBook,
     sampleNarrationFile,
@@ -167,16 +168,6 @@ async function waitForMotionToEnd(
     return (times as unknown as IMotionTimes).seconds;
 }
 
-/** The length, in seconds, that Bloom noted for the page's text box recording. */
-async function getRecordedLength(page: Page): Promise<number | null> {
-    const value = await editablePageFrame(page)
-        .locator(TEXT_GROUP)
-        .first()
-        .locator('.bloom-editable[lang="en"]')
-        .getAttribute("data-duration");
-    return value ? parseFloat(value) : null;
-}
-
 async function getFrontCoverId(page: Page): Promise<string> {
     const [cover] = await getPages(page);
     if (!cover || cover.isContentPage)
@@ -237,11 +228,19 @@ test("pan and zoom take as long as the page's paragraph recording, in both previ
             await clickTalkingBookButton(page, "Listen");
             let length: number | null = null;
             await expect
-                .poll(async () => (length = await getRecordedLength(page)), {
-                    timeout: slowed(30000),
-                    message:
-                        "Listening to the page should note the recording's length.",
-                })
+                .poll(
+                    async () =>
+                        (length = await getWholeBoxRecordedLength(
+                            page,
+                            TEXT_GROUP,
+                            "en",
+                        )),
+                    {
+                        timeout: slowed(30000),
+                        message:
+                            "Listening to the page should note the recording's length.",
+                    },
+                )
                 .not.toBeNull();
             // The recording is whole copies of a sample of about a second.
             expect(

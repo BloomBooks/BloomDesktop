@@ -9,8 +9,8 @@
 // two things is how a test checks "the current segment is highlighted in the colors I chose".
 //
 // RECORDING cannot be automated: the tool records from a real microphone (see AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"). There are two ways around that, and they are for different
-// jobs:
+// "Recording audio needs a real microphone"). There are two ways around that, and they are for
+// different jobs:
 //
 //  - `addNarration` is SETUP. It puts an mp3 where a recording would have gone, which is all it
 //    takes, because the mp3's NAME is what ties it to the text: opening the Talking Book tool
@@ -57,12 +57,14 @@ export interface INarrationSentence {
 
 /**
  * Open the Edit tab's toolbox, the way a person clicks the hamburger at its top right, and wait
- * until the Talking Book tool has marked the page's sentences.
+ * until the Talking Book tool has marked at least one sentence on the page.
  *
  * The toolbox starts closed for a new book, and its first tool is Talking Book, already expanded;
  * so opening the panel is all it takes to put that tool to work. Marking the sentences is a side
- * effect of the tool becoming active, and it is the state every caller here is really waiting for.
- * Does nothing if the toolbox is already open.
+ * effect of the tool becoming active. The tool may mark one text box a moment before another, so
+ * this can return while some boxes are still unmarked: a caller that needs the sentences of a
+ * particular box waits for them with waitForSentencesMarked. Does nothing if the toolbox is
+ * already open.
  */
 export async function openToolboxWithTalkingBook(page: Page): Promise<void> {
     if (!(await toolboxToggle(page).isChecked())) {
@@ -334,6 +336,7 @@ export function getNarratedLanguages(
  *
  * `bookFolder` is needed to wait for the import to finish -- see the comment on the wait below.
  * `groupIndex` picks the box when `groupSelector` matches more than one group on the page.
+ * `afterPressingImport` runs straight after the button is pressed, before the import is waited for.
  */
 export async function importNarration(
     page: Page,
@@ -342,6 +345,7 @@ export async function importNarration(
     languageTag: string,
     mp3Path: string = sampleNarrationFile,
     groupIndex = 0,
+    afterPressingImport?: () => void,
 ): Promise<void> {
     const audioFolder = Path.join(bookFolder, "audio");
     const before = new Set(narrationFilesIn(audioFolder));
@@ -352,6 +356,7 @@ export async function importNarration(
         languageTag,
         mp3Path,
         groupIndex,
+        afterPressingImport,
     );
 
     // The import is several round trips -- choose the file, find the book's audio folder, copy,
@@ -418,7 +423,8 @@ export async function waitForWholeBoxRecording(
  *
  * The box must already hold a whole-text-box recording (see importNarration), and the same
  * subscription rule applies. Waits until the box's narration file holds the bytes of `mp3Path`, so
- * `mp3Path` has to differ from what is there.
+ * `mp3Path` has to differ from what is there. `afterPressingImport` runs straight after the button
+ * is pressed, before Bloom's question is waited for.
  */
 export async function replaceNarrationByImport(
     page: Page,
@@ -426,6 +432,7 @@ export async function replaceNarrationByImport(
     groupSelector: string,
     languageTag: string,
     mp3Path: string,
+    afterPressingImport?: () => void,
 ): Promise<string> {
     const box = await clickInGroup(page, groupSelector, languageTag);
     const id = await box.evaluate((element) =>
@@ -444,23 +451,30 @@ export async function replaceNarrationByImport(
         })
         .toBe(false);
 
-    await clickImportRecording(page, groupSelector, languageTag, mp3Path);
+    await clickImportRecording(
+        page,
+        groupSelector,
+        languageTag,
+        mp3Path,
+        0,
+        afterPressingImport,
+    );
 
-    // Bloom asks before replacing a recording, but only when the tool's cached Play-button state
-    // says the selection has one (see handleImportRecordingClick in audioRecording.ts), so wait
-    // for whichever comes first: the question, or the import having gone ahead without it.
+    // Bloom asks before an import replaces a box's recording (handleImportRecordingClick in
+    // audioRecording.ts), and the file must stay as it was until the question is answered.
     const replaceButton = page.getByRole("button", {
         name: "Replace",
         exact: true,
     });
-    await expect
-        .poll(async () => isReplaced() || (await replaceButton.isVisible()), {
-            timeout: slowed(30000),
-            message:
-                "Import Recording neither asked whether to replace the audio nor replaced it.",
-        })
-        .toBe(true);
-    if (!isReplaced()) await replaceButton.click();
+    await expect(
+        replaceButton,
+        "Import Recording did not ask whether to replace the box's recording.",
+    ).toBeVisible({ timeout: slowed(30000) });
+    expect(
+        isReplaced(),
+        `${narrationFile} was replaced before Bloom's question was answered.`,
+    ).toBe(false);
+    await replaceButton.click();
     await expect
         .poll(isReplaced, {
             timeout: slowed(60000),
@@ -473,14 +487,16 @@ export async function replaceNarrationByImport(
 /**
  * Click in one language's box, put the tool in whole-text-box mode, and press its Import Recording
  * button with the native file chooser pre-answered by `mp3Path`. Returns without waiting for the
- * import; each caller waits for the result it expects.
+ * import; each caller waits for the result it expects. `afterPressingImport` runs straight after the
+ * press, for a test that holds something back until then.
  */
-async function clickImportRecording(
+export async function clickImportRecording(
     page: Page,
     groupSelector: string,
     languageTag: string,
     mp3Path: string,
     groupIndex = 0,
+    afterPressingImport?: () => void,
 ): Promise<void> {
     await clickInGroup(page, groupSelector, languageTag, groupIndex);
     await setRecordingMode(page, "By Whole Text Box");
@@ -496,6 +512,7 @@ async function clickImportRecording(
     // Answer the chooser before opening it: once a native dialog is up, nothing here can close it.
     await armFileChooser(page, Path.resolve(mp3Path));
     await importButton.click();
+    afterPressingImport?.();
 }
 
 /**
@@ -677,18 +694,73 @@ export async function expectRecordingModeTooltip(
     expected: string,
     message: string,
 ): Promise<void> {
+    await expectAdvancedControlTooltip(page, mode, expected, message);
+}
+
+/**
+ * The controls in the Talking Book tool's Advanced section, by their English labels (each is found
+ * by something that is not localized, or by its label in the UI language).
+ */
+export type TalkingBookAdvancedControl =
+    | "Insert Segment Marker"
+    | "By Sentence"
+    | "By Whole Text Box"
+    | "Import Recording"
+    | TalkingBookSwitch;
+
+export const talkingBookAdvancedControls: TalkingBookAdvancedControl[] = [
+    "Insert Segment Marker",
+    "By Sentence",
+    "By Whole Text Box",
+    "Import Recording",
+    "Show Playback Order",
+    "Show Image Descriptions",
+];
+
+/**
+ * Whether each control in the Talking Book tool's Advanced section is enabled now. Opens the
+ * section.
+ */
+export async function getAdvancedControlsEnabled(
+    page: Page,
+): Promise<Record<TalkingBookAdvancedControl, boolean>> {
+    await openAdvancedSection(page);
+    const enabled = {} as Record<TalkingBookAdvancedControl, boolean>;
+    for (const control of talkingBookAdvancedControls)
+        enabled[control] = await (
+            await advancedControlInput(page, control)
+        ).isEnabled();
+    return enabled;
+}
+
+/**
+ * Assert that resting the pointer on one control of the Talking Book tool's Advanced section shows
+ * a tooltip reading `expected`. Moves the pointer onto what the tooltip is wrapped around (BloomTooltip
+ * adds a span so that it shows even over a disabled control) and waits for the tooltip to appear
+ * with that text (Bloom's tooltips open after a short hover delay, and fetch their localized text
+ * after they appear), then moves the pointer away again so the tooltip does not cover later
+ * clicks. Opens the Advanced section.
+ */
+export async function expectAdvancedControlTooltip(
+    page: Page,
+    control: TalkingBookAdvancedControl,
+    expected: string,
+    message: string,
+): Promise<void> {
     await openAdvancedSection(page);
     const frame = toolboxFrame(page);
-    // The radio sits in a label; the tooltip is wrapped around that label (BloomTooltip adds a
-    // span so it shows even over a disabled control), so hovering the label shows it.
-    const label = frame.locator("label").filter({
-        has: recordingModeRadio(page, mode),
-    });
-    await label.hover();
+    const input = await advancedControlInput(page, control);
+    // A button sits directly in the tooltip's span; a radio or a switch sits in a label, and the
+    // label in the span.
+    const target =
+        control === "Insert Segment Marker" || control === "Import Recording"
+            ? input.locator("xpath=..")
+            : input.locator("xpath=ancestor::label[1]");
+    await target.hover();
     const tooltip = frame.getByRole("tooltip");
     await expect(
         tooltip,
-        `Resting the pointer on the "${mode}" radio showed no tooltip.`,
+        `Resting the pointer on "${control}" showed no tooltip.`,
     ).toBeVisible({ timeout: slowed(30000) });
     await expect(tooltip, message).toHaveText(expected, {
         timeout: slowed(30000),
@@ -696,6 +768,57 @@ export async function expectRecordingModeTooltip(
     // Move the pointer off the toolbox and let the tooltip go.
     await page.mouse.move(0, 0);
     await expect(tooltip).toBeHidden({ timeout: slowed(30000) });
+}
+
+/** The two switches at the bottom of the Talking Book tool's Advanced section. */
+export type TalkingBookSwitch =
+    | "Show Playback Order"
+    | "Show Image Descriptions";
+
+/**
+ * The check box behind one of the Talking Book tool's switches. The switches have no id; each is
+ * the check box in the label that shows its localized name.
+ */
+export async function talkingBookSwitch(
+    page: Page,
+    which: TalkingBookSwitch,
+): Promise<Locator> {
+    const name =
+        which === "Show Playback Order"
+            ? await getUiString(
+                  page,
+                  "EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder",
+                  "Show playback order buttons",
+              )
+            : await getUiString(
+                  page,
+                  "EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions",
+                  "Show image descriptions",
+              );
+    return toolboxFrame(page)
+        .locator("label")
+        .filter({ hasText: name })
+        .locator('input[type="checkbox"]');
+}
+
+/** The button, radio or switch input of one control in the Talking Book tool's Advanced section. */
+async function advancedControlInput(
+    page: Page,
+    control: TalkingBookAdvancedControl,
+): Promise<Locator> {
+    const frame = toolboxFrame(page);
+    switch (control) {
+        case "Insert Segment Marker":
+            return frame.locator("#insert-segment-marker-button");
+        case "Import Recording":
+            return frame.locator("#import-recording-button");
+        case "By Sentence":
+        case "By Whole Text Box":
+            return recordingModeRadio(page, control);
+        case "Show Playback Order":
+        case "Show Image Descriptions":
+            return talkingBookSwitch(page, control);
+    }
 }
 
 /**
@@ -1300,6 +1423,23 @@ export async function measureMp3Duration(
 }
 
 /**
+ * The length, in seconds, that Bloom noted (data-duration) for the whole-text-box recording of the
+ * `languageTag` box of the first group that `groupSelector` finds, or null when it noted none.
+ */
+export async function getWholeBoxRecordedLength(
+    page: Page,
+    groupSelector: string,
+    languageTag: string,
+): Promise<number | null> {
+    const value = await editablePageFrame(page)
+        .locator(groupSelector)
+        .first()
+        .locator(`.bloom-editable[lang="${languageTag}"]`)
+        .getAttribute("data-duration");
+    return value ? parseFloat(value) : null;
+}
+
+/**
  * The tool's Check button. It has no id and its label is localized, so it is found by its picture,
  * which changes with its state (play_enabled, play_expected, and pause_yellow while playing). The
  * button itself ignores the pointer; its picture takes the click.
@@ -1369,15 +1509,40 @@ async function getPlays(page: Page): Promise<INarrationPlay[]> {
     return plays;
 }
 
-/** The Talking Book tool's buttons that move the current segment or play the page. */
-export type TalkingBookNavigationButton = "Next" | "Back" | "Listen";
+/**
+ * The Talking Book tool's numbered and other buttons, by their English labels: the ones that
+ * record (Speak), play the current segment (Check), split a whole-text-box recording (Adjust
+ * Timings, shown only in whole-text-box mode), move the current segment, delete its recording, or
+ * play the page.
+ */
+export type TalkingBookButtonName =
+    | "Speak"
+    | "Check"
+    | "Adjust Timings"
+    | "Next"
+    | "Back"
+    | "Clear"
+    | "Listen";
 
-const NAVIGATION_BUTTON_LABEL: Record<
-    TalkingBookNavigationButton,
+const BUTTON_LABEL: Record<
+    TalkingBookButtonName,
     { key: string; english: string }
 > = {
+    Speak: {
+        key: "EditTab.Toolbox.TalkingBookTool.SpeakLabel",
+        english: "Speak",
+    },
+    Check: {
+        key: "EditTab.Toolbox.TalkingBookTool.CheckLabel",
+        english: "Check",
+    },
+    "Adjust Timings": {
+        key: "EditTab.Toolbox.TalkingBookTool.AdjustTimings",
+        english: "Adjust Timings...",
+    },
     Next: { key: "EditTab.Toolbox.TalkingBookTool.NextLabel", english: "Next" },
     Back: { key: "EditTab.Toolbox.TalkingBookTool.Back", english: "Back" },
+    Clear: { key: "EditTab.Toolbox.TalkingBookTool.Clear", english: "Clear" },
     Listen: {
         key: "EditTab.Toolbox.TalkingBookTool.Listen",
         english: "Listen to the whole page",
@@ -1385,14 +1550,60 @@ const NAVIGATION_BUTTON_LABEL: Record<
 };
 
 /**
+ * Every control of the Talking Book tool that acts on the page's text, except the microphone
+ * switcher: its buttons (TalkingBookButtonName) and the controls of its Advanced section that
+ * record or mark text. The Advanced section's two switches, which only show or hide things on the
+ * page, are not among them.
+ */
+export type TalkingBookControl =
+    | TalkingBookButtonName
+    | "Insert Segment Marker"
+    | "By Sentence"
+    | "By Whole Text Box"
+    | "Import Recording";
+
+/**
+ * Whether each of the Talking Book tool's controls (TalkingBookControl) is enabled now. Adjust
+ * Timings, which the tool shows only in whole-text-box mode, is left out when it is not shown;
+ * every other control must be there, and its absence throws. Opens the Advanced section, where the
+ * controls after the buttons are.
+ */
+export async function getTalkingBookControlStates(
+    page: Page,
+): Promise<Partial<Record<TalkingBookControl, boolean>>> {
+    const states: Partial<Record<TalkingBookControl, boolean>> = {};
+    for (const name of Object.keys(BUTTON_LABEL) as TalkingBookButtonName[]) {
+        const button = await talkingBookButton(page, name);
+        const count = await button.count();
+        if (count === 0 && name === "Adjust Timings") continue;
+        if (count !== 1)
+            throw new Error(
+                `The Talking Book tool should show one "${name}" button, but ${count} were found.`,
+            );
+        states[name] = await button.isEnabled();
+    }
+    await openAdvancedSection(page);
+    for (const name of [
+        "Insert Segment Marker",
+        "By Sentence",
+        "By Whole Text Box",
+        "Import Recording",
+    ] as const)
+        states[name] = await (
+            await advancedControlInput(page, name)
+        ).isEnabled();
+    return states;
+}
+
+/**
  * The button of one of the Talking Book tool's controls. The controls have no id; each is a row
  * whose button sits beside the localized label (TalkingBookToolControls.tsx TalkingBookButton).
  */
 async function talkingBookButton(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<Locator> {
-    const { key, english } = NAVIGATION_BUTTON_LABEL[which];
+    const { key, english } = BUTTON_LABEL[which];
     const label = await getUiString(page, key, english);
     const exactly = new RegExp(
         `^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`,
@@ -1407,7 +1618,7 @@ async function talkingBookButton(
 /** Whether the Talking Book tool's `which` button is enabled. */
 export async function isTalkingBookButtonEnabled(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<boolean> {
     const button = await talkingBookButton(page, which);
     await expect(
@@ -1423,7 +1634,7 @@ export async function isTalkingBookButtonEnabled(
  */
 export async function clickTalkingBookButton(
     page: Page,
-    which: TalkingBookNavigationButton,
+    which: TalkingBookButtonName,
 ): Promise<void> {
     const button = await talkingBookButton(page, which);
     await expect(

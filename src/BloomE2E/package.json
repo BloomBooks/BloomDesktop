@@ -3,13 +3,20 @@
     "private": true,
     "version": "0.0.0",
     "type": "module",
+    "devEngines": {
+        "runtime": {
+            "name": "node",
+            "version": "24.16.0",
+            "onFail": "download"
+        }
+    },
     "scripts": {
         "test": "playwright test",
-        "typecheck": "tsc --noEmit && node scripts/checkTimeouts.mjs",
-        "test:scripts": "node --test scripts/checkTimeouts.test.mjs"
+        "typecheck": "tsc --noEmit && node scripts/checkTimeouts.mjs && node scripts/checkCpSync.mjs",
+        "test:scripts": "node --test scripts/checkTimeouts.test.mjs scripts/checkCpSync.test.mjs"
     },
     "devDependencies": {
-        "@playwright/test": "1.56.1",
+        "@playwright/test": "1.60.0",
         "@types/node": "24.13.0",
         "typescript": "6.0.3"
     },

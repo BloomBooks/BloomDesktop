@@ -18,6 +18,8 @@ import {
     type Page,
 } from "@playwright/test";
 import {
+    describeBloomProcess,
+    type IBloomProcessRef,
     launchBloom,
     launchBloomIntoChooser,
     LAUNCH_DEADLINE_MS,
@@ -25,10 +27,11 @@ import {
     type ILaunchedChooserBloom,
     type ICollectionSpec,
     type IRelaunchChanges,
+    takeUnwrittenBookChangeReports,
+    takeWouldBeDialogProblems,
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import {
     describeProblems,
@@ -43,12 +46,12 @@ import {
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
 import {
-    readRegistrationFile,
-    restoreRegistrationFile,
+    restoreNotedRegistrations,
     startWatchingRegistration,
-    testChangedRegistration,
 } from "./registrationFile";
 import { slowed } from "./slowMode";
+import { getTabs, switchTab } from "../helpers/workspace";
+import { copyFolder } from "../helpers/folders";
 
 /** What every launched Bloom gives a test, whichever mode it started in. */
 interface IBloomAppBase {
@@ -60,6 +63,20 @@ interface IBloomAppBase {
     cdpPort: number;
     /** The process id of the Bloom this test drives. */
     bloomPid: number;
+    /**
+     * The messages of the problems that Bloom reported with NonFatalProblem since the last call,
+     * and that a person would have seen as a dialog, which it then forgets. Under --e2e Bloom
+     * shows such a problem to nobody and writes it to stderr instead, and failOnBloomProblem fails
+     * a test that leaves any (one reported while Bloom starts fails the worker's setup), so a test
+     * that expects one takes it here. Covers every Bloom this
+     * worker started, across restarts.
+     */
+    takeWouldBeDialogProblems: () => string[];
+    /**
+     * The log files of this test's Blooms so far, oldest first, and of no other Bloom
+     * (ILaunchedBloom.logPaths): one for each Bloom, so a restart adds one.
+     */
+    logPaths: () => string[];
 }
 
 /**
@@ -72,9 +89,10 @@ export interface IBloomApp extends IBloomAppBase {
     /** The collection folder Bloom has open: a temp folder, never the inputs repository itself. */
     collectionDir: string;
     /**
-     * The folder this Bloom keeps its user settings in (its user.config), beside the collection in
-     * the temp folder, so nothing it saves reaches the developer's own Bloom or the next run. It
-     * starts empty, and a restart keeps it. See helpers/userSettings.ts to read what is in it.
+     * The folder this Bloom keeps its user settings in (its user.config and its Registration.json),
+     * beside the collection in the temp folder, so nothing it saves reaches the developer's own
+     * Bloom or the next run. It starts empty, and a restart keeps it. See helpers/userSettings.ts
+     * to read what is in it.
      */
     userSettingsDir: string;
     /** The folder Bloom has as TEMP and TMP when the test set tempFolderName, else undefined. */
@@ -196,6 +214,12 @@ interface IBloomWorkerFixtures {
      */
     tempFolderName: string | undefined;
     /**
+     * Set with test.use() to give this Bloom environment variables besides the test runner's own
+     * from its first launch. See ILaunchBloomOptions.environment. Honoured only for a Bloom
+     * launched on a collection.
+     */
+    bloomEnvironment: Record<string, string> | undefined;
+    /**
      * Set with test.use() to launch Bloom with NO collection, at the Choose Collection dialog;
      * the test then uses the chooserApp fixture instead of bloomApp. collectionSpec still names
      * the collection the test can open FROM the dialog (chooserApp.collectionToOpen).
@@ -225,11 +249,17 @@ interface IBloomTestFixtures {
      */
     keepEvidenceOnFailure: void;
     /**
-     * Puts Bloom's registration file back after a test that registered a user as it was before
-     * the test, so that the test leaves the registration of whoever runs the suite as it found it
+     * Puts each registration file that a test registered a user in back as it was before, so that
+     * the next test in the worker starts with the registration this one found
      * (see fixtures/registrationFile.ts). Runs automatically.
      */
     keepUserRegistration: void;
+    /**
+     * Puts Bloom on the Collection tab before the first test of each spec file that this worker's
+     * Bloom runs, so that a file starts where a freshly launched Bloom starts, whichever file ran
+     * before it. Runs automatically. Tests within one file still share state, tab included.
+     */
+    startOnCollectionTab: void;
     /**
      * Puts this test's name and clock on the caption strip in the Bloom window, and stops the
      * clock when it ends. Runs automatically, so a test that never calls `step` still shows.
@@ -244,14 +274,35 @@ interface IBloomTestFixtures {
 }
 
 /**
- * Where the Bloom under test writes its log. Bloom logs to %TEMP%\SIL\Bloom\Log.txt whatever
- * folder its settings are in, so this is the developer's or the runner's temp folder, and a run's
- * successive Blooms overwrite one another there: what is there when a test fails is the log of the
- * Bloom that was running. A Bloom given a temp folder of its own (tempFolderName) logs there.
+ * The failure message for `problems` that Bloom reported and that a person would have seen as
+ * dialogs. `when` says when Bloom reported them ("While Bloom started"); `advice` says what to do.
  */
-function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
-    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
-    return Path.join(tempDir, "SIL", "Bloom", "Log.txt");
+function describeWouldBeDialogProblems(
+    when: string,
+    problems: string[],
+    advice: string,
+): string {
+    return (
+        `${when}, Bloom reported ${problems.length} problem(s) that a person would have seen as a dialog. Under --e2e Bloom shows them to nobody (NonFatalProblem). ${advice} Bloom's log has the details. The problems:\n` +
+        problems.join("\n")
+    );
+}
+
+/**
+ * Throws if Bloom reported a problem that a person would have seen as a dialog while it started.
+ * Called once the worker's Bloom shows its first page, so the failure goes to the worker's setup
+ * and fails each of its tests, rather than being charged to whichever test happens to run first.
+ */
+function failOnStartupWouldBeDialogProblems(): void {
+    const problems = takeWouldBeDialogProblems();
+    if (problems.length > 0)
+        throw new Error(
+            describeWouldBeDialogProblems(
+                "While Bloom started",
+                problems,
+                "Fix the cause in Bloom.",
+            ),
+        );
 }
 
 // How long we wait for Bloom's WebView2 to expose the shell document after the HTTP server is up.
@@ -259,6 +310,10 @@ function bloomLogPath(app: IBloomApp | IChooserBloomApp): string {
 const SHELL_READY_TIMEOUT_MS = slowed(90000);
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The spec file whose test this worker ran last, which startOnCollectionTab reads to tell the first
+// test of a file from the ones after it. A worker process holds one launched Bloom for its life.
+let lastSpecFile: string | undefined;
 
 // How we recognize a candidate for Bloom's shell document: it is a page holding the top bar, which
 // carries this test id (react_components/TopBar/TopBar.tsx).
@@ -326,10 +381,13 @@ export async function connectOverCdpWithRetry(
  *
  * Polling matters: the WebView2 target exists, as about:blank, for a second or two before Bloom
  * navigates it to the shell, and the React top bar mounts later still.
+ *
+ * `bloom` is the Bloom being waited on: its HTTP port tells its documents from another Bloom's,
+ * and the error of a wait that gives up says what it was doing (describeBloomProcess).
  */
 export async function findShellPage(
     browser: Browser,
-    httpPort: number,
+    bloom: IBloomProcessRef,
 ): Promise<Page> {
     const deadline = Date.now() + SHELL_READY_TIMEOUT_MS;
     let lastUrls: string[] = [];
@@ -346,7 +404,7 @@ export async function findShellPage(
             .filter(
                 (page) =>
                     !page.url().startsWith("http") ||
-                    page.url().includes(`:${httpPort}/`),
+                    page.url().includes(`:${bloom.httpPort}/`),
             );
         lastUrls = pages.map((page) => page.url());
         for (const page of pages) {
@@ -399,7 +457,9 @@ export async function findShellPage(
             `${SHELL_READY_TIMEOUT_MS / 1000}s. Pages carrying ${SHELL_MARKER} were ` +
             `${markerOnlyMatch ? "found" : "not found"}; ${SHELL_URL_ENDPOINT} ` +
             `${hookEverAnswered ? "answered, but named a different document" : "never answered"}. ` +
-            `Targets seen: ${lastUrls.join(", ") || "none"}.`,
+            `Targets seen: ${lastUrls.join(", ") || "none"}.` +
+            "\n" +
+            (await describeBloomProcess(bloom)),
     );
 }
 
@@ -412,7 +472,7 @@ export async function findShellPage(
  */
 async function findChooserPage(
     browser: Browser,
-    httpPort: number,
+    bloom: IBloomProcessRef,
 ): Promise<Page> {
     const deadline = Date.now() + SHELL_READY_TIMEOUT_MS;
     let lastUrls: string[] = [];
@@ -426,7 +486,7 @@ async function findChooserPage(
             .filter(
                 (page) =>
                     !page.url().startsWith("http") ||
-                    page.url().includes(`:${httpPort}/`),
+                    page.url().includes(`:${bloom.httpPort}/`),
             );
         lastUrls = pages.map((page) => page.url());
         for (const page of pages) {
@@ -444,7 +504,9 @@ async function findChooserPage(
     }
     throw new Error(
         `Bloom's WebView2 never exposed the Choose Collection dialog within ` +
-            `${SHELL_READY_TIMEOUT_MS / 1000}s. Targets seen: ${lastUrls.join(", ") || "none"}.`,
+            `${SHELL_READY_TIMEOUT_MS / 1000}s. Targets seen: ${lastUrls.join(", ") || "none"}.` +
+            "\n" +
+            (await describeBloomProcess(bloom)),
     );
 }
 
@@ -455,6 +517,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     fakeCamera: [false, { scope: "worker", option: true }],
     displayScaling: [undefined, { scope: "worker", option: true }],
     tempFolderName: [undefined, { scope: "worker", option: true }],
+    bloomEnvironment: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
 
     _launchedApp: [
@@ -466,6 +529,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 fakeCamera,
                 displayScaling,
                 tempFolderName,
+                bloomEnvironment,
                 startAtChooser,
             },
             use,
@@ -502,28 +566,31 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     const app: IChooserBloomApp = {
                         mode: "chooser",
                         page: await reconnectAndFind(launched.cdpPort, (b) =>
-                            findChooserPage(b, launched!.httpPort),
+                            findChooserPage(b, launched!),
                         ),
                         httpPort: launched.httpPort,
                         cdpPort: launched.cdpPort,
                         bloomPid: launched.bloomPid,
+                        takeWouldBeDialogProblems,
+                        logPaths: launched.logPaths,
                         collectionToOpen: launched.collectionToOpen,
                         userSettingsDir: launched.userSettingsDir,
                         reattachToChooser: async () => {
                             app.page = await reconnectAndFind(
                                 launched!.cdpPort,
-                                (b) => findChooserPage(b, launched!.httpPort),
+                                (b) => findChooserPage(b, launched!),
                             );
                             return app.page;
                         },
                         reattachToShell: async () => {
                             app.page = await reconnectAndFind(
                                 launched!.cdpPort,
-                                (b) => findShellPage(b, launched!.httpPort),
+                                (b) => findShellPage(b, launched!),
                             );
                             return app.page;
                         },
                     };
+                    failOnStartupWouldBeDialogProblems();
                     await use(app);
                 } finally {
                     // Close the CDP connection first: it keeps a socket into the process we are
@@ -543,20 +610,23 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     fakeCamera,
                     displayScaling,
                     tempFolderName,
+                    environment: bloomEnvironment,
                 });
                 const app: IBloomApp = {
                     mode: "collection",
                     page: await reconnectAndFind(launched.cdpPort, (b) =>
-                        findShellPage(b, launched!.httpPort),
+                        findShellPage(b, launched!),
                     ),
                     httpPort: launched.httpPort,
                     cdpPort: launched.cdpPort,
                     bloomPid: launched.bloomPid,
+                    logPaths: launched.logPaths,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
                     tempDir: launched.tempDir,
                     takeNonFatalProblems: () =>
                         launched!.takeNonFatalProblems(),
+                    takeWouldBeDialogProblems,
                     restart: async (betweenStopAndStart, changes) => {
                         // Close the old CDP connection first: it holds a socket into the process
                         // that is about to be killed.
@@ -567,7 +637,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         // and the old page object points at a dead target.
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -582,7 +652,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.quitAndRestart(timeoutMs);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -592,7 +662,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     reattachToShell: async () => {
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         return app.page;
                     },
@@ -603,7 +673,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         await launched!.followRelaunch(newCollectionDir);
                         app.page = await reconnectAndFind(
                             launched!.cdpPort,
-                            (b) => findShellPage(b, launched!.httpPort),
+                            (b) => findShellPage(b, launched!),
                         );
                         app.httpPort = launched!.httpPort;
                         app.cdpPort = launched!.cdpPort;
@@ -612,6 +682,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         return app.page;
                     },
                 };
+                failOnStartupWouldBeDialogProblems();
                 await use(app);
             } finally {
                 // Close the CDP connection first: it keeps a socket into the process we are about
@@ -741,24 +812,36 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // a second error on top of the real one. Each step is contained on its own, and the
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
-            try {
-                const logPath = bloomLogPath(_launchedApp);
-                if (fs.existsSync(logPath))
-                    await testInfo.attach("bloom-log", {
-                        body: fs.readFileSync(logPath),
+            //
+            // One log per Bloom the test ran, oldest first: "bloom-log" when there was one,
+            // "bloom-log-1", "bloom-log-2" and so on when a restart made more. Each is copied to
+            // test-results/<test>/<name>.txt and attached by path, because an attachment's body is
+            // reachable only inside the HTML report's embedded data.
+            const logPaths = _launchedApp.logPaths();
+            for (const [index, logPath] of logPaths.entries()) {
+                const name =
+                    logPaths.length === 1
+                        ? "bloom-log"
+                        : `bloom-log-${index + 1}`;
+                try {
+                    const keptLogPath = testInfo.outputPath(`${name}.txt`);
+                    fs.copyFileSync(logPath, keptLogPath);
+                    await testInfo.attach(name, {
+                        path: keptLogPath,
                         contentType: "text/plain",
                     });
-            } catch (error) {
-                console.warn(`Could not keep Bloom's log: ${error}`);
+                } catch (error) {
+                    console.warn(
+                        `Could not keep Bloom's log ${logPath}: ${error}`,
+                    );
+                }
             }
             try {
                 const collectionDir =
                     _launchedApp.mode === "collection"
                         ? _launchedApp.collectionDir
                         : Path.dirname(_launchedApp.collectionToOpen);
-                fs.cpSync(collectionDir, testInfo.outputPath("collection"), {
-                    recursive: true,
-                    errorOnExist: false,
+                copyFolder(collectionDir, testInfo.outputPath("collection"), {
                     filter: (source) => {
                         if (fs.statSync(source).isDirectory()) return true;
                         try {
@@ -783,13 +866,32 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     // eslint-disable-next-line no-empty-pattern
     keepUserRegistration: [
         async ({}, use) => {
-            const saved = readRegistrationFile();
             startWatchingRegistration();
             try {
                 await use();
             } finally {
-                if (testChangedRegistration()) restoreRegistrationFile(saved);
+                restoreNotedRegistrations();
             }
+        },
+        { auto: true },
+    ],
+
+    // Depends on failOnBloomProblem so that the watcher is already charging problems to this test
+    // when the switch runs: a problem dialog that the switch raises fails this test rather than
+    // being discarded.
+    startOnCollectionTab: [
+        async ({ _launchedApp, failOnBloomProblem }, use, testInfo) => {
+            void failOnBloomProblem;
+            if (
+                _launchedApp.mode === "collection" &&
+                lastSpecFile !== testInfo.file
+            ) {
+                lastSpecFile = testInfo.file;
+                const tabs = await getTabs(_launchedApp.page);
+                if (tabs.tabStates.collection !== "active")
+                    await switchTab(_launchedApp.page, "collection");
+            }
+            await use();
         },
         { auto: true },
     ],
@@ -798,15 +900,38 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
         async ({ problemDialogWatcher, keepEvidenceOnFailure }, use) => {
             void keepEvidenceOnFailure;
             // Discard anything raised before this test started, so one test's problem is not
-            // reported against the next.
+            // reported against the next. Would-be dialogs are not discarded: the worker's setup
+            // and each test's end take them, so any still waiting arrived after those checks.
             problemDialogWatcher.takeProblems();
+            takeUnwrittenBookChangeReports();
             await use();
             // One immediate scan, so a dialog raised in the test's last moments is charged to
             // this test rather than lost or blamed on the next one.
             await problemDialogWatcher.scanNow();
             const problems = problemDialogWatcher.takeProblems();
+            // Under --e2e Bloom shows this report to nobody (NonFatalProblem), so no dialog
+            // carries it; a person would have seen it as a dialog.
+            const unwritten = takeUnwrittenBookChangeReports();
+            // Taken before either throw below, so that this test's would-be dialogs are never
+            // left for the next test (a test marked test.fail() keeps its worker).
+            const wouldBeDialogs = takeWouldBeDialogProblems();
             if (problems.length > 0)
                 throw new Error(describeProblems(problems));
+            if (unwritten.length > 0)
+                throw new Error(
+                    `${unwritten.length} time(s) during this test, Bloom found changes to the book that it held in memory but never wrote to disk. Bloom checks only as it leaves the Edit tab, so the change may come from an earlier test on this Bloom that ended in the Edit tab. What differed:\n` +
+                        unwritten.join("\n"),
+                );
+            // Reported after the unwritten changes, whose report is also a would-be dialog but
+            // says more about what went wrong.
+            if (wouldBeDialogs.length > 0)
+                throw new Error(
+                    describeWouldBeDialogProblems(
+                        "During this test",
+                        wouldBeDialogs,
+                        "Fix the cause in Bloom, or, if the test means to cause the problem, take it with bloomApp.takeWouldBeDialogProblems().",
+                    ),
+                );
         },
         { auto: true },
     ],

@@ -7,8 +7,7 @@
 // (music.ts in the bloom-player repository) to decide what plays on each page, and plays it
 // through one audio element of its own, #music-player.
 //
-// "Choose..." opens a native file picker, which no automation can drive (AUTOMATION-DEBT.md,
-// "Native OS dialogs hang automation"); e2e/nextFileToChoose arms Bloom with the file the picker
+// "Choose..." opens a native file picker; e2e/nextFileToChoose arms Bloom with the file the picker
 // would have returned, as for videos (see videos.ts), and everything after the picker runs as it
 // does for a person.
 //

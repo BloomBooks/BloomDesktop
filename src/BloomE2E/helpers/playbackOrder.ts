@@ -6,42 +6,13 @@
 // group's tabindex; a page whose groups have none plays them in document order.
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { getUiString } from "./api";
 import { editablePageFrame } from "./bookMaking";
-import { openAdvancedSection } from "./talkingBook";
-import { toolboxFrame } from "./toolbox";
+import {
+    openAdvancedSection,
+    talkingBookSwitch,
+    type TalkingBookSwitch,
+} from "./talkingBook";
 import { slowed } from "../fixtures/slowMode";
-
-/** The two switches at the bottom of the Talking Book tool's Advanced section. */
-export type TalkingBookSwitch =
-    | "Show Playback Order"
-    | "Show Image Descriptions";
-
-/**
- * The check box behind one of the Talking Book tool's switches. The switches have no id; each is
- * the check box in the label that shows its localized name.
- */
-async function talkingBookSwitch(
-    page: Page,
-    which: TalkingBookSwitch,
-): Promise<Locator> {
-    const name =
-        which === "Show Playback Order"
-            ? await getUiString(
-                  page,
-                  "EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder",
-                  "Show playback order buttons",
-              )
-            : await getUiString(
-                  page,
-                  "EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions",
-                  "Show image descriptions",
-              );
-    return toolboxFrame(page)
-        .locator("label")
-        .filter({ hasText: name })
-        .locator('input[type="checkbox"]');
-}
 
 /** Whether one of the Talking Book tool's switches is on. Opens the Advanced section first. */
 export async function isTalkingBookSwitchOn(

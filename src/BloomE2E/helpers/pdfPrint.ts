@@ -20,6 +20,7 @@ import type { IPixelSize } from "./images";
 import type { IPicturePoint, IRgba } from "./paintedPixels";
 import { selectPublishDestination } from "./publish";
 import { slowed } from "../fixtures/slowMode";
+import { kUiaWindowsByHandle } from "./uiaWindowsByHandle";
 
 /** The PDF & Print screen's booklet modes, by the label each one shows. */
 export type PdfMode = "Simple" | "Booklet Cover" | "Booklet Insides";
@@ -34,8 +35,9 @@ const kPrintInstructionsBundle = "printInstructionsBundle";
  * Open Publish > PDF & Print and choose one of its booklet modes, the way a person does: a click on
  * the mode's button. Returns when Bloom has made the PDF and the Print button can be used.
  *
- * It must be the first mode chosen since the screen opened: the Print button is enabled once any
- * PDF is showing, so after a second choice it would not say whether the new PDF is ready.
+ * It must be the first mode chosen since the screen opened: the Print button stays enabled for the
+ * PDF that is showing until Bloom has made the next one, so after a second choice it would not say
+ * whether the new PDF is ready.
  */
 export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
     await selectPublishDestination(page, "PDF & Print");
@@ -46,12 +48,82 @@ export async function choosePdfMode(page: Page, mode: PdfMode): Promise<void> {
         "The Print button was already enabled before any mode was chosen, so it cannot tell when the PDF is ready.",
     ).toBe(false);
     await page.getByText(mode, { exact: true }).click();
-    await expect(
-        printButton,
-        `Bloom never finished the ${mode} PDF.`,
-    ).toBeEnabled({
-        timeout: slowed(120000),
+    try {
+        await expect(
+            printButton,
+            `Print was never enabled for the ${mode} PDF.`,
+        ).toBeEnabled({
+            timeout: slowed(120000),
+        });
+    } catch (error) {
+        throw new Error(
+            `${(error as Error).message}\n\nThe PDF preview: ${await describePdfPreview(page)}`,
+            { cause: error },
+        );
+    }
+}
+
+/**
+ * Say what the PDF & Print screen's preview shows, for the message of a test that found Print still
+ * disabled: whether there is a preview and of what, which document it holds and whether that has
+ * the PDF viewer's <embed>, and what the viewer answers about loading the PDF. Until the iframe has
+ * something to show for its src, it holds a blank document, "about:blank". A viewer that says
+ * nothing does not by itself keep Print disabled: Bloom stops waiting for it 10 seconds after the
+ * iframe's load event (pdfViewerLoaded.ts). This never throws, so it cannot hide the failure it
+ * describes.
+ */
+async function describePdfPreview(page: Page): Promise<string> {
+    let timer: NodeJS.Timeout | undefined;
+    const noAnswer = new Promise<string>((resolve) => {
+        timer = setTimeout(
+            () => resolve("the page did not answer when asked about it."),
+            slowed(15000),
+        );
     });
+    const description = page
+        .evaluate(async (viewerDeadline) => {
+            const iframe = document.querySelector<HTMLIFrameElement>(
+                'iframe[src*="pdf" i]',
+            );
+            if (!iframe)
+                return "there is no preview iframe, so the screen was not given a PDF to show.";
+            const src = `iframe src "${iframe.getAttribute("src")}"`;
+            const previewDocument = iframe.contentDocument;
+            if (!previewDocument)
+                return `${src}; its document cannot be read, as when the browser shows an error page.`;
+            const state = `${src}; its document is "${previewDocument.URL}", readyState "${previewDocument.readyState}"`;
+            const embed = previewDocument.querySelector("embed");
+            if (!embed) return `${state}, with no <embed>.`;
+            // The viewer answers a post to its <embed> once it has loaded the PDF or failed to, and
+            // drops what is posted before it listens, so post until it answers (as
+            // pdfViewerLoaded.ts does).
+            const viewer = embed as unknown as {
+                postMessage(message: unknown): void;
+            };
+            let answer: string | undefined;
+            const onMessage = (event: MessageEvent) => {
+                if (event.data?.type === "documentLoaded")
+                    answer = JSON.stringify(event.data);
+            };
+            window.addEventListener("message", onMessage);
+            const deadline = performance.now() + viewerDeadline;
+            while (!answer && performance.now() < deadline) {
+                viewer.postMessage({ type: "initialize" });
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            window.removeEventListener("message", onMessage);
+            return `${state}, with an <embed>; the PDF viewer ${
+                answer
+                    ? `answered ${answer}`
+                    : `did not say within ${viewerDeadline} ms whether it had loaded the PDF`
+            }.`;
+        }, slowed(5000))
+        .catch((error) => `asking the page about it failed: ${String(error)}`);
+    try {
+        return await Promise.race([description, noAnswer]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /**
@@ -103,6 +175,10 @@ export async function setExcludePrintBleed(
  * The PDF that the PDF & Print screen is previewing, as text with one character for each byte of
  * the file. Bloom writes the objects that describe a PDF's pages uncompressed, so they can be read
  * from this text.
+ *
+ * The file is read by the test's own process, not by the page: the PDF of a long book full of
+ * pictures runs to hundreds of megabytes, and copying that into a string inside Bloom's browser
+ * closed the browser.
  */
 async function readPreviewedPdf(page: Page): Promise<string> {
     const preview = page.locator('iframe[src*="pdf" i]');
@@ -111,19 +187,15 @@ async function readPreviewedPdf(page: Page): Promise<string> {
         "The PDF & Print screen is not previewing a PDF.",
     ).toHaveCount(1, { timeout: slowed(30000) });
     const src = await preview.getAttribute("src");
-    const result = await page.evaluate(async (url) => {
-        const response = await fetch(url!);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        let text = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-            text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return { status: response.status, text };
-    }, src);
-    if (result.status !== 200)
+    if (!src) throw new Error("The PDF preview has no address.");
+    const response = await page.request.get(new URL(src, page.url()).href, {
+        timeout: slowed(120000),
+    });
+    if (response.status() !== 200)
         throw new Error(
-            `Reading the previewed PDF (${src}) gave status ${result.status}.`,
+            `Reading the previewed PDF (${src}) gave status ${response.status()}.`,
         );
-    return result.text;
+    return (await response.body()).toString("latin1");
 }
 
 /**
@@ -662,9 +734,11 @@ public static class Fg {
 '@
 function ForegroundPid { $p = 0; [Fg]::GetWindowThreadProcessId([Fg]::GetForegroundWindow(), [ref]$p) | Out-Null; $p }
 $A = [System.Windows.Automation.AutomationElement]
-$byPid = New-Object System.Windows.Automation.PropertyCondition($A::ProcessIdProperty, ${bloomPid})
 $byClass = New-Object System.Windows.Automation.PropertyCondition($A::ClassNameProperty, 'cancel')
-foreach ($window in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $byPid)) {
+${kUiaWindowsByHandle}
+# Bloom's windows are found by handle; the print dialog is part of a WebView2's page, which has no
+# window of its own, so the button is searched for in UI Automation's tree inside each window.
+foreach ($window in @(TopLevelWindowsOf ${bloomPid})) {
   $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $byClass)
   if ($button) {
     if ('${action}' -eq 'cancel') {

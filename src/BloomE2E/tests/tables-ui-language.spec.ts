@@ -93,7 +93,7 @@ test.describe.configure({ mode: "serial" });
 // localization files with its English. getUiStrings turns these into the wording of whichever UI
 // language Bloom is in, so no test matches on English.
 const kStringsById = {
-    "EditTab.Table.Size.Fixed": "Fixed size",
+    "EditTab.Table.Size.DragToSize": "Drag to size",
     "EditTab.Table.Units.Millimetres": "{0}mm",
     "EditTab.Table.PaintFormat.Command": "Paint format",
     "EditTab.Table.PaintFormat.End": "End format painting",
@@ -301,7 +301,7 @@ test.describe("a table's own UI, in the user's UI language", () => {
             await openTableMenu(page, "row");
             await clickTableMenuControl(
                 page,
-                strings["EditTab.Table.Size.Fixed"],
+                strings["EditTab.Table.Size.DragToSize"],
             );
         });
         await step("Check the size reads as a number and a unit", async () => {
