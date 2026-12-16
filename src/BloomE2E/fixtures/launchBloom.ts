@@ -43,6 +43,7 @@ import { registrationFileOf } from "../helpers/registration";
 import type { ITestUser } from "../helpers/teamCollection";
 import { copyFolder } from "../helpers/folders";
 import { runPowerShell } from "../helpers/fileExplorer";
+import { readAndCloseMessageBox } from "../helpers/messageBox";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -817,6 +818,37 @@ async function findBloomJoiningWithSettings(
 }
 
 /**
+ * Find the Bloom that keeps its user settings in `wantFolder`, has a browser that answers CDP, and
+ * serves a collection directly inside `collectionParent`: the one we started on a bloom:// book
+ * order for editing, once it has downloaded the book and opened the collection made for it. As for
+ * the chooser, the settings folder is unique to one launch. `deadline` is when the launch gives up.
+ */
+async function findBloomServingCollectionInWithSettings(
+    collectionParent: string,
+    wantFolder: string,
+    deadline: number,
+): Promise<{ httpPort: number; info: IInstanceInfo } | undefined> {
+    for (const httpPort of CANDIDATE_PORTS) {
+        const info = await readInstanceInfo(
+            httpPort,
+            probeTimeoutBefore(deadline),
+        );
+        if (
+            info?.cdpPort &&
+            info.editableCollectionFolder &&
+            samePath(
+                Path.dirname(info.editableCollectionFolder),
+                collectionParent,
+            ) &&
+            info.userSettingsFolder &&
+            samePath(info.userSettingsFolder, wantFolder)
+        )
+            return { httpPort, info };
+    }
+    return undefined;
+}
+
+/**
  * Copy one source collection into `destination`. The screenshots/ folders are left out: they are
  * visual-regression baselines, read and written in the source tree, and copying them would only
  * slow the run down.
@@ -1111,6 +1143,11 @@ interface IRunningBloom {
     pids: number[];
     /** See ILaunchedBloom.takeNonFatalProblems. */
     takeNonFatalProblems: () => string[];
+    /**
+     * For a Bloom started on a book order for reading: every piece of text in the "Download
+     * complete" box that it showed, or undefined when it showed none.
+     */
+    downloadCompleteMessage?: string[];
 }
 
 // What Bloom writes to stderr, under --e2e, in place of showing a problem that it reports with
@@ -1228,6 +1265,17 @@ function isPid(pid: number | undefined): pid is number {
  * started on it WITHOUT --e2e, under which it would quit in place of telling the user, and this
  * waits as it does with target undefined (see IChooserLaunchOptions.startOnUnloadableCollection).
  *
+ * With target { bookOrder, collectionParent }, Bloom is started on a bloom:// book order, as
+ * Bloom Library's download buttons start it, and this waits until the Bloom keeping its settings in
+ * userSettingsDir is serving a collection directly inside collectionParent: the one that the
+ * download made (see launchBloomOnBookOrder).
+ *
+ * With target { readingOrder, collectionDir }, Bloom is started on a bloom:// book order for
+ * reading, as Bloom Library's "Download into Bloom" button starts it, and this closes the
+ * "Download complete" box that it shows with its OK button, then waits until it serves
+ * collectionDir, the collection that its settings name as the most recent one (see
+ * launchBloomOnReadingOrder).
+ *
  * Throws with Bloom's own captured output when the launch fails, so a broken run says WHY instead
  * of just timing out. Cleaning up the temp folder is the caller's job: this function does not
  * know whether the folder is worth keeping.
@@ -1237,7 +1285,9 @@ async function startBloomOn(
         | string
         | undefined
         | { joinFile: string }
-        | { unloadableCollection: string },
+        | { unloadableCollection: string }
+        | { bookOrder: string; collectionParent: string }
+        | { readingOrder: string; collectionDir: string },
     userSettingsDir: string,
     readyTimeoutMs: number,
     experimentalFeatures?: string[],
@@ -1248,7 +1298,12 @@ async function startBloomOn(
     tempDir?: string,
     displayScaling?: number,
 ): Promise<IRunningBloom> {
-    const collectionDir = typeof target === "string" ? target : undefined;
+    const readingOrder =
+        typeof target === "object" && "readingOrder" in target
+            ? target
+            : undefined;
+    const collectionDir =
+        typeof target === "string" ? target : readingOrder?.collectionDir;
     const joinFile =
         typeof target === "object" && "joinFile" in target
             ? target.joinFile
@@ -1256,6 +1311,10 @@ async function startBloomOn(
     const unloadableCollection =
         typeof target === "object" && "unloadableCollection" in target
             ? target.unloadableCollection
+            : undefined;
+    const bookOrder =
+        typeof target === "object" && "bookOrder" in target
+            ? target
             : undefined;
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
@@ -1282,8 +1341,12 @@ async function startBloomOn(
     // --automation: let this instance run alongside a Bloom the developer already has open, and
     // let BLOOM_AUTOMATION_MONITOR say where its windows go (see environmentForBloom).
     const args = [
-        ...(collectionDir ? [findCollectionFile(collectionDir)] : []),
+        ...(collectionDir && !readingOrder
+            ? [findCollectionFile(collectionDir)]
+            : []),
+        ...(readingOrder ? [readingOrder.readingOrder] : []),
         ...(joinFile ? [joinFile] : []),
+        ...(bookOrder ? [bookOrder.bookOrder] : []),
         ...(unloadableCollection ? [unloadableCollection] : ["--e2e"]),
         "--automation",
     ];
@@ -1369,6 +1432,32 @@ async function startBloomOn(
     });
 
     let found: { httpPort: number; info: IInstanceInfo } | undefined;
+    // A Bloom started on a book order for reading shows its "Download complete" box before it
+    // opens a window or serves anything, and waits there for OK. Close it as a person does, a few
+    // seconds of looking at a time, so that a Bloom that exits or serves without it is not waited on.
+    let downloadCompleteMessage: string[] | undefined;
+    // Why reading or closing the box failed. The wait below throws it, so that the launch's
+    // cleanup stops Bloom, which would otherwise sit at the box until the deadline.
+    let downloadBoxError: unknown;
+    const closingDownloadBox = (async () => {
+        const pid = bloomProcess.pid;
+        if (!readingOrder || pid === undefined) return;
+        while (
+            !downloadCompleteMessage &&
+            !found &&
+            !exitStatus &&
+            Date.now() < deadline
+        )
+            downloadCompleteMessage = (
+                await readAndCloseMessageBox(
+                    pid,
+                    "Download complete",
+                    slowed(5000),
+                )
+            )?.texts;
+    })().catch((error) => {
+        downloadBoxError = error;
+    });
     // When the process we spawned exits, that is USUALLY a startup crash, but Bloom can also
     // hand off to another instance of itself (which is why the serving pid can differ from the
     // spawned pid). So an exit starts a short grace window in which discovery keeps looking
@@ -1384,12 +1473,23 @@ async function startBloomOn(
         findStartedBloom = () =>
             findBloomServingCollection(collectionDir, deadline);
         wanted = collectionDir;
-        notDone = "open the collection";
+        notDone = readingOrder
+            ? "download the book and open its most recent collection"
+            : "open the collection";
     } else if (joinFile) {
         findStartedBloom = () =>
             findBloomJoiningWithSettings(userSettingsDir, deadline);
         wanted = `a Bloom joining ${joinFile}, with settings in ${userSettingsDir}`;
         notDone = "start joining the Team Collection";
+    } else if (bookOrder) {
+        findStartedBloom = () =>
+            findBloomServingCollectionInWithSettings(
+                bookOrder.collectionParent,
+                userSettingsDir,
+                deadline,
+            );
+        wanted = `a Bloom serving a collection in ${bookOrder.collectionParent}, with settings in ${userSettingsDir}`;
+        notDone = "download the book and open the collection made for it";
     } else {
         findStartedBloom = () =>
             findBloomAtChooserUsingSettings(userSettingsDir, deadline);
@@ -1398,6 +1498,11 @@ async function startBloomOn(
     }
     try {
         while (!found && Date.now() < deadline) {
+            if (downloadBoxError)
+                throw new Error(
+                    `Could not close Bloom's "Download complete" box: ${downloadBoxError}\n` +
+                        formatOutput(),
+                );
             found = await findStartedBloom();
             if (found) break;
             if (exitStatus) {
@@ -1476,12 +1581,14 @@ async function startBloomOn(
         );
     }
 
+    await closingDownloadBox;
     return {
         httpPort: found.httpPort,
         cdpPort: found.info.cdpPort,
         servingPid: found.info.processId ?? bloomProcess.pid!,
         pids: [bloomProcess.pid, found.info.processId].filter(isPid),
         takeNonFatalProblems: nonFatalProblems.take,
+        downloadCompleteMessage,
     };
 }
 
@@ -2102,6 +2209,28 @@ export interface ILaunchJoinOptions {
 }
 
 /**
+ * Make the single-instance token in Bloom's temp folder `tempDir` name a running process, as when a
+ * person has Bloom open: the token is a file named bloom.locktoken there (libpalaso's UniqueToken
+ * and SimpleFileLock). The process is `holder`, or else this test's own.
+ */
+function writeTakenSingleInstanceToken(
+    tempDir: string,
+    holder: { pid: number; processName: string } = {
+        pid: process.pid,
+        processName: Path.parse(process.execPath).name,
+    },
+): void {
+    fs.writeFileSync(
+        Path.join(tempDir, "bloom.locktoken"),
+        JSON.stringify({
+            PID: holder.pid,
+            ProcessName: holder.processName,
+            Timestamp: 0,
+        }),
+    );
+}
+
+/**
  * Launch Bloom on a Team Collection's "Join this Team Collection.JoinBloomTC" file, as a person
  * does who opens that file to join their team, and return as soon as Bloom shows its first dialog
  * (the Join dialog, or the registration dialog when nobody is registered). Those dialogs come
@@ -2124,15 +2253,7 @@ export async function launchBloomOnJoinFile(
     const tempDir = Path.join(tempRoot, "temp");
     fs.mkdirSync(userSettingsDir);
     fs.mkdirSync(tempDir);
-    if (options.asIfAnotherBloomRuns)
-        fs.writeFileSync(
-            Path.join(tempDir, "bloom.locktoken"),
-            JSON.stringify({
-                PID: process.pid,
-                ProcessName: Path.parse(process.execPath).name,
-                Timestamp: 0,
-            }),
-        );
+    if (options.asIfAnotherBloomRuns) writeTakenSingleInstanceToken(tempDir);
     if (options.registeredAs)
         // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
         // filled in keep Bloom from asking again, or from looking for an older registration.
@@ -2206,6 +2327,346 @@ export async function launchBloomOnJoinFile(
         },
     };
     return launched;
+}
+
+/** A Bloom launched on a bloom:// book order for editing, serving the collection made for the book. */
+export interface ILaunchedDownloadingBloom {
+    /** The HTTP port that Bloom serves on. */
+    httpPort: number;
+    /** The port that Bloom's browser answers CDP on. */
+    cdpPort: number;
+    /** The process id of the Bloom that serves the collection. */
+    bloomPid: number;
+    /** The folder this Bloom keeps its user settings in, as for ILaunchedBloom. */
+    userSettingsDir: string;
+    /** The collection folder that the download made, which this Bloom has open. */
+    collectionDir: string;
+    /** The log that this Bloom keeps, in a temp folder of its own. */
+    logPath: string;
+    /** See ILaunchedBloom.takeNonFatalProblems. */
+    takeNonFatalProblems: () => string[];
+    /**
+     * Kill the process tree, wait for the port to go dark, and delete the temp folder. The
+     * collection that the download made is left for the caller to delete.
+     */
+    stop: () => Promise<void>;
+}
+
+/**
+ * Launch Bloom on a bloom:// book order, as Bloom Library's "Download for Editing" button does
+ * through the system browser, and return once Bloom serves the collection that the download made.
+ *
+ * A book order with forEdit=true makes Bloom download the book into a new collection named
+ * "From Bloom Library - <book>" in `collectionParent`, which is DocumentsBloom
+ * (NewCollectionWizard.DefaultParentDirectoryForCollections), and open that collection, even while
+ * another Bloom runs (Program.Main). Bloom takes a book order only as its sole argument, after it
+ * has removed the arguments that every e2e launch adds (Program.ParseStartupPortArguments).
+ *
+ * This Bloom gets a temp folder of its own, so its log is its own. Its single-instance token is
+ * there too, and the launch makes it name a running process, as when a person has Bloom open: the
+ * e2e Blooms take no token (they run with --automation), so without this the download would go the
+ * way it goes when no other Bloom runs. Give the uploaded book a title of its own and delete the
+ * collection after the test, also when this throws: by then the download may have made it.
+ */
+export async function launchBloomOnBookOrder(
+    bookOrder: string,
+    collectionParent: string,
+): Promise<ILaunchedDownloadingBloom> {
+    const tempRoot = canonicalPath(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-download-")),
+    );
+    const userSettingsDir = Path.join(tempRoot, "user-settings");
+    const tempDir = Path.join(tempRoot, "temp");
+    fs.mkdirSync(userSettingsDir);
+    fs.mkdirSync(tempDir);
+    writeTakenSingleInstanceToken(tempDir);
+
+    let running: IRunningBloom | undefined;
+    // Tear down even if the run is aborted before the test's own teardown runs.
+    const cleanUpOnExit = () => {
+        if (running) killProcessTree(running.pids);
+        removeTempRoot(tempRoot);
+    };
+    process.once("exit", cleanUpOnExit);
+
+    let collectionDir: string | undefined;
+    try {
+        running = await startBloomOn(
+            { bookOrder, collectionParent },
+            userSettingsDir,
+            LAUNCH_DEADLINE_MS,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            tempDir,
+        );
+        collectionDir = (
+            await readInstanceInfo(running.httpPort, slowed(10000))
+        )?.editableCollectionFolder;
+        if (!collectionDir)
+            throw new Error(
+                `The Bloom started on ${bookOrder} stopped saying which collection it serves.`,
+            );
+    } catch (error) {
+        if (running) await killAndWaitForBloomToExit(running).catch(() => {});
+        process.removeListener("exit", cleanUpOnExit);
+        removeTempRoot(tempRoot);
+        throw error;
+    }
+
+    return {
+        httpPort: running.httpPort,
+        cdpPort: running.cdpPort,
+        bloomPid: running.servingPid,
+        userSettingsDir,
+        collectionDir,
+        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        takeNonFatalProblems: () => running!.takeNonFatalProblems(),
+        stop: async () => {
+            await killAndWaitForBloomToExit(running!);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
+            process.removeListener("exit", cleanUpOnExit);
+        },
+    };
+}
+
+/** A Bloom launched on a bloom:// book order for reading while no other Bloom was open. */
+export interface ILaunchedReadingBloom {
+    /** The HTTP port that Bloom serves on. */
+    httpPort: number;
+    /** The port that Bloom's browser answers CDP on. */
+    cdpPort: number;
+    /** The process id of the Bloom that serves the collection. */
+    bloomPid: number;
+    /** Every piece of text in the "Download complete" box, or undefined when Bloom showed none. */
+    completeMessage: string[] | undefined;
+    /** The log that this Bloom keeps, in a temp folder of its own. */
+    logPath: string;
+    /** See ILaunchedBloom.takeNonFatalProblems. */
+    takeNonFatalProblems: () => string[];
+    /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
+    stop: () => Promise<void>;
+}
+
+/**
+ * Launch Bloom on a bloom:// book order for reading (no forEdit) while no other Bloom is open, as
+ * Windows does when a person whose Bloom is closed clicks Bloom Library's "Download into Bloom".
+ * Close the "Download complete" box with its OK button, and return once Bloom serves
+ * `collectionDir`, which must be the most recent collection in the user.config in
+ * `userSettingsDir`: Bloom reopens that collection after the download (Program.Main, the
+ * IsBloomBookOrder branch), as for any launch that names no collection.
+ *
+ * Bloom takes a book order only as its sole argument, after it has removed the arguments that
+ * every e2e launch adds (Program.ParseStartupPortArguments). This Bloom gets a temp folder of its
+ * own, so its log is its own, and the single-instance token that it finds there is free, as when no
+ * Bloom is open. The download goes into the "Books from BloomLibrary.org" collection in Bloom's
+ * per-user data (BookDownload.DownloadFolder), so `environment` must move that folder away from
+ * the person's own, such as by setting USERPROFILE to a folder of the test's. No Bloom may have
+ * `collectionDir` open meanwhile: call this inside a restart's callback.
+ */
+export async function launchBloomOnReadingOrder(
+    bookOrder: string,
+    collectionDir: string,
+    userSettingsDir: string,
+    environment: Record<string, string>,
+): Promise<ILaunchedReadingBloom> {
+    const tempRoot = canonicalPath(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-reading-order-")),
+    );
+    const tempDir = Path.join(tempRoot, "temp");
+    fs.mkdirSync(tempDir);
+
+    let running: IRunningBloom | undefined;
+    // Tear down even if the run is aborted before the test's own teardown runs.
+    const cleanUpOnExit = () => {
+        if (running) killProcessTree(running.pids);
+        removeTempRoot(tempRoot);
+    };
+    process.once("exit", cleanUpOnExit);
+
+    try {
+        running = await startBloomOn(
+            { readingOrder: bookOrder, collectionDir },
+            userSettingsDir,
+            LAUNCH_DEADLINE_MS,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            environment,
+            tempDir,
+        );
+    } catch (error) {
+        process.removeListener("exit", cleanUpOnExit);
+        removeTempRoot(tempRoot);
+        throw error;
+    }
+
+    return {
+        httpPort: running.httpPort,
+        cdpPort: running.cdpPort,
+        bloomPid: running.servingPid,
+        completeMessage: running.downloadCompleteMessage,
+        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        takeNonFatalProblems: () => running!.takeNonFatalProblems(),
+        stop: async () => {
+            await killAndWaitForBloomToExit(running!);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
+            process.removeListener("exit", cleanUpOnExit);
+        },
+    };
+}
+
+/** What a Bloom started on a bloom:// book order for reading did, as IDownloadsWhileBloomRuns.download saw it. */
+export interface IReadingDownload {
+    /** Every piece of text in the "Download complete" box, or undefined when Bloom showed none. */
+    completeMessage: string[] | undefined;
+    /**
+     * The exit code of the Bloom started on the order, or undefined when it was still running a
+     * minute after its "Download complete" box closed (or after it showed no box).
+     */
+    exitCode: number | null | undefined;
+    /**
+     * Whether that Bloom ever answered on Bloom's HTTP ports, as a Bloom does that goes on to open
+     * its main window or the Choose Collection dialog.
+     */
+    served: boolean;
+}
+
+/** Downloads of books for reading, started one after another while a Bloom is open. */
+export interface IDownloadsWhileBloomRuns {
+    /**
+     * Start Bloom on a bloom:// book order for reading (no forEdit), as Bloom Library's "Download
+     * into Bloom" button does through the system browser. Close the "Download complete" box that it
+     * shows with its OK button, wait for it to exit, and say what it did. The Bloom is killed if it
+     * is still running when this returns.
+     */
+    download: (bookOrder: string) => Promise<IReadingDownload>;
+    /** Delete the temp folder that the downloads shared. */
+    dispose: () => Promise<void>;
+}
+
+/**
+ * Get ready to download books for reading while the Bloom `runningBloom` is open, as a person does
+ * who clicks "Download into Bloom" on one book after another.
+ *
+ * Every download runs in one temp folder, whose single-instance token names `runningBloom`'s
+ * process, as on a person's machine, where the e2e Blooms take no token. The token is written once,
+ * so a download whose Bloom removed it on its way out would let the next download's Bloom take it
+ * and open a window. The downloads share one user-settings folder too, which is how Bloom's HTTP
+ * ports would tell their Bloom apart if it went on to open a window.
+ *
+ * A reading download goes into the "Books from BloomLibrary.org" collection in Bloom's per-user
+ * data (BookDownload.DownloadFolder), so `environment` must move that folder away from the
+ * person's own, such as by setting USERPROFILE to a folder of the test's.
+ */
+export function prepareDownloadsWhileBloomRuns(
+    runningBloom: { bloomPid: number },
+    environment: Record<string, string>,
+): IDownloadsWhileBloomRuns {
+    const exe = findBloomExe();
+    const tempRoot = canonicalPath(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-reading-download-")),
+    );
+    const userSettingsDir = Path.join(tempRoot, "user-settings");
+    const tempDir = Path.join(tempRoot, "temp");
+    fs.mkdirSync(userSettingsDir);
+    fs.mkdirSync(tempDir);
+    writeTakenSingleInstanceToken(tempDir, {
+        pid: runningBloom.bloomPid,
+        processName: Path.parse(exe).name,
+    });
+
+    const env = environmentForBloom();
+    for (const [name, value] of Object.entries(environment)) {
+        for (const existing of Object.keys(env))
+            if (existing.toUpperCase() === name.toUpperCase())
+                delete env[existing];
+        env[name] = value;
+    }
+    env.TEMP = tempDir;
+    env.TMP = tempDir;
+
+    /** The Bloom of the download under way, killed if the run ends while it runs. */
+    let runningPid: number | undefined;
+    const cleanUpOnExit = () => {
+        if (runningPid !== undefined) killProcessTree([runningPid]);
+        removeTempRoot(tempRoot);
+    };
+    process.once("exit", cleanUpOnExit);
+
+    const download = async (bookOrder: string): Promise<IReadingDownload> => {
+        // Bloom takes a book order only as its sole argument, after it has removed the arguments
+        // that every e2e launch adds (Program.ParseStartupPortArguments).
+        const args = [bookOrder, "--e2e", "--automation"];
+        if (launchWithDontDisturb()) args.push("--dont-disturb");
+        args.push("--user-settings-folder", userSettingsDir);
+        // Run in the temp folder, so that any relative path Bloom ends up with stays in it.
+        const bloomProcess = execFile(exe, args, { env, cwd: tempRoot });
+        const pid = bloomProcess.pid;
+        if (pid === undefined)
+            throw new Error(`Could not start Bloom on ${bookOrder}.`);
+        runningPid = pid;
+        let exited = false;
+        let exitCode: number | null | undefined;
+        bloomProcess.on("exit", (code) => {
+            exited = true;
+            exitCode = code;
+        });
+
+        // Watch Bloom's HTTP ports for this Bloom, by its user-settings folder, until it exits.
+        let served = false;
+        let watching = true;
+        const watchPorts = (async () => {
+            while (watching && !exited) {
+                for (const httpPort of CANDIDATE_PORTS) {
+                    const info = await readInstanceInfo(httpPort, slowed(2000));
+                    if (
+                        info?.userSettingsFolder &&
+                        samePath(info.userSettingsFolder, userSettingsDir)
+                    )
+                        served = true;
+                }
+                await delay(1000);
+            }
+        })();
+
+        try {
+            // The download itself can take a while on a slow line; the box comes once it is done.
+            // Look for it a few seconds at a time, so that a Bloom that exits without it is not
+            // waited on.
+            const boxDeadline = Date.now() + slowed(180000);
+            let box: Awaited<ReturnType<typeof readAndCloseMessageBox>>;
+            while (!box && !exited && Date.now() < boxDeadline)
+                box = await readAndCloseMessageBox(
+                    pid,
+                    "Download complete",
+                    slowed(5000),
+                );
+            const exitDeadline = Date.now() + slowed(60000);
+            while (!exited && Date.now() < exitDeadline) await delay(250);
+            // Let the port watch finish its last pass, so that a reply it was still waiting for
+            // counts.
+            watching = false;
+            await watchPorts;
+            return { completeMessage: box?.texts, exitCode, served };
+        } finally {
+            watching = false;
+            await watchPorts;
+            killProcessTree([pid]);
+            runningPid = undefined;
+        }
+    };
+
+    return {
+        download,
+        dispose: async () => {
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
+            process.removeListener("exit", cleanUpOnExit);
+        },
+    };
 }
 
 /**
