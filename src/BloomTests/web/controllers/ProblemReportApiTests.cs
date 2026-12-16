@@ -234,5 +234,131 @@ namespace BloomTests.web.controllers
         }
 
         #endregion
+
+        #region A report that could not be sent -- BL-17517
+
+        /// <summary>
+        /// When a collection fails to load and the user presses Report, Bloom calls
+        /// SendReportWithoutUI with the .bloomCollection file. If the report cannot be sent, Bloom
+        /// makes a zip for the user to email, and that zip needs the file that the report is about.
+        /// </summary>
+        [Test]
+        public void SendReportWithoutUI_CannotSubmit_ZipToEmailHasAdditionalFile()
+        {
+            var zipPath = SendReportThatCannotBeSubmitted(out _);
+
+            Assert.That(
+                GetFileNamesInZip(zipPath),
+                Does.Contain(kCollectionFileName),
+                "The zip to email should hold the file that the report is about."
+            );
+        }
+
+        [Test]
+        public void SendReportWithoutUI_CannotSubmit_TellsUserWhereTheZipIs()
+        {
+            var zipPath = SendReportThatCannotBeSubmitted(out var messageToUser);
+
+            Assert.That(messageToUser, Does.Contain(System.IO.Path.GetFileName(zipPath)));
+        }
+
+        private const string kCollectionFileName = "Broken Collection.bloomCollection";
+        private readonly List<string> _zipsToDelete = new List<string>();
+
+        [TearDown]
+        public void DeleteReportZips()
+        {
+            _zipsToDelete.ForEach(SIL.IO.RobustFile.Delete);
+            _zipsToDelete.Clear();
+        }
+
+        /// <summary>
+        /// Sends a report about a collection file to a YouTrack project that does not exist, which
+        /// fails before any issue is made, whether or not this computer is online.
+        /// </summary>
+        /// <returns>the path of the zip that Bloom made for emailing</returns>
+        private string SendReportThatCannotBeSubmitted(out string messageToUser)
+        {
+            var originalProjectKey = ProblemReportApi.YouTrackProjectKey;
+            var originalOkToInteract = SIL.Reporting.ErrorReport.IsOkToInteractWithUser;
+            var originalListeners = System
+                .Diagnostics.Trace.Listeners.Cast<System.Diagnostics.TraceListener>()
+                .ToArray();
+            var zipsBefore = GetReportZips();
+            using (var folder = new SIL.TestUtilities.TemporaryFolder("UnsentProblemReport"))
+            {
+                var collectionPath = folder.Combine(kCollectionFileName);
+                SIL.IO.RobustFile.WriteAllText(collectionPath, "<Collection");
+                try
+                {
+                    ProblemReportApi.YouTrackProjectKey = "NO-SUCH-PROJECT";
+                    // Makes NotifyUserOfProblem throw its message instead of showing it.
+                    SIL.Reporting.ErrorReport.IsOkToInteractWithUser = false;
+                    // A Debug build calls Debug.Fail when a report cannot be submitted.
+                    System.Diagnostics.Trace.Listeners.Clear();
+
+                    var api = new ProblemReportApi(new BookSelection());
+                    messageToUser = Assert
+                        .Catch(() =>
+                            api.SendReportWithoutUI(
+                                "nonfatal",
+                                new ApplicationException("fake exception"),
+                                "Bloom had a problem loading the collection",
+                                "",
+                                new[] { collectionPath }
+                            )
+                        )
+                        .Message;
+                }
+                finally
+                {
+                    System.Diagnostics.Trace.Listeners.AddRange(originalListeners);
+                    SIL.Reporting.ErrorReport.IsOkToInteractWithUser = originalOkToInteract;
+                    ProblemReportApi.YouTrackProjectKey = originalProjectKey;
+                }
+            }
+
+            var newZips = GetReportZips().Except(zipsBefore).ToList();
+            _zipsToDelete.AddRange(newZips);
+            Assert.That(
+                messageToUser,
+                Does.StartWith("Failed to report issue"),
+                "Setup failed: the report should not have been submitted."
+            );
+            Assert.That(newZips, Has.Count.EqualTo(1), "Bloom should make one zip for emailing.");
+            return newZips[0];
+        }
+
+        private static string[] GetReportZips() =>
+            System.IO.Directory.GetFiles(System.IO.Path.GetTempPath(), "Report *.zip");
+
+        /// <summary>
+        /// The names of the files in a zip, and in any zip inside it.
+        /// </summary>
+        private static List<string> GetFileNamesInZip(string zipPath)
+        {
+            using (var stream = SIL.IO.RobustFile.OpenRead(zipPath))
+                return GetFileNamesInZip(stream);
+        }
+
+        private static List<string> GetFileNamesInZip(System.IO.Stream zipStream)
+        {
+            var names = new List<string>();
+            using (var zip = new System.IO.Compression.ZipArchive(zipStream))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    names.Add(entry.Name);
+                    if (entry.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using (var inner = entry.Open())
+                            names.AddRange(GetFileNamesInZip(inner));
+                    }
+                }
+            }
+            return names;
+        }
+
+        #endregion
     }
 }
