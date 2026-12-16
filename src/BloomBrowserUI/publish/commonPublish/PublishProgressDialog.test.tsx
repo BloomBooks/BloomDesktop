@@ -31,9 +31,20 @@ const licensingMessage =
 // Holds the dialog's state as a publish screen does (ReaderPublishScreen, for one): the dialog
 // starts out hidden in Done, and the task's answer asks the dialog to close unless it has
 // something to show.
-const Screen: React.FunctionComponent = () => {
+//
+// With errorAsAnswerIsTakenIn, an Error comes in the moment that the screen has taken in the
+// task's answer: the screen has rendered with closePending set, and the dialog's effect that acts
+// on it has not run yet. A layout effect runs in that gap. On a busy machine a websocket message
+// can land there.
+const Screen: React.FunctionComponent<{ errorAsAnswerIsTakenIn?: boolean }> = (
+    props,
+) => {
     const [progressState, setProgressState] = useState(ProgressState.Done);
     const [closePending, setClosePending] = useState(false);
+    React.useLayoutEffect(() => {
+        if (props.errorAsAnswerIsTakenIn && closePending)
+            mockProgressMessage("Error", licensingMessage);
+    }, [closePending, props.errorAsAnswerIsTakenIn]);
     return (
         <PublishProgressDialog
             heading="Creating Digital Book"
@@ -50,14 +61,25 @@ const Screen: React.FunctionComponent = () => {
 
 let container: HTMLDivElement;
 
+async function mountScreen(errorAsAnswerIsTakenIn = false) {
+    await act(async () => {
+        renderRoot(
+            <Screen errorAsAnswerIsTakenIn={errorAsAnswerIsTakenIn} />,
+            container,
+        );
+    });
+}
+function mockProgressMessage(progressKind: string, message: string) {
+    WebSocketManager.mockSend(context, {
+        clientContext: context,
+        id: "message",
+        progressKind,
+        message,
+    });
+}
 async function sendMessage(progressKind: string, message: string) {
     await act(async () => {
-        WebSocketManager.mockSend(context, {
-            clientContext: context,
-            id: "message",
-            progressKind,
-            message,
-        });
+        mockProgressMessage(progressKind, message);
     });
 }
 async function giveTaskAnswer() {
@@ -75,16 +97,13 @@ function messagesShown() {
     return document.body.querySelector(".progress-messages")?.textContent;
 }
 
-beforeEach(async () => {
+beforeEach(() => {
     answerTask = undefined;
     vi.spyOn(WebSocketManager, "notifyReady").mockImplementation(
         (_context, onReady) => onReady(),
     );
     container = document.createElement("div");
     document.body.appendChild(container);
-    await act(async () => {
-        renderRoot(<Screen />, container);
-    });
 });
 
 afterEach(() => {
@@ -95,6 +114,7 @@ afterEach(() => {
 
 describe("PublishProgressDialog", () => {
     it("shows an error with its Close button when the error comes before the task's answer", async () => {
+        await mountScreen();
         await sendMessage("Error", licensingMessage);
         await giveTaskAnswer();
 
@@ -108,6 +128,7 @@ describe("PublishProgressDialog", () => {
     it.each(["Error", "Warning"])(
         "shows a %s with its Close button when it comes after the task's answer",
         async (progressKind) => {
+            await mountScreen();
             await giveTaskAnswer();
             expect(
                 closeButton(),
@@ -124,6 +145,17 @@ describe("PublishProgressDialog", () => {
         },
     );
 
+    it("shows an error with its Close button when the error comes as the screen takes in the task's answer", async () => {
+        await mountScreen(true);
+        await giveTaskAnswer();
+
+        expect(
+            closeButton(),
+            "the dialog closed and never showed the error that came as the screen took in the task's answer",
+        ).toBeDefined();
+        expect(messagesShown()).toContain(licensingMessage);
+    });
+
     // A Note can come after the user stopped publishing over USB, when the copy finishes.
     it.each([
         ["Progress", "Preparing Preview"],
@@ -131,6 +163,7 @@ describe("PublishProgressDialog", () => {
     ])(
         "stays closed when a %s comes after the task's answer",
         async (progressKind, message) => {
+            await mountScreen();
             await giveTaskAnswer();
             await sendMessage(progressKind, message);
 
