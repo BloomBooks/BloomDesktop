@@ -1082,9 +1082,11 @@ namespace Bloom.web.controllers
         private static string[] GetCollectionLanguages(string collectionFolder)
         {
             var indexPath = Path.Combine(collectionFolder, "index.txt");
-            var header = RobustFile.Exists(indexPath)
-                ? RobustFile.ReadAllLines(indexPath).FirstOrDefault() ?? ""
-                : "";
+            if (!RobustFile.Exists(indexPath))
+                return new[] { "en" };
+            // The rest of the file can be several megabytes, so read only the header.
+            using var reader = RobustFile.OpenText(indexPath);
+            var header = reader.ReadLine() ?? "";
             // Language columns are headed by an ISO 639 code, of 2 or 3 letters. The instructions
             // for making a collection (https://github.com/sillsdev/image-collection-starter)
             // promise that columns with longer headings, such as "artist", are ignored.
