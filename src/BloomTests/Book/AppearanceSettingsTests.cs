@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Dynamic;
 using System.IO;
 using System.Linq;
+using Bloom;
 using Bloom.Book;
 using BloomTemp;
 using Newtonsoft.Json;
@@ -32,6 +33,37 @@ namespace BloomTests.Book
                 ((IDictionary<string, object>)appearance.TestOnlyPropertiesAccess).Keys,
                 Does.Not.Contain("marginBox-border-color")
             );
+        }
+
+        // coverIsImage is a legacy field that BookStorage.MigrateToLevel14CoverIsImageToCustomLayout
+        // removes, so this version of Bloom knows it; a field that no version of Bloom has is
+        // still reported. (BL-17500)
+        [TestCase("coverIsImage", false)]
+        [TestCase("noSuchAppearanceField", true)]
+        public void GetCssOwnPropsDeclaration_ReportsOnlyFieldsThatThisBloomDoesNotKnow(
+            string field,
+            bool expectReport
+        )
+        {
+            var appearance = new AppearanceSettings();
+            appearance.UpdateFromJson("{\"" + field + "\":true}");
+            Assert.That(
+                ((IDictionary<string, object>)appearance.TestOnlyPropertiesAccess).Keys,
+                Does.Contain(field),
+                "Sanity check: the field should be among the appearance properties"
+            );
+            NonFatalProblem.LastNonFatalProblemReported = null;
+
+            var css = appearance.GetCssOwnPropsDeclaration();
+
+            Assert.That(css, Does.Not.Contain(field));
+            if (expectReport)
+                Assert.That(
+                    NonFatalProblem.LastNonFatalProblemReported,
+                    Does.Contain("Unexpected field " + field)
+                );
+            else
+                Assert.That(NonFatalProblem.LastNonFatalProblemReported, Is.Null);
         }
 
         [Test]
@@ -365,6 +397,74 @@ namespace BloomTests.Book
             Assert.That(css, Does.Contain("--pageNumber-outline-color: #FFFFFF;"));
         }
 
+        [TestCase("left", "right", true)]
+        [TestCase("automatic", "center", true)]
+        [TestCase("left", "hidden", false)]
+        [TestCase("hidden", "automatic", false)]
+        public void PropertiesThatPlaceThingsOnThePage_PageNumberPosition_ChangesOnlyWhenShownOrHidden(
+            string before,
+            string after,
+            bool expectSame
+        )
+        {
+            AppearanceSettings Make(string position)
+            {
+                var settings = new AppearanceSettings();
+                settings.UpdateFromJson(
+                    $@"{{""cssThemeName"": ""default"", ""pageNumber-position"": ""{position}""}}"
+                );
+                return settings;
+            }
+
+            var first = Make(before);
+            var second = Make(after);
+            Assert.That(
+                first.GetStringPropertyValueOrDefault("pageNumber-position", ""),
+                Is.EqualTo(before),
+                "SANITY: the settings should hold the position we gave"
+            );
+            Assert.That(
+                first.PropertiesThatPlaceThingsOnThePage
+                    == second.PropertiesThatPlaceThingsOnThePage,
+                Is.EqualTo(expectSame)
+            );
+        }
+
+        [Test]
+        public void PropertiesThatPlaceThingsOnThePage_NewColor_DoesNotChange()
+        {
+            var first = new AppearanceSettings();
+            first.UpdateFromJson(
+                @"{""cssThemeName"": ""default"", ""cover-background-color"": ""#123456""}"
+            );
+            var second = new AppearanceSettings();
+            second.UpdateFromJson(
+                @"{""cssThemeName"": ""default"", ""cover-background-color"": ""#654321""}"
+            );
+            Assert.That(
+                first.GetStringPropertyValueOrDefault("cover-background-color", ""),
+                Is.EqualTo("#123456"),
+                "SANITY: the settings should hold the color we gave"
+            );
+            Assert.That(
+                first.PropertiesThatPlaceThingsOnThePage,
+                Is.EqualTo(second.PropertiesThatPlaceThingsOnThePage)
+            );
+        }
+
+        [Test]
+        public void PropertiesThatPlaceThingsOnThePage_NewTheme_Changes()
+        {
+            var first = new AppearanceSettings();
+            first.UpdateFromJson(@"{""cssThemeName"": ""default""}");
+            var second = new AppearanceSettings();
+            second.UpdateFromJson(@"{""cssThemeName"": ""zero-margin-ebook""}");
+            Assert.That(
+                first.PropertiesThatPlaceThingsOnThePage,
+                Is.Not.EqualTo(second.PropertiesThatPlaceThingsOnThePage)
+            );
+        }
+
         [TestCase(@"""pageNumber-position"": ""automatic""", true)]
         [TestCase(@"""pageNumber-position"": ""left""", true)]
         [TestCase(@"""pageNumber-position"": ""center""", true)]
@@ -405,7 +505,7 @@ namespace BloomTests.Book
             "calc(var(--pageNumber-side-left-inset, var(--page-margin-left)) + var(--pageNumber-full-bleed-extra-margin, 0px) + var(--pageNumber-forced-side-extra-margin, 0px))",
             "deliberately-invalid"
         )]
-        [TestCase(@"""pageNumber-position"": ""center""", "50%", "50%")]
+        [TestCase(@"""pageNumber-position"": ""center""", "0", "0")]
         [TestCase(
             @"""pageNumber-position"": ""right""",
             "deliberately-invalid",

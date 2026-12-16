@@ -21,6 +21,7 @@ import {
     readImageFileSize,
 } from "../helpers/images";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "paste-image-keeps-source", languages: ["en"] },
@@ -35,7 +36,7 @@ test("pasting a large picture copied in File Explorer does not delete the origin
     page,
     step,
 }, testInfo) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     // The picture has a folder to itself, outside the collection, as a person's own photo does.
     const sourceFolder = testInfo.outputPath("pictures to copy");
     const source = Path.join(sourceFolder, SOURCE_NAME);

@@ -248,6 +248,100 @@ describe("keepTypingWhenCkEditorLoads", () => {
         expect(selection.focusOffset).toBe(box.childNodes.length);
     });
 
+    /**
+     * Start an input method's composition at offset `at` of `node`, as a browser does: the
+     * composition starts at the caret, then its letters go in there, and the caret ends at
+     * `caretAfter` within them. In a text node the letters go into its text; in an element (an
+     * empty paragraph) the browser makes a new text node for them. Returns the text holding them.
+     */
+    function composeIn(
+        box: HTMLElement,
+        node: Node,
+        at: number,
+        letters: string,
+        caretAfter: number,
+    ): Text {
+        putCaret(node, at);
+        box.dispatchEvent(
+            new CompositionEvent("compositionstart", { data: "" }),
+        );
+        let text: Text;
+        let lettersStart: number;
+        if (node.nodeType === Node.TEXT_NODE) {
+            text = node as Text;
+            text.insertData(at, letters);
+            lettersStart = at;
+        } else {
+            text = document.createTextNode(letters);
+            node.insertBefore(text, node.childNodes[at] ?? null);
+            lettersStart = 0;
+        }
+        box.dispatchEvent(
+            new CompositionEvent("compositionupdate", { data: letters }),
+        );
+        putCaret(text, lettersStart + caretAfter);
+        return text;
+    }
+
+    it.each([
+        { where: "at its end", caretAfter: 3 },
+        { where: "moved inside it", caretAfter: 1 },
+        { where: "moved to its start", caretAfter: 0 },
+    ])(
+        "leaves out the letters of a word still being composed, with the caret $where, and puts the caret where they began",
+        ({ caretAfter }) => {
+            const box = makeBox("<p>a</p>");
+            const editor = new FakeInlineEditor(box);
+            keepTypingWhenCkEditorLoads(editor, box);
+            // "FIR" already in the box just before the composition, so that committed text
+            // matching it beside the caret is not mistaken for it.
+            box.innerHTML = "<p>FIRwords</p>";
+            const text = box.firstChild!.firstChild as Text;
+            // An input method composing "FIR" before "words": the letters are in the box.
+            composeIn(box, text, 3, "FIR", caretAfter);
+            expect(box.innerHTML, "test setup").toBe("<p>FIRFIRwords</p>");
+            editor.fire("loaded");
+            expect(box.innerHTML).toBe("<p>FIRwords</p>");
+            const selection = window.getSelection()!;
+            expect(selection.focusNode).toBe(box.firstChild!.firstChild);
+            expect(selection.focusOffset).toBe(3);
+            expect(markerLeft()).toBe(false);
+        },
+    );
+
+    it("keeps the letters of a word whose composition has ended", () => {
+        const box = makeBox("<p>a</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        box.innerHTML = "<p>words</p>";
+        const text = box.firstChild!.firstChild as Text;
+        composeIn(box, text, 0, "FIR", 3);
+        // The person chooses "FIRST": it replaces the letters shown, and the composition ends.
+        text.replaceData(0, 3, "FIRST");
+        box.dispatchEvent(
+            new CompositionEvent("compositionend", { data: "FIRST" }),
+        );
+        putCaret(text, 5);
+        editor.fire("loaded");
+        expect(box.innerHTML).toBe("<p>FIRSTwords</p>");
+        expect(window.getSelection()!.focusOffset).toBe(5);
+    });
+
+    it("leaves out the letters of a word being composed in an empty paragraph, where the browser makes a text node for them", () => {
+        const box = makeBox("<p>a</p>");
+        const editor = new FakeInlineEditor(box);
+        keepTypingWhenCkEditorLoads(editor, box);
+        box.innerHTML = "<p>a</p><p><br></p>";
+        composeIn(box, box.childNodes[1], 0, "FIR", 3);
+        expect(box.innerHTML, "test setup").toBe("<p>a</p><p>FIR<br></p>");
+        editor.fire("loaded");
+        expect(box.innerHTML).toBe("<p>a</p><p><br></p>");
+        const selection = window.getSelection()!;
+        expect(selection.focusNode).toBe(box.childNodes[1]);
+        expect(selection.focusOffset).toBe(0);
+        expect(markerLeft()).toBe(false);
+    });
+
     it("leaves the selection alone when the caret was not in the box", () => {
         const box = makeBox("<p>a</p>");
         const elsewhere = makeBox("<p>elsewhere</p>");

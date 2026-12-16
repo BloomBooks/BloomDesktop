@@ -12,6 +12,7 @@
 // for a while: the dialog is raised by a click, and the click returns before React has rendered.
 
 import { expect, type Frame, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 /** The body of the open subscription dialog. Absent when it is shut. */
 const DIALOG = '[data-testid="requires-subscription-dialog"]';
@@ -50,7 +51,7 @@ export async function waitForSubscriptionDialog(
 ): Promise<void> {
     await expect
         .poll(() => isSubscriptionDialogShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${what} should have opened the dialog that says what subscription this feature needs.`,
         })
         .toBe(true);
@@ -88,10 +89,10 @@ export async function closeSubscriptionDialog(page: Page): Promise<void> {
     await frame
         .locator(DIALOG)
         .getByRole("button", { name: "Close" })
-        .click({ timeout: 15000 });
+        .click({ timeout: slowed(15000) });
     await expect
         .poll(() => isSubscriptionDialogShowing(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: "The subscription dialog never closed.",
         })
         .toBe(false);

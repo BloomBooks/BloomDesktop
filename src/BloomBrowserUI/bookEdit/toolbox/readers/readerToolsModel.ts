@@ -20,6 +20,7 @@ import {
 } from "./libSynphony/synphony_lib";
 import ReadersSynphonyWrapper from "./ReadersSynphonyWrapper";
 import {
+    clearWordCache,
     DataGPC,
     DataWord,
     TextFragment,
@@ -41,7 +42,7 @@ import {
     allPromiseSettled,
     setTimeoutPromise,
 } from "../../../utils/asyncUtils";
-import { updateReaderNumbersOnCurrentPage } from "./readerToolPageState";
+import { applyBookReaderStateToPage } from "./bookReaderKinds";
 import { isToolboxUiMounted } from "../toolboxState";
 
 const SortType = {
@@ -136,6 +137,8 @@ export class ReaderToolsModel {
     public texts: string[] = [];
     public setupType: string = "";
     public fontName: string = "";
+    // The language's "Font size when displayed in tools", in points; 0 for Auto.
+    public toolFontSizeInPoints: number = 0;
     public directoryWatcher: DirectoryWatcher | undefined;
     public maxAllowedWords: number = 10000;
     public refreshFuncLeveled?: () => void;
@@ -195,6 +198,7 @@ export class ReaderToolsModel {
         this.texts = [];
         this.setupType = "";
         this.fontName = "";
+        this.toolFontSizeInPoints = 0;
         this.directoryWatcher = undefined;
         this.maxAllowedWords = 10000;
         this.pageIDToText = [];
@@ -275,7 +279,7 @@ export class ReaderToolsModel {
         this.stageNumber = stage;
         this.hasBeenGivenAPhase = true;
         this.updateStageNumberIfNeeded(); // May change the stage number
-        updateReaderNumbersOnCurrentPage(this.levelNumber, this.stageNumber);
+        applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
 
         return setTimeoutPromise(async () => {
             if (this.stageNumber === stage) {
@@ -350,7 +354,7 @@ export class ReaderToolsModel {
         this.hasBeenGivenAPhase = true;
         this.updateLevelNumberIfNeeded(); // May change the level number
         // A branding stylesheet draws its grade from these attributes on the page body.
-        updateReaderNumbersOnCurrentPage(this.levelNumber, this.stageNumber);
+        applyBookReaderStateToPage(this.levelNumber, this.stageNumber);
         if (!skipSave) {
             this.saveState();
             // When we're actually changing the level is the only time we want
@@ -1567,6 +1571,10 @@ export class ReaderToolsModel {
         // add words to the word list
         ReadersSynphonyWrapper.addWords(this.allWords);
         theOneLibSynphony.processVocabularyGroups();
+        // The word cache answers by the graphemes asked about, not by the word list. A question
+        // asked while the list was being reloaded, and so empty, would otherwise keep getting
+        // its empty answer until someone asked about other graphemes. (BL-17314)
+        clearWordCache();
     }
 
     /**
