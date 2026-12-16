@@ -94,6 +94,11 @@ const kReferenceBooks: INewReferenceBook[] = [
         name: "comic",
         purpose: "a comic with speech bubbles over pictures, made in Bloom 6.0",
     },
+    {
+        bloomLibraryId: "w80qedFNS8",
+        name: "gradient-bubbles",
+        purpose: "a motion comic whose speech bubbles have gradient fills",
+    },
 ];
 
 test("add books from Bloom Library to the reference books", async ({
