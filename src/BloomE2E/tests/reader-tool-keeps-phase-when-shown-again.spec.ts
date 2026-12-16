@@ -5,9 +5,11 @@
 // stage or level the book had when the page loaded, and saves that over the person's choice.
 
 import { expect, test } from "../fixtures/bloomTest";
-import { makeBookFromTemplate } from "../helpers/bookMaking";
+import { editBook, makeBookFromTemplate } from "../helpers/bookMaking";
 import { useKnownReaderStages } from "../helpers/readerSetup";
 import {
+    expandReaderTool,
+    expectReaderToolToShow,
     getReaderPhase,
     getReaderPhaseCount,
     getSavedReaderPhase,
@@ -16,7 +18,11 @@ import {
     setReaderPhase,
     waitForReaderToolToRestore,
 } from "../helpers/readerTools";
-import { hideToolbox, showToolbox } from "../helpers/toolbox";
+import {
+    enableToolForBook,
+    hideToolbox,
+    showToolbox,
+} from "../helpers/toolbox";
 
 test.use({
     collectionSpec: {
@@ -67,3 +73,45 @@ for (const tool of ["leveledReader", "decodableReader"] as ReaderTool[]) {
         ).toBe(target);
     });
 }
+
+// The two reader tools share one model, and only the running tool's restore puts this book's value
+// in it. Here the Leveled Reader starts in a book that has a Decodable Reader stage saved, while the
+// model is still on its first stage (opening a book starts the toolbox afresh); it must not save
+// that stage as this book's, or the Decodable Reader, started next on the same page, restores it
+// (BL-17486).
+test("starting the Leveled Reader leaves the book's Decodable Reader stage alone (BL-17486)", async ({
+    page,
+}) => {
+    const bothTools = await makeBasicBookWithReaderTool(
+        page,
+        "decodableReader",
+    );
+    await setReaderPhase(page, "decodableReader", 2);
+    await enableToolForBook(page, bothTools, "leveledReader");
+    // Leaves the Leveled Reader as the tool the book opens with.
+    await expandReaderTool(page, "leveledReader");
+    await waitForReaderToolToRestore(page, "leveledReader", bothTools);
+
+    // Any other book, so that the next one opens with the toolbox started afresh.
+    await makeBookFromTemplate(page, "Basic Book");
+
+    await editBook(page, bothTools);
+    await expandReaderTool(page, "leveledReader");
+    await waitForReaderToolToRestore(page, "leveledReader", bothTools);
+    expect(
+        await getSavedReaderPhase(bothTools, "decodableReader"),
+        "Starting the Leveled Reader should not have saved another stage over the book's stage 2.",
+    ).toBe(2);
+
+    await expandReaderTool(page, "decodableReader");
+    await expectReaderToolToShow(
+        page,
+        "decodableReader",
+        2,
+        "The Decodable Reader should show the book's own stage, 2.",
+    );
+    expect(
+        await getSavedReaderPhase(bothTools, "decodableReader"),
+        "The book should still have stage 2 saved.",
+    ).toBe(2);
+});
