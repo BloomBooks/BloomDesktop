@@ -449,6 +449,14 @@ export default class AudioRecording implements IAudioRecorder {
         );
     }
 
+    // True for a text box that mustTreatAsSentenceMode, but whose saved mode is TextBox.
+    private isSentenceBoxSavedAsTextBox(textBox: Element): boolean {
+        return (
+            textBox.getAttribute("data-audiorecordingmode") ===
+                RecordingMode.TextBox && this.mustTreatAsSentenceMode(textBox)
+        );
+    }
+
     // Typecast from string to AudioRecordingMode.
     public static getAudioRecordingModeFromString(
         audioRecordingModeStr: string | null,
@@ -2585,11 +2593,7 @@ export default class AudioRecording implements IAudioRecorder {
             recordingMode !== RecordingMode.Unknown,
             "AudioRecordingMode should not be set to Unknown",
         );
-        if (
-            element.getAttribute("data-audiorecordingmode") ===
-                RecordingMode.TextBox &&
-            this.mustTreatAsSentenceMode(element)
-        ) {
+        if (this.isSentenceBoxSavedAsTextBox(element)) {
             // Keep the saved mode. When Bloom 4.5 split a whole-text-box recording into one per
             // sentence, it kept the original, which Bloom deletes as unused once the saved mode is
             // not TextBox.
@@ -3218,8 +3222,10 @@ export default class AudioRecording implements IAudioRecorder {
         const recordables = this.getRecordableDivs(true, true, false);
 
         // Changing the mode of a box is a change that gets saved, so a save must wait for it.
-        const mayChangeModes = recordables.some((elem) =>
-            this.isInDisallowedTextBoxMode(elem),
+        const mayChangeModes = recordables.some(
+            (elem) =>
+                this.isInDisallowedTextBoxMode(elem) ||
+                this.isSentenceBoxSavedAsTextBox(elem),
         );
         const pageToHoldSavesOf = mayChangeModes
             ? getEditablePageBundleExports()
@@ -3388,16 +3394,26 @@ export default class AudioRecording implements IAudioRecorder {
 
     // Asynchronously works out how to update the markup on the specified text box, but only if the operation is currently allowed.
     // Returns a function which will actually do the update (but should only be executed if no further edits happened in the meantime).
+    // Exception: it corrects a wrong saved recording mode at once, since that does not affect the markup.
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
-        // If the box has a whole-text-box recording, we leave it alone, because splitting the box
-        // would orphan the recording. The user can still play it or clear it.
+        const mustSplit = this.isInDisallowedTextBoxMode(textBox);
+        // If the box has a whole-text-box recording, we leave its saved mode alone, because
+        // changing it would orphan the recording.
         if (
-            this.isInDisallowedTextBoxMode(textBox) &&
+            (mustSplit || this.isSentenceBoxSavedAsTextBox(textBox)) &&
             !(textBox.id && (await Recordable.isSentenceRecordedAsync(textBox)))
         ) {
-            return () => this.changeTextBoxToSentenceMode(textBox);
+            if (mustSplit) {
+                return () => this.changeTextBoxToSentenceMode(textBox);
+            }
+            // The sentences may have recordings, so only the saved mode changes. Duplicating and
+            // pasting go by it when they copy recordings.
+            textBox.setAttribute(
+                "data-audiorecordingmode",
+                RecordingMode.Sentence,
+            );
         }
 
         const recordable = new Recordable(textBox);

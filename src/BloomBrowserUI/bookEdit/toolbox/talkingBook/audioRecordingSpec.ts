@@ -2220,13 +2220,18 @@ describe("audio recording tests", () => {
 
         // A box gets recordings of its sentences in TextBox mode when the user switches to that mode
         // after recording by sentence. When Bloom 4.5 split a recording into one per sentence, the box
-        // also kept the original, which Bloom deletes unless the saved mode is TextBox.
+        // also kept the original, which Bloom deletes unless the saved mode is TextBox. Without an
+        // original, the saved mode becomes Sentence, so that copies of the box get its recordings.
         it.each([
-            ["its sentences", ["s1", "s2"]],
-            ["its sentences and the whole text box", ["box1", "s1", "s2"]],
+            ["its sentences", ["s1", "s2"], "Sentence"],
+            [
+                "its sentences and the whole text box",
+                ["box1", "s1", "s2"],
+                "TextBox",
+            ],
         ])(
             "treats a TextBox mode box that has recordings of %s as Sentence mode, and keeps the recordings",
-            async (_description, recordedIds) => {
+            async (_description, recordedIds, expectedSavedMode) => {
                 const recording = setupWithoutWholeTextBoxFeature(
                     makeTextBoxModeBox("box1", twoSentencesMarkedUp, ""),
                     recordedIds,
@@ -2254,7 +2259,7 @@ describe("audio recording tests", () => {
                 ]);
                 expect(box).toHaveAttribute(
                     "data-audiorecordingmode",
-                    "TextBox",
+                    expectedSavedMode,
                 );
             },
         );
