@@ -164,6 +164,8 @@ namespace BloomTests
                     settingsFolder,
                     "--experimental-features",
                     "team-collections",
+                    "--e2e-show-dialogs",
+                    "collection-load-error",
                 },
                 out var firstError
             );
@@ -190,6 +192,7 @@ namespace BloomTests
             Assert.That(Program.StartupLabel, Is.EqualTo(label));
             Assert.That(Program.StartupUserSettingsFolder, Is.EqualTo(settingsFolder));
             Assert.That(Program.StartupExperimentalFeatures, Is.EqualTo("team-collections"));
+            Assert.That(Program.StartupE2eShownDialogs, Is.EqualTo("collection-load-error"));
         }
 
         /// <summary>
@@ -409,6 +412,74 @@ namespace BloomTests
             Assert.That(
                 errorMessage,
                 Is.EqualTo("Bloom only accepts --experimental-features together with --e2e.")
+            );
+            Assert.That(remainingArgs, Is.Empty);
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_ShowsTheNamedDialogsUnderE2e()
+        {
+            var remainingArgs = Program.ParseStartupPortArguments(
+                new[]
+                {
+                    "--e2e",
+                    "--e2e-show-dialogs",
+                    "collection-load-error",
+                    @"C:\Temp\Example.bloomcollection",
+                },
+                out var errorMessage
+            );
+
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(remainingArgs, Is.EqualTo(new[] { @"C:\Temp\Example.bloomcollection" }));
+            Assert.That(E2eShownDialogs.IsHidden(E2eShownDialogs.CollectionLoadError), Is.False);
+        }
+
+        [Test]
+        public void ParseStartupPortArguments_HidesTheDialogsWhenNoneIsNamed()
+        {
+            Program.ParseStartupPortArguments(new[] { "--e2e" }, out var errorMessage);
+
+            Assert.That(errorMessage, Is.Null);
+            Assert.That(Program.StartupE2eShownDialogs, Is.Null);
+            Assert.That(E2eShownDialogs.IsHidden(E2eShownDialogs.CollectionLoadError), Is.True);
+        }
+
+        /// <summary>
+        /// A person always sees these dialogs; the option exists only to bring one back in an e2e
+        /// run, which otherwise hides it.
+        /// </summary>
+        [Test]
+        public void ParseStartupPortArguments_RejectsShownDialogsWithoutE2e()
+        {
+            var remainingArgs = Program.ParseStartupPortArguments(
+                new[] { "--e2e-show-dialogs", "collection-load-error" },
+                out var errorMessage
+            );
+
+            Assert.That(
+                errorMessage,
+                Is.EqualTo("Bloom only accepts --e2e-show-dialogs together with --e2e.")
+            );
+            Assert.That(remainingArgs, Is.Empty);
+        }
+
+        /// <summary>
+        /// A misspelled name would otherwise leave the test waiting for a dialog that never comes.
+        /// </summary>
+        [Test]
+        public void ParseStartupPortArguments_RejectsAnUnknownDialogName()
+        {
+            var remainingArgs = Program.ParseStartupPortArguments(
+                new[] { "--e2e", "--e2e-show-dialogs", "collection-load-error,no-such-dialog" },
+                out var errorMessage
+            );
+
+            Assert.That(
+                errorMessage,
+                Is.EqualTo(
+                    "Bloom does not know the dialogs that --e2e-show-dialogs names: no-such-dialog. It knows: collection-load-error."
+                )
             );
             Assert.That(remainingArgs, Is.Empty);
         }

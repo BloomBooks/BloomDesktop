@@ -97,7 +97,7 @@ namespace Bloom
         /// Whether the comma-separated list names exactly this token. A substring test would let
         /// a token that merely contains a feature's name ("not-team-collections") enable it.
         /// </summary>
-        private static bool HasToken(string commaSeparatedTokens, string token)
+        internal static bool HasToken(string commaSeparatedTokens, string token)
         {
             return commaSeparatedTokens.Split(',').Select(t => t.Trim()).Contains(token);
         }

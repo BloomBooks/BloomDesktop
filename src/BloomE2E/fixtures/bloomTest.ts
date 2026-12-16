@@ -225,6 +225,11 @@ interface IBloomWorkerFixtures {
      * Bloom's, starts with an empty most-recently-used list (see launchBloomIntoChooser).
      */
     startAtChooser: boolean;
+    /**
+     * Set with test.use() to have this Bloom show dialogs that --e2e hides. See
+     * ILaunchBloomOptions.shownDialogs.
+     */
+    shownDialogs: string[] | undefined;
     /** The launched Bloom, whichever mode. Internal: tests use bloomApp or chooserApp. */
     _launchedApp: IAnyBloomApp;
     /** The Bloom launched on a collection. Prefer the `page` fixture unless you need more. */
@@ -537,6 +542,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
     tempFolderName: [undefined, { scope: "worker", option: true }],
     bloomEnvironment: [undefined, { scope: "worker", option: true }],
     startAtChooser: [false, { scope: "worker", option: true }],
+    shownDialogs: [undefined, { scope: "worker", option: true }],
 
     _launchedApp: [
         async (
@@ -549,6 +555,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                 tempFolderName,
                 bloomEnvironment,
                 startAtChooser,
+                shownDialogs,
             },
             use,
         ) => {
@@ -580,7 +587,9 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     );
                 let launched: ILaunchedChooserBloom | undefined;
                 try {
-                    launched = await launchBloomIntoChooser(collectionSpec);
+                    launched = await launchBloomIntoChooser(collectionSpec, {
+                        shownDialogs,
+                    });
                     const app: IChooserBloomApp = {
                         mode: "chooser",
                         page: await reconnectAndFind(launched.cdpPort, (b) =>
@@ -628,6 +637,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     displayScaling,
                     tempFolderName,
                     environment: bloomEnvironment,
+                    shownDialogs,
                 });
                 const app: IBloomApp = {
                     mode: "collection",
