@@ -82,6 +82,21 @@ Bloom is driven on, so what you edit in step 2 is a real file you can commit.
 
 See the `brandings` and `themes` arrays in `index.spec.ts` for what is exercised.
 
+# Page sizes
+
+The `SIZED_BOOKS` array in `index.spec.ts` lists the page sizes that are rendered besides those of
+the two books, each in one theme and from a temp copy of one of the books that Bloom changes to that
+size. Only the book preview is compared. The reference image is in the source book's `screenshots/`:
+`size-<page size>-reference.png` for the Default theme, and
+`theme-<theme>-size-<page size>-reference.png` for another. To add a size, add it to the array and
+make its reference image as "Updating a reference image" says.
+
+# Missing reference images
+
+On a developer's machine, a case whose reference image is missing makes one and passes. On CI it
+fails, because nobody would keep the new image and the case would have compared nothing. So a theme
+or branding that is renamed needs its reference images renamed in the inputs repository too.
+
 # Books
 
 Books go in `collections/basic` **in the inputs repository**. That repository's `.gitignore` covers
