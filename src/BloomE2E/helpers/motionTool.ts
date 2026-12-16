@@ -395,3 +395,90 @@ export async function waitForMotionToFinish(
         )
         .toBe(true);
 }
+
+/**
+ * When the first of a page's recordings (`recordingIds`, in reading order) started, and when the
+ * last one ended, from the "play" and "ended" events that startNotingMotionTiming noted.
+ */
+export function narrationSpan(
+    narration: IMotionTimingEvent[],
+    recordingIds: string[],
+): { start: number; end: number } {
+    const start = narration.find(
+        (e) => e.event === "play" && e.what === recordingIds[0],
+    );
+    const end = [...narration]
+        .reverse()
+        .find(
+            (e) =>
+                e.event === "ended" &&
+                e.what === recordingIds[recordingIds.length - 1],
+        );
+    if (!start || !end)
+        throw new Error(
+            "The page's narration never started or never ended; the motion check should have said so.",
+        );
+    return { start: start.at, end: end.at };
+}
+
+/** Where a page's pan and zoom starts and ends, as the Motion tool saves them on its bloom-canvas. */
+export interface IMotionRectangles {
+    /** data-initialrect: left, top, width and height, as fractions of the picture. */
+    start: string | null;
+    /** data-finalrect, likewise. */
+    end: string | null;
+}
+
+/** The rectangles that the page being edited has for its picture's motion. */
+export async function getMotionRectangles(
+    page: Page,
+): Promise<IMotionRectangles> {
+    return editablePageFrame(page)
+        .locator(".bloom-canvas")
+        .first()
+        .evaluate((canvas) => ({
+            start: canvas.getAttribute("data-initialrect"),
+            end: canvas.getAttribute("data-finalrect"),
+        }));
+}
+
+/**
+ * Drag one of the Motion tool's rectangles on the page being edited by its numbered corner: "start"
+ * is rectangle 1 and "end" is rectangle 2. `xFraction` and `yFraction` say how far, as fractions of
+ * the picture's width and height. Waits until the tool has saved the rectangle's new place.
+ */
+export async function dragMotionRectangle(
+    page: Page,
+    which: "start" | "end",
+    xFraction: number,
+    yFraction: number,
+): Promise<void> {
+    const frame = editablePageFrame(page);
+    const handle = frame.locator(
+        `#${which === "start" ? "animationStart" : "animationEnd"} .bloom-dragHandleAnimation`,
+    );
+    await handle.scrollIntoViewIfNeeded({ timeout: slowed(30000) });
+    const box = await handle.boundingBox();
+    const canvas = await frame.locator(".bloom-canvas").first().boundingBox();
+    if (!box || !canvas)
+        throw new Error(
+            `The Motion tool's ${which} rectangle or its picture has no on-screen box.`,
+        );
+    const before = (await getMotionRectangles(page))[which];
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(
+        x + canvas.width * xFraction,
+        y + canvas.height * yFraction,
+        { steps: 10 },
+    );
+    await page.mouse.up();
+    await expect
+        .poll(async () => (await getMotionRectangles(page))[which], {
+            timeout: slowed(10000),
+            message: `Dragging the Motion tool's ${which} rectangle never changed where the motion ${which}s.`,
+        })
+        .not.toBe(before);
+}
