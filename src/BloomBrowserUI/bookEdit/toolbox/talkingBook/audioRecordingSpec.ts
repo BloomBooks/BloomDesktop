@@ -2218,46 +2218,87 @@ describe("audio recording tests", () => {
             );
         });
 
-        it("keeps the recordings of a box that was recorded by sentence before it was put in TextBox mode", async () => {
-            const recording = setupWithoutWholeTextBoxFeature(
-                makeTextBoxModeBox("box1", twoSentencesMarkedUp, ""),
-                ["s1", "s2"],
-            );
+        // A box gets recordings of its sentences in TextBox mode when the user switches to that mode
+        // after recording by sentence. When Bloom 4.5 split a recording into one per sentence, the box
+        // also kept the original, which Bloom deletes unless the saved mode is TextBox.
+        it.each([
+            ["its sentences", ["s1", "s2"]],
+            ["its sentences and the whole text box", ["box1", "s1", "s2"]],
+        ])(
+            "treats a TextBox mode box that has recordings of %s as Sentence mode, and keeps the recordings",
+            async (_description, recordedIds) => {
+                const recording = setupWithoutWholeTextBoxFeature(
+                    makeTextBoxModeBox("box1", twoSentencesMarkedUp, ""),
+                    recordedIds,
+                );
+                const deletedUrls: string[] = [];
+                vi.spyOn(axios, "post").mockImplementation((url: string) => {
+                    if (url.includes("deleteSegment")) deletedUrls.push(url);
+                    return Promise.resolve({ data: "" });
+                });
 
-            await recording.handleNewPageReady();
+                await recording.handleNewPageReady();
 
-            const box = getFrameElementById("page", "box1")!;
-            expect(box).toHaveAttribute("data-audiorecordingmode", "Sentence");
-            expect(recording.recordingMode).toBe(RecordingMode.Sentence);
-            expect(getSentenceIds(box)).toEqual(["s1", "s2"]);
-        });
+                const box = getFrameElementById("page", "box1")!;
+                expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+                expect(recording.uiState.recordingMode).toBe(
+                    RecordingMode.Sentence,
+                );
+                expect(recording.getCurrentHighlight()!.id).toBe("s1");
+                expect(getSentenceIds(box)).toEqual(["s1", "s2"]);
 
-        it("leaves a box in TextBox mode when it has both a whole-text-box recording and recordings of its sentences", async () => {
-            // Bloom 4.5 made such boxes when it split a recording into one per sentence. Bloom keeps
-            // the original recording only while the box is in TextBox mode.
+                await recording.clearRecordingAsync();
+
+                expect(deletedUrls).toEqual([
+                    expect.stringContaining("deleteSegment?id=s1"),
+                ]);
+                expect(box).toHaveAttribute(
+                    "data-audiorecordingmode",
+                    "TextBox",
+                );
+            },
+        );
+
+        it("keeps the saved mode of a box that has recordings of its sentences when the user adds a sentence", async () => {
             const recording = setupWithoutWholeTextBoxFeature(
                 makeTextBoxModeBox("box1", twoSentencesMarkedUp, ""),
                 ["box1", "s1", "s2"],
             );
+            await recording.handleNewPageReady();
+            const box = getFrameElementById("page", "box1")!;
+            box.querySelector("p")!.append(" Third one.");
+            box.focus();
+
+            const updateMarkup = await recording.getUpdateMarkupAction();
+            await updateMarkup();
+
+            expect(getSentenceTexts(box)).toEqual([
+                "First one.",
+                "Second one.",
+                "Third one.",
+            ]);
+            expect(getSentenceIds(box).slice(0, 2)).toEqual(["s1", "s2"]);
+            expect(box).toHaveAttribute("data-audiorecordingmode", "TextBox");
+        });
+
+        it("does not split again a fully recorded box that has no saved mode, on a page with a TextBox mode box", async () => {
+            // Bloom 4.3 and earlier saved no mode. The recorded span holds two sentences, so
+            // splitting the box again would lose its recording.
+            const recordedSpan =
+                "<p><span id='s1' class='audio-sentence'>First one. Second one.</span></p>";
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1") +
+                    makeTextBoxModeBox("oldBox", recordedSpan, "").replace(
+                        "data-audiorecordingmode='TextBox'",
+                        "",
+                    ),
+                ["box1", "s1"],
+            );
 
             await recording.handleNewPageReady();
 
-            const box = getFrameElementById("page", "box1")!;
-            expect(box).toHaveAttribute("data-audiorecordingmode", "TextBox");
-            expect(getSentenceIds(box)).toEqual(["s1", "s2"]);
-            // The tool shows the box's real mode, and lets the user choose "By Sentence".
-            expect(recording.uiState.recordingMode).toBe(RecordingMode.TextBox);
-            expect(recording.uiState.haveACurrentTextboxModeRecording).toBe(
-                false,
-            );
-
-            await recording.setRecordingMode(RecordingMode.Sentence);
-
-            expect(box).toHaveAttribute("data-audiorecordingmode", "Sentence");
-            expect(getSentenceIds(box)).toEqual(["s1", "s2"]);
-            expect(recording.uiState.recordingMode).toBe(
-                RecordingMode.Sentence,
-            );
+            const oldBox = getFrameElementById("page", "oldBox")!;
+            expect(getSentenceIds(oldBox)).toEqual(["s1"]);
         });
 
         it("splits a box that the user types in after being in a box with a whole-text-box recording", async () => {

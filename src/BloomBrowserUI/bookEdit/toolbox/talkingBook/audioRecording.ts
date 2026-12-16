@@ -387,6 +387,10 @@ export default class AudioRecording implements IAudioRecorder {
         textBoxDiv: Element | null,
     ): RecordingMode {
         if (textBoxDiv) {
+            if (this.mustTreatAsSentenceMode(textBoxDiv)) {
+                return RecordingMode.Sentence;
+            }
+
             // First, attempt to determine it from the text box's explicitly specified value if possible.
             const audioRecordingModeStr = textBoxDiv.getAttribute(
                 "data-audiorecordingmode",
@@ -433,6 +437,16 @@ export default class AudioRecording implements IAudioRecorder {
         // So, check what the collection default has to say
         // Precondition: Assumes this class is the only writer, and doesn't bother attempting to retrieve from API or pull in the changes for next time
         return this.cachedCollectionDefaultRecordingMode;
+    }
+
+    // True for a text box that is marked up by sentence, whatever its saved mode, when the
+    // subscription does not allow recording by whole text box.
+    private mustTreatAsSentenceMode(textBox: Element): boolean {
+        return (
+            this.isWholeTextBoxRecordingDisabled() &&
+            !textBox.classList.contains(kAudioSentence) &&
+            !!textBox.querySelector("span." + kAudioSentence)
+        );
     }
 
     // Typecast from string to AudioRecordingMode.
@@ -2571,6 +2585,16 @@ export default class AudioRecording implements IAudioRecorder {
             recordingMode !== RecordingMode.Unknown,
             "AudioRecordingMode should not be set to Unknown",
         );
+        if (
+            element.getAttribute("data-audiorecordingmode") ===
+                RecordingMode.TextBox &&
+            this.mustTreatAsSentenceMode(element)
+        ) {
+            // Keep the saved mode. When Bloom 4.5 split a whole-text-box recording into one per
+            // sentence, it kept the original, which Bloom deletes as unused once the saved mode is
+            // not TextBox.
+            return;
+        }
         element.setAttribute("data-audiorecordingmode", recordingMode);
 
         // This only set the RECORDING mode. Don't touch the audio-sentence markup, which represents the PLAYBACK mode.
@@ -3367,21 +3391,13 @@ export default class AudioRecording implements IAudioRecorder {
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
-        // If the box has a whole-text-box recording, we leave its mode alone. Splitting the box would
-        // orphan the recording. And when Bloom 4.5 split the recording into one per sentence, it
-        // kept the original, which Bloom deletes as unused once the box is not in TextBox mode.
+        // If the box has a whole-text-box recording, we leave it alone, because splitting the box
+        // would orphan the recording. The user can still play it or clear it.
         if (
             this.isInDisallowedTextBoxMode(textBox) &&
             !(textBox.id && (await Recordable.isSentenceRecordedAsync(textBox)))
         ) {
-            if (this.getPlaybackMode(textBox) === RecordingMode.TextBox) {
-                return () => this.changeTextBoxToSentenceMode(textBox);
-            }
-            // The box is already marked up by sentence, and may have recordings of those
-            // sentences. So only the mode changes here; the code below decides as usual
-            // whether the markup needs updating.
-            this.persistRecordingMode(textBox, RecordingMode.Sentence);
-            this.useSentenceModeIfCurrent(textBox);
+            return () => this.changeTextBoxToSentenceMode(textBox);
         }
 
         const recordable = new Recordable(textBox);
@@ -3435,12 +3451,7 @@ export default class AudioRecording implements IAudioRecorder {
             RecordingMode.Sentence,
             RecordingMode.Sentence,
         );
-        this.useSentenceModeIfCurrent(textBox);
-    }
-
-    // Keeps this.recordingMode right when textBox, which we just changed to Sentence mode, is the
-    // current one. Callers go on to choose what to highlight according to it.
-    private useSentenceModeIfCurrent(textBox: HTMLElement): void {
+        // Callers go on to choose what to highlight according to this.recordingMode.
         if (this.getCurrentTextBoxSync() === textBox) {
             this.recordingMode = RecordingMode.Sentence;
         }
@@ -4903,7 +4914,7 @@ export default class AudioRecording implements IAudioRecorder {
         if (
             this.isWholeTextBoxRecordingDisabled() &&
             this.recordingMode === RecordingMode.TextBox &&
-            !(this.haveAudio && hasRecordableDivs)
+            (!haveACurrentTextboxModeRecording || !hasRecordableDivs)
         ) {
             // If the feature is disabled, we can't record in TextBox mode, but can still play back.
             // If we don't have any audio, we should show Sentence mode.
