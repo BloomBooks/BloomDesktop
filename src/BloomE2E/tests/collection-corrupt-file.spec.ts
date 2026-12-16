@@ -81,6 +81,18 @@ test("a corrupt collection file gets a notice and the Choose Collection dialog, 
 
     let launched: ILaunchedChooserBloom | undefined;
     let browser: Browser | undefined;
+    // Each of these dialogs has the only browser that Bloom runs at the time, and that browser ends
+    // with its dialog. The next dialog's browser answers on the same port, so each dialog needs a
+    // new connection, and one made while the old browser is still ending finds no pages.
+    const findDialogShowing = async (selector: string): Promise<Page> => {
+        let page: Page | undefined;
+        await expect(async () => {
+            await browser?.close();
+            browser = await connectOverCdpWithRetry(launched!.cdpPort);
+            page = await findPageShowing(browser, selector, slowed(5000));
+        }).toPass({ timeout: slowed(90000) });
+        return page!;
+    };
     // The Choose Collection dialog's card for the corrupt collection.
     const card = `button:has(p:text-is("${name}"))`;
     const launching = launchBloomIntoChooser(
@@ -93,13 +105,11 @@ test("a corrupt collection file gets a notice and the Choose Collection dialog, 
         await Promise.all([launching, expectStartupNoticeAndPressOk()]);
 
         // Bloom goes on to the Choose Collection dialog, which offers the collection again.
-        browser = await connectOverCdpWithRetry(launched!.cdpPort);
-        const chooser = await findPageShowing(browser, card);
+        const chooser = await findDialogShowing(card);
         await clickThatClosesItsPage(chooser, card);
 
         // Bloom's server runs by now, so this time the notice is a web page (NotifyDialog.tsx).
-        const noticePage = await findPageShowing(
-            browser,
+        const noticePage = await findDialogShowing(
             `.problem-dialog .dialog-content:has-text("${message}")`,
         );
         await expect(
@@ -112,7 +122,7 @@ test("a corrupt collection file gets a notice and the Choose Collection dialog, 
         );
 
         // That failure too leads back to the dialog, and Bloom changed nothing in the file.
-        await findPageShowing(browser, card);
+        await findDialogShowing(card);
         expect(
             fs.readFileSync(collectionFile, "utf8"),
             "Bloom should leave the corrupt file as it was, so that it can still be repaired",

@@ -693,21 +693,21 @@ that the book cannot go in the app. (Found 2026-11-25 automating Test Case ID 61
 ## A collection that fails to load quits an `--e2e` Bloom before its notice
 
 When a collection cannot be opened, `Program.ReportErrorOpeningProjectWindow` normally shows a
-WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that
-sends a problem report. Under `--e2e` it writes the cause to stderr and calls
-`Environment.Exit(1)` instead, because no one is there to dismiss the notice. So a test can check
-that a corrupt collection fails to load, but not what the user is told, and not what the Report
-button sends. `launchBloomIntoChooser`'s `startOnUnloadableCollection` starts a Bloom without
-`--e2e` to read the notice (`collection-corrupt-file.spec.ts`, Test Case ID 48), but its windows
-take the foreground, so that test runs only on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Cost: Test
-Case ID 757 ("Failed Collection Load Report") stays manual. Fix direction: under `--e2e`, show the notice and let a test
+WinForms notice, "Bloom had a problem loading the ... collection", with a Report button that sends a
+problem report. Under `--e2e` it writes the cause to stderr and calls `Environment.Exit(1)` instead,
+because no one is there to dismiss the notice. So a test can check that a corrupt collection fails
+to load, but not what the user is told, and not what the Report button sends.
+`launchBloomIntoChooser`'s `startOnUnloadableCollection` starts a Bloom without `--e2e` to read the
+notice (`collection-corrupt-file.spec.ts`, Test Case ID 48), but its windows take the foreground, so
+that test runs only on CI or with `BLOOM_E2E_DONT_DISTURB=0`. Cost: Test Case ID 757 ("Failed
+Collection Load Report") stays manual. Fix direction: under `--e2e`, show the notice and let a test
 close it, or press its Report button, the way `fake-error-reports.spec.ts` does with the fake
-problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do
-not ask for the notice. A report that Report sends would also need somewhere other than the real
-issue tracker to go (see the host override in "Bloom Library's book status always comes from the
-real api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a
-dialog that `--e2e` hides shown again; one startup option that names the hidden dialogs to show
-would serve both, and every later gap of that kind.
+problems' notices (`helpers/problemDialogs.ts`), and keep the stderr line for runs that do not ask
+for the notice. A report that Report sends would also need somewhere other than the real issue
+tracker to go (see the host override in "Bloom Library's book status always comes from the real
+api.bloomlibrary.org"). This entry and "A first-install start cannot be tested" both want a dialog
+that `--e2e` hides shown again; one startup option that names the hidden dialogs to show would serve
+both, and every later gap of that kind.
 (Found 2026-12-09 while evaluating Test Case IDs 48 and 757.)
 
 ## Bloom Library's book status always comes from the real api.bloomlibrary.org
