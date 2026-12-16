@@ -68,11 +68,15 @@ export async function selectBook(
     page: Page,
     bookFolder: string,
 ): Promise<void> {
+    // Bloom compares these paths with its own as text, so they need Windows' separators.
+    const folder = Path.normalize(bookFolder);
+    if (!fs.existsSync(folder))
+        throw new Error(`There is no book folder ${folder} to select.`);
     await waitForCollectionReady(page);
-    const collectionId = bookFolder.replace(/[\\/][^\\/]+$/, "");
+    const collectionId = Path.dirname(folder);
     await apiPost(
         page,
-        `collections/selected-book?path=${encodeURIComponent(bookFolder)}` +
+        `collections/selected-book?path=${encodeURIComponent(folder)}` +
             `&collection-id=${encodeURIComponent(collectionId)}`,
     );
 }

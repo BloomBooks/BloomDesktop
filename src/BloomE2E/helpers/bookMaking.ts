@@ -533,6 +533,15 @@ export function editablePageFrame(page: Page): Frame {
     return frame;
 }
 
+/** The folder of the book that the Edit tab is showing, read from the address of its page. */
+export function bookFolderBeingEdited(page: Page): string {
+    // Bloom serves the page as /bloom/<book folder>/<page file>.
+    const path = new URL(editablePageFrame(page).url()).pathname;
+    return Path.normalize(
+        Path.dirname(decodeURIComponent(path.replace(/^\/bloom\//, ""))),
+    );
+}
+
 /** Wait until Bloom's Edit tab reports that it is editing a page (the e2e/isEditingPage hook). */
 export async function waitForBloomEditing(
     page: Page,
