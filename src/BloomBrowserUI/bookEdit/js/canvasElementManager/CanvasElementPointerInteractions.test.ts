@@ -6,9 +6,17 @@ const tableEdge = vi.hoisted(() => ({
     current: undefined as "row" | "column" | undefined,
 }));
 vi.mock("bloom-table", () => ({
-    dragToResize: { resizeEdgeAtPoint: () => tableEdge.current },
+    dragToResize: {
+        resizeEdgeAtPoint: () => tableEdge.current,
+        beginResizeAtPoint: () => tableEdge.current !== undefined,
+    },
 }));
-vi.mock("../tableFeature", () => ({ tablesMayBeRestructured: () => true }));
+// Whether tables may be restructured; false stands for a book whose tables are frozen (a
+// subscription below Pro, or the Tables experimental setting off).
+const tableGate = vi.hoisted(() => ({ mayBeRestructured: true }));
+vi.mock("../tableFeature", () => ({
+    tablesMayBeRestructured: () => tableGate.mayBeRestructured,
+}));
 // The toolbar is a React component whose hooks ask Bloom's server for things; unit tests must
 // not reach the network, and the toolbar has nothing to do with cursors.
 vi.mock("./CanvasElementContextControls", () => ({
@@ -64,6 +72,7 @@ function moveMouseOver(element: HTMLElement): void {
 
 beforeEach(() => {
     tableEdge.current = undefined;
+    tableGate.mayBeRestructured = true;
 });
 
 afterEach(() => {
@@ -101,6 +110,70 @@ describe("the table resize cursor (BL-16741)", () => {
         moveMouseOver(other);
         expect(cell.style.cursor).toBe("");
         expect(other.style.cursor).toBe("nwse-resize");
+    });
+
+    test("pressing a table line makes the canvas element holding the table active, after a cell's picture was", () => {
+        document.body.innerHTML = `
+            <div class="bloom-page">
+                <div class="bloom-canvas" id="page-canvas">
+                    <div class="bloom-canvas-element" id="table-element">
+                        <div class="bloom-table">
+                            <div class="bloom-cell" id="picture-cell">
+                                <div class="bloom-canvas">
+                                    <div class="bloom-canvas-element bloom-backgroundImage" id="picture-element"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        const pictureCell = document.getElementById("picture-cell")!;
+        const pictureElement = document.getElementById("picture-element")!;
+        const tableElement = document.getElementById("table-element")!;
+        let active: HTMLElement | undefined = pictureElement;
+        const interactions = new CanvasElementPointerInteractions(
+            {
+                getActiveElement: () => active,
+                setActiveElement: (element: HTMLElement | undefined) => {
+                    active = element;
+                },
+                getCanvasElementWeAreTextEditing: () => undefined,
+            } as unknown as ICanvasElementPointerInteractionsHost,
+            {} as CanvasSnapProvider,
+            {} as CanvasGuideProvider,
+        );
+        interactions.setMouseDragHandlers(
+            document.getElementById("page-canvas")!,
+        );
+        // jsdom lays nothing out; the press is over the picture cell's edge.
+        document.elementsFromPoint = () => [pictureElement, pictureCell];
+
+        tableEdge.current = "column";
+        pictureCell.dispatchEvent(
+            new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+        );
+
+        expect(active).toBe(tableElement);
+    });
+
+    test("a frozen table still shows the resize cursor and still resizes on a press (BL-17193)", () => {
+        const { cell } = setUpCanvas();
+        tableGate.mayBeRestructured = false;
+        // jsdom lays nothing out; the press is over the cell's edge.
+        document.elementsFromPoint = () => [cell];
+
+        tableEdge.current = "row";
+        moveMouseOver(cell);
+        expect(cell.style.cursor).toBe("ns-resize");
+
+        const press = new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+        });
+        cell.dispatchEvent(press);
+        // The press was handed to the table's resize, which claims it.
+        expect(press.defaultPrevented).toBe(true);
     });
 
     test("moving along a boundary from one element to another moves the cursor with it", () => {

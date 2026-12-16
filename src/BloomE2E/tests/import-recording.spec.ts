@@ -35,6 +35,7 @@ import {
     sampleNarrationFile,
     setRecordingMode,
 } from "../helpers/talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "import-recording", languages: ["en"] },
@@ -52,7 +53,7 @@ test.describe("importing a recording made outside Bloom", () => {
     test("builds a book with one recordable sentence and grants the subscription", async ({
         page,
     }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
 
         // Import Recording is a Pro-tier feature (FeatureRegistry's WholeTextBoxAudio), and a
         // real subscription code cannot be entered from a test, so grant the tier the way the e2e
@@ -116,7 +117,7 @@ test.describe("importing a recording made outside Bloom", () => {
         bloomApp,
     }) => {
         const page = bloomApp.page;
-        test.setTimeout(180000);
+        test.setTimeout(slowed(180000));
 
         // THE ACTION UNDER TEST: the real Import Recording button, and the real file chooser
         // behind it, answered by the e2e hook rather than by a person.
@@ -144,7 +145,7 @@ test.describe("importing a recording made outside Bloom", () => {
                 async () =>
                     (await getNarrationSentences(page)).map((s) => s.id),
                 {
-                    timeout: 10000,
+                    timeout: slowed(10000),
                     message: `The imported file "${files[0]}" is not named after any recordable element on the page.`,
                 },
             )

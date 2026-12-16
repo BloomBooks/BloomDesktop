@@ -17,6 +17,7 @@ import {
     makeBookFromTemplate,
     pasteTextInGroup,
 } from "../helpers/bookMaking";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "paste-invalid-xml", languages: ["en"] },
@@ -77,7 +78,7 @@ test("pasting invalid XML into a text box shows just the raw text that was paste
                     {
                         message:
                             "The saved page should hold the pasted text as text.",
-                        timeout: 15000,
+                        timeout: slowed(15000),
                     },
                 )
                 .toContain(INVALID_XML);

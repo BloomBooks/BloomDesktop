@@ -9,7 +9,11 @@
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { getShownPageId, reloadPageBeingEdited } from "../helpers/bookMaking";
+import {
+    getShownPageId,
+    reloadPageBeingEdited,
+    waitForEditablePage,
+} from "../helpers/bookMaking";
 import {
     deleteCanvasElement,
     dragPaletteItemOntoCanvas,
@@ -21,6 +25,7 @@ import {
 } from "../helpers/canvasLayers";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import {
+    choosePreviewLanguage,
     openPublishDestination,
     showBloomPubPreview,
 } from "../helpers/publish";
@@ -48,6 +53,7 @@ import {
 } from "../helpers/tables";
 import { clickUndoButton, undo } from "../helpers/undo";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -88,7 +94,7 @@ test.describe("the languages of a table's text cells", () => {
         step,
     }) => {
         // This test also pays for launching Bloom and making the book.
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step(
             "Make a bilingual book with a table on a Canvas page",
             async () => {
@@ -447,8 +453,54 @@ test.describe("the languages of a table's text cells", () => {
             ).toEqual(L1_ONLY);
         });
 
+        // A cell set to L1 stores the role CL1, which bloom-player shows in the language the reader
+        // chooses, as it does a "vernacular" (V) box.
+        await step(
+            "Choose French in the preview's language menu, and check the L1 cell switches to it",
+            async () => {
+                await choosePreviewLanguage(player, "fr");
+                await expect
+                    .poll(
+                        async () =>
+                            getCellLanguagesShownIn(player, canvasPageId, 0, 1),
+                        {
+                            message:
+                                "A cell with only L1 ticked should show the reader's chosen " +
+                                "language, French, which it has text in.",
+                        },
+                    )
+                    .toEqual(["fr"]);
+                expect(
+                    await getCellLanguagesShownIn(player, canvasPageId, 0, 0),
+                    "A cell with L1 and L2 ticked should show no English once the reader " +
+                        "chose French.",
+                ).not.toContain("en");
+            },
+        );
+
+        await step(
+            "Choose English again, and check the L1 cell goes back",
+            async () => {
+                await choosePreviewLanguage(player, "en");
+                await expect
+                    .poll(
+                        async () =>
+                            getCellLanguagesShownIn(player, canvasPageId, 0, 1),
+                        {
+                            message:
+                                "Choosing the book's own language again should show the L1 " +
+                                "cell's English.",
+                        },
+                    )
+                    .toEqual(L1_ONLY);
+            },
+        );
+
         await step("Go back to the Edit tab", async () => {
             await switchTab(page, "edit");
+            // Bloom reports the Edit tab active before the tab has made the frame of the page it
+            // edits, and waitForTableAttached needs that frame to be there already.
+            await waitForEditablePage(page);
             await waitForTableAttached(page);
         });
     });

@@ -15,6 +15,7 @@ import {
     clearCanvasElementSelection,
     deleteCanvasElement,
     dragPaletteItemOntoCanvas,
+    dragPointerTo,
     expectCanvasElementSelected,
     getCanvasRect,
     type PaletteItem,
@@ -25,8 +26,8 @@ import {
     type IElementSize,
 } from "../helpers/canvasResize";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
-import { waitForClickToSettle } from "../helpers/realClick";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -46,8 +47,6 @@ const kMinVisible = 10;
 const kGrid = 10;
 /** How far past the canvas's edge the pointer goes, in screen pixels. */
 const kOvershoot = 40;
-/** How far apart the pointer's moves are during a drag, in screen pixels. */
-const kStep = 3;
 
 type Edge = "left" | "right" | "top" | "bottom";
 
@@ -125,41 +124,12 @@ async function bringEdgeIntoView(page: Page, edge: Edge): Promise<void> {
     }, edge);
 }
 
-/**
- * Move the pointer, with the button held, to (x, y) in small steps, as a person's drag does, and
- * let Bloom act on where it ended before the caller releases the button.
- *
- * Bloom moves a dragged element once per animation frame, for the first pointer move of that frame,
- * and ignores the moves that come while that frame is pending (handleMouseMoveDragCanvasElement in
- * CanvasElementPointerInteractions.ts). Steps sent faster than frames can therefore leave the
- * element where an earlier step put it. So once the steps are done, this waits for a frame to pass
- * and moves the pointer a pixel further, which Bloom then handles on its own, and waits for that
- * frame as well, as a person's hand coming to rest does.
- */
-async function dragPointerTo(
-    page: Page,
-    from: { x: number; y: number },
-    to: { x: number; y: number },
-): Promise<void> {
-    const distance = Math.hypot(to.x - from.x, to.y - from.y);
-    await page.mouse.move(to.x, to.y, {
-        steps: Math.max(1, Math.ceil(distance / kStep)),
-    });
-    const pageFrame = editablePageFrame(page);
-    await waitForClickToSettle(pageFrame);
-    await page.mouse.move(
-        to.x + Math.sign(to.x - from.x),
-        to.y + Math.sign(to.y - from.y),
-    );
-    await waitForClickToSettle(pageFrame);
-}
-
 /** Where on the screen a locator is drawn; throws naming it when it has none. */
 async function screenBox(
     locator: Locator,
     what: string,
 ): Promise<{ x: number; y: number; width: number; height: number }> {
-    const box = await locator.boundingBox({ timeout: 30000 });
+    const box = await locator.boundingBox({ timeout: slowed(30000) });
     if (!box) throw new Error(`The ${what} has no on-screen box.`);
     return box;
 }
@@ -329,7 +299,7 @@ test("No canvas element can be dragged so far off its canvas that it cannot be d
     page,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     const errors = watchForScriptErrors(page);
     try {

@@ -1,10 +1,16 @@
 ﻿using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Linq;
 using System.Xml;
+using Bloom;
 using Bloom.Book;
 using Bloom.SafeXml;
 using Bloom.web.controllers;
 using NUnit.Framework;
+using SIL.IO;
+using SIL.TestUtilities;
 
 namespace BloomTests.web.controllers
 {
@@ -390,6 +396,57 @@ namespace BloomTests.web.controllers
         }
 
         [Test]
+        public void IsGamesTemplateStockGif_NeedsTheNameAndCreatorOfAGamesTemplateGif()
+        {
+            var gamesFolder = BloomFileLocator.GetFactoryBookTemplateDirectory("Games");
+            var stockSmile = Path.Combine(gamesFolder, "smiling-flowers.gif");
+            Assert.IsTrue(
+                File.Exists(stockSmile) && File.Exists(Path.Combine(gamesFolder, "sad-face.gif")),
+                "Setup check: the Games template should ship smiling-flowers.gif and sad-face.gif"
+            );
+            // sad-face.gif as the Games template shipped it in April 2025 (Bloom 6.2 alpha), whose
+            // embedded license text differs from today's copy.
+            var olderStockSad = FileLocationUtilities.GetFileDistributedWithApplication(
+                "src/BloomTests/ImageProcessing/images",
+                "games-sad-face-2025-04.gif"
+            );
+            using (var bookFolder = new TemporaryFolder("IsGamesTemplateStockGif"))
+            {
+                // As a game page copies them into the book.
+                var copiedSmile = Path.Combine(bookFolder.Path, "smiling-flowers.gif");
+                File.Copy(stockSmile, copiedSmile);
+                var copiedOlderSad = Path.Combine(bookFolder.Path, "sad-face.gif");
+                File.Copy(olderStockSad, copiedOlderSad);
+                // A stock GIF that the user saved under a name of their own.
+                var renamedSmile = Path.Combine(bookFolder.Path, "my dancing goat.gif");
+                File.Copy(stockSmile, renamedSmile);
+                // The user's own animation, which credits nobody, under a stock GIF's name.
+                var usersSadFolder = Path.Combine(bookFolder.Path, "user");
+                Directory.CreateDirectory(usersSadFolder);
+                var usersSad = Path.Combine(usersSadFolder, "sad-face.gif");
+                using (var bitmap = new Bitmap(4, 4))
+                    bitmap.Save(usersSad, ImageFormat.Gif);
+
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(copiedSmile),
+                    "A copy of the Games template's GIF under its own name is stock"
+                );
+                Assert.IsTrue(
+                    ImageApi.IsGamesTemplateStockGif(copiedOlderSad),
+                    "A copy that an older Games template put in a book is stock"
+                );
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(renamedSmile),
+                    "A GIF under a name the Games template doesn't use is the user's"
+                );
+                Assert.IsFalse(
+                    ImageApi.IsGamesTemplateStockGif(usersSad),
+                    "A picture of the user's own that shares a stock GIF's name gets credited"
+                );
+            }
+        }
+
+        [Test]
         public void GetCreditableImageFileNamesInBook_FiltersAndOrders()
         {
             const string xhtml =
@@ -545,6 +602,80 @@ namespace BloomTests.web.controllers
             // This is an en-dash, not a hyphen!
             Assert.That(results.First(), Is.EqualTo("Image on page 1 by some credit."));
             Assert.That(results.Last(), Is.EqualTo("Images on pages 5, 7–10 by abc credit."));
+        }
+
+        // BL-17183: two different image files with the same credits on one page
+        // (as on the Games template's Drag Images to Targets page) gave "pages 7, 7".
+        [Test]
+        public void GroupPagesByCredit_TwoImagesWithSameCreditOnOnePage_ListsThePageOnce()
+        {
+            var usages = new List<(string name, string pageNum)>
+            {
+                ("cover.png", "Front Cover"),
+                ("smiling-flowers.gif", "7"),
+                ("sad-face.gif", "7"),
+            };
+            var creditOfImage = new Dictionary<string, string>
+            {
+                { "cover.png", "other credit" },
+                { "smiling-flowers.gif", "shared credit" },
+                { "sad-face.gif", "shared credit" },
+            };
+
+            var credits = ImageApi.GroupPagesByCredit(usages, creditOfImage);
+
+            Assert.That(credits.Keys, Is.EqualTo(new[] { "other credit", "shared credit" }));
+            Assert.That(credits["shared credit"], Is.EqualTo(new List<string> { "7" }));
+            var results = ImageApi.CollectFormattedCredits(credits);
+            Assert.That(results.Last(), Is.EqualTo("Image on page 7 by shared credit."));
+        }
+
+        [Test]
+        public void GroupPagesByCredit_ImagesWithSameCreditOnOverlappingPages_ListsEachPageOnceInBookOrder()
+        {
+            // a.png first occurs in the book before b.png, but b.png is also on an earlier page.
+            var usages = new List<(string name, string pageNum)>
+            {
+                ("cover.png", "Front Cover"),
+                ("b.png", "2"),
+                ("a.png", "3"),
+                ("b.png", "3"),
+                ("a.png", "4"),
+                ("a.png", "7"),
+            };
+            var creditOfImage = new Dictionary<string, string>
+            {
+                { "cover.png", "other credit" },
+                { "a.png", "shared credit" },
+                { "b.png", "shared credit" },
+            };
+
+            var credits = ImageApi.GroupPagesByCredit(usages, creditOfImage);
+
+            Assert.That(
+                credits["shared credit"],
+                Is.EqualTo(new List<string> { "2", "3", "4", "7" })
+            );
+            var results = ImageApi.CollectFormattedCredits(credits);
+            // This is an en-dash, not a hyphen!
+            Assert.That(results.Last(), Is.EqualTo("Images on pages 2–4, 7 by shared credit."));
+        }
+
+        [Test]
+        public void GroupPagesByCredit_LeavesOutImagesWithNoCredit()
+        {
+            var usages = new List<(string name, string pageNum)>
+            {
+                ("uncredited.png", "1"),
+                ("a.png", "2"),
+                ("uncredited.png", "3"),
+            };
+            var creditOfImage = new Dictionary<string, string> { { "a.png", "a credit" } };
+
+            var credits = ImageApi.GroupPagesByCredit(usages, creditOfImage);
+
+            Assert.That(credits.Keys, Is.EqualTo(new[] { "a credit" }));
+            Assert.That(credits["a credit"], Is.EqualTo(new List<string> { "2" }));
         }
     }
 }

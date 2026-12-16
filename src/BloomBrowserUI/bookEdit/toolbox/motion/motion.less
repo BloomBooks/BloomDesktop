@@ -10,6 +10,17 @@
     padding: @toolboxContentPadding;
     height: @toolboxContentHeight;
 
+    // While motion is not possible on the page, the panel is greyed out and ignores clicks
+    // (toolbox.less's "*.disabled"), except its Help link (ToolBottomHelpLink). So the
+    // greying goes on the panel's other parts: opacity on the panel itself would make a
+    // stacking context that keeps the Help link under a subscription overlay.
+    &.disabled {
+        opacity: 1;
+        > :not(.toolBottomHelpLink) {
+            opacity: 0.4;
+        }
+    }
+
     .intro {
         margin-bottom: 2em;
     }

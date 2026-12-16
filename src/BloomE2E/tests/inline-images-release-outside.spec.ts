@@ -44,6 +44,7 @@ import {
     moveInlineImageDragTo,
     scrollBlockToTop,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -74,7 +75,7 @@ const fixtureImage = (name: string) =>
 test("letting go of the mouse outside the page still ends the drag [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(
         page,
@@ -140,7 +141,7 @@ test("letting go of the mouse outside the page still ends the drag [Test Case ID
                 "re-applying the move. Nothing would ever end it, and the person's next click " +
                 "could reach a save. The pointerup needs to arrive at the document the " +
                 "listeners are on, which is the page's, not the one the pointer is over.",
-            timeout: 10000,
+            timeout: slowed(10000),
         })
         .toBe(false);
 

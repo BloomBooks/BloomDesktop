@@ -28,6 +28,7 @@ import {
 } from "../helpers/toolbox";
 import { openSignLanguageToolOnVideoBox, videoBoxes } from "../helpers/videos";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "sign-language-camera", languages: ["en"] },
@@ -53,7 +54,7 @@ async function addPageAndFindIt(page: Page, label: string): Promise<IBookPage> {
 async function expectCameraHeld(page: Page, message: string): Promise<void> {
     await expect
         .poll(async () => (await getCameraUse(page)).liveTracks, {
-            timeout: 30000,
+            timeout: slowed(30000),
             message,
         })
         .toBeGreaterThan(0);
@@ -82,7 +83,7 @@ async function expectCameraReleased(
                     pendingRequests: now.pendingRequests,
                 };
             },
-            { timeout: 30000, message },
+            { timeout: slowed(30000), message },
         )
         .toEqual({ liveTracks: 0, pendingRequests: 0 });
 }
@@ -103,7 +104,7 @@ async function openSignLanguageToolOnVideo(page: Page): Promise<void> {
 
 test.describe("Bloom relinquishes the camera", () => {
     test.beforeEach(async ({ page }) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         bookFolder = await makeBookFromTemplate(page, "Basic Book");
         textPage = await addPageAndFindIt(page, "Just Text");
         videoPage = await addPageAndFindIt(page, "Video Over Text");
@@ -165,7 +166,7 @@ test.describe("Bloom relinquishes the camera", () => {
         await switchTab(page, "collection");
         await expect
             .poll(() => toolbox.isDetached(), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The toolbox's document, which holds the camera, stayed loaded after leaving the Edit tab.",
             })

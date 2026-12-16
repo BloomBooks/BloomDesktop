@@ -29,6 +29,13 @@ namespace Bloom.Book
     public static class TranslationGroupManager
     {
         /// <summary>
+        /// The prefix of the language-role classes (bloom-content1, bloom-contentNational1,
+        /// bloom-contentCL1, bloom-contentFirst and the like). Each box's are worked out from where
+        /// the box is: every class with this prefix is removed and the ones that fit are added back.
+        /// </summary>
+        public const string kLanguageRoleClassPrefix = "bloom-content";
+
+        /// <summary>
         /// For each group of editable elements in the div which have lang attributes  (normally, a .bloom-translationGroup div),
         /// make sure we have child elements with the lang codes we need (most often, a .bloom-editable in the vernacular
         /// is added).
@@ -167,11 +174,14 @@ namespace Bloom.Book
                 )
             )
             {
-                var englishText = editableDiv.InnerText;
+                // The template's markup puts the closing tag on its own line, so the text ends in
+                // a newline and indentation that the English the lookups fall back to does not.
+                var englishText = editableDiv.InnerText.Trim();
                 var l10nId = editableDiv.GetAttribute("data-i18n");
                 if (String.IsNullOrWhiteSpace(l10nId))
                     continue;
 
+                var group = (SafeXmlElement)editableDiv.ParentNode;
                 foreach (var uiLanguage in LocalizationManager.GetAvailableLocalizedLanguages())
                 {
                     // The pseudo-locale is a UI-testing device, not a translation; this loop
@@ -188,11 +198,16 @@ namespace Bloom.Book
                     );
                     if (translation == englishText)
                         continue;
+                    // Two of L10NSharp's language tags can shorten to the same one ("qaa-x-test"
+                    // and "qaa", "pt-PT" and "pt-BR"); the group gets one box per language.
+                    var lang = IetfLanguageTag.GetGeneralCode(uiLanguage);
+                    if (HtmlDom.GetEditableChildInLang(group, lang) != null)
+                        continue;
                     var newEditableDiv = ownerDoc.CreateElement("div");
                     newEditableDiv.SetAttribute("class", "bloom-editable");
-                    newEditableDiv.SetAttribute("lang", IetfLanguageTag.GetGeneralCode(uiLanguage));
+                    newEditableDiv.SetAttribute("lang", lang);
                     newEditableDiv.InnerText = translation;
-                    editableDiv.ParentNode.AppendChild(newEditableDiv);
+                    group.AppendChild(newEditableDiv);
                 }
 
                 editableDiv.RemoveAttribute("data-generate-translations");
@@ -520,7 +535,7 @@ namespace Bloom.Book
             string[] dataDefaultLanguages
         )
         {
-            HtmlDom.RemoveClassesBeginningWith(editable, "bloom-content");
+            HtmlDom.RemoveClassesBeginningWith(editable, kLanguageRoleClassPrefix);
             if (editable.ParentWithClass("bloom-customLayout") != null)
             {
                 // On a custom layout page, assign bloom-contentFirst/Second/Third based on the

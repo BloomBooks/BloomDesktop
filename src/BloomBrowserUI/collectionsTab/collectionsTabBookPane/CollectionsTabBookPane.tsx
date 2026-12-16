@@ -269,6 +269,7 @@ export const CollectionsTabBookPane: React.FunctionComponent<{
             )}
             {aboutBookInfoUrl && selectedBookId && (
                 <iframe
+                    data-testid="collections-tab-book-readme"
                     src={aboutBookInfoUrl}
                     height="100%"
                     width="100%"

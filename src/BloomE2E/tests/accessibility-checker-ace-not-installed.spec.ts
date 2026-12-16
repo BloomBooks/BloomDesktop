@@ -22,6 +22,7 @@ import { makeBookFromTemplate } from "../helpers/bookMaking";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
 import { openEpubPublishScreen } from "../helpers/epubPublish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -40,7 +41,7 @@ test("the Ace by DAISY tab says how to install Ace when it is not installed [Tes
     bloomApp,
     step,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
 
     // The publish helpers and the log lines this test reads are in English. The UI language is
     // a user setting, so it lasts through the restart below.

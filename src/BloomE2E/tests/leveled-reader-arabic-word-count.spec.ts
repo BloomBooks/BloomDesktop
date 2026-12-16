@@ -17,6 +17,7 @@ import {
     leveledReaderStat,
     makeLeveledBookWithTextPage,
 } from "../helpers/readerTools";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -46,7 +47,7 @@ test("the Leveled Reader counts 7 words, 2.3 per sentence, in the Arabic sample 
     await expect(
         leveledReaderStat(page, "words-this-page"),
         "The Leveled Reader should count 7 words on the page of Arabic text.",
-    ).toHaveText("7", { timeout: 15000 });
+    ).toHaveText("7", { timeout: slowed(15000) });
     await expect(
         leveledReaderStat(page, "sentences-this-page"),
         "The Leveled Reader should count 3 sentences on the page: one ending in the Arabic full " +

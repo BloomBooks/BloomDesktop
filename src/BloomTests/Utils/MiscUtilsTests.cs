@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Bloom.Collection;
 using Bloom.Utils;
@@ -152,6 +154,53 @@ namespace BloomTests.Utils
             Assert.That(result, Is.EqualTo("nonsense"));
             result = MiscUtils.NormalizeLanguageTagCapitalization("This is a test!");
             Assert.That(result, Is.EqualTo("This is a test!"));
+        }
+
+        [Test]
+        public void GetProcessCommandLine_RunningProcess_ReturnsItsArguments()
+        {
+            var marker = "bloom-test-" + Guid.NewGuid().ToString("N");
+            var startInfo = new ProcessStartInfo(
+                "cmd.exe",
+                $"/c ping -n 60 127.0.0.1 >nul & rem {marker}"
+            )
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            };
+            using (var process = Process.Start(startInfo))
+            {
+                try
+                {
+                    Assert.That(process.HasExited, Is.False, "test setup: cmd.exe should run");
+                    Assert.That(MiscUtils.GetProcessCommandLine(process.Id), Does.Contain(marker));
+                }
+                finally
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+        }
+
+        [Test]
+        public void GetProcessCommandLine_ProcessHasExited_ReturnsNull()
+        {
+            int exitedId;
+            var startInfo = new ProcessStartInfo("cmd.exe", "/c exit")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            };
+            using (var process = Process.Start(startInfo))
+            {
+                process.WaitForExit();
+                exitedId = process.Id;
+            }
+            Assert.Throws<ArgumentException>(
+                () => Process.GetProcessById(exitedId).Dispose(),
+                "test setup: the process id should not have been reused yet"
+            );
+            Assert.That(MiscUtils.GetProcessCommandLine(exitedId), Is.Null);
         }
     }
 }
