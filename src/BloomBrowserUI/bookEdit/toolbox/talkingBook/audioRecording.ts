@@ -2227,8 +2227,7 @@ export default class AudioRecording implements IAudioRecorder {
         await Promise.all(promisesToAwait);
 
         if (
-            this.wholeTextBoxAudioFeatureStatus &&
-            !this.wholeTextBoxAudioFeatureStatus.enabled &&
+            this.isWholeTextBoxRecordingDisabled() &&
             this.recordingMode === RecordingMode.TextBox
         ) {
             await this.setRecordingModeAsync(RecordingMode.Sentence);
@@ -2493,7 +2492,7 @@ export default class AudioRecording implements IAudioRecorder {
     ): Promise<void> {
         // Which branch we take below depends on the mode the current text box is in *before*
         // this switch. Use this.recordingMode, which is re-derived from the current box/page
-        // (initializeAudioRecordingMode / updateDisplay). We must NOT use a remembered
+        // (initializeAudioRecordingMode). We must NOT use a remembered
         // "previous mode" field here: this is a session-long singleton and such a field is not
         // reset when the page or current box changes, so a stale value sends us down the wrong
         // branch and skips the textbox->sentence markup conversion. That was BL-15300: after
@@ -3354,6 +3353,26 @@ export default class AudioRecording implements IAudioRecorder {
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
+        if (
+            this.isWholeTextBoxRecordingDisabled() &&
+            this.getRecordingModeOfTextBox(textBox) === RecordingMode.TextBox
+        ) {
+            if (this.getPlaybackMode(textBox) === RecordingMode.Sentence) {
+                // The box is already marked up by sentence, and may have recordings of those
+                // sentences. So only the mode changes here; the code below decides as usual
+                // whether the markup needs updating.
+                this.persistRecordingMode(textBox, RecordingMode.Sentence);
+                this.useSentenceModeIfCurrent(textBox);
+            } else if (
+                !textBox.id ||
+                !(await Recordable.isSentenceRecordedAsync(textBox))
+            ) {
+                return () => this.changeTextBoxToSentenceMode(textBox);
+            }
+            // Otherwise the box has a whole-text-box recording. Splitting the box would orphan
+            // the recording, so we leave it alone. The user can still play it or clear it.
+        }
+
         const recordable = new Recordable(textBox);
 
         const shouldUpdateMarkup = await recordable.shouldUpdateMarkupAsync();
@@ -3372,6 +3391,38 @@ export default class AudioRecording implements IAudioRecorder {
                 // No notification right now, which I think in many cases would be fine
                 // But if you want to add some notification UI, it can go here.
             };
+        }
+    }
+
+    // True if the collection's subscription does not allow recording by whole text box.
+    // (False if we don't know yet.)
+    private isWholeTextBoxRecordingDisabled(): boolean {
+        return this.wholeTextBoxAudioFeatureStatus?.enabled === false;
+    }
+
+    // Changes a text box that is set up for a single recording of the whole box, but doesn't have one,
+    // so that it can be recorded by sentence. Needed when a book that was set up by someone whose
+    // subscription allows recording by whole text box is edited in a collection whose subscription
+    // doesn't (BL-17522).
+    private changeTextBoxToSentenceMode(textBox: HTMLElement): void {
+        // These describe a recording of the whole box, which this box doesn't have.
+        // (They can be copied from the box that this one's text came from.)
+        this.removeAudioSplitMarkup(textBox);
+        textBox.removeAttribute("recordingmd5");
+
+        this.updateMarkupForTextBox(
+            textBox,
+            RecordingMode.Sentence,
+            RecordingMode.Sentence,
+        );
+        this.useSentenceModeIfCurrent(textBox);
+    }
+
+    // Keeps this.recordingMode right when textBox, which we just changed to Sentence mode, is the
+    // current one. Callers go on to choose what to highlight according to it.
+    private useSentenceModeIfCurrent(textBox: HTMLElement): void {
+        if (this.getCurrentTextBoxSync() === textBox) {
+            this.recordingMode = RecordingMode.Sentence;
         }
     }
 
@@ -4715,13 +4766,17 @@ export default class AudioRecording implements IAudioRecorder {
     private clearAudioSplit() {
         const currentTextBox = this.getCurrentTextBox();
         if (currentTextBox) {
-            currentTextBox.classList.remove("bloom-postAudioSplit");
-            currentTextBox.removeAttribute("data-audioRecordingEndTimes");
+            this.removeAudioSplitMarkup(currentTextBox);
         }
 
         this.audioHighlightManager.clearSplitHighlights(
             currentTextBox ?? undefined,
         );
+    }
+
+    private removeAudioSplitMarkup(textBox: HTMLElement) {
+        textBox.classList.remove("bloom-postAudioSplit");
+        textBox.removeAttribute(kEndTimeAttributeName);
     }
 
     private getElementsToUpdateForCursor(): (Element | null)[] {
@@ -4821,15 +4876,18 @@ export default class AudioRecording implements IAudioRecorder {
             this.getCurrentPlaybackMode(maySetHighlight);
         let haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
+        // Only what we show. this.recordingMode must go on matching the current text box, because
+        // this can run before we know whether the box has audio, and clearing a whole-text-box
+        // recording later depends on it.
+        let recordingModeToShow = this.recordingMode;
         if (
-            this.wholeTextBoxAudioFeatureStatus &&
-            !this.wholeTextBoxAudioFeatureStatus.enabled &&
+            this.isWholeTextBoxRecordingDisabled() &&
             this.recordingMode === RecordingMode.TextBox
         ) {
             // If the feature is disabled, we can't record in TextBox mode, but can still play back.
-            // If we don't have any audio, we should switch to Sentence mode.
+            // If we don't have any audio, we should show Sentence mode.
             if (!haveACurrentTextboxModeRecording || !hasRecordableDivs) {
-                this.recordingMode = RecordingMode.Sentence;
+                recordingModeToShow = RecordingMode.Sentence;
                 haveACurrentTextboxModeRecording = false;
             }
         }
@@ -4841,7 +4899,7 @@ export default class AudioRecording implements IAudioRecorder {
         this.uiState.hasRecordableDivs = hasRecordableDivs;
         this.uiState.inShowPlaybackOrderMode = this.inShowPlaybackOrderMode;
         this.uiState.showingImageDescriptions = this.showingImageDescriptions;
-        this.uiState.recordingMode = this.recordingMode;
+        this.uiState.recordingMode = recordingModeToShow;
         this.notifyStateChanged();
     }
 

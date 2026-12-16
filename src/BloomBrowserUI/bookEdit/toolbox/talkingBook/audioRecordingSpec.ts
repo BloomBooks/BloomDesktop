@@ -2035,6 +2035,195 @@ describe("audio recording tests", () => {
         });
     });
 
+    // Without a subscription, the user can only record by sentence. A book that someone with a
+    // subscription recorded by whole text box still has boxes in TextBox mode (BL-17522).
+    describe("- recording by whole text box is disabled", () => {
+        const twoSentences = "<p>First one. Second one.</p>";
+
+        // Makes a recorder for a collection whose subscription does not allow recording by whole text box.
+        // recordedIds are the ids that have an audio file.
+        function setupWithoutWholeTextBoxFeature(
+            textBoxes: string,
+            recordedIds: string[] = [],
+        ): AudioRecording {
+            vi.spyOn(axios, "get").mockImplementation((url: string) => {
+                const ids = url.split("=").pop()!.split(",");
+                const isRecorded = (id: string) => recordedIds.includes(id);
+                if (url.includes(kAnyRecordingApiUrl)) {
+                    return Promise.resolve({ data: ids.some(isRecorded) });
+                }
+                if (url.includes("checkForAllRecording")) {
+                    return Promise.resolve({ data: ids.every(isRecorded) });
+                }
+                return Promise.reject("Fake 404 error 8.");
+            });
+            SetupIFrameFromHtml(
+                `<div class='bloom-translationGroup'>${textBoxes}</div>`,
+            );
+            const recording = new AudioRecording();
+            return Object.assign(recording, {
+                wholeTextBoxAudioFeatureStatus: { enabled: false },
+                // Simulate the tool being visible so doesCurrentToolPlayAudio() returns true.
+                isShowing: true,
+            });
+        }
+
+        function makeTextBoxModeBox(
+            id: string,
+            content = twoSentences,
+            extraClasses = "audio-sentence",
+            extraAttributes = "",
+        ) {
+            return `<div id='${id}' data-audiorecordingmode='TextBox' class='bloom-editable bloom-visibility-code-on ${extraClasses}' lang='en' tabindex='-1' ${extraAttributes}>${content}</div>`;
+        }
+
+        function getSentenceTexts(box: HTMLElement) {
+            return Array.from(box.querySelectorAll("span.audio-sentence")).map(
+                (span) => span.textContent,
+            );
+        }
+
+        it("splits every box that has no recording into sentences and highlights the first sentence", async () => {
+            // box2 is like the boxes in the book on the card: its text was copied from a recorded
+            // box, with the checksum and the split of a recording that this box does not have.
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1") +
+                    makeTextBoxModeBox(
+                        "box2",
+                        twoSentences,
+                        "audio-sentence bloom-postAudioSplit",
+                        "recordingmd5='staleMd5' data-audiorecordingendtimes='1.0 2.0'",
+                    ),
+            );
+
+            await recording.handleNewPageReady();
+
+            for (const id of ["box1", "box2"]) {
+                const box = getFrameElementById("page", id)!;
+                expect(box).toHaveAttribute(
+                    "data-audiorecordingmode",
+                    "Sentence",
+                );
+                expect(box).not.toHaveClass("audio-sentence");
+                expect(box).not.toHaveClass("bloom-postAudioSplit");
+                expect(box).not.toHaveAttribute("recordingmd5");
+                expect(box).not.toHaveAttribute("data-audiorecordingendtimes");
+                expect(getSentenceTexts(box)).toEqual([
+                    "First one.",
+                    "Second one.",
+                ]);
+            }
+            expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+            expect(recording.getCurrentHighlight()!.textContent).toBe(
+                "First one.",
+            );
+        });
+
+        it("leaves a box that has a whole-text-box recording alone", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("recordedBox") +
+                    makeTextBoxModeBox("unrecordedBox"),
+                ["recordedBox"],
+            );
+
+            await recording.handleNewPageReady();
+
+            const recordedBox = getFrameElementById("page", "recordedBox")!;
+            expect(recordedBox).toHaveAttribute(
+                "data-audiorecordingmode",
+                "TextBox",
+            );
+            expect(recordedBox).toHaveClass("audio-sentence");
+            expect(getSentenceTexts(recordedBox)).toEqual([]);
+            expect(recording.getCurrentHighlight()).toBe(recordedBox);
+            expect(recording.recordingMode).toBe(RecordingMode.TextBox);
+            expect(recording.uiState.recordingMode).toBe(RecordingMode.TextBox);
+            // The other box shows that the recorder did look for boxes to split.
+            expect(
+                getSentenceTexts(getFrameElementById("page", "unrecordedBox")!),
+            ).toEqual(["First one.", "Second one."]);
+        });
+
+        it("splits a box into sentences when the user clears its whole-text-box recording", async () => {
+            const recordedIds = ["recordedBox"];
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("recordedBox"),
+                recordedIds,
+            );
+            vi.spyOn(axios, "post").mockImplementation((url: string) => {
+                if (url.includes("deleteSegment?id=recordedBox")) {
+                    recordedIds.length = 0;
+                }
+                return Promise.resolve({ data: "" });
+            });
+            await recording.handleNewPageReady();
+            // While a page is being set up, Bloom reads the mode of the current box before it knows
+            // whether that box has a recording.
+            (recording as unknown as { haveAudio: boolean }).haveAudio = false;
+            recording.initializeAudioRecordingMode();
+
+            await recording.clearRecordingAsync();
+
+            const box = getFrameElementById("page", "recordedBox")!;
+            expect(recordedIds).toEqual([]);
+            expect(box).toHaveAttribute("data-audiorecordingmode", "Sentence");
+            expect(getSentenceTexts(box)).toEqual([
+                "First one.",
+                "Second one.",
+            ]);
+            expect(recording.getCurrentHighlight()!.textContent).toBe(
+                "First one.",
+            );
+        });
+
+        it("keeps the recordings of a box that was recorded by sentence before it was put in TextBox mode", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox(
+                    "box1",
+                    "<p><span id='s1' class='audio-sentence'>First one.</span> <span id='s2' class='audio-sentence'>Second one.</span></p>",
+                    "",
+                ),
+                ["s1", "s2"],
+            );
+
+            await recording.handleNewPageReady();
+
+            const box = getFrameElementById("page", "box1")!;
+            expect(box).toHaveAttribute("data-audiorecordingmode", "Sentence");
+            expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+            expect(
+                Array.from(box.querySelectorAll("span.audio-sentence")).map(
+                    (span) => span.id,
+                ),
+            ).toEqual(["s1", "s2"]);
+        });
+
+        it("splits a box that the user types in after being in a box with a whole-text-box recording", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("recordedBox") +
+                    makeTextBoxModeBox("emptyBox", "<p></p>"),
+                ["recordedBox"],
+            );
+            await recording.handleNewPageReady();
+            expect(recording.getCurrentHighlight()!.id).toBe("recordedBox");
+
+            const typedInBox = getFrameElementById("page", "emptyBox")!;
+            typedInBox.innerHTML = twoSentences;
+            typedInBox.focus();
+            const updateMarkup = await recording.getUpdateMarkupAction();
+            await updateMarkup();
+
+            expect(getSentenceTexts(typedInBox)).toEqual([
+                "First one.",
+                "Second one.",
+            ]);
+            expect(recording.recordingMode).toBe(RecordingMode.Sentence);
+            expect(recording.getCurrentHighlight()!.textContent).toBe(
+                "First one.",
+            );
+        });
+    });
+
     it("isRecordableDiv works", () => {
         setupDefaultApiResponses();
         const recording = new AudioRecording();
