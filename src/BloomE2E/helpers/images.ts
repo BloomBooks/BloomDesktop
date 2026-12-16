@@ -255,11 +255,11 @@ export async function setImageCopyrightHolder(
         .poll(
             async () =>
                 imageIn(page, within)
-                    .getAttribute("data-copyright", { timeout: 1000 })
+                    .getAttribute("data-copyright", { timeout: slowed(1000) })
                     .then((value) => value ?? "")
                     .catch(() => ""),
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: `After Set Image Information, the picture's credits never named "${holder}".`,
             },
         )
