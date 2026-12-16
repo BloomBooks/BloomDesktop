@@ -20,12 +20,17 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import { editablePageFrame, makeBookFromTemplate } from "../helpers/bookMaking";
 import { copyToClipboard, getClipboard } from "../helpers/clipboard";
 import {
     FIRST_IMAGE,
+    getImagePlacement,
+    getPictureRotation,
     type IPixelSize,
+    kUprightPicture,
     pasteImageIntoEmptySlot,
+    readImageFileFormat,
     readImageFileSize,
 } from "../helpers/images";
 import {
@@ -146,7 +151,7 @@ interface IPasteCase {
 
 /**
  * Paste the file `pasteCase` describes onto the cover of a new book, copied as File Explorer
- * copies a file, and check the picture Bloom put in the book. Returns that picture's path.
+ * copies a file, and check the picture Bloom put in the book.
  */
 async function pasteLargePicture(
     page: Page,
@@ -164,7 +169,7 @@ async function pasteLargePicture(
     const pictureFile = await step(
         `Paste ${pasteCase.fileName} on the cover with Paste image`,
         // The manual case allows a minute for the paste; this allows more, for a slow machine.
-        async () => pasteImageIntoEmptySlot(page, 300000),
+        async () => pasteImageIntoEmptySlot(page, slowed(300000)),
     );
     if (!pictureFile) throw new Error("The paste step did not run.");
 
@@ -180,8 +185,13 @@ async function pasteLargePicture(
                 Path.extname(pictureFile).toLowerCase(),
                 `Bloom's copy of ${pasteCase.fileName} should be a ${pasteCase.expectedExtension} file.`,
             ).toBe(pasteCase.expectedExtension);
-            // readImageFileSize reads the size from the file's own header, so it also checks
-            // that a ".png" is a PNG and a ".jpg" a JPEG.
+            const expectedFormat =
+                pasteCase.expectedExtension === ".png" ? "png" : "jpeg";
+            expect(
+                readImageFileFormat(copy),
+                `Bloom's copy of ${pasteCase.fileName} (${pictureFile}) should hold ${expectedFormat} ` +
+                    "bytes, whatever its name says.",
+            ).toBe(expectedFormat);
             expectShrunkToFit(
                 readImageFileSize(copy),
                 pasteCase.size,
@@ -216,6 +226,18 @@ async function pasteLargePicture(
                         `${shown[quarter]}, not ${kQuarterShades[quarter]} as in ${pasteCase.fileName} ` +
                         `(all four: ${JSON.stringify(shown)}).`,
                 ).toBeLessThanOrEqual(kShadeTolerance);
+            // The pixels above are the picture's own; these check how the cover lays it out, which
+            // could still cut part of it off or turn it.
+            const placement = await getImagePlacement(page);
+            expect(
+                placement.cropped,
+                `The cover crops the picture pasted from ${pasteCase.fileName} ` +
+                    `(${JSON.stringify(placement)}).`,
+            ).toBe(false);
+            expect(
+                await getPictureRotation(page),
+                `The cover shows the picture pasted from ${pasteCase.fileName} rotated or mirrored.`,
+            ).toEqual(kUprightPicture);
         },
     );
 
@@ -237,7 +259,7 @@ test.describe("pasting very large pictures [Test Case ID 287]", () => {
         page,
         step,
     }, testInfo) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const pasteCase: IPasteCase = {
             fileName: "Starry_Night_1.jpg",
             size: { width: 35291, height: 44567 },
@@ -259,7 +281,7 @@ test.describe("pasting very large pictures [Test Case ID 287]", () => {
         page,
         step,
     }, testInfo) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const pasteCase: IPasteCase = {
             fileName: "heic2007a.jpg",
             size: { width: 17043, height: 11710 },
@@ -285,7 +307,7 @@ test.describe("pasting very large pictures [Test Case ID 287]", () => {
         page,
         step,
     }, testInfo) => {
-        test.setTimeout(600000);
+        test.setTimeout(slowed(600000));
         const pasteCase: IPasteCase = {
             fileName: "heic2007a.tif",
             size: { width: 10000, height: 6871 },

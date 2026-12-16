@@ -345,11 +345,12 @@ export async function getPictureInlineLayout(
  * edited, such as a new book's cover picture, the way a person does: select the picture's box,
  * then choose Paste image from its menu. Returns the file name the slot shows once the picture
  * has loaded. Put the picture on the clipboard first, with copyToClipboard. `timeoutMs` is how long
- * to wait for the picture to show, which for a very large picture includes Bloom shrinking it.
+ * to wait for the picture to show, which for a very large picture includes Bloom shrinking it;
+ * pass it already stretched with slowed().
  */
 export async function pasteImageIntoEmptySlot(
     page: Page,
-    timeoutMs = 120000,
+    timeoutMs = slowed(120000),
 ): Promise<string> {
     const before = await getImagePlacement(page);
     expect(
@@ -365,7 +366,7 @@ export async function pasteImageIntoEmptySlot(
                 return placement.fileName !== PLACEHOLDER && placement.loaded;
             },
             {
-                timeout: slowed(timeoutMs),
+                timeout: timeoutMs,
                 message: "The page never showed the pasted picture.",
             },
         )
@@ -695,6 +696,20 @@ export async function makeJpegFile(
         throw new Error(
             `The JPEG made for the test is ${made.width}x${made.height}, not ${width}x${height}.`,
         );
+}
+
+/**
+ * The format of the picture file at `filePath`, read from its first bytes, whatever its name says:
+ * "png", "jpeg", or "other".
+ */
+export function readImageFileFormat(
+    filePath: string,
+): "png" | "jpeg" | "other" {
+    const bytes = fs.readFileSync(filePath).subarray(0, 8);
+    if (bytes.toString("hex") === "89504e470d0a1a0a") return "png";
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+        return "jpeg";
+    return "other";
 }
 
 /**
