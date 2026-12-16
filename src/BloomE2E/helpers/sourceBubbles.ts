@@ -10,6 +10,7 @@ import { expect, type Page } from "@playwright/test";
 import { clickInGroup, editablePageFrame } from "./bookMaking";
 import { clickInPageFrameAt, pageFrameOrigin } from "./formatDialog";
 import { waitForClickToSettle } from "./realClick";
+import { slowed } from "../fixtures/slowMode";
 
 /** One language's text, as a box or a source bubble shows it. */
 export interface ILanguageText {
@@ -41,6 +42,98 @@ export async function getShownBoxes(
                     text: (box as HTMLElement).innerText.trim(),
                 })),
         );
+}
+
+/**
+ * The same boxes as getShownBoxes, in the order a person sees them from the top of the page down.
+ * Bloom puts a group's boxes in that order with CSS (by Language 1, 2 and 3), not by their order in
+ * the document, so a test of which box is below which reads this.
+ */
+export async function getShownBoxesTopToBottom(
+    page: Page,
+    groupSelector: string,
+    groupIndex = 0,
+): Promise<ILanguageText[]> {
+    return editablePageFrame(page)
+        .locator(groupSelector)
+        .nth(groupIndex)
+        .locator(".bloom-editable")
+        .evaluateAll((boxes) =>
+            boxes
+                .filter(
+                    (box) => (box as HTMLElement).getClientRects().length > 0,
+                )
+                .map((box) => ({
+                    top: box.getBoundingClientRect().top,
+                    lang: box.getAttribute("lang") ?? "",
+                    text: (box as HTMLElement).innerText.trim(),
+                }))
+                .sort((a, b) => a.top - b.top)
+                .map(({ lang, text }) => ({ lang, text })),
+        );
+}
+
+/**
+ * Scroll the page frame as a person would to look at a translation group's source bubble, wait for
+ * the bubble to hold still, and say whether the whole bubble then lies within the frame's view.
+ * Bloom puts a bubble beside its text box, past the page's right edge, so in a narrow Edit tab (a
+ * small window, or the nightly runner's once the toolbox opens) part of it lies beyond the edge of
+ * the frame; a person still sees it by scrolling to it. `groupSelector` and `groupIndex` pick the
+ * group as for typeInGroup.
+ */
+export async function scrollSourceBubbleIntoView(
+    page: Page,
+    groupSelector: string,
+    groupIndex = 0,
+): Promise<boolean> {
+    const frame = editablePageFrame(page);
+    const args = { groupSelector, groupIndex };
+    // Where the bubble lies in the frame's view, and whether all of it is in the view.
+    const read = () =>
+        frame.evaluate(({ groupSelector, groupIndex }) => {
+            const group = document.querySelectorAll(groupSelector)[groupIndex];
+            const bubbleId = group?.getAttribute("aria-describedby");
+            const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+            if (!bubble) return { at: "none", inView: false };
+            const r = bubble.getBoundingClientRect();
+            return {
+                at: [r.left, r.top, r.width, r.height].join(","),
+                inView:
+                    r.width > 0 &&
+                    r.height > 0 &&
+                    r.left >= -1 &&
+                    r.top >= -1 &&
+                    r.right <= document.documentElement.clientWidth + 1 &&
+                    r.bottom <= document.documentElement.clientHeight + 1,
+            };
+        }, args);
+    await frame.evaluate(({ groupSelector, groupIndex }) => {
+        const group = document.querySelectorAll(groupSelector)[groupIndex];
+        const bubbleId = group?.getAttribute("aria-describedby");
+        const bubble = bubbleId ? document.getElementById(bubbleId) : null;
+        bubble?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, args);
+    // qTip slides a bubble to its new place over 200 ms after a scroll (the effect in
+    // jquery.qtip.js's position defaults), so wait until the bubble holds still.
+    let last = "";
+    let inView = false;
+    await expect
+        .poll(
+            async () => {
+                const now = await read();
+                const steady = now.at === last;
+                last = now.at;
+                inView = now.inView;
+                return steady;
+            },
+            {
+                timeout: slowed(15000),
+                intervals: [100],
+                message: "The source bubble never held still after the scroll.",
+            },
+        )
+        .toBe(true);
+    return inView;
 }
 
 /** A translation group's source bubble, as a person looking at the group sees it. */
@@ -105,7 +198,7 @@ export async function getSourceBubble(
                 return steady;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 intervals: [250],
                 message: "The source bubble never held still.",
             },
@@ -136,7 +229,7 @@ export async function waitForSourceBubbleSetup(
             .nth(groupIndex)
             .locator(".bloom-editable:focus"),
         "Bloom never put the insertion point in the text box, which it does once the page's source bubbles are set up.",
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
 }
 
 /**
@@ -163,7 +256,7 @@ export async function expectSourceBubbleLanguageReadable(
     await expect(
         shown,
         `The source bubble's ${language} tab does not show the ${language} text.`,
-    ).toBeVisible({ timeout: 15000 });
+    ).toBeVisible({ timeout: slowed(15000) });
     await expect(shown).toContainText(text);
     await expect(
         bubble.locator(`.source-text:not([lang="${language}"]):visible`),
@@ -236,7 +329,7 @@ export async function expectSourceBubbleStates(
                     shown = await getSourceBubbleStates(page);
                     return shown;
                 },
-                { timeout: 15000 },
+                { timeout: slowed(15000) },
             )
             .toEqual(expected);
     } catch {
@@ -452,13 +545,13 @@ export async function clickIntoGroup(
                 "xpath=ancestor::*[contains(@class, 'bloom-canvas-element')][@data-bloom-active='true']",
             ),
             `Clicking the canvas element of text box ${groupIndex + 1} did not select it.`,
-        ).toHaveCount(1, { timeout: 15000 });
+        ).toHaveCount(1, { timeout: slowed(15000) });
         await box.click();
     }
     await expect(
         box,
         `Clicking into the "${lang}" box of text box ${groupIndex + 1} did not give it the insertion point.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
 }
 
 /**
@@ -476,10 +569,10 @@ export async function expectPictureSelected(
             '.bloom-canvas .bloom-backgroundImage[data-bloom-active="true"]',
         ),
         `${message} The click did not select the picture.`,
-    ).toHaveCount(1, { timeout: 15000 });
+    ).toHaveCount(1, { timeout: slowed(15000) });
     await expect
         .poll(() => getFocusedGroupIndex(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message: `${message} A text box kept the insertion point after the click on the picture.`,
         })
         .toBe(-1);
@@ -573,7 +666,7 @@ export async function expectMouseMovesLeaveSourceBubbles(
                         return steady;
                     },
                     {
-                        timeout: 15000,
+                        timeout: slowed(15000),
                         intervals: [100],
                         message: `The source bubbles never held still after the page scrolled ${scrolledOver} into view.`,
                     },
@@ -794,7 +887,7 @@ export async function getSourceBubbleTabs(
                 return steady;
             },
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 intervals: [250],
                 message: "The source bubble's tabs never held still.",
             },
@@ -843,7 +936,7 @@ export async function chooseSourceBubbleLanguage(
                 (await getSourceBubbleTabs(page, groupSelector, groupIndex))
                     .showing,
             {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message: `After choosing ${language}, the source bubble does not show its text alone.`,
             },
         )

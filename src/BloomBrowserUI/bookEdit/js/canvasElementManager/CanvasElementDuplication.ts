@@ -3,6 +3,7 @@ import { Point, PointScaling } from "../point";
 import {
     kBackgroundImageClass,
     kBloomButtonClass,
+    kComicalGeneratedClass,
     kImageFitModeAttribute,
 } from "../../toolbox/canvas/canvasElementConstants";
 import { createValidXhtmlUniqueId } from "../xhtmlIdUtils";
@@ -13,8 +14,6 @@ import {
     setCanvasElementRotation,
 } from "./canvasElementRotation";
 import { refreshImgTransparentParam } from "../bloomImages";
-
-const kComicalGeneratedClass: string = "comical-generated";
 
 export interface ICanvasElementDuplicationHost {
     getPatriarchBubbleOfActiveElement: () => Bubble | undefined;

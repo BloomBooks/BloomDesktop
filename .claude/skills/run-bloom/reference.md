@@ -60,6 +60,14 @@ node .claude/skills/run-bloom/launcherControl.mjs --shutdown --json             
 - **The workspace page's URL changes.** Each launch and each collection reopen serves the shell
   from a new `Temp/bloomXXXX.htm`, so find the page by its title, `ReactControl (Vite
   appBundle)`, not by a remembered URL.
+- **Never reload the workspace page** (`page.reload()` over CDP, `location.reload()`). Its URL
+  names that temporary `bloomXXXX.htm`, which Bloom writes only once. When
+  the file is gone, a reload gets "File not found" and leaves the window blank, and
+  `switchWorkspaceTab.mjs` then finds no tabs. The file can go while Bloom still shows it:
+  a Bloom that holds the single-instance token (a developer's Bloom started without
+  `--automation`) deletes every `bloom*` file in `%TEMP%` when it exits
+  (`TempFile.CleanupTempFolder` in `Program.cs`). To reset the UI, switch tabs; when the window
+  is already blank, `launcherControl.mjs --restart` is the way back.
 - `/status` reports `sourceChangedSinceReady`: whether dotnet watch has seen C# changes since the
   current Bloom became ready, so whether `--restart` would incorporate anything. Bloom polls the
   same field (when launched via `--launcher-port`, see `DevLauncher.cs`) for its dev-only restart
@@ -68,7 +76,14 @@ node .claude/skills/run-bloom/launcherControl.mjs --shutdown --json             
   and prints the fresh ports.
 - `--ensure-running` starts the stack decoupled from your session: in an Orca terminal tab titled
   "go.sh" when Orca is reachable, else detached with `output/bloom-launcher.log` (reported as
-  `logPath`). `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
+  `logPath`). Orca types the go.mjs command into the tab's interactive shell, so a shell profile
+  that stops at a prompt (an `ssh-add` passphrase, a password) takes the command as its answer and
+  go.mjs never starts; `--ensure-running` reads the tab while it waits and fails within seconds
+  with the prompt's text and the go.mjs command (launchTabPrompt.mjs). The developer answers the
+  prompt in that tab and runs that command there; a second `--ensure-running` would open a new tab,
+  where a profile that asks in every new shell asks again. Once go.mjs runs, `--ensure-running`
+  finds it. When the wait times out for any other reason, the error quotes
+  the tab's last lines. `output/bloom-launcher.starting.lock` stops two agents double-launching. It always
   passes `--dont-disturb` to go.mjs, which passes it on to Bloom: under it no Bloom window
   activates itself or comes to the front (Shell, splash, Choose Collection, every `ReactDialog`,
   and Bloom's other WinForms dialogs), so an agent's Bloom never takes the
@@ -260,7 +275,11 @@ opposite directions:
 1. **CDP wants IPv4.** On Windows, Node resolves `localhost` to `::1` first, but the WebView2 CDP
    port answers on `127.0.0.1`. `http://localhost:<cdpPort>/json` from Node can return an empty
    or wrong target list (often a lone `about:blank`). Use `http://127.0.0.1:<cdpPort>/json` and
-   rewrite the returned `webSocketDebuggerUrl` from `localhost` to `127.0.0.1`.
+   rewrite the returned `webSocketDebuggerUrl` from `localhost` to `127.0.0.1`. However, a web
+   view that Bloom makes when it reopens its workspace in the same process (after a UI language
+   change, for one) may listen only on `[::1]`: when `127.0.0.1` refuses the connection, try
+   `http://[::1]:<cdpPort>`. `cdpOrigins()` in `bloomProcessCommon.mjs` lists both, and
+   `connectToBloom` tries each.
 2. **Bloom's server rejects `Host: 127.0.0.1`** with a 400, because it accepts only `localhost`,
    and `fetch` cannot override the `Host` header.
 
@@ -302,6 +321,12 @@ root in any target. Never leave one on screen and never move past it silently.
   read the gathered detail and fix the cause, do not loop-dismiss. The log at
   `%TEMP%\SIL\Bloom\Log-*.txt` has the same detail but can lag; the dialog's own "Learn More" is
   the live source.
+- **When the dialog's web view is missing from CDP's target list**, the script reports `present:
+  false` although the developer sees the dialog (seen while the main page's target was briefly
+  gone too). UI Automation still finds its window, `autoId='ReactDialog'`: read it from a capture
+  of that window's screen area (`AutomationElement.BoundingRectangle` and
+  `Graphics.CopyFromScreen`, no pointer), and close it with `winformsUia.ps1 close -Window
+  ReactDialog`, which does not submit. Repeat while `windows` still lists one: several can queue.
 
 ## The exe-backed Playwright suite
 
@@ -317,7 +342,8 @@ browser cannot attach to an existing CDP endpoint.
 Verified driving the real Bloom.exe WebView2 with Playwright's `chromium.connectOverCDP`.
 
 - **The page frame reloads.** After a tab switch or page change, re-find the `page` frame and poll
-  until your target selector exists (e.g. `.bloom-page`) before acting.
+  until your target selector exists (e.g. `.bloom-page`) before acting. Never reload the
+  workspace page itself (see "Never reload the workspace page" under "Launcher control").
 - **Click editables with `{force:true}`.** Bloom overlays a format gear (`#formatButton`,
   `.bloom-ui`) on a focused editable, and it intercepts normal clicks ("subtree intercepts pointer
   events"). Re-query the editables between cells; the DOM can re-render.
@@ -406,10 +432,26 @@ developer's own.
 
 ## Field-verified gotchas (all hit in real agent runs)
 
+- **The "Test" branding hides page numbers.** Its `branding.less` sets `.bloom-page::after {
+  content: "" }`, so a collection with the Test subscription (as English Books has) draws no page
+  number in the Edit tab. Clear the subscription in a scratch collection before checking numbers.
+- **Bloom's interface language reaches the web view only at startup**, as `--accept-lang`
+  (WebView2Browser.cs). It sets `navigator.language`, not the default locale: `(1.5).toLocaleString()`
+  stays `1.5` in a French Bloom, while `toLocaleString(navigator.language)` gives `1,5`. After
+  switching the interface language, restart Bloom before judging anything locale-dependent.
+- **Reading a file under `%LOCALAPPDATA%\SIL\Bloom` in Windows PowerShell 5.1**, use
+  `[Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes(...))`, and write it back as UTF-8 with
+  its BOM. `Get-Content -Raw` decodes it in the ANSI code page, and writing that back garbles every
+  non-ASCII collection path in `user.config`'s recent list.
+
+- **A background (`--dont-disturb`) Bloom leaves a closed MUI menu on screen.** Because its
+  window stays in the background (see `--ensure-running` above), the web view's animations
+  stall, and a menu that you chose from stays drawn mid fade-out. A screenshot taken after
+  choosing a menu item therefore still shows the menu, although the choice took effect: check
+  the choice in the DOM, not in the picture.
 - **Port 8089 is first-come, not per-worktree.** Bloom starts at 8089 and falls forward when it
   is taken, so a second worktree's Bloom lands on 8092/8094 without complaint. Anything that
-  hard-codes 8089 (the canvas e2e suite's default `BLOOM_CANVAS_E2E_URL`) drives whichever Bloom
-  got there first.
+  hard-codes 8089 drives whichever Bloom got there first.
 - **`data-toolid` means two things in the toolbox.** A section header's icon carries the tool's
   canonical id (`canvas`); the panel body carries the persisted "Tool"-suffixed name
   (`canvasTool`). A selector matching both finds the 16px icon first, which reads as "the panel

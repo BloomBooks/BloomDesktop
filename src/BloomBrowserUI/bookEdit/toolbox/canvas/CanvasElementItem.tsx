@@ -315,6 +315,9 @@ export const CanvasElementSvgItem: React.FunctionComponent<{
     // makeTarget, but as it is, it seems better to have a separate prop.
     showOuterRectangle?: boolean;
     size?: string;
+    // For an item that makes the same type of canvas element as another, such as the GIF item,
+    // which makes an image; a test tells the two apart by this.
+    testId?: string;
 }> = (props) => {
     const buttonBorder = `&:after {content: "";
     border: 2px solid ${kBloomBlue};
@@ -337,7 +340,7 @@ export const CanvasElementSvgItem: React.FunctionComponent<{
             // The palette icons are SVGs and localized tooltips, so a test that had to find one by
             // its picture or its label would break the next time either changed. See
             // BloomE2E/helpers/canvasElements.ts.
-            data-testid={`palette-${props.canvasElementType}`}
+            data-testid={props.testId ?? `palette-${props.canvasElementType}`}
             onDragStart={(ev) => ondragstart(ev, props.canvasElementType)}
             onDragEnd={(ev) =>
                 ondragend(
@@ -462,6 +465,7 @@ export const CanvasElementGifItem: React.FunctionComponent<{
             canvasElementType={"image"}
             makeTarget={false}
             addClasses={"bloom-gif " + (props.addClasses ?? "")}
+            testId="palette-gif"
         >
             <GifIcon
                 css={css`

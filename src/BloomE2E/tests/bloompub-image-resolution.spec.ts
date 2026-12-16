@@ -57,6 +57,7 @@ import {
     stageBloomPub,
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "bloompub-image-resolution", languages: ["en"] },
@@ -201,7 +202,7 @@ test.describe("BloomPUB image resolution", () => {
         page,
         step,
     }, testInfo) => {
-        test.setTimeout(300000);
+        test.setTimeout(slowed(300000));
         await step("Make a book with a 4K picture on each page", async () =>
             ensureBookWithPictures(page, testInfo),
         );
@@ -226,7 +227,7 @@ test.describe("BloomPUB image resolution", () => {
             page,
             step,
         }, testInfo) => {
-            test.setTimeout(300000);
+            test.setTimeout(slowed(300000));
             await step("Make the book, unless it is already made", async () =>
                 ensureBookWithPictures(page, testInfo),
             );

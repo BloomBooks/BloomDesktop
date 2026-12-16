@@ -19,13 +19,37 @@ namespace BloomFreezeDoctor;
 /// makes each call site safe on its own terms.
 ///
 /// The pair is the id plus the process's start time, which is the conventional Windows identity: an id
-/// that has been reused necessarily belongs to a process that started later than the one we knew.
+/// that has been reused necessarily belongs to a process that started later than the one we knew. The two
+/// travel together as this one value, so that no caller can hold, store or compare the id without the
+/// start time. Two identities are equal only when both parts are; that is how the outbox recognises a
+/// later report about the same Bloom (it is saved with each report), and how a gather finds the early
+/// dump taken of its own Bloom.
 /// </summary>
-public static class ProcessIdentity
+public readonly record struct ProcessIdentity
 {
     /// <summary>
-    /// True when <paramref name="processId"/> is running AND is still the process that started at
-    /// <paramref name="startedAt"/>.
+    /// An identity from a process id and its start time. The start time is kept in UTC, whatever kind
+    /// it arrives as (Process.StartTime is local time), so identities compare equal however they were
+    /// made, including one read back from a saved report. It is also the constructor that reads one back:
+    /// without the attribute, System.Text.Json would build a struct with its empty constructor, and every
+    /// saved identity would read back as id 0.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonConstructor]
+    public ProcessIdentity(int id, DateTime startedUtc)
+    {
+        Id = id;
+        StartedUtc = startedUtc.ToUniversalTime();
+    }
+
+    /// <summary>The process id.</summary>
+    public int Id { get; }
+
+    /// <summary>When the process started, in UTC.</summary>
+    public DateTime StartedUtc { get; }
+
+    /// <summary>
+    /// True when <see cref="Id"/> is running AND is still the process that started at
+    /// <see cref="StartedUtc"/>.
     ///
     /// Compared exactly, not within a tolerance, and deliberately. Both values come from the same kernel
     /// field, so repeated reads agree to the tick; a tolerance would buy nothing and would blind us to the
@@ -33,12 +57,12 @@ public static class ProcessIdentity
     /// comparison is wrong it is wrong in the safe direction - we treat a live process as gone, and so
     /// decline to act on it, rather than acting on the wrong one.
     /// </summary>
-    public static bool IsStillTheSameProcess(int processId, DateTime startedAt)
+    public bool IsStillRunning()
     {
         try
         {
-            using var process = Process.GetProcessById(processId);
-            return !process.HasExited && process.StartTime == startedAt;
+            using var process = Process.GetProcessById(Id);
+            return !process.HasExited && process.StartTime.ToUniversalTime() == StartedUtc;
         }
         catch (Exception)
         {

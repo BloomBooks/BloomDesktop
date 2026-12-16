@@ -21,7 +21,10 @@ const ExperimentalFeatureSetting: React.FunctionComponent<{
     subscriptionFeature: string;
     disabled: boolean;
 }> = (props) => (
-    <RowWithSubscriptionBadge subscriptionFeature={props.subscriptionFeature}>
+    <RowWithSubscriptionBadge
+        subscriptionFeature={props.subscriptionFeature}
+        alignWithCheckbox={true}
+    >
         <ConfigrBoolean
             label={props.label}
             path={`experimental.${props.featureToken}`}
