@@ -925,7 +925,7 @@ namespace Bloom.Book
         /// The attribute value with each reference to an id in newIds renamed: url(#id) anywhere in
         /// the value (fill, stroke, clip-path, style), or a whole "#id" in an href or xlink:href.
         /// </summary>
-        private static string RenameIdReferences(
+        internal static string RenameIdReferences(
             string name,
             string value,
             Dictionary<string, string> newIds

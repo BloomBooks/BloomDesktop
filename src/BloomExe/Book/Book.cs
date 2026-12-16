@@ -4823,14 +4823,11 @@ namespace Bloom.Book
 
                 HtmlDom.AddStylesheetFromAnotherBook(childBook.OurHtmlDom, printingDom);
 
-                foreach (
-                    SafeXmlElement pageDiv in childBook.OurHtmlDom.RawDom.SafeSelectNodes(
-                        "/html/body//div[contains(@class, 'bloom-page') and not(contains(@class,'bloom-frontMatter')) and not(contains(@class,'bloom-backMatter'))]"
-                    )
-                )
+                var childPages = childBook.OurHtmlDom.RawDom.SafeSelectElements(
+                    "/html/body//div[contains(@class, 'bloom-page') and not(contains(@class,'bloom-frontMatter')) and not(contains(@class,'bloom-backMatter'))]"
+                );
+                foreach (var importedPage in ImportPagesIntoFolio(printingDom, childPages))
                 {
-                    var importedPage = ImportPageIntoFolio(printingDom, pageDiv);
-
                     if (!String.IsNullOrWhiteSpace(importedPage.GetAttribute("data-page-number")))
                     {
                         ++cumulativePageNum;
@@ -4866,20 +4863,42 @@ namespace Bloom.Book
         }
 
         /// <summary>
-        /// A copy, in the folio's printing document, of a page from one of the folio's books, with an
-        /// id of its own. A folio prints all its books in one document, and pages of two books can
+        /// Imports one of the folio's books' pages into the folio's printing document, giving each
+        /// page an id of its own. A folio prints all its books in one document, and pages of two books can
         /// share an id (Duplicate Book copies the folder, and so does copying a book by hand). In one
         /// document a bubble's url(#id) fill finds the first gradient with its id, which could be the
         /// other book's; SetupIdAndLineage renames the bubble drawing's ids along with the page's.
+        /// A link from one of the book's pages to another ("#" and the page id, as the link chooser
+        /// writes it) is pointed at that page's new id.
         /// </summary>
-        internal static SafeXmlElement ImportPageIntoFolio(
+        internal static List<SafeXmlElement> ImportPagesIntoFolio(
             HtmlDom printingDom,
-            SafeXmlElement pageDiv
+            IEnumerable<SafeXmlElement> pageDivs
         )
         {
-            var importedPage = (SafeXmlElement)printingDom.RawDom.ImportNode(pageDiv, true);
-            BookStarter.SetupIdAndLineage(null, importedPage);
-            return importedPage;
+            var importedPages = new List<SafeXmlElement>();
+            var newPageIds = new Dictionary<string, string>();
+            foreach (var pageDiv in pageDivs)
+            {
+                var importedPage = (SafeXmlElement)printingDom.RawDom.ImportNode(pageDiv, true);
+                BookStarter.SetupIdAndLineage(null, importedPage);
+                newPageIds[pageDiv.GetAttribute("id")] = importedPage.GetAttribute("id");
+                importedPages.Add(importedPage);
+            }
+            foreach (
+                var linker in importedPages.SelectMany(page =>
+                    page.SafeSelectElements(".//*[@href or @data-href]")
+                )
+            )
+            {
+                foreach (var attr in linker.AttributePairs)
+                {
+                    var renamed = BookStarter.RenameIdReferences(attr.Name, attr.Value, newPageIds);
+                    if (renamed != attr.Value)
+                        linker.SetAttribute(attr.Name, renamed);
+                }
+            }
+            return importedPages;
         }
 
         private SafeXmlElement GetLastPageForInsertingNewContent(HtmlDom printingDom)

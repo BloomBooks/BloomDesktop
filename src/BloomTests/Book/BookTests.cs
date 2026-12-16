@@ -2368,7 +2368,7 @@ namespace BloomTests.Book
         }
 
         [Test]
-        public void ImportPageIntoFolio_BookAndItsDuplicate_EachBubbleKeepsItsOwnGradient()
+        public void ImportPagesIntoFolio_BookAndItsDuplicate_EachBubbleKeepsItsOwnGradient()
         {
             // Duplicate Book copies the folder, so a book and its duplicate have pages with the same
             // id, and so the same bubble-drawing ids, though the duplicate's gradient was changed.
@@ -2388,25 +2388,58 @@ namespace BloomTests.Book
             }
             var folio = new HtmlDom("<html><body></body></html>");
 
-            var pages = new[] { BookPage("#dfb28b"), BookPage("#4a90d9") }
-                .Select(page => Bloom.Book.Book.ImportPageIntoFolio(folio, page))
-                .ToArray();
+            // One call per book, as the folio makes: within one call the shared page id would be
+            // taken for a single page.
+            var pages = new[]
+            {
+                Bloom.Book.Book.ImportPagesIntoFolio(folio, new[] { BookPage("#dfb28b") })[0],
+                Bloom.Book.Book.ImportPagesIntoFolio(folio, new[] { BookPage("#4a90d9") })[0],
+            };
 
             var gradientIds = pages
-                .Select(page =>
-                    (
-                        (SafeXmlElement)page.SafeSelectNodes(".//linearGradient").First()
-                    ).GetAttribute("id")
-                )
+                .Select(page => page.SelectSingleNode(".//linearGradient").GetAttribute("id"))
                 .ToArray();
             Assert.That(gradientIds[0], Is.Not.EqualTo(gradientIds[1]));
             for (var i = 0; i < pages.Length; i++)
                 Assert.That(
-                    ((SafeXmlElement)pages[i].SafeSelectNodes(".//path").First()).GetAttribute(
-                        "fill"
-                    ),
+                    pages[i].SelectSingleNode(".//path").GetAttribute("fill"),
                     Is.EqualTo($"url(#{gradientIds[i]})")
                 );
+        }
+
+        [Test]
+        public void ImportPagesIntoFolio_LinkToAnotherPageOfTheSameBook_PointsAtThatPagesNewId()
+        {
+            // A link that the link chooser makes to another page of the same book: "#" and its id.
+            var book = new HtmlDom(
+                "<html><body>"
+                    + "<div class='bloom-page' id='page-a'><a href='#page-b'>to b</a>"
+                    + "<div class='bloom-canvas-element' data-href='#page-b'></div>"
+                    + "<a href='#elsewhere'>not a page</a></div>"
+                    + "<div class='bloom-page' id='page-b'></div>"
+                    + "</body></html>"
+            );
+            var bookPages = book.RawDom.SafeSelectElements("//div[@class='bloom-page']");
+            var folio = new HtmlDom("<html><body></body></html>");
+
+            var pages = Bloom.Book.Book.ImportPagesIntoFolio(folio, bookPages);
+
+            var newIdOfB = pages[1].GetAttribute("id");
+            Assert.That(newIdOfB, Is.Not.EqualTo("page-b"));
+            var pageA = pages[0];
+            Assert.That(
+                pageA.SelectSingleNode(".//a").GetAttribute("href"),
+                Is.EqualTo("#" + newIdOfB)
+            );
+            Assert.That(
+                pageA.SelectSingleNode(".//div[@data-href]").GetAttribute("data-href"),
+                Is.EqualTo("#" + newIdOfB)
+            );
+            Assert.That(
+                pageA.SelectSingleNode(".//a[2]").GetAttribute("href"),
+                Is.EqualTo("#elsewhere"),
+                "a link to something that is not one of the book's pages is left alone"
+            );
         }
 
         [Test]
