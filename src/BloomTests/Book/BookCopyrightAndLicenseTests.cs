@@ -1139,6 +1139,43 @@ namespace BloomTests.Book
             AssertThatXmlIn.Dom(bookDom.RawDom).HasNoMatchForXpath("//*[@data-link-icon]");
         }
 
+        /// <summary>
+        /// Older books can have a line break inside the original title (BL-17031). The citation
+        /// of the original title must still reach the page as a cite element, not as escaped
+        /// text that shows the reader its own tags.
+        /// </summary>
+        [Test]
+        public void UpdateDomFromDataDiv_OriginalTitleWithLineBreak_KeepsCiteElement()
+        {
+            var html =
+                "<html><head></head><body>"
+                + "<div id='bloomDataDiv'>"
+                + "<div data-book='originalLicenseUrl' lang='*'>http://creativecommons.org/licenses/by/4.0/</div>"
+                + "<div data-book='originalCopyright' lang='*'>Copyright © 1997, SIL Cameroon</div>"
+                + "<div data-book='originalTitle' lang='*'>The Young Man and The Dragon:\nParasitic Worms</div>"
+                + "</div>"
+                + "<div id='test' class='test'>"
+                + "<div data-derived='originalCopyrightAndLicense' lang='en'>BoilerPlateDescription</div>"
+                + "</div></body></html>";
+            var bookDom = new HtmlDom(html);
+            var bookData = new BookData(bookDom, _collectionSettings, null);
+            Assert.That(
+                bookDom.GetBookSetting("originalTitle").GetExactAlternative("*"),
+                Does.Contain("\n"),
+                "Test setup problem: the original title was supposed to contain a line break."
+            );
+
+            BookCopyrightAndLicense.UpdateDomFromDataDiv(bookDom, "", bookData, false);
+
+            AssertThatXmlIn
+                .Dom(bookDom.RawDom)
+                .HasSpecifiedNumberOfMatchesForXpath(
+                    "//div[@class='test']/*[@data-derived='originalCopyrightAndLicense']"
+                        + "/cite[@data-book='originalTitle' and contains(., 'The Young Man and The Dragon:')]",
+                    1
+                );
+        }
+
         [Test]
         public void SetMetadata_CopiesCopyrightAndOriginalCopyrightToMultipleDestinations()
         {
