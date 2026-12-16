@@ -928,62 +928,69 @@ The buffer would be absent if the marginBox had a border or the page has a backg
             padding-right: var(--topLevel-text-padding-right);
             padding-left: var(--topLevel-text-padding-left);
         }
-        // A table draws its border at its own edge, so it uses the text box's inset frame, with
-        // its sides inset as far as the text of the text box beside it: by the box's full-bleed
-        // inset, plus the padding of its text. At the top and bottom it gets the full-bleed inset
-        // alone, so on a full-bleed page it stays as far from the cut line as the text box.
-        // On paper sizes a plain box's padding is negative and the max() keeps the table at the
-        // section's edge; a negative padding is simply ignored, but a negative margin is not.
-        // The max() is escaped because Less would otherwise evaluate it itself, to 0px.
-        & > .bloom-table {
-            --table-textPadding-left: @topLevelTextInsetLeft;
-            --table-textPadding-right: @topLevelTextInsetRight;
-            --tgOuterInset-left: ~"calc(var(--fullBleed-textBoxInset-left) + max(0px, var(--table-textPadding-left)))";
-            --tgOuterInset-right: ~"calc(var(--fullBleed-textBoxInset-right) + max(0px, var(--table-textPadding-right)))";
-            .mixinTopTgInset;
-            .mixinBottomTgInset;
-            .mixinApplyTgInsetFrame;
-        }
     }
-    // A gray text box keeps its full padding (above), so a table beside one is inset by all of it.
-    &
-        > .split-pane:has(
-            > .split-pane-component
+    // A table draws its border at its own edge, so it uses the text box's inset frame, with its
+    // sides inset as far as the text of a top-level text box: by the box's full-bleed inset, plus
+    // the padding of its text. At the top and bottom it gets the full-bleed inset alone, so on a
+    // full-bleed page it stays as far from the cut line as the text box.
+    // Unlike the text box rules, this one reaches a table in a section at any depth of splitting
+    // (a table between two text boxes is in a nested split), because a table's border shows where
+    // its edge is, and the rules below take the inset off every edge that is inside the page.
+    // On paper sizes a plain box's padding is negative and the max() keeps the table at the
+    // section's edge; a negative padding is simply ignored, but a negative margin is not.
+    // The max() is escaped because Less would otherwise evaluate it itself, to 0px.
+    // A table in a table cell or a canvas element is not a direct child of a section, so this
+    // does not reach it.
+    & .split-pane-component-inner > .bloom-table {
+        --table-textPadding-left: @topLevelTextInsetLeft;
+        --table-textPadding-right: @topLevelTextInsetRight;
+        --tgOuterInset-left: ~"calc(var(--fullBleed-textBoxInset-left) + max(0px, var(--table-textPadding-left)))";
+        --tgOuterInset-right: ~"calc(var(--fullBleed-textBoxInset-right) + max(0px, var(--table-textPadding-right)))";
+        .mixinTopTgInset;
+        .mixinBottomTgInset;
+        .mixinApplyTgInsetFrame;
+    }
+    // A top-level gray text box keeps its full padding (above), so a table on the same page is
+    // inset by all of it.
+    &:has(
+            > .split-pane
+                > .split-pane-component
                 > .split-pane-component-inner
                 > .bloom-translationGroup.bloom-background-gray
         )
-        > .split-pane-component
-        > .split-pane-component-inner
+        .split-pane-component-inner
         > .bloom-table {
         --table-textPadding-left: var(--topLevel-text-padding-left);
         --table-textPadding-right: var(--topLevel-text-padding-right);
     }
-    // A table's inner edge in a split meets the other section, not the page margin.
+    // A table's edge that is inside a split meets another section, not the page margin. That is
+    // true of the right edge of anything in the left section of a vertical split, however deeply
+    // that section is split again, and likewise for the other three edges.
     &
-        > .split-pane.vertical-percent
+        .split-pane.vertical-percent
         > .split-pane-component.position-left
-        > .split-pane-component-inner
+        .split-pane-component-inner
         > .bloom-table {
         --tgOuterInset-right: 0mm;
     }
     &
-        > .split-pane.vertical-percent
+        .split-pane.vertical-percent
         > .split-pane-component.position-right
-        > .split-pane-component-inner
+        .split-pane-component-inner
         > .bloom-table {
         --tgOuterInset-left: 0mm;
     }
     &
-        > .split-pane.horizontal-percent
+        .split-pane.horizontal-percent
         > .split-pane-component.position-top
-        > .split-pane-component-inner
+        .split-pane-component-inner
         > .bloom-table {
         --tgOuterInset-bottom: 0mm;
     }
     &
-        > .split-pane.horizontal-percent
+        .split-pane.horizontal-percent
         > .split-pane-component.position-bottom
-        > .split-pane-component-inner
+        .split-pane-component-inner
         > .bloom-table {
         --tgOuterInset-top: 0mm;
     }
