@@ -234,10 +234,31 @@
                 border-color: var(--accent);
                 color: var(--accent);
             }
+            /* the "To scale" checkbox in the header */
+            .hcheck {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                font-size: 0.82rem;
+                color: var(--ink);
+                cursor: pointer;
+                user-select: none;
+            }
             .hbtn.icon {
                 font-size: 1.1rem;
                 line-height: 1;
                 padding: 5px 11px;
+            }
+            /* the Check all / Clear all button at the top of the Layouts menu */
+            .hbtn.layout-all {
+                width: 100%;
+                margin-bottom: 6px;
+            }
+            .hbtn.layout-all:active {
+                background: var(--accent-soft);
+                border-color: var(--accent);
+                color: var(--accent);
+                transform: translateY(1px);
             }
 
             /* sidebar */
@@ -572,6 +593,11 @@
                 <button data-v="matrix" class="on">Matrix</button>
                 <button data-v="wrap">Wrap</button>
             </div>
+            <label
+                class="hcheck"
+                title="Draw every page at one scale, so a bigger page shows bigger (the PDF is not affected)"
+                ><input type="checkbox" id="toScale" /> To scale</label
+            >
             <button
                 id="refreshBtn"
                 class="hbtn secondary icon"
@@ -623,6 +649,8 @@
             let S = null; // latest server snapshot
             let lastVersion = -1;
             let view = "matrix";
+            // "To scale": draw every captured page at one scale (off by default).
+            let toScale = false;
             let searchText = "";
             // local optimistic copy of selections so the UI feels instant
             const sel = {
@@ -714,6 +742,31 @@
             function renderLayoutMenu() {
                 const pop = document.getElementById("layoutPop");
                 pop.innerHTML = "";
+                // Checks every layout when any is unchecked, otherwise clears them all. The
+                // server keeps the book's current layout selected when the list is empty.
+                // Clicks update the checkboxes and label in place: rebuilding the menu would
+                // detach the clicked element, and the outside-click handler would then close it.
+                const allChecked = () =>
+                    S.model.layouts.every((l) => sel.layouts.has(l));
+                const allBtn = document.createElement("button");
+                allBtn.className = "hbtn secondary layout-all";
+                const updateAllBtn = () =>
+                    (allBtn.textContent = allChecked()
+                        ? "Clear all layouts"
+                        : "Check all layouts");
+                const boxes = new Map();
+                allBtn.onclick = () => {
+                    sel.layouts = allChecked()
+                        ? new Set()
+                        : new Set(S.model.layouts);
+                    if (sel.layouts.size === 0 && S.model.currentLayout)
+                        sel.layouts.add(S.model.currentLayout);
+                    boxes.forEach((cb, l) => (cb.checked = sel.layouts.has(l)));
+                    updateAllBtn();
+                    postSelection();
+                };
+                updateAllBtn();
+                pop.appendChild(allBtn);
                 S.model.layouts.forEach((l) => {
                     const lab = document.createElement("label");
                     const cb = document.createElement("input");
@@ -723,8 +776,10 @@
                         cb.checked ? sel.layouts.add(l) : sel.layouts.delete(l);
                         if (sel.layouts.size === 0 && S.model.currentLayout)
                             sel.layouts.add(S.model.currentLayout);
+                        updateAllBtn();
                         postSelection();
                     };
+                    boxes.set(l, cb);
                     lab.appendChild(cb);
                     lab.appendChild(
                         document.createTextNode(
@@ -909,6 +964,7 @@
             function renderMain() {
                 const m = document.getElementById("main");
                 m.innerHTML = "";
+                applyCellSize();
                 const brandings = [...sel.brandings];
                 const layouts = [...sel.layouts];
                 const selPages = PAGE_ORDER.filter((p) => sel.pages.has(p));
@@ -1023,6 +1079,11 @@
                 d.className = "cell";
                 const c = cellFor(b, l, p);
                 if (c && c.ok && c.file) {
+                    if (toScale && c.width) {
+                        // --scale-k (set by applyCellSize) is screen px per page px.
+                        d.style.width = `calc(${c.width}px * var(--scale-k))`;
+                        d.style.height = `calc(${c.height}px * var(--scale-k))`;
+                    }
                     const img = document.createElement("img");
                     img.loading = "lazy";
                     img.src = "/" + c.file + "?v=" + lastVersion;
@@ -1136,6 +1197,35 @@
             let cellZoom = 1;
             const BASE_W = 190,
                 BASE_H = 150;
+            // Sets the cell size from the zoom. With "To scale" on, the largest captured page
+            // in the selection gets the longest side that a normal cell has (BASE_W), and
+            // every other page is drawn at that same scale.
+            function applyCellSize() {
+                const m = document.getElementById("main");
+                m.style.setProperty(
+                    "--cell-w",
+                    Math.round(BASE_W * cellZoom) + "px",
+                );
+                m.style.setProperty(
+                    "--cell-h",
+                    Math.round(BASE_H * cellZoom) + "px",
+                );
+                const shown = (S.cells || []).filter(
+                    (c) =>
+                        c.ok &&
+                        c.width &&
+                        sel.brandings.has(c.branding) &&
+                        sel.layouts.has(c.layout || "current"),
+                );
+                const biggest = Math.max(
+                    1,
+                    ...shown.map((c) => Math.max(c.width, c.height)),
+                );
+                m.style.setProperty(
+                    "--scale-k",
+                    String((BASE_W * cellZoom) / biggest),
+                );
+            }
             document.getElementById("main").addEventListener(
                 "wheel",
                 (e) => {
@@ -1145,15 +1235,7 @@
                         6,
                         Math.max(0.3, cellZoom * Math.exp(-e.deltaY * 0.0015)),
                     );
-                    const m = document.getElementById("main");
-                    m.style.setProperty(
-                        "--cell-w",
-                        Math.round(BASE_W * cellZoom) + "px",
-                    );
-                    m.style.setProperty(
-                        "--cell-h",
-                        Math.round(BASE_H * cellZoom) + "px",
-                    );
+                    applyCellSize();
                 },
                 { passive: false },
             );
@@ -1240,6 +1322,10 @@
                         renderMain();
                     }),
             );
+            document.getElementById("toScale").onchange = (e) => {
+                toScale = e.target.checked;
+                renderMain();
+            };
             // close menus when clicking outside
             document.addEventListener("click", (e) => {
                 document.querySelectorAll(".menu[open]").forEach((mn) => {

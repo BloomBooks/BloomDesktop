@@ -15,17 +15,12 @@
 // commands the same way (collectionSpec). The case finds a picture of a car with the image
 // toolbox's search, which needs the Art Of Reading collection; this test puts a picture from its
 // fixtures on the page, as choosing a file does.
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { expect, test, type IBloomApp } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import {
     addPage,
     editablePageFrame,
@@ -62,6 +57,7 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 const kLanguages = ["en"];
 
@@ -74,12 +70,6 @@ test.use({
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
 });
-
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
 
 const kTitle = "XMatter Book";
 const kHolder = "Tester";
@@ -144,7 +134,7 @@ async function expectCreditsNameHolder(
             last = await readCreditsShown(page).catch(() => undefined);
             return last?.copyright ?? "";
         },
-        { timeout: 30000, message },
+        { timeout: slowed(30000), message },
     );
     if (exactly !== undefined) await poll.toBe(exactly);
     else await poll.toMatch(new RegExp(`^Copyright © \\d{4},? ${kHolder}$`));
@@ -223,7 +213,7 @@ test("front matter from a Paper Saver book lands on a Traditional book's own pag
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
     await useEnglishUi(bloomApp);
     let page = bloomApp.page;
 
@@ -381,7 +371,10 @@ test("front matter from a Paper Saver book lands on a Traditional book's own pag
                     '.bookTitle .bloom-editable[lang="en"]',
                 ),
                 "the new book's cover should have the title from the spreadsheet",
-            ).toHaveText(kTitle, { timeout: 30000, useInnerText: true });
+            ).toHaveText(kTitle, {
+                timeout: slowed(30000),
+                useInnerText: true,
+            });
 
             const contentPages = await readContentPages(page, imported);
             expect(contentPages.map((p) => p.texts)).toEqual([[kText]]);

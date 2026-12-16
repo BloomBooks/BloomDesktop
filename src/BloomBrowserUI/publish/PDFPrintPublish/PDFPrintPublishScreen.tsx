@@ -18,6 +18,7 @@ import { ProgressDialog } from "../../react_components/Progress/ProgressDialog";
 import HelpLink from "../../react_components/helpLink";
 import { RequiresSubscriptionDialog } from "../../react_components/requiresSubscription";
 import { useMountEffect } from "../../utils/useMountEffect";
+import { whenPdfViewerHasLoaded } from "./pdfViewerLoaded";
 
 // The common behavior of the Print and Save buttons.
 // There is probably some way to get this look out of BloomButton,
@@ -54,8 +55,53 @@ const PrintSaveButton: React.FunctionComponent<{
     );
 };
 
+// The preview of one PDF, which WebView2 shows with its built-in PDF viewer. A new PDF gets a new
+// PdfPreview, so a wait for the viewer of an earlier PDF ends with that PDF's preview.
+const PdfPreview = React.forwardRef<
+    HTMLIFrameElement,
+    { path: string; onViewerLoaded: () => void }
+>((props, ref) => {
+    const stopWaitingForViewer = useRef<() => void>(() => {});
+    useMountEffect(() => () => stopWaitingForViewer.current());
+    return (
+        <iframe
+            ref={ref}
+            css={css`
+                height: 100%;
+                width: 100%;
+                box-sizing: border-box;
+                // By default in WV2, an iframe has a 2px inset border,
+                // which against our background only shows up on the top and left.
+                border-color: gray;
+                border-style: solid;
+            `}
+            src={props.path}
+            onLoad={(e) => {
+                stopWaitingForViewer.current = whenPdfViewerHasLoaded(
+                    e.currentTarget,
+                    props.onViewerLoaded,
+                );
+            }}
+        />
+    );
+});
+PdfPreview.displayName = "PdfPreview";
+
 export const PDFPrintPublishScreen = () => {
     const [path, setPath] = useState("");
+    // Counts the PDFs that the screen has been given, and each gets a PdfPreview of its own.
+    // Bloom may give a new PDF the path of one that the preview showed earlier (after a
+    // cancelled PDF, for example), so the path alone cannot tell two PDFs apart.
+    const [pdfNumber, setPdfNumber] = useState(0);
+    // The PDF whose viewer has said that it has loaded it. Printing calls the iframe's print(),
+    // and a print() before the viewer has loaded the PDF opens no print dialog and leaves the
+    // preview blank, so Print waits for the current PDF to be this one.
+    const [loadedPdfNumber, setLoadedPdfNumber] = useState(-1);
+    const isPreviewLoaded = !!path && loadedPdfNumber === pdfNumber;
+    const showPdf = (newPath: string) => {
+        setPath(newPath);
+        setPdfNumber((n) => n + 1);
+    };
     const [bookletMode, setBookletMode] = useState("");
     // We need a ref to the real DOM object of the iframe that holds the print preview
     // so we can actually tell it to print.
@@ -86,18 +132,13 @@ export const PDFPrintPublishScreen = () => {
                 <StyledEngineProvider injectFirst>
                     <ThemeProvider theme={darkTheme}>
                         {path && (
-                            <iframe
+                            <PdfPreview
+                                key={pdfNumber}
                                 ref={iframeRef}
-                                css={css`
-                                    height: 100%;
-                                    width: 100%;
-                                    box-sizing: border-box;
-                                    // By default in WV2, an iframe has a 2px inset border,
-                                    // which against our background only shows up on the top and left.
-                                    border-color: gray;
-                                    border-style: solid;
-                                `}
-                                src={path}
+                                path={path}
+                                onViewerLoaded={() =>
+                                    setLoadedPdfNumber(pdfNumber)
+                                }
                             />
                         )}
                     </ThemeProvider>
@@ -116,7 +157,7 @@ export const PDFPrintPublishScreen = () => {
                     setBookletMode(newMode);
                 }}
                 onGotPdf={(path) => {
-                    setPath(path);
+                    showPdf(path);
                     setIsProgressDialogOpen(false);
                 }}
             />
@@ -169,7 +210,7 @@ export const PDFPrintPublishScreen = () => {
         <React.Fragment>
             <PrintSaveButton
                 onClick={handlePrint}
-                enabled={!!path && !isPlaygroundBook}
+                enabled={isPreviewLoaded && !isPlaygroundBook}
                 l10nId="PublishTab.PrintButton"
                 imgSrc="/bloom/publish/PDFPrintPublish/Print.png"
                 label="Print..."
@@ -211,7 +252,7 @@ export const PDFPrintPublishScreen = () => {
                 onCancel={() => {
                     post("publish/pdf/cancel");
                     setIsProgressDialogOpen(false);
-                    setPath("");
+                    showPdf("");
                 }}
                 open={isProgressDialogOpen}
                 onClose={() => {

@@ -275,10 +275,7 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
         }
         if (currentlyPlaying()) {
             player.pause();
-            if (this.narrationPlayer) {
-                this.narrationPlayer.stopListen();
-                this.narrationPlayer = undefined;
-            }
+            MusicToolControls.stopPreviewNarration();
             setPlayState(false);
             return;
         }
@@ -305,6 +302,26 @@ export class MusicToolControls extends React.Component<unknown, IMusicState> {
     public pausePlaying() {
         this.pausePlayer();
         this.setState({ playing: false });
+    }
+
+    /**
+     * Stop the preview of the background music, and the narration it plays with the music. Does
+     * nothing if no preview is playing.
+     */
+    public stopPreview() {
+        if (!this.state.playing && !MusicToolControls.narrationPlayer) {
+            return;
+        }
+        this.pausePlaying();
+        MusicToolControls.stopPreviewNarration();
+    }
+
+    // Stop the narration a preview plays along with the music, if any.
+    private static stopPreviewNarration() {
+        if (MusicToolControls.narrationPlayer) {
+            MusicToolControls.narrationPlayer.stopListen();
+            MusicToolControls.narrationPlayer = undefined;
+        }
     }
 
     private setRadio(val: string) {
@@ -469,9 +486,11 @@ export class MusicToolAdaptor extends ToolboxToolReactAdaptor {
         }
     }
     public hideTool() {
-        if (this.controlsElement) {
-            this.controlsElement.pausePlaying();
-        }
+        this.stopPlayback();
+    }
+    // See ITool.stopPlayback.
+    public stopPlayback() {
+        this.controlsElement?.stopPreview();
     }
     public newPageReady() {
         if (this.controlsElement) {

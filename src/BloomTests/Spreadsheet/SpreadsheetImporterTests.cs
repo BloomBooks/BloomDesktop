@@ -159,10 +159,7 @@ namespace BloomTests.Spreadsheet
         public void ImportMarksThePagesAsNeedingAPageLayoutUpdate()
         {
             // The import makes and fills pages that were never laid out in the Edit tab.
-            Assert.That(
-                _dom.GetMetaValue(BookProcessor.kPageLayoutUpdateLevelMeta, ""),
-                Is.EqualTo("0")
-            );
+            Assert.That(BookProcessor.IsPageLayoutChangeRecorded(_dom), Is.True);
         }
 
         [Test]

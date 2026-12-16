@@ -9,12 +9,15 @@ import {
     commonHeaderStyles,
     commonTextStyles,
     updateSettings,
+    ILanguageFont,
+    languageTextStyles,
+    languageTextBoxHeight,
 } from "./readerDialogShared";
 
 export const LettersTab: React.FunctionComponent<{
     settings: ReaderSettings;
     setSettings: (value: ReaderSettings) => void;
-    fontName: string;
+    languageFont: ILanguageFont;
 }> = (props) => {
     const updateLetters = (value: string) => {
         updateSettings(props, (updatedSettings) => {
@@ -51,8 +54,12 @@ export const LettersTab: React.FunctionComponent<{
                 extraStyles={css`
                     display: block;
                     width: 325px;
-                    height: 55px;
-                    font-family: ${props.fontName};
+                    height: ${languageTextBoxHeight(
+                        props.languageFont,
+                        "55px",
+                        2,
+                    )};
+                    ${languageTextStyles(props.languageFont)}
                 `}
             />
             <Div

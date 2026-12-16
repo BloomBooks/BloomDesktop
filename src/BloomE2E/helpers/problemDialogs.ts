@@ -1,10 +1,15 @@
 import { expect, type Page } from "@playwright/test";
 import type { IProblemDialogWatcher } from "../fixtures/problemDialogWatcher";
-import * as http from "node:http";
+import {
+    closeReactDialog,
+    isDroppedConnection,
+    type NoticeCloseSource,
+} from "./api";
 import { clickBookTile } from "./collection";
+import { slowed } from "../fixtures/slowMode";
 
 /** Every page of Bloom's browser but DevTools, which is where a problem dialog may show. */
-function bloomPages(page: Page): Page[] {
+export function bloomPages(page: Page): Page[] {
     const browser = page.context().browser();
     const pages = browser
         ? browser.contexts().flatMap((c) => c.pages())
@@ -58,7 +63,7 @@ export async function waitForReportDialogPage(page: Page): Promise<Page> {
                 return false;
             },
             {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message: "Bloom's Report a Problem dialog never showed",
             },
         )
@@ -179,48 +184,6 @@ export async function readProblemDialogsShown(
 }
 
 /**
- * Close the React dialog (ReactDialog.cs) showing now, such as a problem dialog or a Bloom message
- * box, the way its own Close button does, with common/closeReactDialog, which never submits a
- * report. `page` is any of Bloom's pages, for the port. The request goes from Node rather than
- * through a page (helpers/api.ts): every page of Bloom's browser shares one small pool of
- * connections to Bloom's server, and while the modal dialog holds Bloom's UI thread, requests
- * waiting on that thread can fill the pool, so a close sent from a page may never leave the
- * browser. Bloom accepts the request because its Host is localhost.
- */
-export function closeReactDialogFromNode(page: Page): Promise<void> {
-    const port = Number(new URL(page.url()).port);
-    return new Promise((resolve, reject) => {
-        const req = http.request(
-            {
-                host: "localhost",
-                port,
-                path: "/bloom/api/common/closeReactDialog",
-                method: "POST",
-                headers: { "Content-Length": 0 },
-                timeout: 30000,
-            },
-            (res) => {
-                res.resume();
-                res.on("end", () =>
-                    res.statusCode && res.statusCode < 400
-                        ? resolve()
-                        : reject(
-                              new Error(
-                                  `common/closeReactDialog answered ${res.statusCode}`,
-                              ),
-                          ),
-                );
-            },
-        );
-        req.on("timeout", () =>
-            req.destroy(new Error("common/closeReactDialog got no answer")),
-        );
-        req.on("error", reject);
-        req.end();
-    });
-}
-
-/**
  * Close the Report a Problem dialog that waitForReportDialogPage found, and wait until it is gone:
  * its page closed, or the page no longer holds the dialog. A failure to look in a page that is
  * still open fails at once rather than passing for a closed dialog.
@@ -229,7 +192,7 @@ export async function closeReportDialog(
     page: Page,
     dialogPage: Page,
 ): Promise<void> {
-    await closeReactDialogFromNode(page);
+    await closeReactDialog(page);
     await expect
         .poll(
             async () => {
@@ -245,7 +208,7 @@ export async function closeReportDialog(
                 return count === 0;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message: "the Report a Problem dialog should close",
             },
         )
@@ -270,11 +233,13 @@ function isProcessRunning(pid: number): boolean {
  * request, so the action is started but not awaited until the dialog has gone. The problem dialog
  * watcher is paused meanwhile, since the test raises this dialog on purpose.
  *
- * A call that the action makes to Bloom's API from a page (helpers/api.ts) after raising the
- * dialog may wait for the dialog, holding one of the connections that the dialog needs for its
- * message (see closeReactDialogFromNode). After a tab switch Bloom's own pages leave only one
- * connection free, so a dialog raised by a tab switch never gets its message if switchTab's
- * waitForActiveTab takes it: raise such a dialog with clickTab, and wait for the tab afterwards.
+ * A request that a page of Bloom's browser makes after the dialog is raised may wait for the
+ * dialog, holding one of the connections that the dialog needs for its message (see
+ * helpers/api.ts). After a tab switch Bloom's own pages leave only one connection free, so a
+ * dialog raised by a tab switch may never get its message: raise such a dialog with clickTab, and
+ * wait for the tab afterwards. Let the tab that shows before the switch finish loading first, or its
+ * own unanswered requests can take every connection (fake-error-reports.spec.ts,
+ * switchToLoadedCollectionsTab).
  *
  * `bloomQuitsWithPid` is the process id of a Bloom that is expected to quit once the dialog is
  * closed, as it does after a fatal problem; this then waits for that process to end, and the
@@ -286,6 +251,91 @@ export async function doThroughOneProblemDialog(
     action: () => Promise<unknown>,
     bloomQuitsWithPid?: number,
 ): Promise<IProblemDialogShown> {
+    return throughOneProblemDialog(
+        page,
+        problemDialogWatcher,
+        action,
+        !!bloomQuitsWithPid,
+        async ({ page: dialogPage, shown }) => {
+            if (!bloomQuitsWithPid) {
+                await closeReactDialog(page);
+                await waitForProblemDialogToGo(dialogPage, shown);
+                return shown;
+            }
+            expect(
+                isProcessRunning(bloomQuitsWithPid),
+                `Bloom (process ${bloomQuitsWithPid}) is still running while its "${shown.title}" dialog shows`,
+            ).toBe(true);
+            // Bloom quits as soon as the dialog closes, which may be before it answers: a dropped
+            // connection is all that may go wrong with the close. Any other failure (an error
+            // status, no Bloom listening) means the close did not happen.
+            await closeReactDialog(page).catch((error: unknown) => {
+                if (!isDroppedConnection(error)) throw error;
+            });
+            await expect
+                .poll(() => isProcessRunning(bloomQuitsWithPid), {
+                    timeout: slowed(30000),
+                    message: `Bloom (process ${bloomQuitsWithPid}) should quit once its "${shown.title}" dialog was closed`,
+                })
+                .toBe(false);
+            return shown;
+        },
+    );
+}
+
+/**
+ * Do something that is expected to make Bloom show exactly one notice (NotifyDialog.tsx), and press
+ * the button of its that sends `closeSource` (see closeReactDialog): Report, or an extra button such
+ * as Retry. The button is pressed from Node, as closeReactDialog closes a dialog, because a request
+ * from one of Bloom's pages can wait for a connection that never comes free while the notice holds
+ * Bloom's UI thread.
+ *
+ * Bloom runs what the button asks for (the Report a Problem dialog, the extra button's action)
+ * before it lets go of the notice, so the notice's page stays, hidden, until that has ended.
+ * `followUp` deals with what Bloom shows next, such as closing the dialog that the button opened,
+ * and this waits for the notice's page to lose it only once `followUp` is done. Returns what the
+ * notice showed and what `followUp` returned. The problem dialog watcher is paused meanwhile,
+ * since the test raises these dialogs on purpose.
+ */
+export async function pressNoticeButtonOfOneProblemDialog<T>(
+    page: Page,
+    problemDialogWatcher: IProblemDialogWatcher,
+    action: () => Promise<unknown>,
+    closeSource: NoticeCloseSource,
+    followUp: () => Promise<T>,
+): Promise<{ shown: IProblemDialogShown; followed: T }> {
+    return throughOneProblemDialog(
+        page,
+        problemDialogWatcher,
+        action,
+        false,
+        async ({ page: noticePage, shown }) => {
+            expect(shown.kind, `the dialog that said "${shown.message}"`).toBe(
+                "notify",
+            );
+            await closeReactDialog(page, closeSource);
+            const followed = await followUp();
+            await waitForProblemDialogToGo(noticePage, shown);
+            return { shown, followed };
+        },
+    );
+}
+
+/**
+ * Start `action`, which is expected to make Bloom show exactly one problem dialog, wait until that
+ * dialog has its whole content, let `deal` deal with it, and then wait for the action to end. Bloom
+ * shows the dialog modally on the thread that raised it, which is often the thread that answers the
+ * action's request, so the action is not awaited until `deal` is done. An action that fails fails
+ * this too, unless `actionMayFail`, as it may when the dialog's Bloom quits. The problem dialog
+ * watcher is paused meanwhile, since the test raises this dialog on purpose.
+ */
+async function throughOneProblemDialog<T>(
+    page: Page,
+    problemDialogWatcher: IProblemDialogWatcher,
+    action: () => Promise<unknown>,
+    actionMayFail: boolean,
+    deal: (found: IFoundProblemDialog) => Promise<T>,
+): Promise<T> {
     const resumeWatcher = await problemDialogWatcher.pause();
     try {
         let actionError: unknown;
@@ -294,84 +344,107 @@ export async function doThroughOneProblemDialog(
             actionFailed = true;
             actionError = error;
         });
-        let found: IFoundProblemDialog[] = [];
-        // Polling what the dialogs show, so that a failure says what each one showed.
-        await expect
-            .poll(
-                async () => {
-                    if (actionFailed && !bloomQuitsWithPid) throw actionError;
-                    found = await findProblemDialogsShown(page);
-                    // A dialog is ready once it has its title, its message and its buttons: a
-                    // report dialog asks Bloom for its heading after it opens. In a UI language
-                    // other than English, the title and labels show in English until their
-                    // translations arrive, so a test that checks them pins the UI language.
-                    const ready =
-                        found.length === 1 &&
-                        found[0].shown.title !== "" &&
-                        found[0].shown.message !== "" &&
-                        found[0].shown.buttons.length > 0 &&
-                        found[0].shown.buttons.every((b) => b.text !== "");
-                    return ready ? found.length : found.map((f) => f.shown);
-                },
-                {
-                    timeout: 60000,
-                    message:
-                        "Bloom should show exactly one problem dialog, with its whole content",
-                },
-            )
-            .toBe(1);
-        const { page: dialogPage, shown } = found[0];
-        if (bloomQuitsWithPid) {
-            expect(
-                isProcessRunning(bloomQuitsWithPid),
-                `Bloom (process ${bloomQuitsWithPid}) is still running while its "${shown.title}" dialog shows`,
-            ).toBe(true);
-            // Bloom quits as soon as the dialog closes, which may be before it answers: a dropped
-            // connection is all that may go wrong with the close. Any other failure (an error
-            // status, no Bloom listening) means the close did not happen.
-            await closeReactDialogFromNode(page).catch((error: unknown) => {
-                const code = (error as NodeJS.ErrnoException).code;
-                if (
-                    code !== "ECONNRESET" &&
-                    !/socket hang up/i.test(String(error))
-                )
-                    throw error;
-            });
-            await expect
-                .poll(() => isProcessRunning(bloomQuitsWithPid), {
-                    timeout: 30000,
-                    message: `Bloom (process ${bloomQuitsWithPid}) should quit once its "${shown.title}" dialog was closed`,
-                })
-                .toBe(false);
-            await acted;
-            return shown;
-        }
-        await closeReactDialogFromNode(page);
-        await expect
-            .poll(
-                async () =>
-                    dialogPage.isClosed() ||
-                    (await dialogPage
-                        .locator(".problem-dialog")
-                        .count()
-                        // A page that closed or navigated no longer shows the dialog.
-                        .catch(() => 0)) === 0,
-                {
-                    timeout: 30000,
-                    message: `the dialog that said "${shown.message}" never closed`,
-                },
-            )
-            .toBe(true);
+        const found = await waitForOneReadyProblemDialog(page, () => {
+            if (actionFailed && !actionMayFail) throw actionError;
+        });
+        const result = await deal(found);
         await acted;
-        if (actionFailed)
+        if (actionFailed && !actionMayFail)
             throw new Error(
-                `The action failed after Bloom's dialog said "${shown.message}": ${String(actionError)}`,
+                `The action failed after Bloom's dialog said "${found.shown.message}": ${String(actionError)}`,
                 { cause: actionError },
             );
-        return shown;
+        return result;
     } finally {
         resumeWatcher();
     }
+}
+
+/**
+ * Whether a problem dialog has its whole content: its title, its message and its buttons. A report
+ * dialog asks Bloom for its heading after it opens. In a UI language other than English, the title
+ * and labels show in English until their translations arrive, so a test that checks them pins the
+ * UI language.
+ */
+function hasWholeContent(shown: IProblemDialogShown): boolean {
+    return (
+        shown.title !== "" &&
+        shown.message !== "" &&
+        shown.buttons.length > 0 &&
+        shown.buttons.every((b) => b.text !== "")
+    );
+}
+
+/**
+ * Wait until Bloom shows exactly one problem dialog of `kind` (of any kind when it is not given),
+ * and it has its whole content, and return it with the page that it shows in. `checkAction` runs on
+ * each look, so that an action that failed meanwhile fails the wait at once by throwing.
+ */
+async function waitForOneReadyProblemDialog(
+    page: Page,
+    checkAction: () => void,
+    kind?: IProblemDialogShown["kind"],
+): Promise<IFoundProblemDialog> {
+    let found: IFoundProblemDialog[] = [];
+    // Polling what the dialogs show, so that a failure says what each one showed.
+    await expect
+        .poll(
+            async () => {
+                checkAction();
+                found = (await findProblemDialogsShown(page)).filter(
+                    (f) => !kind || f.shown.kind === kind,
+                );
+                return found.length === 1 && hasWholeContent(found[0].shown)
+                    ? found.length
+                    : found.map((f) => f.shown);
+            },
+            {
+                timeout: slowed(60000),
+                message: `Bloom should show exactly one ${kind ?? "problem"} dialog, with its whole content`,
+            },
+        )
+        .toBe(1);
+    return found[0];
+}
+
+/** Wait until the problem dialog that showed `shown` in `dialogPage` has gone from that page. */
+async function waitForProblemDialogToGo(
+    dialogPage: Page,
+    shown: IProblemDialogShown,
+): Promise<void> {
+    await expect
+        .poll(
+            async () =>
+                dialogPage.isClosed() ||
+                (await dialogPage
+                    .locator(".problem-dialog")
+                    .count()
+                    // A page that closed or navigated no longer shows the dialog.
+                    .catch(() => 0)) === 0,
+            {
+                timeout: slowed(30000),
+                message: `the dialog that said "${shown.message}" never closed`,
+            },
+        )
+        .toBe(true);
+}
+
+/**
+ * Wait for Bloom's Report a Problem dialog (ReportDialog.tsx) to show with its whole content, read
+ * what it shows, close it the way its Close button does (never Submit, which sends a report to
+ * Bloom's servers), wait until it has gone, and return what it showed. Another problem dialog may be
+ * showing meanwhile, such as the notice whose Report button opened this one.
+ */
+export async function readAndCloseReportDialog(
+    page: Page,
+): Promise<IProblemDialogShown> {
+    const report = await waitForOneReadyProblemDialog(
+        page,
+        () => undefined,
+        "report",
+    );
+    await closeReportDialog(page, report.page);
+    return report.shown;
 }
 
 /**

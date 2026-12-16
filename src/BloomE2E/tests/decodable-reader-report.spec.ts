@@ -14,7 +14,10 @@ import * as fs from "node:fs";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
 import { launchWithDontDisturb } from "../fixtures/launchBloom";
-import { makeBookFromTemplate } from "../helpers/bookMaking";
+import {
+    makeBookFromTemplate,
+    waitForEditablePage,
+} from "../helpers/bookMaking";
 import {
     changeSavedReaderSettings,
     setSampleTexts,
@@ -26,6 +29,7 @@ import {
 } from "../helpers/readerTools";
 import { getUiStrings } from "../helpers/uiLanguage";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "spanish-decodable-report", languages: ["es"] },
@@ -147,13 +151,14 @@ test("Generate Report lists each stage's letters, sight words, new decodable wor
     // The toolbox reads the settings and the sample texts when the Edit tab comes up.
     await switchTab(page, "collection");
     await switchTab(page, "edit");
+    await waitForEditablePage(page);
     await expandReaderTool(page, "decodableReader");
     // The report lists the words the toolbox has taken from the sample texts, and the button works
     // before they arrive. The toolbox adds every sample text's words at once and only then lists
     // them in the panel, so a sample word in the panel means all of them are in.
     await expect
         .poll(async () => getDecodableStageWords(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message:
                 "The Decodable Reader never listed mesa, so it has not loaded the sample texts.",
         })

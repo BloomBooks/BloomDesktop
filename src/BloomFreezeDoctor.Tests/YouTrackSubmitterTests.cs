@@ -125,6 +125,32 @@ public class YouTrackSubmitterTests
         Assert.That(text, Does.Not.Contain("No crash dump"));
     }
 
+    /// <summary>
+    /// A recurrence whose report had later reports about the same Bloom folded into it says what happened
+    /// next, since those reports' files stay on the user's machine.
+    /// </summary>
+    [Test]
+    public void BuildRecurrenceComment_BundleHasFollowOns_SaysWhatHappenedNext()
+    {
+        var plain = CommentBundle(new[] { "bloom-log.txt" });
+        var bundle = plain with
+        {
+            Metadata = plain.Metadata with
+            {
+                FollowOnNotes = new[] { "the same Bloom then had a further problem: it died" },
+            },
+        };
+
+        var text = YouTrackSubmitter.BuildRecurrenceComment(bundle, contributingADump: false);
+        var plainText = YouTrackSubmitter.BuildRecurrenceComment(plain, contributingADump: false);
+
+        Assert.That(text, Does.Contain("**This happened again.**"), "setup: a recurrence");
+        Assert.That(text, Does.Contain("What happened next to this same Bloom"));
+        Assert.That(text, Does.Contain("- the same Bloom then had a further problem: it died"));
+        Assert.That(text, Does.Contain("with the full reports of what happened next"));
+        Assert.That(plainText, Does.Not.Contain("What happened next"));
+    }
+
     [Test]
     public void BuildRecurrenceComment_ContributingADump_SaysItIsAttached()
     {
@@ -134,6 +160,38 @@ public class YouTrackSubmitterTests
 
         Assert.That(text, Does.Contain("The crash dump from this report is attached"));
         Assert.That(text, Does.Not.Contain("No crash dump"));
+    }
+
+    /// <summary>A recurrence that adds a picture to the card names it in its comment.</summary>
+    [Test]
+    public void BuildRecurrenceComment_ContributingAPicture_SaysItIsAttached()
+    {
+        var bundle = CommentBundle(new[] { "picture-0123456789ab.png" });
+
+        var text = YouTrackSubmitter.BuildRecurrenceComment(
+            bundle,
+            contributingADump: false,
+            contributedPictures: new[] { "picture-0123456789ab.png" }
+        );
+
+        Assert.That(
+            text,
+            Does.Contain(
+                "The picture Bloom was working on is added to this card** (attached, or linked from the next comment if it is too large to attach), because the card did not have it: "
+                    + "`picture-0123456789ab.png`."
+            )
+        );
+    }
+
+    /// <summary>A recurrence that adds no picture says nothing about one.</summary>
+    [Test]
+    public void BuildRecurrenceComment_NoPictureContributed_SaysNothingOfAPicture()
+    {
+        var bundle = CommentBundle(new[] { "picture-0123456789ab.png" });
+
+        var text = YouTrackSubmitter.BuildRecurrenceComment(bundle, contributingADump: false);
+
+        Assert.That(text, Does.Not.Contain("picture"));
     }
 
     [Test]

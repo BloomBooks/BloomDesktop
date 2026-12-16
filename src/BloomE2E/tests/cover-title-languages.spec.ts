@@ -31,6 +31,7 @@ import {
 } from "../helpers/publish";
 import { switchTab } from "../helpers/workspace";
 import type { Frame, FrameLocator, Locator } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -136,7 +137,7 @@ async function expectCoverEverywhere(
 test("the Cover page of Book and Page Settings decides which titles and whether the topic show [Test Case ID 404]", async ({
     page,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     await makeBookFromSourceBook(page, SHELL_COLLECTION, SHELL_TITLE);
 

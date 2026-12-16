@@ -389,8 +389,11 @@ const validateCanvasAndImages = (document, errors) => {
     for (const canvas of document.querySelectorAll("div.bloom-canvas")) {
         const canvasName = describeElement(canvas);
         const owningPage = closestWithClass(canvas, "bloom-page");
-        if (!owningPage) {
-            errors.push(`${canvasName} must be inside a .bloom-page.`);
+        // A custom cover keeps its whole canvas in the data div (customOutsideFrontCover).
+        if (!owningPage && !canvas.closest("#bloomDataDiv")) {
+            errors.push(
+                `${canvasName} must be inside a .bloom-page or the data div.`,
+            );
         }
 
         const directImages = directElementChildren(canvas).filter(
@@ -439,15 +442,29 @@ const validateCanvasAndImages = (document, errors) => {
         const directImageContainers = directElementChildren(
             canvasElement,
         ).filter((child) => hasClass(child, "bloom-imageContainer"));
-        const hasText = !!canvasElement.querySelector(
-            ":scope > .bloom-translationGroup, :scope > .bloom-editable",
+        // Text, a video, or a shape (a rectangle, such as a game's coloured box, has no content of
+        // its own).
+        const hasOtherContent = !!canvasElement.querySelector(
+            ":scope > .bloom-translationGroup, :scope > .bloom-editable, " +
+                ":scope > .bloom-videoContainer, :scope > .bloom-rectangle",
         );
-        const hasVideo = !!canvasElement.querySelector(
-            ":scope > .bloom-videoContainer",
-        );
-        if (directImageContainers.length === 0 && !hasText && !hasVideo) {
+        // The data div keeps a custom cover's elements in a stored form, which Bloom turns back
+        // into page content (BookData's inactive classes and attributes): inactive text boxes
+        // (tg-inactive, edit-inactive) and cover fields (data-book-inactive,
+        // data-derived-inactive). Anything else there restores to nothing.
+        const isStoredCoverElement =
+            !!canvasElement.closest("#bloomDataDiv") &&
+            !!canvasElement.querySelector(
+                ":scope > .tg-inactive, :scope > .edit-inactive, " +
+                    ":scope > [data-book-inactive], :scope > [data-derived-inactive]",
+            );
+        if (
+            directImageContainers.length === 0 &&
+            !hasOtherContent &&
+            !isStoredCoverElement
+        ) {
             errors.push(
-                `${describeElement(canvasElement)} must directly contain image, text, or video content.`,
+                `${describeElement(canvasElement)} must directly contain image, text, video, or shape content.`,
             );
         }
 

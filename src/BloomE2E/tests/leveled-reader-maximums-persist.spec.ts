@@ -28,6 +28,7 @@ import {
     openLeveledReaderLevels,
     setLevelMaximum,
 } from "../helpers/readerSetup";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -150,7 +151,7 @@ test("maximums ticked and unticked for a level are as left after OK and reopen (
                 return levels?.length === 1 ? savedMaximums(levels[0]) : levels;
             },
             {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Bloom did not save the maximums as the dialog left them.",
             },

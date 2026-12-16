@@ -17,6 +17,8 @@
 // Change Layout mode (see undo.ts).
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
+import { pressCopyKeys, type IClipboardContents } from "./clipboard";
 
 /**
  * A key, or a combination, in Playwright's own notation: "Enter", "Backspace", "ArrowDown",
@@ -47,12 +49,12 @@ export async function pressKeyIn(
     key: Key,
     what: string,
 ): Promise<Locator> {
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     await box.click();
     await expect(
         box,
         `Clicking ${what} did not give it the focus, so pressing "${key}" would go elsewhere.`,
-    ).toBeFocused({ timeout: 15000 });
+    ).toBeFocused({ timeout: slowed(15000) });
     await box.press(key);
     return box;
 }
@@ -77,11 +79,76 @@ export async function typeWithKeys(page: Page, text: string): Promise<void> {
 }
 
 /**
- * Select all the text in a text box and copy it to the clipboard with the real Ctrl+A and Ctrl+C a
- * person presses, so that whatever CKEditor and Bloom do on a copy runs. The copy carries the
- * box's markup as well as its text, e.g. the Talking Book tool's sentence markers.
+ * Show `text` at the caret as an input method's composition that is not yet committed, as a
+ * Chinese, Japanese or Thai keyboard shows what the person is typing before they choose the word.
+ * The text is in the box, and replaces any composition already showing. No key is pressed. Finish
+ * with commitInputMethodText(). Waits for nothing.
  */
-export async function copyAllTextIn(box: Locator, what: string): Promise<void> {
+export async function composeWithInputMethod(
+    page: Page,
+    text: string,
+): Promise<void> {
+    await sendInputCommand(page, "Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+    });
+}
+
+/**
+ * Commit an input method's composition as `text`, as the person does by choosing the word, which
+ * replaces the composition showing (see composeWithInputMethod()). No key is pressed. Waits for
+ * nothing.
+ */
+export async function commitInputMethodText(
+    page: Page,
+    text: string,
+): Promise<void> {
+    // CDP Input.insertText, which raises no key events.
+    await page.keyboard.insertText(text);
+}
+
+/**
+ * Press the key that Windows sends a page ahead of each change an input method makes: the
+ * VK_PROCESSKEY key, which a browser reports as a keydown with keyCode 229 and key "Process". A
+ * Windows IME sends it; voice typing and Keyman send nothing. Waits for nothing.
+ */
+export async function pressProcessKey(page: Page): Promise<void> {
+    for (const type of ["rawKeyDown", "keyUp"])
+        await sendInputCommand(page, "Input.dispatchKeyEvent", {
+            type,
+            key: "Process",
+            windowsVirtualKeyCode: 229,
+            nativeVirtualKeyCode: 229,
+        });
+}
+
+// Send one command of CDP's Input domain to the shell page; the browser passes it to the frame
+// that has the focus, as it does with input from Windows.
+async function sendInputCommand(
+    page: Page,
+    method: "Input.imeSetComposition" | "Input.dispatchKeyEvent",
+    params: Record<string, unknown>,
+): Promise<void> {
+    const session = await page.context().newCDPSession(page);
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await session.send(method as any, params as any);
+    } finally {
+        await session.detach().catch(() => {});
+    }
+}
+
+/**
+ * Select all the text in a text box with the real Ctrl+A, and copy it to Bloom's clipboard with
+ * pressCopyKeys (helpers/clipboard.ts): the keys of Ctrl+C reach the page and its copy event runs
+ * whatever CKEditor and Bloom do on a copy, while the Windows clipboard is left alone. The copy
+ * carries the box's markup as well as its text, e.g. the Talking Book tool's sentence markers.
+ */
+export async function copyAllTextIn(
+    box: Locator,
+    what: string,
+): Promise<IClipboardContents> {
     await pressKeyIn(box, "Control+a", what);
-    await box.press("Control+c");
+    return pressCopyKeys(box.page());
 }

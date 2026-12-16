@@ -7,9 +7,10 @@
 /// <reference path="../collectionSettings.d.ts" />
 
 import { Bubble } from "comicaljs";
-import { kCanvasElementClass } from "../../toolbox/canvas/canvasElementConstants";
-
-const kComicalGeneratedClass: string = "comical-generated";
+import {
+    kCanvasElementClass,
+    kComicalGeneratedClass,
+} from "../../toolbox/canvas/canvasElementConstants";
 
 // This is a definition of the object we store as JSON in data-bubble-alternate.
 // Tails has further structure but CanvasElementManager doesn't care about it.
