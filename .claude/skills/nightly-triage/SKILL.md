@@ -29,7 +29,7 @@ gh run list --repo BloomBooks/BloomDesktop --workflow nightly.yml --branch maste
 A developer's own run of the workflow on master counts too. When it left a suite unticked, that
 suite's tests are missing from its results, so they neither fail nor pass there (step 7).
 
-If it passed, say so, close the cards that step 7 says to close, and stop.
+If it passed, say so, close or comment on cards as step 7 says, and stop.
 
 ## 2. For each failed run, name what failed
 
@@ -186,7 +186,8 @@ summary: the nightly's own report already says it passed.
 
 Keep it to a few lines: `[Claude triage]` on a line of its own, then which run was covered, then
 one line per failure saying whether it is new, seen again, or failed again after its fix, with a
-short name and its card. For example:
+short name and its card. When step 7 leaves cards to the testers, one last line names them. For
+example:
 
 ```
 [Claude triage]
@@ -240,6 +241,14 @@ A nightly passed a test only when all of these hold:
 
 Add a comment that names the run that failed and each later run in which the test passed, then
 set the card's State to **Closed**. When the test fails again, step 3 reopens the card.
+
+Do not close a card whose fix has merged while its State is **Ready For Testing** or **Waiting for
+build**, even when its test has passed in every nightly that this step asks for: the testers close
+it. Add the same comment, but end it by saying that this triage would close the card because its test
+has passed, and leaves it open in case someone planned to test it. Skip the comment when the card
+already has one like it from after its test last failed. The summary (step 5) names the cards left to
+the testers, all in one line. A card in Waiting for publish is already resolved, so this step does
+nothing with it.
 
 ## Limits
 
