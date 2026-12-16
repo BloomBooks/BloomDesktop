@@ -33,8 +33,11 @@ export const PublishProgressDialog: React.FunctionComponent<{
     const [accumulatedMessages, setAccumulatedMessages] = useState("");
 
     const [errorEncountered, setErrorEncountered] = useState(false);
-    const [interestingMessageEncountered, setInterestingMessageEncountered] =
-        useState(false);
+    // Whether the task has said something the user should see (an Error, a Warning or a Note),
+    // set as each message arrives. A message can arrive after the render that set closePending
+    // and before the effect below acts on it; that effect still holds the state of that render,
+    // so it reads this ref to see the message, and does not close the dialog over it.
+    const hasSomethingToShowRef = React.useRef(false);
 
     const {
         setProgressState: setProgressStateProp,
@@ -49,16 +52,14 @@ export const PublishProgressDialog: React.FunctionComponent<{
         setAccumulatedMessages("");
         setInstructionMessage(undefined);
         setErrorEncountered(false);
-        setInterestingMessageEncountered(false);
+        hasSomethingToShowRef.current = false;
     }, [setProgressStateProp, setClosePendingProp]);
 
-    //Note, originally this was just a function, closeIfNoError().
-    // However that would be called before the errorEncountered had been updated.
-    // So now we make it happen by calling setClosePending() and then in the next
-    // update we notice that and see about closing.
+    // The caller sets closePending when its task is over; this decides whether the dialog
+    // closes itself, or stays open in Done to show the user what the task said.
     React.useEffect(() => {
         if (props.closePending) {
-            if (errorEncountered || interestingMessageEncountered) {
+            if (hasSomethingToShowRef.current) {
                 setProgressStateProp(ProgressState.Done);
                 // Although we may be in state 'Done' and thus not actually closed yet,
                 // we're no longer in the state that closePending is meant to handle,
@@ -74,11 +75,9 @@ export const PublishProgressDialog: React.FunctionComponent<{
         }
     }, [
         props.closePending,
-        errorEncountered,
         setProgressStateProp,
         setClosePendingProp,
         closeAndResetDialog,
-        interestingMessageEncountered,
     ]);
 
     // Kick off the server-side task only after the websocket is ready,
@@ -96,6 +95,7 @@ export const PublishProgressDialog: React.FunctionComponent<{
                 props.onTaskComplete,
                 (r) => {
                     // Error handler if server encountered a really bad error and wasn't able to return a message to us.
+                    hasSomethingToShowRef.current = true;
                     setErrorEncountered(true);
                     setAccumulatedMessages(
                         (oldMessages) =>
@@ -138,7 +138,7 @@ export const PublishProgressDialog: React.FunctionComponent<{
                         );
                     // deliberately fall through
                     case "Note":
-                        setInterestingMessageEncountered(true);
+                        hasSomethingToShowRef.current = true;
                     // deliberately fall through
                     case "Progress":
                         setAccumulatedMessages(
