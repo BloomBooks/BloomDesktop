@@ -7,7 +7,7 @@
 // switch on first. The stepper's number is read from data attributes it carries for this suite,
 // because its visible text is localized.
 
-import { expect, type Frame, type Page } from "@playwright/test";
+import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import * as fs from "node:fs";
 import { apiGet, apiPost } from "./api";
 import { bookHtmlPath } from "./bookHtml";
@@ -20,6 +20,7 @@ import {
     waitForEditablePage,
     waitForEditTabSettled,
 } from "./bookMaking";
+import { cssPxToPt } from "./cssValues";
 import { changeSavedReaderSettings } from "./readerSetup";
 import { readMetaJsonText } from "./files";
 import { enableToolForBook, expandTool, toolboxFrame } from "./toolbox";
@@ -307,6 +308,58 @@ export async function getDecodableStageWords(page: Page): Promise<string[]> {
         .evaluateAll((words) =>
             words.map((word) => (word.textContent ?? "").trim()),
         );
+}
+
+/** One of the two lists of the Decodable Reader's panel: the stage's letters, or its sample words. */
+export interface IDecodableStageList {
+    items: string[];
+    /** The different font sizes the items are drawn at, in points. One, when all is well. */
+    fontSizes: number[];
+    /** Whether the list is bigger than the room the panel gives it, so that it has a scroll bar. */
+    needsScrollBar: boolean;
+}
+
+/**
+ * The letters and the sample words that the Decodable Reader's panel shows for the current stage,
+ * with their size and whether a person has to scroll to see them all. The panel has to be showing;
+ * see expandReaderTool.
+ */
+export async function getDecodableStageLists(
+    page: Page,
+): Promise<{ letters: IDecodableStageList; words: IDecodableStageList }> {
+    // The panel also keeps a hidden copy of each list, which it measures to work out its columns.
+    const items = toolboxFrame(page)
+        .locator(".lang1InATool")
+        .filter({ visible: true });
+    const words = toolboxFrame(page).getByTestId("decodable-reader-stage-word");
+    const readList = async (list: Locator): Promise<IDecodableStageList> => {
+        const found = await list.evaluateAll((elements) => {
+            const box = elements[0]?.parentElement;
+            return {
+                items: elements.map((e) => (e.textContent ?? "").trim()),
+                fontSizes: elements.map((e) => getComputedStyle(e).fontSize),
+                needsScrollBar:
+                    !!box &&
+                    (box.scrollHeight > box.clientHeight ||
+                        box.scrollWidth > box.clientWidth),
+            };
+        });
+        return {
+            ...found,
+            fontSizes: [...new Set(found.fontSizes.map(cssPxToPt))],
+        };
+    };
+    return {
+        // Only the sample words carry a test id.
+        letters: await readList(
+            items.and(
+                toolboxFrame(page).locator(
+                    ':not([data-testid="decodable-reader-stage-word"])',
+                ),
+            ),
+        ),
+        words: await readList(words),
+    };
 }
 
 /** Click one of the Decodable Reader's sort buttons, the way a person does. */
