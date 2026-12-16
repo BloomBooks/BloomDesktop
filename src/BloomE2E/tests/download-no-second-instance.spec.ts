@@ -7,7 +7,7 @@
 // that is already open, exits instead of opening a window of its own (Program.Main, the
 // IsBloomBookOrder branch). The website's button and the trip through the system browser are not
 // part of the test: it starts the Bloom on the order itself, as Windows does, while the fixture's
-// Bloom stays open and holds the token (downloadBookWhileBloomRuns).
+// Bloom stays open and holds the token (prepareDownloadsWhileBloomRuns).
 //
 // The books are two that testers keep on the sandbox, dev.bloomlibrary.org, for manual test cases.
 // The download goes into Bloom's per-user data, so each download runs with USERPROFILE moved to a
@@ -18,7 +18,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { expect, test } from "../fixtures/bloomTest";
-import { downloadBookWhileBloomRuns } from "../fixtures/launchBloom";
+import { prepareDownloadsWhileBloomRuns } from "../fixtures/launchBloom";
 import { slowed } from "../fixtures/slowMode";
 import {
     bookOrderForUpload,
@@ -78,15 +78,18 @@ test("downloading books while Bloom is open starts no second Bloom [Test Case ID
         "Collections",
         kDownloadedBooksCollection,
     );
+    // One temp folder, and so one single-instance token, for both downloads, as on a person's
+    // machine: the second download finds the token as the first one left it.
+    const downloads = prepareDownloadsWhileBloomRuns(bloomApp, {
+        USERPROFILE: profile,
+    });
     try {
         for (const [index, book] of books.entries()) {
             await test.step(`download book ${index + 1}: ${book.title}`, async () => {
                 const baseUrl = await getLatestUploadBaseUrl(book);
                 const folderName = folderNameOfUploadedBook(baseUrl);
-                const download = await downloadBookWhileBloomRuns(
+                const download = await downloads.download(
                     bookOrderForUpload(baseUrl, book.title),
-                    bloomApp,
-                    { USERPROFILE: profile },
                 );
 
                 expect(
@@ -126,6 +129,7 @@ test("downloading books while Bloom is open starts no second Bloom [Test Case ID
             });
         }
     } finally {
+        await downloads.dispose();
         fs.rmSync(profile, { recursive: true, force: true });
     }
 });
