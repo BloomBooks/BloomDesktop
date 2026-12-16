@@ -43,6 +43,7 @@ import { registrationFileOf } from "../helpers/registration";
 import type { ITestUser } from "../helpers/teamCollection";
 import { copyFolder } from "../helpers/folders";
 import { runPowerShell } from "../helpers/fileExplorer";
+import { readAndCloseMessageBox } from "../helpers/messageBox";
 
 /** A launched Bloom instance, with everything a test needs to talk to it. */
 export interface ILaunchedBloom {
@@ -2104,16 +2105,22 @@ export interface ILaunchJoinOptions {
 }
 
 /**
- * Make the single-instance token in Bloom's temp folder `tempDir` name a running process, this
- * test's own, as when a person has Bloom open: the token is a file named bloom.locktoken there
- * (libpalaso's UniqueToken and SimpleFileLock).
+ * Make the single-instance token in Bloom's temp folder `tempDir` name a running process, as when a
+ * person has Bloom open: the token is a file named bloom.locktoken there (libpalaso's UniqueToken
+ * and SimpleFileLock). The process is `holder`, or else this test's own.
  */
-function writeTakenSingleInstanceToken(tempDir: string): void {
+function writeTakenSingleInstanceToken(
+    tempDir: string,
+    holder: { pid: number; processName: string } = {
+        pid: process.pid,
+        processName: Path.parse(process.execPath).name,
+    },
+): void {
     fs.writeFileSync(
         Path.join(tempDir, "bloom.locktoken"),
         JSON.stringify({
-            PID: process.pid,
-            ProcessName: Path.parse(process.execPath).name,
+            PID: holder.pid,
+            ProcessName: holder.processName,
             Timestamp: 0,
         }),
     );
@@ -2315,6 +2322,156 @@ export async function launchBloomOnBookOrder(
         takeNonFatalProblems: () => running!.takeNonFatalProblems(),
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
+            await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
+            process.removeListener("exit", cleanUpOnExit);
+        },
+    };
+}
+
+/** What a Bloom started on a bloom:// book order for reading did, as IDownloadsWhileBloomRuns.download saw it. */
+export interface IReadingDownload {
+    /** Every piece of text in the "Download complete" box, or undefined when Bloom showed none. */
+    completeMessage: string[] | undefined;
+    /**
+     * The exit code of the Bloom started on the order, or undefined when it was still running a
+     * minute after its "Download complete" box closed (or after it showed no box).
+     */
+    exitCode: number | null | undefined;
+    /**
+     * Whether that Bloom ever answered on Bloom's HTTP ports, as a Bloom does that goes on to open
+     * its main window or the Choose Collection dialog.
+     */
+    served: boolean;
+}
+
+/** Downloads of books for reading, started one after another while a Bloom is open. */
+export interface IDownloadsWhileBloomRuns {
+    /**
+     * Start Bloom on a bloom:// book order for reading (no forEdit), as Bloom Library's "Download
+     * into Bloom" button does through the system browser. Close the "Download complete" box that it
+     * shows with its OK button, wait for it to exit, and say what it did. The Bloom is killed if it
+     * is still running when this returns.
+     */
+    download: (bookOrder: string) => Promise<IReadingDownload>;
+    /** Delete the temp folder that the downloads shared. */
+    dispose: () => Promise<void>;
+}
+
+/**
+ * Get ready to download books for reading while the Bloom `runningBloom` is open, as a person does
+ * who clicks "Download into Bloom" on one book after another.
+ *
+ * Every download runs in one temp folder, whose single-instance token names `runningBloom`'s
+ * process, as on a person's machine, where the e2e Blooms take no token. The token is written once,
+ * so a download whose Bloom removed it on its way out would let the next download's Bloom take it
+ * and open a window. The downloads share one user-settings folder too, which is how Bloom's HTTP
+ * ports would tell their Bloom apart if it went on to open a window.
+ *
+ * A reading download goes into the "Books from BloomLibrary.org" collection in Bloom's per-user
+ * data (BookDownload.DownloadFolder), so `environment` must move that folder away from the
+ * person's own, such as by setting USERPROFILE to a folder of the test's.
+ */
+export function prepareDownloadsWhileBloomRuns(
+    runningBloom: { bloomPid: number },
+    environment: Record<string, string>,
+): IDownloadsWhileBloomRuns {
+    const exe = findBloomExe();
+    const tempRoot = canonicalPath(
+        fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-reading-download-")),
+    );
+    const userSettingsDir = Path.join(tempRoot, "user-settings");
+    const tempDir = Path.join(tempRoot, "temp");
+    fs.mkdirSync(userSettingsDir);
+    fs.mkdirSync(tempDir);
+    writeTakenSingleInstanceToken(tempDir, {
+        pid: runningBloom.bloomPid,
+        processName: Path.parse(exe).name,
+    });
+
+    const env = environmentForBloom();
+    for (const [name, value] of Object.entries(environment)) {
+        for (const existing of Object.keys(env))
+            if (existing.toUpperCase() === name.toUpperCase())
+                delete env[existing];
+        env[name] = value;
+    }
+    env.TEMP = tempDir;
+    env.TMP = tempDir;
+
+    /** The Bloom of the download under way, killed if the run ends while it runs. */
+    let runningPid: number | undefined;
+    const cleanUpOnExit = () => {
+        if (runningPid !== undefined) killProcessTree([runningPid]);
+        removeTempRoot(tempRoot);
+    };
+    process.once("exit", cleanUpOnExit);
+
+    const download = async (bookOrder: string): Promise<IReadingDownload> => {
+        // Bloom takes a book order only as its sole argument, after it has removed the arguments
+        // that every e2e launch adds (Program.ParseStartupPortArguments).
+        const args = [bookOrder, "--e2e", "--automation"];
+        if (launchWithDontDisturb()) args.push("--dont-disturb");
+        args.push("--user-settings-folder", userSettingsDir);
+        // Run in the temp folder, so that any relative path Bloom ends up with stays in it.
+        const bloomProcess = execFile(exe, args, { env, cwd: tempRoot });
+        const pid = bloomProcess.pid;
+        if (pid === undefined)
+            throw new Error(`Could not start Bloom on ${bookOrder}.`);
+        runningPid = pid;
+        let exited = false;
+        let exitCode: number | null | undefined;
+        bloomProcess.on("exit", (code) => {
+            exited = true;
+            exitCode = code;
+        });
+
+        // Watch Bloom's HTTP ports for this Bloom, by its user-settings folder, until it exits.
+        let served = false;
+        let watching = true;
+        const watchPorts = (async () => {
+            while (watching && !exited) {
+                for (const httpPort of CANDIDATE_PORTS) {
+                    const info = await readInstanceInfo(httpPort, slowed(2000));
+                    if (
+                        info?.userSettingsFolder &&
+                        samePath(info.userSettingsFolder, userSettingsDir)
+                    )
+                        served = true;
+                }
+                await delay(1000);
+            }
+        })();
+
+        try {
+            // The download itself can take a while on a slow line; the box comes once it is done.
+            // Look for it a few seconds at a time, so that a Bloom that exits without it is not
+            // waited on.
+            const boxDeadline = Date.now() + slowed(180000);
+            let box: Awaited<ReturnType<typeof readAndCloseMessageBox>>;
+            while (!box && !exited && Date.now() < boxDeadline)
+                box = await readAndCloseMessageBox(
+                    pid,
+                    "Download complete",
+                    slowed(5000),
+                );
+            const exitDeadline = Date.now() + slowed(60000);
+            while (!exited && Date.now() < exitDeadline) await delay(250);
+            // Let the port watch finish its last pass, so that a reply it was still waiting for
+            // counts.
+            watching = false;
+            await watchPorts;
+            return { completeMessage: box?.texts, exitCode, served };
+        } finally {
+            watching = false;
+            await watchPorts;
+            killProcessTree([pid]);
+            runningPid = undefined;
+        }
+    };
+
+    return {
+        download,
+        dispose: async () => {
             await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             process.removeListener("exit", cleanUpOnExit);
         },
