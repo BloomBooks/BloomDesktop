@@ -805,12 +805,31 @@ public class AppearanceSettings
 
     /// <summary>
     /// Save the json version of the settings to the book folder.
+    /// The settings go first to a temporary file in the folder, which then replaces appearance.json,
+    /// so that appearance.json always holds the whole of either the old settings or the new ones.
+    /// Writing appearance.json in place empties it before it writes the settings, and a Bloom that
+    /// stops in between (killed, crashed, or the computer losing power) leaves it empty; Bloom cannot
+    /// read an empty appearance.json, so the book becomes an error book at the next start.
     /// </summary>
     public void WriteToFolder(string folder)
     {
-        RobustFile.WriteAllText(AppearanceJsonPath(folder), Json);
+        var jsonPath = AppearanceJsonPath(folder);
+        // Disposing the TempFile deletes the temporary file when a failed save leaves it behind.
+        using (var temp = TempFile.InFolderOf(jsonPath))
+        {
+            WriteFileText(temp.Path, Json);
+            if (RobustFile.Exists(jsonPath))
+                RobustFile.Replace(temp.Path, jsonPath, null);
+            else
+                RobustFile.Move(temp.Path, jsonPath);
+        }
         _areSettingsConsistentWithFiles = true;
     }
+
+    /// <summary>
+    /// Writes the text of a file for WriteToFolder. A test replaces it to make a save stop part way.
+    /// </summary>
+    internal static Action<string, string> WriteFileText = RobustFile.WriteAllText;
 
     /// <summary>
     /// The settings exactly as WriteToFolder writes them to appearance.json.

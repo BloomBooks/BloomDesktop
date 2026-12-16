@@ -598,6 +598,84 @@ namespace BloomTests.Book
             );
         }
 
+        /// <summary>
+        /// A Bloom that stops while it saves appearance.json (killed, crashed, or the computer losing
+        /// power) leaves on disk whatever the save had written so far, and an empty appearance.json
+        /// makes the book an error book at the next start (BL-17519). The test makes a save stop
+        /// just after the file that it writes was emptied, and checks that the book still has its
+        /// old settings, as Bloom reads them at the next start.
+        /// </summary>
+        [Test]
+        public void WriteToFolder_SaveThatStopsPartWay_LeavesOldSettings()
+        {
+            using (var tempFolder = new TemporaryFolder("WriteToFolder_SaveThatStopsPartWay"))
+            {
+                var folder = tempFolder.FolderPath;
+                var oldSettings = new AppearanceSettings();
+                oldSettings.UpdateFromJson("{\"page-margin-top\":\"15mm\"}");
+                oldSettings.WriteToFolder(folder);
+                var newSettings = new AppearanceSettings();
+                newSettings.UpdateFromJson("{\"page-margin-top\":\"25mm\"}");
+                Assert.That(newSettings.Json, Is.Not.EqualTo(oldSettings.Json));
+
+                var writeFileText = AppearanceSettings.WriteFileText;
+                AppearanceSettings.WriteFileText = (path, text) =>
+                {
+                    // What a write has done when its process stops part way: the file is open and
+                    // emptied, and none of the text is in it yet.
+                    using (File.Create(path)) { }
+                    throw new IOException("the save stopped part way");
+                };
+                try
+                {
+                    Assert.Throws<IOException>(() => newSettings.WriteToFolder(folder));
+                }
+                finally
+                {
+                    AppearanceSettings.WriteFileText = writeFileText;
+                }
+
+                var settingsAtNextStart = new AppearanceSettings();
+                settingsAtNextStart.UpdateFromFolder(folder);
+                Assert.That(
+                    settingsAtNextStart.Json,
+                    Is.EqualTo(oldSettings.Json),
+                    "the book keeps its old settings"
+                );
+                Assert.That(
+                    Directory.GetFiles(folder).Select(Path.GetFileName),
+                    Is.EquivalentTo(new[] { "appearance.json" }),
+                    "the stopped save leaves no temporary file in the book folder"
+                );
+            }
+        }
+
+        [Test]
+        public void WriteToFolder_ReplacesOldSettings_LeavesOnlyAppearanceJson()
+        {
+            using (var tempFolder = new TemporaryFolder("WriteToFolder_ReplacesOldSettings"))
+            {
+                var folder = tempFolder.FolderPath;
+                var oldSettings = new AppearanceSettings();
+                oldSettings.UpdateFromJson("{\"page-margin-top\":\"15mm\"}");
+                oldSettings.WriteToFolder(folder);
+                var newSettings = new AppearanceSettings();
+                newSettings.UpdateFromJson("{\"page-margin-top\":\"25mm\"}");
+                Assert.That(newSettings.Json, Is.Not.EqualTo(oldSettings.Json));
+
+                newSettings.WriteToFolder(folder);
+
+                Assert.That(
+                    File.ReadAllText(AppearanceSettings.AppearanceJsonPath(folder)),
+                    Is.EqualTo(newSettings.Json)
+                );
+                Assert.That(
+                    Directory.GetFiles(folder).Select(Path.GetFileName),
+                    Is.EquivalentTo(new[] { "appearance.json" })
+                );
+            }
+        }
+
         public static HtmlDom GetTrivialBookDom()
         {
             return new HtmlDom(
