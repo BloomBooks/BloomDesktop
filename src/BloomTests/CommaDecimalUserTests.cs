@@ -36,6 +36,9 @@ namespace BloomTests
         private CultureInfo _originalUserCulture;
         private readonly List<string> _fontMetadataAdded = new List<string>();
 
+        /// <summary>
+        /// Makes the user's regional format English (Sweden), as on the computer of the manual case.
+        /// </summary>
         [SetUp]
         public void Setup()
         {
@@ -43,6 +46,9 @@ namespace BloomTests
             UserCulture.SetForTests(new CultureInfo("sv-SE"));
         }
 
+        /// <summary>
+        /// Puts back the user's format, the font metadata that the test added, and the license checker's settings.
+        /// </summary>
         [TearDown]
         public void TearDown()
         {
@@ -87,6 +93,9 @@ namespace BloomTests
             _fontMetadataAdded.Add(name);
         }
 
+        /// <summary>
+        /// Publishing reports the size of each font that it embeds; a comma-decimal user sees it with a decimal comma.
+        /// </summary>
         [Test]
         public void EmbeddingFont_ForACommaDecimalUser_ReportsSizeWithDecimalComma()
         {
@@ -129,6 +138,9 @@ namespace BloomTests
             }
         }
 
+        /// <summary>
+        /// The font list that Bloom offers is sorted by the user's collation, which in Swedish puts Å after Z.
+        /// </summary>
         [Test]
         public void FontMetadata_ForASwedishUser_IsSortedBySwedishCollation()
         {
@@ -159,6 +171,9 @@ namespace BloomTests
             Assert.That(names, Is.EqualTo(kSortedFontNames));
         }
 
+        /// <summary>
+        /// The message about languages that a book's license does not cover joins their names with the user's list separator.
+        /// </summary>
         [Test]
         public void UnlicensedLanguages_ForASwedishUser_AreJoinedWithTheUsersListSeparator()
         {
@@ -181,15 +196,20 @@ namespace BloomTests
             }
         }
 
+        /// <summary>
+        /// A progress that keeps each message, formatted, so that a test can read what the user would see.
+        /// </summary>
         private class MessageRecordingProgress : WebSocketProgress
         {
             public readonly List<string> Messages = new List<string>();
 
+            /// <summary>Keeps the message.</summary>
             public override void MessageWithoutLocalizing(string message, ProgressKind kind)
             {
                 Messages.Add(message);
             }
 
+            /// <summary>Keeps the English message.</summary>
             public override void Message(
                 string idSuffix,
                 string comment,
@@ -201,6 +221,7 @@ namespace BloomTests
                 Messages.Add(message);
             }
 
+            /// <summary>Keeps the English message with its parameters filled in.</summary>
             public override void MessageWithParams(
                 string id,
                 string comment,
@@ -213,6 +234,9 @@ namespace BloomTests
             }
         }
 
+        /// <summary>
+        /// A font finder that knows only the fonts that a test gives it.
+        /// </summary>
         private class StubFontFinder : IFontFinder
         {
             public readonly Dictionary<string, string> FilesForFont =
@@ -220,15 +244,20 @@ namespace BloomTests
             public readonly Dictionary<string, FontGroup> FontGroups =
                 new Dictionary<string, FontGroup>();
 
+            /// <summary>The file that the test gave for the font, or null.</summary>
             public string GetFileForFont(string fontName, string fontStyle, string fontWeight)
             {
                 FilesForFont.TryGetValue(fontName, out var result);
                 return result;
             }
 
+            /// <summary>Whether to note fonts that cannot be installed; this stub notes none.</summary>
             public bool NoteFontsWeCantInstall { get; set; }
+
+            /// <summary>Fonts that cannot be installed; always empty here.</summary>
             public HashSet<string> FontsWeCantInstall { get; } = new HashSet<string>();
 
+            /// <summary>The font group that the test gave for the font, or null.</summary>
             public FontGroup GetGroupForFont(string fontName)
             {
                 FontGroups.TryGetValue(fontName, out var result);
