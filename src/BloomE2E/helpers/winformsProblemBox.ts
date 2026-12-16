@@ -49,6 +49,8 @@ export interface IBloomProblemBox {
     title: string;
     /** Every piece of text in the box, in UI Automation's order, buttons excluded. */
     texts: string[];
+    /** The labels of its buttons, in UI Automation's order. */
+    buttons: string[];
 }
 
 /**
@@ -118,8 +120,9 @@ do {
       $ok = $null
       if ($buttons.Count -eq 1) { $ok = $buttons[0] } else { $ok = @($buttons | Where-Object { $_.Current.AutomationId -in @('1', '_acceptButton') })[0] }
       if (-not $ok) { throw "The '$wanted' box of process $($proc.ProcessId) has no OK button among its $($buttons.Count) buttons: $(($buttons | ForEach-Object { $_.Current.Name + ' (' + $_.Current.AutomationId + ')' }) -join ', ')" }
+      $labels = @($buttons | ForEach-Object { $_.Current.Name })
       $ok.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-      @{ pid = [int]$proc.ProcessId; title = $title; texts = @($texts) } | ConvertTo-Json -Compress
+      @{ pid = [int]$proc.ProcessId; title = $title; texts = @($texts); buttons = @($labels) } | ConvertTo-Json -Compress
       exit 0
     }
   }
@@ -154,6 +157,7 @@ do {
     const box = JSON.parse(output) as IBloomProblemBox;
     // ConvertTo-Json writes a one-element array as a bare string.
     box.texts = ([] as string[]).concat(box.texts ?? []);
+    box.buttons = ([] as string[]).concat(box.buttons ?? []);
     return box;
 }
 

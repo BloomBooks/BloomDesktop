@@ -1224,12 +1224,20 @@ function isPid(pid: number | undefined): pid is number {
  * reports: before its main window, a joining Bloom serves a stand-in collection in a temp folder
  * of its own while it shows its join dialogs (see launchBloomOnJoinFile).
  *
+ * With target { unloadableCollection }, a .bloomCollection file that Bloom cannot load, Bloom is
+ * started on it WITHOUT --e2e, under which it would quit in place of telling the user, and this
+ * waits as it does with target undefined (see IChooserLaunchOptions.startOnUnloadableCollection).
+ *
  * Throws with Bloom's own captured output when the launch fails, so a broken run says WHY instead
  * of just timing out. Cleaning up the temp folder is the caller's job: this function does not
  * know whether the folder is worth keeping.
  */
 async function startBloomOn(
-    target: string | undefined | { joinFile: string },
+    target:
+        | string
+        | undefined
+        | { joinFile: string }
+        | { unloadableCollection: string },
     userSettingsDir: string,
     readyTimeoutMs: number,
     experimentalFeatures?: string[],
@@ -1241,7 +1249,14 @@ async function startBloomOn(
     displayScaling?: number,
 ): Promise<IRunningBloom> {
     const collectionDir = typeof target === "string" ? target : undefined;
-    const joinFile = typeof target === "object" ? target.joinFile : undefined;
+    const joinFile =
+        typeof target === "object" && "joinFile" in target
+            ? target.joinFile
+            : undefined;
+    const unloadableCollection =
+        typeof target === "object" && "unloadableCollection" in target
+            ? target.unloadableCollection
+            : undefined;
     const exe = findBloomExe();
     // findBloomExe takes the newest build in any configuration, so say which one this run uses:
     // a stray Release or x64 build silently becoming the Bloom under test is otherwise invisible.
@@ -1269,7 +1284,7 @@ async function startBloomOn(
     const args = [
         ...(collectionDir ? [findCollectionFile(collectionDir)] : []),
         ...(joinFile ? [joinFile] : []),
-        "--e2e",
+        ...(unloadableCollection ? [unloadableCollection] : ["--e2e"]),
         "--automation",
     ];
     // --dont-disturb: keep the foreground and the keyboard away from the developer (point 5).
@@ -1939,6 +1954,21 @@ export interface ILaunchedChooserBloom {
     stop: () => Promise<void>;
 }
 
+/** Options for launchBloomIntoChooser. */
+export interface IChooserLaunchOptions {
+    /**
+     * Start Bloom on this .bloomCollection file, which it cannot load, so that it tells the user
+     * and then shows the Choose Collection dialog. The notice is a plain WinForms window that
+     * waits for a person, so read and close it (helpers/winformsProblemBox.ts) while the launch
+     * is under way.
+     *
+     * Under --e2e Bloom writes such a failure to stderr and quits, so this Bloom runs without it:
+     * it has no e2e/ endpoints, and its dialogs take the foreground. Use it only where
+     * launchWithDontDisturb() is false.
+     */
+    startOnUnloadableCollection?: string;
+}
+
 /**
  * Launch Bloom with NO collection, so it opens the Choose Collection dialog — the only way to
  * exercise that dialog's controls, since Bloom otherwise reopens the most recent collection.
@@ -1952,6 +1982,7 @@ export interface ILaunchedChooserBloom {
  */
 export async function launchBloomIntoChooser(
     spec: ICollectionSpec,
+    options: IChooserLaunchOptions = {},
 ): Promise<ILaunchedChooserBloom> {
     const tempRoot = canonicalPath(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-chooser-")),
@@ -1963,6 +1994,9 @@ export async function launchBloomIntoChooser(
             writeNewCollection(tempRoot, spec),
         );
         fs.mkdirSync(userSettingsDir);
+        // Without --e2e, a Bloom with new settings stops first at its license dialog.
+        if (options.startOnUnloadableCollection)
+            writeSettingsWithLicenseAccepted(userSettingsDir);
     } catch (error) {
         fs.rmSync(tempRoot, { recursive: true, force: true });
         throw error;
@@ -1978,7 +2012,9 @@ export async function launchBloomIntoChooser(
 
     try {
         running = await startBloomOn(
-            undefined,
+            options.startOnUnloadableCollection
+                ? { unloadableCollection: options.startOnUnloadableCollection }
+                : undefined,
             userSettingsDir,
             LAUNCH_DEADLINE_MS,
         );
@@ -2001,6 +2037,25 @@ export async function launchBloomIntoChooser(
             process.removeListener("exit", cleanUpOnExit);
         },
     };
+}
+
+/** Write a user.config in `userSettingsDir` that says only that the user accepted the license. */
+function writeSettingsWithLicenseAccepted(userSettingsDir: string): void {
+    fs.writeFileSync(
+        Path.join(userSettingsDir, "user.config"),
+        `<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+    <userSettings>
+        <Bloom.Properties.Settings>
+            <setting name="LicenseAccepted" serializeAs="String">
+                <value>True</value>
+            </setting>
+        </Bloom.Properties.Settings>
+    </userSettings>
+</configuration>
+`,
+        "utf8",
+    );
 }
 
 export interface ILaunchedJoiningBloom {
