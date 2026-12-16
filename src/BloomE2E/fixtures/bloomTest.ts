@@ -32,7 +32,6 @@ import {
 } from "./launchBloom";
 import { chromium } from "@playwright/test";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as Path from "node:path";
 import {
     describeProblems,
@@ -46,7 +45,6 @@ import {
     type StepFunction,
 } from "../helpers/caption";
 import { applyRequestedViewport } from "./viewport";
-import { findBloomLog } from "./bloomLog";
 import {
     restoreNotedRegistrations,
     startWatchingRegistration,
@@ -74,6 +72,11 @@ interface IBloomAppBase {
      * worker started, across restarts.
      */
     takeWouldBeDialogProblems: () => string[];
+    /**
+     * The log files of this test's Blooms so far, oldest first, and of no other Bloom
+     * (ILaunchedBloom.logPaths): one for each Bloom, so a restart adds one.
+     */
+    logPaths: () => string[];
 }
 
 /**
@@ -268,27 +271,6 @@ interface IBloomTestFixtures {
      * the window; it never changes what the test does or whether it passes.
      */
     step: StepFunction;
-}
-
-/**
- * The log of the Bloom under test, or undefined when it has none yet. Bloom logs in
- * %TEMP%\SIL\Bloom whatever folder its settings are in, so this is the developer's or the runner's
- * temp folder, which every other Bloom on the machine writes too: its Log.txt is the log of
- * whichever Bloom took it first, and the others log to Log-tmpXXXX.txt files beside it
- * (fixtures/bloomLog.ts says how the right one is found). A Bloom given a temp folder of its own
- * (tempFolderName) logs there.
- */
-export function findLogOfBloomUnderTest(
-    app: IBloomApp | IChooserBloomApp,
-): string | undefined {
-    const tempDir = (app.mode === "collection" && app.tempDir) || os.tmpdir();
-    // The user settings folder is made just before Bloom first starts, so no log of this Bloom's
-    // is older than it.
-    return findBloomLog(
-        Path.join(tempDir, "SIL", "Bloom"),
-        app.userSettingsDir,
-        fs.statSync(app.userSettingsDir).birthtimeMs,
-    );
 }
 
 /**
@@ -590,6 +572,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                         cdpPort: launched.cdpPort,
                         bloomPid: launched.bloomPid,
                         takeWouldBeDialogProblems,
+                        logPaths: launched.logPaths,
                         collectionToOpen: launched.collectionToOpen,
                         userSettingsDir: launched.userSettingsDir,
                         reattachToChooser: async () => {
@@ -637,6 +620,7 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
                     httpPort: launched.httpPort,
                     cdpPort: launched.cdpPort,
                     bloomPid: launched.bloomPid,
+                    logPaths: launched.logPaths,
                     collectionDir: launched.collectionDir,
                     userSettingsDir: launched.userSettingsDir,
                     tempDir: launched.tempDir,
@@ -829,20 +813,28 @@ export const test = base.extend<IBloomTestFixtures, IBloomWorkerFixtures>({
             // copy filter really opens each file, because on Windows accessSync checks attributes,
             // not whether another process has the file locked.
             //
-            // The log is copied to test-results/<test>/bloom-log.txt and attached by path, because
-            // an attachment's body is reachable only inside the HTML report's embedded data.
-            try {
-                const logPath = findLogOfBloomUnderTest(_launchedApp);
-                if (logPath) {
-                    const keptLogPath = testInfo.outputPath("bloom-log.txt");
+            // One log per Bloom the test ran, oldest first: "bloom-log" when there was one,
+            // "bloom-log-1", "bloom-log-2" and so on when a restart made more. Each is copied to
+            // test-results/<test>/<name>.txt and attached by path, because an attachment's body is
+            // reachable only inside the HTML report's embedded data.
+            const logPaths = _launchedApp.logPaths();
+            for (const [index, logPath] of logPaths.entries()) {
+                const name =
+                    logPaths.length === 1
+                        ? "bloom-log"
+                        : `bloom-log-${index + 1}`;
+                try {
+                    const keptLogPath = testInfo.outputPath(`${name}.txt`);
                     fs.copyFileSync(logPath, keptLogPath);
-                    await testInfo.attach("bloom-log", {
+                    await testInfo.attach(name, {
                         path: keptLogPath,
                         contentType: "text/plain",
                     });
+                } catch (error) {
+                    console.warn(
+                        `Could not keep Bloom's log ${logPath}: ${error}`,
+                    );
                 }
-            } catch (error) {
-                console.warn(`Could not keep Bloom's log: ${error}`);
             }
             try {
                 const collectionDir =

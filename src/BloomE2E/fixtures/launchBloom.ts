@@ -28,6 +28,10 @@
 //  6. Only one e2e Bloom on the machine starts at a time, whichever suite or worktree launched it:
 //     two Blooms cold-starting together slow each other past any sensible deadline. A launch waits
 //     for the machine's startup lock, and a running Bloom does not hold it (fixtures/startupLock.ts).
+//  7. Every Bloom we launch writes a log of its own, named with --log-name after its temp folder
+//     (ILaunchedBloom.logPaths). Without it every Bloom on the machine writes %TEMP%\SIL\Bloom\Log.txt,
+//     so a failed test would carry the log of whichever Bloom started last: another test's, or
+//     another worktree's.
 //
 // Nothing here knows about Playwright; fixtures/bloomTest.ts adds the CDP attachment on top.
 
@@ -64,6 +68,13 @@ export interface ILaunchedBloom {
     userSettingsDir: string;
     /** The folder this Bloom has as TEMP and TMP (ILaunchBloomOptions.tempFolderName), if any. */
     tempDir?: string;
+    /**
+     * The log files of this launch's Blooms so far, oldest first, and of no other Bloom (point 7
+     * at the top). Each Bloom writes its own: the first, each restart's, and the copy that
+     * finishes a collection rename. stop() deletes them, except on CI, where the nightly uploads
+     * them.
+     */
+    logPaths: () => string[];
     /** Kill the process tree, confirm the HTTP port went dark, and delete the temp copy. */
     stop: () => Promise<void>;
     /**
@@ -1318,6 +1329,7 @@ async function startBloomOn(
         | { bookOrder: string; collectionParent: string }
         | { readingOrder: string; collectionDir: string },
     userSettingsDir: string,
+    logName: string,
     readyTimeoutMs: number,
     experimentalFeatures?: string[],
     fakeCamera?: boolean,
@@ -1387,6 +1399,8 @@ async function startBloomOn(
     if (vitePort) args.push("--vite-port", vitePort);
     // --user-settings-folder: keep this Bloom's user settings to itself (point 4 at the top).
     args.push("--user-settings-folder", userSettingsDir);
+    // --log-name: write a log of its own (point 7 at the top).
+    args.push("--log-name", logName);
     // --experimental-features: turn these on for the whole run (see
     // ILaunchBloomOptions.experimentalFeatures).
     if (experimentalFeatures?.length)
@@ -1902,6 +1916,66 @@ function removeTempRoot(tempRoot: string): void {
     }
 }
 
+/** The logs of one launch's Blooms (point 7 at the top). */
+interface ILaunchLogs {
+    /** The --log-name every Bloom of the launch is given. */
+    name: string;
+    /** The log files of the launch's Blooms so far, oldest first. */
+    paths: () => string[];
+    /**
+     * Delete them, except on CI, where the nightly uploads every log in %TEMP%\SIL\Bloom after
+     * the run (its "Upload Bloom logs" step). Logs in a temp folder of the test's own
+     * (ILaunchBloomOptions.tempFolderName) go with that folder, on CI too. Never throws, as for
+     * removeTempRoot.
+     */
+    removeUnlessOnCi: () => void;
+}
+
+/**
+ * The logs of the launch whose temp folder is `tempRoot`. Each Bloom given `--log-name <name>`
+ * writes `<name>-<its process id>_Log.txt` in the SIL\Bloom folder of its temp folder (`tempDir`,
+ * or the machine's when it has none of its own). The name is the temp folder's own name, which
+ * mkdtemp made unique and which holds only the letters, digits and hyphens that Bloom accepts in
+ * a log name.
+ */
+function launchLogs(
+    tempRoot: string,
+    tempDir: string | undefined,
+): ILaunchLogs {
+    const name = Path.basename(tempRoot);
+    const folder = Path.join(tempDir ?? os.tmpdir(), "SIL", "Bloom");
+    const fileOfThisLaunch = new RegExp(`^${name}-\\d+_Log\\.txt$`);
+    const paths = () => {
+        if (!fs.existsSync(folder)) return [];
+        return fs
+            .readdirSync(folder)
+            .filter((file) => fileOfThisLaunch.test(file))
+            .map((file) => {
+                const path = Path.join(folder, file);
+                return { path, born: fs.statSync(path).birthtimeMs };
+            })
+            .sort((a, b) => a.born - b.born)
+            .map((log) => log.path);
+    };
+    return {
+        name,
+        paths,
+        removeUnlessOnCi: () => {
+            if (process.env.CI) return;
+            for (const path of paths()) {
+                try {
+                    fs.rmSync(path, { force: true });
+                } catch (error) {
+                    process.stderr.write(
+                        `[e2e] could not delete ${path}: ${(error as Error).message}
+`,
+                    );
+                }
+            }
+        },
+    };
+}
+
 // How long a teardown keeps trying to delete a temp folder that a process other than Bloom
 // still holds after Bloom has exited. Such holds seen on CI ended within 2 seconds (BL-17100).
 const HELD_TEMP_FOLDER_WAIT_MS = slowed(15000);
@@ -1928,6 +2002,7 @@ export async function launchBloom(
     const tempDir = options.tempFolderName
         ? Path.join(tempRoot, options.tempFolderName)
         : undefined;
+    const logs = launchLogs(tempRoot, tempDir);
     try {
         collectionDir = options.collectionSpec
             ? writeNewCollection(tempRoot, options.collectionSpec)
@@ -1959,6 +2034,7 @@ export async function launchBloom(
     // reads `running`, so it still names the right pids after a restart.
     const cleanUpOnExit = () => {
         if (running) killProcessTree(running.pids);
+        logs.removeUnlessOnCi();
         removeTempRoot(tempRoot);
     };
     process.once("exit", cleanUpOnExit);
@@ -1967,6 +2043,7 @@ export async function launchBloom(
         running = await startBloomOn(
             collectionDir,
             userSettingsDir,
+            logs.name,
             readyTimeoutMs,
             experimentalFeatures,
             options.fakeCamera,
@@ -1978,6 +2055,7 @@ export async function launchBloom(
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
+        logs.removeUnlessOnCi();
         removeTempRoot(tempRoot);
         throw error;
     }
@@ -1989,6 +2067,7 @@ export async function launchBloom(
         collectionDir,
         userSettingsDir,
         tempDir,
+        logPaths: logs.paths,
 
         takeNonFatalProblems: () => running!.takeNonFatalProblems(),
 
@@ -2007,6 +2086,7 @@ export async function launchBloom(
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
+                logs.name,
                 readyTimeoutMs,
                 experimentalFeatures,
                 options.fakeCamera,
@@ -2041,6 +2121,7 @@ export async function launchBloom(
             running = await startBloomOn(
                 collectionDir,
                 userSettingsDir,
+                logs.name,
                 readyTimeoutMs,
                 experimentalFeatures,
                 options.fakeCamera,
@@ -2059,6 +2140,7 @@ export async function launchBloom(
             // Waits for Bloom's processes to exit: Node 24's rmSync throws EPERM at once on a
             // file a dying Bloom still holds, whatever maxRetries says.
             await killAndWaitForBloomToExit(running!);
+            logs.removeUnlessOnCi();
             await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             // Only after a fully successful teardown: if anything above threw, the exit handler
             // stays armed and still kills the survivor and deletes the temp folder at process exit.
@@ -2086,6 +2168,8 @@ export interface ILaunchedChooserBloom {
      * which is what sends Bloom to the chooser: there is no most-recently-used collection to reopen.
      */
     userSettingsDir: string;
+    /** The log files of this Bloom, as for ILaunchedBloom. */
+    logPaths: () => string[];
     /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
     stop: () => Promise<void>;
 }
@@ -2124,6 +2208,7 @@ export async function launchBloomIntoChooser(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-chooser-")),
     );
     const userSettingsDir = Path.join(tempRoot, "user-settings");
+    const logs = launchLogs(tempRoot, undefined);
     let collectionToOpen: string;
     try {
         collectionToOpen = findCollectionFile(
@@ -2142,6 +2227,7 @@ export async function launchBloomIntoChooser(
     // Tear down even if the run is aborted before the fixture's teardown runs.
     const cleanUpOnExit = () => {
         if (running) killProcessTree(running.pids);
+        logs.removeUnlessOnCi();
         fs.rmSync(tempRoot, { recursive: true, force: true });
     };
     process.once("exit", cleanUpOnExit);
@@ -2154,10 +2240,12 @@ export async function launchBloomIntoChooser(
                 ? { unloadableCollection: options.startOnUnloadableCollection }
                 : undefined,
             userSettingsDir,
+            logs.name,
             LAUNCH_DEADLINE_MS,
         );
     } catch (error) {
         process.removeListener("exit", cleanUpOnExit);
+        logs.removeUnlessOnCi();
         fs.rmSync(tempRoot, { recursive: true, force: true });
         throw error;
     }
@@ -2168,8 +2256,10 @@ export async function launchBloomIntoChooser(
         bloomPid: running.servingPid,
         collectionToOpen,
         userSettingsDir,
+        logPaths: logs.paths,
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
+            logs.removeUnlessOnCi();
             await deleteFolderOnceLetGo(tempRoot, HELD_TEMP_FOLDER_WAIT_MS);
             // Only after a fully successful teardown, as in launchBloom's stop().
             process.removeListener("exit", cleanUpOnExit);
@@ -2213,8 +2303,11 @@ export interface ILaunchedJoiningBloom {
     bloomPid: number;
     /** The folder this Bloom keeps its user settings in, as for ILaunchedBloom. */
     userSettingsDir: string;
-    /** The log that this Bloom keeps, in a temp folder of its own. */
-    logPath: string;
+    /**
+     * The log files of this Bloom so far, oldest first, in a temp folder of its own
+     * (ILaunchedBloom.logPaths).
+     */
+    logPaths: () => string[];
     /**
      * Wait until this Bloom, once its join dialogs are done, is serving `collectionDir` (the
      * collection that joining made or opened, in Documents\Bloom), and return its ports then.
@@ -2290,6 +2383,7 @@ export async function launchBloomOnJoinFile(
     );
     const userSettingsDir = Path.join(tempRoot, "user-settings");
     const tempDir = Path.join(tempRoot, "temp");
+    const logs = launchLogs(tempRoot, tempDir);
     fs.mkdirSync(userSettingsDir);
     fs.mkdirSync(tempDir);
     if (options.asIfAnotherBloomRuns) writeTakenSingleInstanceToken(tempDir);
@@ -2320,6 +2414,7 @@ export async function launchBloomOnJoinFile(
         running = await startBloomOn(
             { joinFile },
             userSettingsDir,
+            logs.name,
             LAUNCH_DEADLINE_MS,
             options.experimentalFeatures,
             undefined,
@@ -2339,7 +2434,7 @@ export async function launchBloomOnJoinFile(
         cdpPort: running.cdpPort,
         bloomPid: running.servingPid,
         userSettingsDir,
-        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        logPaths: logs.paths,
         followToCollection: async (collectionDir) => {
             // The same process goes on to open the collection, on a server and a browser of its
             // own, so look for it again as for a Bloom that relaunched itself.
@@ -2380,8 +2475,11 @@ export interface ILaunchedDownloadingBloom {
     userSettingsDir: string;
     /** The collection folder that the download made, which this Bloom has open. */
     collectionDir: string;
-    /** The log that this Bloom keeps, in a temp folder of its own. */
-    logPath: string;
+    /**
+     * The log files of this Bloom so far, oldest first, in a temp folder of its own
+     * (ILaunchedBloom.logPaths).
+     */
+    logPaths: () => string[];
     /** See ILaunchedBloom.takeNonFatalProblems. */
     takeNonFatalProblems: () => string[];
     /**
@@ -2416,6 +2514,7 @@ export async function launchBloomOnBookOrder(
     );
     const userSettingsDir = Path.join(tempRoot, "user-settings");
     const tempDir = Path.join(tempRoot, "temp");
+    const logs = launchLogs(tempRoot, tempDir);
     fs.mkdirSync(userSettingsDir);
     fs.mkdirSync(tempDir);
     writeTakenSingleInstanceToken(tempDir);
@@ -2433,6 +2532,7 @@ export async function launchBloomOnBookOrder(
         running = await startBloomOn(
             { bookOrder, collectionParent },
             userSettingsDir,
+            logs.name,
             LAUNCH_DEADLINE_MS,
             undefined,
             undefined,
@@ -2461,7 +2561,7 @@ export async function launchBloomOnBookOrder(
         bloomPid: running.servingPid,
         userSettingsDir,
         collectionDir,
-        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        logPaths: logs.paths,
         takeNonFatalProblems: () => running!.takeNonFatalProblems(),
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
@@ -2481,8 +2581,11 @@ export interface ILaunchedReadingBloom {
     bloomPid: number;
     /** Every piece of text in the "Download complete" box, or undefined when Bloom showed none. */
     completeMessage: string[] | undefined;
-    /** The log that this Bloom keeps, in a temp folder of its own. */
-    logPath: string;
+    /**
+     * The log files of this Bloom so far, oldest first, in a temp folder of its own
+     * (ILaunchedBloom.logPaths).
+     */
+    logPaths: () => string[];
     /** See ILaunchedBloom.takeNonFatalProblems. */
     takeNonFatalProblems: () => string[];
     /** Kill the process tree, wait for the port to go dark, and delete the temp folder. */
@@ -2515,6 +2618,7 @@ export async function launchBloomOnReadingOrder(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-reading-order-")),
     );
     const tempDir = Path.join(tempRoot, "temp");
+    const logs = launchLogs(tempRoot, tempDir);
     fs.mkdirSync(tempDir);
 
     let running: IRunningBloom | undefined;
@@ -2529,6 +2633,7 @@ export async function launchBloomOnReadingOrder(
         running = await startBloomOn(
             { readingOrder: bookOrder, collectionDir },
             userSettingsDir,
+            logs.name,
             LAUNCH_DEADLINE_MS,
             undefined,
             undefined,
@@ -2548,7 +2653,7 @@ export async function launchBloomOnReadingOrder(
         cdpPort: running.cdpPort,
         bloomPid: running.servingPid,
         completeMessage: running.downloadCompleteMessage,
-        logPath: Path.join(tempDir, "SIL", "Bloom", "Log.txt"),
+        logPaths: logs.paths,
         takeNonFatalProblems: () => running!.takeNonFatalProblems(),
         stop: async () => {
             await killAndWaitForBloomToExit(running!);
@@ -2616,6 +2721,7 @@ export function prepareDownloadsWhileBloomRuns(
     );
     const userSettingsDir = Path.join(tempRoot, "user-settings");
     const tempDir = Path.join(tempRoot, "temp");
+    const logs = launchLogs(tempRoot, tempDir);
     fs.mkdirSync(userSettingsDir);
     fs.mkdirSync(tempDir);
     writeTakenSingleInstanceToken(tempDir, {
@@ -2647,6 +2753,8 @@ export function prepareDownloadsWhileBloomRuns(
         const args = [bookOrder, "--e2e", "--automation"];
         if (launchWithDontDisturb()) args.push("--dont-disturb");
         args.push("--user-settings-folder", userSettingsDir);
+        // A log of its own (point 7 at the top).
+        args.push("--log-name", logs.name);
         // Run in the temp folder, so that any relative path Bloom ends up with stays in it.
         const bloomProcess = execFile(exe, args, { env, cwd: tempRoot });
         const pid = bloomProcess.pid;
