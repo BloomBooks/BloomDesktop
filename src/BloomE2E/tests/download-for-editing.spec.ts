@@ -60,6 +60,7 @@ import {
     skipIfNoLibraryPassword,
 } from "../helpers/bloomLibraryAccount";
 import {
+    bookOrderForUpload,
     deleteBooksUploadedBy,
     findBooksUploadedBy,
     folderNameOfUploadedBook,
@@ -139,31 +140,6 @@ async function readSettingsToKeep(page: Page) {
     };
 }
 
-/**
- * The bloom:// book order that Bloom Library's "Download for Editing" button opens for the upload
- * whose files are at `baseUrl` (BloomLinkArgs): the bucket and the S3 folder that holds the book
- * folder, the title, forEdit=true, and the id of the book's record.
- */
-function downloadForEditingOrder(
-    baseUrl: string,
-    title: string,
-    recordId: string,
-): string {
-    const match = /^https:\/\/s3\.amazonaws\.com\/([^/]+)\/(.+)$/.exec(baseUrl);
-    if (!match)
-        throw new Error(`The upload's baseUrl is not on S3: ${baseUrl}`);
-    const [, bucket, encodedFolder] = match;
-    const parts = decodeURIComponent(encodedFolder.replace(/\+/g, " "))
-        .split("/")
-        .filter(Boolean);
-    // The folder above the book folder: <record id>/<upload time>/.
-    const parent = parts.slice(0, -1).join("/") + "/";
-    return (
-        `bloom://localhost/order?orderFile=${bucket}/${encodeURIComponent(parent)}` +
-        `&title=${encodeURIComponent(title)}&forEdit=true&database-id=${recordId}`
-    );
-}
-
 test.describe("Download for Editing from dev.bloomlibrary.org", () => {
     test.afterAll(async () => {
         if (login) await deleteBooksUploadedBy(login, BOOK_TITLE);
@@ -204,11 +180,9 @@ test.describe("Download for Editing from dev.bloomlibrary.org", () => {
         ).toBe(1);
         const uploaded = books[0];
         const baseUrl = await getLatestUploadBaseUrl(uploaded);
-        const order = downloadForEditingOrder(
-            baseUrl,
-            BOOK_TITLE,
-            uploaded.objectId,
-        );
+        const order = bookOrderForUpload(baseUrl, BOOK_TITLE, {
+            recordId: uploaded.objectId,
+        });
 
         // ---- Download for Editing, while the first Bloom stays open --------------------------------
         // The download makes its collection in Documents\Bloom, also when Bloom then fails to open
