@@ -2146,12 +2146,20 @@ export async function launchBloomIntoChooser(
     };
 }
 
-/** Write a user.config in `userSettingsDir` that says only that the user accepted the license. */
+/**
+ * Write a user.config in `userSettingsDir` that says only that the user accepted the license. Bloom
+ * crashes at startup, when it saves its settings, on a file without the configSections part.
+ */
 function writeSettingsWithLicenseAccepted(userSettingsDir: string): void {
     fs.writeFileSync(
         Path.join(userSettingsDir, "user.config"),
         `<?xml version="1.0" encoding="utf-8"?>
 <configuration>
+    <configSections>
+        <sectionGroup name="userSettings" type="System.Configuration.UserSettingsGroup, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
+            <section name="Bloom.Properties.Settings" type="System.Configuration.ClientSettingsSection, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+        </sectionGroup>
+    </configSections>
     <userSettings>
         <Bloom.Properties.Settings>
             <setting name="LicenseAccepted" serializeAs="String">

@@ -1,13 +1,13 @@
 // What a person sees when the .bloomCollection file of a collection is damaged: Bloom says that it
 // had a problem loading that collection, offers to report it, and then shows the Choose Collection
-// dialog, so that the person can go on. The notice is a plain WinForms window, so the test reads
-// and closes it over UI Automation, and it presses OK, never Report, so nothing is sent.
+// dialog, so that the person can go on. The notice at startup is a plain WinForms window, so the test
+// reads and closes it over UI Automation. The test never presses Report, so nothing is sent.
 
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as Path from "node:path";
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Browser, type Page } from "@playwright/test";
 import { connectOverCdpWithRetry } from "../fixtures/bloomTest";
 import {
     LAUNCH_DEADLINE_MS,
@@ -32,6 +32,19 @@ test.skip(
     "The notice would take the developer's keyboard; set BLOOM_E2E_DONT_DISTURB=0 to run it.",
 );
 
+/** Click `selector` in `page`, a dialog of Bloom's that closes on the click, and wait until it has. */
+async function clickThatClosesItsPage(
+    page: Page,
+    selector: string,
+): Promise<void> {
+    const closed = page.waitForEvent("close", { timeout: slowed(60000) });
+    // Bloom may close the dialog before Playwright hears that the click landed.
+    await realClick(page.locator(selector)).catch((error) => {
+        if (!/closed/i.test(String(error))) throw error;
+    });
+    await closed;
+}
+
 test("a corrupt collection file gets a notice and the Choose Collection dialog, at startup and when chosen there [Test Case ID 48]", async () => {
     test.setTimeout(LAUNCH_DEADLINE_MS + slowed(240000));
     const tempRoot = fs.mkdtempSync(
@@ -49,54 +62,53 @@ test("a corrupt collection file gets a notice and the Choose Collection dialog, 
     const corrupt = whole.slice(0, whole.length / 2);
     fs.writeFileSync(collectionFile, corrupt, "utf8");
 
-    const expectNoticeAndPressOk = async (when: string, timeoutMs: number) => {
-        const notice = await readAndCloseBloomProblemBox([name], timeoutMs);
-        expect(
-            notice,
-            `Bloom should say that the collection did not load, ${when}`,
-        ).toBeDefined();
-        expect(notice!.texts.join(" ")).toContain(
-            `Bloom had a problem loading the ${name} collection.`,
+    const message = `Bloom had a problem loading the ${name} collection.`;
+    const expectStartupNoticeAndPressOk = async () => {
+        const notice = await readAndCloseBloomProblemBox(
+            [name],
+            LAUNCH_DEADLINE_MS,
         );
         expect(
+            notice,
+            "Bloom should say at startup that the collection did not load",
+        ).toBeDefined();
+        expect(notice!.texts.join(" ")).toContain(message);
+        expect(
             notice!.buttons,
-            `The notice should offer to report the problem, ${when}`,
+            "The notice at startup should offer to report the problem",
         ).toContain("Report");
     };
 
     let launched: ILaunchedChooserBloom | undefined;
     let browser: Browser | undefined;
     // The Choose Collection dialog's card for the corrupt collection.
-    const card = `[role="dialog"] button:has(p:text-is("${name}"))`;
+    const card = `button:has(p:text-is("${name}"))`;
     const launching = launchBloomIntoChooser(
         { name: "unused", languages: ["en"] },
         { startOnUnloadableCollection: collectionFile },
-    );
+    ).then((bloom) => (launched = bloom));
     try {
-        // Both at once: the launch is over only after the notice is closed. allSettled, so that a
-        // missing notice still leaves a launched Bloom to stop.
-        const [launch, startupNotice] = await Promise.allSettled([
-            launching,
-            expectNoticeAndPressOk("at startup", LAUNCH_DEADLINE_MS),
-        ]);
-        if (launch.status === "fulfilled") launched = launch.value;
-        if (startupNotice.status === "rejected") throw startupNotice.reason;
-        if (launch.status === "rejected") throw launch.reason;
+        // Both at once: the launch is over only after the notice is closed. The first to fail ends
+        // the test, so a Bloom that quits in place of showing the notice says why.
+        await Promise.all([launching, expectStartupNoticeAndPressOk()]);
 
         // Bloom goes on to the Choose Collection dialog, which offers the collection again.
         browser = await connectOverCdpWithRetry(launched!.cdpPort);
         const chooser = await findPageShowing(browser, card);
-        const chooserClosed = chooser.waitForEvent("close", {
-            timeout: slowed(60000),
-        });
-        // Bloom may close the dialog before Playwright hears that the click landed.
-        await realClick(chooser.locator(card)).catch((error) => {
-            if (!/closed/i.test(String(error))) throw error;
-        });
-        await chooserClosed;
-        await expectNoticeAndPressOk(
-            "when it is chosen in the Choose Collection dialog",
-            slowed(60000),
+        await clickThatClosesItsPage(chooser, card);
+
+        // Bloom's server runs by now, so this time the notice is a web page (NotifyDialog.tsx).
+        const noticePage = await findPageShowing(
+            browser,
+            `.problem-dialog .dialog-content:has-text("${message}")`,
+        );
+        await expect(
+            noticePage.locator("#errorReportButton"),
+            "The notice should offer to report the problem",
+        ).toBeVisible();
+        await clickThatClosesItsPage(
+            noticePage,
+            '.problem-dialog [data-testid="Common.Close"]',
         );
 
         // That failure too leads back to the dialog, and Bloom changed nothing in the file.
@@ -111,6 +123,8 @@ test("a corrupt collection file gets a notice and the Choose Collection dialog, 
             await launched?.stop();
         } finally {
             killBloomsWithCommandLine([name]);
+            // With its Bloom gone, a launch still under way fails at once.
+            await launching.catch(() => undefined);
             fs.rmSync(tempRoot, { recursive: true, force: true });
         }
     }
