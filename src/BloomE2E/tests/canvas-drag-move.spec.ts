@@ -24,12 +24,11 @@ import {
     openCanvasToolNavigationSection,
     type PaletteItem,
 } from "../helpers/canvasElements";
-import { pressToMove } from "../helpers/canvasMove";
+import { moveHeldElement, pressToMove } from "../helpers/canvasMove";
 import {
     getElementSize,
     getGuidesShown,
     getPageScale,
-    moveHeldHandle,
     type IGuideShown,
 } from "../helpers/canvasResize";
 import { kEnterpriseSubscriptionCode } from "../helpers/collectionSettings";
@@ -148,7 +147,7 @@ async function expectMoveLandsWhereItShould(
     if (ctrl) await page.keyboard.down("Control");
     try {
         const held = await pressToMove(page, element);
-        await moveHeldHandle(page, held, dx, dy);
+        await moveHeldElement(page, held, dx, dy);
         await page.mouse.up();
     } finally {
         if (ctrl) await page.keyboard.up("Control");
@@ -320,7 +319,7 @@ test("Every kind of canvas element but the navigation buttons moves by dragging 
                     const dy = Math.round(
                         (otherSize.top - movedSize.top) * scale,
                     );
-                    await moveHeldHandle(page, held, 0, Math.round(dy / 2));
+                    await moveHeldElement(page, held, 0, Math.round(dy / 2));
                     await expect
                         .poll(async () => (await getElementSize(moved)).top, {
                             timeout: slowed(10000),
@@ -333,7 +332,7 @@ test("Every kind of canvas element but the navigation buttons moves by dragging 
                         "Before the tops line up there should be no red line at the height of the other picture's top.",
                     ).toEqual([]);
 
-                    await moveHeldHandle(page, held, 0, dy);
+                    await moveHeldElement(page, held, 0, dy);
                     // A line along both pictures' tops: from the moved picture's left edge, which a
                     // straight-down move leaves where it was, to the other's right.
                     const movedLeft = (

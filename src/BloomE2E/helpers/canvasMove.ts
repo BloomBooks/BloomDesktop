@@ -7,13 +7,15 @@
 // reads them.
 
 import { type Locator, type Page } from "@playwright/test";
-import { type IHeldHandle } from "./canvasResize";
 import { slowed } from "../fixtures/slowMode";
+import { editablePageFrame } from "./bookMaking";
+import { type IHeldHandle, moveHeldHandle } from "./canvasResize";
+import { waitForClickToSettle } from "./realClick";
 
 /**
  * Press the mouse button on `element`, at `at` (fractions of its width and height from its
- * top-left corner), and keep it down. Move it with moveHeldHandle (canvasResize.ts), which moves
- * the pointer in steps, as a hand does, and let go with page.mouse.up().
+ * top-left corner), and keep it down. Move it with moveHeldElement, and let go with
+ * page.mouse.up().
  *
  * Unselect the element first (clearCanvasElementSelection in canvasElements.ts). A press on a text
  * element that is already being typed in puts the caret in its text instead of moving it
@@ -37,4 +39,29 @@ export async function pressToMove(
     await page.mouse.move(x, y);
     await page.mouse.down();
     return { x, y };
+}
+
+/**
+ * Move an element held by pressToMove to `dx`, `dy` screen pixels from where it was pressed, in
+ * steps, as a hand does, and wait until Bloom has put it where the pointer ended.
+ *
+ * Bloom moves the element once per animation frame and ignores a mousemove that comes while a
+ * frame is pending (handleMouseMoveDragCanvasElement in CanvasElementPointerInteractions.ts), and
+ * mouseup ends the drag without applying it, so the last of the steps may be dropped. Once no
+ * frame is pending, this steps a pixel away from the end point and back, each move handled in a
+ * frame of its own.
+ */
+export async function moveHeldElement(
+    page: Page,
+    held: IHeldHandle,
+    dx: number,
+    dy: number,
+): Promise<void> {
+    const frame = editablePageFrame(page);
+    await moveHeldHandle(page, held, dx, dy);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(held.x + dx - 1, held.y + dy);
+    await waitForClickToSettle(frame);
+    await page.mouse.move(held.x + dx, held.y + dy);
+    await waitForClickToSettle(frame);
 }
