@@ -44,6 +44,7 @@ import {
     toEnabledSettingName,
     toPersistedToolName,
 } from "./toolIds";
+import { setSavedToolboxSettings } from "./toolboxSettings";
 export { isLongPressEvaluating };
 export { callOnBlur as registerMenuCloseOnBlur };
 
@@ -62,17 +63,6 @@ export interface IToolboxSettings {
     visibility?: string;
     // The per-tool state properties described above, keyed "<toolId>State".
     [stateKey: string]: string | undefined;
-}
-
-let savedSettings: IToolboxSettings = {};
-
-/**
- * The book's toolbox settings as last fetched from the server. A tool is handed these when
- * it starts running, so that it can restore whatever it saved in this book; see
- * ITool.beginRestoreSettings and useToolLifecycle.ts.
- */
-export function getSavedToolboxSettings(): IToolboxSettings {
-    return savedSettings;
 }
 
 // Each tool implements this interface and adds an instance of its implementation to the
@@ -708,7 +698,7 @@ function restoreToolboxSettings() {
     // already contain their choice and so look unchanged, letting the restore overwrite it.
     const stateWhenFetched = captureToolboxStateForRestore();
     get("toolbox/settings", (result) => {
-        savedSettings = result.data;
+        setSavedToolboxSettings(result.data);
         const pageFrame = getPageIFrame();
         const contentWin = pageFrame.contentWindow;
         if (contentWin && contentWin.document.readyState === "loading") {
@@ -730,7 +720,8 @@ export function applyToolboxStateToUpdatedPage() {
     // Snapshot before the request, for the reason given in restoreToolboxSettings().
     const stateWhenFetched = captureToolboxStateForRestore();
     get("toolbox/settings", (result) => {
-        savedSettings = result.data;
+        const savedSettings: IToolboxSettings = result.data;
+        setSavedToolboxSettings(savedSettings);
         // savedSettings["current"] is always set to the last expanded tool for the book,
         // except for new books where it is null. In that case, the default value
         // should be the talking book tool.  (BL-16026)
