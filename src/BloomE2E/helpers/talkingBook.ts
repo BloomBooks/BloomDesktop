@@ -57,12 +57,14 @@ export interface INarrationSentence {
 
 /**
  * Open the Edit tab's toolbox, the way a person clicks the hamburger at its top right, and wait
- * until the Talking Book tool has marked the page's sentences.
+ * until the Talking Book tool has marked at least one sentence on the page.
  *
  * The toolbox starts closed for a new book, and its first tool is Talking Book, already expanded;
  * so opening the panel is all it takes to put that tool to work. Marking the sentences is a side
- * effect of the tool becoming active, and it is the state every caller here is really waiting for.
- * Does nothing if the toolbox is already open.
+ * effect of the tool becoming active. The tool may mark one text box a moment before another, so
+ * this can return while some boxes are still unmarked: a caller that needs the sentences of a
+ * particular box waits for them with waitForSentencesMarked. Does nothing if the toolbox is
+ * already open.
  */
 export async function openToolboxWithTalkingBook(page: Page): Promise<void> {
     if (!(await toolboxToggle(page).isChecked())) {
