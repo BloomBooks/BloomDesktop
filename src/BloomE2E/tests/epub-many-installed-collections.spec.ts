@@ -107,7 +107,8 @@ function copyBookInto(
     >;
     meta.bookInstanceId = randomUUID();
     meta.title = title;
-    meta.isSuitableForMakingShells = isTemplate;
+    // The name that BookMetaData.IsSuitableForMakingShells has in meta.json.
+    meta.suitableForMakingShells = isTemplate;
     fs.writeFileSync(metaPath, JSON.stringify(meta));
 }
 
