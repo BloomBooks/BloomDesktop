@@ -190,6 +190,10 @@ A test that opens the dialog on purpose, with Help > Report a Problem, does it t
 - `helpers/bloomLibraryDownload.ts` — `downloadBookFromBloomLibrary`: copy a public book's files
   from bloomlibrary.org, or from its sandbox dev.bloomlibrary.org, as Bloom's own download does,
   for a test that needs a real book.
+- `helpers/downloadedBooks.ts` — the "Books from BloomLibrary.org" collection, for a test that has a
+  second Bloom download a real book: `makeDownloadProfile` keeps it out of the person's own,
+  `listDownloadedBookIds` reads it, and `watchForDownloads` waits until the open Bloom has noticed
+  a download.
 - `helpers/appearanceMigration.ts` — `findAppearanceMigration` (the migration Bloom applies to a
   pre-6.0 book's custom CSS), `copyBookKeepingItsOldCss` (a copy Bloom leaves on the legacy theme,
   to compare with), and `readPageLayouts`/`waitForBookLaidOut` (where every page's margin box,

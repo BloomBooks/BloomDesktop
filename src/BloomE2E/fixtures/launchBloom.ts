@@ -1212,8 +1212,11 @@ export function takeUnwrittenBookChangeReports(): string[] {
  * problem is kept as the text after its marker, on the marker's line: the short message that
  * Bloom would show the person, then its details and the exception that Bloom was given, if any.
  * A problem whose short message is empty and that has no details is still kept, as "".
+ * `dialogProblems` is the list for the would-be dialogs when they are not the fixture's to find.
  */
-function makeNonFatalProblemCollector(): {
+function makeNonFatalProblemCollector(
+    dialogProblems: string[] = wouldBeDialogProblems,
+): {
     addStderr: (chunk: string) => void;
     take: () => string[];
 } {
@@ -1222,7 +1225,7 @@ function makeNonFatalProblemCollector(): {
     // Each marker that Bloom writes, and the list that keeps the text after it.
     const markedLists: [string, string[]][] = [
         [UNWRITTEN_BOOK_CHANGES_MARKER, unwrittenBookChangeReports],
-        [WOULD_BE_DIALOG_MARKER, wouldBeDialogProblems],
+        [WOULD_BE_DIALOG_MARKER, dialogProblems],
         [NON_FATAL_PROBLEM_MARKER, problems],
     ];
     return {
@@ -2484,6 +2487,11 @@ export interface IReadingDownload {
      * its main window or the Choose Collection dialog.
      */
     served: boolean;
+    /**
+     * The messages of the problems that this Bloom reported with NonFatalProblem, whether a person
+     * would have seen a dialog or a toast. They do not reach takeWouldBeDialogProblems.
+     */
+    problems: string[];
 }
 
 /** Downloads of books for reading, started one after another while a Bloom is open. */
@@ -2560,9 +2568,15 @@ export function prepareDownloadsWhileBloomRuns(
         if (pid === undefined)
             throw new Error(`Could not start Bloom on ${bookOrder}.`);
         runningPid = pid;
+        const dialogProblems: string[] = [];
+        const otherProblems = makeNonFatalProblemCollector(dialogProblems);
+        bloomProcess.stderr?.on("data", (d) =>
+            otherProblems.addStderr(String(d)),
+        );
         let exited = false;
         let exitCode: number | null | undefined;
-        bloomProcess.on("exit", (code) => {
+        // "close", not "exit": by then everything that Bloom wrote to stderr has arrived.
+        bloomProcess.on("close", (code) => {
             exited = true;
             exitCode = code;
         });
@@ -2602,7 +2616,12 @@ export function prepareDownloadsWhileBloomRuns(
             // counts.
             watching = false;
             await watchPorts;
-            return { completeMessage: box?.texts, exitCode, served };
+            return {
+                completeMessage: box?.texts,
+                exitCode,
+                served,
+                problems: [...dialogProblems, ...otherProblems.take()],
+            };
         } finally {
             watching = false;
             await watchPorts;

@@ -126,8 +126,12 @@ const kShowingBookMenuEntries = '[role="menuitem"]:visible';
 /** The tile of every book on the Collections tab, in any of its collections. */
 const kBookTiles = ".book-button[data-book-id]";
 
-/** What the Collections tab draws in place of a book's tile until the tile scrolls into view. */
-const kBookTilePlaceholders = ".book-wrapper .placeholder";
+/**
+ * What the Collections tab draws in place of a book's tile until the tile scrolls into view, and in
+ * place of a whole source collection until that does.
+ */
+const kBookTilePlaceholders =
+    ".book-wrapper .placeholder, .lazyload-placeholder";
 
 /**
  * Scroll the Collections tab, which must be showing, until it has drawn book `bookId`'s tile, and
