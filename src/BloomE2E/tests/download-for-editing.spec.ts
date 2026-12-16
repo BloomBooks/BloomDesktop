@@ -19,6 +19,7 @@
 // deletes only its own books. The account's password comes from
 // BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD: without it the test skips locally and fails on CI.
 
+import * as fs from "node:fs";
 import * as Path from "node:path";
 import {
     connectOverCdpWithRetry,
@@ -210,11 +211,18 @@ test.describe("Download for Editing from dev.bloomlibrary.org", () => {
         );
 
         // ---- Download for Editing, while the first Bloom stays open --------------------------------
-        // The download makes its collection there, also when Bloom then fails to open it, so the
-        // test deletes that folder whatever happens.
+        // The download makes its collection in Documents\Bloom, also when Bloom then fails to open
+        // it, so the test deletes that folder whatever happens. Documents\Bloom holds a person's own
+        // collections too, so the folder must not be there before the download: a folder already
+        // there would be someone else's, which the download would leave alone by making a numbered
+        // one beside it (BookStorage.GetUniqueFolderPath) and which the test must not delete.
         const collectionParent = newCollectionParentFolder();
         const collectionName = `${COLLECTION_NAME_START}${folderNameOfUploadedBook(baseUrl)}`;
         const collectionDir = Path.join(collectionParent, collectionName);
+        expect(
+            fs.existsSync(collectionDir),
+            `${collectionDir} is already there, so the test would not know whether it may delete it.`,
+        ).toBe(false);
         let downloading: ILaunchedDownloadingBloom | undefined;
         let browser: Browser | undefined;
         try {
