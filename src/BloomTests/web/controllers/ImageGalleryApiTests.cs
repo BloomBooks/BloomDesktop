@@ -2,11 +2,13 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Bloom.web.controllers;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace BloomTests.web.controllers
@@ -93,6 +95,77 @@ namespace BloomTests.web.controllers
                 var (_, credits) = ImageGalleryApi.GetInstallerLicenseMetadata(_tempFolder);
 
                 Assert.That(credits, Is.EqualTo("Acme Publishing House"));
+            }
+        }
+
+        [TestFixture]
+        public class GetLocalCollectionsTests
+        {
+            private string _tempFolder;
+
+            [SetUp]
+            public void Setup()
+            {
+                _tempFolder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+                Directory.CreateDirectory(_tempFolder);
+            }
+
+            [TearDown]
+            public void TearDown()
+            {
+                Directory.Delete(_tempFolder, recursive: true);
+            }
+
+            private void MakeCollection(string name, string indexHeader)
+            {
+                var folder = Path.Combine(_tempFolder, name);
+                Directory.CreateDirectory(folder);
+                if (indexHeader != null)
+                    File.WriteAllText(Path.Combine(folder, "index.txt"), indexHeader + "\r\n");
+            }
+
+            /// <summary>
+            /// The languages reported for each collection, as "name: lang lang".
+            /// </summary>
+            private string[] GetReportedLanguages()
+            {
+                return JArray
+                    .FromObject(ImageGalleryApi.GetLocalCollections(_tempFolder))
+                    .Select(c => $"{c["name"]}: {string.Join(" ", c["languages"])}")
+                    .ToArray();
+            }
+
+            [Test]
+            public void ReportsEachCollectionsOwnLanguages()
+            {
+                MakeCollection("Afghan Children Read", "filename\tsubfolder\tps\tprs\ten");
+                MakeCollection("Art Of Reading", "order\tfilename\tartist\tcountry\ten\tid\tfr");
+
+                Assert.That(
+                    GetReportedLanguages(),
+                    Is.EquivalentTo(
+                        new[] { "Afghan Children Read: ps prs en", "Art Of Reading: en id fr" }
+                    )
+                );
+            }
+
+            [TestCase(null)]
+            [TestCase("")]
+            [TestCase("filename\tartist")]
+            public void ReportsEnglish_WhenIndexNamesNoLanguage(string indexHeader)
+            {
+                MakeCollection("Shapes", indexHeader);
+
+                Assert.That(GetReportedLanguages(), Is.EqualTo(new[] { "Shapes: en" }));
+            }
+
+            [Test]
+            public void ReportsNothing_WhenFolderDoesNotExist()
+            {
+                Assert.That(
+                    ImageGalleryApi.GetLocalCollections(Path.Combine(_tempFolder, "missing")),
+                    Is.Empty
+                );
             }
         }
 
