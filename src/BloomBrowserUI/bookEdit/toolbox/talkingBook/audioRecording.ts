@@ -49,6 +49,7 @@ import {
     DialogResult,
 } from "../../../react_components/confirmDialog";
 import {
+    getEditablePageBundleExports,
     getWorkspaceBundleExports,
     getToolboxBundleExports,
 } from "../../js/workspaceFrames";
@@ -3192,14 +3193,31 @@ export default class AudioRecording implements IAudioRecorder {
         // this code running again.
         const recordables = this.getRecordableDivs(true, true, false);
 
-        const asyncTasks: Promise<() => void>[] = recordables.map(
-            async (elem) => {
-                await new Recordable(elem).setMd5IfMissingAsync();
-                return this.tryGetUpdateMarkupForTextBoxActionAsync(elem);
-            },
-        );
-        const updateFuncs = await Promise.all(asyncTasks);
-        updateFuncs.forEach((x) => x());
+        // Changing the mode of a box is a change that gets saved, so a save must wait for it.
+        const mayChangeModes =
+            this.isWholeTextBoxRecordingDisabled() &&
+            recordables.some(
+                (elem) =>
+                    this.getRecordingModeOfTextBox(elem) ===
+                    RecordingMode.TextBox,
+            );
+        const pageToHoldSavesOf = mayChangeModes
+            ? getEditablePageBundleExports()
+            : null;
+        const delayId = "changeTextBoxesToSentenceMode";
+        pageToHoldSavesOf?.addRequestPageContentDelay(delayId);
+        try {
+            const asyncTasks: Promise<() => void>[] = recordables.map(
+                async (elem) => {
+                    await new Recordable(elem).setMd5IfMissingAsync();
+                    return this.tryGetUpdateMarkupForTextBoxActionAsync(elem);
+                },
+            );
+            const updateFuncs = await Promise.all(asyncTasks);
+            updateFuncs.forEach((x) => x());
+        } finally {
+            pageToHoldSavesOf?.removeRequestPageContentDelay(delayId);
+        }
 
         // seting the current audio element right now is optional - we could also just wait around
         // for the first thing that calls getCurrentTextbox.

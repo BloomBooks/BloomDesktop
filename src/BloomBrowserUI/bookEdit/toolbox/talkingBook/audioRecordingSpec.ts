@@ -2119,6 +2119,38 @@ describe("audio recording tests", () => {
             );
         });
 
+        it("makes a save of the page wait until the boxes are split", async () => {
+            const recording = setupWithoutWholeTextBoxFeature(
+                makeTextBoxModeBox("box1"),
+            );
+            const box = getFrameElementById("page", "box1")!;
+            const modesWhenDelayChanged: string[] = [];
+            const noteMode = (change: string) =>
+                modesWhenDelayChanged.push(
+                    `${change}: ${box.getAttribute("data-audiorecordingmode")}`,
+                );
+            const pageWindow = box.ownerDocument.defaultView!;
+            Object.assign(pageWindow, {
+                editablePageBundle: {
+                    getTheOneCanvasElementManager: () => undefined,
+                    addRequestPageContentDelay: () => noteMode("start"),
+                    removeRequestPageContentDelay: () => noteMode("end"),
+                },
+            });
+
+            try {
+                await recording.handleNewPageReady();
+            } finally {
+                // Other tests expect a page without a bundle.
+                Reflect.deleteProperty(pageWindow, "editablePageBundle");
+            }
+
+            expect(modesWhenDelayChanged).toEqual([
+                "start: TextBox",
+                "end: Sentence",
+            ]);
+        });
+
         it("leaves a box that has a whole-text-box recording alone", async () => {
             const recording = setupWithoutWholeTextBoxFeature(
                 makeTextBoxModeBox("recordedBox") +
