@@ -578,15 +578,25 @@ test("a Wall Calendar with landscape pictures has no page buttons and makes a PD
                     pictures.map((p) => ({ width: p.width, height: p.height })),
                     `${month.name}'s picture page should draw the pasted picture and nothing else.`,
                 ).toEqual([kHouse.size]);
+                // The part that shows is the whole picture: no edge of it is clipped off by
+                // more than the canvas's rounding as it fits the picture, which is seen to clip
+                // about 0.3 mm (a CSS pixel) at the top and bottom. Half a millimetre allows that
+                // and still catches a crop.
+                const whole = pictures[0].box;
                 const box = pictures[0].shownBox;
+                const kRoundingMm = 0.5;
                 expect(
                     box &&
+                        Math.abs(box.left - whole.left) < kRoundingMm &&
+                        Math.abs(box.right - whole.right) < kRoundingMm &&
+                        Math.abs(box.bottom - whole.bottom) < kRoundingMm &&
+                        Math.abs(box.top - whole.top) < kRoundingMm &&
                         box.right - box.left > box.top - box.bottom &&
                         box.left >= paper.left &&
                         box.right <= paper.right &&
                         box.bottom >= paper.bottom &&
                         box.top <= paper.top,
-                    `${month.name}'s picture should show whole and landscape on its page; it shows at ${box ? describeBox(box) : "nowhere"} on paper ${describeBox(paper)}.`,
+                    `${month.name}'s picture should show whole and landscape on its page; the picture is at ${describeBox(whole)} and shows at ${box ? describeBox(box) : "nowhere"}, on paper ${describeBox(paper)}.`,
                 ).toBe(true);
                 expect(
                     pictures[0].upright,
