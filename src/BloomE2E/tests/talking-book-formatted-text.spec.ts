@@ -398,6 +398,32 @@ async function countFormattingMarkup(page: Page): Promise<number> {
         .count();
 }
 
+/**
+ * How each visible character of the box's text looks: the character, whether it is bold, and its
+ * color, read from the styles that the browser computes. Marking segments wraps the text in new
+ * spans and splits formatted runs, so the markup changes; what each character looks like must not.
+ */
+async function getFormattingByCharacter(page: Page): Promise<string[]> {
+    return editablePageFrame(page)
+        .locator(`${kGroup} .bloom-editable[lang="en"]`)
+        .first()
+        .evaluate((box) => {
+            const result: string[] = [];
+            const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                const style = getComputedStyle(node.parentElement!);
+                const bold = parseInt(style.fontWeight, 10) >= 600;
+                for (const ch of node.textContent ?? "") {
+                    if (/[\s​﻿]/.test(ch)) continue;
+                    result.push(
+                        `${ch} ${bold ? "bold" : "plain"} ${style.color}`,
+                    );
+                }
+            }
+            return result;
+        });
+}
+
 test("heavily formatted text with segment markers records and plays segment by segment [Test Case ID 804]", async ({
     page,
     step,
@@ -411,6 +437,7 @@ test("heavily formatted text with segment markers records and plays segment by s
             await addPage(page, "Just Text", kPages.length);
             const contentPages = await getContentPages(page);
             expect(contentPages.length).toBe(kPages.length);
+            const formattingByPage: string[][] = [];
             for (let i = 0; i < kPages.length; i++) {
                 await goToPage(page, contentPages[i].id);
                 await typeInGroup(page, kGroup, "en", kPages[i].text);
@@ -420,12 +447,13 @@ test("heavily formatted text with segment markers records and plays segment by s
                     await countFormattingMarkup(page),
                     "the box should hold the bold and color markup the toolbar gave it",
                 ).toBeGreaterThanOrEqual(kPages[i].formatting.length);
+                formattingByPage.push(await getFormattingByCharacter(page));
             }
-            return { bookFolder, contentPages };
+            return { bookFolder, contentPages, formattingByPage };
         },
     );
     if (!made) throw new Error("The book was not made.");
-    const { bookFolder, contentPages } = made;
+    const { bookFolder, contentPages, formattingByPage } = made;
 
     const segmentsByPage = await step(
         "Record the text of each page",
@@ -451,9 +479,9 @@ test("heavily formatted text with segment markers records and plays segment by s
                     )
                     .toEqual(kPages[i].segments);
                 expect(
-                    await countFormattingMarkup(page),
-                    "marking the segments should keep the text's formatting",
-                ).toBeGreaterThanOrEqual(kPages[i].formatting.length);
+                    await getFormattingByCharacter(page),
+                    "marking the segments should leave every character as bold and as colored as it was",
+                ).toEqual(formattingByPage[i]);
                 await addNarration(page, bookFolder, "en");
                 all.push(segments);
             }
