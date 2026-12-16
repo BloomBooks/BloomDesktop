@@ -2104,6 +2104,22 @@ export interface ILaunchJoinOptions {
 }
 
 /**
+ * Make the single-instance token in Bloom's temp folder `tempDir` name a running process, this
+ * test's own, as when a person has Bloom open: the token is a file named bloom.locktoken there
+ * (libpalaso's UniqueToken and SimpleFileLock).
+ */
+function writeTakenSingleInstanceToken(tempDir: string): void {
+    fs.writeFileSync(
+        Path.join(tempDir, "bloom.locktoken"),
+        JSON.stringify({
+            PID: process.pid,
+            ProcessName: Path.parse(process.execPath).name,
+            Timestamp: 0,
+        }),
+    );
+}
+
+/**
  * Launch Bloom on a Team Collection's "Join this Team Collection.JoinBloomTC" file, as a person
  * does who opens that file to join their team, and return as soon as Bloom shows its first dialog
  * (the Join dialog, or the registration dialog when nobody is registered). Those dialogs come
@@ -2126,15 +2142,7 @@ export async function launchBloomOnJoinFile(
     const tempDir = Path.join(tempRoot, "temp");
     fs.mkdirSync(userSettingsDir);
     fs.mkdirSync(tempDir);
-    if (options.asIfAnotherBloomRuns)
-        fs.writeFileSync(
-            Path.join(tempDir, "bloom.locktoken"),
-            JSON.stringify({
-                PID: process.pid,
-                ProcessName: Path.parse(process.execPath).name,
-                Timestamp: 0,
-            }),
-        );
+    if (options.asIfAnotherBloomRuns) writeTakenSingleInstanceToken(tempDir);
     if (options.registeredAs)
         // The fields that Bloom's Registration.cs reads. A LaunchCount above -1 and every field
         // filled in keep Bloom from asking again, or from looking for an older registration.
@@ -2243,8 +2251,11 @@ export interface ILaunchedDownloadingBloom {
  * another Bloom runs (Program.Main). Bloom takes a book order only as its sole argument, after it
  * has removed the arguments that every e2e launch adds (Program.ParseStartupPortArguments).
  *
- * This Bloom gets a temp folder of its own, so its single-instance token and its log are its own.
- * Give the uploaded book a title of its own and delete the collection after the test.
+ * This Bloom gets a temp folder of its own, so its log is its own. Its single-instance token is
+ * there too, and the launch makes it name a running process, as when a person has Bloom open: the
+ * e2e Blooms take no token (they run with --automation), so without this the download would go the
+ * way it goes when no other Bloom runs. Give the uploaded book a title of its own and delete the
+ * collection after the test, also when this throws: by then the download may have made it.
  */
 export async function launchBloomOnBookOrder(
     bookOrder: string,
@@ -2257,6 +2268,7 @@ export async function launchBloomOnBookOrder(
     const tempDir = Path.join(tempRoot, "temp");
     fs.mkdirSync(userSettingsDir);
     fs.mkdirSync(tempDir);
+    writeTakenSingleInstanceToken(tempDir);
 
     let running: IRunningBloom | undefined;
     // Tear down even if the run is aborted before the test's own teardown runs.

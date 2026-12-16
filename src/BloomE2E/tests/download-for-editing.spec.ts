@@ -10,9 +10,13 @@
 // the test: Bloom Library's own tests cover the button.
 //
 // The download makes its collection in Documents\Bloom, as it does for a person, so the test
-// deletes that collection when it is done. Like upload-keeps-branding.spec.ts, it signs in to the
-// sandbox for real as the shared test account, gives its book a title with a prefix of its own and
-// a part unique to the run, and deletes only its own books. The account's password comes from
+// deletes that collection when it is done. The first Bloom runs with --automation, which takes no
+// single-instance token, so the second Bloom finds the token taken by the test itself, as it would
+// find it taken by a person's open Bloom (launchBloomOnBookOrder).
+//
+// Like upload-keeps-branding.spec.ts, the test signs in to the sandbox for real as the shared test
+// account, gives its book a title with a prefix of its own and a part unique to the run, and
+// deletes only its own books. The account's password comes from
 // BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD: without it the test skips locally and fails on CI.
 
 import * as Path from "node:path";
@@ -206,7 +210,11 @@ test.describe("Download for Editing from dev.bloomlibrary.org", () => {
         );
 
         // ---- Download for Editing, while the first Bloom stays open --------------------------------
+        // The download makes its collection there, also when Bloom then fails to open it, so the
+        // test deletes that folder whatever happens.
         const collectionParent = newCollectionParentFolder();
+        const collectionName = `${COLLECTION_NAME_START}${folderNameOfUploadedBook(baseUrl)}`;
+        const collectionDir = Path.join(collectionParent, collectionName);
         let downloading: ILaunchedDownloadingBloom | undefined;
         let browser: Browser | undefined;
         try {
@@ -222,7 +230,6 @@ test.describe("Download for Editing from dev.bloomlibrary.org", () => {
                 "The download should open a Bloom of its own, not the one that uploaded the book.",
             ).not.toBe(bloomApp.bloomPid);
             await waitForCollectionReady(page);
-            const collectionName = `${COLLECTION_NAME_START}${folderNameOfUploadedBook(baseUrl)}`;
             expect(Path.basename(downloading.collectionDir)).toBe(
                 collectionName,
             );
@@ -281,7 +288,9 @@ test.describe("Download for Editing from dev.bloomlibrary.org", () => {
         } finally {
             await browser?.close().catch(() => {});
             await downloading?.stop();
-            if (downloading) deleteJoinedCollection(downloading.collectionDir);
+            deleteJoinedCollection(collectionDir);
+            if (downloading && downloading.collectionDir !== collectionDir)
+                deleteJoinedCollection(downloading.collectionDir);
         }
     });
 });
