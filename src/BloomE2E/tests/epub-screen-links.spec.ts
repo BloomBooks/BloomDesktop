@@ -8,16 +8,16 @@
 //   beside Save...). Each must open Bloom's help file at a topic that exists and is about what the
 //   link says (helpers/helpWindow.ts reads the Windows help viewer).
 // - Links to the docs website ("About ePUB Readers & Bloom", and "see our research and
-//   recommendations" in the notes). Bloom hands such an address to the system browser, which no test
-//   can read, so the test reads the address that Bloom handed over from Bloom's log
-//   (helpers/externalLinks.ts). Whether the website then shows the page is not checked.
+//   recommendations" in the notes). Bloom hands such an address to the system browser, which under
+//   --e2e Bloom records instead of starting it, so the test reads the address from that record
+//   (helpers/startedOutsideBloom.ts). Whether the website then shows the page is not checked.
 // - Links that open a window of Bloom's ("Accessibility Checker", "Book Metadata"). Each must open
 //   its window.
 // After each click, Bloom's window must still show the ePUB screen: a link that took Bloom's own
 // window to its address would leave the person with no way back.
 //
-// The help window and the system browser take the foreground, so the test runs only where Bloom
-// may take it: on CI, or with BLOOM_E2E_DONT_DISTURB=0.
+// The help window takes the foreground, so the test runs only where Bloom may take it: on CI, or
+// with BLOOM_E2E_DONT_DISTURB=0.
 
 import { expect, test } from "../fixtures/bloomTest";
 import { launchWithDontDisturb } from "../fixtures/launchBloom";
@@ -32,8 +32,8 @@ import {
     openBookMetadataDialog,
     openEpubPublishScreen,
 } from "../helpers/epubPublish";
-import { getAddressesStartedOutsideBloom } from "../helpers/externalLinks";
 import { openHelpAndReadTopic } from "../helpers/helpWindow";
+import { getStartedOutsideBloom } from "../helpers/startedOutsideBloom";
 import { switchTab } from "../helpers/workspace";
 import { slowed } from "../fixtures/slowMode";
 
@@ -44,8 +44,6 @@ test.use({
         // Publishing an ePUB needs Pro.
         subscriptionCode: kEnterpriseSubscriptionCode,
     },
-    // The test reads Bloom's log, which this Bloom must not share with any other.
-    tempFolderName: "epub-screen-links-temp",
 });
 
 /** A link of the ePUB screen, by the localization key of its text and that text in English. */
@@ -103,7 +101,7 @@ test("Every link of the ePUB screen opens what it is about [Test Case ID 159]", 
 }) => {
     test.skip(
         launchWithDontDisturb(),
-        "Bloom's help window and the system browser take the foreground, so this runs only " +
+        "Bloom's help window takes the foreground, so this runs only " +
             "where Bloom may take it: on CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
     const pid = bloomApp.bloomPid;
@@ -153,20 +151,18 @@ test("Every link of the ePUB screen opens what it is about [Test Case ID 159]", 
                 link.inSentence,
             );
             await expect(anchor, `${what} is showing`).toBeVisible();
-            const startedBefore =
-                getAddressesStartedOutsideBloom(bloomApp).length;
+            // The addresses that Bloom has handed to the system browser so far.
+            const addresses = async () =>
+                (await getStartedOutsideBloom(page))
+                    .filter((start) => start.method === "SafeStartInFront")
+                    .map((start) => start.target);
+            const startedBefore = (await addresses()).length;
             await anchor.click();
             await expect
-                .poll(
-                    () =>
-                        getAddressesStartedOutsideBloom(bloomApp).slice(
-                            startedBefore,
-                        ),
-                    {
-                        timeout: slowed(30000),
-                        message: `${what} did not have Bloom open ${link.address} in the system browser`,
-                    },
-                )
+                .poll(async () => (await addresses()).slice(startedBefore), {
+                    timeout: slowed(30000),
+                    message: `${what} did not have Bloom open ${link.address} in the system browser`,
+                })
                 .toEqual([link.address]);
             await expectEpubScreenStillShown(
                 page,

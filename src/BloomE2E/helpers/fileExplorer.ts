@@ -94,8 +94,7 @@ if ($seen) {
 /**
  * Open `folder` in File Explorer as a person would, through Shell.Application (so explorer.exe opens
  * it, with nothing selected), and wait up to `timeoutMs` for a window showing it. Fails when none
- * shows it in time. Close the window afterwards with closeNewExplorerWindowsOnFolder, passing no
- * windows from before.
+ * shows it in time. Close the window afterwards with closeExplorerWindowsOnFolder.
  */
 export async function openFolderInExplorer(
     folder: string,
@@ -132,42 +131,25 @@ do {
         );
 }
 
-/** The window handles of the File Explorer windows open now, to tell later windows from them. */
-export async function listExplorerWindowHandles(): Promise<string[]> {
-    const output = await runPowerShell(
-        `$ErrorActionPreference = 'Stop'
-$shell = New-Object -ComObject Shell.Application
-foreach ($w in @($shell.Windows())) { try { [string]$w.HWND } catch {} }`,
-        {},
-        slowed(60000),
-    );
-    return output.split(/\s+/).filter((handle) => handle !== "");
-}
-
 /**
- * Clean up after Bloom opens the folder `folder` in File Explorer for the user: wait up to
- * `timeoutMs` for an Explorer window showing it that is not one of `windowsBefore` (from
- * listExplorerWindowHandles, read before the command that opens it), close every such window, and
- * return how many it closed. A window that was already open, such as the user's own, is left alone,
- * and finding none (Windows opened the folder in another file manager, say) is not an error. Call
- * it before the folder is deleted: Explorer then moves its window to the folder's parent.
+ * Clean up after a test opens the folder `folder` in File Explorer: wait up to `timeoutMs` for an
+ * Explorer window showing it, close every such window, and return how many it closed. Finding none
+ * is not an error. Call it before the folder is deleted: Explorer then moves its window to the
+ * folder's parent.
  */
-export async function closeNewExplorerWindowsOnFolder(
+export async function closeExplorerWindowsOnFolder(
     folder: string,
-    windowsBefore: string[],
     timeoutMs: number,
 ): Promise<number> {
     const script = `
 $ErrorActionPreference = 'Stop'
 $folder = [IO.Path]::GetFullPath($env:BLOOM_E2E_FOLDER).TrimEnd('\\')
-$before = @($env:BLOOM_E2E_WINDOWS_BEFORE -split ' ' | Where-Object { $_ })
 $shell = New-Object -ComObject Shell.Application
 $deadline = (Get-Date).AddMilliseconds([int]$env:BLOOM_E2E_TIMEOUT_MS)
 do {
   $closed = 0
   foreach ($w in @($shell.Windows())) {
-    try { $path = $w.Document.Folder.Self.Path; $handle = [string]$w.HWND } catch { continue }
-    if ($before -contains $handle) { continue }
+    try { $path = $w.Document.Folder.Self.Path } catch { continue }
     if ($path -and [string]::Equals($path.TrimEnd('\\'), $folder, [StringComparison]::OrdinalIgnoreCase)) {
       $w.Quit()
       $closed++
@@ -184,7 +166,6 @@ do {
         script,
         {
             BLOOM_E2E_FOLDER: Path.resolve(folder),
-            BLOOM_E2E_WINDOWS_BEFORE: windowsBefore.join(" "),
             BLOOM_E2E_TIMEOUT_MS: String(timeoutMs),
         },
         timeoutMs + slowed(60000),
