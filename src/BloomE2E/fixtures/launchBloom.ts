@@ -34,6 +34,7 @@
 import { execFile, execFileSync, type ChildProcess } from "node:child_process";
 import { deleteFolderOnceLetGo } from "./deleteTempFolder";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -696,6 +697,31 @@ function getViteDevPort(): string | undefined {
     return String(port);
 }
 
+/**
+ * Fail when a Bloom started without --e2e would take its front end from a dev server that this run
+ * did not name: such a Bloom uses whatever answers on port 5173, which may be another project's
+ * server, and its dialogs then never load (see getViteDevPort).
+ */
+async function failIfBloomWouldFindADevServer(): Promise<void> {
+    if (getViteDevPort()) return;
+    const port = 5173;
+    const isOpen = await new Promise<boolean>((resolve) => {
+        const socket = net.connect({ host: "localhost", port });
+        const finish = (open: boolean) => {
+            socket.destroy();
+            resolve(open);
+        };
+        socket.once("connect", () => finish(true));
+        socket.once("error", () => finish(false));
+    });
+    if (isOpen)
+        throw new Error(
+            `A server is listening on port ${port}, and this test's Bloom, which runs without --e2e, ` +
+                "would load its front end from it. Stop that server, or, if it is this worktree's " +
+                `Vite dev server, set BLOOM_E2E_VITE_PORT=${port}.`,
+        );
+}
+
 /** What common/instanceInfo tells us about a running Bloom. Only the fields we use. */
 interface IInstanceInfo {
     editableCollectionFolder?: string;
@@ -1264,6 +1290,10 @@ function isPid(pid: number | undefined): pid is number {
  * reports: before its main window, a joining Bloom serves a stand-in collection in a temp folder
  * of its own while it shows its join dialogs (see launchBloomOnJoinFile).
  *
+ * With target { unloadableCollection }, a .bloomCollection file that Bloom cannot load, Bloom is
+ * started on it WITHOUT --e2e, under which it would quit in place of telling the user, and this
+ * waits as it does with target undefined (see IChooserLaunchOptions.startOnUnloadableCollection).
+ *
  * With target { bookOrder, collectionParent }, Bloom is started on a bloom:// book order, as
  * Bloom Library's download buttons start it, and this waits until the Bloom keeping its settings in
  * userSettingsDir is serving a collection directly inside collectionParent: the one that the
@@ -1284,6 +1314,7 @@ async function startBloomOn(
         | string
         | undefined
         | { joinFile: string }
+        | { unloadableCollection: string }
         | { bookOrder: string; collectionParent: string }
         | { readingOrder: string; collectionDir: string },
     userSettingsDir: string,
@@ -1305,6 +1336,10 @@ async function startBloomOn(
     const joinFile =
         typeof target === "object" && "joinFile" in target
             ? target.joinFile
+            : undefined;
+    const unloadableCollection =
+        typeof target === "object" && "unloadableCollection" in target
+            ? target.unloadableCollection
             : undefined;
     const bookOrder =
         typeof target === "object" && "bookOrder" in target
@@ -1341,7 +1376,7 @@ async function startBloomOn(
         ...(readingOrder ? [readingOrder.readingOrder] : []),
         ...(joinFile ? [joinFile] : []),
         ...(bookOrder ? [bookOrder.bookOrder] : []),
-        "--e2e",
+        ...(unloadableCollection ? [unloadableCollection] : ["--e2e"]),
         "--automation",
     ];
     // --dont-disturb: keep the foreground and the keyboard away from the developer (point 5).
@@ -2055,6 +2090,21 @@ export interface ILaunchedChooserBloom {
     stop: () => Promise<void>;
 }
 
+/** Options for launchBloomIntoChooser. */
+export interface IChooserLaunchOptions {
+    /**
+     * Start Bloom on this .bloomCollection file, which it cannot load, so that it tells the user
+     * and then shows the Choose Collection dialog. The notice is a plain WinForms window that
+     * waits for a person, so read and close it (helpers/winformsProblemBox.ts) while the launch
+     * is under way.
+     *
+     * Under --e2e Bloom writes such a failure to stderr and quits, so this Bloom runs without it:
+     * it has no e2e/ endpoints, and its dialogs take the foreground. Use it only where
+     * launchWithDontDisturb() is false.
+     */
+    startOnUnloadableCollection?: string;
+}
+
 /**
  * Launch Bloom with NO collection, so it opens the Choose Collection dialog — the only way to
  * exercise that dialog's controls, since Bloom otherwise reopens the most recent collection.
@@ -2068,6 +2118,7 @@ export interface ILaunchedChooserBloom {
  */
 export async function launchBloomIntoChooser(
     spec: ICollectionSpec,
+    options: IChooserLaunchOptions = {},
 ): Promise<ILaunchedChooserBloom> {
     const tempRoot = canonicalPath(
         fs.mkdtempSync(Path.join(os.tmpdir(), "bloom-e2e-chooser-")),
@@ -2079,6 +2130,9 @@ export async function launchBloomIntoChooser(
             writeNewCollection(tempRoot, spec),
         );
         fs.mkdirSync(userSettingsDir);
+        // Without --e2e, a Bloom with new settings stops first at its license dialog.
+        if (options.startOnUnloadableCollection)
+            writeSettingsWithLicenseAccepted(userSettingsDir);
     } catch (error) {
         fs.rmSync(tempRoot, { recursive: true, force: true });
         throw error;
@@ -2093,8 +2147,12 @@ export async function launchBloomIntoChooser(
     process.once("exit", cleanUpOnExit);
 
     try {
+        if (options.startOnUnloadableCollection)
+            await failIfBloomWouldFindADevServer();
         running = await startBloomOn(
-            undefined,
+            options.startOnUnloadableCollection
+                ? { unloadableCollection: options.startOnUnloadableCollection }
+                : undefined,
             userSettingsDir,
             LAUNCH_DEADLINE_MS,
         );
@@ -2117,6 +2175,33 @@ export async function launchBloomIntoChooser(
             process.removeListener("exit", cleanUpOnExit);
         },
     };
+}
+
+/**
+ * Write a user.config in `userSettingsDir` that says only that the user accepted the license. Bloom
+ * crashes at startup, when it saves its settings, on a file without the configSections part.
+ */
+function writeSettingsWithLicenseAccepted(userSettingsDir: string): void {
+    fs.writeFileSync(
+        Path.join(userSettingsDir, "user.config"),
+        `<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+    <configSections>
+        <sectionGroup name="userSettings" type="System.Configuration.UserSettingsGroup, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
+            <section name="Bloom.Properties.Settings" type="System.Configuration.ClientSettingsSection, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089" />
+        </sectionGroup>
+    </configSections>
+    <userSettings>
+        <Bloom.Properties.Settings>
+            <setting name="LicenseAccepted" serializeAs="String">
+                <value>True</value>
+            </setting>
+        </Bloom.Properties.Settings>
+    </userSettings>
+</configuration>
+`,
+        "utf8",
+    );
 }
 
 export interface ILaunchedJoiningBloom {
