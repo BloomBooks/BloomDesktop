@@ -3194,13 +3194,9 @@ export default class AudioRecording implements IAudioRecorder {
         const recordables = this.getRecordableDivs(true, true, false);
 
         // Changing the mode of a box is a change that gets saved, so a save must wait for it.
-        const mayChangeModes =
-            this.isWholeTextBoxRecordingDisabled() &&
-            recordables.some(
-                (elem) =>
-                    this.getRecordingModeOfTextBox(elem) ===
-                    RecordingMode.TextBox,
-            );
+        const mayChangeModes = recordables.some((elem) =>
+            this.isInDisallowedTextBoxMode(elem),
+        );
         const pageToHoldSavesOf = mayChangeModes
             ? getEditablePageBundleExports()
             : null;
@@ -3371,10 +3367,7 @@ export default class AudioRecording implements IAudioRecorder {
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
-        if (
-            this.isWholeTextBoxRecordingDisabled() &&
-            this.getRecordingModeOfTextBox(textBox) === RecordingMode.TextBox
-        ) {
+        if (this.isInDisallowedTextBoxMode(textBox)) {
             if (this.getPlaybackMode(textBox) === RecordingMode.Sentence) {
                 // The box is already marked up by sentence, and may have recordings of those
                 // sentences. So only the mode changes here; the code below decides as usual
@@ -3416,6 +3409,15 @@ export default class AudioRecording implements IAudioRecorder {
     // (False if we don't know yet.)
     private isWholeTextBoxRecordingDisabled(): boolean {
         return this.wholeTextBoxAudioFeatureStatus?.enabled === false;
+    }
+
+    // True if the text box is set up for recording by whole text box, which the subscription
+    // does not allow.
+    private isInDisallowedTextBoxMode(textBox: HTMLElement): boolean {
+        return (
+            this.isWholeTextBoxRecordingDisabled() &&
+            this.getRecordingModeOfTextBox(textBox) === RecordingMode.TextBox
+        );
     }
 
     // Changes a text box that is set up for a single recording of the whole box, but doesn't have one,
