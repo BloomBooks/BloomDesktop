@@ -82,6 +82,14 @@ Bloom is driven on, so what you edit in step 2 is a real file you can commit.
 
 See the `brandings` and `themes` arrays in `index.spec.ts` for what is exercised.
 
+# Page sizes
+
+The `SIZED_BOOKS` array in `index.spec.ts` lists the page sizes that are rendered in the Default
+theme, each from a temp copy of one of the two books that Bloom changes to that size. Only the book
+preview is compared, with `size-<page size>-reference.png` in the source book's `screenshots/`. To
+add a size, add it to the array and make its reference image as "Updating a reference image" says.
+On CI, a size whose reference image is missing fails rather than making one.
+
 # Books
 
 Books go in `collections/basic` **in the inputs repository**. That repository's `.gitignore` covers
