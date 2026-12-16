@@ -25,13 +25,11 @@ export interface IWindowFrame {
 
 const kFrameClass = `
 Add-Type @'
-using System; using System.Runtime.InteropServices; using System.Threading;
+using System; using System.Runtime.InteropServices;
 public static class BloomFrame {
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
-  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int index);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
-  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
   // Per-monitor aware, so that rectangles and the pointer are in real pixels on every monitor; a
@@ -50,18 +48,13 @@ public static class BloomFrame {
     return ((style & WS_CAPTION) == WS_CAPTION ? 1 : 0) + "\\t" + ((style & WS_THICKFRAME) != 0 ? 1 : 0)
       + "\\t" + r.Left + "\\t" + r.Top + "\\t" + (r.Right - r.Left) + "\\t" + (r.Bottom - r.Top);
   }
-  // Press and release the right mouse button at the middle of the window, then put the pointer back.
+  // Move the pointer to the middle of the window, then press and release the right mouse button there.
   public static string RightClick(long hwnd) {
     SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2);
     RECT r; if (!GetWindowRect(new IntPtr(hwnd), out r)) return "error GetWindowRect";
-    POINT before; GetCursorPos(out before);
     SetCursorPos((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
-    Thread.Sleep(200);
     mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
-    Thread.Sleep(100);
     mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
-    Thread.Sleep(200);
-    SetCursorPos(before.X, before.Y);
     return "ok";
   }
 }
@@ -128,7 +121,7 @@ export async function getWindowFrame(hwnd: number): Promise<IWindowFrame> {
     };
 }
 
-/** Right-click the middle of window `hwnd` with the real mouse, and put the pointer back. */
+/** Right-click the middle of window `hwnd` with the real mouse, which leaves the pointer there. */
 export async function rightClickWindow(hwnd: number): Promise<void> {
     const result = await runPowerShell(
         "[BloomFrame]::RightClick([long]$env:BLOOM_E2E_HWND)",
