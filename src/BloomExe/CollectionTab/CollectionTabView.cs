@@ -226,6 +226,11 @@ namespace Bloom.CollectionTab
                         );
                         return;
                     }
+                    // Not every change there is a book: before each download, FolderWriteCheck writes
+                    // a file in this folder and deletes it again (BL-17523). A book there may also have
+                    // been deleted. Either way, the list of books has already been told to reload.
+                    if (!Directory.Exists(eventArgs.Path))
+                        return;
                     if (_tabSelection.ActiveTab == WorkspaceTab.collection)
                     {
                         try

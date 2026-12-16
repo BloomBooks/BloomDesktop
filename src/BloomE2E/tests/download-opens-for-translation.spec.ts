@@ -44,6 +44,7 @@ import {
     getSelectedBookId,
     waitForCollectionReady,
 } from "../helpers/collection";
+import { makeDownloadProfile } from "../helpers/downloadedBooks";
 import { switchTab } from "../helpers/workspace";
 
 const COLLECTION_NAME = "download-opens-for-translation";
@@ -54,9 +55,6 @@ test.use({
 
 /** The sandbox book to download, by bookInstanceId: "TC147 Text Languages Test Book". */
 const kBookInstanceId = "f44843af-abc1-440b-91c2-043e898f00a0";
-
-/** What Bloom names the collection that reading downloads go into (BookCollection). */
-const kDownloadedBooksCollection = "Books From BloomLibrary.org";
 
 /** The part of GET app/selectedBookInfo that this test reads. */
 interface ISelectedBookInfo {
@@ -81,24 +79,8 @@ test("downloading a book while Bloom is closed opens Bloom offering the book for
     const profile = fs.mkdtempSync(
         Path.join(os.tmpdir(), "bloom-e2e-download-profile-"),
     );
-    // Windows names the app data folders of a profile only when they are there: .NET's
-    // Environment.GetFolderPath gives "" for one that is not, and Bloom would then keep its
-    // per-user data in a relative folder.
-    const localAppData = Path.join(profile, "AppData", "Local");
-    fs.mkdirSync(localAppData, { recursive: true });
-    fs.mkdirSync(Path.join(profile, "AppData", "Roaming"), {
-        recursive: true,
-    });
-    // Where a Bloom whose USERPROFILE is `profile` keeps its installed collections
-    // (ProjectContext.InstalledCollectionsPath, in local app data).
-    const bookFolder = Path.join(
-        localAppData,
-        "SIL",
-        "Bloom",
-        "Collections",
-        kDownloadedBooksCollection,
-        folderName,
-    );
+    const { environment, downloadFolder } = makeDownloadProfile(profile);
+    const bookFolder = Path.join(downloadFolder, folderName);
 
     try {
         // Close Bloom, and download the book while no Bloom is open.
@@ -110,7 +92,7 @@ test("downloading a book while Bloom is closed opens Bloom offering the book for
                     bookOrderForUpload(baseUrl, book.title),
                     bloomApp.collectionDir,
                     bloomApp.userSettingsDir,
-                    { USERPROFILE: profile },
+                    environment,
                 );
 
                 // When the download is complete, Bloom says so, and the test clicked OK.

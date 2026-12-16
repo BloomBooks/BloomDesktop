@@ -27,6 +27,7 @@ import {
     getLatestUploadBaseUrl,
 } from "../helpers/bloomLibraryServer";
 import { waitForCollectionReady } from "../helpers/collection";
+import { makeDownloadProfile } from "../helpers/downloadedBooks";
 
 test.use({
     collectionSpec: { name: "download-no-second-instance", languages: ["en"] },
@@ -41,9 +42,6 @@ const kBookInstanceIds = [
     "f2760750-e70f-45c8-9d61-ac0c22ee236a",
     "f44843af-abc1-440b-91c2-043e898f00a0",
 ];
-
-/** What Bloom names the collection that reading downloads go into (BookCollection). */
-const kDownloadedBooksCollection = "Books From BloomLibrary.org";
 
 test("downloading books while Bloom is open starts no second Bloom [Test Case ID 129]", async ({
     page,
@@ -61,28 +59,10 @@ test("downloading books while Bloom is open starts no second Bloom [Test Case ID
     const profile = fs.mkdtempSync(
         Path.join(os.tmpdir(), "bloom-e2e-download-profile-"),
     );
-    // Windows names the app data folders of a profile only when they are there: .NET's
-    // Environment.GetFolderPath gives "" for one that is not, and Bloom would then keep its
-    // per-user data in a relative folder.
-    const localAppData = Path.join(profile, "AppData", "Local");
-    fs.mkdirSync(localAppData, { recursive: true });
-    fs.mkdirSync(Path.join(profile, "AppData", "Roaming"), {
-        recursive: true,
-    });
-    // Where a Bloom whose USERPROFILE is `profile` keeps its installed collections
-    // (ProjectContext.InstalledCollectionsPath, in local app data).
-    const downloadFolder = Path.join(
-        localAppData,
-        "SIL",
-        "Bloom",
-        "Collections",
-        kDownloadedBooksCollection,
-    );
+    const { environment, downloadFolder } = makeDownloadProfile(profile);
     // One temp folder, and so one single-instance token, for both downloads, as on a person's
     // machine: the second download finds the token as the first one left it.
-    const downloads = prepareDownloadsWhileBloomRuns(bloomApp, {
-        USERPROFILE: profile,
-    });
+    const downloads = prepareDownloadsWhileBloomRuns(bloomApp, environment);
     try {
         for (const [index, book] of books.entries()) {
             await test.step(`download book ${index + 1}: ${book.title}`, async () => {
