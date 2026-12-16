@@ -3367,21 +3367,21 @@ export default class AudioRecording implements IAudioRecorder {
     private async tryGetUpdateMarkupForTextBoxActionAsync(
         textBox: HTMLElement,
     ): Promise<() => void> {
-        if (this.isInDisallowedTextBoxMode(textBox)) {
-            if (this.getPlaybackMode(textBox) === RecordingMode.Sentence) {
-                // The box is already marked up by sentence, and may have recordings of those
-                // sentences. So only the mode changes here; the code below decides as usual
-                // whether the markup needs updating.
-                this.persistRecordingMode(textBox, RecordingMode.Sentence);
-                this.useSentenceModeIfCurrent(textBox);
-            } else if (
-                !textBox.id ||
-                !(await Recordable.isSentenceRecordedAsync(textBox))
-            ) {
+        // If the box has a whole-text-box recording, we leave its mode alone. Splitting the box would
+        // orphan the recording. And when Bloom 4.5 split the recording into one per sentence, it
+        // kept the original, which Bloom deletes as unused once the box is not in TextBox mode.
+        if (
+            this.isInDisallowedTextBoxMode(textBox) &&
+            !(textBox.id && (await Recordable.isSentenceRecordedAsync(textBox)))
+        ) {
+            if (this.getPlaybackMode(textBox) === RecordingMode.TextBox) {
                 return () => this.changeTextBoxToSentenceMode(textBox);
             }
-            // Otherwise the box has a whole-text-box recording. Splitting the box would orphan
-            // the recording, so we leave it alone. The user can still play it or clear it.
+            // The box is already marked up by sentence, and may have recordings of those
+            // sentences. So only the mode changes here; the code below decides as usual
+            // whether the markup needs updating.
+            this.persistRecordingMode(textBox, RecordingMode.Sentence);
+            this.useSentenceModeIfCurrent(textBox);
         }
 
         const recordable = new Recordable(textBox);
@@ -4894,7 +4894,7 @@ export default class AudioRecording implements IAudioRecorder {
             this.getRecordableDivs(true, false).length > 0;
         const currentPlaybackMode =
             this.getCurrentPlaybackMode(maySetHighlight);
-        let haveACurrentTextboxModeRecording =
+        const haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
         // Only what we show. this.recordingMode must go on matching the current text box, because
         // this can run before we know whether the box has audio, and clearing a whole-text-box
@@ -4902,14 +4902,12 @@ export default class AudioRecording implements IAudioRecorder {
         let recordingModeToShow = this.recordingMode;
         if (
             this.isWholeTextBoxRecordingDisabled() &&
-            this.recordingMode === RecordingMode.TextBox
+            this.recordingMode === RecordingMode.TextBox &&
+            !(this.haveAudio && hasRecordableDivs)
         ) {
             // If the feature is disabled, we can't record in TextBox mode, but can still play back.
             // If we don't have any audio, we should show Sentence mode.
-            if (!haveACurrentTextboxModeRecording || !hasRecordableDivs) {
-                recordingModeToShow = RecordingMode.Sentence;
-                haveACurrentTextboxModeRecording = false;
-            }
+            recordingModeToShow = RecordingMode.Sentence;
         }
 
         // update uiState and rerender the React talking book tool controls
