@@ -34,6 +34,7 @@
 import { execFile, execFileSync, type ChildProcess } from "node:child_process";
 import { deleteFolderOnceLetGo } from "./deleteTempFolder";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as os from "node:os";
 import * as Path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -694,6 +695,31 @@ function getViteDevPort(): string | undefined {
             `BLOOM_E2E_VITE_PORT must be a whole number from 1 to 65535. It is "${value}".`,
         );
     return String(port);
+}
+
+/**
+ * Fail when a Bloom started without --e2e would take its front end from a dev server that this run
+ * did not name: such a Bloom uses whatever answers on port 5173, which may be another project's
+ * server, and its dialogs then never load (see getViteDevPort).
+ */
+async function failIfBloomWouldFindADevServer(): Promise<void> {
+    if (getViteDevPort()) return;
+    const port = 5173;
+    const isOpen = await new Promise<boolean>((resolve) => {
+        const socket = net.connect({ host: "localhost", port });
+        const finish = (open: boolean) => {
+            socket.destroy();
+            resolve(open);
+        };
+        socket.once("connect", () => finish(true));
+        socket.once("error", () => finish(false));
+    });
+    if (isOpen)
+        throw new Error(
+            `A server is listening on port ${port}, and this test's Bloom, which runs without --e2e, ` +
+                "would load its front end from it. Stop that server, or, if it is this worktree's " +
+                `Vite dev server, set BLOOM_E2E_VITE_PORT=${port}.`,
+        );
 }
 
 /** What common/instanceInfo tells us about a running Bloom. Only the fields we use. */
@@ -2118,6 +2144,8 @@ export async function launchBloomIntoChooser(
     process.once("exit", cleanUpOnExit);
 
     try {
+        if (options.startOnUnloadableCollection)
+            await failIfBloomWouldFindADevServer();
         running = await startBloomOn(
             options.startOnUnloadableCollection
                 ? { unloadableCollection: options.startOnUnloadableCollection }
