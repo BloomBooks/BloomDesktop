@@ -11,16 +11,18 @@
 // The rules the controls follow: Insert Segment Marker and both recording modes need the cursor in
 // a box with something to record, and say so when they are disabled. A whole-text-box recording
 // locks the box to that mode, and the disabled By Sentence radio says to Clear it first. Import
-// Recording is offered only in whole-text-box mode. Show Playback Order and Show Image Descriptions
-// stay enabled everywhere: BL-12427 (Issues We'll Live With) asks whether they should be disabled
-// on some pages, so this test does not hold them to either answer beyond what Bloom does now.
-// Show Image Descriptions has no tooltip, so only its state is checked.
+// Recording is offered only in whole-text-box mode. BL-12427 (Issues We'll Live With) asks whether
+// Show Image Descriptions should be disabled on a page with no image, and Show Playback Order on a
+// page with only one text box group, so this test does not check whether they are enabled there:
+// Show Image Descriptions is checked on the page that has an image, and Show Playback Order only by
+// its tooltip. Show Image Descriptions has no tooltip.
 //
 // Recording needs a microphone, so the recordings come the ways the suite allows
 // (helpers/talkingBook.ts): By Sentence by putting the mp3 where a recording of each sentence would
 // go, By Whole Text Box through the tool's real Import Recording button.
 
 import { expect, test } from "../fixtures/bloomTest";
+import { slowed } from "../fixtures/slowMode";
 import type { Page } from "@playwright/test";
 import { getUiString } from "../helpers/api";
 import {
@@ -57,8 +59,8 @@ test.use({
 const group = ".bloom-translationGroup";
 const sentences = ["The cat sat down.", "The dog ran away."];
 
-/** What a control should show: enabled or not, and its tooltip (none to check when undefined). */
-type ControlExpectation = { enabled: boolean; tip?: string };
+/** What a control should show: enabled or not, and its tooltip. Either is not checked when undefined. */
+type ControlExpectation = { enabled?: boolean; tip?: string };
 
 /** The tooltips, in the UI language, by the l10n ids that talkingBookAdvancedSection.tsx uses. */
 async function readTips(page: Page) {
@@ -117,21 +119,23 @@ async function expectAdvancedSection(
     expected: Record<TalkingBookAdvancedControl, ControlExpectation>,
 ): Promise<void> {
     const expectedEnabled = Object.fromEntries(
-        Object.entries(expected).map(([control, e]) => [control, e.enabled]),
+        Object.entries(expected)
+            .filter(([, e]) => e.enabled !== undefined)
+            .map(([control, e]) => [control, e.enabled]),
     );
     await expect
         .poll(() => getAdvancedControlsEnabled(page), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `${situation}: the Advanced section's controls are not enabled and disabled as expected.`,
         })
-        .toEqual(expectedEnabled);
+        .toMatchObject(expectedEnabled);
     for (const [control, e] of Object.entries(expected)) {
         if (e.tip === undefined) continue;
         await expectAdvancedControlTooltip(
             page,
             control as TalkingBookAdvancedControl,
             e.tip,
-            `${situation}: the ${e.enabled ? "enabled" : "disabled"} "${control}" control's tooltip is wrong.`,
+            `${situation}: the "${control}" control's tooltip is wrong.`,
         );
     }
 }
@@ -139,7 +143,7 @@ async function expectAdvancedSection(
 test("the Advanced section's buttons and tooltips fit each situation [Test Case ID 520]", async ({
     page,
 }) => {
-    test.setTimeout(400000);
+    test.setTimeout(slowed(400000));
 
     // "By Whole Text Box" and Import Recording are Pro-tier features (FeatureRegistry's
     // WholeTextBoxAudio); without them, those two would be disabled for a reason this case is not
@@ -155,10 +159,11 @@ test("the Advanced section's buttons and tooltips fit each situation [Test Case 
         await getContentPages(page);
     const tips = await readTips(page);
 
-    // Show Playback Order and Show Image Descriptions are the same in every situation.
-    const alwaysOn = {
-        "Show Playback Order": { enabled: true, tip: tips.showPlaybackOrder },
-        "Show Image Descriptions": { enabled: true },
+    // The same in every situation; BL-12427 leaves open whether they should be enabled (see the top
+    // of this file).
+    const switches = {
+        "Show Playback Order": { tip: tips.showPlaybackOrder },
+        "Show Image Descriptions": {},
     };
     // The Advanced section with the cursor in a box that has text, and in sentence mode.
     const textInSentenceMode: Record<
@@ -175,7 +180,7 @@ test("the Advanced section's buttons and tooltips fit each situation [Test Case 
             enabled: false,
             tip: tips.importNeedsTextBoxMode,
         },
-        ...alwaysOn,
+        ...switches,
     };
     // Nothing to record where the cursor is, or on the whole page.
     const nothingToRecord: Record<
@@ -195,7 +200,7 @@ test("the Advanced section's buttons and tooltips fit each situation [Test Case 
             enabled: false,
             tip: tips.needCursorInRecordableBox,
         },
-        ...alwaysOn,
+        ...switches,
     };
 
     await goToPage(page, sentencePage.id);
@@ -228,7 +233,7 @@ test("the Advanced section's buttons and tooltips fit each situation [Test Case 
         await clickInGroup(page, group, "en");
         await expect
             .poll(() => isCheckEnabled(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The tool never enabled Check for the recorded sentence, so it does not know about the recording.",
             })
@@ -258,7 +263,7 @@ test("the Advanced section's buttons and tooltips fit each situation [Test Case 
         await importNarration(page, bookFolder, group, "en");
         await expect
             .poll(() => isCheckEnabled(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "The tool never enabled Check after the import, so it does not know the box has a recording.",
             })
@@ -294,6 +299,10 @@ test("the Advanced section's buttons and tooltips fit each situation [Test Case 
         // Bloom keeps the mode of the page before (whole-text-box), which is what a person
         // coming from that page sees.
         await goToPage(page, noTextPage.id);
-        await expectAdvancedSection(page, "Page with no text", nothingToRecord);
+        await expectAdvancedSection(page, "Page with no text", {
+            ...nothingToRecord,
+            // This page has an image to describe.
+            "Show Image Descriptions": { enabled: true },
+        });
     });
 });

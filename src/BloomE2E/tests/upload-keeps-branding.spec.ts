@@ -60,6 +60,7 @@ import {
     type IBloomLibraryLogin,
 } from "../helpers/bloomLibraryServer";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -135,7 +136,7 @@ async function waitForRecordToNameSubscription(): Promise<void> {
                 (await findBooksUploadedBy(login!, BOOK_TITLE))[0]
                     ?.subscription,
             {
-                timeout: 300000,
+                timeout: slowed(300000),
                 intervals: [5000],
                 message:
                     "The book's record on the sandbox never named the Test subscription; has the sandbox's harvester stopped? (BL-17234)",
@@ -201,7 +202,7 @@ test.describe("updating a branded book on dev.bloomlibrary.org", () => {
     }) => {
         skipIfNoLibraryPassword();
         // Three real uploads, each with a thumbnail to make, and a restart.
-        test.setTimeout(900000);
+        test.setTimeout(slowed(900000));
 
         login = await signBloomIntoLibraryForReal(page);
         // Clear away what crashed earlier runs left, leaving any run going on now alone.
@@ -235,12 +236,14 @@ test.describe("updating a branded book on dev.bloomlibrary.org", () => {
         await openPublishToWeb(page);
         await acceptAllAgreements(page);
         let askedSameBook = false;
-        await uploadBookForReal(page, undefined, async (dialog) => {
-            askedSameBook = true;
-            await expect(
-                await subscriptionChangeBox(page, dialog),
-                "With the subscription unchanged, the dialog should not ask to acknowledge a change.",
-            ).toHaveCount(0);
+        await uploadBookForReal(page, undefined, {
+            onAsked: async (dialog) => {
+                askedSameBook = true;
+                await expect(
+                    await subscriptionChangeBox(page, dialog),
+                    "With the subscription unchanged, the dialog should not ask to acknowledge a change.",
+                ).toHaveCount(0);
+            },
         });
         expect(
             askedSameBook,
@@ -281,40 +284,49 @@ test.describe("updating a branded book on dev.bloomlibrary.org", () => {
                 collisionInfos.push(await response.json().catch(() => ({})));
         });
         askedSameBook = false;
-        await uploadBookForReal(reopened, undefined, async (dialog) => {
-            askedSameBook = true;
-            const acknowledge = await subscriptionChangeBox(reopened, dialog);
-            const upload = await dialogUploadButton(reopened, dialog);
-            // The listener records the answer only once it has parsed it, so wait for it.
-            await expect
-                .poll(
-                    () => {
-                        const info = collisionInfos[collisionInfos.length - 1];
-                        return {
-                            old: info?.oldSubscriptionDescriptor,
-                            new: info?.newSubscriptionDescriptor,
-                        };
-                    },
-                    {
-                        message:
-                            "Bloom should tell the dialog that the subscription on Bloom Library is Test and the book's is now Default.",
-                    },
-                )
-                .toEqual({ old: TEST_SUBSCRIPTION, new: DEFAULT_SUBSCRIPTION });
-            await expect(
-                acknowledge,
-                `The dialog should ask to acknowledge that the subscription changes from "${TEST_SUBSCRIPTION}" to "${DEFAULT_SUBSCRIPTION}".`,
-            ).toBeVisible();
-            await expect(acknowledge).not.toBeChecked();
-            await expect(
-                upload,
-                "Upload should stay disabled until the change of subscription is acknowledged.",
-            ).toBeDisabled();
-            await acknowledge.check();
-            await expect(
-                upload,
-                "Upload should be enabled once the change of subscription is acknowledged.",
-            ).toBeEnabled();
+        await uploadBookForReal(reopened, undefined, {
+            onAsked: async (dialog) => {
+                askedSameBook = true;
+                const acknowledge = await subscriptionChangeBox(
+                    reopened,
+                    dialog,
+                );
+                const upload = await dialogUploadButton(reopened, dialog);
+                // The listener records the answer only once it has parsed it, so wait for it.
+                await expect
+                    .poll(
+                        () => {
+                            const info =
+                                collisionInfos[collisionInfos.length - 1];
+                            return {
+                                old: info?.oldSubscriptionDescriptor,
+                                new: info?.newSubscriptionDescriptor,
+                            };
+                        },
+                        {
+                            message:
+                                "Bloom should tell the dialog that the subscription on Bloom Library is Test and the book's is now Default.",
+                        },
+                    )
+                    .toEqual({
+                        old: TEST_SUBSCRIPTION,
+                        new: DEFAULT_SUBSCRIPTION,
+                    });
+                await expect(
+                    acknowledge,
+                    `The dialog should ask to acknowledge that the subscription changes from "${TEST_SUBSCRIPTION}" to "${DEFAULT_SUBSCRIPTION}".`,
+                ).toBeVisible();
+                await expect(acknowledge).not.toBeChecked();
+                await expect(
+                    upload,
+                    "Upload should stay disabled until the change of subscription is acknowledged.",
+                ).toBeDisabled();
+                await acknowledge.check();
+                await expect(
+                    upload,
+                    "Upload should be enabled once the change of subscription is acknowledged.",
+                ).toBeEnabled();
+            },
         });
         expect(
             askedSameBook,

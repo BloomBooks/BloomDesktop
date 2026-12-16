@@ -34,7 +34,7 @@ public static class ReportFingerprint
     )
     {
         var ingredients = new StringBuilder();
-        ingredients.Append(context.Verdict.Report).Append('|');
+        ingredients.Append(FamilyOf(context.Verdict.Report)).Append('|');
         ingredients.Append(VersionOf(context.Target.ExePath)).Append('|');
         ingredients.Append(context.Target.Channel).Append('|');
 
@@ -54,6 +54,26 @@ public static class ReportFingerprint
 
         return Hash(ingredients.ToString());
     }
+
+    /// <summary>
+    /// The part of the report's reason that goes into the fingerprint. The three reasons a freeze can be
+    /// reported under share one family, because which of them a report gets depends on what the person did
+    /// and when the Doctor looked, not on what Bloom was stuck in: the same stuck UI thread is "UI frozen"
+    /// when the Doctor reaches its report threshold, "UI froze, then the process died" when the person
+    /// closes Bloom before that, and "UI froze, then recovered" when they wait it out. Hashing the reason
+    /// itself would file each of those on a card of its own.
+    /// </summary>
+    internal static string FamilyOf(ReportReason reason) =>
+        reason switch
+        {
+            ReportReason.Frozen
+            or ReportReason.DiedWhileFrozen
+            or ReportReason.RecoveredFromFreeze => FreezeFamily,
+            _ => reason.ToString(),
+        };
+
+    /// <summary>The family that every report of a freeze belongs to. See <see cref="FamilyOf"/>.</summary>
+    internal const string FreezeFamily = "Freeze";
 
     /// <summary>
     /// Pulls the UI thread's top frames out of the rendered stacks section. Working from the text

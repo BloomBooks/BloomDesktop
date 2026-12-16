@@ -12,17 +12,12 @@
 // downloads it with the website's "Download into Bloom Editor" button, a trip through the system
 // browser that a test cannot drive; the test copies the book's files the way Bloom's download does
 // (helpers/bloomLibraryDownload.ts) and makes its book from that copy, as the case does.
-//
-// Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to the
-// front, under --dont-disturb too, so the test does not run where it would take a developer's
-// keyboard; see "Export to Spreadsheet opens the spreadsheet" in AUTOMATION-DEBT.md.
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as Path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
-import { launchWithDontDisturb } from "../fixtures/launchBloom";
 import { downloadBookFromBloomLibrary } from "../helpers/bloomLibraryDownload";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import {
@@ -41,6 +36,7 @@ import {
     importSpreadsheetIntoSelectedBook,
 } from "../helpers/spreadsheet";
 import { switchTab } from "../helpers/workspace";
+import { slowed } from "../fixtures/slowMode";
 
 /** Chetana's "My Beach" on Bloom Library: https://bloomlibrary.org/chetana/book/IwqAGQAkVI */
 const kBloomLibraryBookId = "IwqAGQAkVI";
@@ -161,17 +157,11 @@ function fileHash(path: string): string {
         .digest("hex");
 }
 
-test.skip(
-    launchWithDontDisturb(),
-    "Bloom opens the exported spreadsheet in the machine's spreadsheet program and brings it to " +
-        "the front, which would take the keyboard. Run with BLOOM_E2E_DONT_DISTURB=0.",
-);
-
 test("A Bloom Library book's content survives export to a spreadsheet and import into a new book [Test Case ID 626]", async ({
     bloomApp,
     step,
 }, testInfo) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const downloaded = await step(
         "Download the book from Bloom Library into the collection",

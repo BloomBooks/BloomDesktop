@@ -18,8 +18,6 @@
     --marginBox-border-radius: 9px;
     --marginBox-padding: 2mm;
     --pageNumber-extra-height: 0mm !important;
-    /* move so that page number doesn't it hide it if the text box is in the lower left */
-    --formatButton-pageNumber-dodge: 20px;
 }
 
 /* The section below controls the pagenumber and the white circle around it.  */

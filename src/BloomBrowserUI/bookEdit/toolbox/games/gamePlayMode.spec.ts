@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import { setPlayerUrlPrefixFromWindowLocationHref } from "bloom-player";
 import {
+    defaultWrongSoundUrl,
     endPlayModeAsPageUnloads,
     preparePageForPlay,
     removePlayModeMarkupFromClone,
@@ -261,5 +263,36 @@ describe("play mode, whichever tool is open", () => {
         draggable.style.left = "55px";
         endPlayModeAsPageUnloads();
         expect(draggable.style.left).toBe("55px");
+    });
+
+    it("Play loads the page's sounds from its own book, whatever bloom-player was told before", () => {
+        // With a tool other than the Game tool open, nothing else tells bloom-player where this
+        // page's book is, so Play must, or it asks for the book's sounds somewhere they are not.
+        setPlayerUrlPrefixFromWindowLocationHref(
+            "http://localhost:8089/bloom/somewhere-else/toolbox.html",
+        );
+        const { page } = makeActivityPage();
+        page.setAttribute("data-correct-sound", "tada #1.mp3");
+        const href = page.ownerDocument.defaultView!.location.href;
+        const bookFolderUrl = href.substring(0, href.lastIndexOf("/"));
+        const loadingSoundUrls = () =>
+            Array.from(
+                page.querySelectorAll<HTMLAudioElement>(
+                    "audio[data-preload-sound]",
+                ),
+            ).map((audio) => audio.dataset.preloadSound!);
+        expect(
+            loadingSoundUrls(),
+            "test setup: nothing is loading before Play",
+        ).toEqual([]);
+
+        preparePageForPlay(page);
+
+        expect(loadingSoundUrls()).toEqual([
+            bookFolderUrl + "/audio/" + encodeURIComponent("tada #1.mp3"),
+            // The page names no wrong-answer sound, so Play uses the default one.
+            defaultWrongSoundUrl,
+        ]);
+        takePageOutOfPlayMode(page);
     });
 });

@@ -35,6 +35,7 @@ import {
 } from "../helpers/bookMaking";
 import { bookHtmlPath } from "../helpers/bookHtml";
 import { textBlockOffersInsertImage } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-cover-title", languages: ["en"] },
@@ -67,7 +68,7 @@ const readFromDisk = (bookFolder: string) => {
 test("Bloom does not offer to put a picture in the book title or the credits [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, TITLE_BLOCK, LANG, BOOK_TITLE);
     // Add a content page to go to later. Bloom saves the cover when the person leaves it, and a

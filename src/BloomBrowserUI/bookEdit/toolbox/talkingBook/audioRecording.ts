@@ -43,7 +43,7 @@ import WebSocketManager, {
 } from "../../../utils/WebSocketManager";
 import { getEffectiveToolId } from "../toolbox";
 import * as React from "react";
-import { renderRoot } from "../../../utils/reactRender";
+import { renderRoot, unmountRoot } from "../../../utils/reactRender";
 import {
     IConfirmDialogProps,
     DialogResult,
@@ -155,6 +155,24 @@ export function getAudioRecorder(): IAudioRecorder {
 // Focused: See "actively focused."
 // Selected: Means that the element is selected, e.g. it will be highlighted during the next stable state. However, it might not be currently highlighted YET.
 
+// A sentence that was marked up for audio before a text box is split into sentences again:
+// its span's id and recording checksum, and where the span's text starts and ends in the box's text.
+interface SavedRecording {
+    id: string | undefined;
+    md5: string | undefined;
+    start: number;
+    end: number;
+}
+
+// A new sentence of a text box being split again, with what attachSavedRecordings compares.
+interface SentenceToMatch {
+    fragment: TextFragment;
+    md5: string;
+    md5WithoutBreaks: string;
+    start: number;
+    end: number;
+}
+
 // TODO: Maybe a lot of this code should move to TalkingBook.ts (regarding the tool) instead of AudioRecording.ts (regarding recording/playing the audio files)
 export default class AudioRecording implements IAudioRecorder {
     private recording: boolean;
@@ -172,6 +190,10 @@ export default class AudioRecording implements IAudioRecorder {
 
     // Tracks which element currently has the audio highlight (replaces DOM-based kAudioCurrent class lookup).
     private highlightedElement: HTMLElement | null = null;
+
+    // The page body that handleNewPageReady() last set up, so that a repeated call for the same
+    // page can tell it is one. handleToolHiding() clears it.
+    private pageBodySetUp?: HTMLElement;
 
     private showingImageDescriptions: boolean;
     public recordingMode: RecordingMode;
@@ -255,8 +277,7 @@ export default class AudioRecording implements IAudioRecorder {
             listen: Status.Disabled,
         },
         recordingMode: RecordingMode.Unknown,
-        hasAudio: false,
-        hasRecordableDivs: false,
+        cursorIsInRecordableBox: false,
         haveACurrentTextboxModeRecording: false,
         inShowPlaybackOrderMode: false,
         showingImageDescriptions: false,
@@ -1426,14 +1447,9 @@ export default class AudioRecording implements IAudioRecorder {
     private async ensureHighlightIsOnTheCurrentPageAsync(): Promise<void> {
         const pageBody = this.getPageDocBody();
         if (!pageBody) return;
-        const current = this.highlightedElement;
-        if (current && pageBody.contains(current)) return;
-
-        const liveEquivalent = current?.id
-            ? pageBody.ownerDocument.getElementById(current.id)
-            : null;
-        if (liveEquivalent) {
-            this.highlightedElement = liveEquivalent as HTMLElement;
+        const onThisPage = this.getHighlightOnThisPage(pageBody);
+        if (onThisPage) {
+            this.highlightedElement = onThisPage;
             return;
         }
         await this.setCurrentAudioElementToDefaultAsync();
@@ -1556,6 +1572,35 @@ export default class AudioRecording implements IAudioRecorder {
         if (current) {
             const player = this.getMediaPlayer();
             current.setAttribute("data-duration", player.duration.toString());
+        }
+    }
+
+    // The durationchange event comes only when the player loads a recording. A recording that
+    // finished loading after its page was left had no element to note its length on, and the
+    // player does not load it again while it stays the current one (setCurrentAudioId), so
+    // playing it has to note the length that the player already knows. That replaces the length
+    // of an earlier recording of the same element, which the late one did not overwrite. (A
+    // length that is missing altogether Bloom also fills in when it saves the page:
+    // Book.AddMissingAudioDurations.)
+    private noteDurationOfLoadedRecording(player: HTMLMediaElement): void {
+        const current = this.getCurrentAudioSentence();
+        // The Motion tool's preview plays through the same player with a recorder of its own, so
+        // the player may hold another element's recording; only this element's own file counts.
+        if (
+            !current ||
+            current.id !== this.currentAudioId ||
+            !(player.getAttribute("src") ?? "").startsWith(
+                this.currentAudioUrl(current.id) + "&",
+            ) ||
+            player.readyState < HTMLMediaElement.HAVE_METADATA ||
+            !isFinite(player.duration)
+        ) {
+            return;
+        }
+        const duration = player.duration.toString();
+        // Writing the same value again would still make the page send a new snapshot to Bloom.
+        if (current.getAttribute("data-duration") !== duration) {
+            current.setAttribute("data-duration", duration);
         }
     }
 
@@ -1735,6 +1780,7 @@ export default class AudioRecording implements IAudioRecorder {
             this.setStatus("play", Status.Active);
 
             this.haveAudio = true;
+            this.noteDurationOfLoadedRecording(mediaPlayer);
             // Start playing the audio first.
             mediaPlayer.play();
             ++this.currentAudioSessionNum;
@@ -1778,6 +1824,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
 
             this.setupTimings(currentTextBox);
+            this.noteDurationOfLoadedRecording(mediaPlayer);
 
             // Start playing the audio first.
             mediaPlayer.play();
@@ -1997,10 +2044,20 @@ export default class AudioRecording implements IAudioRecorder {
             shouldScrollToElement: true,
             suppressHighlightIfNoAudio: true,
         });
+        // Playback may have been stopped while we waited (a click on the bar above the page, for
+        // one); then there is nothing to start.
+        if (!this.listening) {
+            return;
+        }
         this.setStatus("listen", Status.Active);
         return this.playCurrentInternalAsync();
     }
     private listening = false;
+
+    /** True while Play, Check or Listen to the Whole Page is playing. */
+    public isPlaying(): boolean {
+        return this.listening || !this.getMediaPlayer().paused;
+    }
 
     // This is currently used in Motion, which removes all the current
     // audio markup afterwards. If we use it in this tool, we need to do more,
@@ -2374,32 +2431,21 @@ export default class AudioRecording implements IAudioRecorder {
     // page as well as the toolbox. Another reason is that other checkboxes in the toolbox, like
     // Show playback order buttons, have their logic here, so it feels cleaner to keep their handling
     // together in one place.
-    public async setShowingImageDescriptions(isOn: boolean) {
-        this.showingImageDescriptions = isOn;
-        const page = getPageIframeBody();
-        if (this.showingImageDescriptions) {
-            if (page) {
-                // we should always have a page, but testing makes lint happy
-                showImageDescriptions(page);
-            }
-            // If we don't already have them, set them up
-            if (page) {
-                setupImageDescriptions(
-                    page,
-                    () => {},
-                    () => {},
-                );
-                // Make sure audio recording is set up for the image descriptions, whether
-                // they are new (and empty) or they already exist.  See BL-14436.
-                await this.setupAndUpdateMarkupAsync();
-                // The main reason for this is that we may need to change the enabled state
-                // of buttons so the audio highlight can be moved into the image description.
-                await this.changeStateAndSetExpectedAsync("record");
-            }
-        } else if (page) {
-            // page should always be set, just making compiler happy
-            // hides them
-            hideImageDescriptions(page);
+    // keepUsableHighlight: handleNewPageReady passes true on a repeated call for a page it has
+    // already set up (see setupAndUpdateMarkupAsync). Turning the checkbox on leaves it false,
+    // so the highlight moves to the first segment as before.
+    public async setShowingImageDescriptions(
+        isOn: boolean,
+        keepUsableHighlight: boolean = false,
+    ) {
+        const page = this.showOrHideImageDescriptions(isOn);
+        if (this.showingImageDescriptions && page) {
+            // Make sure audio recording is set up for the image descriptions, whether
+            // they are new (and empty) or they already exist.  See BL-14436.
+            await this.setupAndUpdateMarkupAsync(keepUsableHighlight);
+            // The main reason for this is that we may need to change the enabled state
+            // of buttons so the audio highlight can be moved into the image description.
+            await this.changeStateAndSetExpectedAsync("record");
         }
         // If the highlight was on something not currently visible, move the selection
         const current = this.getCurrentHighlight();
@@ -2413,8 +2459,34 @@ export default class AudioRecording implements IAudioRecorder {
         await this.updateButtonStateAsync("record");
         this.updateDisplay();
     }
+
+    // Shows the page's image descriptions (setting them up if they are not there yet) or hides
+    // them, and returns the page body (null when there is no page).
+    private showOrHideImageDescriptions(isOn: boolean): HTMLElement | null {
+        this.showingImageDescriptions = isOn;
+        const page = getPageIframeBody();
+        if (!page) {
+            return null;
+        }
+        if (isOn) {
+            showImageDescriptions(page);
+            setupImageDescriptions(
+                page,
+                () => {},
+                () => {},
+            );
+        } else {
+            hideImageDescriptions(page);
+        }
+        return page;
+    }
+
+    // Puts the playback order controls on each visible translation group. It runs again while
+    // they show (handleNewPageReady re-runs on the same page), so it clears the old ones first:
+    // each group must have exactly one set, wired to the playbackOrderCache built here.
     private showPlaybackOrderUi(docBody: HTMLElement) {
         this.removeAudioCurrentFromPageDocBody();
+        this.removePlaybackOrderContainers(docBody);
         this.playbackOrderCache = [];
         const translationGroups = this.getVisibleTranslationGroups(docBody);
         if (translationGroups.length < 1) {
@@ -2542,12 +2614,7 @@ export default class AudioRecording implements IAudioRecorder {
         docBody: HTMLElement,
         leaveChecked: boolean = false,
     ) {
-        const elementsToRemove = docBody.getElementsByClassName(
-            kPlaybackOrderContainerClass,
-        );
-        Array.from(elementsToRemove).forEach((element) => {
-            element.parentElement!.removeChild(element);
-        });
+        this.removePlaybackOrderContainers(docBody);
         this.uiState.inShowPlaybackOrderMode = false;
         this.notifyStateChanged();
         if (!leaveChecked) {
@@ -2556,6 +2623,17 @@ export default class AudioRecording implements IAudioRecorder {
             // This leads to an unterminated recursion that freezes Bloom.  See BL-14898.
             this.setCurrentAudioElementToDefaultAsync();
         }
+    }
+
+    // Takes the playback order controls off every translation group in the page, unmounting
+    // the React root that each set of controls was rendered into.
+    private removePlaybackOrderContainers(docBody: HTMLElement) {
+        Array.from(
+            docBody.getElementsByClassName(kPlaybackOrderContainerClass),
+        ).forEach((container) => {
+            unmountRoot(container);
+            container.remove();
+        });
     }
 
     private getVisibleTranslationGroups(
@@ -2760,12 +2838,10 @@ export default class AudioRecording implements IAudioRecorder {
             return null;
         }
 
-        let audioCurrentElements =
-            this.highlightedElement && this.isVisible(this.highlightedElement)
-                ? [this.highlightedElement]
-                : [];
+        let current = this.getHighlightOnThisPage(pageBody);
+        if (current && !this.isVisible(current)) current = null;
 
-        if (audioCurrentElements.length === 0 && maySetHighlight) {
+        if (!current && maySetHighlight) {
             // Oops, highlightedElement not set or not visible. Just going to have to stick it onto the first element.
 
             // ENHANCE: Theoretically, we should await this. (Or at least, the end of the function should await this promise
@@ -2778,20 +2854,25 @@ export default class AudioRecording implements IAudioRecorder {
             // 1) This original version (that includes the asynchronous fallback)
             // 2) Also a synchronous (but no fallback) version of this function called getCurrentTextBoxSync()
             this.setCurrentAudioElementToDefaultAsync();
-            audioCurrentElements = this.highlightedElement
-                ? [this.highlightedElement]
-                : [];
-
-            if (audioCurrentElements.length <= 0) {
-                return null;
-            }
+            current = this.getHighlightOnThisPage(pageBody);
         }
 
-        const currentTextBox = audioCurrentElements[0];
-        console.assert(!!currentTextBox, "CurrentTextBox should not be null");
-        return <HTMLElement | null>(
-            this.getTextBoxOfElement(audioCurrentElements[0])
-        );
+        return current
+            ? <HTMLElement | null>this.getTextBoxOfElement(current)
+            : null;
+    }
+
+    // The highlighted element as it is in the page now. After a page change, or when the page's
+    // content is replaced, highlightedElement can still be an element of the old content, which is
+    // no longer in the page; then this is the element of the page with the same id, or null when
+    // the page has none (a picture-only page after a page of text, BL-17501). It does not move the
+    // highlight: reestablishCurrentHighlightIfNeeded does that, and refreshes what the page shows.
+    private getHighlightOnThisPage(pageBody: HTMLElement): HTMLElement | null {
+        const current = this.highlightedElement;
+        if (!current || pageBody.contains(current)) return current;
+        return current.id
+            ? pageBody.ownerDocument.getElementById(current.id)
+            : null;
     }
 
     public getAudioCurrentElement(): HTMLElement | null {
@@ -2866,8 +2947,11 @@ export default class AudioRecording implements IAudioRecorder {
         }
     }
 
+    // showImageDescriptions: whether the page's image descriptions should show now; leave it out
+    // to keep the current setting.
     public async handleNewPageReady(
         deshroudPhraseDelimiters?: (page: HTMLElement | null) => void,
+        showImageDescriptions?: boolean,
     ): Promise<void> {
         this.haveAudio = false; // assume the new page has no audio until we find out otherwise
         // Changing the page causes the previous page's audio to stop playing (be "emptied").
@@ -2884,6 +2968,12 @@ export default class AudioRecording implements IAudioRecorder {
             docBody?.getElementsByClassName("ui-audioCurrent") ?? [],
         ).forEach((el) => el.classList.remove("ui-audioCurrent"));
 
+        // The playback-order UI below numbers only the boxes that show, so the page's image
+        // descriptions must already show (or be hidden) as asked.
+        if (showImageDescriptions !== undefined) {
+            this.showOrHideImageDescriptions(showImageDescriptions);
+        }
+
         // This check needs to be before the check for recordable divs below (which may return immediately), because sometimes
         // we may have empty textboxes that should nevertheless show the playback order UI.
         if (this.inShowPlaybackOrderMode) {
@@ -2892,9 +2982,24 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
+        // The toolbox calls newPageReady() a second time soon after the first (see
+        // useToolLifecycle.ts), and the visibility observer calls this again on the same
+        // page. By then the user may have moved the highlight (Next, Back, a click), so on
+        // a page we have already set up, a highlight that is still usable stays where it is.
+        const isPageAlreadySetUp = !!docBody && docBody === this.pageBodySetUp;
+        this.pageBodySetUp = docBody ?? undefined;
+        if (docBody && !isPageAlreadySetUp) {
+            // A page change leaves the highlight in the previous page's document. Carry it onto
+            // this page by id, or drop it, so that nothing reads the previous page's box.
+            this.highlightedElement = this.getHighlightOnThisPage(docBody);
+        }
+
         // The proper display setup must be in place before trying to update the audio markup.
         // See BL-14436.
-        await this.setShowingImageDescriptions(this.showingImageDescriptions);
+        await this.setShowingImageDescriptions(
+            this.showingImageDescriptions,
+            isPageAlreadySetUp,
+        );
 
         this.watchElementsThatMightChangeAffectingVisibility(); // before we might return early if there are none!
         this.watchForHighlightGettingDetached();
@@ -2915,7 +3020,7 @@ export default class AudioRecording implements IAudioRecorder {
         } else {
             if (deshroudPhraseDelimiters)
                 deshroudPhraseDelimiters(this.getPageDocBody());
-            await this.setupAndUpdateMarkupAsync();
+            await this.setupAndUpdateMarkupAsync(isPageAlreadySetUp);
 
             // See comment on this method.
             this.ensureHighlight(20);
@@ -3202,16 +3307,14 @@ export default class AudioRecording implements IAudioRecorder {
         }
 
         let mustRefresh = false;
-        if (!liveDocument.contains(current)) {
-            // Stale: current belongs to a previous (detached) version of the page, or was
-            // replaced within it. Re-point at the equivalent live element, matched by id.
-            const liveEquivalent = current.id
-                ? liveDocument.getElementById(current.id)
-                : null;
-            if (!liveEquivalent) {
-                return false;
-            }
-            this.highlightedElement = liveEquivalent as HTMLElement;
+        // When current belongs to a previous (detached) version of the page, or was replaced
+        // within it, re-point at the equivalent live element, matched by id.
+        const onThisPage = this.getHighlightOnThisPage(pageBody);
+        if (!onThisPage) {
+            return false;
+        }
+        if (onThisPage !== current) {
+            this.highlightedElement = onThisPage;
             mustRefresh = true;
         }
 
@@ -3258,6 +3361,7 @@ export default class AudioRecording implements IAudioRecorder {
 
         // Need to clear out any state. The next time this tool gets reopened, there is no guarantee that it will be reopened in the same context.
         this.recordingMode = RecordingMode.Unknown;
+        this.pageBodySetUp = undefined;
         // Don't want to leave this markup around to confuse other things.
         this.removeAudioCurrentFromPageDocBody();
         this.removeVisibilityObserver();
@@ -3273,7 +3377,11 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     // Called upon handleNewPageReady(). Calls updateMarkup
-    public async setupAndUpdateMarkupAsync(): Promise<void> {
+    // keepUsableHighlight: leave the current highlight where it is if it is still usable on
+    // this page (see isCurrentHighlightUsable), rather than moving it to the first segment.
+    public async setupAndUpdateMarkupAsync(
+        keepUsableHighlight: boolean = false,
+    ): Promise<void> {
         // For this purpose we want to include canvas elements even if they are hidden to show an image description,
         // since they may become visible when the show image description checkbox is deselected without
         // this code running again.
@@ -3291,19 +3399,52 @@ export default class AudioRecording implements IAudioRecorder {
         // seting the current audio element right now is optional - we could also just wait around
         // for the first thing that calls getCurrentTextbox.
         // But let's just do it explicitly instead.
-        await this.resetCurrentAudioElementAsync();
+        if (!(keepUsableHighlight && this.isCurrentHighlightUsable())) {
+            await this.resetCurrentAudioElementAsync();
+        }
 
         return this.changeStateAndSetExpectedAsync("record");
+    }
+
+    // True if the current highlight is on the page being shown (re-pointed by id if the markup
+    // update replaced its element), in a recordable text box, and of the kind the recording
+    // mode records: a whole text box in TextBox mode, a segment within one in Sentence mode.
+    private isCurrentHighlightUsable(): boolean {
+        const pageBody = this.getPageDocBody();
+        // The repair returns true without re-pointing a suppressed highlight, or one in
+        // playback-order mode, so the highlight can still be off the page after it.
+        if (
+            !pageBody ||
+            !this.repairCurrentHighlightInPlace(pageBody) ||
+            this.isHighlightStale()
+        ) {
+            return false;
+        }
+        const current = this.highlightedElement!;
+        // getTextBoxOfElement finds only a recordable box, but skips the check for one that
+        // is hidden for now (a turned-off box header), which isVisible makes.
+        const textBox = this.getTextBoxOfElement(current);
+        if (!textBox || !this.isVisible(textBox)) {
+            return false;
+        }
+        return (
+            (current === textBox) ===
+            (this.recordingMode === RecordingMode.TextBox)
+        );
     }
 
     // Entry point for TalkingBookTool's updateMarkupAsync() function. Does similar but less work than setupAndUpdateMarkupAsync.
     // Makes no changes itself, just figures out what they should be and returns a function that will quickly do the update.
     // (Typically, the function will be executed immediately unless the user has further edited the document in the meantime.)
-    public async getUpdateMarkupAction(): Promise<() => void> {
+    public async getUpdateMarkupAction(
+        editedBox: HTMLElement,
+    ): Promise<() => void> {
         // Basic outline:
         // * This function gets called when the user types something
         // * First, see if we should update the Current Highlight to the element with the active focus instead.
-        // * Then, change the HTML markup with the audio-sentence classes, ids, etc.
+        // * If the edited box is not the current one (after any move to the focus), bring its markup up to date;
+        //   if the highlight did not move, that is all.
+        // * Change the current box's HTML markup with the audio-sentence classes, ids, etc.
         // * Adjust the Current Highlight appropriately.
         const editables = this.getRecordableDivs(true, false);
         if (editables.length === 0) {
@@ -3314,14 +3455,42 @@ export default class AudioRecording implements IAudioRecorder {
             };
         }
 
+        // A click outside every box removes the highlight and disables the controls; looking for
+        // the current box below then puts the highlight on the first box, without the controls.
+        const hadHighlight = !!this.highlightedElement;
         // First, see if we should update the Current Highlight to the element with the active focus instead.
-        await this.moveCurrentTextboxIfNeededAsync();
+        const movedHighlight = await this.moveCurrentTextboxIfNeededAsync();
         const currentTextBox = this.getCurrentTextBox();
-        if (!currentTextBox) {
+
+        // This runs a moment after the typing stops, and by then the person may have moved on
+        // from the box they edited, such as to the Format dialog or into another box (BL-17462).
+        // The edited box's markup must still catch up, or its text is never offered for
+        // recording, but the highlight is not moved back to it (that would take the focus from
+        // where the person now is). If the highlight stayed where it was in this pass, only Next
+        // and Back are refreshed; if it moved, or was only now put on a box, the usual path below
+        // handles that box and brings every button up to date.
+        const editedBoxIsElsewhere =
+            editedBox !== currentTextBox && editables.includes(editedBox);
+        const updateEditedBox = editedBoxIsElsewhere
+            ? await this.tryGetUpdateMarkupForTextBoxActionAsync(editedBox)
+            : () => {};
+        if (editedBoxIsElsewhere && hadHighlight && !movedHighlight) {
             return () => {
-                // This could be reached if you create a new page with the talking book tool open.
-                // It's fine. Don't bother doing anything.
+                updateEditedBox();
+                // The new sentences may give Next or Back somewhere to go. Only those two are
+                // refreshed: the person may already be recording or playing the highlighted
+                // box, and the other buttons show that.
+                if (this.highlightedElement) {
+                    this.updateNextAndBackButtons();
+                }
             };
+        }
+
+        if (!currentTextBox) {
+            // This could be reached if you create a new page with the talking book tool open, or
+            // while Show Playback Order hides the highlight. There is no current box to update,
+            // but the edited box's markup still catches up.
+            return updateEditedBox;
         }
 
         // Now we can carry on with changing the HTML markup with the audio-sentence classes, ids, etc.
@@ -3332,6 +3501,7 @@ export default class AudioRecording implements IAudioRecorder {
             await this.tryGetUpdateMarkupForTextBoxActionAsync(currentTextBox);
 
         return async () => {
+            updateEditedBox();
             // Save the index (position) of the highlighted sentence among its siblings
             // before markup changes the DOM.  IDs are regenerated when text changes, so
             // we use ordinal position instead — it survives ordinary edits.
@@ -3959,15 +4129,24 @@ export default class AudioRecording implements IAudioRecorder {
             `${kAudioSentenceClassSelector},.${kSegmentClass}`,
         );
         //  TODO: Shouldn't re-use audio if the text box has a different lang associated. "Jesus" pronounced differently in differently langs.
-        const reuse: any[] = []; // an array of id/md5 pairs for any existing sentences marked up for audio in the element.
+        // The existing sentences marked up for audio in the element.
+        const reuse: SavedRecording[] = [];
+        const root = copy.get(0);
         // If caller has manually specified a custom ID list, then let's say (for now) that we won't allow IDs to be re-used
         markedSentences.each(function (index) {
+            const textBefore = root.ownerDocument.createRange();
+            textBefore.setStart(root, 0);
+            textBefore.setEndBefore(this);
+            const start = textBefore.toString().length;
             reuse.push({
                 id: $(this).attr("id"),
                 md5: $(this).attr("recordingmd5"),
+                start,
+                end: start + (this.textContent ?? "").length,
             });
             $(this).replaceWith($(this).contents()); // strip out the audio-sentence wrapper so we can re-partition.
         });
+        const rootTextLength = (root.textContent ?? "").length;
 
         const htmlFragments =
             AudioRecording.elementToSentencesWithCleanup(copy);
@@ -3990,23 +4169,7 @@ export default class AudioRecording implements IAudioRecorder {
             }
         }
 
-        // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
-        for (let i = 0; i < htmlFragments.length; i++) {
-            const fragment = htmlFragments[i];
-            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
-            if (this.isRecordable(fragment)) {
-                const currentMd5 = getChecksum(fragment.text);
-                for (let j = 0; j < reuse.length; j++) {
-                    if (currentMd5 === reuse[j].md5) {
-                        // It's convenient here (very locally) to add a field to fragment which is not part
-                        // of its spec in theOneLibSynphony.
-                        (<any>fragment).matchingAudioSpan = reuse[j];
-                        reuse.splice(j, 1); // don't reuse again
-                        break;
-                    }
-                }
-            }
-        }
+        this.attachSavedRecordings(htmlFragments, reuse, rootTextLength);
 
         // Assemble the new HTML, reusing old IDs where possible and generating new ones where needed.
         let newHtml = "";
@@ -4348,6 +4511,20 @@ export default class AudioRecording implements IAudioRecorder {
         }
     }
 
+    // Brings Next and Back up to date with the sentences on the page, leaving every other button,
+    // and a Next that is already enabled or expected, as it is.
+    private updateNextAndBackButtons(): void {
+        if (!this.getNextAudioElement()) {
+            this.setStatus("next", Status.Disabled);
+        } else if (this.getStatus("next") === Status.Disabled) {
+            this.setStatus("next", Status.Enabled);
+        }
+        this.setStatus(
+            "prev",
+            this.getPreviousAudioElement() ? Status.Enabled : Status.Disabled,
+        );
+    }
+
     private async updateListenButtonStateAsync(): Promise<void> {
         // Set listen button based on whether we have an audio at all for this page
 
@@ -4573,6 +4750,105 @@ export default class AudioRecording implements IAudioRecorder {
         //
         // The caching feature, if returned, should ideally only be live when you are running AutoSegment.
         return theOneLibSynphony.stringToSentences(text);
+    }
+
+    // Sets matchingAudioSpan on each recordable fragment that gets one of the saved recordings in reuse
+    // (removing it from reuse). rootTextLength is the length of the text the fragments were split from,
+    // in which each saved recording's start and end were measured.
+    private attachSavedRecordings(
+        htmlFragments: TextFragment[],
+        reuse: SavedRecording[],
+        rootTextLength: number,
+    ): void {
+        htmlFragments.forEach((fragment) => {
+            (<any>fragment).matchingAudioSpan = null; // remove obsolete audio info from possibly cached value (BL-9221)
+        });
+        if (reuse.length === 0) {
+            return;
+        }
+        // A recording's checksum is made from the sentence's plain text (see Recordable.setChecksum),
+        // but fragment.text is HTML, so inline markup such as <strong> must be stripped before comparing.
+        let fragmentStart = 0;
+        const sentences: SentenceToMatch[] = htmlFragments.map((fragment) => {
+            const { text, textWithoutBreaks } = AudioRecording.fragmentText(
+                fragment.text,
+            );
+            const start = fragmentStart;
+            fragmentStart += textWithoutBreaks.length;
+            return {
+                fragment,
+                md5: getChecksum(text),
+                md5WithoutBreaks: getChecksum(textWithoutBreaks),
+                start,
+                end: fragmentStart,
+            };
+        });
+        const recordableSentences = sentences.filter((sentence) =>
+            this.isRecordable(sentence.fragment),
+        );
+        // If any new sentence has an md5 that matches a saved one, attach that id/md5 pair to that fragment.
+        // When several sentences have the same words, the recording goes first to the one that lies inside
+        // the span it was recorded in, so that a sentence edited to read like another recorded one does not
+        // take its recording. That needs the sentences to hold exactly the element's text, which they should.
+        // Inside its span, a sentence also matches without its line breaks, since a <br> added after a
+        // sentence with no final punctuation joins that sentence without changing its words. Exact matches
+        // inside a span are claimed first, so that a pasted copy that differs only by a line break does not
+        // take the recording from the sentence that was recorded.
+        const rangesAreReliable = fragmentStart === rootTextLength;
+        const claimMatches = (
+            matches: (
+                sentence: SentenceToMatch,
+                saved: SavedRecording,
+            ) => boolean,
+        ) => {
+            recordableSentences.forEach((sentence) => {
+                if ((<any>sentence.fragment).matchingAudioSpan) {
+                    return;
+                }
+                const j = reuse.findIndex((saved) => matches(sentence, saved));
+                if (j >= 0) {
+                    // It's convenient here (very locally) to add a field to fragment which is not part
+                    // of its spec in theOneLibSynphony.
+                    (<any>sentence.fragment).matchingAudioSpan = reuse[j];
+                    reuse.splice(j, 1); // don't reuse again
+                }
+            });
+        };
+        if (rangesAreReliable) {
+            const isInsideSpan = (
+                sentence: SentenceToMatch,
+                saved: SavedRecording,
+            ) => sentence.start >= saved.start && sentence.end <= saved.end;
+            claimMatches(
+                (sentence, saved) =>
+                    sentence.md5 === saved.md5 && isInsideSpan(sentence, saved),
+            );
+            claimMatches(
+                (sentence, saved) =>
+                    sentence.md5WithoutBreaks === saved.md5 &&
+                    isInsideSpan(sentence, saved),
+            );
+        }
+        claimMatches((sentence, saved) => sentence.md5 === saved.md5);
+    }
+
+    // Returns the text that an HTML fragment shows, without its markup and with its entities decoded,
+    // as innerText gives it for a recorded sentence: "The <strong>dog</strong> &amp; cat<br>" gives
+    // "The dog & cat\n". Also returns its textContent, in which a <br> is empty: "The dog & cat".
+    // The fragment is parsed into a template's content, which is inert, so that an inline image in it
+    // is not fetched. (visibleTextOfHtmlString and mapVisibleText add newlines at block edges and merge
+    // line breaks, so their text would not match a recording's checksum.)
+    private static fragmentText(html: string): {
+        text: string;
+        textWithoutBreaks: string;
+    } {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const holder = template.content;
+        const textWithoutBreaks = holder.textContent ?? "";
+        // innerText, which recorded checksums are made from, gives a newline for each <br>.
+        holder.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
+        return { text: holder.textContent ?? "", textWithoutBreaks };
     }
 
     // Return the html of the element broken up into sentences. Each sentence is a complete
@@ -4904,12 +5180,16 @@ export default class AudioRecording implements IAudioRecorder {
     }
 
     private updateDisplay(maySetHighlight = true): void {
-        // It's a bit expensive to do the test for text present, but without it,
-        // Import Recording will be improperly enabled on an empty page.
         const hasRecordableDivs =
             this.getRecordableDivs(true, false).length > 0;
-        const currentPlaybackMode =
-            this.getCurrentPlaybackMode(maySetHighlight);
+        const currentTextBox = this.getCurrentTextBox(maySetHighlight);
+        const currentPlaybackMode = currentTextBox
+            ? this.getPlaybackMode(currentTextBox)
+            : RecordingMode.Sentence;
+        // The Advanced section's controls act on the box that has the cursor, so they are
+        // enabled only while there is a current box, which always has something to record.
+        // Clicking in an empty box leaves no current box, however much text other boxes have.
+        const cursorIsInRecordableBox = !!currentTextBox;
         let haveACurrentTextboxModeRecording =
             this.haveAudio && currentPlaybackMode === RecordingMode.TextBox;
         if (
@@ -4928,8 +5208,7 @@ export default class AudioRecording implements IAudioRecorder {
         // update uiState and rerender the React talking book tool controls
         this.uiState.haveACurrentTextboxModeRecording =
             haveACurrentTextboxModeRecording;
-        this.uiState.hasAudio = this.haveAudio;
-        this.uiState.hasRecordableDivs = hasRecordableDivs;
+        this.uiState.cursorIsInRecordableBox = cursorIsInRecordableBox;
         this.uiState.inShowPlaybackOrderMode = this.inShowPlaybackOrderMode;
         this.uiState.showingImageDescriptions = this.showingImageDescriptions;
         this.uiState.recordingMode = this.recordingMode;
@@ -4974,22 +5253,37 @@ export default class AudioRecording implements IAudioRecorder {
         },
     };
 
-    // KNOWN LIMITATION: doesRecordingExistForCurrentSelection() reads the CACHED Play-button
-    // status, not whether the element the import is about to write to actually has a recording. So
-    // when that status is out of date with respect to the current selection, the "replace this
-    // recording?" warning is skipped and an existing recording is replaced without the user being
-    // asked.
-    //
-    // Settling the selection before this point does not help: the cached value is stale whenever
-    // it is read, whatever the selection is. Fixing it properly means asking the server about the
-    // element being written to.
-    public handleImportRecordingClick(): void {
-        if (this.doesRecordingExistForCurrentSelection()) {
+    // Whether to ask before importing is decided by asking the server about the element that the
+    // import will write to, not from the Play button's status: that status is updated only once
+    // the server answers for the element just selected, so for a moment after the user moves to
+    // another text box it still describes the box they left.
+    public async handleImportRecordingClick(): Promise<void> {
+        if (await this.doesImportTargetHaveRecordingAsync()) {
             getWorkspaceBundleExports().showConfirmDialog(
                 this.confirmReplaceProps,
             );
         } else {
             this.importRecordingAsync();
+        }
+    }
+
+    // Whether the element that importRecordingAsync will name its file after already has a
+    // recording. This does not use audioExistsForIdsAsync, which answers false when the request
+    // fails: here that would replace a recording without asking, so a failed request rejects
+    // and the import does not start.
+    // The page stays live while the server answers, so the user may move to another text box in
+    // the meantime; the answer counts only if the import would still write to the element it was
+    // asked about, and otherwise the server is asked about the new one.
+    private async doesImportTargetHaveRecordingAsync(): Promise<boolean> {
+        for (;;) {
+            await this.ensureHighlightIsOnTheCurrentPageAsync();
+            const targetId = this.getCurrentAudioSentence()?.id;
+            if (!targetId) return false;
+            const response = await axios.get(
+                `${kAnyRecordingApiUrl}${targetId}`,
+            );
+            if (this.getCurrentAudioSentence()?.id === targetId)
+                return doesNarrationExist(response);
         }
     }
 

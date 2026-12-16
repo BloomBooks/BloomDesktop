@@ -43,6 +43,7 @@ import {
     type IEpubPreviewTextPlacement,
 } from "../helpers/epubPublish";
 import { setUiStateViaApi } from "../helpers/uiLanguage";
+import { slowed } from "../fixtures/slowMode";
 
 const SETTINGS: ICollectionSettings = {
     languages: ["en"],
@@ -72,7 +73,7 @@ test("in a book whose language is right to left, the ePUB preview's pages go fro
     bloomApp,
     step,
 }) => {
-    test.setTimeout(420000);
+    test.setTimeout(slowed(420000));
 
     // makeBookFromTemplate finds the template by its English title. Switching the UI language can
     // replace the shell page, so the page is read from bloomApp after it.
@@ -146,7 +147,7 @@ test("in a book whose language is right to left, the ePUB preview's pages go fro
             ).toBeGreaterThan(WORDS.length);
             await expect
                 .poll(() => getEpubPreviewPageAddress(reopened), {
-                    timeout: 30000,
+                    timeout: slowed(30000),
                     message:
                         "The preview should open on the ePUB's first page.",
                 })

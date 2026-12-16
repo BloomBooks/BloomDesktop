@@ -6,41 +6,13 @@
 // group's tabindex; a page whose groups have none plays them in document order.
 
 import { expect, type Locator, type Page } from "@playwright/test";
-import { getUiString } from "./api";
 import { editablePageFrame } from "./bookMaking";
-import { openAdvancedSection } from "./talkingBook";
-import { toolboxFrame } from "./toolbox";
-
-/** The two switches at the bottom of the Talking Book tool's Advanced section. */
-export type TalkingBookSwitch =
-    | "Show Playback Order"
-    | "Show Image Descriptions";
-
-/**
- * The check box behind one of the Talking Book tool's switches. The switches have no id; each is
- * the check box in the label that shows its localized name.
- */
-async function talkingBookSwitch(
-    page: Page,
-    which: TalkingBookSwitch,
-): Promise<Locator> {
-    const name =
-        which === "Show Playback Order"
-            ? await getUiString(
-                  page,
-                  "EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder",
-                  "Show playback order buttons",
-              )
-            : await getUiString(
-                  page,
-                  "EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions",
-                  "Show image descriptions",
-              );
-    return toolboxFrame(page)
-        .locator("label")
-        .filter({ hasText: name })
-        .locator('input[type="checkbox"]');
-}
+import {
+    openAdvancedSection,
+    talkingBookSwitch,
+    type TalkingBookSwitch,
+} from "./talkingBook";
+import { slowed } from "../fixtures/slowMode";
 
 /** Whether one of the Talking Book tool's switches is on. Opens the Advanced section first. */
 export async function isTalkingBookSwitchOn(
@@ -69,14 +41,14 @@ export async function showPlaybackOrderButtons(
     await expect(
         input,
         'Clicking "Show playback order buttons" did not turn it on.',
-    ).toBeChecked({ timeout: 30000 });
+    ).toBeChecked({ timeout: slowed(30000) });
     await expect(
         editablePageFrame(page).locator(
             ".bloom-playbackOrderControlsContainer .playbackOrderNumber",
         ),
         `After "Show playback order buttons" was turned on, the page should show the playback ` +
             `order of its ${expectedGroups} text box groups.`,
-    ).toHaveCount(expectedGroups, { timeout: 30000 });
+    ).toHaveCount(expectedGroups, { timeout: slowed(30000) });
 }
 
 /**
@@ -95,13 +67,13 @@ export async function hidePlaybackOrderButtons(page: Page): Promise<void> {
     await expect(
         input,
         'Clicking "Show playback order buttons" did not turn it off.',
-    ).not.toBeChecked({ timeout: 30000 });
+    ).not.toBeChecked({ timeout: slowed(30000) });
     await expect(
         editablePageFrame(page).locator(
             ".bloom-playbackOrderControlsContainer",
         ),
         'After "Show playback order buttons" was turned off, the page should show no playback order.',
-    ).toHaveCount(0, { timeout: 30000 });
+    ).toHaveCount(0, { timeout: slowed(30000) });
 }
 
 /** The playback order controls Bloom put at the top of the group that `groupSelector` picks. */
@@ -125,7 +97,7 @@ export async function getPlaybackOrderNumber(
     await expect(
         shown,
         `The group "${groupSelector}" shows no playback order number.`,
-    ).toHaveCount(1, { timeout: 30000 });
+    ).toHaveCount(1, { timeout: slowed(30000) });
     await expect(shown).toBeVisible();
     const text = (await shown.innerText()).trim();
     const value = Number(text);
@@ -155,7 +127,7 @@ export async function clickPlaybackOrderButton(
     await expect(
         buttons,
         `The group "${groupSelector}" should show a - and a + playback order button.`,
-    ).toHaveCount(2, { timeout: 30000 });
+    ).toHaveCount(2, { timeout: slowed(30000) });
     const button = which === "later" ? buttons.nth(1) : buttons.nth(0);
     await expect(
         button,
@@ -164,7 +136,7 @@ export async function clickPlaybackOrderButton(
     await button.click();
     await expect
         .poll(() => getPlaybackOrderNumber(page, groupSelector), {
-            timeout: 30000,
+            timeout: slowed(30000),
             message: `After its playback order "${which === "later" ? "+" : "-"}" button was clicked, the group "${groupSelector}" should be number ${after}.`,
         })
         .toBe(after);

@@ -70,8 +70,7 @@ test.describe("cropped inline image", () => {
             IMAGE_WIDTH + GAP,
             IMAGE_WIDTH + GAP,
         ]);
-        // What shows ends at 140, and the wrapper's 0.5em bottom margin takes it to 148, so
-        // the line at 140 is still indented. Below that, full width again. The whole picture
+        // What shows ends at 140, and below it the text is full width again. The whole picture
         // would reach down to 220, so these lines prove that the cut-away half takes up no
         // room.
         expect(leftEdgesAt(lines, [160, 180, 200])).toEqual([0, 0, 0]);

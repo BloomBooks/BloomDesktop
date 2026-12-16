@@ -23,6 +23,7 @@ import {
     restartWithCollectionSettings,
     showCollectionSettingsPage,
 } from "../helpers/collectionSettings";
+import { slowed } from "../fixtures/slowMode";
 
 const kLanguages = ["en"];
 
@@ -46,7 +47,7 @@ test("choosing a bookshelf on the Bloom Library page saves it and reopens the co
     await expect
         .poll(() => getCollectionSettingsList(page, "Bookshelf"), {
             message: "the Bookshelf list should show None and be enabled",
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toEqual({ shown: "None", enabled: true });
     expect(await getCollectionSettingsListChoices(page, "Bookshelf")).toEqual([
@@ -79,7 +80,7 @@ test("choosing a bookshelf on the Bloom Library page saves it and reopens the co
     await showCollectionSettingsPage(reopened, "Bloom Library");
     await expect
         .poll(() => getCollectionSettingsList(reopened, "Bookshelf"), {
-            timeout: 30000,
+            timeout: slowed(30000),
         })
         .toEqual({ shown: kTestBookshelves[0], enabled: true });
     await cancelCollectionSettings(reopened);

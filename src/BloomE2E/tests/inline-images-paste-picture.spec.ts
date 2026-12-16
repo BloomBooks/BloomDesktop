@@ -29,6 +29,7 @@ import {
     pastePictureIntoText,
     readSavedInlineImages,
 } from "../helpers/inlineImages";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "inline-images-paste-picture", languages: ["en"] },
@@ -51,7 +52,7 @@ const PICTURE = Path.resolve(
 test("pasting a picture into a text block adds it as an inline image, not as its path [Test Case ID 815]", async ({
     page,
 }) => {
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     await makeBookFromTemplate(page, "Basic Book");
     await typeInGroup(page, ".bookTitle", "en", BOOK_TITLE);
     await addPage(page, "Just Text");

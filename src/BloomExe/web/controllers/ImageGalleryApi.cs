@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Edit;
+using Bloom.FreezeDoctor;
 using Bloom.ImageProcessing;
 using Bloom.MiscUI;
 using Bloom.Utils;
@@ -34,7 +35,7 @@ namespace Bloom.web.controllers
         // Shared HttpClient for downloading remote images; reused to avoid socket exhaustion.
         private static readonly HttpClient s_httpClient = CreateHttpClient();
 
-        private static HttpClient CreateHttpClient()
+        internal static HttpClient CreateHttpClient()
         {
             var client = new HttpClient();
             // Some image hosts refuse requests that don't identify the client. In particular,
@@ -171,8 +172,8 @@ namespace Bloom.web.controllers
             data.TryGetValue("license", out string license);
             data.TryGetValue("licenseUrl", out string licenseUrl);
             data.TryGetValue("creator", out string galleryCreator);
-            // The image-gallery provider the picture came from ("pixabay", "openverse", a local
-            // collection slug, or "local-disk"). Analytics only.
+            // The image-gallery provider the picture came from ("pixabay", a local collection
+            // slug, or "local-disk"). Analytics only.
             data.TryGetValue("provider", out string provider);
             string sourceFilePath;
             string downloadedFilePath = null; // a temp file we must delete when done
@@ -245,6 +246,8 @@ namespace Bloom.web.controllers
                 return;
             }
 
+            // From here on Bloom reads the picture, so a freeze or death report can carry it.
+            using var pictureWork = FreezeDoctorSupport.WorkingOnPicture(sourceFilePath);
             TemporaryFolder conversionFolder = null;
             try
             {
@@ -260,23 +263,14 @@ namespace Bloom.web.controllers
                 if (convertedFilePath != null)
                     sourceFilePath = convertedFilePath;
 
-                // GIF files must be copied byte-for-byte to preserve animation.
-                // PalasoImage / ProcessAndSaveImageIntoFolder will strip the animation frames.
                 if (
                     Path.GetExtension(sourceFilePath)
                         .Equals(".gif", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    var baseName = Path.GetFileNameWithoutExtension(sourceFilePath);
-                    var destName = ImageUtils.GetUnusedFilename(
-                        View.Model.CurrentBook.FolderPath,
-                        baseName,
-                        ".gif",
-                        "gif"
-                    );
-                    RobustFile.Copy(
+                    var destName = ImageUtils.CopyGifIntoBookFolder(
                         sourceFilePath,
-                        Path.Combine(View.Model.CurrentBook.FolderPath, destName)
+                        View.Model.CurrentBook.FolderPath
                     );
                     TrackPictureChosenFromGallery(provider);
                     request.ReplyWithJson(
@@ -296,6 +290,26 @@ namespace Bloom.web.controllers
 
                 using (var palasoImage = PalasoImage.FromFileRobustly(sourceFilePath))
                 {
+                    // A JPEG that looks like line art gets the same JPEG Warning as Paste image
+                    // (BL-17237). The box is a WinForms dialog, so it must be shown on the UI thread.
+                    // A WebP that we converted to a JPEG above gets no box, since the box would
+                    // tell the person that the file they chose is a JPEG.
+                    if (
+                        convertedFilePath == null
+                        && (bool)
+                            View.Invoke(
+                                (Func<bool>)(
+                                    () =>
+                                        View.ShouldBailOutBecauseUserAgreedNotToUseJpeg(palasoImage)
+                                )
+                            )
+                    )
+                    {
+                        // The person cancelled the import, and the caller leaves the picture as it was.
+                        request.ReplyWithJson(new { cancelled = true });
+                        return;
+                    }
+
                     var info = PageEditingModel.ChangePicture(
                         View.Model.CurrentBook.FolderPath,
                         "",

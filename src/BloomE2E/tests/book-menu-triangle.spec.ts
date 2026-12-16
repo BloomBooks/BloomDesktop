@@ -16,6 +16,7 @@ import {
 } from "../helpers/collection";
 import { switchTab } from "../helpers/workspace";
 import type { Page } from "@playwright/test";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "book-menu-triangle", languages: ["en"] },
@@ -45,7 +46,7 @@ test("the selected book's triangle opens the same menu as a right-click [Test Ca
         // The collection learns a title when the book is saved, a moment after its page is left.
         await expect
             .poll(async () => (await bookTitles(page)).sort(), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "Sanity check: the collection should hold the two books just made",
             })
@@ -109,7 +110,7 @@ test("the selected book's triangle opens the same menu as a right-click [Test Ca
         );
         await expect
             .poll(async () => (await listEditableBooks(page)).length, {
-                timeout: 60000,
+                timeout: slowed(60000),
                 message:
                     "Duplicate Book, chosen from the triangle's menu, should add a book",
             })
@@ -125,7 +126,7 @@ test("the selected book's triangle opens the same menu as a right-click [Test Ca
         // Bloom selects the duplicate, so the triangle follows it there.
         await expect
             .poll(() => getBooksShowingMenuTriangle(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "the triangle should move to the duplicate, which Bloom selects",
             })

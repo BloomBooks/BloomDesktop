@@ -60,6 +60,7 @@ namespace Bloom.Book
         void Save();
 
         bool SaveForPageChanged(string pageId, SafeXmlElement modifiedPage);
+        string GetHtmlAsSaveWouldWriteIt();
         HtmlDom GetRelocatableCopyOfDom(bool withUpdatedStylesheets = true);
         HtmlDom MakeDomRelocatable(HtmlDom dom);
         string SaveHtml(HtmlDom bookDom);
@@ -203,10 +204,11 @@ namespace Bloom.Book
         ///   element geometry, and so on. They used to happen only when the user opened a page in
         ///   the Edit tab, so a book carried them on the pages someone had visited and nowhere
         ///   else. BookProcessor now applies them to every page off-screen when this level says
-        ///   the book is behind. See NeedsPageLayoutUpdate. The book's value is also set back to 0
+        ///   the book is behind. See NeedsPageLayoutUpdate. The book's value is also set to -1
         ///   whenever its pages' layout changes (BookProcessor.RecordPageLayoutChanged), because
         ///   the recorded measurements are relative to the page.
-        ///              0 = missing, or the layout has changed since: the pages need the update
+        ///             -1 = the layout has changed since the pages were updated: they need it again
+        ///              0 = missing: the pages need the update
         ///   Bloom 6.5: 1 = every page has been through it (BL-16852)
         ///   BUMP THIS whenever a change to the editing JavaScript means existing books need to be
         ///   put through it again. Deliberately NOT tied to the Bloom version: version numbers are
@@ -650,6 +652,22 @@ namespace Bloom.Book
             return RobustFile.Exists(PathToExistingHtml) && String.IsNullOrEmpty(ErrorMessagesHtml);
         }
 
+        private const string kGeneratorMeta = "Generator";
+        private const string kBloomFormatVersionMeta = "BloomFormatVersion";
+        private const string kFeatureRequirementMeta = "FeatureRequirement";
+
+        /// <summary>
+        /// The meta elements that Save() sets on the book as it writes it, so that the book in
+        /// memory need not have them, or have them up to date, until then.
+        /// </summary>
+        public static readonly string[] MetasStampedBySave =
+        {
+            kGeneratorMeta,
+            kBloomFormatVersionMeta,
+            kFeatureRequirementMeta,
+            BookProcessor.kPageLayoutUpdateLevelMeta,
+        };
+
         public void Save()
         {
             if (!String.IsNullOrEmpty(ErrorMessagesHtml))
@@ -662,7 +680,7 @@ namespace Bloom.Book
             );
 
             Dom.UpdateMetaElement(
-                "Generator",
+                kGeneratorMeta,
                 "Bloom " + ErrorReport.GetVersionForErrorReporting()
             );
             // We are about to write this book with our editing code, so it cannot honestly claim a
@@ -677,19 +695,19 @@ namespace Bloom.Book
             var formatVersion = GetBloomFormatVersionToWrite(BookInfo.FormatVersion);
             if (!Program.RunningUnitTests)
             {
-                Dom.UpdateMetaElement("BloomFormatVersion", formatVersion);
+                Dom.UpdateMetaElement(kBloomFormatVersionMeta, formatVersion);
             }
             BookInfo.FormatVersion = formatVersion;
 
             var requiredVersions = GetRequiredVersionsString(Dom);
             if (!string.IsNullOrEmpty(requiredVersions))
             {
-                Dom.UpdateMetaElement("FeatureRequirement", requiredVersions);
+                Dom.UpdateMetaElement(kFeatureRequirementMeta, requiredVersions);
             }
             else
             {
                 // Might be necessary if you duplicated a book, or modified a book such that it no longer needs this
-                Dom.RemoveMetaElement("FeatureRequirement");
+                Dom.RemoveMetaElement(kFeatureRequirementMeta);
             }
 
             try
@@ -1763,10 +1781,30 @@ namespace Bloom.Book
         {
             AssertIsAlreadyInitialized();
             string tempPath = GetNameForATempFileInStorageFolder();
-            MakeCssLinksAppropriateForStoredFile(dom);
-            SetBaseForRelativePaths(dom, String.Empty); // remove any dependency on this computer, and where files are on it.
+            PrepareDomForStoredFile(dom);
             //CopyXMatterStylesheetsIntoFolder
             return XmlHtmlConverter.SaveDOMAsHtml5(dom.RawDom, tempPath);
+        }
+
+        /// <summary>
+        /// The HTML that SaveHtml would write for the book as it is in memory now, made from a
+        /// copy so that Dom is left as it is. It differs from what Save() would write only in the
+        /// meta elements that Save() itself stamps on the book as it writes (MetasStampedBySave).
+        /// </summary>
+        public string GetHtmlAsSaveWouldWriteIt()
+        {
+            AssertIsAlreadyInitialized();
+            var copy = Dom.Clone();
+            PrepareDomForStoredFile(copy);
+            return XmlHtmlConverter.ConvertDomToHtml5(copy.RawDom);
+        }
+
+        // What SaveHtml does to a DOM before writing it: the stylesheet links a stored book has, and
+        // no dependency on this computer or where the book's files are on it.
+        private void PrepareDomForStoredFile(HtmlDom dom)
+        {
+            MakeCssLinksAppropriateForStoredFile(dom);
+            SetBaseForRelativePaths(dom, String.Empty);
         }
 
         /// <summary>
@@ -2871,6 +2909,20 @@ namespace Bloom.Book
         internal static string GetHelpLinkForFilePermissions()
         {
             return GetEncodedSeeWebPageString(kFileAccessPermissionHelpUrl);
+        }
+
+        /// <summary>
+        /// "See {0}." (localized), with {0} a link to the file permissions help page, for
+        /// StringWithOptionalLink: only the link is markup, and the text around it is not
+        /// HTML-encoded, because StringWithOptionalLink shows that text as it is.
+        /// </summary>
+        internal static string GetHelpLinkForFilePermissionsAsTextWithLink()
+        {
+            var url = kFileAccessPermissionHelpUrl;
+            return String.Format(
+                LocalizationManager.GetString("Common.SeeWebPage", "See {0}."),
+                $"<a href='{url}'>{url}</a>"
+            );
         }
 
         private static string EncodeAndJoinStringsForHtml(IEnumerable<string> unencodedStrings)
@@ -5143,10 +5195,12 @@ namespace Bloom.Book
 
             var hadLegacyCoverSetting =
                 BookInfo.AppearanceSettings.TryGetBooleanPropertyValue(
-                    "coverIsImage",
+                    AppearanceSettings.kLegacyCoverIsImageKey,
                     out var legacyCoverSettingValue
                 ) && legacyCoverSettingValue;
-            BookInfo.AppearanceSettings.Properties.Remove("coverIsImage");
+            BookInfo.AppearanceSettings.Properties.Remove(
+                AppearanceSettings.kLegacyCoverIsImageKey
+            );
 
             if (hadLegacyCoverSetting)
             {
