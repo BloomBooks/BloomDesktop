@@ -1,3 +1,9 @@
+// The game tabs of a game page, in the order the bar above the page shows them.
+export const startTabIndex = 0;
+export const correctTabIndex = 1;
+export const wrongTabIndex = 2;
+export const playTabIndex = 3;
+
 export enum GameType {
     Unknown,
     DragLetterToTarget,
@@ -8,7 +14,10 @@ export enum GameType {
     CheckboxQuiz,
 }
 
-export function getGameType(activityType: string, page: HTMLElement): GameType {
+export function getGameType(
+    activityType: string,
+    page: HTMLElement | null,
+): GameType {
     switch (activityType) {
         case "drag-letter-to-target":
             return GameType.DragLetterToTarget;
@@ -17,7 +26,7 @@ export function getGameType(activityType: string, page: HTMLElement): GameType {
         case "drag-image-to-target":
             return GameType.DragImageToTarget;
         case "simple-dom-choice":
-            if (page?.getElementsByClassName("wordThenChoices")?.length > 0) {
+            if (page?.querySelector(".wordThenChoices")) {
                 return GameType.ChooseImageFromWord;
             }
             return GameType.ChooseWordFromImage;
@@ -31,6 +40,14 @@ export function getGameType(activityType: string, page: HTMLElement): GameType {
 export function isPageBloomGame(page: HTMLElement): boolean {
     const activityType = page.getAttribute("data-activity") ?? "";
     return activityTypesForGames.indexOf(activityType) >= 0;
+}
+
+// True for a game page whose game is played by dragging, which shows the game tabs (Start,
+// Correct, Wrong, Play) in the bar of controls above the page.
+export function isDragGamePage(page: HTMLElement): boolean {
+    return (
+        page.getAttribute("data-tool-id") === "game" && isInDragActivity(page)
+    );
 }
 
 export function isInDragActivity(element: HTMLElement): boolean {

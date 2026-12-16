@@ -376,6 +376,8 @@ namespace Bloom
                     }
                 }
 
+                ReportStartupProblemIfAnE2eTestAsked();
+
 #if DEBUG
                 if (args.Length > 0)
                 {
@@ -1583,9 +1585,11 @@ namespace Bloom
         /// <summary>
         /// The command-line options this Bloom was started with that a copy it starts of itself
         /// (RestartBloom) must be given again, or "" when there are none. An ordinary Bloom has
-        /// none. An automation run (an agent's or a test's Bloom) keeps what makes its session its
-        /// own: without these, the copy that finishes a collection rename would use the shared user
-        /// settings, take the developer's foreground, and collide with the developer's own Bloom.
+        /// none. A Bloom given --user-settings-folder always keeps it, so the copy reads the same
+        /// user.config and registration rather than the user's own. An automation run (an agent's
+        /// or a test's Bloom) also keeps the rest of what makes its session its own: without
+        /// these, the copy that finishes a collection rename would take the developer's foreground
+        /// and collide with the developer's own Bloom.
         /// Only an e2e run also keeps --vite-port and its e2e options: a Bloom from ./go.sh, which
         /// has --automation but not --e2e, has a launcher that stops its Vite server when it exits,
         /// so a copy given --vite-port would load nothing. --launcher-port is never forwarded, for
@@ -1593,17 +1597,18 @@ namespace Bloom
         /// </summary>
         internal static string StartupArgumentsToForward()
         {
-            if (!StartupAutomation && !RunningE2eTests)
-                return "";
             var forwarded = new List<string>();
+            var settingsFolderArgument = BloomSettingsProvider.CommandLineArgumentsForChildBloom;
+            if (settingsFolderArgument != "")
+                forwarded.Add(settingsFolderArgument);
+            if (!StartupAutomation && !RunningE2eTests)
+                return string.Join(" ", forwarded);
             if (StartupAutomation)
                 forwarded.Add("--automation");
             if (StartupDontDisturb)
                 forwarded.Add("--dont-disturb");
             if (StartupLabel != null)
                 forwarded.Add("--label " + QuoteArgument(StartupLabel));
-            if (StartupUserSettingsFolder != null)
-                forwarded.Add("--user-settings-folder " + QuoteArgument(StartupUserSettingsFolder));
             if (RunningE2eTests)
             {
                 forwarded.Add("--e2e");
@@ -2408,7 +2413,11 @@ namespace Bloom
                     server?.ApiHandler.HasProjectLevelHandlers != true,
                     "ProjectContext.Dispose should already have removed the failed project's API endpoint handlers (BL-16678)"
                 );
-                ProjectContext.ReleaseApplicationLevelProjectState(server);
+                ProjectContext.ReleaseApplicationLevelProjectState(
+                    server,
+                    _applicationContainer?.BookSelection,
+                    _applicationContainer?.BookRenamedEvent
+                );
             }
             catch (Exception e)
             {
@@ -2771,16 +2780,14 @@ namespace Bloom
                 // If the user has not set the interface language, try to use the system language if we can.
                 // (See http://issues.bloomlibrary.org/youtrack/issue/BL-4393.)
                 var desiredLanguage = GetDesiredUiLanguage(installedStringFileFolder);
-                lm = LocalizationManagerWinforms.Create(
+                lm = CreateLocalizationManager(
                     desiredLanguage,
                     "Bloom",
                     "Bloom",
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
+                    productVersion,
                     //the parameters that follow are namespace beginnings:
-                    new string[] { "Bloom" }
+                    "Bloom"
                 );
 
                 //We had a case where someone translated stuff into another language, and sent in their tmx. But their tmx had soaked up a bunch of string
@@ -2801,37 +2808,31 @@ namespace Bloom
 
                 SIL.Localizer.Default = new L10NSharpLocalizer();
 
-                LocalizationManagerWinforms.Create(
+                CreateLocalizationManager(
                     uiLanguage,
                     "Palaso",
                     "Palaso", /*review: this is just bloom's version*/
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "SIL" }
+                    productVersion,
+                    "SIL"
                 );
 
-                LocalizationManagerWinforms.Create(
+                CreateLocalizationManager(
                     uiLanguage,
                     "BloomMediumPriority",
                     "BloomMediumPriority",
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "Bloom" }
+                    productVersion,
+                    "Bloom"
                 );
 
-                LocalizationManagerWinforms.Create(
+                CreateLocalizationManager(
                     uiLanguage,
                     "BloomLowPriority",
                     "BloomLowPriority",
-                    productVersion,
                     installedStringFileFolder,
-                    "SIL/Bloom",
-                    Resources.BloomIcon,
-                    new string[] { "Bloom" }
+                    productVersion,
+                    "Bloom"
                 );
 
                 Settings.Default.UserInterfaceLanguage = LocalizationManager.UILanguageId;
@@ -2881,6 +2882,59 @@ namespace Bloom
                 //otherwise, we don't know what caused it.
                 throw;
             }
+        }
+
+        /// <summary>
+        /// Create the L10NSharp localization manager appId (or get it, when it exists) in the UI
+        /// language uiLanguageId. Every Bloom of a user shares the folder where L10NSharp keeps its
+        /// writable .xlf files (%LOCALAPPDATA%\SIL\Bloom\localizations), and another Bloom may be
+        /// rewriting one of them for a moment, since several may run at once (--automation, as the
+        /// e2e tests do). So this waits for the file rather than failing to start. (BL-17383)
+        /// A try that failed registered no manager, so trying again is safe.
+        /// </summary>
+        private static ILocalizationManager CreateLocalizationManager(
+            string uiLanguageId,
+            string appId,
+            string appName,
+            string installedStringFileFolder,
+            string productVersion,
+            params string[] namespaceBeginnings
+        )
+        {
+            return RobustFileIO.RetryWhileFileInUse(
+                () =>
+                    LocalizationManagerWinforms.Create(
+                        uiLanguageId,
+                        appId,
+                        appName,
+                        productVersion,
+                        installedStringFileFolder,
+                        "SIL/Bloom",
+                        Resources.BloomIcon,
+                        namespaceBeginnings
+                    ),
+                TimeSpan.FromSeconds(10),
+                $"the {appId} localization files",
+                IsLocalizationFileInUseError
+            );
+        }
+
+        /// <summary>
+        /// True if e, which LocalizationManagerWinforms.Create threw, may mean that a localization
+        /// file was in use. L10NSharp wraps a failed read in an error of its own, and replaces a
+        /// failed save with a new IOException that keeps only the original message, so that one
+        /// is recognized by how L10NSharp's XliffLocalizedStringCache starts its message.
+        /// </summary>
+        public static bool IsLocalizationFileInUseError(Exception e)
+        {
+            return RobustFileIO.IsOrWrapsFileInUseError(e)
+                || (
+                    e is IOException
+                    && e.Message.StartsWith(
+                        "Failed to save localization changes",
+                        StringComparison.Ordinal
+                    )
+                );
         }
 
         /// <summary>
@@ -3502,6 +3556,30 @@ Anyone looking specifically at our issue tracking system can read what you sent 
         // dialog nobody can dismiss and hanging the whole run. See NonFatalProblem.Report,
         // FatalExceptionHandler, and BloomAssertListener (which does the same for Debug.Assert).
         public static bool RunningE2eTests { get; set; }
+
+        /// <summary>The variable that <see cref="ReportStartupProblemIfAnE2eTestAsked"/> reads.</summary>
+        private const string kReportStartupProblemVariable = "BLOOM_E2E_REPORT_STARTUP_PROBLEM";
+
+        /// <summary>
+        /// Under --e2e, reports a problem that a person would see as a dialog when the test that
+        /// launched Bloom set <see cref="kReportStartupProblemVariable"/> to 1, so that the e2e
+        /// fixture's startup check can be tested (would-be-dialog-startup.spec.ts). Bloom reads the
+        /// variable only under --e2e, so nothing in a user's environment can make it report one.
+        /// </summary>
+        private static void ReportStartupProblemIfAnE2eTestAsked()
+        {
+            if (
+                !RunningE2eTests
+                || Environment.GetEnvironmentVariable(kReportStartupProblemVariable) != "1"
+            )
+                return;
+            NonFatalProblem.Report(
+                ModalIf.All,
+                PassiveIf.None,
+                "Test of a problem reported while Bloom starts.",
+                skipSentryReport: true
+            );
+        }
 
         // Show UI for development and testing which isn't shown to the user.
         // e.g. the gfx/wv2 labels and the experimental feature checkbox for wv2.

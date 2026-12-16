@@ -292,9 +292,15 @@ function useApiDataInternal<T>(
 ): T {
     const [value, setValue] = useState<T>(defaultValue);
     useEffect(() => {
+        // Requests can be answered out of order, so an answer to a query this hook no longer
+        // makes (another url, or an earlier generation) must not replace the current one.
+        let isCancelled = false;
         get(urlSuffix, (c) => {
-            setValue(c.data);
+            if (!isCancelled) setValue(c.data);
         });
+        return () => {
+            isCancelled = true;
+        };
     }, [generation, urlSuffix]);
     return value;
 }
@@ -327,9 +333,16 @@ export function useWatchApiObject<T>(
     eventId: string,
 ): T {
     const [val, setVal] = useState<T>(defaultValue);
+    // Each request and each websocket message takes the next number. An answer is used only if
+    // nothing has taken a number since its request went out: an answer and a websocket message
+    // can reach the page in either order, so an answer that left Bloom before the event must not
+    // replace the value that the event brought.
+    const latestSource = React.useRef(0);
 
     const refreshFromApi = React.useCallback(() => {
+        const thisRequest = ++latestSource.current;
         get(urlSuffix, (result) => {
+            if (thisRequest !== latestSource.current) return;
             if (typeof result.data === "string") {
                 setVal(JSON.parse(result.data) as T);
             } else {
@@ -345,6 +358,7 @@ export function useWatchApiObject<T>(
     }, [refreshFromApi, JSON.stringify(defaultValue)]);
 
     useSubscribeToWebSocketForObject<T>(clientContext, eventId, (message) => {
+        latestSource.current++;
         setVal(message);
     });
 
@@ -534,15 +548,22 @@ function useApiStringStateInternal<T>(
     ) => T,
 ): [string, T] {
     const [value, setValue] = useState(defaultValue);
+    // The answer to the first query can come after the caller has set a value (a user who
+    // clicks while Bloom is busy). That answer is older than the caller's value, so it must
+    // not replace it.
+    const callerHasSetValue = React.useRef(false);
     useEffect(() => {
         if (!conditional || conditional()) {
             getString(urlSuffix, (c) => {
-                setValue(c);
+                if (!callerHasSetValue.current) setValue(c);
             });
         }
     }, []);
 
-    const setterWrapperFunction = generateSetStateWrapper(setValue);
+    const setterWrapperFunction = generateSetStateWrapper((newValue) => {
+        callerHasSetValue.current = true;
+        setValue(newValue);
+    });
     return [value, setterWrapperFunction];
 }
 
@@ -605,10 +626,13 @@ export function postString(
     );
 }
 
-export function postBoolean(urlSuffix: string, value: boolean) {
+export function postBoolean(
+    urlSuffix: string,
+    value: boolean,
+): Promise<void | AxiosResponse> {
     const data = adjustFalsyData(value);
     const url = getBloomApiPrefix() + urlSuffix;
-    wrapAxios(
+    return wrapAxios(
         axios.post(url, data, {
             headers: {
                 "Content-Type": "application/json",
@@ -821,8 +845,8 @@ export function trackEvent(
 // a book, so it is worthless if the routes disagree about the words -- hence one spelling of them
 // per side rather than one per call site.
 //
-// source: where the picture came from -- an image-gallery provider id ("pixabay", "openverse", a
-// local collection slug), "local-disk", "clipboard", or "ai-editor".
+// source: where the picture came from -- an image-gallery provider id ("pixabay", a local
+// collection slug), "local-disk", "clipboard", or "ai-editor".
 //
 // BookId is filled in by the analytics/track endpoint, which has the selected book. Branding needs
 // no property: every event already carries "BrandingProjectName" (see AnalyticsApi).

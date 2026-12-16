@@ -9,10 +9,6 @@
 // (handlePageEditing in pageEditingMarkup.ts), and that pass is where the caret could jump. So each
 // step types something that changes which words are marked, waits for the marks to change, and
 // only then reads where the caret is.
-//
-// One test, because the setup dialog is saved: a save costs the next test in the same file its
-// shell document ("Saving the reader settings costs the next test in the file its shell document"
-// in AUTOMATION-DEBT.md).
 
 import type { Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
@@ -39,6 +35,7 @@ import {
     waitForReaderToolToRestore,
 } from "../helpers/readerTools";
 import { watchForScriptErrors } from "../helpers/scriptErrors";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "decodable-hyphen-letter", languages: ["en"] },
@@ -66,7 +63,7 @@ async function expectMarkedNotDecodable(
 ): Promise<void> {
     await expect
         .poll(async () => getWordsMarkedNotDecodable(page), {
-            timeout: 15000,
+            timeout: slowed(15000),
             message,
         })
         .toEqual([...words].sort());

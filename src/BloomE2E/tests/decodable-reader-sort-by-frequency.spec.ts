@@ -5,10 +5,6 @@
 // The counts come from the files in the Sample Texts folder, not from the book. The panel lists a
 // stage's words and its sight words together; sorted by frequency, the most frequent come first,
 // and words that occur equally often are in alphabetical order.
-//
-// One test, because it saves the setup dialog: a save costs the next test in the same file its
-// shell document ("Saving the reader settings costs the next test in the file its shell document"
-// in AUTOMATION-DEBT.md).
 
 import { expect, test } from "../fixtures/bloomTest";
 import {
@@ -31,6 +27,7 @@ import {
     getDecodableStageWords,
     setReaderPhase,
 } from "../helpers/readerTools";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "reader-word-frequency", languages: ["en"] },
@@ -115,7 +112,7 @@ test("sorting by frequency orders a stage's words by how often the sample texts 
         await clickDecodableSortButton(page, "alphabetic");
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 30000,
+                timeout: slowed(30000),
                 message:
                     "At stage 1 the panel should list the sample-text words that need only a, e " +
                     "and r, the typed word, and the stage's sight words, and not dog.",
@@ -127,7 +124,7 @@ test("sorting by frequency orders a stage's words by how often the sample texts 
         await clickDecodableSortButton(page, "by-frequency");
         await expect
             .poll(async () => getDecodableStageWords(page), {
-                timeout: 15000,
+                timeout: slowed(15000),
                 message:
                     "Sorted by frequency, the words should come most frequent first, counting " +
                     "every sample text but not the book, and a capitalized word and one with " +

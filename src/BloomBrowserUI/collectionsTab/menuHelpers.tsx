@@ -14,6 +14,7 @@ export interface MenuItemSpec {
     // One of these two must be provided. If both are, onClick is used and command is ignored.
     // If only command is provided, the click action is to call handleBookCommand with that argument,
     // which invokes the corresponding API call to C# code.
+    // Either way, the click closes the menu first (except for a checkbox item).
     command?: string;
     onClick?: React.MouseEventHandler<HTMLElement>;
     hide?: () => boolean; // if not provided, always show
@@ -118,8 +119,12 @@ export const makeMenuItems = (
                     bookId,
                 );
             };
-            if (spec.onClick) {
-                clickAction = spec.onClick;
+            const onClick = spec.onClick;
+            if (onClick) {
+                clickAction = (event) => {
+                    close();
+                    onClick(event);
+                };
             }
             return (
                 <LocalizableMenuItem

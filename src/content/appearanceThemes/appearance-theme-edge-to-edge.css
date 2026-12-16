@@ -76,6 +76,11 @@ Page-number visibility comes from appearance.json, not from this theme file. */
     --pageNumber-outline-color: white;
     --pageNumber-extra-height: 0mm !important; /* we put the page number on top of the image so we don't need a margin boost */
 }
+.Cm13Landscape.numberedPage {
+    /* As for the Ebook and Device sizes above: the number goes over the content, so this takes
+       back the extra height that the default theme gives this size. */
+    --pageNumber-extra-height: 0mm !important;
+}
 .Ebook2x3Portrait.numberedPage,
 .Device16x9Portrait.numberedPage {
     /* this rule will apply more generally than we'd prefer, but the common situation we're improving here
@@ -133,38 +138,4 @@ Page-number visibility comes from appearance.json, not from this theme file. */
     /* The default theme gives the larger page sizes (A4, Letter, ...) a gutter, which is padding
        on the inside edge, and would keep pictures from reaching the spine (BL-17025). */
     --page-gutter: 0mm;
-}
-.numberedPage:not(.bloom-interactive-page) {
-    /* Keep the format button clear of the page-number badge in lower-left text layouts. */
-    --formatButton-pageNumber-dodge: 20px;
-}
-
-.Ebook2x3Portrait.numberedPage:not(.bloom-interactive-page),
-.Device16x9Portrait.numberedPage:not(.bloom-interactive-page) {
-    /* Portrait Ebook/Device pages leave the page number centered (the default for these
-       page sizes) and reserve 12mm below the text box for it (--pageNumber-extra-height
-       above), so the number sits below the text box wherever it is placed horizontally
-       and the button need not move (BL-14901) */
-    --formatButton-pageNumber-dodge: 0px;
-}
-.Ebook7x5Landscape.numberedPage:not(.bloom-interactive-page),
-.Device16x9Landscape.numberedPage:not(.bloom-interactive-page) {
-    /* how far the format button moves to clear this theme's page number when the user's
-       Page Numbers setting forces the number to the bottom left; editMode.less applies
-       it in that situation whatever the rules below decide (BL-14901) */
-    --formatButton-pageNumber-dodge-when-forced-left: 20px;
-}
-.Ebook7x5Landscape.numberedPage.pictureOnRight.pictureOnRight,
-.Device16x9Landscape.numberedPage.pictureOnRight.pictureOnRight {
-    /* On these pages the page number moves to the right side (rule above),
-       so the format button has nothing to dodge (BL-14901) */
-    --formatButton-pageNumber-dodge: 0px;
-}
-.bloom-fullBleed .numberedPage:not(.bloom-interactive-page) {
-    /* With full bleed, text keeps the standard page margin from the cut line (the
-       --fullBleed-textBoxInset-* rule above), and the page number sits in that margin below
-       the text box, as in the Default theme, so the format button has nothing to dodge.
-       This comes after the rules above so it wins over them at equal specificity. */
-    --formatButton-pageNumber-dodge: 0px;
-    --formatButton-pageNumber-dodge-when-forced-left: 0px;
 }

@@ -15,12 +15,13 @@ import "../../lib/jquery.i18n.custom";
 import { splitPane } from "../../lib/split-pane/split-pane";
 import { kCanvasToolId } from "../toolbox/toolIds";
 import {
+    getWorkspaceBundleExports,
     isLiveEditTabPage,
-    updateAbovePageControls,
-} from "./AbovePageControls";
-import { getWorkspaceBundleExports } from "./workspaceFrames";
-import { isInDragActivity } from "../toolbox/games/GameInfo";
+} from "./workspaceFrames";
+import { isDragGamePage } from "../toolbox/games/GameInfo";
 import { AttachNewTable } from "./tableEditing";
+import { isInChangeLayoutMode } from "../undo/undoKeys";
+import { localizePageUi } from "./localizePageUi";
 
 $(() => {
     splitPane($("div.split-pane"));
@@ -50,33 +51,27 @@ export function setupOrigami() {
             const bloomPage = document.getElementsByClassName(
                 "bloom-page",
             )[0] as HTMLElement | undefined;
+            // A page saved in Change Layout mode loads in it: a new Custom page starts that way.
+            const loadsInChangeLayoutMode = isInChangeLayoutMode(document);
             // Off-screen (pages loaded to process them) there are no controls and no toolbox.
+            // The bar keeps the mode, and the toolbox follows the bar.
             if (bloomPage && isLiveEditTabPage()) {
-                const showChangeLayoutModeControls = customPages.length > 0;
-                const isChangeLayoutMode = $(".marginBox").hasClass(
-                    "origami-layout-mode",
-                );
-                updateAbovePageControls({
-                    isDragGamePage:
-                        bloomPage?.getAttribute("data-tool-id") === "game" &&
-                        isInDragActivity(bloomPage),
-
-                    showChangeLayoutModeToggle: showChangeLayoutModeControls,
-                    isChangeLayoutMode,
-                    onChangeLayoutModeToggle: handleChangeLayoutModeToggle,
+                getWorkspaceBundleExports().updateAbovePageControls({
+                    isDragGamePage: isDragGamePage(bloomPage),
+                    showChangeLayoutModeToggle: customPages.length > 0,
+                    isChangeLayoutMode: loadsInChangeLayoutMode,
                 });
-                getWorkspaceBundleExports().setToolboxEnabled(
-                    !isChangeLayoutMode,
-                );
             }
             // I'm not clear why the rest of this needs to wait until we have
             // the feature results, but none of the controls shows up if we leave it all
             // outside the bloomApi functions.
-            if ($(".customPage .marginBox.origami-layout-mode").length) {
+            if (loadsInChangeLayoutMode) {
                 setupLayoutMode();
             }
 
-            $(".customPage").find("*[data-i18n]").localize();
+            for (const customPage of Array.from(customPages)) {
+                localizePageUi(customPage as HTMLElement);
+            }
         },
     );
 }
@@ -188,9 +183,17 @@ function doesSplitPaneComponentNeedTextBoxIdentifier(spci: JQuery) {
     return !spci.find(`${bloomContainerClasses} .selector-links`).length;
 }
 
-function changeLayoutModeToggleClickHandler() {
+/**
+ * Turn Change Layout mode on or off, as the switch in the bar above the page asks. Called by the
+ * bar, through the page frame's exports; the bar keeps track of the mode and of the toolbox itself.
+ * Does nothing if the page is already in that mode.
+ */
+export function setChangeLayoutMode(on: boolean): void {
     const marginBox = $(".marginBox");
-    if (!marginBox.hasClass("origami-layout-mode")) {
+    if (marginBox.hasClass("origami-layout-mode") === on) {
+        return;
+    }
+    if (on) {
         marginBox.addClass("origami-layout-mode");
         setupLayoutMode();
         // Remove any left over formatButton from normal edit mode
@@ -209,23 +212,9 @@ function changeLayoutModeToggleClickHandler() {
         marginBox.removeClass("origami-layout-mode");
         marginBox.find(".textBox-identifier, .table-identifier").remove();
         origamiUndoStack.length = origamiUndoIndex = 0;
-        // delay further processing to avoid messing up the Change Layout mode toggle transition
-        // 400ms CSS toggle transition + 50ms extra to give it time to finish up.
-        const toggleTransitionLength = 450;
-        setTimeout(() => {
-            $("html").off("keydown.origami");
-            void saveChangesAndRethinkPage();
-        }, toggleTransitionLength);
+        $("html").off("keydown.origami");
+        void saveChangesAndRethinkPage();
     }
-}
-
-function handleChangeLayoutModeToggle() {
-    changeLayoutModeToggleClickHandler();
-    const isChangeLayoutMode = $(".marginBox").hasClass("origami-layout-mode");
-    updateAbovePageControls({
-        isChangeLayoutMode,
-    });
-    getWorkspaceBundleExports().setToolboxEnabled(!isChangeLayoutMode);
 }
 
 function GetTextBoxPropertiesDialog() {

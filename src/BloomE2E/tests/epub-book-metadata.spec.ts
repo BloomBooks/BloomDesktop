@@ -51,6 +51,7 @@ import {
     getForegroundWindow,
 } from "../helpers/nativeDialogs";
 import { closePublishProgressDialog } from "../helpers/publish";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: {
@@ -74,13 +75,17 @@ const TYPED = {
 };
 
 /**
- * Two top-level Thema subjects, by code and label (ThemaData.json), in the order Bloom keeps them:
- * by code. The test ticks them in the other order. Only top-level subjects can be reached in the
- * chooser for now (BL-17241).
+ * Two Thema subjects, by code, label and the labels of the subjects above it (ThemaData.json), in
+ * the order Bloom keeps them: by code. The test ticks them in the other order. One is under another
+ * subject, so the test has to expand the tree to reach it.
  */
 const SUBJECTS = [
-    { code: "A", label: "The Arts" },
-    { code: "F", label: "Fiction & Related items" },
+    { code: "A", label: "The Arts", parents: [] },
+    {
+        code: "FC",
+        label: "Biographical fiction",
+        parents: ["Fiction & Related items"],
+    },
 ];
 
 test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test Case ID 254]", async ({
@@ -93,7 +98,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
         "Save As takes the foreground, so this runs only where Bloom may take the foreground: on " +
             "CI, or with BLOOM_E2E_DONT_DISTURB=0.",
     );
-    test.setTimeout(300000);
+    test.setTimeout(slowed(300000));
     let contentPageCount = 0;
 
     await step(
@@ -153,7 +158,10 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                 await field.fill(text);
             }
             for (const subject of [...SUBJECTS].reverse())
-                await chooseBookMetadataSubject(page, subject.label);
+                await chooseBookMetadataSubject(page, [
+                    ...subject.parents,
+                    subject.label,
+                ]);
             // Close the tree of subjects, which covers the rows below it, by clicking outside it.
             await page
                 .locator(".bookMetadataDialog .MuiDialogTitle-root")
@@ -196,7 +204,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
             await clickBookMetadataOk(page);
             await expect
                 .poll(() => getBookMetadataValue(page, "a11yFeatures"), {
-                    timeout: 15000,
+                    timeout: slowed(15000),
                     message: "Bloom never saved what Book Metadata held.",
                 })
                 .not.toBe("");
@@ -243,7 +251,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
             await expect(
                 save,
                 "The ePUB screen's Save... button should be enabled.",
-            ).toBeEnabled({ timeout: 180000 });
+            ).toBeEnabled({ timeout: slowed(180000) });
             const foregroundBefore = await getForegroundWindow();
             const saved = page.waitForResponse(
                 (response) =>
@@ -251,13 +259,13 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                     new URL(response.url()).pathname.endsWith(
                         "/publish/epub/save",
                     ),
-                { timeout: 180000 },
+                { timeout: slowed(180000) },
             );
             await save.click();
             await answerSaveAsDialog(
                 bloomApp.bloomPid,
                 epubPath,
-                60000,
+                slowed(60000),
                 foregroundBefore,
             );
             expect(
@@ -281,7 +289,7 @@ test("every value of the Book Metadata dialog is in the ePUB's content.opf [Test
                             return false;
                         }
                     },
-                    { timeout: 120000 },
+                    { timeout: slowed(120000) },
                 )
                 .toBe(true)
                 .catch(() => {

@@ -4,9 +4,12 @@ import { beginInitializeDecodableReaderTool } from "../readerTools";
 import { getTheOneReaderToolsModel, MarkupType } from "../readerToolsModel";
 import { removeReaderMarkup } from "../removeReaderMarkup";
 import { get } from "../../../../utils/bloomApi";
-import { isReaderToolEnabledOnCurrentPage } from "../readerToolPageState";
+import {
+    isBookAReader,
+    reconcilePageWithBookReaderKinds,
+} from "../bookReaderKinds";
 import { isLongPressEvaluating, IToolboxSettings } from "../../toolbox";
-import { updateMarkupAfterUndoOrRedo } from "../../pageEditingMarkup";
+import { updateMarkupAfterEditorAction } from "../../pageEditingMarkup";
 import StyleEditor from "../../../StyleEditor/StyleEditor";
 
 // This class renders the DecodableReaderToolControls React component
@@ -33,7 +36,8 @@ export class DecodableReaderTool extends ToolboxToolReactAdaptor {
     }
     public newPageReady(): void {
         const model = getTheOneReaderToolsModel();
-        model.setMarkupType(isReaderToolEnabledOnCurrentPage(false) ? 1 : 0);
+        reconcilePageWithBookReaderKinds(model.levelNumber, model.stageNumber);
+        model.setMarkupType(isBookAReader(false) ? 1 : 0);
         model.updateControlContents();
         // usually updateMarkup will do this, unless we are coming from showTool
         model.doMarkup();
@@ -57,7 +61,6 @@ export class DecodableReaderTool extends ToolboxToolReactAdaptor {
     public showTool() {
         // change markup based on visible options
         getTheOneReaderToolsModel().setCkEditorLoaded(); // we don't call showTool until it is.
-        // Toggle render is handled in newPageReady(), where page reader classes are settled.
     }
     /** Restores the stage (and sort order) this book was last using; see ITool. */
     public beginRestoreSettings(settings: IToolboxSettings): Promise<void> {
@@ -195,7 +198,7 @@ export class DecodableReaderTool extends ToolboxToolReactAdaptor {
                     // Both of those restore a saved innerHTML, which replaces the text
                     // nodes our highlights are painted over, so the markup has to be
                     // redone before they can paint anything again (BL-16558).
-                    updateMarkupAfterUndoOrRedo();
+                    updateMarkupAfterEditorAction();
                     return false;
                 }
             }

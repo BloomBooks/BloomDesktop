@@ -119,7 +119,7 @@ public class ZombieEnderTests
     public void End_ProcessAlreadyGone_AlreadyGone()
     {
         // A pid that no longer exists is the outcome we wanted, however it came about.
-        var outcome = ZombieEnder.End(999_999_9, DateTime.Now);
+        var outcome = ZombieEnder.End(new ProcessIdentity(999_999_9, DateTime.Now));
 
         Assert.That(
             outcome,
@@ -143,12 +143,12 @@ public class ZombieEnderTests
 
         // Sanity check first: the id really is live, so a passing result cannot come from it being absent.
         Assert.That(
-            ProcessIdentity.IsStillTheSameProcess(thisProcess.Id, thisProcess.StartTime),
+            new ProcessIdentity(thisProcess.Id, thisProcess.StartTime).IsStillRunning(),
             Is.True,
             "sanity check: this process must be recognised as itself"
         );
 
-        var outcome = ZombieEnder.End(thisProcess.Id, notWhenItStarted);
+        var outcome = ZombieEnder.End(new ProcessIdentity(thisProcess.Id, notWhenItStarted));
 
         Assert.That(
             outcome,
@@ -156,7 +156,7 @@ public class ZombieEnderTests
             "an id that has been handed on is treated as gone, never as ours to end"
         );
         Assert.That(
-            ProcessIdentity.IsStillTheSameProcess(thisProcess.Id, thisProcess.StartTime),
+            new ProcessIdentity(thisProcess.Id, thisProcess.StartTime).IsStillRunning(),
             Is.True,
             "and the process that actually owns the id is untouched"
         );

@@ -28,7 +28,6 @@ export default [
             // other people's code, in some cases with small patches, but not stuff
             // we want to modify drastically to make lint happy
             "**/node_modules/**",
-            "**/Readium/**",
             "**/modified_libraries/**",
             // don't need to check stuff we output
             "**/dist/**",

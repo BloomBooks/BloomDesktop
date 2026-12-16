@@ -18,7 +18,14 @@ namespace BloomFreezeDoctor;
 /// </summary>
 /// <param name="IssueId">The card, if the tracker accepted it there and then.</param>
 /// <param name="Queued">True if it is safely on disk and will be sent later.</param>
-public readonly record struct ReportNowResult(string? IssueId, bool Queued);
+/// <param name="BloomHadGone">
+/// True if nothing was gathered because the Bloom the person asked about is no longer the one running.
+/// </param>
+public readonly record struct ReportNowResult(
+    string? IssueId,
+    bool Queued,
+    bool BloomHadGone = false
+);
 
 /// <summary>What the window needs to render, published by the supervisor as things change.</summary>
 public sealed record DoctorStatus
@@ -199,11 +206,11 @@ public sealed class DoctorSupervisor : IDisposable
     /// exist yet. It does by the time the collectors have finished.
     ///
     /// Returns null for a freeze without touching the event log - there is nothing there to find, and a
-    /// scan of the Application log is not free.
+    /// scan of the Application log is not free. See <see cref="MayHaveALateCrashIdentity"/>.
     /// </summary>
     private static string? LateCrashIdentity(GatherContext context)
     {
-        if (context.Verdict.State != TargetState.Exited)
+        if (!MayHaveALateCrashIdentity(context.Verdict))
             return null;
         return WindowsExitEvidenceCollector.CrashSignatureFor(
             context.Target.ProcessId,
@@ -211,6 +218,15 @@ public sealed class DoctorSupervisor : IDisposable
             SafeFileName(context.Target.ExePath)
         );
     }
+
+    /// <summary>
+    /// Whether a report may be identified by the crash that ended Bloom. Only a death can be, and not a death
+    /// during a freeze: that report joins the freeze's card, which is identified by its UI thread (see
+    /// ReportFingerprint.FamilyOf), even when an exception was what finally ended the process.
+    /// </summary>
+    internal static bool MayHaveALateCrashIdentity(DetectorVerdict verdict) =>
+        verdict.State == TargetState.Exited
+        && ReportFingerprint.FamilyOf(verdict.Report) != ReportFingerprint.FreezeFamily;
 
     /// <summary>
     /// What we have already said about a process we could not describe, so that it is said once rather than
@@ -240,9 +256,9 @@ public sealed class DoctorSupervisor : IDisposable
     /// Bloom". Their deaths are our doing, so they are not news and must not be reported.
     ///
     /// Without this the Doctor files a second card about a death it caused itself: a frozen Bloom is
-    /// reported, somebody presses Restart, the button ends that Bloom, and the Doctor then dutifully
-    /// reports "UI froze, then the process died" as a fresh problem - two cards for one incident, the
-    /// second of them describing our own action as a bug.
+    /// reported, somebody presses Restart, the button ends that Bloom, and the exit examination then
+    /// dutifully reports "UI froze, then the process died" as a fresh problem - two cards for one incident,
+    /// the second of them describing our own action as a bug. See ExitExamination.WeCausedIt.
     /// </summary>
     private bool _weAskedItToStop;
 
@@ -358,21 +374,19 @@ public sealed class DoctorSupervisor : IDisposable
     /// is recorded as our own doing and is not then reported as a problem; see
     /// <see cref="_weAskedItToStop"/>.
     /// </summary>
-    public ZombieEndOutcome EndBloomAtSomebodysRequest(int processId)
+    public ZombieEndOutcome EndBloomAtSomebodysRequest(ProcessIdentity bloom)
     {
-        // The identity comes from the watcher rather than the caller, and an id we are NOT watching is
-        // refused outright. This is the one path in the Doctor that kills a process a person named, and by
-        // the time the click arrives the Bloom may already have gone - so "no watcher" means "we cannot say
-        // what this id is any more", and killing on that basis is how you end somebody's unrelated program.
-        DateTime startedAt;
+        // A Bloom we are NOT watching is refused outright. This is the one path in the Doctor that kills a
+        // process a person named, and by the time the click arrives the Bloom may already have gone - and
+        // its id passed to another process, even one the Doctor has since adopted, which the person was
+        // never asked about. Killing on that basis is how you end somebody's unrelated program.
         lock (_lock)
         {
-            if (_watcher == null || _watcher.Target.ProcessId != processId)
+            if (!IsWatching(bloom))
                 return ZombieEndOutcome.AlreadyGone;
-            startedAt = _watcher.Target.StartTime;
             _weAskedItToStop = true;
         }
-        return ZombieEnder.End(processId, startedAt);
+        return ZombieEnder.End(bloom);
     }
 
     /// <summary>
@@ -388,26 +402,25 @@ public sealed class DoctorSupervisor : IDisposable
         // A list, though it holds at most one: the callers want "is anything in my way", which reads the
         // same whether the answer can be several or only ever one, and RestartBlockers takes a sequence.
         //
-        // Two steps, and the split is deliberate: whether a Bloom holds the single-instance token comes
-        // from its session file, and reading files under the supervisor lock is how the watchdog ends up
-        // waiting on a disk. Snapshot under the lock, read outside it.
-        List<(int ProcessId, TargetState State, DateTime StartTime)> snapshot = new();
+        // Two steps, and the split is deliberate: asking Windows whether the process is still running and
+        // reading the Bloom's session file (whether it holds the single-instance token) both wait on
+        // the system, and waiting under the supervisor lock stalls the watchdog. Snapshot under the
+        // lock, ask outside it.
+        List<(ProcessIdentity Bloom, TargetState State)> snapshot = new();
         lock (_lock)
         {
-            if (_watcher != null && IsAlive(_watcher.Target.ProcessId, _watcher.Target.StartTime))
-                snapshot.Add(
-                    (_watcher.Target.ProcessId, _watcher.State, _watcher.Target.StartTime)
-                );
+            if (_watcher != null)
+                snapshot.Add((_watcher.Target.Identity, _watcher.State));
         }
 
         return snapshot
-            .Select(bloom => new LiveBloom(
-                bloom.ProcessId,
-                bloom.State,
+            .Where(watched => watched.Bloom.IsStillRunning())
+            .Select(watched => new LiveBloom(
+                watched.Bloom,
+                watched.State,
                 // Null when the Bloom wrote no session file, which RestartBlockers reads as possibly
                 // blocking - see there for why that is the safe direction.
-                Protocol.DoctorSessionStore.TryRead(bloom.ProcessId)?.OwnsSingleInstanceToken,
-                bloom.StartTime
+                Protocol.DoctorSessionStore.TryRead(watched.Bloom.Id)?.OwnsSingleInstanceToken
             ))
             .ToList();
     }
@@ -517,24 +530,64 @@ public sealed class DoctorSupervisor : IDisposable
     /// for why that is deliberate — so this exists to let the window say what is being overridden before
     /// it happens, rather than to prevent it.
     /// </summary>
-    public IReadOnlyList<string> WhyFilingWouldNormallyBeBlocked(int processId)
+    public IReadOnlyList<string> WhyFilingWouldNormallyBeBlocked(ProcessIdentity bloom)
     {
         lock (_lock)
         {
-            return _watcher != null && _watcher.Target.ProcessId == processId
-                ? _watcher.ReasonsFilingWouldNormallyBeBlocked()
+            return IsWatching(bloom)
+                ? _watcher!.ReasonsFilingWouldNormallyBeBlocked()
                 : Array.Empty<string>();
         }
     }
 
     /// <summary>
-    /// Gathers and files a report for a process right now, whatever state it is in. This is the "Report
-    /// now" button of the card, and it is also how support gets a snapshot of a Bloom that is merely slow
-    /// rather than frozen.
+    /// Whether <paramref name="bloom"/> is the process we are watching. Callers hold <see cref="_lock"/>,
+    /// and usually go on to act on the watcher under the same lock.
     /// </summary>
-    public async Task<ReportNowResult> ReportNowAsync(int processId, CancellationToken cancellation)
+    private bool IsWatching(ProcessIdentity bloom) =>
+        _watcher != null && _watcher.Target.Identity == bloom;
+
+    /// <summary>
+    /// Gathers and files a report for a process right now, whatever state it is in. This is how support
+    /// gets a snapshot of a Bloom that is merely slow rather than frozen (<c>--report-now</c>), where all
+    /// anyone has to name the process is its id.
+    /// </summary>
+    public Task<ReportNowResult> ReportNowAsync(int processId, CancellationToken cancellation) =>
+        ReportNowAsync(GatherContextBuilder.DescribeRunningProcess(processId), cancellation);
+
+    /// <summary>
+    /// As above, for the "Report now" button, which names the Bloom it asked the person about. The
+    /// confirmation dialog can stay open for as long as the person likes, so gathers nothing, and says
+    /// <see cref="ReportNowResult.BloomHadGone"/>, unless that same process is still the one we watch: by
+    /// now its id may belong to another process, even a Bloom we have since adopted, which the person
+    /// was not asked about.
+    /// </summary>
+    public Task<ReportNowResult> ReportNowAsync(
+        ProcessIdentity bloom,
+        CancellationToken cancellation
+    )
     {
-        var facts = GatherContextBuilder.DescribeRunningProcess(processId);
+        bool watching;
+        lock (_lock)
+            watching = IsWatching(bloom);
+        var hadGone = new ReportNowResult(null, Queued: false, BloomHadGone: true);
+        if (!watching)
+            return Task.FromResult(hadGone);
+        // Compared again on the facts, because the watcher can still hold a Bloom that has just died.
+        // No facts at all is "could not be gathered", not "gone": the process may be running but
+        // unreadable.
+        var facts = GatherContextBuilder.DescribeRunningProcess(bloom.Id);
+        if (facts != null && facts.Identity != bloom)
+            return Task.FromResult(hadGone);
+        return ReportNowAsync(facts, cancellation);
+    }
+
+    /// <summary>Files a person-requested report about <paramref name="facts"/>; nothing when null.</summary>
+    private async Task<ReportNowResult> ReportNowAsync(
+        BloomTargetFacts? facts,
+        CancellationToken cancellation
+    )
+    {
         if (facts == null)
             return new ReportNowResult(null, Queued: false);
         var verdict = new DetectorVerdict
@@ -624,22 +677,15 @@ public sealed class DoctorSupervisor : IDisposable
             // for Blooms we would refuse to adopt anyway would be work for nothing, every five seconds,
             // for as long as the Doctor lives.
             var watchedIsStillWithUs = false;
-            int watchedId;
-            DateTime watchedStart;
+            ProcessIdentity? watched;
             lock (_lock)
-            {
-                watchedId = _watcher?.Target.ProcessId ?? 0;
-                watchedStart = _watcher?.Target.StartTime ?? default;
-            }
+                watched = _watcher?.Target.Identity;
 
-            if (watchedId != 0)
+            if (watched != null)
             {
                 // By identity, not merely by id: an id we are holding can have been handed to something
                 // else, and "still running" would then be about a stranger. See ProcessIdentity.
-                watchedIsStillWithUs = ProcessIdentity.IsStillTheSameProcess(
-                    watchedId,
-                    watchedStart
-                );
+                watchedIsStillWithUs = watched.Value.IsStillRunning();
             }
             else
             {
@@ -729,13 +775,13 @@ public sealed class DoctorSupervisor : IDisposable
             // never runs - we took the other branch - so the flag is still false; guarding on
             // `watchedIsStillWithUs` alone would treat the Bloom just adopted as departed, and every
             // adopting tick would un-adopt.
-            if (watchedId != 0 && !watchedIsStillWithUs)
+            if (watched != null && !watchedIsStillWithUs)
             {
                 lock (_lock)
                 {
                     // Still the same one we checked; a tick that swapped the target underneath us must not
                     // have its watcher taken away on the strength of a check about a different process.
-                    if (_watcher != null && _watcher.Target.ProcessId == watchedId)
+                    if (IsWatching(watched.Value))
                     {
                         departed = _watcher;
                         departedProbe = _probe;
@@ -750,7 +796,7 @@ public sealed class DoctorSupervisor : IDisposable
                     }
                 }
             }
-            else if (watchedId != 0)
+            else if (watched != null)
             {
                 lock (_lock)
                     _lastBloomSeenAt = DateTimeOffset.UtcNow;
@@ -882,9 +928,11 @@ public sealed class DoctorSupervisor : IDisposable
             var probe = new WindowsTargetProbe(process);
             var watcher = new BloomTargetWatcher(facts, probe);
             var earlyDump = new EarlyFreezeDump(
-                facts.ProcessId,
+                facts.Identity,
                 TempRoot,
-                ManagedStacksCollector.WriteDump
+                ManagedStacksCollector.WriteDump,
+                readWaitChains: processId =>
+                    WaitChainCollector.Read(processId, CancellationToken.None)
             );
             watcher.ReportWanted += OnReportWanted;
             watcher.Observed += (_, verdict) =>
@@ -961,10 +1009,7 @@ public sealed class DoctorSupervisor : IDisposable
         {
             try
             {
-                var commandLine = WebView2Processes.ReadCommandLine(
-                    facts.ProcessId,
-                    facts.StartTime
-                );
+                var commandLine = WebView2Processes.ReadCommandLine(facts.Identity);
                 if (!BloomChannel.IsHeadlessRun(commandLine))
                     return;
 
@@ -974,7 +1019,7 @@ public sealed class DoctorSupervisor : IDisposable
                     // Only if it is still the same Bloom. By the time this answers, that Bloom may have
                     // gone and another been adopted, and dropping THAT one would leave the Doctor watching
                     // nothing while believing it had done the right thing.
-                    if (_watcher != null && _watcher.Target.ProcessId == facts.ProcessId)
+                    if (IsWatching(facts.Identity))
                     {
                         letGo = _watcher;
                         _watcher = null;
@@ -1009,31 +1054,13 @@ public sealed class DoctorSupervisor : IDisposable
 
     /// <summary>
     /// A watcher has decided something is wrong. Gather, queue and try to send — on a worker thread, and
-    /// without letting one failure take down the Doctor.
+    /// without letting one failure take down the Doctor. Never about a death: those are the exit
+    /// examination's (see ConsiderReportingAnExit).
     /// </summary>
     private void OnReportWanted(object? sender, ReportWantedEventArgs e)
     {
-        // A death we asked for is not a bug. If we told this Bloom to stop - our zombie policy, or somebody
-        // pressing "Restart Bloom" - then it dying is the request being honoured, and reporting it as a
-        // problem describes our own action as a fault. The freeze that led to the request has already been
-        // reported on its own merits.
-        var itDied =
-            e.Verdict.Report == ReportReason.DiedWhileFrozen
-            || e.Verdict.State == TargetState.Exited;
-        if (itDied)
-        {
-            lock (_lock)
-            {
-                if (_weAskedItToStop)
-                {
-                    Note(
-                        $"Bloom {e.Target.ProcessId} has gone, as we asked it to; not reporting that as a problem"
-                    );
-                    return;
-                }
-            }
-        }
-
+        // Read now, on the watcher's thread, so a later freeze cannot move it before the gather starts.
+        var troubleBeganUtc = ((BloomTargetWatcher)sender!).TroubleBeganUtc;
         Interlocked.Increment(ref _workInFlight);
         _ = Task.Run(async () =>
         {
@@ -1046,7 +1073,8 @@ public sealed class DoctorSupervisor : IDisposable
                         e.Target,
                         e.Verdict,
                         e.MayFile || _forceFiling,
-                        _stopping.Token
+                        _stopping.Token,
+                        troubleBeganUtc: troubleBeganUtc
                     )
                     .ConfigureAwait(false);
                 if (outcome.IssueId != null)
@@ -1081,17 +1109,18 @@ public sealed class DoctorSupervisor : IDisposable
         bool mayFile,
         CancellationToken cancellation,
         Protocol.DoctorChannelSnapshot? lastSeenPublishedState = null,
-        Action? targetNoLongerNeeded = null
+        Action? targetNoLongerNeeded = null,
+        DateTimeOffset? troubleBeganUtc = null
     )
     {
-        var alive = IsAlive(facts.ProcessId, facts.StartTime);
+        var alive = facts.Identity.IsStillRunning();
         var artifacts = Path.Combine(TempRoot, $"gather-{facts.ProcessId}-{Guid.NewGuid():N}");
         // Claimed by every gather about this Bloom, alive or not: a fresh dump is still preferred, but a
         // Bloom that is alive as we start can be gone by the time we ask it for one. Not awaited here: only
         // a report that cannot take a fresh dump waits for this one.
         EarlyFreezeDump? keeper;
         lock (_lock)
-            keeper = _earlyDumps.LastOrDefault(k => k.ProcessId == facts.ProcessId);
+            keeper = EarlyDumpOf(_earlyDumps, facts.Identity);
         var earlyDump = keeper?.Claim();
         var context = GatherContextBuilder.Build(
             facts,
@@ -1100,7 +1129,9 @@ public sealed class DoctorSupervisor : IDisposable
             artifacts,
             lastSeenPublishedState: lastSeenPublishedState,
             targetNoLongerNeeded: targetNoLongerNeeded,
-            earlyDump: earlyDump
+            earlyDump: earlyDump,
+            earlyWaitChains: keeper?.WaitChains,
+            troubleBeganUtc: troubleBeganUtc
         );
 
         GatheredReport report;
@@ -1122,7 +1153,7 @@ public sealed class DoctorSupervisor : IDisposable
             _project,
             facts.Channel,
             verdict.Report.ToString(),
-            facts.ProcessId,
+            facts.Identity,
             // Taken from the verdict rather than from a flag threaded through every caller: this reason is
             // set in exactly one place, ReportNowAsync, and it is set precisely because a person asked.
             userRequested: verdict.Report == ReportReason.RequestedByPerson
@@ -1245,6 +1276,9 @@ public sealed class DoctorSupervisor : IDisposable
                 _probe = null;
             }
             Note($"Bloom {watcher.Target.ProcessId} has gone; examining why");
+            // Read now: the watcher may be disposed by the time the work below runs.
+            var reason = ReasonForAnExaminedExit(watcher.LastStateSeenAlive);
+            var troubleBeganUtc = watcher.TroubleBeganUtc;
 
             Interlocked.Increment(ref _workInFlight);
             _ = Task.Run(async () =>
@@ -1294,7 +1328,19 @@ public sealed class DoctorSupervisor : IDisposable
                     // filed a report about something unrelated deserves its own card - and while a crash
                     // that soon after a report is usually the same trouble, "usually" is not a reason to
                     // stay silent once the session has moved on. See BloomsOwnReport.
-                    if (BloomsOwnReport.StillAccountsForTheTrouble(session, DateTimeOffset.UtcNow))
+                    //
+                    // Not for a death during a freeze, which is a freeze report like any other: it is
+                    // gathered and kept, and MayFile, which asks the same question, decides whether it is
+                    // filed. See ExaminationSaysNothing.
+                    if (
+                        ExaminationSaysNothing(
+                            reason,
+                            BloomsOwnReport.StillAccountsForTheTrouble(
+                                session,
+                                DateTimeOffset.UtcNow
+                            )
+                        )
+                    )
                     {
                         Note(
                             $"Bloom {watcher.Target.ProcessId} exited having just reported the problem "
@@ -1308,7 +1354,10 @@ public sealed class DoctorSupervisor : IDisposable
                     Note(
                         $"Bloom {watcher.Target.ProcessId} exited: {conclusion.Verdict} — {conclusion.Explanation}"
                     );
-                    if (!conclusion.ShouldReport)
+                    // A death during a freeze is reported whatever the exit evidence says: the freeze is
+                    // the problem, and the death is only how it ended.
+                    var diedWhileFrozen = reason == ReportReason.DiedWhileFrozen;
+                    if (!conclusion.ShouldReport && !diedWhileFrozen)
                         return;
 
                     await GatherFileAndRecordAsync(
@@ -1316,19 +1365,25 @@ public sealed class DoctorSupervisor : IDisposable
                             new DetectorVerdict
                             {
                                 State = TargetState.Exited,
-                                Report = ReportReason.ExitedWithoutProof,
-                                Explanation = conclusion.Explanation,
+                                Report = reason,
+                                Explanation = diedWhileFrozen
+                                    ? $"exited while unresponsive; {conclusion.Explanation}"
+                                    : conclusion.Explanation,
                                 // What makes THIS crash this crash, rather than every crash on this build.
                                 // Null when Windows left no managed crash entry to read, in which case the
-                                // fingerprint falls back to what it always used.
-                                IdentifyingDetail = evidence.CrashSignature,
+                                // fingerprint falls back to what it always used. A freeze is identified by
+                                // its UI thread instead, like every other report of a freeze.
+                                IdentifyingDetail = diedWhileFrozen
+                                    ? null
+                                    : evidence.CrashSignature,
                             },
                             mayFile: MayFile(watcher),
                             _stopping.Token,
                             // The process has gone, so its health channel has gone with it. This is the
                             // last reading we took while it was alive, and the only way this report can
                             // say what Bloom thought it was doing.
-                            probe.PublishedSnapshot
+                            probe.PublishedSnapshot,
+                            troubleBeganUtc: troubleBeganUtc
                         )
                         .ConfigureAwait(false);
                 }
@@ -1348,6 +1403,25 @@ public sealed class DoctorSupervisor : IDisposable
         }
         catch (Exception) { }
     }
+
+    /// <summary>
+    /// Whether the exit examination should stay silent, gathering nothing, because Bloom has just reported
+    /// the problem itself. True only for an ordinary exit: a death during a freeze is gathered and kept
+    /// like any freeze report, and only its filing is held back, by MayFile.
+    /// </summary>
+    internal static bool ExaminationSaysNothing(ReportReason reason, bool bloomJustReported) =>
+        bloomJustReported && reason != ReportReason.DiedWhileFrozen;
+
+    /// <summary>
+    /// The reason an examined exit is reported under. A Bloom that died during a freeze gets the freeze's
+    /// reason, whatever the exit evidence says, so that it joins the freeze's card: the evidence for such a
+    /// death is usually Windows recording that the person closed a hung Bloom, which is the end of the
+    /// freeze rather than a crash of its own.
+    /// </summary>
+    internal static ReportReason ReasonForAnExaminedExit(TargetState lastStateSeenAlive) =>
+        lastStateSeenAlive is TargetState.Suspect or TargetState.Frozen
+            ? ReportReason.DiedWhileFrozen
+            : ReportReason.ExitedWithoutProof;
 
     /// <summary>
     /// The exe's file name, or null if we never learned the path. Null rather than empty: the Event Log
@@ -1495,7 +1569,7 @@ public sealed class DoctorSupervisor : IDisposable
                 _weAskedItToStop = true;
             _ = Task.Run(() =>
             {
-                var outcome = ZombieEnder.End(watcher.Target.ProcessId, watcher.Target.StartTime);
+                var outcome = ZombieEnder.End(watcher.Target.Identity);
                 Note($"stuck Bloom {watcher.Target.ProcessId}: {Describe(outcome)}");
                 ZombieEnded?.Invoke(this, outcome);
             });
@@ -1735,11 +1809,14 @@ public sealed class DoctorSupervisor : IDisposable
     }
 
     /// <summary>
-    /// Whether the Bloom we mean is still running. Takes the start time as well as the id because an id on
-    /// its own can have been handed to somebody else; see <see cref="ProcessIdentity"/>.
+    /// The newest of the kept early dumps that was taken of this Bloom, or null. Matched by identity, not
+    /// by process id alone: the kept dumps outlive a quick restart, and the restarted Bloom can have been
+    /// given the id of the one that died, whose late reports must not claim the new Bloom's dump.
     /// </summary>
-    internal static bool IsAlive(int processId, DateTime startedAt) =>
-        ProcessIdentity.IsStillTheSameProcess(processId, startedAt);
+    internal static EarlyFreezeDump? EarlyDumpOf(
+        IEnumerable<EarlyFreezeDump> keepers,
+        ProcessIdentity bloom
+    ) => keepers.LastOrDefault(k => k.Bloom == bloom);
 
     private static void TryDeleteDirectory(string path)
     {

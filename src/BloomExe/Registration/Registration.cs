@@ -12,7 +12,7 @@ namespace Bloom.Registration
         private static readonly Registration defaultInstance = new Registration();
         public static Registration Default => defaultInstance;
 
-        string _settingsFile = Path.Combine(ProjectContext.AppDataPath, "Registration.json");
+        string _settingsFile = BloomSettingsProvider.GetRegistrationPath();
 
         private dynamic _settings;
 
@@ -160,6 +160,13 @@ namespace Bloom.Registration
 
         private void MigrateFromOldSettingsFile()
         {
+            if (_settings == null)
+            {
+                CreateEmptySettings();
+            }
+            // The old settings are the user's own, and upgrading them writes to them.
+            if (!BloomSettingsProvider.MayBringInOlderSettings)
+                return;
             if (SIL.Windows.Forms.Registration.Registration.Default.NeedUpgrade)
             {
                 SIL.Windows.Forms.Registration.Registration.Default.Upgrade();
@@ -167,10 +174,6 @@ namespace Bloom.Registration
                 SIL.Windows.Forms.Registration.Registration.Default.Save();
             }
             var dirty = false;
-            if (_settings == null)
-            {
-                CreateEmptySettings();
-            }
             var email = SIL.Windows.Forms.Registration.Registration.Default.Email;
             if (string.IsNullOrEmpty(Email) && !string.IsNullOrEmpty(email))
             {

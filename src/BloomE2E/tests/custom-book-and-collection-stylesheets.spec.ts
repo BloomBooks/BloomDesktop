@@ -29,6 +29,7 @@ import {
     makeBookFromTemplate,
 } from "../helpers/bookMaking";
 import { getBookAppearance } from "../helpers/bookSettings";
+import { slowed } from "../fixtures/slowMode";
 
 test.use({
     collectionSpec: { name: "custom-stylesheets", languages: ["en"] },
@@ -74,7 +75,7 @@ async function readContentPageText(
     const box = editablePageFrame(page)
         .locator('.bloom-translationGroup .bloom-editable[lang="en"]')
         .first();
-    await box.waitFor({ state: "visible", timeout: 30000 });
+    await box.waitFor({ state: "visible", timeout: slowed(30000) });
     return box.evaluate((element) => {
         const style = getComputedStyle(element);
         return { color: style.color, fontStyle: style.fontStyle };
@@ -98,7 +99,7 @@ test("custom collection and book stylesheets style the pages Bloom shows [Test C
     bloomApp,
     step,
 }) => {
-    test.setTimeout(600000);
+    test.setTimeout(slowed(600000));
 
     const books = await step(
         "Make two books, each with a content page",

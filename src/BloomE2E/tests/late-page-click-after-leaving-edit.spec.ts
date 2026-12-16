@@ -17,11 +17,9 @@ import {
     getPages,
     getShownPageId,
     makeBookFromTemplate,
+    reopenBookAsIfAnOlderBloomSavedIt,
 } from "../helpers/bookMaking";
-import {
-    makeBookNeedPageLayoutUpdate,
-    waitForPageLayoutUpdateRecorded,
-} from "../helpers/pageLayoutUpdate";
+import { waitForPageLayoutUpdateRecorded } from "../helpers/pageLayoutUpdate";
 import { deliverLatePageThumbnailClick } from "../helpers/pageList";
 import { selectPage, waitForEditablePage } from "../helpers/pageThumbnails";
 import { openPublishDestinationScreen } from "../helpers/publish";
@@ -32,16 +30,22 @@ test.use({
 });
 
 test("a page click handled after leaving Edit is shown on return, and leaving Publish still works [Test Case ID 861]", async ({
-    page,
+    page: firstPage,
+    bloomApp,
 }) => {
-    const bookFolder = await makeBookFromTemplate(page, "Basic Book");
+    const bookFolder = await makeBookFromTemplate(firstPage, "Basic Book");
     // The new page is the one being edited, so the late click goes to another page: the cover.
-    await addPage(page, "Just Text");
+    await addPage(firstPage, "Just Text");
+    // Publish runs the page layout update, which is what loads every page off-screen, only for a
+    // book that needs it. A book an older Bloom saved needs it, and the Edit tab showing it one
+    // page at a time leaves the update for Publish.
+    const page = await reopenBookAsIfAnOlderBloomSavedIt(
+        firstPage,
+        bloomApp,
+        bookFolder,
+    );
     const [contentPage] = await getContentPages(page);
     const [cover] = await getPages(page);
-    // Publish runs the page layout update, which is what loads every page off-screen, only for a
-    // book that needs it.
-    await makeBookNeedPageLayoutUpdate(page, bookFolder);
     expect(
         await getShownPageId(page),
         "test setup: the Edit tab should not already be showing the page the late click is for",

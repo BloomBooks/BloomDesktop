@@ -56,6 +56,12 @@ import {
     CanvasElementContextControls,
     IControlsForNonCanvasObject,
 } from "./canvasElementManager/CanvasElementContextControls";
+import {
+    kEstimatedToolbarHeight,
+    kToolbarBoxWidth,
+    kToolbarGap,
+    toolbarFitsOnlyAbove,
+} from "./toolbarPlacement";
 import { renderRoot } from "../../utils/reactRender";
 import {
     clearImageContentTransform,
@@ -321,16 +327,20 @@ export interface IInlineImageContentEnd {
  * measurements are in layout pixels. The two differ whenever the page is zoomed, so the caller
  * passes the page's scale (see getViewportPxPerLayoutPx).
  *
- * For a block whose text fits, this returns the block's own rectangle. With a scrollHeight of
- * zero (in jsdom, where nothing is laid out) it returns the rectangle unchanged.
+ * For a block whose text fits, this returns the block's own rectangle, which has the block's
+ * exact height. Its scrollHeight is rounded to whole pixels, so a block 300.5px tall would reach
+ * down to 301px, and an image dragged to the bottom would hang below the block. jsdom lays
+ * nothing out, so there both heights are zero and the rectangle is returned unchanged.
  */
 export function computeBlockContentBox(
     visibleBoxViewportPx: IBox,
     scrollHeightLayoutPx: number,
+    clientHeightLayoutPx: number,
     scrollTopLayoutPx: number,
     viewportPxPerLayoutPx: number,
 ): IBox {
-    if (!(scrollHeightLayoutPx > 0)) return visibleBoxViewportPx;
+    if (!(scrollHeightLayoutPx > clientHeightLayoutPx))
+        return visibleBoxViewportPx;
     return {
         left: visibleBoxViewportPx.left,
         width: visibleBoxViewportPx.width,
@@ -421,7 +431,9 @@ export function clampInlineImageOffset(
     // Negatives and NaN both land here.
     if (!(rounded > 0)) return 0;
     if (maxLayoutPx !== undefined)
-        return Math.min(rounded, Math.max(0, Math.round(maxLayoutPx)));
+        // Rounded down, because a maximum rounded up would let the image hang up to half a pixel
+        // below the block, and Bloom marks a block as overflowing by any amount.
+        return Math.min(rounded, Math.max(0, Math.floor(maxLayoutPx)));
     return rounded;
 }
 
@@ -488,6 +500,59 @@ export function getInlineImageHandleHorizontalSign(
     corner: InlineImageHandleCorner,
 ): number {
     return corner === "ne" || corner === "se" ? 1 : -1;
+}
+
+/**
+ * Whether a resize keeps the bottom of the picture where it is, so that the picture grows and
+ * shrinks at the top. A top corner keeps the bottom and a bottom corner keeps the top, as the
+ * corner opposite the one dragged stays put in most editors. A picture resting on the bottom of
+ * its block keeps its bottom from every corner: kept at its top, it could only grow down, past the
+ * bottom of the block, which a resize does not allow, so no corner could make it bigger
+ * (BL-17374).
+ */
+export function inlineImageResizeKeepsBottom(
+    corner: InlineImageHandleCorner,
+    restsOnBottomOfBlock: boolean,
+): boolean {
+    return restsOnBottomOfBlock || corner === "nw" || corner === "ne";
+}
+
+// A gap this small between a picture and the bottom of its block, in layout pixels, is rounding,
+// so the picture rests on the bottom. A drag down to the bottom rounds its offset down
+// (clampInlineImageOffset), and so does a resize that keeps the bottom
+// (computeInlineImageOffsetNoLowerThanAsked), so either can leave a gap of up to a layout pixel,
+// which at a zoom above 100% is more than a pixel on the screen.
+const kRestingOnBottomOfBlockLayoutPx = 1;
+
+// How far from its wanted top, in viewport pixels, a picture can be and still count as there
+// (restoreImagePositions).
+const kSamePlaceViewportPx = 1;
+
+// A hundredth of a pixel is floating point noise in a measurement, not a distance.
+const kMeasurementNoisePx = 0.01;
+
+/**
+ * The offset, in whole layout pixels, that moves a picture deltaViewportPx down (or up, when
+ * negative) from where it is, when its offset is now offsetLayoutPx. Unlike the rounding that a
+ * drag uses (clampInlineImageOffset), this rounds so that the picture never ends up lower than
+ * asked: a picture whose bottom a resize keeps on the bottom of its block would otherwise hang
+ * part of a pixel below the block, and a resize does not let a picture hang further below its
+ * block than it did (resizedPictureHangsFurtherBelowBlock). The offset is never negative, so a
+ * picture that has grown up to the top of its block stays there and goes on growing down.
+ */
+export function computeInlineImageOffsetNoLowerThanAsked(
+    offsetLayoutPx: number,
+    deltaViewportPx: number,
+    viewportPxPerLayoutPx: number,
+): number {
+    return Math.max(
+        0,
+        Math.floor(
+            offsetLayoutPx +
+                deltaViewportPx / viewportPxPerLayoutPx +
+                kMeasurementNoisePx,
+        ),
+    );
 }
 
 // The side of the crop each handle changes, and the side opposite it.
@@ -1316,13 +1381,6 @@ function keepSurvivorsInPlace(
 // removes each one, and if one removed the other's, the bug would be hard to see.
 export const kInlineImageContextControlsId = "inline-image-context-controls";
 
-// How far below the picture the toolbar sits, the same as for a canvas element.
-const kInlineImageContextControlsGapLayoutPx = 11;
-
-// The toolbar is centered in a box this wide, which is wider than the toolbar ever is. The
-// canvas element's toolbar is centered the same way.
-const kInlineImageContextControlsBoxWidthLayoutPx = 300;
-
 // Set on the toolbar while a drag or resize is in progress, so it does not follow the picture
 // around. The canvas element's toolbar uses the same class name, and the same rule in
 // editMode.less applies to both.
@@ -1399,9 +1457,9 @@ function buildInlineImageControls(
 }
 
 /**
- * Centers the toolbar under the picture. The toolbar is not inside the scaled page, so it is
- * given the page's transform. Without that it would be drawn at 100% over a page drawn at some
- * other zoom.
+ * Centers the toolbar under the picture, or above it when below would put it past the bottom of
+ * the window and above would not. The toolbar is not inside the scaled page, so it is given the
+ * page's transform. Without that it would be drawn at 100% over a page drawn at some other zoom.
  */
 export function positionInlineImageContextControls(wrapper: HTMLElement): void {
     const doc = wrapper.ownerDocument;
@@ -1409,25 +1467,51 @@ export function positionInlineImageContextControls(wrapper: HTMLElement): void {
     if (!root) return;
     const scalingContainer = doc.getElementById("page-scaling-container");
     root.style.transform = scalingContainer?.style.transform ?? "";
+    // Everything is measured before the toolbar is moved, so the measuring shares one layout.
     const image = getImageBox(wrapper);
+    const measuredHeight = root.getBoundingClientRect().height;
+    const viewportHeight = doc.documentElement.clientHeight;
     const editable = wrapper.closest(".bloom-editable") as HTMLElement | null;
     const viewportPxPerLayoutPx = editable
         ? getViewportPxPerLayoutPx(editable)
         : 1;
+    // React may not have drawn the toolbar yet, the first time.
+    const toolbarHeight =
+        measuredHeight > 0
+            ? measuredHeight
+            : kEstimatedToolbarHeight * viewportPxPerLayoutPx;
+    const topIfBelow = image.top + image.height + kToolbarGap;
+    const topIfAbove = image.top - kToolbarGap - toolbarHeight;
+    const top = toolbarFitsOnlyAbove(
+        topIfBelow,
+        topIfAbove,
+        toolbarHeight,
+        viewportHeight,
+    )
+        ? topIfAbove
+        : topIfBelow;
     root.style.left =
         image.left +
         doc.defaultView!.scrollX +
         image.width / 2 -
-        (kInlineImageContextControlsBoxWidthLayoutPx / 2) *
-            viewportPxPerLayoutPx +
+        (kToolbarBoxWidth / 2) * viewportPxPerLayoutPx +
         "px";
-    root.style.top =
-        image.top +
-        doc.defaultView!.scrollY +
-        image.height +
-        kInlineImageContextControlsGapLayoutPx +
-        "px";
-    root.style.width = kInlineImageContextControlsBoxWidthLayoutPx + "px";
+    root.style.top = top + doc.defaultView!.scrollY + "px";
+    root.style.width = kToolbarBoxWidth + "px";
+}
+
+/**
+ * Places the toolbar of the selected inline image, if there is one, beside its picture again,
+ * after the page has moved within the document or the window has scrolled. See
+ * selectionToolbars.ts.
+ */
+export function repositionSelectedInlineImageContextControls(
+    doc: Document,
+): void {
+    const wrapper = doc.querySelector<HTMLElement>(
+        "." + kInlineImageSelectedClass,
+    );
+    if (wrapper) positionInlineImageContextControls(wrapper);
 }
 
 /** Removes the toolbar. deselectAllInlineImages calls this. */
@@ -1557,6 +1641,9 @@ interface IInlineImageResizeState {
     horizontalSign: number;
     // How much the block overflowed when the resize began. See continueResize.
     startOverflowLayoutPx: number;
+    // How far the picture reached below the bottom of its block when the resize began, or zero.
+    // See resizedPictureHangsFurtherBelowBlock.
+    startHangBelowBlockViewportPx: number;
     // The largest width, as a percentage of the editable, that this resize has found to fit (at
     // first the width the picture started at), and the smallest it has found not to fit
     // (Infinity until one fails). The picture is always left at fittingPercent after a move that
@@ -1570,7 +1657,19 @@ interface IInlineImageResizeState {
     // that grows taller pushes down every float after it in the DOM, so each move puts them
     // back here. Measured from the top of the block's content; see getImageTopsInContent.
     imageTopsInContent: Map<HTMLElement, number>;
+    // Set when the resize keeps the picture's bottom where it is (see getKeptBottom).
+    keptBottom: IInlineImageKeptBottom | undefined;
     viewportPxPerLayoutPx: number;
+}
+
+// Where a resize that keeps the picture's bottom keeps it, and the range of tops it orders the
+// picture by (computeInlineImageKeptBottomOrderTopRange).
+interface IInlineImageKeptBottom {
+    // Where the bottom of the wrapper is kept, measured like imageTopsInContent. It is a
+    // wrapper's exact bottom, the edge that resizedPictureHangsFurtherBelowBlock measures; the
+    // image box of a cropped picture is rounded to whole pixels (getImageBox).
+    wrapperBottomInContent: number;
+    orderTopRange: { min: number; max: number };
 }
 
 // A drag of one of the crop handles, or of the move-crop handle.
@@ -1686,9 +1785,13 @@ function captureGesturePointer(wrapper: HTMLElement, pointerId: number): void {
  * Captures the pointer again if a move of the wrapper in the DOM released it. Taking an element out
  * of the document releases its pointer capture, even when it goes straight back in. A drag moves
  * the wrapper whenever it changes dock or the order of the floats, and tryBottomDock moves it on
- * every move in the middle third.
+ * every move in the middle third. A resize moves it when it changes the order of the floats
+ * (applyResizeWidth).
  */
-function keepGesturePointerCaptured(state: IInlineImageDragState): void {
+function keepGesturePointerCaptured(state: {
+    wrapper: HTMLElement;
+    pointerId: number;
+}): void {
     if (!state.wrapper.hasPointerCapture(state.pointerId))
         captureGesturePointer(state.wrapper, state.pointerId);
 }
@@ -1720,6 +1823,7 @@ function startDrag(
         editableContentBoxViewportPx: computeBlockContentBox(
             getBox(editable),
             editable.scrollHeight,
+            editable.clientHeight,
             editable.scrollTop,
             viewportPxPerLayoutPx,
         ),
@@ -1956,21 +2060,14 @@ function applyMove(
         // now. The distance from there to the block's bottom is how much more the current
         // offset may grow. The offset is padding inside the wrapper, so it does not move the
         // wrapper's top, and the limit holds for the new offset as exactly as for the current
-        // one. The bottom of the wrapper includes its bottom margin, which a left
-        // or right image has to keep the text below it away. The block counts that margin as
-        // content, so an offset that pushed it past the bottom would make the block overflow,
-        // and the whole move would be undone, leaving the image wherever the move before it
-        // happened to stop.
+        // one.
         let maxLayoutPx: number | undefined;
         const currentOffsetLayoutPx = getInlineImageOffsetLayoutPx(
             state.wrapper,
         );
         if (!degenerate) {
             const wrapperBottomViewportPx =
-                getWrapperBottomWithMarginViewportPx(
-                    state.wrapper,
-                    state.viewportPxPerLayoutPx,
-                );
+                state.wrapper.getBoundingClientRect().bottom;
             maxLayoutPx =
                 currentOffsetLayoutPx +
                 (blockBottomViewportPx - wrapperBottomViewportPx) /
@@ -2034,32 +2131,6 @@ function measureLineHeightViewportPx(state: IInlineImageDragState): number {
     const lineHeightLayoutPx =
         parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
     return lineHeightLayoutPx * state.viewportPxPerLayoutPx;
-}
-
-// Where the bottom of a wrapper's margin box is on the screen. The block has to hold the
-// wrapper's bottom margin as well as the wrapper.
-function getWrapperBottomWithMarginViewportPx(
-    wrapper: HTMLElement,
-    viewportPxPerLayoutPx: number,
-): number {
-    return (
-        wrapper.getBoundingClientRect().bottom +
-        getBottomMarginViewportPx(wrapper, viewportPxPerLayoutPx)
-    );
-}
-
-// The height of a wrapper's bottom margin on the screen. A left or right image has one, to keep
-// the text below it away.
-function getBottomMarginViewportPx(
-    wrapper: HTMLElement,
-    viewportPxPerLayoutPx: number,
-): number {
-    const marginLayoutPx =
-        parseFloat(
-            wrapper.ownerDocument.defaultView!.getComputedStyle(wrapper)
-                .marginBottom,
-        ) || 0;
-    return marginLayoutPx * viewportPxPerLayoutPx;
 }
 
 // Scrolls the block so that the picture being dragged stays on the screen, and moves the
@@ -2138,11 +2209,7 @@ function reorderInFloatingCluster(
         state.wrapper,
         targetTopViewportPx - getContentTopViewportPx(state.editable),
     );
-    orderFloatsSoEachCanReachItsTop(
-        state.editable,
-        wantedTops,
-        state.viewportPxPerLayoutPx,
-    );
+    orderFloatsSoEachCanReachItsTop(state.editable, wantedTops);
 }
 
 /** One floating image, as computeInlineImageFloatOrder needs it. All values in viewport px. */
@@ -2150,9 +2217,8 @@ export interface IInlineImageFloatPlacement {
     dock: InlineImageDock;
     // Where the top of the image should be.
     wantedTopViewportPx: number;
-    // The image's height plus the wrapper's bottom margin: how far below its top the next float
-    // that has to clear it may start.
-    heightWithMarginViewportPx: number;
+    // The image's height: how far below its top the next float that has to clear it may start.
+    heightViewportPx: number;
 }
 
 /**
@@ -2190,16 +2256,10 @@ export function computeInlineImageFloatOrder(
         const float = floats[index];
         let top = float.wantedTopViewportPx;
         placed.forEach((other) => {
-            const otherDock = floats[other].dock;
-            const clears =
-                float.dock === kInlineImageMiddleClass ||
-                otherDock === kInlineImageMiddleClass ||
-                otherDock === float.dock;
-            if (clears)
+            if (inlineImageFloatsClearEachOther(float.dock, floats[other].dock))
                 top = Math.max(
                     top,
-                    reachableTop[other] +
-                        floats[other].heightWithMarginViewportPx,
+                    reachableTop[other] + floats[other].heightViewportPx,
                 );
         });
         reachableTop[index] = top;
@@ -2209,13 +2269,54 @@ export function computeInlineImageFloatOrder(
     return byWantedTop.sort((a, b) => reachableTop[a] - reachableTop[b]);
 }
 
+// Whether floats in these two docks stack, one below the other: a left one clears left floats, a
+// right one right floats, and a middle one all of them.
+function inlineImageFloatsClearEachOther(
+    a: InlineImageDock,
+    b: InlineImageDock,
+): boolean {
+    return (
+        a === kInlineImageMiddleClass ||
+        b === kInlineImageMiddleClass ||
+        a === b
+    );
+}
+
+/**
+ * The range of tops that computeInlineImageFloatOrder may order a picture by while a resize keeps
+ * its bottom, so that its top rises as it grows and falls as it shrinks. The resize orders the
+ * picture by its top now, kept within this range. Exported for tests.
+ *
+ * Ordered by its top now, the picture can go before a picture on the other side that stands in
+ * its way: a float starts no higher than any float before it in the DOM, so a picture resting on
+ * the bottom of its block could otherwise grow up only as far as the top of a later picture on the
+ * other side. But the floats that it stacks with keep their order around it, because passing one
+ * of those would swap the two pictures. So the range runs from the top of the nearest such float
+ * that began above it to the top of the nearest that began below it. Ties keep the DOM order,
+ * which the sort in computeInlineImageFloatOrder leaves alone.
+ */
+export function computeInlineImageKeptBottomOrderTopRange(
+    startTopViewportPx: number,
+    dock: InlineImageDock,
+    others: { dock: InlineImageDock; topViewportPx: number }[],
+): { min: number; max: number } {
+    let min = Number.NEGATIVE_INFINITY;
+    let max = Number.POSITIVE_INFINITY;
+    others.forEach((other) => {
+        if (!inlineImageFloatsClearEachOther(dock, other.dock)) return;
+        if (other.topViewportPx <= startTopViewportPx)
+            min = Math.max(min, other.topViewportPx);
+        else max = Math.min(max, other.topViewportPx);
+    });
+    return { min, max };
+}
+
 // Puts the floating wrappers of the editable in the order computeInlineImageFloatOrder gives
 // for the wanted image tops, measured from the top of the block's content (see
 // getImageTopsInContent). A wrapper missing from wantedTops wants to stay where its image is now.
 function orderFloatsSoEachCanReachItsTop(
     editable: HTMLElement,
     wantedTops: Map<HTMLElement, number>,
-    viewportPxPerLayoutPx: number,
 ): void {
     const floats = getFloatingWrappersIn(editable);
     if (floats.length < 2) return;
@@ -2228,9 +2329,7 @@ function orderFloatsSoEachCanReachItsTop(
                 wantedTopViewportPx:
                     wantedTops.get(wrapper) ??
                     imageBox.top - contentTopViewportPx,
-                heightWithMarginViewportPx:
-                    imageBox.height +
-                    getBottomMarginViewportPx(wrapper, viewportPxPerLayoutPx),
+                heightViewportPx: imageBox.height,
             };
         }),
     );
@@ -2262,12 +2361,15 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
     // This has to be in viewport pixels, like the image width and the pointer movement it is
     // compared with. clientWidth is in layout pixels, which differ from viewport pixels
     // whenever the page is zoomed, and mixing the two made every resize wrong by the zoom.
+    const viewportPxPerLayoutPx = getViewportPxPerLayoutPx(editable);
     const editableWidthViewportPx =
-        editable.clientWidth * getViewportPxPerLayoutPx(editable);
+        editable.clientWidth * viewportPxPerLayoutPx;
     // With no width to take a percentage of, a resize would write a meaningless number.
     if (editableWidthViewportPx <= 0) return;
     const corner = (handle.getAttribute(kInlineImageCornerAttribute) ??
         "se") as InlineImageHandleCorner;
+    const startOverflowLayoutPx = measureBlockOverflowLayoutPx(editable);
+    const imageTopsInContent = getImageTopsInContent(editable, undefined);
     resizeState = {
         wrapper,
         editable,
@@ -2275,7 +2377,13 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
         startWidthViewportPx: getImageBox(wrapper).width,
         editableWidthViewportPx,
         horizontalSign: getInlineImageHandleHorizontalSign(corner),
-        startOverflowLayoutPx: measureBlockOverflowLayoutPx(editable),
+        startOverflowLayoutPx,
+        // A block that already overflowed scrolls, and the resize sets no limit on how far the
+        // picture reaches below it, as shouldRevertInlineImageMove sets none on its overflow.
+        startHangBelowBlockViewportPx:
+            startOverflowLayoutPx > kOverflowRoundingAllowanceLayoutPx
+                ? Number.POSITIVE_INFINITY
+                : measureHangBelowBlockViewportPx(wrapper, editable),
         fittingPercent: getInlineImageWidthPercent(
             wrapper,
             getImageBox(wrapper).width,
@@ -2284,13 +2392,66 @@ function startResize(event: PointerEvent, handle: HTMLElement): void {
         tooBigPercent: Number.POSITIVE_INFINITY,
         started: false,
         pointerId: event.pointerId,
-        imageTopsInContent: getImageTopsInContent(editable, undefined),
-        viewportPxPerLayoutPx: getViewportPxPerLayoutPx(editable),
+        imageTopsInContent,
+        keptBottom: getKeptBottom(
+            wrapper,
+            editable,
+            corner,
+            imageTopsInContent,
+            viewportPxPerLayoutPx,
+        ),
+        viewportPxPerLayoutPx,
     };
     // Grabbing a handle is not the start of a text selection.
     event.preventDefault();
     addPointerListeners(editable.ownerDocument);
     captureGesturePointer(wrapper, event.pointerId);
+}
+
+// Where a resize from this corner keeps the picture's bottom, or undefined when it keeps the top
+// (inlineImageResizeKeepsBottom), and always for a picture in the dock after the text, whose top
+// is set by the text above it.
+//
+// A picture resting on the bottom of its block is kept on the block's bottom, not on where its
+// own bottom is. Each resize rounds the picture's offset so that it is never lower than asked
+// (computeInlineImageOffsetNoLowerThanAsked), which can leave part of a layout pixel below it.
+// Kept where it was, the next resize would add its own part, and after a few the picture would no
+// longer count as resting on the bottom. A picture that hangs below the block, as one saved by an
+// older Bloom can, is kept where it is.
+function getKeptBottom(
+    wrapper: HTMLElement,
+    editable: HTMLElement,
+    corner: InlineImageHandleCorner,
+    imageTopsInContent: Map<HTMLElement, number>,
+    viewportPxPerLayoutPx: number,
+): IInlineImageKeptBottom | undefined {
+    const startTop = imageTopsInContent.get(wrapper);
+    if (startTop === undefined) return undefined;
+    const wrapperBottomViewportPx = wrapper.getBoundingClientRect().bottom;
+    const blockBottomViewportPx = editable.getBoundingClientRect().bottom;
+    const restsOnBottomOfBlock =
+        (blockBottomViewportPx - wrapperBottomViewportPx) /
+            viewportPxPerLayoutPx <=
+        kRestingOnBottomOfBlockLayoutPx;
+    if (!inlineImageResizeKeepsBottom(corner, restsOnBottomOfBlock))
+        return undefined;
+    const keptBottomViewportPx = restsOnBottomOfBlock
+        ? Math.max(wrapperBottomViewportPx, blockBottomViewportPx)
+        : wrapperBottomViewportPx;
+    return {
+        wrapperBottomInContent:
+            keptBottomViewportPx - getContentTopViewportPx(editable),
+        orderTopRange: computeInlineImageKeptBottomOrderTopRange(
+            startTop,
+            getInlineImageDock(wrapper),
+            Array.from(imageTopsInContent)
+                .filter(([other]) => other !== wrapper)
+                .map(([other, topViewportPx]) => ({
+                    dock: getInlineImageDock(other),
+                    topViewportPx,
+                })),
+        ),
+    };
 }
 
 function continueResize(
@@ -2325,10 +2486,11 @@ function continueResize(
     const tryWidth = (candidate: number): boolean => {
         applyResizeWidth(state, candidate);
         applied = candidate;
-        const fits = !shouldRevertInlineImageMove(
-            state.startOverflowLayoutPx,
-            measureBlockOverflowLayoutPx(state.editable),
-        );
+        const fits =
+            !shouldRevertInlineImageMove(
+                state.startOverflowLayoutPx,
+                measureBlockOverflowLayoutPx(state.editable),
+            ) && !resizedPictureHangsFurtherBelowBlock(state);
         if (fits) state.fittingPercent = candidate;
         else state.tooBigPercent = candidate;
         return fits;
@@ -2347,31 +2509,105 @@ function continueResize(
         applyResizeWidth(state, state.fittingPercent);
 }
 
+// Whether the picture being resized reaches further below the bottom of its block than it did when
+// the resize began. The rounding allowance in shouldRevertInlineImageMove would let the picture
+// hang up to a pixel below the block, and Bloom marks a block that overflows by any amount, so a
+// picture that grows down to the bottom is stopped by the block's exact edge, as a dragged one
+// is. A picture that already hung below the block (as one saved by an older Bloom can) may still
+// be made narrower, which brings it up, but not wider.
+function resizedPictureHangsFurtherBelowBlock(
+    state: IInlineImageResizeState,
+): boolean {
+    return (
+        measureHangBelowBlockViewportPx(state.wrapper, state.editable) >
+        state.startHangBelowBlockViewportPx
+    );
+}
+
+// How far a wrapper reaches below the bottom of its block on the screen, or zero when it is
+// inside.
+function measureHangBelowBlockViewportPx(
+    wrapper: HTMLElement,
+    editable: HTMLElement,
+): number {
+    return Math.max(
+        0,
+        wrapper.getBoundingClientRect().bottom -
+            editable.getBoundingClientRect().bottom,
+    );
+}
+
 // How many times continueResize may halve the gap while looking for the largest width that
 // fits. Each step measures the layout once. Eight steps narrow a gap of 90% (the whole range
 // of widths) to well under 1%.
 const kMaxResizeFitSteps = 8;
 
 // Gives the resized image a width and puts every picture back where it was when the resize
-// began.
+// began. The resized picture goes back to its top, or, when the resize keeps its bottom
+// (keptBottom), to where its new height puts its top with the bottom kept.
 function applyResizeWidth(
     state: IInlineImageResizeState,
     percent: number,
 ): void {
     setInlineImageWidthPercent(state.wrapper, percent);
+    const keptBottom = state.keptBottom && {
+        wrapper: state.wrapper,
+        wrapperBottomInContent: state.keptBottom.wrapperBottomInContent,
+    };
+    if (state.keptBottom) {
+        const range = state.keptBottom.orderTopRange;
+        const risingTopInContent =
+            state.keptBottom.wrapperBottomInContent -
+            getImageBox(state.wrapper).height;
+        placeResizedFloats(
+            state,
+            new Map(state.imageTopsInContent).set(
+                state.wrapper,
+                Math.min(range.max, Math.max(range.min, risingTopInContent)),
+            ),
+            keptBottom,
+        );
+        // Ordered by its rising top, the picture can go before a picture on the other side,
+        // which lets it rise past that picture's top when the two fit side by side. When they
+        // do not, the browser pushes the other picture down to make room, though nothing was
+        // done to it. So then the floats go back to the order they had when the resize began.
+        if (!anotherPictureMoved(state)) return;
+    }
+    placeResizedFloats(state, state.imageTopsInContent, keptBottom);
+}
+
+// Puts the floats in the order of orderTops (see orderFloatsSoEachCanReachItsTop), then every
+// picture back where it was when the resize began, the resized one at keptBottom if it has one.
+function placeResizedFloats(
+    state: IInlineImageResizeState,
+    orderTops: Map<HTMLElement, number>,
+    keptBottom:
+        | { wrapper: HTMLElement; wrapperBottomInContent: number }
+        | undefined,
+): void {
     // A taller picture can push the one below it on the same side down; see
     // computeInlineImageFloatOrder for why that must not move the pictures on the other side.
     // Reordering can move the resized wrapper in the DOM too, which changes where its offset is
     // measured from, so it is put back where it started like the others.
-    orderFloatsSoEachCanReachItsTop(
-        state.editable,
-        state.imageTopsInContent,
-        state.viewportPxPerLayoutPx,
-    );
+    orderFloatsSoEachCanReachItsTop(state.editable, orderTops);
     restoreImagePositions(
         state.editable,
         state.imageTopsInContent,
         state.viewportPxPerLayoutPx,
+        keptBottom,
+    );
+}
+
+// Whether a picture other than the one being resized is further from where it was when the
+// resize began than restoreImagePositions leaves a picture (kSamePlaceViewportPx).
+function anotherPictureMoved(state: IInlineImageResizeState): boolean {
+    const contentTopViewportPx = getContentTopViewportPx(state.editable);
+    return Array.from(state.imageTopsInContent).some(
+        ([wrapper, topInContent]) =>
+            wrapper !== state.wrapper &&
+            Math.abs(
+                getImageBox(wrapper).top - contentTopViewportPx - topInContent,
+            ) > kSamePlaceViewportPx,
     );
 }
 
@@ -2422,6 +2658,7 @@ function getContentTopViewportPx(editable: HTMLElement): number {
     return computeBlockContentBox(
         getBox(editable),
         editable.scrollHeight,
+        editable.clientHeight,
         editable.scrollTop,
         getViewportPxPerLayoutPx(editable),
     ).top;
@@ -2574,8 +2811,10 @@ function getGestureState():
 
 function onPointerMove(event: PointerEvent): void {
     if (!isThisGesturesPointer(event)) return;
-    if (resizeState) continueResize(resizeState, event);
-    else if (cropState) continueCrop(cropState, event);
+    if (resizeState) {
+        continueResize(resizeState, event);
+        keepGesturePointerCaptured(resizeState);
+    } else if (cropState) continueCrop(cropState, event);
     else if (dragState)
         continueDrag(dragState, { x: event.clientX, y: event.clientY });
 }
@@ -2672,18 +2911,38 @@ function getImageTopsInContent(
 
 // Puts every floating image that has a top recorded in wantedTops (see getImageTopsInContent) back
 // at that top, as far as the layout allows. See restoreNeighborImagePositions.
+//
+// A picture within a pixel of its top is left where it is, and the others are rounded to the
+// nearest whole pixel, as a drag rounds. keptBottom, when given, is a picture whose bottom a
+// resize keeps where it began: its wrapper's bottom goes exactly back there, rounded so that it
+// is never lower (see computeInlineImageOffsetNoLowerThanAsked), whatever wantedTops says.
 function restoreImagePositions(
     editable: HTMLElement,
     wantedTops: Map<HTMLElement, number>,
     viewportPxPerLayoutPx: number,
+    keptBottom?: { wrapper: HTMLElement; wrapperBottomInContent: number },
 ): void {
     const contentTopViewportPx = getContentTopViewportPx(editable);
     for (let pass = 0; pass < 2; pass++) {
         getFloatingWrappersIn(editable).forEach((wrapper) => {
+            if (wrapper === keptBottom?.wrapper) {
+                const offsetLayoutPx = getInlineImageOffsetLayoutPx(wrapper);
+                const neededLayoutPx = computeInlineImageOffsetNoLowerThanAsked(
+                    offsetLayoutPx,
+                    keptBottom.wrapperBottomInContent -
+                        (wrapper.getBoundingClientRect().bottom -
+                            contentTopViewportPx),
+                    viewportPxPerLayoutPx,
+                );
+                if (neededLayoutPx !== offsetLayoutPx)
+                    setInlineImageOffset(wrapper, neededLayoutPx);
+                return;
+            }
             const wantedTop = wantedTops.get(wrapper);
             if (wantedTop === undefined) return;
             const currentTop = getImageBox(wrapper).top - contentTopViewportPx;
-            if (Math.abs(wantedTop - currentTop) <= 1) return;
+            if (Math.abs(wantedTop - currentTop) <= kSamePlaceViewportPx)
+                return;
             nudgeInlineImageOffset(
                 wrapper,
                 wantedTop - currentTop,

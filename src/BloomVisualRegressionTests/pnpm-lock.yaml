@@ -11,8 +11,8 @@ importers:
                 specifier: 0.0.7
                 version: 0.0.7
             "@playwright/test":
-                specifier: 1.56.1
-                version: 1.56.1
+                specifier: 1.60.0
+                version: 1.60.0
             "@types/chalk":
                 specifier: 2.2.0
                 version: 2.2.0
@@ -601,10 +601,10 @@ packages:
             }
         engines: { node: ">= 8" }
 
-    "@playwright/test@1.56.1":
+    "@playwright/test@1.60.0":
         resolution:
             {
-                integrity: sha512-vSMYtL/zOcFpvJCW71Q/OEGQb7KYBPAdKh35WNSkaZA75JlAO8ED8UN6GUNTm3drWomcbcqRPFqQbLae8yBTdg==,
+                integrity: sha512-O71yZIbAh/PxDMNGns37GHBIfrVkEVyn+AXyIa5dOTfb4/xNvRWV+Vv/NMbNCtODB/pO7vLlF2OTmMVLhmr7Ag==,
             }
         engines: { node: ">=18" }
         hasBin: true
@@ -1610,18 +1610,18 @@ packages:
             }
         hasBin: true
 
-    playwright-core@1.56.1:
+    playwright-core@1.60.0:
         resolution:
             {
-                integrity: sha512-hutraynyn31F+Bifme+Ps9Vq59hKuUCz7H1kDOcBs+2oGguKkWTU50bBWrtz34OUWmIwpBTWDxaRPXrIXkgvmQ==,
+                integrity: sha512-9bW6zvX/m0lEbgTKJ6YppOKx8H3VOPBMOCFh2irXFOT4BbHgrx5hPjwJYLT40Lu+4qtD36qKc/Hn56StUW57IA==,
             }
         engines: { node: ">=18" }
         hasBin: true
 
-    playwright@1.56.1:
+    playwright@1.60.0:
         resolution:
             {
-                integrity: sha512-aFi5B0WovBHTEvpM3DzXTUaeN6eN0qWnTkKx4NQaH4Wvcmc153PdaY2UBdSYKaGYw+UyWXSVyxDUg5DoPEttjw==,
+                integrity: sha512-hheHdokM8cdqCb0lcE3s+zT4t4W+vvjpGxsZlDnikarzx8tSzMebh3UiFtgqwFwnTnjYQcsyMF8ei2mCO/tpeA==,
             }
         engines: { node: ">=18" }
         hasBin: true
@@ -2309,9 +2309,9 @@ snapshots:
             "@nodelib/fs.scandir": 2.1.5
             fastq: 1.20.1
 
-    "@playwright/test@1.56.1":
+    "@playwright/test@1.60.0":
         dependencies:
-            playwright: 1.56.1
+            playwright: 1.60.0
 
     "@pnpm/config.env-replace@1.1.0": {}
 
@@ -2806,11 +2806,11 @@ snapshots:
         dependencies:
             pngjs: 6.0.0
 
-    playwright-core@1.56.1: {}
+    playwright-core@1.60.0: {}
 
-    playwright@1.56.1:
+    playwright@1.60.0:
         dependencies:
-            playwright-core: 1.56.1
+            playwright-core: 1.60.0
         optionalDependencies:
             fsevents: 2.3.2
 
