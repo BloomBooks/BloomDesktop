@@ -43,9 +43,9 @@ import { chooseImageFile } from "../helpers/images";
 import {
     expectMotionToSpanNarration,
     getMotionTiming,
-    type IMotionTimingEvent,
     kBloomPlayerMovingPicture,
     kMotionToolMovingPicture,
+    narrationSpan,
     playMotionPreview,
     startNotingMotionTiming,
     waitForMotionOnPage,
@@ -410,28 +410,3 @@ test("on a page whose text box is recorded as a whole and that starts music, the
         },
     );
 });
-
-/**
- * When the first of a page's recordings (`recordingIds`, in reading order) started, and when the
- * last one ended, from the "play" and "ended" events that startNotingMotionTiming noted.
- */
-function narrationSpan(
-    narration: IMotionTimingEvent[],
-    recordingIds: string[],
-): { start: number; end: number } {
-    const start = narration.find(
-        (e) => e.event === "play" && e.what === recordingIds[0],
-    );
-    const end = [...narration]
-        .reverse()
-        .find(
-            (e) =>
-                e.event === "ended" &&
-                e.what === recordingIds[recordingIds.length - 1],
-        );
-    if (!start || !end)
-        throw new Error(
-            "The page's narration never started or never ended; the motion check should have said so.",
-        );
-    return { start: start.at, end: end.at };
-}
