@@ -89,8 +89,8 @@ importers:
         specifier: 0.21.1
         version: 0.21.1
       bloom-ai-image-tools:
-        specifier: github:BloomBooks/bloom-ai-image-tools#dist-v0.2.19
-        version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/cf2bc35abee3387898e8e96cd28b8151ab6302fe
+        specifier: github:BloomBooks/bloom-ai-image-tools#dist-v0.2.20
+        version: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca
       bloom-image-gallery:
         specifier: github:BloomBooks/bloom-image-gallery
         version: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f(@types/react@18.3.31)(supports-color@5.5.0)
@@ -2876,9 +2876,9 @@ packages:
   bindings@1.5.0:
     resolution: {integrity: sha512-p2q/t/mhvuOj/UeLlV6566GD/guowlr0hHxClI0W9m7MWYkL1F0hLo+0Aexs9HSPCtR1SXQ0TD3MMKrXZajbiQ==}
 
-  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/cf2bc35abee3387898e8e96cd28b8151ab6302fe:
-    resolution: {gitHosted: true, integrity: sha512-+j0zylQDhHGxt80fVMdOrlbkglIqYjx2V4kWiEuKKxL+ZQ6M5ZUN1HdZnW1Spq/QEyN+VsKzmZeGxpJM9wNdBg==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/cf2bc35abee3387898e8e96cd28b8151ab6302fe}
-    version: 0.2.19
+  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca:
+    resolution: {gitHosted: true, integrity: sha512-FXDysTgmmdH4uJfPobDyrl6infh0C0FUiebyAeHhyZR9HDjYgufTvKT//pU2QG2uSnp6FIV6FUE81OKMW0EETw==, tarball: https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca}
+    version: 0.2.20
 
   bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f:
     resolution: {gitHosted: true, integrity: sha512-TQ75RJeQ4+cCYMNSkgAZbmpwaOh88IhRUc4GjvxdGGByM/cGmjyI1cImL5ysZq1Y+k79RL4qNISb+Y1rnmNAfw==, tarball: https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f}
@@ -9560,7 +9560,7 @@ snapshots:
       file-uri-to-path: 1.0.0
     optional: true
 
-  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/cf2bc35abee3387898e8e96cd28b8151ab6302fe: {}
+  bloom-ai-image-tools@https://codeload.github.com/BloomBooks/bloom-ai-image-tools/tar.gz/6b3681b50420b8fdace7032ba844a15db8072fca: {}
 
   bloom-image-gallery@https://codeload.github.com/BloomBooks/bloom-image-gallery/tar.gz/de57f54149fecdad1cb96989d2cda0d859cf069f(@types/react@18.3.31)(supports-color@5.5.0):
     dependencies:
