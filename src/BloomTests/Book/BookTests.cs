@@ -8704,7 +8704,7 @@ namespace BloomTests.Book
             // A branded cover carries a branding logo, and often a license image, beside the book's
             // own cover picture. Neither sits in an image container, and only what is in an image
             // container is a picture of the book, so neither may stand in for a placeholder cover
-            // image. The ABC brandings make this bite: their logo is an SVG, and PalasoImage throws
+            // image. The ABC brandings make this bite: their logo is an SVG, and BloomImage throws
             // on an SVG, which killed the thumbnail (BL-16780). This is the reported case.
             SetDom(
                 @"

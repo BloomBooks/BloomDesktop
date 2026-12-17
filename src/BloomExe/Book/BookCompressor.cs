@@ -16,7 +16,6 @@ using Bloom.Utils;
 using ICSharpCode.SharpZipLib.Core;
 using ICSharpCode.SharpZipLib.Zip;
 using SIL.IO;
-using SIL.Windows.Forms.ImageToolbox;
 using SIL.Xml;
 
 namespace Bloom.Book
@@ -458,7 +457,7 @@ namespace Bloom.Book
             var maxHeight = imagePublishSettings.MaxHeight;
 
             var originalBytes = RobustFile.ReadAllBytes(filePath);
-            using (var originalImage = PalasoImage.FromFileRobustly(filePath))
+            using (var originalImage = BloomImage.FromFileRobustly(filePath))
             {
                 var image = originalImage.Image;
                 int originalWidth = image.Width;

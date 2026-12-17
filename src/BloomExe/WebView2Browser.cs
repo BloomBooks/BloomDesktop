@@ -12,6 +12,7 @@ using System.Windows.Forms;
 using Bloom.Api;
 using Bloom.Book;
 using Bloom.Edit;
+using Bloom.ImageProcessing;
 using Bloom.Properties;
 using Bloom.Utils;
 using Microsoft.Web.WebView2.Core;
@@ -21,7 +22,6 @@ using Newtonsoft.Json;
 using SIL.Extensions;
 using SIL.IO;
 using SIL.Reporting;
-using SIL.Windows.Forms.ImageToolbox;
 using SIL.Windows.Forms.Miscellaneous;
 
 namespace Bloom
@@ -1337,7 +1337,7 @@ namespace Bloom
             // result (we only care about the side effects on the document).
             _pasteCommand.Implementer = () =>
             {
-                PalasoImage clipboardImage = null;
+                BloomImage clipboardImage = null;
                 try
                 {
                     clipboardImage = BloomClipboard.GetImageFromClipboardWithExceptions();
