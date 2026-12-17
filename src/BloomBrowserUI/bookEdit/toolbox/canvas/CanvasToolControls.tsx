@@ -1238,6 +1238,12 @@ const CanvasToolControls: React.FunctionComponent = () => {
                                         margin-top: 0;
                                         padding: 0;
                                         font-size: 14px;
+                                        // As a flex item of the wrapping region, this section would
+                                        // otherwise keep the min-content width of its row of
+                                        // navigation buttons, even while shut, and stick out past a
+                                        // panel narrowed by its vertical scroll bar.
+                                        width: 100%;
+                                        min-width: 0;
                                     `}
                                     extraButtonCss="padding: 0;"
                                 >
