@@ -12,6 +12,7 @@ import {
     askSessionsBloom,
     chooseSession,
     importE2e,
+    isSameSessionName,
     liveSessions,
     openBloomRoot,
     readSessions,
@@ -91,6 +92,20 @@ export const collectionFileIn = (folder) => {
             `${folder} must hold one .bloomCollection file, but it holds ${files.length}.`,
         );
     return files[0];
+};
+
+/** The name of the session that `options` open. Never empty, since open() empties the folder of that name. */
+export const sessionNameFor = (options) => {
+    const text =
+        options.name ??
+        cardIdOf(options.source) ??
+        path.parse(collectionFileIn(options.source)).name;
+    const name = toSessionName(text);
+    if (!name)
+        throw new Error(
+            `No session name can be made from "${text}". Give one with --name.`,
+        );
+    return name;
 };
 
 /** The folder of the problem book for `cardId`, downloaded unless an earlier call already did. */
@@ -268,18 +283,41 @@ const startBloom = async (session, exe, vitePort, launch) => {
     }
 };
 
-/** Open a Bloom as `options` ask, and return its session. */
-const open = async (options, launch) => {
+/**
+ * Run `action` while no other process opens the session called `name`. Opening empties the session's
+ * folder well before it records the session there, so a second open in between would empty it again.
+ */
+export const whileOpeningAlone = async (
+    name,
+    isAlive,
+    action,
+    folder = sessionsFolder(),
+) => {
+    const { takeStartupLock } = await importE2e("fixtures/startupLock.ts");
+    fs.mkdirSync(folder, { recursive: true });
+    const lock = await takeStartupLock({
+        what: `the session "${name}"`,
+        // Time for a download, a wait for another Bloom to finish starting, and the start itself.
+        until: Date.now() + 600000,
+        isAlive,
+        onWait: () =>
+            console.error(`Waiting for another command to open "${name}".`),
+        lockPath: path.join(folder, `${name.toLowerCase()}.lock`),
+    });
+    try {
+        return await action();
+    } finally {
+        lock.release();
+    }
+};
+
+/** Open a Bloom as `options` ask, and return its session. Call it through whileOpeningAlone. */
+const open = async (options, name, launch) => {
     const cardId = cardIdOf(options.source);
-    const name =
-        options.name ??
-        toSessionName(
-            cardId ?? path.parse(collectionFileIn(options.source)).name,
-        );
-    const earlier = readSessions().find((s) => s.name === name);
+    const earlier = readSessions().find((s) => isSameSessionName(s.name, name));
     if (earlier && !options.fresh && (await askSessionsBloom(earlier)))
         throw new Error(
-            `A Bloom called "${name}" is open already. Use it, pass --fresh to start again on a new copy, or pass another --name.`,
+            `A Bloom called "${earlier.name}" is open already. Use it, pass --fresh to start again on a new copy, or pass another --name.`,
         );
     if (options.vitePort) await requireOwnDevServer(options.vitePort);
     // launchBloom.ts reads this variable, and skips the check of the bundle's age when it is set.
@@ -300,10 +338,10 @@ const open = async (options, launch) => {
         settingsDir: path.join(folder, "settings"),
         log: path.join(folder, "bloom.log"),
     };
+    const { copyFolder, removeFolder } = await importE2e("helpers/folders.ts");
     // What a failed open left, kept until now for its log.
-    fs.rmSync(folder, { recursive: true, force: true });
+    removeFolder(folder);
     fs.mkdirSync(session.settingsDir, { recursive: true });
-    const { copyFolder } = await importE2e("helpers/folders.ts");
     copyCollection(source, session.collectionDir, copyFolder);
     await startBloom(session, exe, options.vitePort, launch);
     fs.writeFileSync(
@@ -341,7 +379,10 @@ const main = async () => {
         await stopSession(session, launch);
         return print({ stopped: session.name }, `Stopped ${session.name}.`);
     }
-    const session = await open(options, launch);
+    const name = sessionNameFor(options);
+    const session = await whileOpeningAlone(name, launch.isProcessAlive, () =>
+        open(options, name, launch),
+    );
     print(
         session,
         `${describeSession(session)}\nReady. Next: node .claude/skills/run-bloom/doInBloom.mjs --name ${session.name} '<javascript>'`,

@@ -15,6 +15,8 @@ import {
     findSessionsProcess,
     parseOpenArgs,
     parseReadyLine,
+    sessionNameFor,
+    whileOpeningAlone,
 } from "./openBloom.mjs";
 import {
     chooseSession,
@@ -89,6 +91,69 @@ test("toSessionName makes a usable folder name", () => {
     assert.equal(toSessionName("x".repeat(60)).length, 40);
 });
 
+test("sessionNameFor refuses a collection whose name leaves no session name", (t) => {
+    const source = makeFolder(t);
+    const file = path.join(source, "📚.bloomCollection");
+    fs.writeFileSync(file, "");
+    assert.throws(() => sessionNameFor({ source }), /Give one with --name/);
+    assert.equal(sessionNameFor({ source, name: "books" }), "books");
+    fs.renameSync(file, path.join(source, "My Books.bloomCollection"));
+    assert.equal(sessionNameFor({ source }), "My-Books");
+});
+
+test("two opens of one session, in any case, take turns, and another session's does not wait", async (t) => {
+    const folder = makeFolder(t);
+    const events = [];
+    let finishFirst;
+    const open = (label, name, action) =>
+        whileOpeningAlone(
+            name,
+            () => true,
+            async () => {
+                events.push(`${label} starts`);
+                await action?.();
+                events.push(`${label} ends`);
+            },
+            folder,
+        );
+    let first;
+    await new Promise((started) => {
+        first = open("first", "Demo", () => {
+            started();
+            return new Promise((resolve) => (finishFirst = resolve));
+        });
+    });
+    const second = open("second", "demo");
+    await open("other", "Other");
+    assert.deepEqual(events, ["first starts", "other starts", "other ends"]);
+    finishFirst();
+    await Promise.all([first, second]);
+    assert.deepEqual(events.slice(3), [
+        "first ends",
+        "second starts",
+        "second ends",
+    ]);
+    assert.deepEqual(fs.readdirSync(folder), []);
+});
+
+test("an open that fails lets the next one start", async (t) => {
+    const folder = makeFolder(t);
+    const fail = () => Promise.reject(new Error("no Bloom"));
+    await assert.rejects(
+        whileOpeningAlone("a", () => true, fail, folder),
+        /no Bloom/,
+    );
+    assert.equal(
+        await whileOpeningAlone(
+            "a",
+            () => true,
+            async () => "open",
+            folder,
+        ),
+        "open",
+    );
+});
+
 test("each worktree keeps its open Blooms in a folder of its own", () => {
     assert.notEqual(sessionsFolder("D:/bloom/a"), sessionsFolder("D:/bloom/b"));
     assert.equal(sessionsFolder("D:/bloom/a"), sessionsFolder("d:\\Bloom\\A"));
@@ -99,6 +164,7 @@ test("chooseSession needs a name only when several Blooms are open", () => {
     const b = { name: "b" };
     assert.equal(chooseSession([a]), a);
     assert.equal(chooseSession([a, b], "b"), b);
+    assert.equal(chooseSession([a, b], "B"), b);
     assert.throws(() => chooseSession([a, b]), /--name. Open: a, b/);
     assert.throws(() => chooseSession([a], "c"), /"c". Open: a/);
     assert.throws(() => chooseSession([]), /no open Bloom/);

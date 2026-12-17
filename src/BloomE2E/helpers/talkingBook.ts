@@ -23,6 +23,7 @@
 
 import * as fs from "node:fs";
 import * as Path from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { apiPost, getUiString } from "./api";
 import {
@@ -34,8 +35,11 @@ import { cssColorToHex } from "./cssValues";
 import { getExpandedTool, isToolboxShowing } from "./toolbox";
 import { slowed } from "../fixtures/slowMode";
 
-/** The mp3 the suite uses when a test just needs SOME narration. Relative to src/BloomE2E. */
-export const sampleNarrationFile = "fixtures/audio/sample.mp3";
+/** The full path of the mp3 the suite uses when a test just needs SOME narration. */
+export const sampleNarrationFile = Path.join(
+    Path.dirname(fileURLToPath(import.meta.url)),
+    "../fixtures/audio/sample.mp3",
+);
 
 /** The name the tool registers its current-segment highlight under (audioHighlightManager.ts). */
 const CURRENT_HIGHLIGHT = "bloom-audio-current";
@@ -289,7 +293,7 @@ export interface ITalkingBookState {
 /**
  * The state of the Talking Book tool and of every text box showing on the page: the modes, what is
  * marked for recording, and which of it has an audio file. Waits until the tool has set itself up
- * on the page. The tool must be open (openToolboxWithTalkingBook).
+ * on the page. The tool must be open (expandToolByHeader).
  */
 export async function getTalkingBookState(
     page: Page,
@@ -299,7 +303,7 @@ export async function getTalkingBookState(
         (await getExpandedTool(page)) !== "talkingBook"
     )
         throw new Error(
-            "The Talking Book tool is not open; call openToolboxWithTalkingBook first.",
+            'The Talking Book tool is not open; call expandToolByHeader(page, "talkingBook") first.',
         );
     const frame = toolboxFrame(page);
     const checkedRadio = `input[type="radio"]:is(${Object.values(

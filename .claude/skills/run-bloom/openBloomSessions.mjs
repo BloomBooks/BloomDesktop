@@ -39,6 +39,9 @@ export const toSessionName = (text) =>
         .slice(0, 40)
         .replace(/^[-.]+|[-.]+$/g, "");
 
+/** Whether two session names mean one session: Windows gives names that differ only in case one folder. */
+export const isSameSessionName = (a, b) => a.toLowerCase() === b.toLowerCase();
+
 /** What is recorded about every Bloom opened in `folder`, including any that has since gone. */
 export const readSessions = (folder = sessionsFolder()) =>
     (fs.existsSync(folder) ? fs.readdirSync(folder) : [])
@@ -53,7 +56,7 @@ export const readSessions = (folder = sessionsFolder()) =>
 export const chooseSession = (sessions, name) => {
     const open = sessions.map((s) => s.name).join(", ") || "none";
     if (name) {
-        const found = sessions.find((s) => s.name === name);
+        const found = sessions.find((s) => isSameSessionName(s.name, name));
         if (!found)
             throw new Error(
                 `This worktree has no open Bloom called "${name}". Open: ${open}.`,

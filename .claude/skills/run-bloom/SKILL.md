@@ -28,7 +28,7 @@ node $B/openBloom.mjs BL-12345        # or a collection folder; about 7 seconds
 node $B/doInBloom.mjs --file - <<'EOF'
 await editBook(page, books[0]);
 await goToPage(page, (await getPages(page))[4].id);
-await openToolboxWithTalkingBook(page);
+await expandToolByHeader(page, "talkingBook");
 return getTalkingBookState(page);
 EOF
 node $B/doInBloom.mjs 'recordWithSpeak(page)'   # each command costs under a second, plus what it does

@@ -33,7 +33,7 @@ statements prints what it returns. Give code with quotes in it on stdin:
   node doInBloom.mjs --file - <<'EOF'
   await editBook(page, books[0]);
   await goToPage(page, (await getPages(page))[4].id);
-  await openToolboxWithTalkingBook(page);
+  await expandToolByHeader(page, "talkingBook");
   return getTalkingBookState(page);
   EOF`;
 
