@@ -471,10 +471,13 @@ namespace Bloom.TeamCollection
 
             // Watch for changes in LastWrite times. This seems to include creating files.
             // Conceivably we should do something to make sure we also see deletions.
-            _localFolderWatcher.NotifyFilter = NotifyFilters.LastWrite;
+            // FileName is needed for renames: RobustFile saves a file by renaming a finished
+            // temporary file over it, which does not count as a write to the file itself.
+            _localFolderWatcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName;
 
             _localFolderWatcher.Changed += OnChanged;
             _localFolderWatcher.Created += OnChanged;
+            _localFolderWatcher.Renamed += OnChanged;
 
             // Begin watching.
             _localFolderWatcher.EnableRaisingEvents = true;
@@ -494,11 +497,25 @@ namespace Bloom.TeamCollection
 
             if (e.Name == kLastcollectionfilesynctimeTxt)
                 return; // side effect of doing a sync!
+            // A temporary file that RobustFile will rename to the real one, which is when we care. This
+            // includes the one for the file above, so without this each sync would cause another.
+            if (Path.GetExtension(e.Name) == ".tmp")
+                return;
             if (FileAccessStartupCheck.IsProbeFolder(e.Name))
                 return; // a short-lived folder of FileAccessStartupCheck's, not a collection file
 
             if (Directory.Exists(e.FullPath))
                 return; // we seem to get frequent notifications that seem to be spurious for book folders.
+            QueueSyncOfCollectionFiles(e.Name);
+        }
+
+        /// <summary>
+        /// Arrange to sync the collection files with the repo when Bloom is next idle.
+        /// </summary>
+        /// <param name="changedFile">The file whose change calls for it, relative to the local
+        /// collection folder. (Only tests use this.)</param>
+        protected virtual void QueueSyncOfCollectionFiles(string changedFile)
+        {
             // We'll wait for the system to be idle before writing to the repo. This helps to ensure things
             // are in a consistent state, as we may get multiple write notifications during the process of
             // writing a file. It may also help to ensure that repo writing doesn't interfere somehow with

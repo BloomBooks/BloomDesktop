@@ -793,9 +793,10 @@ namespace Bloom.web.controllers
                     // temp is all there is to clean up.
                     //
                     // A failure in the SWAP is the one case we leave alone, because there the
-                    // temp may be the only copy of the bytes left: Move(overWrite) deletes the
-                    // destination and then moves, so a failure between those two steps has
-                    // already taken the old file with it. A stray temp is much the lesser evil
+                    // temp may be the only copy of the bytes left: where Move(overWrite) cannot
+                    // rename over the destination in one step, it deletes the destination and
+                    // then moves, so a failure between those two steps has already taken the
+                    // old file with it. A stray temp is much the lesser evil
                     // — and the next write of this file overwrites it anyway. (Devin spotted
                     // that tidying up unconditionally could throw away both copies.)
                     if (!reachedTheSwap)
