@@ -1,4 +1,6 @@
 using System;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using Bloom.Api;
 using Bloom.Properties;
@@ -91,10 +93,11 @@ namespace Bloom.web.controllers
             );
         }
 
-        // GET account/status: report whether we are logged in, and to whom (the email, or empty).
-        private void HandleStatus(ApiRequest request)
+        // GET account/status: report whether we are logged in, to whom (the email, or empty), and
+        // which login it is (see CurrentLoginId).
+        internal void HandleStatus(ApiRequest request)
         {
-            request.ReplyWithJson(new { email = CurrentEmail });
+            request.ReplyWithJson(new { email = CurrentEmail, loginId = CurrentLoginId });
         }
 
         // POST account/login: launch the external-browser login (the browser calls us back at
@@ -181,6 +184,21 @@ namespace Bloom.web.controllers
         private string CurrentEmail => _client.LoggedIn ? Settings.Default.WebUserId : "";
 
         /// <summary>
+        /// A short value that names the current login, or empty when not logged in. Unlike the
+        /// email, it changes with every login, even when the same person logs in again after their
+        /// login expired. The Image Chooser watches it so that it can search again once a login
+        /// lets Bloom's gateway serve the user. It is a hash of the session token, because any
+        /// page can read this server's replies and listen to its websocket, and the token itself
+        /// would let such a page act as the user.
+        /// </summary>
+        private string CurrentLoginId =>
+            _client.LoggedIn
+                ? Convert
+                    .ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(_client.SessionToken)))
+                    .Substring(0, 16)
+                : "";
+
+        /// <summary>
         /// Called once at startup (from ProjectContext, after this API's endpoints are registered) to
         /// restore a previously-saved login, if there is one for the current upload destination.
         /// If a login is restored, the LoginDataChanged event fires and broadcasts the new state to
@@ -201,6 +219,7 @@ namespace Bloom.web.controllers
         {
             dynamic bundle = new DynamicJson();
             bundle.email = CurrentEmail;
+            bundle.loginId = CurrentLoginId;
             _webSocketServer.SendBundle(
                 kWebSocketContext,
                 kWebSocketEventId_loginStateChanged,

@@ -42,6 +42,11 @@ namespace Bloom.web
         string HttpMethod { get; }
         System.IO.Stream InputStream { get; }
         string RawUrl { get; }
+
+        /// <summary>
+        /// The value of the named request header, or null if the request did not carry it.
+        /// </summary>
+        string GetHeader(string name);
         System.Uri Url { get; }
     }
 
@@ -63,6 +68,8 @@ namespace Bloom.web
         {
             get { return _actualRequest.ContentType; }
         }
+
+        public string GetHeader(string name) => _actualRequest.Headers[name];
 
         public bool HasEntityBody
         {

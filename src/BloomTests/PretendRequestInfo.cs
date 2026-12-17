@@ -2,6 +2,7 @@
 // This software is licensed under the MIT License (http://opensource.org/licenses/MIT)
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
 using System.Text;
@@ -27,10 +28,12 @@ namespace BloomTests
             string url,
             HttpMethods httpMethod = HttpMethods.Get,
             bool forPrinting = false,
-            bool forSrcAttr = false
+            bool forSrcAttr = false,
+            Dictionary<string, string> headers = null
         )
         {
             HttpMethod = httpMethod;
+            _headers = headers ?? new Dictionary<string, string>();
             if (forPrinting)
                 url = url.Replace("/bloom/", "/bloom/OriginalImages/");
 
@@ -67,6 +70,11 @@ namespace BloomTests
         private readonly NameValueCollection _queryParameters;
 
         public string LocalPathWithoutQuery { get; set; }
+
+        private readonly Dictionary<string, string> _headers;
+
+        public string GetHeader(string name) =>
+            _headers.TryGetValue(name, out var value) ? value : null;
 
         public string RequestContentType { get; }
         public string ResponseContentType { private get; set; }
