@@ -12,8 +12,13 @@
 //   that the ePUB holds, and a page of the ePUB gives the style that font;
 // - the BloomPUB: the same, with its fonts.css beside the book's .htm;
 // - bloomdigital, the unpacked BloomPUB that the website's reader (READ) shows: the same again.
-//   Whether READ then draws the text in the font takes a browser on the website, which this test
-//   does not drive.
+//
+// Then it opens the book in the website's reader (dev.bloomlibrary.org/player/<id>) in a browser of
+// its own, turns to the page with the text, and checks that the reader loaded the font file from
+// the book's bloomdigital folder and that the text's first font family is that font. This machine
+// may have the font installed, so the check is on the @font-face font that the book carries: a
+// browser loads such a font only when it draws text with it, and an installed font never appears
+// in document.fonts.
 //
 // It also reads the book as it was uploaded, which is what "Download into Bloom for editing" gives
 // a machine without the font: its style must still name the font.
@@ -28,7 +33,7 @@
 // findBooksUploadedBy). The account's password comes from BLOOM_E2E_TESTER_EMAIL_BLORG_PASSWORD:
 // without it the test skips locally and fails on CI.
 
-import type { Page } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
 import { expect, test } from "../fixtures/bloomTest";
 import {
     addPage,
@@ -274,6 +279,90 @@ async function findHarvesterFont(page: Page): Promise<string | undefined> {
     return HARVESTER_FONTS.find((font) => names.includes(font));
 }
 
+/**
+ * Open the book whose record is `objectId` in the sandbox website's reader, in a browser of the
+ * test's own, turn to the page with PAGE_TEXT, and expect the reader to have loaded `font` from a
+ * font file in the book's harvested bloomdigital folder and to give the text that font first.
+ * Only an @font-face font is in document.fonts, so a "loaded" one there is the book's own font
+ * file, which the browser fetches only to draw text with it, even where `font` is installed.
+ */
+async function expectReaderDrawsTextInBookFont(
+    objectId: string,
+    harvested: IHarvestedBook,
+    font: string,
+): Promise<void> {
+    const browser = await chromium.launch();
+    try {
+        // Headless Chromium names itself HeadlessChrome in its user agent; give the one of an
+        // ordinary Chrome, as a reader's browser sends.
+        const context = await browser.newContext({
+            userAgent:
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+                `Chrome/${browser.version()} Safari/537.36`,
+        });
+        const reader = await context.newPage();
+        const fontFiles: string[] = [];
+        reader.on("response", (response) => {
+            if (/\.(ttf|otf|woff2?)(\?|$)/i.test(response.url()))
+                fontFiles.push(decodeURIComponent(response.url()));
+        });
+        const readUrl = `https://dev.bloomlibrary.org/player/${objectId}`;
+        await reader.goto(readUrl, { timeout: slowed(60000) });
+        const player = reader.frameLocator('iframe[src*="bloomplayer.htm"]');
+        const text = player
+            .locator(".bloom-page .bloom-editable", { hasText: PAGE_TEXT })
+            .first();
+        // The reader opens on the cover; turn pages until the one with the text shows.
+        await expect(async () => {
+            if (!(await text.isVisible()))
+                await player.locator(".swiper-button-next").click();
+            await expect(text).toBeVisible({ timeout: 1000 });
+        }, `${readUrl} should come to a page that shows "${PAGE_TEXT}".`).toPass(
+            { timeout: slowed(60000) },
+        );
+
+        await expect
+            .poll(
+                () =>
+                    text.evaluate(
+                        (_, family) =>
+                            [...document.fonts]
+                                .filter(
+                                    (face) =>
+                                        face.family.replace(
+                                            /^["']|["']$/g,
+                                            "",
+                                        ) === family,
+                                )
+                                .map((face) => face.status),
+                        font,
+                    ),
+                {
+                    message: `The reader at ${readUrl} should have loaded the book's @font-face font ${font}.`,
+                    timeout: slowed(30000),
+                },
+            )
+            .toContain("loaded");
+        const bookFonts = `${harvested.folderUrl}bloomdigital/`;
+        expect(
+            fontFiles.filter((url) => url.startsWith(bookFonts)),
+            `The reader should have fetched a font file from ${bookFonts}. It fetched: ${fontFiles.join(", ")}.`,
+        ).not.toHaveLength(0);
+        const firstFamily = await text.evaluate((element) =>
+            getComputedStyle(element.querySelector("p") ?? element)
+                .fontFamily.split(",")[0]
+                .trim()
+                .replace(/^["']|["']$/g, ""),
+        );
+        expect(
+            firstFamily,
+            `The reader should give "${PAGE_TEXT}" the font ${font} first.`,
+        ).toBe(font);
+    } finally {
+        await browser.close();
+    }
+}
+
 test.describe("a font that the harvester has, uploaded to dev.bloomlibrary.org", () => {
     test.afterAll(async () => {
         if (login) await deleteBooksUploadedBy(login, BOOK_TITLE);
@@ -328,7 +417,7 @@ test.describe("a font that the harvester has, uploaded to dev.bloomlibrary.org",
             await uploadBookForReal(page);
         });
 
-        const uploadBaseUrl = await step(
+        const harvestedRecord = await step(
             "The harvester finishes with the book, and harvesting succeeds",
             async () => {
                 const books = await findBooksUploadedBy(login!, BOOK_TITLE);
@@ -343,9 +432,15 @@ test.describe("a font that the harvester has, uploaded to dev.bloomlibrary.org",
                     record.harvestState,
                     `The harvester should have finished "${BOOK_TITLE}" without failing.`,
                 ).toBe("Done");
-                return getLatestUploadBaseUrl(record);
+                return {
+                    objectId: record.objectId,
+                    uploadBaseUrl: await getLatestUploadBaseUrl(record),
+                };
             },
         );
+        if (!harvestedRecord)
+            throw new Error("The harvest step returned no book record.");
+        const { objectId, uploadBaseUrl } = harvestedRecord;
         if (!uploadBaseUrl)
             throw new Error("The harvest step returned no upload folder.");
 
@@ -434,6 +529,11 @@ test.describe("a font that the harvester has, uploaded to dev.bloomlibrary.org",
                     `The uploaded book's ${FONT_STYLE} style should name the font ${font}.`,
                 ).toContain(font);
             },
+        );
+
+        await step(
+            `The website's reader draws the text in the book's own ${font}`,
+            () => expectReaderDrawsTextInBookFont(objectId, harvested, font!),
         );
     });
 });
