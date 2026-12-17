@@ -7,17 +7,17 @@
     <body>
       <trans-unit id="AvailableWithSubscription">
         <source xml:lang="en">Available with your Bloom Subscription</source>
-        <target xml:lang="id" state="needs-translation">Available with your Bloom Subscription</target>
+        <target xml:lang="id" state="translated">Tersedia dengan Langganan Bloom Anda</target>
         <note>ID: AvailableWithSubscription</note>
       </trans-unit>
       <trans-unit id="CopyrightAndLicense.ReuseMetadataShortcutLabel">
         <source xml:lang="en">Shortcuts:</source>
-        <target xml:lang="id" state="needs-translation">Shortcuts:</target>
+        <target xml:lang="id" state="translated">Pintasan:</target>
         <note>ID: CopyrightAndLicense.ReuseMetadataShortcutLabel</note>
       </trans-unit>
       <trans-unit id="CopyrightAndLicense.FromThisBook">
         <source xml:lang="en">Copyright and license from this book</source>
-        <target xml:lang="id" state="needs-translation">Copyright and license from this book</target>
+        <target xml:lang="id" state="translated">Hak cipta dan lisensi dari buku ini</target>
         <note>ID: CopyrightAndLicense.FromThisBook</note>
       </trans-unit>
       <trans-unit id="Common.Gathering">
@@ -192,7 +192,7 @@
       </trans-unit>
       <trans-unit id="EditTab.TextContextMenu.NoIndent">
         <source xml:lang="en">Do Not Indent This Paragraph</source>
-        <target xml:lang="id" state="needs-translation">Do Not Indent This Paragraph</target>
+        <target xml:lang="id" state="translated">Jangan Beri Indentasi pada Paragraf Ini</target>
         <note>ID: EditTab.TextContextMenu.NoIndent</note>
       </trans-unit>
       <trans-unit id="EditTab.PageView.OnePage.Tooltip" translate="no">
@@ -228,7 +228,7 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSound.Help">
         <source xml:lang="en">You can use elevenlabs.io to create sound effects if your book is non-commercial. Make sure to give credit to “elevenlabs.io”.</source>
-        <target xml:lang="id" state="needs-translation">You can use elevenlabs.io to create sound effects if your book is non-commercial. Make sure to give credit to “elevenlabs.io”.</target>
+        <target xml:lang="id" state="translated">Anda dapat menggunakan elevenlabs.io untuk membuat efek suara jika buku Anda nonkomersial. Pastikan Anda mencantumkan pengakuan untuk “elevenlabs.io”.</target>
         <note>ID: EditTab.Toolbox.DragActivity.ChooseSound.Help</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ChooseSoundFile">
@@ -243,22 +243,22 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.CorrectInstructions">
         <source xml:lang="en">Add items that will show when the learner gets the correct answer. For example, you might add a text that says “Correct!” with a GIF of a dancing chicken.</source>
-        <target xml:lang="id" state="needs-translation">Add items that will show when the learner gets the correct answer. For example, you might add a text that says “Correct!” with a GIF of a dancing chicken.</target>
+        <target xml:lang="id" state="translated">Tambahkan item yang akan ditampilkan saat siswa menjawab dengan benar. Misalnya, Anda dapat menambahkan teks “Benar!” dengan GIF ayam yang menari.</target>
         <note>ID: EditTab.Toolbox.DragActivity.CorrectInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.ObjectsToDrag">
         <source xml:lang="en">Objects to Drag</source>
-        <target xml:lang="id" state="needs-translation">Objects to Drag</target>
+        <target xml:lang="id" state="translated">Objek untuk Diseret</target>
         <note>ID: EditTab.Toolbox.DragActivity.ObjectsToDrag</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Draggability">
         <source xml:lang="en">Draggable</source>
-        <target xml:lang="id" state="needs-translation">Draggable</target>
+        <target xml:lang="id" state="translated">Dapat diseret</target>
         <note>ID: EditTab.Toolbox.DragActivity.Draggability</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.DraggabilityMore">
         <source xml:lang="en">During game play, this item can be moved around.</source>
-        <target xml:lang="id" state="needs-translation">During game play, this item can be moved around.</target>
+        <target xml:lang="id" state="translated">Selama permainan, item ini dapat dipindah-pindahkan.</target>
         <note>ID: EditTab.Toolbox.DragActivity.DraggabilityMore</note>
       </trans-unit>
       <!-- <trans-unit id="EditTab.Toolbox.DragActivity.DragImageHeading">
@@ -279,17 +279,17 @@
       </trans-unit> -->
       <trans-unit id="EditTab.Toolbox.DragActivity.DraggableTarget">
         <source xml:lang="en">Draggable Target</source>
-        <target xml:lang="id" state="needs-translation">Draggable Target</target>
+        <target xml:lang="id" state="translated">Sasaran yang Dapat Diseret</target>
         <note>ID: EditTab.Toolbox.DragActivity.DraggableTarget</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.FixedInPlace">
         <source xml:lang="en">Objects that do not Move</source>
-        <target xml:lang="id" state="needs-translation">Objects that do not Move</target>
+        <target xml:lang="id" state="translated">Objek yang Tidak Bergerak</target>
         <note>ID: EditTab.Toolbox.DragActivity.FixedInPlace</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.EditWordToSpell">
         <source xml:lang="en">Edit Word to Spell</source>
-        <target xml:lang="id" state="needs-translation">Edit Word to Spell</target>
+        <target xml:lang="id" state="translated">Edit Kata yang Dieja</target>
         <note>ID: EditTab.Toolbox.DragActivity.EditWordToSpell</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.Text">
@@ -330,12 +330,12 @@
       </trans-unit> -->
       <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswer">
         <source xml:lang="en">Part of the right answer</source>
-        <target xml:lang="id" state="needs-translation">Part of the right answer</target>
+        <target xml:lang="id" state="translated">Bagian dari jawaban yang benar</target>
         <note>ID: EditTab.Toolbox.DragActivity.PartOfRightAnswer</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.PartOfRightAnswerMore.v2">
         <source xml:lang="en">This item comes with a “target” to which it must be dragged. If you want to have more items than targets, turn this off for some of them.</source>
-        <target xml:lang="id" state="needs-translation">This item comes with a “target” to which it must be dragged. If you want to have more items than targets, turn this off for some of them.</target>
+        <target xml:lang="id" state="translated">Item ini memiliki “sasaran”, tempat item ini harus diseret. Jika Anda ingin jumlah item lebih banyak daripada sasaran, nonaktifkan ini untuk beberapa item.</target>
         <note>ID: EditTab.Toolbox.DragActivity.PartOfRightAnswerMore.v2</note>
       </trans-unit>
       <!-- This string is not currently used. It was added (commit 472b7f6f6, July 2024) as a
@@ -355,7 +355,7 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.TargetsSameSize">
         <source xml:lang="en">Keep all targets the same size so students can't use size as a clue.</source>
-        <target xml:lang="id" state="needs-translation">Keep all targets the same size so students can't use size as a clue.</target>
+        <target xml:lang="id" state="translated">Buat semua sasaran berukuran sama supaya siswa tidak dapat menggunakan ukuran sebagai petunjuk.</target>
         <note>ID: EditTab.Toolbox.DragActivity.TargetsSameSize</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.SentenceHint">
@@ -415,7 +415,7 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DragActivity.WrongInstructions">
         <source xml:lang="en">Add items that will show when the learner gets the wrong answer. For example, you might add a text that says “Try Again!”.\nIt is OK to have no correct or wrong answers. Just give the same positive reinforcement, like “Looks Nice!”.</source>
-        <target xml:lang="id" state="needs-translation">Add items that will show when the learner gets the wrong answer. For example, you might add a text that says “Try Again!”.\nIt is OK to have no correct or wrong answers. Just give the same positive reinforcement, like “Looks Nice!”.</target>
+        <target xml:lang="id" state="translated">Tambahkan item yang akan ditampilkan saat siswa menjawab salah. Misalnya, Anda dapat menambahkan teks “Coba Lagi!”.\nTidak apa-apa jika tidak ada jawaban benar atau salah. Cukup berikan dorongan positif yang sama, seperti “Bagus!”.</target>
         <note>ID: EditTab.Toolbox.DragActivity.WrongInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DecodableReaderTool.BookIsDecodable" sil:dynamic="true">
@@ -435,7 +435,7 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DecodableReaderTool.GenerateReport.ToolTip" sil:dynamic="true">
         <source xml:lang="en">Create and open a text file listing the letters and words available at each decodable stage.</source>
-        <target xml:lang="id" state="needs-translation">Create and open a text file listing the letters and words available at each decodable stage.</target>
+        <target xml:lang="id" state="translated">Membuat dan membuka berkas teks yang mencantumkan huruf dan kata yang tersedia di setiap tahap yang dapat didekodekan.</target>
         <note>ID: EditTab.Toolbox.DecodableReaderTool.GenerateReport.ToolTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.DecodableReaderTool.StageNumber" sil:dynamic="true">
@@ -465,329 +465,329 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.red-on-white">
         <source xml:lang="en">Red on white</source>
-        <target xml:lang="id" state="needs-translation">Red on white</target>
+        <target xml:lang="id" state="translated">Merah atas putih</target>
         <note>ID: EditTab.Toolbox.Games.Themes.red-on-white</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.pollinator">
         <source xml:lang="en">Pollinator</source>
-        <target xml:lang="id" state="needs-translation">Pollinator</target>
+        <target xml:lang="id" state="translated">Penyerbuk</target>
         <note>ID: EditTab.Toolbox.Games.Themes.pollinator</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.garden-path">
         <source xml:lang="en">Garden Path</source>
-        <target xml:lang="id" state="needs-translation">Garden Path</target>
+        <target xml:lang="id" state="translated">Jalan Taman</target>
         <note>ID: EditTab.Toolbox.Games.Themes.garden-path</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.cherry-blossom">
         <source xml:lang="en">Cherry Blossom</source>
-        <target xml:lang="id" state="needs-translation">Cherry Blossom</target>
+        <target xml:lang="id" state="translated">Bunga Sakura</target>
         <note>ID: EditTab.Toolbox.Games.Themes.cherry-blossom</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.coral-reef">
         <source xml:lang="en">Coral Reef</source>
-        <target xml:lang="id" state="needs-translation">Coral Reef</target>
+        <target xml:lang="id" state="translated">Terumbu Karang</target>
         <note>ID: EditTab.Toolbox.Games.Themes.coral-reef</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Themes.arctic-dawn">
         <source xml:lang="en">Arctic Dawn</source>
-        <target xml:lang="id" state="needs-translation">Arctic Dawn</target>
+        <target xml:lang="id" state="translated">Fajar Arktika</target>
         <note>ID: EditTab.Toolbox.Games.Themes.arctic-dawn</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.DragLettersInstructions">
         <source>Drag the letters where they go</source>
-        <target xml:lang="id" state="needs-translation">Drag the letters where they go</target>
+        <target xml:lang="id" state="translated">Seret huruf ke tempatnya</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.DragLettersInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.DragPicturesInstructions">
         <source>Drag the images where they go</source>
-        <target xml:lang="id" state="needs-translation">Drag the images where they go</target>
+        <target xml:lang="id" state="translated">Seret gambar ke tempatnya</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.DragPicturesInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.DragPicturesToShadowsInstructions">
         <source>Drag the images to their shadows</source>
-        <target xml:lang="id" state="needs-translation">Drag the images to their shadows</target>
+        <target xml:lang="id" state="translated">Seret gambar ke bayangannya</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.DragPicturesToShadowsInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.MatchSoundsToWordsInstructions">
         <source>Match sounds with their words</source>
-        <target xml:lang="id" state="needs-translation">Match sounds with their words</target>
+        <target xml:lang="id" state="translated">Cocokkan suara dengan katanya</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.MatchSoundsToWordsInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.DragSoundToWordTargetInstructions">
         <source>Drag the correct sound to matching word</source>
-        <target xml:lang="id" state="needs-translation">Drag the correct sound to matching word</target>
+        <target xml:lang="id" state="translated">Seret suara yang benar ke kata yang cocok</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.DragSoundToWordTargetInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.DragWordToImageInstructions">
         <source>Drag the word to the matching image</source>
-        <target xml:lang="id" state="needs-translation">Drag the word to the matching image</target>
+        <target xml:lang="id" state="translated">Seret kata ke gambar yang cocok</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.DragWordToImageInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.MatchImageToWordInstructions">
         <source>Match each image to a word</source>
-        <target xml:lang="id" state="needs-translation">Match each image to a word</target>
+        <target xml:lang="id" state="translated">Cocokkan setiap gambar dengan kata</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.MatchImageToWordInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.Games.Placeholder.OrderWordsInstructions">
         <source>Drag the words where they go</source>
-        <target xml:lang="id" state="needs-translation">Drag the words where they go</target>
+        <target xml:lang="id" state="translated">Seret kata ke tempatnya</target>
         <note>ID: EditTab.Toolbox.Games.Placeholder.OrderWordsInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool">
         <source xml:lang="en">Game Tool</source>
-        <target xml:lang="id" state="needs-translation">Game Tool</target>
+        <target xml:lang="id" state="translated">Alat Permainan</target>
         <note>ID: EditTab.Toolbox.GameTool</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.CheckboxQuizHeading">
         <source xml:lang="en">Checkbox Quiz</source>
-        <target xml:lang="id" state="needs-translation">Checkbox Quiz</target>
+        <target xml:lang="id" state="translated">Kuis Kotak Centang</target>
         <note>ID: EditTab.Toolbox.GameTool.CheckboxQuizHeading</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.CheckboxQuizInstructions">
         <source xml:lang="en">Check the box next to each correct answer.</source>
-        <target xml:lang="id" state="needs-translation">Check the box next to each correct answer.</target>
+        <target xml:lang="id" state="translated">Centang kotak di sebelah setiap jawaban yang benar.</target>
         <note>ID: EditTab.Toolbox.GameTool.CheckboxQuizInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseImageFromWordHeading">
         <source xml:lang="en">Choose Image from Word</source>
-        <target xml:lang="id" state="needs-translation">Choose Image from Word</target>
+        <target xml:lang="id" state="translated">Pilih Gambar dari Kata</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseImageFromWordHeading</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseImageFromWordInstructions">
         <source xml:lang="en">Place the correct image in the highlighted button, put other images in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</source>
-        <target xml:lang="id" state="needs-translation">Place the correct image in the highlighted button, put other images in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</target>
+        <target xml:lang="id" state="translated">Tempatkan gambar yang benar di tombol yang disorot, dan gambar lain di tombol lainnya. Saat permainan dimainkan, Bloom akan mengacak urutan tombol.</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseImageFromWordInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseWordFromImageHeading">
         <source xml:lang="en">Choose Word from Image</source>
-        <target xml:lang="id" state="needs-translation">Choose Word from Image</target>
+        <target xml:lang="id" state="translated">Pilih Kata dari Gambar</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseWordFromImageHeading</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.GameTool.ChooseWordFromImageInstructions">
         <source xml:lang="en">Type the correct word in the highlighted button, put other words in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</source>
-        <target xml:lang="id" state="needs-translation">Type the correct word in the highlighted button, put other words in the other buttons. When it is time to play, Bloom will shuffle the order of buttons.</target>
+        <target xml:lang="id" state="translated">Ketik kata yang benar di tombol yang disorot, dan kata lain di tombol lainnya. Saat permainan dimainkan, Bloom akan mengacak urutan tombol.</target>
         <note>ID: EditTab.Toolbox.GameTool.ChooseWordFromImageInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.BookIsLeveled" sil:dynamic="true">
         <source xml:lang="en">Book is Leveled</source>
-        <target xml:lang="id" state="needs-translation">Book is Leveled</target>
+        <target xml:lang="id" state="translated">Buku ini Berlevel</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.BookIsLeveled</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.BookIsNotLeveled" sil:dynamic="true">
         <source xml:lang="en">Book is not Leveled</source>
-        <target xml:lang="id" state="needs-translation">Book is not Leveled</target>
+        <target xml:lang="id" state="translated">Buku ini tidak Berlevel</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.BookIsNotLeveled</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.LevelNumber" sil:dynamic="true">
         <source xml:lang="en">Level {0}</source>
-        <target xml:lang="id" state="needs-translation">Level {0}</target>
+        <target xml:lang="id" state="translated">Level {0}</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.LevelNumber</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.Measure" sil:dynamic="true">
         <source xml:lang="en">Measure</source>
-        <target xml:lang="id" state="needs-translation">Measure</target>
+        <target xml:lang="id" state="translated">Ukuran</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.Measure</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.OverLevel" sil:dynamic="true">
         <source xml:lang="en">Over level</source>
-        <target xml:lang="id" state="needs-translation">Over level</target>
+        <target xml:lang="id" state="translated">Di atas level</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.OverLevel</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.OverLevelWarning" sil:dynamic="true">
         <source xml:lang="en">This book reads above Level {0}</source>
-        <target xml:lang="id" state="needs-translation">This book reads above Level {0}</target>
+        <target xml:lang="id" state="translated">Buku ini melebihi Level {0}</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.OverLevelWarning</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.LeveledReaderTool.WithinLevel" sil:dynamic="true">
         <source xml:lang="en">Within level</source>
-        <target xml:lang="id" state="needs-translation">Within level</target>
+        <target xml:lang="id" state="translated">Sesuai level</target>
         <note>ID: EditTab.Toolbox.LeveledReaderTool.WithinLevel</note>
       </trans-unit>
       <!-- Talking Book Advanced -->
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ImportRecording" sil:dynamic="true">
         <source xml:lang="en">Import Recording...</source>
-        <target xml:lang="id" state="needs-translation">Import Recording...</target>
+        <target xml:lang="id" state="translated">Impor Rekaman...</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ImportRecording</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ImportRecording.ConfirmReplace" sil:dynamic="true">
         <source xml:lang="en">Replace with new audio?</source>
-        <target xml:lang="id" state="needs-translation">Replace with new audio?</target>
+        <target xml:lang="id" state="translated">Ganti dengan audio baru?</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ImportRecording.ConfirmReplace</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ImportRecording.ConfirmReplaceMessage" sil:dynamic="true">
         <source xml:lang="en">If you import this recording, it will replace all the audio for this text box.</source>
-        <target xml:lang="id" state="needs-translation">If you import this recording, it will replace all the audio for this text box.</target>
+        <target xml:lang="id" state="translated">Jika Anda mengimpor rekaman ini, semua audio untuk kotak teks ini akan diganti.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ImportRecording.ConfirmReplaceMessage</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.InsertSegmentMarker" sil:dynamic="true">
         <source xml:lang="en">Insert Segment Marker</source>
-        <target xml:lang="id" state="needs-translation">Insert Segment Marker</target>
+        <target xml:lang="id" state="translated">Sisipkan Penanda Segmen</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.InsertSegmentMarker</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ApplyTimingsFile" sil:dynamic="true">
         <source xml:lang="en">Apply Timings File...</source>
-        <target xml:lang="id" state="needs-translation">Apply Timings File...</target>
+        <target xml:lang="id" state="translated">Terapkan Berkas Waktu...</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ApplyTimingsFile</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.EditTimingsFile" sil:dynamic="true">
         <source xml:lang="en">Edit Timings File...</source>
-        <target xml:lang="id" state="needs-translation">Edit Timings File...</target>
+        <target xml:lang="id" state="translated">Edit Berkas Waktu...</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.EditTimingsFile</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.EditTimingsFile.Extra" sil:dynamic="true">
         <source xml:lang="en">Use an external tool like Audacity. When you're done, use "Apply Timings File..."</source>
-        <target xml:lang="id" state="needs-translation">Use an external tool like Audacity. When you're done, use "Apply Timings File..."</target>
+        <target xml:lang="id" state="translated">Gunakan alat lain seperti Audacity. Setelah selesai, gunakan "Terapkan Berkas Waktu..."</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.EditTimingsFile.Extra</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings" sil:dynamic="true">
         <source xml:lang="en">Adjust Timings...</source>
-        <target xml:lang="id" state="needs-translation">Adjust Timings...</target>
+        <target xml:lang="id" state="translated">Sesuaikan Waktu...</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas" sil:dynamic="true">
         <source xml:lang="en">Use Aeneas to guess timings</source>
-        <target xml:lang="id" state="needs-translation">Use Aeneas to guess timings</target>
+        <target xml:lang="id" state="translated">Gunakan Aeneas untuk memperkirakan waktu</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas.Extra" sil:dynamic="true">
         <source xml:lang="en">If Bloom's timing guesses based on pauses aren't accurate enough, you can use this more advanced tool instead. Keep in mind that this will erase any changes you've made. Check [here] for more details.</source>
-        <target xml:lang="id" state="needs-translation">If Bloom's timing guesses based on pauses aren't accurate enough, you can use this more advanced tool instead. Keep in mind that this will erase any changes you've made. Check [here] for more details.</target>
+        <target xml:lang="id" state="translated">Jika perkiraan waktu Bloom berdasarkan jeda tidak cukup akurat, Anda dapat menggunakan alat yang lebih canggih ini. Ingatlah bahwa ini akan menghapus semua perubahan yang telah Anda buat. Lihat [di sini] untuk detail selengkapnya.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Aeneas.Extra</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun" sil:dynamic="true">
         <source xml:lang="en">Re-run pause-based timing guesses</source>
-        <target xml:lang="id" state="needs-translation">Re-run pause-based timing guesses</target>
+        <target xml:lang="id" state="translated">Jalankan ulang perkiraan waktu berdasarkan jeda</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun.Extra" sil:dynamic="true">
         <source xml:lang="en">This will remove any adjustments you have made.</source>
-        <target xml:lang="id" state="needs-translation">This will remove any adjustments you have made.</target>
+        <target xml:lang="id" state="translated">Ini akan menghapus semua penyesuaian yang telah Anda buat.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Rerun.Extra</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Title" sil:dynamic="true">
         <source xml:lang="en">Adjust Timings</source>
-        <target xml:lang="id" state="needs-translation">Adjust Timings</target>
+        <target xml:lang="id" state="translated">Sesuaikan Waktu</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.AdjustTimings.Dialog.Title</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.InsertSegmentMarkerTip" sil:dynamic="true">
         <source xml:lang="en">Click this to insert a "|" character into the text at the current cursor position. This character tells Bloom to introduce a new segment for the purpose of highlighting the text during audio playback. You can also just type the "|" character using your keyboard.</source>
-        <target xml:lang="id" state="needs-translation">Click this to insert a "|" character into the text at the current cursor position. This character tells Bloom to introduce a new segment for the purpose of highlighting the text during audio playback. You can also just type the "|" character using your keyboard.</target>
+        <target xml:lang="id" state="translated">Klik ini untuk menyisipkan karakter "|" ke dalam teks di posisi kursor saat ini. Karakter ini memberi tahu Bloom untuk memulai segmen baru saat menyorot teks selama audio diputar. Anda juga dapat mengetik karakter "|" dengan keyboard Anda.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.InsertSegmentMarkerTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.InsertSegmentMarkerTipAddition" sil:dynamic="true">
         <source xml:lang="en">Bloom will hide these when you publish.</source>
-        <target xml:lang="id" state="needs-translation">Bloom will hide these when you publish.</target>
+        <target xml:lang="id" state="translated">Bloom akan menyembunyikannya saat Anda menerbitkan.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.InsertSegmentMarkerTipAddition</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.NeedCursorInRecordableThingDisabledTip" sil:dynamic="true">
         <source xml:lang="en">First, put the cursor in a box which has something to record.</source>
-        <target xml:lang="id" state="needs-translation">First, put the cursor in a box which has something to record.</target>
+        <target xml:lang="id" state="translated">Pertama, letakkan kursor di kotak yang berisi sesuatu untuk direkam.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.NeedCursorInRecordableThingDisabledTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.RecordingModeDisabledBecauseHasAudioTip" sil:dynamic="true">
         <source xml:lang="en">If you want to change this mode, first use the "Clear" button to remove your recording.</source>
-        <target xml:lang="id" state="needs-translation">If you want to change this mode, first use the "Clear" button to remove your recording.</target>
+        <target xml:lang="id" state="translated">Jika Anda ingin mengubah mode ini, gunakan dulu tombol "Kosongkan" untuk menghapus rekaman Anda.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.RecordingModeDisabledBecauseHasAudioTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.RecordingModeSentenceTip" sil:dynamic="true">
         <source xml:lang="en">Record one sentence at a time. You can break up sentences using the `|` character.</source>
-        <target xml:lang="id" state="needs-translation">Record one sentence at a time. You can break up sentences using the `|` character.</target>
+        <target xml:lang="id" state="translated">Rekam satu kalimat setiap kali. Anda dapat membagi kalimat dengan karakter `|`.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.RecordingModeSentenceTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.RecordingModeTextBoxTip" sil:dynamic="true">
         <source xml:lang="en">Record the whole text box in one take, or load in a recording.</source>
-        <target xml:lang="id" state="needs-translation">Record the whole text box in one take, or load in a recording.</target>
+        <target xml:lang="id" state="translated">Rekam seluruh kotak teks sekaligus, atau masukkan rekaman yang sudah ada.</target>
         <note>EditTab.Toolbox.TalkingBookTool.RecordingModeTextBoxTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ImportRecordingTip" sil:dynamic="true">
         <source xml:lang="en">Import an mp3 recording of the whole text box.</source>
-        <target xml:lang="id" state="needs-translation">Import an mp3 recording of the whole text box.</target>
+        <target xml:lang="id" state="translated">Impor rekaman mp3 untuk seluruh kotak teks.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ImportRecordingTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ImportRecordingDisabledTip" sil:dynamic="true">
         <source xml:lang="en">This is disabled because this box is not in `Record by Text Box` mode.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this box is not in `Record by Text Box` mode.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena kotak ini tidak dalam mode `Rekam per Kotak Teks`.</target>
         <note>EditTab.Toolbox.TalkingBookTool.ImportRecordingDisabledTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrderTip" sil:dynamic="true">
         <source xml:lang="en">Control the order in which various boxes on the page are played back.</source>
-        <target xml:lang="id" state="needs-translation">Control the order in which various boxes on the page are played back.</target>
+        <target xml:lang="id" state="translated">Atur urutan pemutaran berbagai kotak di halaman ini.</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrderTip</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.RecordingMode" sil:dynamic="true">
         <source xml:lang="en">Recording Mode</source>
-        <target xml:lang="id" state="needs-translation">Recording Mode</target>
+        <target xml:lang="id" state="translated">Mode Perekaman</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.RecordingMode</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.RecordingModeSentence" sil:dynamic="true">
         <source xml:lang="en">By Sentence</source>
-        <target xml:lang="id" state="needs-translation">By Sentence</target>
+        <target xml:lang="id" state="translated">Per Kalimat</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.RecordingModeSentence</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox" sil:dynamic="true">
         <source xml:lang="en">By Whole Text Box</source>
-        <target xml:lang="id" state="needs-translation">By Whole Text Box</target>
+        <target xml:lang="id" state="translated">Per Seluruh Kotak Teks</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.RecordingModeTextBox</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder" sil:dynamic="true">
         <source xml:lang="en">Show playback order buttons</source>
-        <target xml:lang="id" state="needs-translation">Show playback order buttons</target>
+        <target xml:lang="id" state="translated">Tampilkan tombol urutan pemutaran</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ShowPlaybackOrder</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions" sil:dynamic="true">
         <source xml:lang="en">Show image descriptions</source>
-        <target xml:lang="id" state="needs-translation">Show image descriptions</target>
+        <target xml:lang="id" state="translated">Tampilkan deskripsi gambar</target>
         <note>ID: EditTab.Toolbox.TalkingBookTool.ShowImageDescriptions</note>
       </trans-unit>
       <!-- Canvas (was Overlay) -->
       <trans-unit id="EditTab.Toolbox.CanvasTool.BookGrid" sil:dynamic="true">
         <source xml:lang="en">A grid of buttons that jump you to books in your app</source>
-        <target xml:lang="id" state="needs-translation">A grid of buttons that jump you to books in your app</target>
+        <target xml:lang="id" state="translated">Kisi tombol yang membawa Anda ke buku-buku dalam aplikasi Anda</target>
         <note>ID: EditTab.Toolbox.CanvasTool.BookGrid</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ClickToSetLinkDest" sil:dynamic="true">
         <source xml:lang="en">Choose link target</source>
-        <target xml:lang="id" state="needs-translation">Choose link target</target>
+        <target xml:lang="id" state="translated">Pilih tujuan tautan</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ClickToSetLinkDest</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.DragInstructions" sil:dynamic="true">
         <source xml:lang="en">Drag any of these onto a canvas:</source>
-        <target xml:lang="id" state="needs-translation">Drag any of these onto a canvas:</target>
+        <target xml:lang="id" state="translated">Seret salah satu dari ini ke kanvas:</target>
         <note>ID: EditTab.Toolbox.CanvasTool.DragInstructions</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit" sil:dynamic="true">
         <source xml:lang="en">Image Fit</source>
-        <target xml:lang="id" state="needs-translation">Image Fit</target>
+        <target xml:lang="id" state="translated">Penyesuaian Gambar</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ImageFit</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit.Margin" sil:dynamic="true">
         <source xml:lang="en">Fit with Margin</source>
-        <target xml:lang="id" state="needs-translation">Fit with Margin</target>
+        <target xml:lang="id" state="translated">Pas dengan Margin</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ImageFit.Margin</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit.FitToEdge" sil:dynamic="true">
         <source xml:lang="en">Fit to Edge</source>
-        <target xml:lang="id" state="needs-translation">Fit to Edge</target>
+        <target xml:lang="id" state="translated">Pas hingga Tepi</target>
         <note>ID: EditTab.Toolbox.CanvasTool.ImageFit.FitToEdge</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.ImageFit.Fill" sil:dynamic="true">
         <source xml:lang="en">Fill</source>
-        <target xml:lang="id" state="needs-translation">Fill</target>
+        <target xml:lang="id" state="translated">Penuhi</target>
         <note>Fill up the button with the image, leaving no margin, cropping if necessary</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks" sil:dynamic="true">
         <source xml:lang="en">Choose books...</source>
-        <target xml:lang="id" state="needs-translation">Choose books...</target>
+        <target xml:lang="id" state="translated">Pilih buku...</target>
         <note>ID: EditTab.Toolbox.CanvasTool.LinkGrid.ChooseBooks</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.NavButtons" sil:dynamic="true">
         <source xml:lang="en">A button that jumps you to a page or book in your app</source>
-        <target xml:lang="id" state="needs-translation">A button that jumps you to a page or book in your app</target>
+        <target xml:lang="id" state="translated">Tombol yang membawa Anda ke halaman atau buku dalam aplikasi Anda</target>
         <note>ID: EditTab.Toolbox.CanvasTool.NavButtons</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.Navigation" sil:dynamic="true">
         <source xml:lang="en">Navigation</source>
-        <target xml:lang="id" state="needs-translation">Navigation</target>
+        <target xml:lang="id" state="translated">Navigasi</target>
         <note>ID: EditTab.Toolbox.CanvasTool.Navigation</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.Table">
@@ -1257,152 +1257,152 @@
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.CanvasTool.SetDest" sil:dynamic="true">
         <source xml:lang="en">Set Destination</source>
-        <target xml:lang="id" state="needs-translation">Set Destination</target>
+        <target xml:lang="id" state="translated">Atur Tujuan</target>
         <note>ID: EditTab.Toolbox.CanvasTool.SetDest</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.OverlayTool.KeyHints.Drag" sil:dynamic="true">
         <source xml:lang="en">drag</source>
-        <target xml:lang="id" state="needs-translation">drag</target>
+        <target xml:lang="id" state="translated">seret</target>
         <note>ID: EditTab.Toolbox.OverlayTool.KeyHints.Drag</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.OverlayTool.KeyHints.Resize" sil:dynamic="true">
         <source xml:lang="en">resize</source>
-        <target xml:lang="id" state="needs-translation">resize</target>
+        <target xml:lang="id" state="translated">ubah ukuran</target>
         <note>ID: EditTab.Toolbox.OverlayTool.KeyHints.Resize</note>
       </trans-unit>
       <trans-unit id="EditTab.Toolbox.OverlayTool.KeyHints.Move" sil:dynamic="true">
         <source xml:lang="en">move</source>
-        <target xml:lang="id" state="needs-translation">move</target>
+        <target xml:lang="id" state="translated">pindahkan</target>
         <note>ID: EditTab.Toolbox.OverlayTool.KeyHints.Move</note>
       </trans-unit>
       <trans-unit id="PublishTab.Language.Enabled" sil:dynamic="true">
         <source xml:lang="en">Select this if you want readers to be able to choose to read the book in this language.</source>
-        <target xml:lang="id" state="needs-translation">Select this if you want readers to be able to choose to read the book in this language.</target>
+        <target xml:lang="id" state="translated">Pilih ini jika Anda ingin pembaca dapat memilih untuk membaca buku ini dalam bahasa ini.</target>
         <note>ID: PublishTab.Language.Enabled</note>
       </trans-unit>
       <trans-unit id="PublishTab.Language.Required" sil:dynamic="true">
         <source xml:lang="en">This is disabled because this language is currently shown in the book, so it is required.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this language is currently shown in the book, so it is required.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena bahasa ini sedang ditampilkan di buku, sehingga wajib disertakan.</target>
         <note>ID: PublishTab.Language.Required</note>
       </trans-unit>
       <trans-unit id="PublishTab.AudioLanguage.Enabled" sil:dynamic="true">
         <source xml:lang="en">Select this if you want to include this audio.</source>
-        <target xml:lang="id" state="needs-translation">Select this if you want to include this audio.</target>
+        <target xml:lang="id" state="translated">Pilih ini jika Anda ingin menyertakan audio ini.</target>
         <note>ID: PublishTab.AudioLanguage.Enabled</note>
       </trans-unit>
       <trans-unit id="PublishTab.AudioLanguage.Disabled" sil:dynamic="true">
         <source xml:lang="en">This is disabled because this book does not have any audio in this language.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this book does not have any audio in this language.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena buku ini tidak memiliki audio dalam bahasa ini.</target>
         <note>ID: PublishTab.AudioLanguage.Disabled</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Games.None">
         <source xml:lang="en">This book does not have any games.</source>
-        <target xml:lang="id" state="needs-translation">This book does not have any games.</target>
+        <target xml:lang="id" state="translated">Buku ini tidak memiliki permainan.</target>
         <note>ID: PublishTab.Feature.Games.None</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Games.Present">
         <source xml:lang="en">This book has games.</source>
-        <target xml:lang="id" state="needs-translation">This book has games.</target>
+        <target xml:lang="id" state="translated">Buku ini memiliki permainan.</target>
         <note>ID: PublishTab.Feature.Games.Present</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Motion.None">
         <source xml:lang="en">This is disabled because this book does not have any pages with motion enabled.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this book does not have any pages with motion enabled.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena buku ini tidak memiliki halaman dengan gerak yang diaktifkan.</target>
         <note>ID: PublishTab.Feature.Motion.None</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Motion.Possible">
         <source xml:lang="en">Select this if you want to show motion when the book is read in landscape mode.</source>
-        <target xml:lang="id" state="needs-translation">Select this if you want to show motion when the book is read in landscape mode.</target>
+        <target xml:lang="id" state="translated">Pilih ini jika Anda ingin menampilkan gerak saat buku dibaca dalam mode lanskap.</target>
         <note>ID: PublishTab.Feature.Motion.Possible</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Music">
         <source xml:lang="en">Background Music</source>
-        <target xml:lang="id" state="needs-translation">Background Music</target>
+        <target xml:lang="id" state="translated">Musik Latar</target>
         <note>ID: PublishTab.Feature.Music</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.SignLanguage.NoVideos">
         <source xml:lang="en">This is disabled because this book does not have any videos.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this book does not have any videos.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena buku ini tidak memiliki video.</target>
         <note>ID: PublishTab.Feature.SignLanguage.NoVideos</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.SignLanguage.Present">
         <source xml:lang="en">The videos in this book contain {N}</source>
-        <target xml:lang="id" state="needs-translation">The videos in this book contain {N}</target>
+        <target xml:lang="id" state="translated">Video dalam buku ini memuat {N}</target>
         <note>ID: PublishTab.Feature.SignLanguage.Present</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.SignLanguage.Unknown">
         <source xml:lang="en">This is disabled because this collection has {no sign language selected}.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this collection has {no sign language selected}.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena di koleksi ini {belum ada bahasa isyarat yang dipilih}.</target>
         <note>ID: PublishTab.Feature.SignLanguage.Unknown</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.TalkingBook.NoRecordings">
         <source xml:lang="en">This is disabled because this book does not have any Talking Book recordings.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this book does not have any Talking Book recordings.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena buku ini tidak memiliki rekaman Buku Berbicara.</target>
         <note>ID: PublishTab.Feature.TalkingBook.NoRecordings</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.TalkingBook.NoLanguagesSelected">
         <source xml:lang="en">This is disabled because no “Talking Book Languages” are selected.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because no “Talking Book Languages” are selected.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena tidak ada “Bahasa Buku Berbicara” yang dipilih.</target>
         <note>ID: PublishTab.Feature.TalkingBook.NoLanguagesSelected</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Vision.None">
         <source xml:lang="en">This is disabled because this book does not have any image descriptions in the primary language.</source>
-        <target xml:lang="id" state="needs-translation">This is disabled because this book does not have any image descriptions in the primary language.</target>
+        <target xml:lang="id" state="translated">Ini dinonaktifkan karena buku ini tidak memiliki deskripsi gambar dalam bahasa utama.</target>
         <note>ID: PublishTab.Feature.Vision.None</note>
       </trans-unit>
       <trans-unit id="PublishTab.Feature.Vision.Possible">
         <source xml:lang="en">Select this if you want to list this book as accessible to the visually impaired in the primary language.  This only affects how the book is categorized, it does not affect the content of the book.</source>
-        <target xml:lang="id" state="needs-translation">Select this if you want to list this book as accessible to the visually impaired in the primary language.  This only affects how the book is categorized, it does not affect the content of the book.</target>
+        <target xml:lang="id" state="translated">Pilih ini jika Anda ingin mencantumkan buku ini sebagai buku yang aksesibel bagi penyandang gangguan penglihatan dalam bahasa utama. Ini hanya memengaruhi pengelompokan buku, bukan isinya.</target>
         <note>ID: PublishTab.Feature.Vision.Possible</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.Draft">
         <source xml:lang="en">Do not show this book to the public yet. I will share its URL with reviewers for feedback.</source>
-        <target xml:lang="id" state="needs-translation">Do not show this book to the public yet. I will share its URL with reviewers for feedback.</target>
+        <target xml:lang="id" state="translated">Jangan tampilkan buku ini kepada umum dulu. Saya akan membagikan URL-nya kepada para peninjau untuk mendapatkan masukan.</target>
         <note>ID: PublishTab.Upload.Draft</note>
       </trans-unit>
       <trans-unit id="Topic.Missing">
         <source xml:lang="en">Missing</source>
-        <target xml:lang="id" state="needs-translation">Missing</target>
+        <target xml:lang="id" state="translated">Belum diisi</target>
         <note>ID: Topic.Missing</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.Visibility">
         <source xml:lang="en">Visibility</source>
-        <target xml:lang="id" state="needs-translation">Visibility</target>
+        <target xml:lang="id" state="translated">Visibilitas</target>
         <note>ID: PublishTab.Upload.Visibility</note>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.ConsiderBloomPUB" sil:dynamic="true">
         <source xml:lang="en">Consider whether you can distribute your book using the BloomPUB format instead of, or in addition to, the ePUB format.</source>
-        <target xml:lang="id" state="needs-translation">Consider whether you can distribute your book using the BloomPUB format instead of, or in addition to, the ePUB format.</target>
+        <target xml:lang="id" state="translated">Pertimbangkan apakah Anda dapat membagikan buku Anda dalam format BloomPUB sebagai pengganti, atau sebagai tambahan untuk, format ePUB.</target>
         <note>ID: PublishTab.Epub.ConsiderBloomPUB</note>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.FeatureLimitations" sil:dynamic="true">
         <source xml:lang="en">[Some Bloom features] are not supported by most or all ePUB readers.</source>
-        <target xml:lang="id" state="needs-translation">[Some Bloom features] are not supported by most or all ePUB readers.</target>
+        <target xml:lang="id" state="translated">[Beberapa fitur Bloom] tidak didukung oleh sebagian besar atau semua pembaca ePUB.</target>
         <note>ID: PublishTab.Epub.FeatureLimitations</note>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.Notes" sil:dynamic="true">
         <source xml:lang="en">Notes:</source>
-        <target xml:lang="id" state="needs-translation">Notes:</target>
+        <target xml:lang="id" state="translated">Catatan:</target>
         <note>ID: PublishTab.Epub.Notes</note>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.AboutReaders" sil:dynamic="true">
         <source xml:lang="en">About ePUB Readers &amp; Bloom</source>
-        <target xml:lang="id" state="needs-translation">About ePUB Readers &amp; Bloom</target>
+        <target xml:lang="id" state="translated">Tentang Pembaca ePUB &amp; Bloom</target>
         <note>ID: PublishTab.Epub.AboutReaders</note>
       </trans-unit>
       <trans-unit id="PublishTab.Epub.ReaderRecommendations" sil:dynamic="true">
         <source xml:lang="en">Most ePUB readers are very low quality ([see our research and recommendations]).</source>
-        <target xml:lang="id" state="needs-translation">Most ePUB readers are very low quality ([see our research and recommendations]).</target>
+        <target xml:lang="id" state="translated">Sebagian besar pembaca ePUB berkualitas sangat rendah ([lihat penelitian dan rekomendasi kami]).</target>
         <note>ID: PublishTab.Epub.ReaderRecommendations</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.NotOnLinux" sil:dynamic="true">
         <source xml:lang="en">Not available on Linux</source>
-        <target xml:lang="id" state="needs-translation">Not available on Linux</target>
+        <target xml:lang="id" state="translated">Tidak tersedia di Linux</target>
         <note>ID: PublishTab.RecordVideo.NotOnLinux</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.ApologiesForNoLinux" sil:dynamic="true">
         <source xml:lang="en">This feature is available only on the Windows version of Bloom. We apologize for the inconvenience.</source>
-        <target xml:lang="id" state="needs-translation">This feature is available only on the Windows version of Bloom. We apologize for the inconvenience.</target>
+        <target xml:lang="id" state="translated">Fitur ini hanya tersedia di Bloom versi Windows. Kami mohon maaf atas ketidaknyamanan ini.</target>
         <note>ID: PublishTab.RecordVideo.ApologiesForNoLinux</note>
       </trans-unit>
       <trans-unit id="PublishTab.RecordVideo.PauseAfterNarration" translate="no">
@@ -1417,192 +1417,192 @@
       </trans-unit>
       <trans-unit id="PublishTab.Upload.WhyShareOnBlorg" sil:dynamic="true">
         <source xml:lang="en">Why you should publish on the Web</source>
-        <target xml:lang="id" state="needs-translation">Why you should publish on the Web</target>
+        <target xml:lang="id" state="translated">Mengapa Anda sebaiknya menerbitkan di Web</target>
         <note>ID: PublishTab.Upload.WhyShareOnBlorg</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.Help" sil:dynamic="true">
         <source xml:lang="en">Documentation about this screen</source>
-        <target xml:lang="id" state="needs-translation">Documentation about this screen</target>
+        <target xml:lang="id" state="translated">Dokumentasi tentang layar ini</target>
         <note>ID: PublishTab.Upload.Help</note>
       </trans-unit>
       <trans-unit id="PublishTab.Upload.AboutBlorg" sil:dynamic="true">
         <source xml:lang="en">About BloomLibrary.org</source>
-        <target xml:lang="id" state="needs-translation">About BloomLibrary.org</target>
+        <target xml:lang="id" state="translated">Tentang BloomLibrary.org</target>
         <note>ID: PublishTab.Upload.AboutBlorg</note>
       </trans-unit>
       <trans-unit id="CollectionTab.OnBlorgBadge.ViewOnBlorg" sil:dynamic="true">
         <source xml:lang="en">View on BloomLibrary.org</source>
-        <target xml:lang="id" state="needs-translation">View on BloomLibrary.org</target>
+        <target xml:lang="id" state="translated">Lihat di BloomLibrary.org</target>
         <note>CollectionTab.OnBlorgBadge.ViewOnBlorg</note>
       </trans-unit>
       <trans-unit id="CollectionTab.OnBlorgBadge.Published" sil:dynamic="true">
         <source xml:lang="en">Published</source>
-        <target xml:lang="id" state="needs-translation">Published</target>
+        <target xml:lang="id" state="translated">Diterbitkan</target>
         <note>CollectionTab.OnBlorgBadge.Published</note>
       </trans-unit>
       <trans-unit id="CollectionTab.OnBlorgBadge.MarkedAsDraft" sil:dynamic="true">
         <source xml:lang="en">Marked as Draft</source>
-        <target xml:lang="id" state="needs-translation">Marked as Draft</target>
+        <target xml:lang="id" state="translated">Ditandai sebagai Draf</target>
         <note>CollectionTab.OnBlorgBadge.MarkedAsDraft</note>
       </trans-unit>
       <trans-unit id="CollectionTab.OnBlorgBadge.Harvesting" sil:dynamic="true">
         <source xml:lang="en">In Progress</source>
-        <target xml:lang="id" state="needs-translation">In Progress</target>
+        <target xml:lang="id" state="translated">Sedang Diproses</target>
         <note>CollectionTab.OnBlorgBadge.Harvesting</note>
       </trans-unit>
       <trans-unit id="CollectionTab.OnBlorgBadge.Problem" sil:dynamic="true">
         <source xml:lang="en">Problem</source>
-        <target xml:lang="id" state="needs-translation">Problem</target>
+        <target xml:lang="id" state="translated">Masalah</target>
         <note>CollectionTab.OnBlorgBadge.Problem</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource">
         <source xml:lang="en">Import .bloomSource File(s)</source>
-        <target xml:lang="id" state="needs-translation">Import .bloomSource File(s)</target>
+        <target xml:lang="id" state="translated">Impor Berkas .bloomSource</target>
         <note>ID: CollectionTab.ImportBloomSource</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.ChoiceTitle">
         <source xml:lang="en">Import books</source>
-        <target xml:lang="id" state="needs-translation">Import books</target>
+        <target xml:lang="id" state="translated">Impor buku</target>
         <note>ID: CollectionTab.ImportBloomSource.ChoiceTitle</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.EditChoice">
         <source xml:lang="en">Import for editing</source>
-        <target xml:lang="id" state="needs-translation">Import for editing</target>
+        <target xml:lang="id" state="translated">Impor untuk diedit</target>
         <note>ID: CollectionTab.ImportBloomSource.EditChoice</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.EditChoiceDescription">
         <source xml:lang="en">Preserve everything.</source>
-        <target xml:lang="id" state="needs-translation">Preserve everything.</target>
+        <target xml:lang="id" state="translated">Pertahankan semuanya.</target>
         <note>ID: CollectionTab.ImportBloomSource.EditChoiceDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.DerivativeChoice">
         <source xml:lang="en">Import as derivatives — new books based on the originals</source>
-        <target xml:lang="id" state="needs-translation">Import as derivatives — new books based on the originals</target>
+        <target xml:lang="id" state="translated">Impor sebagai turunan — buku baru berdasarkan buku asli</target>
         <note>ID: CollectionTab.ImportBloomSource.DerivativeChoice</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.DerivativeChoiceDescription">
         <source xml:lang="en">Use a new book ID &amp; make room for new copyright and credits while preserving those of the original.</source>
-        <target xml:lang="id" state="needs-translation">Use a new book ID &amp; make room for new copyright and credits while preserving those of the original.</target>
+        <target xml:lang="id" state="translated">Gunakan ID buku baru &amp; sediakan tempat untuk hak cipta dan pengakuan baru, dengan tetap mempertahankan yang asli.</target>
         <note>ID: CollectionTab.ImportBloomSource.DerivativeChoiceDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.DuplicatePrompt">
         <source xml:lang="en">Some of these books are already in this collection.</source>
-        <target xml:lang="id" state="needs-translation">Some of these books are already in this collection.</target>
+        <target xml:lang="id" state="translated">Beberapa dari buku ini sudah ada dalam koleksi ini.</target>
         <note>ID: CollectionTab.ImportBloomSource.DuplicatePrompt</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.Replace">
         <source xml:lang="en">Replace the existing books</source>
-        <target xml:lang="id" state="needs-translation">Replace the existing books</target>
+        <target xml:lang="id" state="translated">Ganti buku yang sudah ada</target>
         <note>ID: CollectionTab.ImportBloomSource.Replace</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.ReplaceDescription">
         <source xml:lang="en">The current copies will be overwritten.</source>
-        <target xml:lang="id" state="needs-translation">The current copies will be overwritten.</target>
+        <target xml:lang="id" state="translated">Salinan yang ada sekarang akan ditimpa.</target>
         <note>ID: CollectionTab.ImportBloomSource.ReplaceDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.ReplaceNeedsCheckout">
         <source xml:lang="en">All books must be checked out</source>
-        <target xml:lang="id" state="needs-translation">All books must be checked out</target>
+        <target xml:lang="id" state="translated">Semua buku harus di-check out dulu</target>
         <note>ID: CollectionTab.ImportBloomSource.ReplaceNeedsCheckout</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.AddCopy">
         <source xml:lang="en">Add them as new copies</source>
-        <target xml:lang="id" state="needs-translation">Add them as new copies</target>
+        <target xml:lang="id" state="translated">Tambahkan sebagai salinan baru</target>
         <note>ID: CollectionTab.ImportBloomSource.AddCopy</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.AddCopyDescription">
         <source xml:lang="en">The existing books stay as they are.</source>
-        <target xml:lang="id" state="needs-translation">The existing books stay as they are.</target>
+        <target xml:lang="id" state="translated">Buku yang sudah ada tidak berubah.</target>
         <note>ID: CollectionTab.ImportBloomSource.AddCopyDescription</note>
       </trans-unit>
       <trans-unit id="CollectionTab.ImportBloomSource.Importing">
         <source xml:lang="en">Importing Books</source>
-        <target xml:lang="id" state="needs-translation">Importing Books</target>
+        <target xml:lang="id" state="translated">Mengimpor Buku</target>
         <note>ID: CollectionTab.ImportBloomSource.Importing</note>
       </trans-unit>
       <trans-unit id="BookSettings.LockedByBranding" sil:dynamic="true">
         <source xml:lang="en">Locked by {0} Branding</source>
-        <target xml:lang="id" state="needs-translation">Locked by {0} Branding</target>
+        <target xml:lang="id" state="translated">Dikunci oleh Branding {0}</target>
         <note>BookSettings.LockedByBranding</note>
       </trans-unit>
       <trans-unit id="BookSettings.LockedByXMatter" sil:dynamic="true">
         <source xml:lang="en">Locked by {0} Front/Back matter</source>
-        <target xml:lang="id" state="needs-translation">Locked by {0} Front/Back matter</target>
+        <target xml:lang="id" state="translated">Dikunci oleh Materi Depan/Belakang {0}</target>
         <note>BookSettings.LockedByXMatter</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.Title" sil:dynamic="true">
         <source xml:lang="en">Book and Page Settings</source>
-        <target xml:lang="id" state="needs-translation">Book and Page Settings</target>
+        <target xml:lang="id" state="translated">Pengaturan Buku dan Halaman</target>
         <note>ID: BookAndPageSettings.Title</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.BookArea" sil:dynamic="true">
         <source xml:lang="en">Book</source>
-        <target xml:lang="id" state="needs-translation">Book</target>
+        <target xml:lang="id" state="translated">Buku</target>
         <note>ID: BookAndPageSettings.BookArea</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.BookArea.Description" sil:dynamic="true">
         <source xml:lang="en">Book settings apply to all of the pages of the current book.</source>
-        <target xml:lang="id" state="needs-translation">Book settings apply to all of the pages of the current book.</target>
+        <target xml:lang="id" state="translated">Pengaturan buku berlaku untuk semua halaman buku ini.</target>
         <note>ID: BookAndPageSettings.BookArea.Description</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.PageArea" sil:dynamic="true">
         <source xml:lang="en">Current Page</source>
-        <target xml:lang="id" state="needs-translation">Current Page</target>
+        <target xml:lang="id" state="translated">Halaman Saat Ini</target>
         <note>ID: BookAndPageSettings.PageArea</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.PageArea.Description" sil:dynamic="true">
         <source xml:lang="en">Page settings apply to the current page.</source>
-        <target xml:lang="id" state="needs-translation">Page settings apply to the current page.</target>
+        <target xml:lang="id" state="translated">Pengaturan halaman berlaku untuk halaman saat ini.</target>
         <note>ID: BookAndPageSettings.PageArea.Description</note>
       </trans-unit>
       <trans-unit id="BookAndPageSettings.Colors" sil:dynamic="true">
         <source xml:lang="en">Colors</source>
-        <target xml:lang="id" state="needs-translation">Colors</target>
+        <target xml:lang="id" state="translated">Warna</target>
         <note>ID: BookAndPageSettings.Colors</note>
       </trans-unit>
       <trans-unit id="BookSettings.eBook.Image.MaxResolution" sil:dynamic="true">
         <source xml:lang="en">Max Image Size</source>
-        <target xml:lang="id" state="needs-translation">Max Image Size</target>
+        <target xml:lang="id" state="translated">Ukuran Gambar Maksimum</target>
         <note>BookSettings.eBook.Image.MaxResolution</note>
       </trans-unit>
       <trans-unit id="BookSettings.eBook.Image.MaxResolution.Small" sil:dynamic="true">
         <source xml:lang="en">Small</source>
-        <target xml:lang="id" state="needs-translation">Small</target>
+        <target xml:lang="id" state="translated">Kecil</target>
         <note>BookSettings.eBook.Image.MaxResolution.Small</note>
       </trans-unit>
       <trans-unit id="BookSettings.eBook.Image.MaxResolution.HD" sil:dynamic="true">
         <source xml:lang="en">HD</source>
-        <target xml:lang="id" state="needs-translation">HD</target>
+        <target xml:lang="id" state="translated">HD</target>
         <note>BookSettings.eBook.Image.MaxResolution.HD</note>
       </trans-unit>
       <trans-unit id="BookSettings.eBook.Image.MaxResolution.Full HD" sil:dynamic="true">
         <source xml:lang="en">Full HD</source>
-        <target xml:lang="id" state="needs-translation">Full HD</target>
+        <target xml:lang="id" state="translated">Full HD</target>
         <note>BookSettings.eBook.Image.MaxResolution.Full HD</note>
       </trans-unit>
       <trans-unit id="BookSettings.eBook.Image.MaxResolution.4K" sil:dynamic="true">
         <source xml:lang="en">4K</source>
-        <target xml:lang="id" state="needs-translation">4K</target>
+        <target xml:lang="id" state="translated">4K</target>
         <note>BookSettings.eBook.Image.MaxResolution.4K</note>
       </trans-unit>
       <trans-unit id="BookSettings.eBook.Image.MaxResolution.Directions" sil:dynamic="true">
         <source xml:lang="en">Bloom reduces images to a maximum size to make books easier to view over poor internet connections and take up less space on phones.</source>
-        <target xml:lang="id" state="needs-translation">Bloom reduces images to a maximum size to make books easier to view over poor internet connections and take up less space on phones.</target>
+        <target xml:lang="id" state="translated">Bloom memperkecil gambar hingga ukuran maksimum supaya buku lebih mudah dilihat dengan koneksi internet yang lemah dan tidak memakan banyak ruang di ponsel.</target>
         <note>BookSettings.eBook.Image.MaxResolution.Directions</note>
       </trans-unit>
       <trans-unit id="BookSettings.CoverGroupLabel" sil:dynamic="true">
         <source xml:lang="en">Cover</source>
-        <target xml:lang="id" state="needs-translation">Cover</target>
+        <target xml:lang="id" state="translated">Sampul</target>
         <note>BookSettings.CoverGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.FullBleed" sil:dynamic="true">
         <source xml:lang="en">Use full bleed page layout</source>
-        <target xml:lang="id" state="needs-translation">Use full bleed page layout</target>
+        <target xml:lang="id" state="translated">Gunakan layout halaman full bleed</target>
         <note>BookSettings.FullBleed</note>
       </trans-unit>
       <trans-unit id="BookSettings.FullBleed.Description" sil:dynamic="true">
         <source xml:lang="en">Enable full bleed layout for printing. This turns on the [Print Bleed](https://en.wikipedia.org/wiki/Bleed_%28printing%29) indicators on paper layouts. See [Full Bleed Layout](https://docs.bloomlibrary.org/full-bleed) for more information.</source>
-        <target xml:lang="id" state="needs-translation">Enable full bleed layout for printing. This turns on the [Print Bleed](https://en.wikipedia.org/wiki/Bleed_%28printing%29) indicators on paper layouts. See [Full Bleed Layout](https://docs.bloomlibrary.org/full-bleed) for more information.</target>
+        <target xml:lang="id" state="translated">Aktifkan layout full bleed untuk pencetakan. Ini menampilkan penanda [Print Bleed](https://en.wikipedia.org/wiki/Bleed_%28printing%29) pada layout kertas. Lihat [Layout Full Bleed](https://docs.bloomlibrary.org/full-bleed) untuk informasi lebih lanjut.</target>
         <note>BookSettings.FullBleed.Description</note>
       </trans-unit>
       <trans-unit id="BookSettings.FullBleed.Description.EdgeToEdge" sil:dynamic="true">
@@ -1612,147 +1612,147 @@
       </trans-unit>
       <trans-unit id="BookSettings.ThemeAndLayoutGroupLabel" sil:dynamic="true">
         <source xml:lang="en">Theme &amp; Layout</source>
-        <target xml:lang="id" state="needs-translation">Theme &amp; Layout</target>
+        <target xml:lang="id" state="translated">Tema &amp; Layout</target>
         <note>ID: BookSettings.ThemeAndLayoutGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.LanguagesGroupLabel" sil:dynamic="true">
         <source xml:lang="en">Languages</source>
-        <target xml:lang="id" state="needs-translation">Languages</target>
+        <target xml:lang="id" state="translated">Bahasa</target>
         <note>ID: BookSettings.LanguagesGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.PrintPublishingGroupLabel" sil:dynamic="true">
         <source xml:lang="en">Print Publishing</source>
-        <target xml:lang="id" state="needs-translation">Print Publishing</target>
+        <target xml:lang="id" state="translated">Penerbitan Cetak</target>
         <note>ID: BookSettings.PrintPublishingGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.NormalTextBoxLangsLabel" sil:dynamic="true">
         <source xml:lang="en">Languages to show in normal text boxes</source>
-        <target xml:lang="id" state="needs-translation">Languages to show in normal text boxes</target>
+        <target xml:lang="id" state="translated">Bahasa yang ditampilkan di kotak teks normal</target>
         <note>BookSettings.NormalTextBoxLangsLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageThemeLabel" sil:dynamic="true">
         <source xml:lang="en">Page Theme</source>
-        <target xml:lang="id" state="needs-translation">Page Theme</target>
+        <target xml:lang="id" state="translated">Tema Halaman</target>
         <note>BookSettings.PageThemeLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.Theme.Description" sil:dynamic="true">
         <source xml:lang="en">Page Themes are a bundle of margins, borders, and other page settings. For information about each theme, see [Page Themes Catalog](https://docs.bloomlibrary.org/page-themes-catalog).</source>
-        <target xml:lang="id" state="needs-translation">Page Themes are a bundle of margins, borders, and other page settings. For information about each theme, see [Page Themes Catalog](https://docs.bloomlibrary.org/page-themes-catalog).</target>
+        <target xml:lang="id" state="translated">Tema Halaman adalah sekumpulan pengaturan margin, batas, dan pengaturan halaman lainnya. Untuk informasi tentang setiap tema, lihat [Katalog Tema Halaman](https://docs.bloomlibrary.org/page-themes-catalog).</target>
         <note>BookSettings.Theme.Description</note>
       </trans-unit>
       <trans-unit id="Common.BackgroundColor" sil:dynamic="true">
         <source xml:lang="en">Background Color</source>
-        <target xml:lang="id" state="needs-translation">Background Color</target>
+        <target xml:lang="id" state="translated">Warna Latar Belakang</target>
         <note>Common.BackgroundColor</note>
       </trans-unit>
       <trans-unit id="BookSettings.WhatToShowOnCover" sil:dynamic="true">
         <source xml:lang="en">Front Cover</source>
-        <target xml:lang="id" state="needs-translation">Front Cover</target>
+        <target xml:lang="id" state="translated">Sampul Depan</target>
         <note>BookSettings.WhatToShowOnCover</note>
       </trans-unit>
       <trans-unit id="BookSettings.AllCoverPagesGroupLabel" sil:dynamic="true">
         <source xml:lang="en">All Cover Pages</source>
-        <target xml:lang="id" state="needs-translation">All Cover Pages</target>
+        <target xml:lang="id" state="translated">Semua Halaman Sampul</target>
         <note>ID: BookSettings.AllCoverPagesGroupLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.ShowContentLanguage" sil:dynamic="true">
         <source xml:lang="en">Show {0}</source>
-        <target xml:lang="id" state="needs-translation">Show {0}</target>
+        <target xml:lang="id" state="translated">Tampilkan {0}</target>
         <note>BookSettings.ShowContentLanguage</note>
       </trans-unit>
       <trans-unit id="BookSettings.ShowWrittenLanguageTitle" sil:dynamic="true">
         <source xml:lang="en">Show Title in {0}</source>
-        <target xml:lang="id" state="needs-translation">Show Title in {0}</target>
+        <target xml:lang="id" state="translated">Tampilkan Judul dalam {0}</target>
         <note>BookSettings.ShowWrittenLanguageTitle</note>
       </trans-unit>
       <trans-unit id="BookSettings.ShowLanguageName" sil:dynamic="true">
         <source xml:lang="en">Show Language Name</source>
-        <target xml:lang="id" state="needs-translation">Show Language Name</target>
+        <target xml:lang="id" state="translated">Tampilkan Nama Bahasa</target>
         <note>BookSettings.ShowLanguageName</note>
       </trans-unit>
       <trans-unit id="BookSettings.ShowTopic" sil:dynamic="true">
         <source xml:lang="en">Show Topic</source>
-        <target xml:lang="id" state="needs-translation">Show Topic</target>
+        <target xml:lang="id" state="translated">Tampilkan Topik</target>
         <note>BookSettings.ShowTopic</note>
       </trans-unit>
       <trans-unit id="BookSettings.ShowCredits" sil:dynamic="true">
         <source xml:lang="en">Show Credits</source>
-        <target xml:lang="id" state="needs-translation">Show Credits</target>
+        <target xml:lang="id" state="translated">Tampilkan Pengakuan</target>
         <note>BookSettings.ShowCredits</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers" sil:dynamic="true">
         <source xml:lang="en">Page Numbers</source>
-        <target xml:lang="id" state="needs-translation">Page Numbers</target>
+        <target xml:lang="id" state="translated">Nomor Halaman</target>
         <note>BookSettings.PageNumbers</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Automatic" sil:dynamic="true">
         <source xml:lang="en">(Automatic)</source>
-        <target xml:lang="id" state="needs-translation">(Automatic)</target>
+        <target xml:lang="id" state="translated">(Otomatis)</target>
         <note>BookSettings.PageNumbers.Automatic</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Left" sil:dynamic="true">
         <source xml:lang="en">Left</source>
-        <target xml:lang="id" state="needs-translation">Left</target>
+        <target xml:lang="id" state="translated">Kiri</target>
         <note>BookSettings.PageNumbers.Left</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Center" sil:dynamic="true">
         <source xml:lang="en">Center</source>
-        <target xml:lang="id" state="needs-translation">Center</target>
+        <target xml:lang="id" state="translated">Tengah</target>
         <note>BookSettings.PageNumbers.Center</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Right" sil:dynamic="true">
         <source xml:lang="en">Right</source>
-        <target xml:lang="id" state="needs-translation">Right</target>
+        <target xml:lang="id" state="translated">Kanan</target>
         <note>BookSettings.PageNumbers.Right</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumbers.Hidden" sil:dynamic="true">
         <source xml:lang="en">Hidden</source>
-        <target xml:lang="id" state="needs-translation">Hidden</target>
+        <target xml:lang="id" state="translated">Disembunyikan</target>
         <note>BookSettings.PageNumbers.Hidden</note>
       </trans-unit>
       <trans-unit id="BookSettings.PageNumberLocationNote" sil:dynamic="true">
         <source xml:lang="en">Note: some Page Themes may not know how to change the location of the Page Number.</source>
-        <target xml:lang="id" state="needs-translation">Note: some Page Themes may not know how to change the location of the Page Number.</target>
+        <target xml:lang="id" state="translated">Catatan: beberapa Tema Halaman mungkin tidak dapat mengubah letak Nomor Halaman.</target>
         <note>BookSettings.PageNumberLocationNote</note>
       </trans-unit>
       <trans-unit id="BookSettings.Resolution" sil:dynamic="true">
         <source xml:lang="en">Resolution</source>
-        <target xml:lang="id" state="needs-translation">Resolution</target>
+        <target xml:lang="id" state="translated">Resolusi</target>
         <note>BookSettings.Resolution</note>
       </trans-unit>
       <trans-unit id="BookSettings.DeleteCustomBookStyles" sil:dynamic="true">
         <source xml:lang="en">Delete {0}</source>
-        <target xml:lang="id" state="needs-translation">Delete {0}</target>
+        <target xml:lang="id" state="translated">Hapus {0}</target>
         <note>BookSettings.DeleteCustomBookStyles</note>
       </trans-unit>
       <trans-unit id="BookSettings.UsingLegacyThemeWithIncompatibleCss" sil:dynamic="true">
         <source xml:lang="en">The {0} stylesheet of this book is incompatible with modern themes. Bloom is using it because the book is using the Legacy-5-6 theme. Click [here] for more information.</source>
-        <target xml:lang="id" state="needs-translation">The {0} stylesheet of this book is incompatible with modern themes. Bloom is using it because the book is using the Legacy-5-6 theme. Click [here] for more information.</target>
+        <target xml:lang="id" state="translated">Lembar gaya {0} buku ini tidak kompatibel dengan tema modern. Bloom menggunakannya karena buku ini menggunakan tema Legacy-5-6. Klik [di sini] untuk informasi lebih lanjut.</target>
         <note>BookSettings.UsingLegacyThemeWithIncompatibleCss</note>
       </trans-unit>
       <trans-unit id="BookSettings.UsingMigratedThemeInsteadOfIncompatibleCss" sil:dynamic="true">
         <source xml:lang="en">Bloom found a known version of {0} in this book and replaced it with a modern theme. You can delete it unless you still need to publish the book from an earlier version of Bloom.</source>
-        <target xml:lang="id" state="needs-translation">Bloom found a known version of {0} in this book and replaced it with a modern theme. You can delete it unless you still need to publish the book from an earlier version of Bloom.</target>
+        <target xml:lang="id" state="translated">Bloom menemukan versi {0} yang sudah dikenal di buku ini dan menggantinya dengan tema modern. Anda dapat menghapusnya, kecuali jika Anda masih perlu menerbitkan buku ini dari versi Bloom yang lebih lama.</target>
         <note>BookSettings.UsingMigratedThemeInsteadOfIncompatibleCss</note>
       </trans-unit>
       <trans-unit id="BookSettings.IgnoringIncompatibleCssCanDelete" sil:dynamic="true">
         <source xml:lang="en">The {0} stylesheet of this book is incompatible with modern themes. Bloom is currently ignoring it. If you don't need those customizations any more, you can delete your {0}. Click [here] for more information.</source>
-        <target xml:lang="id" state="needs-translation">The {0} stylesheet of this book is incompatible with modern themes. Bloom is currently ignoring it. If you don't need those customizations any more, you can delete your {0}. Click [here] for more information.</target>
+        <target xml:lang="id" state="translated">Lembar gaya {0} buku ini tidak kompatibel dengan tema modern. Saat ini Bloom mengabaikannya. Jika Anda tidak memerlukan penyesuaian itu lagi, Anda dapat menghapus {0} Anda. Klik [di sini] untuk informasi lebih lanjut.</target>
         <note>BookSettings.IgnoringIncompatibleCssCanDelete</note>
       </trans-unit>
       <trans-unit id="BookSettings.IgnoringIncompatibleCss" sil:dynamic="true">
         <source xml:lang="en">The {0} stylesheet of this book is incompatible with modern themes. Bloom is currently ignoring it. Click [here] for more information.</source>
-        <target xml:lang="id" state="needs-translation">The {0} stylesheet of this book is incompatible with modern themes. Bloom is currently ignoring it. Click [here] for more information.</target>
+        <target xml:lang="id" state="translated">Lembar gaya {0} buku ini tidak kompatibel dengan tema modern. Saat ini Bloom mengabaikannya. Klik [di sini] untuk informasi lebih lanjut.</target>
         <note>BookSettings.IgnoringIncompatibleCss</note>
       </trans-unit>
       <trans-unit id="BookSettings.ThemeDisablesOptionsNotice" sil:dynamic="true">
         <source xml:lang="en">The selected page theme does not support the following settings.</source>
-        <target xml:lang="id" state="needs-translation">The selected page theme does not support the following settings.</target>
+        <target xml:lang="id" state="translated">Tema halaman yang dipilih tidak mendukung pengaturan berikut.</target>
         <note>BookSettings.ThemeDisablesOptionsNotice</note>
       </trans-unit>
       <trans-unit id="BookSettings.ThemeDisablesOptionsNoticeWithLink" sil:dynamic="true">
         <source xml:lang="en">The selected [Page Theme] does not support the following settings.</source>
-        <target xml:lang="id" state="needs-translation">The selected [Page Theme] does not support the following settings.</target>
+        <target xml:lang="id" state="translated">[Tema Halaman] yang dipilih tidak mendukung pengaturan berikut.</target>
         <note>BookSettings.ThemeDisablesOptionsNoticeWithLink</note>
       </trans-unit>
       <trans-unit id="BookSettings.EdgeToEdgeNeedsFullBleed" sil:dynamic="true" translate="no">
@@ -1762,82 +1762,82 @@
       </trans-unit>
       <trans-unit id="EditTab.CustomCover.Custom.DisabledForLegacyTheme.Message" sil:dynamic="true">
         <source xml:lang="en">This feature requires a newer [Page Theme].</source>
-        <target xml:lang="id" state="needs-translation">This feature requires a newer [Page Theme].</target>
+        <target xml:lang="id" state="translated">Fitur ini memerlukan [Tema Halaman] yang lebih baru.</target>
         <note>ID: EditTab.CustomCover.Custom.DisabledForLegacyTheme.Message</note>
       </trans-unit>
       <trans-unit id="BookSettings.AdvancedLayoutLabel" sil:dynamic="true">
         <source xml:lang="en">Advanced Layout</source>
-        <target xml:lang="id" state="needs-translation">Advanced Layout</target>
+        <target xml:lang="id" state="translated">Layout Lanjutan</target>
         <note>BookSettings.AdvancedLayoutLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.Gutter.DefaultLabel" sil:dynamic="true">
         <source xml:lang="en">Default (set by Theme)</source>
-        <target xml:lang="id" state="needs-translation">Default (set by Theme)</target>
+        <target xml:lang="id" state="translated">Default (diatur oleh Tema)</target>
         <note>BookSettings.Gutter.DefaultLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.Gutter.Description" sil:dynamic="true">
         <source xml:lang="en">Extra space between pages near the book spine. Increase this for books with many pages to ensure text isn't lost in the binding. This gap is applied to each side of the spine.</source>
-        <target xml:lang="id" state="needs-translation">Extra space between pages near the book spine. Increase this for books with many pages to ensure text isn't lost in the binding. This gap is applied to each side of the spine.</target>
+        <target xml:lang="id" state="translated">Ruang tambahan di antara halaman di dekat punggung buku. Perbesar untuk buku dengan banyak halaman supaya teks tidak hilang di jilidan. Jarak ini diterapkan pada setiap sisi punggung buku.</target>
         <note>BookSettings.Gutter.Description</note>
       </trans-unit>
       <trans-unit id="BookSettings.Gutter.Label" sil:dynamic="true">
         <source xml:lang="en">Page Gutter</source>
-        <target xml:lang="id" state="needs-translation">Page Gutter</target>
+        <target xml:lang="id" state="translated">Jarak Jilid Halaman</target>
         <note>BookSettings.Gutter.Label</note>
       </trans-unit>
       <trans-unit id="BookSettings.TopLevelTextPaddingLabel" sil:dynamic="true">
         <source xml:lang="en">Text Padding</source>
-        <target xml:lang="id" state="needs-translation">Text Padding</target>
+        <target xml:lang="id" state="translated">Jarak di Sekitar Teks</target>
         <note>BookSettings.TopLevelTextPaddingLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.TopLevelTextPadding.Description" sil:dynamic="true">
         <source xml:lang="en">Smart spacing around text boxes. Works well for simple pages, but may not suit custom layouts.</source>
-        <target xml:lang="id" state="needs-translation">Smart spacing around text boxes. Works well for simple pages, but may not suit custom layouts.</target>
+        <target xml:lang="id" state="translated">Jarak cerdas di sekitar kotak teks. Cocok untuk halaman sederhana, tetapi mungkin tidak sesuai untuk layout khusus.</target>
         <note>BookSettings.TopLevelTextPadding.Description</note>
       </trans-unit>
       <trans-unit id="BookSettings.TopLevelTextPadding.DefaultLabel" sil:dynamic="true">
         <source xml:lang="en">Default (set by Theme)</source>
-        <target xml:lang="id" state="needs-translation">Default (set by Theme)</target>
+        <target xml:lang="id" state="translated">Default (diatur oleh Tema)</target>
         <note>BookSettings.TopLevelTextPadding.DefaultLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.TopLevelTextPadding.1emLabel" sil:dynamic="true">
         <source xml:lang="en">1 em (font size)</source>
-        <target xml:lang="id" state="needs-translation">1 em (font size)</target>
+        <target xml:lang="id" state="translated">1 em (ukuran huruf)</target>
         <note>BookSettings.TopLevelTextPadding.1emLabel</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.Problematic" sil:dynamic="true">
         <source xml:lang="en">When you publish a book to the web or as an ebook, Bloom will flag any problematic fonts. For example, we cannot legally host most Microsoft fonts on BloomLibrary.org.</source>
-        <target xml:lang="id" state="needs-translation">When you publish a book to the web or as an ebook, Bloom will flag any problematic fonts. For example, we cannot legally host most Microsoft fonts on BloomLibrary.org.</target>
+        <target xml:lang="id" state="translated">Saat Anda menerbitkan buku ke web atau sebagai ebook, Bloom akan menandai bentuk huruf yang bermasalah. Misalnya, secara hukum kami tidak dapat menyediakan sebagian besar bentuk huruf Microsoft di BloomLibrary.org.</target>
         <note>ID: BookSettings.Fonts.Problematic</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.OtherLanguages">
         <source xml:lang="en">Other Languages</source>
-        <target xml:lang="id" state="needs-translation">Other Languages</target>
+        <target xml:lang="id" state="translated">Bahasa Lain</target>
         <note>ID: BookSettings.Fonts.OtherLanguages</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.MaybeProblematic">
         <source xml:lang="en">The Bloom file for this book also has some text in other languages. Please ignore any warnings here unless you plan to publish the book with these languages.</source>
-        <target xml:lang="id" state="needs-translation">The Bloom file for this book also has some text in other languages. Please ignore any warnings here unless you plan to publish the book with these languages.</target>
+        <target xml:lang="id" state="translated">Berkas Bloom untuk buku ini juga memiliki beberapa teks dalam bahasa lain. Abaikan peringatan di sini kecuali jika Anda berencana menerbitkan buku ini dengan bahasa-bahasa tersebut.</target>
         <note>ID: BookSettings.Fonts.MaybeProblematic</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.TableDescription" sil:dynamic="true">
         <source xml:lang="en">The following table shows where fonts have been used.</source>
-        <target xml:lang="id" state="needs-translation">The following table shows where fonts have been used.</target>
+        <target xml:lang="id" state="translated">Tabel berikut menunjukkan di mana bentuk huruf digunakan.</target>
         <note>ID: BookSettings.Fonts.TableDescription</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.FontNotInstalled" sil:dynamic="true">
         <source xml:lang="en">Font is not installed on this computer</source>
-        <target xml:lang="id" state="needs-translation">Font is not installed on this computer</target>
+        <target xml:lang="id" state="translated">Bentuk huruf tidak terpasang di komputer ini</target>
         <note>ID: BookSettings.Fonts.FontNotInstalled</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.FirstPage" sil:dynamic="true">
         <source xml:lang="en">First Page</source>
-        <target xml:lang="id" state="needs-translation">First Page</target>
+        <target xml:lang="id" state="translated">Halaman Pertama</target>
         <note>ID: BookSettings.Fonts.FirstPage</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.All" sil:dynamic="true">
         <source xml:lang="en">(all)</source>
-        <target xml:lang="id" state="needs-translation">(all)</target>
+        <target xml:lang="id" state="translated">(semua)</target>
         <note>ID: BookSettings.Fonts.All</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.NoLanguage" translate="no">
@@ -1847,22 +1847,22 @@
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.PageNumber" sil:dynamic="true">
         <source xml:lang="en">Page {0}</source>
-        <target xml:lang="id" state="needs-translation">Page {0}</target>
+        <target xml:lang="id" state="translated">Halaman {0}</target>
         <note>ID: BookSettings.Fonts.PageNumber</note>
       </trans-unit>
       <trans-unit id="BookSettings.Fonts.UnnumberedPage" sil:dynamic="true">
         <source xml:lang="en">Unnumbered Page</source>
-        <target xml:lang="id" state="needs-translation">Unnumbered Page</target>
+        <target xml:lang="id" state="translated">Halaman Tanpa Nomor</target>
         <note>ID: BookSettings.Fonts.UnnumberedPage</note>
       </trans-unit>
       <trans-unit id="PageLayout.CustomXMatterPage">
         <source xml:lang="en">Customized Front and Back Matter Page Layout</source>
-        <target xml:lang="id" state="needs-translation">Customized Front and Back Matter Page Layout</target>
+        <target xml:lang="id" state="translated">Layout Halaman Materi Depan dan Belakang yang Disesuaikan</target>
         <note>ID: PageLayout.CustomXMatterPage</note>
       </trans-unit>
       <trans-unit id="AppearanceTheme.default" sil:dynamic="true">
         <source xml:lang="en">Default</source>
-        <target xml:lang="id" state="needs-translation">Default</target>
+        <target xml:lang="id" state="translated">Default</target>
         <note>AppearanceTheme.default</note>
       </trans-unit>
       <!-- <trans-unit id="AppearanceTheme.rounded-border-bottom-number-ebook" sil:dynamic="true">
@@ -1871,7 +1871,7 @@
       </trans-unit> -->
       <trans-unit id="AppearanceTheme.zero-margin-ebook" sil:dynamic="true">
         <source xml:lang="en">Zero Margin Ebook</source>
-        <target xml:lang="id" state="needs-translation">Zero Margin Ebook</target>
+        <target xml:lang="id" state="translated">Ebook Tanpa Margin</target>
         <note>See https://docs.bloomlibrary.org/page-themes-catalog</note>
       </trans-unit>
       <trans-unit id="AppearanceTheme.edge-to-edge" sil:dynamic="true">
@@ -1881,302 +1881,302 @@
       </trans-unit>
       <trans-unit id="AppearanceTheme.narrow-margin-ebook" sil:dynamic="true">
         <source xml:lang="en">Narrow Margin Ebook</source>
-        <target xml:lang="id" state="needs-translation">Narrow Margin Ebook</target>
+        <target xml:lang="id" state="translated">Ebook Margin Sempit</target>
         <note>See https://docs.bloomlibrary.org/page-themes-catalog</note>
       </trans-unit>
       <trans-unit id="AppearanceTheme.rounded-border-ebook" sil:dynamic="true">
         <source xml:lang="en">Rounded Border Ebook</source>
-        <target xml:lang="id" state="needs-translation">Rounded Border Ebook</target>
+        <target xml:lang="id" state="translated">Ebook Batas Membulat</target>
         <note>See https://docs.bloomlibrary.org/page-themes-catalog</note>
       </trans-unit>
       <trans-unit id="AppearanceTheme.legacy-5-6" sil:dynamic="true">
         <source xml:lang="en">Legacy (Bloom 5.6)</source>
-        <target xml:lang="id" state="needs-translation">Legacy (Bloom 5.6)</target>
+        <target xml:lang="id" state="translated">Legacy (Bloom 5.6)</target>
         <note>See https://docs.bloomlibrary.org/page-themes-catalog</note>
       </trans-unit>
       <trans-unit id="EditTab.SetupHyperlink">
         <source xml:lang="en">Set Up Hyperlink</source>
-        <target xml:lang="id" state="needs-translation">Set Up Hyperlink</target>
+        <target xml:lang="id" state="translated">Atur Tautan</target>
         <note>ID: EditTab.SetupHyperlink</note>
       </trans-unit>
       <trans-unit id="UseTalkingBookTool">
         <source xml:lang="en">Use Talking Book Tool</source>
-        <target xml:lang="id" state="needs-translation">Use Talking Book Tool</target>
+        <target xml:lang="id" state="translated">Gunakan Alat Buku Berbicara</target>
         <note>ID: UseTalkingBookTool</note>
       </trans-unit>
       <trans-unit id="ARecording">
         <source xml:lang="en">A Recording</source>
-        <target xml:lang="id" state="needs-translation">A Recording</target>
+        <target xml:lang="id" state="translated">Rekaman</target>
         <note>ID: ARecording</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ChooseBooksDialog.Title">
         <source xml:lang="en">Choose Books</source>
-        <target xml:lang="id" state="needs-translation">Choose Books</target>
+        <target xml:lang="id" state="translated">Pilih Buku</target>
         <note>ID: PublishTab.Apps.ChooseBooksDialog.Title</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.CustomizeButton">
         <source xml:lang="en">Customize...</source>
-        <target xml:lang="id" state="needs-translation">Customize...</target>
+        <target xml:lang="id" state="translated">Sesuaikan...</target>
         <note>ID: PublishTab.Apps.CustomizeButton</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.CustomizeButton.ValidationMessage">
         <source xml:lang="en">Required or invalid settings: %0.</source>
-        <target xml:lang="id" state="needs-translation">Required or invalid settings: %0.</target>
+        <target xml:lang="id" state="translated">Pengaturan wajib yang kosong atau tidak valid: %0.</target>
         <note>ID: PublishTab.Apps.CustomizeButton.ValidationMessage</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareButton">
         <source xml:lang="en">Prepare</source>
-        <target xml:lang="id" state="needs-translation">Prepare</target>
+        <target xml:lang="id" state="translated">Siapkan</target>
         <note>ID: PublishTab.Apps.PrepareButton</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.BuildToolsInstalled">
         <source xml:lang="en">Install build tools</source>
-        <target xml:lang="id" state="needs-translation">Install build tools</target>
+        <target xml:lang="id" state="translated">Pasang alat pembuat aplikasi</target>
         <note>ID: PublishTab.Apps.PrepareStepper.BuildToolsInstalled</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.InstallerAvailable">
         <source xml:lang="en">Get installer</source>
-        <target xml:lang="id" state="needs-translation">Get installer</target>
+        <target xml:lang="id" state="translated">Dapatkan pemasang</target>
         <note>ID: PublishTab.Apps.PrepareStepper.InstallerAvailable</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.ProjectCreated">
         <source xml:lang="en">Create project</source>
-        <target xml:lang="id" state="needs-translation">Create project</target>
+        <target xml:lang="id" state="translated">Buat proyek</target>
         <note>ID: PublishTab.Apps.PrepareStepper.ProjectCreated</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.RabInstalled">
         <source xml:lang="en">Run installer</source>
-        <target xml:lang="id" state="needs-translation">Run installer</target>
+        <target xml:lang="id" state="translated">Jalankan pemasang</target>
         <note>ID: PublishTab.Apps.PrepareStepper.RabInstalled</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareStepper.SigningKeyReady">
         <source xml:lang="en">Create signing key</source>
-        <target xml:lang="id" state="needs-translation">Create signing key</target>
+        <target xml:lang="id" state="translated">Buat kunci penandatanganan</target>
         <note>ID: PublishTab.Apps.PrepareStepper.SigningKeyReady</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.CheckingDevice">
         <source xml:lang="en">Checking for connected phone</source>
-        <target xml:lang="id" state="needs-translation">Checking for connected phone</target>
+        <target xml:lang="id" state="translated">Memeriksa ponsel yang terhubung</target>
         <note>ID: PublishTab.Apps.Progress.CheckingDevice</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.InstallingOnPhone">
         <source xml:lang="en">Installing app on phone</source>
-        <target xml:lang="id" state="needs-translation">Installing app on phone</target>
+        <target xml:lang="id" state="translated">Memasang aplikasi di ponsel</target>
         <note>ID: PublishTab.Apps.Progress.InstallingOnPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.LaunchingOnPhone">
         <source xml:lang="en">Launching app on phone</source>
-        <target xml:lang="id" state="needs-translation">Launching app on phone</target>
+        <target xml:lang="id" state="translated">Menjalankan aplikasi di ponsel</target>
         <note>ID: PublishTab.Apps.Progress.LaunchingOnPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.UsbDebuggingHelpLink">
         <source xml:lang="en">How to set up your Android phone</source>
-        <target xml:lang="id" state="needs-translation">How to set up your Android phone</target>
+        <target xml:lang="id" state="translated">Cara menyiapkan ponsel Android Anda</target>
         <note>ID: PublishTab.Apps.UsbDebuggingHelpLink</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.WhatsNext">
         <source xml:lang="en">What&apos;s Next?</source>
-        <target xml:lang="id" state="needs-translation">What's Next?</target>
+        <target xml:lang="id" state="translated">Apa Selanjutnya?</target>
         <note>ID: PublishTab.Apps.WhatsNext</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.WhatsNext.Explanation">
         <source xml:lang="en">Actually publishing your app to the Android App Store requires several more steps. In the near future we hope to expand Bloom to help with that part of the process.</source>
-        <target xml:lang="id" state="needs-translation">Actually publishing your app to the Android App Store requires several more steps. In the near future we hope to expand Bloom to help with that part of the process.</target>
+        <target xml:lang="id" state="translated">Untuk benar-benar menerbitkan aplikasi Anda ke Android App Store, masih diperlukan beberapa langkah lagi. Dalam waktu dekat, kami berharap dapat mengembangkan Bloom untuk membantu bagian proses itu.</target>
         <note>ID: PublishTab.Apps.WhatsNext.Explanation</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Title">
         <source xml:lang="en">App Settings</source>
-        <target xml:lang="id" state="needs-translation">App Settings</target>
+        <target xml:lang="id" state="translated">Pengaturan Aplikasi</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Title</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.BasicsGroup">
         <source xml:lang="en">Basics</source>
-        <target xml:lang="id" state="needs-translation">Basics</target>
+        <target xml:lang="id" state="translated">Dasar</target>
         <note>ID: PublishTab.Apps.SettingsDialog.BasicsGroup</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.AppearanceGroup">
         <source xml:lang="en">Appearance</source>
-        <target xml:lang="id" state="needs-translation">Appearance</target>
+        <target xml:lang="id" state="translated">Tampilan</target>
         <note>ID: PublishTab.Apps.SettingsDialog.AppearanceGroup</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.AppName">
         <source xml:lang="en">App Name</source>
-        <target xml:lang="id" state="needs-translation">App Name</target>
+        <target xml:lang="id" state="translated">Nama Aplikasi</target>
         <note>ID: PublishTab.Apps.SettingsDialog.AppName</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.ColorScheme">
         <source xml:lang="en">Color Scheme</source>
-        <target xml:lang="id" state="needs-translation">Color Scheme</target>
+        <target xml:lang="id" state="translated">Skema Warna</target>
         <note>ID: PublishTab.Apps.SettingsDialog.ColorScheme</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.PackageName">
         <source xml:lang="en">Package Name</source>
-        <target xml:lang="id" state="needs-translation">Package Name</target>
+        <target xml:lang="id" state="translated">Nama Paket</target>
         <note>ID: PublishTab.Apps.SettingsDialog.PackageName</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Icon">
         <source xml:lang="en">Icon</source>
-        <target xml:lang="id" state="needs-translation">Icon</target>
+        <target xml:lang="id" state="translated">Ikon</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Icon</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Icon.Current">
         <source xml:lang="en">Current icon</source>
-        <target xml:lang="id" state="needs-translation">Current icon</target>
+        <target xml:lang="id" state="translated">Ikon saat ini</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Icon.Current</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.Copyright">
         <source xml:lang="en">Copyright</source>
-        <target xml:lang="id" state="needs-translation">Copyright</target>
+        <target xml:lang="id" state="translated">Hak Cipta</target>
         <note>ID: PublishTab.Apps.SettingsDialog.Copyright</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.About">
         <source xml:lang="en">About</source>
-        <target xml:lang="id" state="needs-translation">About</target>
+        <target xml:lang="id" state="translated">Tentang</target>
         <note>ID: PublishTab.Apps.SettingsDialog.About</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.IconChooseTitle">
         <source xml:lang="en">Choose App Icon</source>
-        <target xml:lang="id" state="needs-translation">Choose App Icon</target>
+        <target xml:lang="id" state="translated">Pilih Ikon Aplikasi</target>
         <note>ID: PublishTab.Apps.SettingsDialog.IconChooseTitle</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.PackageName.Description">
         <source xml:lang="en">Template: org.&lt;yourorg&gt;.&lt;language-code&gt;.&lt;appname&gt;. E.g. org.sil.xyz.stories. For additional help please contact the Digital Publishing Department of your organization.</source>
-        <target xml:lang="id" state="needs-translation">Template: org.&lt;yourorg&gt;.&lt;language-code&gt;.&lt;appname&gt;. E.g. org.sil.xyz.stories. For additional help please contact the Digital Publishing Department of your organization.</target>
+        <target xml:lang="id" state="translated">Pola: org.&lt;organisasi-anda&gt;.&lt;kode-bahasa&gt;.&lt;nama-aplikasi&gt;. Misalnya org.sil.xyz.stories. Untuk bantuan lebih lanjut, hubungi Departemen Penerbitan Digital di organisasi Anda.</target>
         <note>ID: PublishTab.Apps.SettingsDialog.PackageName.Description</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.PackageName.Invalid">
         <source xml:lang="en">Use a lowercase dot-separated package name with no spaces, like org.sil.sample.</source>
-        <target xml:lang="id" state="needs-translation">Use a lowercase dot-separated package name with no spaces, like org.sil.sample.</target>
+        <target xml:lang="id" state="translated">Gunakan nama paket dengan huruf kecil yang dipisahkan titik dan tanpa spasi, seperti org.sil.sample.</target>
         <note>ID: PublishTab.Apps.SettingsDialog.PackageName.Invalid</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.ReadingAppBuilder">
         <source xml:lang="en">Reading App Builder</source>
-        <target xml:lang="id" state="needs-translation">Reading App Builder</target>
+        <target xml:lang="id" state="translated">Reading App Builder</target>
         <note>ID: PublishTab.Apps.SettingsDialog.ReadingAppBuilder</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.MoreSettings">
         <source xml:lang="en">More Settings</source>
-        <target xml:lang="id" state="needs-translation">More Settings</target>
+        <target xml:lang="id" state="translated">Pengaturan Lainnya</target>
         <note>ID: PublishTab.Apps.SettingsDialog.MoreSettings</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.StartingReadingAppBuilder">
         <source xml:lang="en">Starting Reading App Builder...</source>
-        <target xml:lang="id" state="needs-translation">Starting Reading App Builder...</target>
+        <target xml:lang="id" state="translated">Memulai Reading App Builder...</target>
         <note>ID: PublishTab.Apps.SettingsDialog.StartingReadingAppBuilder</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsDialog.RunRAB.Description">
         <source xml:lang="en">Use this to do more customization of your app. Make sure to click Save and quit Reading App Builder before returning to Bloom.</source>
-        <target xml:lang="id" state="needs-translation">Use this to do more customization of your app. Make sure to click Save and quit Reading App Builder before returning to Bloom.</target>
+        <target xml:lang="id" state="translated">Gunakan ini untuk menyesuaikan aplikasi Anda lebih lanjut. Pastikan untuk mengeklik Save dan keluar dari Reading App Builder sebelum kembali ke Bloom.</target>
         <note>ID: PublishTab.Apps.SettingsDialog.RunRAB.Description</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ShowApkInFileExplorer">
         <source xml:lang="en">Show App (.apk) in File Explorer</source>
-        <target xml:lang="id" state="needs-translation">Show App (.apk) in File Explorer</target>
+        <target xml:lang="id" state="translated">Tampilkan Aplikasi (.apk) di File Explorer</target>
         <note>ID: PublishTab.Apps.ShowApkInFileExplorer</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.BannerTitle">
         <source xml:lang="en">Build Android Apps</source>
-        <target xml:lang="id" state="needs-translation">Build Android Apps</target>
+        <target xml:lang="id" state="translated">Buat Aplikasi Android</target>
         <note>ID: PublishTab.Apps.BannerTitle</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps">
         <source xml:lang="en">Apps</source>
-        <target xml:lang="id" state="needs-translation">Apps</target>
+        <target xml:lang="id" state="translated">Aplikasi</target>
         <note>ID: PublishTab.Apps</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps-tooltip" sil:dynamic="true">
         <source xml:lang="en">Create an app that you can install on your Android phone, share with others, and publish on the Google Play Store.</source>
-        <target xml:lang="id" state="needs-translation">Create an app that you can install on your Android phone, share with others, and publish on the Google Play Store.</target>
+        <target xml:lang="id" state="translated">Buat aplikasi yang dapat Anda pasang di ponsel Android Anda, bagikan kepada orang lain, dan terbitkan di Google Play Store.</target>
         <note>ID: PublishTab.Apps-tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build">
         <source xml:lang="en">Build</source>
-        <target xml:lang="id" state="needs-translation">Build</target>
+        <target xml:lang="id" state="translated">Buat</target>
         <note>ID: PublishTab.Apps.Build</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build.DoneTooltip">
         <source xml:lang="en">The app is already up to date. You only need to build again after you change books or settings.</source>
-        <target xml:lang="id" state="needs-translation">The app is already up to date. You only need to build again after you change books or settings.</target>
+        <target xml:lang="id" state="translated">Aplikasi sudah yang terbaru. Anda hanya perlu membuatnya lagi setelah mengubah buku atau pengaturan.</target>
         <note>ID: PublishTab.Apps.Build.DoneTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build.NeedsPrepareTooltip">
         <source xml:lang="en">Run Prepare before building the app.</source>
-        <target xml:lang="id" state="needs-translation">Run Prepare before building the app.</target>
+        <target xml:lang="id" state="translated">Jalankan Siapkan sebelum membuat aplikasi.</target>
         <note>ID: PublishTab.Apps.Build.NeedsPrepareTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Build.Tooltip">
         <source xml:lang="en">Build a new APK from the current settings and selected books.</source>
-        <target xml:lang="id" state="needs-translation">Build a new APK from the current settings and selected books.</target>
+        <target xml:lang="id" state="translated">Buat APK baru dari pengaturan saat ini dan buku yang dipilih.</target>
         <note>ID: PublishTab.Apps.Build.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ChooseBooks">
         <source xml:lang="en">Choose Books...</source>
-        <target xml:lang="id" state="needs-translation">Choose Books...</target>
+        <target xml:lang="id" state="translated">Pilih Buku...</target>
         <note>ID: PublishTab.Apps.ChooseBooks</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ChooseBooks.Tooltip">
         <source xml:lang="en">Choose which books to include in the app and the order they should appear.</source>
-        <target xml:lang="id" state="needs-translation">Choose which books to include in the app and the order they should appear.</target>
+        <target xml:lang="id" state="translated">Pilih buku yang akan disertakan dalam aplikasi dan urutan tampilannya.</target>
         <note>ID: PublishTab.Apps.ChooseBooks.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.BuildingAndroidApp">
         <source xml:lang="en">Building Android app</source>
-        <target xml:lang="id" state="needs-translation">Building Android app</target>
+        <target xml:lang="id" state="translated">Membuat aplikasi Android</target>
         <note>ID: PublishTab.Apps.Progress.BuildingAndroidApp</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.Complete">
         <source xml:lang="en">Done</source>
-        <target xml:lang="id" state="needs-translation">Done</target>
+        <target xml:lang="id" state="translated">Selesai</target>
         <note>ID: PublishTab.Apps.Progress.Complete</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.CreatingProject">
         <source xml:lang="en">Creating Reading App Builder project</source>
-        <target xml:lang="id" state="needs-translation">Creating Reading App Builder project</target>
+        <target xml:lang="id" state="translated">Membuat proyek Reading App Builder</target>
         <note>ID: PublishTab.Apps.Progress.CreatingProject</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.ExportingBloompubs">
         <source xml:lang="en">Creating BloomPUBs</source>
-        <target xml:lang="id" state="needs-translation">Creating BloomPUBs</target>
+        <target xml:lang="id" state="translated">Membuat BloomPUB</target>
         <note>ID: PublishTab.Apps.Progress.ExportingBloompubs</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.FinalizingApk">
         <source xml:lang="en">Finalizing APK</source>
-        <target xml:lang="id" state="needs-translation">Finalizing APK</target>
+        <target xml:lang="id" state="translated">Menyelesaikan APK</target>
         <note>ID: PublishTab.Apps.Progress.FinalizingApk</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.GeneratingSigningKey">
         <source xml:lang="en">Generating signing key</source>
-        <target xml:lang="id" state="needs-translation">Generating signing key</target>
+        <target xml:lang="id" state="translated">Membuat kunci penandatanganan</target>
         <note>ID: PublishTab.Apps.Progress.GeneratingSigningKey</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.PreparingBuild">
         <source xml:lang="en">Preparing build</source>
-        <target xml:lang="id" state="needs-translation">Preparing build</target>
+        <target xml:lang="id" state="translated">Menyiapkan pembuatan aplikasi</target>
         <note>ID: PublishTab.Apps.Progress.PreparingBuild</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.PreparingWorkspace">
         <source xml:lang="en">Preparing workspace</source>
-        <target xml:lang="id" state="needs-translation">Preparing workspace</target>
+        <target xml:lang="id" state="translated">Menyiapkan ruang kerja</target>
         <note>ID: PublishTab.Apps.Progress.PreparingWorkspace</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Progress.UpdatingProject">
         <source xml:lang="en">Updating Reading App Builder project</source>
-        <target xml:lang="id" state="needs-translation">Updating Reading App Builder project</target>
+        <target xml:lang="id" state="translated">Memperbarui proyek Reading App Builder</target>
         <note>ID: PublishTab.Apps.Progress.UpdatingProject</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ReadingAppBuilderSite">
         <source xml:lang="en">Reading App Builder website</source>
-        <target xml:lang="id" state="needs-translation">Reading App Builder website</target>
+        <target xml:lang="id" state="translated">Situs web Reading App Builder</target>
         <note>ID: PublishTab.Apps.ReadingAppBuilderSite</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SettingsButton.Tooltip">
         <source xml:lang="en">Edit the Reading App Builder app settings for this collection.</source>
-        <target xml:lang="id" state="needs-translation">Edit the Reading App Builder app settings for this collection.</target>
+        <target xml:lang="id" state="translated">Edit pengaturan aplikasi Reading App Builder untuk koleksi ini.</target>
         <note>ID: PublishTab.Apps.SettingsButton.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.PrepareRequiredTooltip">
         <source xml:lang="en">Run Prepare before using this step.</source>
-        <target xml:lang="id" state="needs-translation">Run Prepare before using this step.</target>
+        <target xml:lang="id" state="translated">Jalankan Siapkan sebelum menggunakan langkah ini.</target>
         <note>ID: PublishTab.Apps.PrepareRequiredTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.RabUpdateNeeded" translate="no">
@@ -2186,157 +2186,157 @@
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Prepare.DoneTooltip">
         <source xml:lang="en">The Reading App Builder project is already prepared for this collection.</source>
-        <target xml:lang="id" state="needs-translation">The Reading App Builder project is already prepared for this collection.</target>
+        <target xml:lang="id" state="translated">Proyek Reading App Builder sudah disiapkan untuk koleksi ini.</target>
         <note>ID: PublishTab.Apps.Prepare.DoneTooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.Prepare.TooltipBloomAppData">
         <source xml:lang="en">Create the Reading App Builder project in this collection's Bloom App Data folder.</source>
-        <target xml:lang="id" state="needs-translation">Create the Reading App Builder project in this collection's Bloom App Data folder.</target>
+        <target xml:lang="id" state="translated">Buat proyek Reading App Builder di folder Bloom App Data milik koleksi ini.</target>
         <note>ID: PublishTab.Apps.Prepare.TooltipBloomAppData</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.TryOnPhone">
         <source xml:lang="en">Try on phone</source>
-        <target xml:lang="id" state="needs-translation">Try on phone</target>
+        <target xml:lang="id" state="translated">Coba di ponsel</target>
         <note>ID: PublishTab.Apps.TryOnPhone</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.TryOnPhone.Tooltip">
         <source xml:lang="en">Load and run the app on your phone. First enable USB Debugging on the phone and connect it with a USB cable.</source>
-        <target xml:lang="id" state="needs-translation">Load and run the app on your phone. First enable USB Debugging on the phone and connect it with a USB cable.</target>
+        <target xml:lang="id" state="translated">Muat dan jalankan aplikasi di ponsel Anda. Aktifkan dulu Proses debug USB (USB Debugging) di ponsel, lalu hubungkan dengan kabel USB.</target>
         <note>ID: PublishTab.Apps.TryOnPhone.Tooltip</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.ApkSize.Text">
         <source xml:lang="en">Actual app size is %0.</source>
-        <target xml:lang="id" state="needs-translation">Actual app size is %0.</target>
+        <target xml:lang="id" state="translated">Ukuran aplikasi sebenarnya adalah %0.</target>
         <note>ID: PublishTab.Apps.ApkSize.Text</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.OverheadLabel">
         <source xml:lang="en">App overhead</source>
-        <target xml:lang="id" state="needs-translation">App overhead</target>
+        <target xml:lang="id" state="translated">Bagian dasar aplikasi</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverheadLabel</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimit">
         <source xml:lang="en">This estimate is above the %0 Android app size limit. Choose fewer books or smaller books.</source>
-        <target xml:lang="id" state="needs-translation">This estimate is above the %0 Android app size limit. Choose fewer books or smaller books.</target>
+        <target xml:lang="id" state="translated">Perkiraan ini melebihi batas ukuran aplikasi Android sebesar %0. Pilih lebih sedikit buku atau buku yang lebih kecil.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverLimit</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.Total">
         <source xml:lang="en">Apps have a maximum size of about %1. The current estimate for this app is %0.</source>
-        <target xml:lang="id" state="needs-translation">Apps have a maximum size of about %1. The current estimate for this app is %0.</target>
+        <target xml:lang="id" state="translated">Ukuran maksimum aplikasi adalah sekitar %1. Perkiraan saat ini untuk aplikasi ini adalah %0.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.Total</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.OverLimitWithEstimates">
         <source xml:lang="en">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</source>
-        <target xml:lang="id" state="needs-translation">This estimate is above the %0 Android app size limit, but some of the books' sizes are only estimates. Measure the books to find out for sure, or choose fewer books or smaller books.</target>
+        <target xml:lang="id" state="translated">Perkiraan ini melebihi batas ukuran aplikasi Android sebesar %0, tetapi ukuran beberapa buku baru perkiraan saja. Hitung ukuran buku-buku itu untuk memastikannya, atau pilih lebih sedikit buku atau buku yang lebih kecil.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.OverLimitWithEstimates</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.MeasuredCount">
         <source xml:lang="en">%0 of %1 books have been measured. The striped ones are estimates.</source>
-        <target xml:lang="id" state="needs-translation">%0 of %1 books have been measured. The striped ones are estimates.</target>
+        <target xml:lang="id" state="translated">Ukuran %0 dari %1 buku telah dihitung. Yang bergaris-garis adalah perkiraan.</target>
         <note>ID: PublishTab.Apps.SizeEstimate.MeasuredCount</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.ActualSuffix">
         <source xml:lang="en">(actual)</source>
-        <target xml:lang="id" state="needs-translation">(actual)</target>
+        <target xml:lang="id" state="translated">(sebenarnya)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.ActualSuffix</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.SizeEstimate.EstimateSuffix">
         <source xml:lang="en">(estimate)</source>
-        <target xml:lang="id" state="needs-translation">(estimate)</target>
+        <target xml:lang="id" state="translated">(perkiraan)</target>
         <note>ID: PublishTab.Apps.SizeEstimate.EstimateSuffix</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.MeasureBooks">
         <source xml:lang="en">Measure exact sizes</source>
-        <target xml:lang="id" state="needs-translation">Measure exact sizes</target>
+        <target xml:lang="id" state="translated">Hitung ukuran pasti</target>
         <note>ID: PublishTab.Apps.MeasureBooks</note>
       </trans-unit>
       <trans-unit id="PublishTab.Apps.MeasureBooks.Tooltip">
         <source xml:lang="en">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</source>
-        <target xml:lang="id" state="needs-translation">Make the BloomPUB files for the app's books now, so that their exact sizes are shown. Build will use them too.</target>
+        <target xml:lang="id" state="translated">Buat berkas BloomPUB untuk buku-buku aplikasi ini sekarang supaya ukuran pastinya ditampilkan. Tombol Buat juga akan menggunakannya.</target>
         <note>ID: PublishTab.Apps.MeasureBooks.Tooltip</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.FailedToAddImage">
         <source xml:lang="en">Sorry, there was a problem adding the image.</source>
-        <target xml:lang="id" state="needs-translation">Sorry, there was a problem adding the image.</target>
+        <target xml:lang="id" state="translated">Maaf, ada masalah saat menambahkan gambar.</target>
         <note>ID: ImageLibrary.FailedToAddImage</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Disclaimer">
         <source xml:lang="en">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</source>
-        <target xml:lang="id" state="needs-translation">These images are not from Bloom or SIL. This tool requests images suitable for general audiences. However, we cannot guarantee that all images will be inoffensive.</target>
+        <target xml:lang="id" state="translated">Gambar-gambar ini bukan dari Bloom atau SIL. Alat ini meminta gambar yang cocok untuk khalayak umum. Namun, kami tidak dapat menjamin bahwa tidak ada gambar yang menyinggung.</target>
         <note>ID: ImageLibrary.Disclaimer</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutArtOfReading">
         <source xml:lang="en">About Art of Reading</source>
-        <target xml:lang="id" state="needs-translation">About Art of Reading</target>
+        <target xml:lang="id" state="translated">Tentang Art of Reading</target>
         <note>ID: ImageLibrary.AboutArtOfReading</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.AboutPixabay">
         <source xml:lang="en">About Pixabay</source>
-        <target xml:lang="id" state="needs-translation">About Pixabay</target>
+        <target xml:lang="id" state="translated">Tentang Pixabay</target>
         <note>ID: ImageLibrary.AboutPixabay</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ArtOfReadingDescription">
         <source xml:lang="en">International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.</source>
-        <target xml:lang="id" state="needs-translation">International Illustrations: Art of Reading 3.0 is a collection of over 11,000 images. The collection is designed for use in the preparation of a wide variety of literacy and educational materials, such as shellbooks, primers, news-sheets, posters, and other culturally appropriate materials. These images are black and white line drawings collected from SIL and national artists from around the world.</target>
+        <target xml:lang="id" state="translated">International Illustrations: Art of Reading 3.0 adalah koleksi yang berisi lebih dari 11.000 gambar. Koleksi ini dirancang untuk digunakan dalam penyusunan berbagai macam bahan keaksaraan dan pendidikan, seperti buku kerangka, primer, lembar berita, poster, dan bahan lain yang sesuai dengan budaya setempat. Gambar-gambar ini adalah gambar garis hitam putih yang dikumpulkan dari seniman SIL dan seniman setempat dari seluruh dunia.</target>
         <note>ID: ImageLibrary.ArtOfReadingDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ArtOfReadingNotReadyInstructions">
         <source xml:lang="en">To get Art of Reading images, you need to:</source>
-        <target xml:lang="id" state="needs-translation">To get Art of Reading images, you need to:</target>
+        <target xml:lang="id" state="translated">Untuk mendapatkan gambar Art of Reading, Anda perlu:</target>
         <note>ID: ImageLibrary.ArtOfReadingNotReadyInstructions</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.DownloadArtOfReading">
         <source xml:lang="en">Download and install the Art of Reading Installer</source>
-        <target xml:lang="id" state="needs-translation">Download and install the Art of Reading Installer</target>
+        <target xml:lang="id" state="translated">Mengunduh dan memasang Pemasang Art of Reading</target>
         <note>ID: ImageLibrary.DownloadArtOfReading</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ImageCount">
         <source xml:lang="en">{0} images</source>
-        <target xml:lang="id" state="needs-translation">{0} images</target>
+        <target xml:lang="id" state="translated">{0} gambar</target>
         <note>ID: ImageLibrary.ImageCount</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.NoMatchesFound">
         <source xml:lang="en">No matches found</source>
-        <target xml:lang="id" state="needs-translation">No matches found</target>
+        <target xml:lang="id" state="translated">Tidak ada yang cocok</target>
         <note>ID: ImageLibrary.NoMatchesFound</note>
       </trans-unit>
       <trans-unit id="Account.SignInToUseFeature">
         <source xml:lang="en">To use this feature you need to be signed into Bloom.</source>
-        <target xml:lang="id" state="needs-translation">To use this feature you need to be signed into Bloom.</target>
+        <target xml:lang="id" state="translated">Untuk menggunakan fitur ini, Anda perlu masuk ke Bloom dengan akun Anda.</target>
         <note>ID: Account.SignInToUseFeature</note>
       </trans-unit>
       <trans-unit id="Account.SignIn">
         <source xml:lang="en">Sign In</source>
-        <target xml:lang="id" state="needs-translation">Sign In</target>
+        <target xml:lang="id" state="translated">Masuk</target>
         <note>ID: Account.SignIn</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PhotogrIllustrator">
         <source xml:lang="en">Photographer/Illustrator:</source>
-        <target xml:lang="id" state="needs-translation">Photographer/Illustrator:</target>
+        <target xml:lang="id" state="translated">Fotografer/Ilustrator:</target>
         <note>ID: ImageLibrary.PhotogrIllustrator</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.PixabayDescription">
         <source xml:lang="en">Pixabay is a large collection of images that may be used for free without attribution.</source>
-        <target xml:lang="id" state="needs-translation">Pixabay is a large collection of images that may be used for free without attribution.</target>
+        <target xml:lang="id" state="translated">Pixabay adalah koleksi besar gambar yang dapat digunakan secara gratis tanpa mencantumkan sumbernya.</target>
         <note>ID: ImageLibrary.PixabayDescription</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.QuitAndRerunBloom">
         <source xml:lang="en">Quit and re-run Bloom</source>
-        <target xml:lang="id" state="needs-translation">Quit and re-run Bloom</target>
+        <target xml:lang="id" state="translated">Keluar dari Bloom lalu menjalankannya lagi</target>
         <note>ID: ImageLibrary.QuitAndRerunBloom</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Refresh">
         <source xml:lang="en">Refresh</source>
-        <target xml:lang="id" state="needs-translation">Refresh</target>
+        <target xml:lang="id" state="translated">Segarkan</target>
         <note>ID: ImageLibrary.Refresh</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.Source">
         <source xml:lang="en">Source</source>
-        <target xml:lang="id" state="needs-translation">Source</target>
+        <target xml:lang="id" state="translated">Sumber</target>
         <note>ID: ImageLibrary.Source</note>
       </trans-unit>
       <trans-unit id="ImageLibrary.ThisPage">
         <source xml:lang="en">this page</source>
-        <target xml:lang="id" state="needs-translation">this page</target>
+        <target xml:lang="id" state="translated">halaman ini</target>
         <note>ID: ImageLibrary.ThisPage</note>
       </trans-unit>
       <trans-unit id="Common.Dimensions" translate="no">
@@ -2351,7 +2351,7 @@
       </trans-unit>
       <trans-unit id="BookProcessor.HousekeepingMessage">
         <source xml:lang="en">Please wait while Bloom does some housekeeping on your book...</source>
-        <target xml:lang="id" state="needs-translation">Please wait while Bloom does some housekeeping on your book...</target>
+        <target xml:lang="id" state="translated">Mohon tunggu sementara Bloom merapikan buku Anda...</target>
         <note>ID: BookProcessor.HousekeepingMessage</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.AppTitle">
@@ -2596,7 +2596,7 @@
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-nano-banana-2-1.Description">
         <source xml:lang="en">Faster than GPT Image 2.5 Sunburst, but costs more.</source>
-        <target xml:lang="id" state="needs-translation">Faster than GPT Image 2.5 Sunburst, but costs more.</target>
+        <target xml:lang="id" state="translated">Lebih cepat daripada GPT Image 2.5 Sunburst, tetapi biayanya lebih mahal.</target>
         <note>ID: AiImageEditor.Model.google-gemini-nano-banana-2-1.Description</note>
       </trans-unit>
       <trans-unit id="AiImageEditor.Model.google-gemini-3-pro-image.Description">
