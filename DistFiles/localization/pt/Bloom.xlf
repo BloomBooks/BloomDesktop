@@ -6096,7 +6096,7 @@ is mostly status, which shows on the Collection Tab -->
           For help with Team Collection problems, click {here}.
         </source>
         <target xml:lang="pt-PT" state="final">
-          Para ajuda com problemas de Coleção de Equipe, clique em {here}.
+          Para ajuda com problemas de Coleção de Equipe, clique {aqui}.
         </target>
         <note>ID: TeamCollection.GetHelp</note>
       </trans-unit>
