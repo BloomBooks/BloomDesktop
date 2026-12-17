@@ -413,14 +413,17 @@ namespace Bloom.Api
         }
 
         /// <summary>
-        /// Replies with the stream's content, of which length is the number of bytes. A length
-        /// greater than the content pads the reply with zeros.
+        /// Replies with the first length bytes of the stream's content, or with all of it when
+        /// the stream holds fewer.
         /// </summary>
         public void ReplyWithStreamContent(Stream input, string responseType, int length)
         {
             ResponseContentType = responseType;
             var buffer = new byte[length];
-            var actualLength = input.Read(buffer, 0, buffer.Length);
+            // One Read may return fewer bytes than the stream still holds.
+            var actualLength = input.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
+            // Close sends the whole array that it is given.
+            Array.Resize(ref buffer, actualLength);
 
             _actualContext.Response.ContentLength64 = actualLength;
             AppendCorsHeaders(_actualContext.Response);

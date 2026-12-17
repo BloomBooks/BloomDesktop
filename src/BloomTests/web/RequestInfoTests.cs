@@ -170,8 +170,9 @@ namespace BloomTests.web
                 var path = Path.Combine(folder.Path, fileName);
                 File.WriteAllBytes(path, contents);
 
-                var (status, acceptRanges, contentRange, body) = ServeFileOnce(
-                    path,
+                var (status, acceptRanges, contentRange, body) = ServeOnce(
+                    request => request.ReplyWithFileContent(path),
+                    fileName,
                     async url =>
                     {
                         using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
@@ -224,24 +225,100 @@ namespace BloomTests.web
         }
 
         /// <summary>
-        /// Serve the file once through a real HttpListener (HttpListenerResponse can't be faked), let the
-        /// client ask for it at the url it is given, and return what the client returns. Fails if
-        /// ReplyWithFileContent throws or either side does not finish within a minute.
+        /// A reply made from a stream holds the stream's content alone when the length it is given
+        /// is greater than that content, with no bytes added to make up the length.
         /// </summary>
-        private static T ServeFileOnce<T>(string path, Func<string, Task<T>> client)
+        [Test]
+        public void ReplyWithStreamContent_LengthGreaterThanContent_RepliesWithTheContentAlone()
+        {
+            var content = MakeTestBytes(1000);
+
+            var body = GetReplyBody(request =>
+                request.ReplyWithStreamContent(
+                    new MemoryStream(content),
+                    "application/octet-stream",
+                    content.Length * 5
+                )
+            );
+
+            Assert.That(body, Is.EqualTo(content));
+        }
+
+        /// <summary>
+        /// A stream may hand over its content a few bytes at a time, as a network or compressed
+        /// stream does. The reply still holds all of the content.
+        /// </summary>
+        [Test]
+        public void ReplyWithStreamContent_StreamGivesContentInPieces_RepliesWithAllOfIt()
+        {
+            var content = MakeTestBytes(1000);
+            var stream = new StreamThatReadsInPieces(content, 7);
+            var firstRead = stream.Read(new byte[content.Length], 0, content.Length);
+            Assert.That(firstRead, Is.EqualTo(7), "one Read must give only a piece of the content");
+            stream.Position = 0;
+
+            var body = GetReplyBody(request =>
+                request.ReplyWithStreamContent(stream, "application/octet-stream", content.Length)
+            );
+
+            Assert.That(body, Is.EqualTo(content));
+        }
+
+        /// <summary>
+        /// A stream over the given bytes whose Read never returns more than pieceLength bytes.
+        /// A read into a Span comes through the same override, because MemoryStream leaves a
+        /// subclass's Span read to Stream, which calls Read with an array.
+        /// </summary>
+        private class StreamThatReadsInPieces : MemoryStream
+        {
+            private readonly int _pieceLength;
+
+            public StreamThatReadsInPieces(byte[] content, int pieceLength)
+                : base(content)
+            {
+                _pieceLength = pieceLength;
+            }
+
+            public override int Read(byte[] buffer, int offset, int count) =>
+                base.Read(buffer, offset, Math.Min(count, _pieceLength));
+        }
+
+        /// <summary>
+        /// Make one reply through a real HttpListener and return the body that a client receives.
+        /// </summary>
+        private static byte[] GetReplyBody(Action<RequestInfo> reply)
+        {
+            return ServeOnce(
+                reply,
+                "reply",
+                async url =>
+                {
+                    using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) })
+                        return await client.GetByteArrayAsync(url);
+                }
+            );
+        }
+
+        /// <summary>
+        /// Answer one request through a real HttpListener (HttpListenerResponse can't be faked) with the
+        /// given reply, let the client make that request at the url it is given, which ends in urlEnd,
+        /// and return what the client returns. Fails if the reply throws or either side does not finish
+        /// within a minute.
+        /// </summary>
+        private static T ServeOnce<T>(
+            Action<RequestInfo> reply,
+            string urlEnd,
+            Func<string, Task<T>> client
+        )
         {
             var (listener, port) = StartListenerOnFreePort();
             try
             {
                 var serverTask = Task.Run(() =>
-                    new RequestInfo(
-                        new BloomHttpListenerContext(listener.GetContext())
-                    ).ReplyWithFileContent(path)
+                    reply(new RequestInfo(new BloomHttpListenerContext(listener.GetContext())))
                 );
                 // Task.Run keeps the client's awaits off NUnit's test synchronization context.
-                var clientTask = Task.Run(() =>
-                    client($"http://localhost:{port}/{Path.GetFileName(path)}")
-                );
+                var clientTask = Task.Run(() => client($"http://localhost:{port}/{urlEnd}"));
                 Assert.That(serverTask.Wait(TimeSpan.FromSeconds(60)), Is.True);
                 Assert.That(clientTask.Wait(TimeSpan.FromSeconds(60)), Is.True);
                 return clientTask.Result;
