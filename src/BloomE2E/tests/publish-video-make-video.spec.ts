@@ -697,6 +697,11 @@ const HIGHLIGHT_MARGIN = 0.3;
  * while every later sentence's came within 0.02 s of its highlight.
  */
 const FIRST_SENTENCE_MARGIN = 0.8;
+/**
+ * How long, in seconds, a scrolling text may stand still and still be in the same move. A smooth
+ * scroll moves the text at every frame, a sixtieth of a second apart.
+ */
+const SCROLL_PAUSE = 0.1;
 /** How many pixels of a sentence may stick out of its text box while it counts as in view. */
 const IN_VIEW_SLACK = 1;
 
@@ -1078,9 +1083,18 @@ test("the preview highlights each sentence as its recording plays, scrolls a lon
                 // that came before its sound is not counted as one that stayed too long.
                 const shownWithSound =
                     turn.end - Math.max(start, recordingStart);
+                // How long the sentence was painted as highlighted: a sample holds until the
+                // next one, so a highlight that went away part way through its recording counts
+                // only for the time that it showed.
+                const paintedSeconds = turn.samples
+                    .filter((s) => s.painted.length > 0)
+                    .reduce((sum, s) => {
+                        const next = samples[samples.indexOf(s) + 1];
+                        return sum + (next ? next.t : turn.end) - s.t;
+                    }, 0);
                 if (nextOnSamePage)
                     expect(
-                        shownWithSound,
+                        paintedSeconds,
                         `${what}: it should stay highlighted for as long as its ${SAMPLE_SECONDS} s recording plays`,
                     ).toBeGreaterThan(SAMPLE_SECONDS - HIGHLIGHT_MARGIN);
                 if (nextOnSamePage)
@@ -1128,11 +1142,10 @@ test("the preview highlights each sentence as its recording plays, scrolls a lon
                     `Long-text sentence ${i + 1} should stay in view while it is highlighted; it stuck out of its box by ${JSON.stringify(painted.map((s) => s.overhang))} px`,
                 ).toBe(true);
             });
-            const positions = longTurns.flatMap((turn) =>
-                turn.samples
-                    .filter((s) => s.painted.length > 0)
-                    .map((s) => s.scrollTop),
+            const paintedSamples = longTurns.flatMap((turn) =>
+                turn.samples.filter((s) => s.painted.length > 0),
             );
+            const positions = paintedSamples.map((s) => s.scrollTop);
             const backwards = positions.filter(
                 (top, i) => i > 0 && top < positions[i - 1] - 1,
             );
@@ -1140,14 +1153,18 @@ test("the preview highlights each sentence as its recording plays, scrolls a lon
                 backwards,
                 "The long text should only scroll down while it is read",
             ).toEqual([]);
-            // Each move of the text: from where it stood to where it next stands still. A smooth
-            // scroll passes through positions in between; a jump goes there in one frame.
+            // Each move of the text: from where it stood to where it next stands still for longer
+            // than SCROLL_PAUSE. A smooth scroll passes through positions in between, a frame or
+            // so apart; a jump goes there in one frame, and the next jump comes after a pause.
             const moves: number[][] = [];
-            positions.forEach((top, i) => {
-                if (i === 0 || top === positions[i - 1]) return;
+            let lastChange = -Infinity;
+            paintedSamples.forEach((sample, i) => {
+                if (i === 0 || sample.scrollTop === positions[i - 1]) return;
                 const move = moves.at(-1);
-                if (move && move.at(-1) === positions[i - 1]) move.push(top);
-                else moves.push([positions[i - 1], top]);
+                if (move && sample.t - lastChange <= SCROLL_PAUSE)
+                    move.push(sample.scrollTop);
+                else moves.push([positions[i - 1], sample.scrollTop]);
+                lastChange = sample.t;
             });
             expect(
                 moves.length,
