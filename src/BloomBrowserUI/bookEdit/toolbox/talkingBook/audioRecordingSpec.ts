@@ -3228,6 +3228,51 @@ describe("audio recording tests", () => {
         ).toBe(true);
     });
 
+    // BL-17516: the sentence may already be recorded under the id that another pass gave it.
+    it("an action to make audio sentences keeps the ids that another pass gave the box after it was worked out", () => {
+        const recording = new AudioRecording();
+        const elt = $($.parseHTML("<p>This is a car image.</p>"));
+        expect(
+            elt.find(".audio-sentence").length,
+            "test setup: the box should start with no sentence marked",
+        ).toBe(0);
+
+        const slowerPass =
+            recording.getActionToMakeAudioSentenceElementsLeaf(elt);
+        recording.makeAudioSentenceElementsLeafTest(elt);
+        const recordedId = elt.find(".audio-sentence").attr("id");
+        expect(
+            recordedId,
+            "test setup: the other pass should have marked the sentence",
+        ).toBeTruthy();
+
+        slowerPass();
+
+        const sentences = elt.find(".audio-sentence");
+        expect(sentences.length).toBe(1);
+        expect(sentences.text()).toBe("This is a car image.");
+        expect(
+            sentences.attr("id"),
+            "the slower pass replaced the id that the other pass gave the sentence",
+        ).toBe(recordedId);
+    });
+
+    it("an action to make audio sentences marks up the text the box has when it runs", () => {
+        const recording = new AudioRecording();
+        const elt = $($.parseHTML("<p>One.</p>"));
+        const pending = recording.getActionToMakeAudioSentenceElementsLeaf(elt);
+        elt.html("One. Two.");
+
+        pending();
+
+        expect(
+            elt
+                .find(".audio-sentence")
+                .toArray()
+                .map((e) => e.textContent),
+        ).toEqual(["One.", "Two."]);
+    });
+
     it("makeAudioSentenceElementsLeaf preserves color markup", () => {
         const recording = new AudioRecording();
 
