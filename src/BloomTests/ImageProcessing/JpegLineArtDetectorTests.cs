@@ -1,8 +1,12 @@
 using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
 using Bloom.ImageProcessing;
 using NUnit.Framework;
 using SIL.IO;
 using SIL.TestUtilities;
+using SIL.Windows.Forms.ImageToolbox;
 using SkiaSharp;
 
 namespace BloomTests.ImageProcessing
@@ -28,19 +32,21 @@ namespace BloomTests.ImageProcessing
         }
 
         /// <summary>
-        /// Makes a picture of kWidth by kHeight filled with the background color, lets the
-        /// caller draw on it, saves it as a file of the given format (a JPEG unless the caller
-        /// says otherwise) and returns the file's path.
+        /// Makes a picture (of kWidth by kHeight unless the caller gives a size) filled with the
+        /// background color, lets the caller draw on it, saves it as a file of the given format
+        /// (a JPEG unless the caller says otherwise) and returns the file's path.
         /// </summary>
         private string WriteJpeg(
             string fileName,
             SKColor background,
             Action<SKCanvas> draw,
-            SKEncodedImageFormat format = SKEncodedImageFormat.Jpeg
+            SKEncodedImageFormat format = SKEncodedImageFormat.Jpeg,
+            int width = kWidth,
+            int height = kHeight
         )
         {
             var path = _folder.Combine(fileName);
-            using (var bitmap = new SKBitmap(kWidth, kHeight, isOpaque: true))
+            using (var bitmap = new SKBitmap(width, height, isOpaque: true))
             using (var canvas = new SKCanvas(bitmap))
             {
                 canvas.Clear(background);
@@ -68,6 +74,37 @@ namespace BloomTests.ImageProcessing
                 canvas.DrawLine(30, 0, 120, kHeight, ink);
                 canvas.DrawLine(350, 0, 200, kHeight, ink);
                 canvas.DrawLine(0, 40, kWidth, 370, ink);
+            }
+        }
+
+        /// <summary>
+        /// Fills the right 40% of the picture with a gradient through many colors.
+        /// </summary>
+        private static void DrawColorGradientOnTheRight(SKCanvas canvas)
+        {
+            const int gradientLeft = kWidth * 6 / 10;
+            using (var paint = new SKPaint())
+            using (
+                var shader = SKShader.CreateLinearGradient(
+                    new SKPoint(gradientLeft, 0),
+                    new SKPoint(kWidth, kHeight),
+                    new[]
+                    {
+                        SKColors.Red,
+                        SKColors.Yellow,
+                        SKColors.Green,
+                        SKColors.Blue,
+                        SKColors.Purple,
+                    },
+                    SKShaderTileMode.Clamp
+                )
+            )
+            {
+                paint.Shader = shader;
+                canvas.DrawRect(
+                    SKRect.Create(gradientLeft, 0, kWidth - gradientLeft, kHeight),
+                    paint
+                );
             }
         }
 
@@ -110,37 +147,7 @@ namespace BloomTests.ImageProcessing
         {
             // The left 60% is white, as in line art, but the rest is a colorful gradient, as in
             // a photograph or color artwork on a white page.
-            const int gradientLeft = kWidth * 6 / 10;
-            var path = WriteJpeg(
-                "color-artwork.jpg",
-                SKColors.White,
-                canvas =>
-                {
-                    using (var paint = new SKPaint())
-                    using (
-                        var shader = SKShader.CreateLinearGradient(
-                            new SKPoint(gradientLeft, 0),
-                            new SKPoint(kWidth, kHeight),
-                            new[]
-                            {
-                                SKColors.Red,
-                                SKColors.Yellow,
-                                SKColors.Green,
-                                SKColors.Blue,
-                                SKColors.Purple,
-                            },
-                            SKShaderTileMode.Clamp
-                        )
-                    )
-                    {
-                        paint.Shader = shader;
-                        canvas.DrawRect(
-                            SKRect.Create(gradientLeft, 0, kWidth - gradientLeft, kHeight),
-                            paint
-                        );
-                    }
-                }
-            );
+            var path = WriteJpeg("color-artwork.jpg", SKColors.White, DrawColorGradientOnTheRight);
             using (var decoded = SkiaUtils.TryDecodeFile(path))
             {
                 Assert.That(
@@ -204,6 +211,229 @@ namespace BloomTests.ImageProcessing
             }
 
             Assert.That(JpegLineArtDetector.LooksLikeLineArt(path), Is.EqualTo(expected));
+        }
+
+        /// <summary>
+        /// A camera often stores a photo on its side or upside down, and records in the file's
+        /// EXIF orientation which way is up. Bloom shows the photo the right way up, so the
+        /// check should look at the rows of the picture as shown. Each stored picture here is
+        /// black except for one white band, across it (covering stored rows) or down it
+        /// (covering stored columns), centered at the given percentage of that dimension.
+        /// </summary>
+        // Orientations 1 and 2: the rows as shown are the stored rows.
+        [TestCase(1, false, 20, true)]
+        [TestCase(1, false, 80, false)]
+        [TestCase(2, false, 20, true)]
+        [TestCase(2, true, 20, false)]
+        // Orientations 3 and 4: the rows as shown are the stored rows, last one first.
+        [TestCase(3, false, 80, true)]
+        [TestCase(3, false, 20, false)]
+        [TestCase(4, false, 80, true)]
+        [TestCase(4, false, 20, false)]
+        // Orientations 5 and 6: the rows as shown are the stored columns.
+        [TestCase(5, true, 20, true)]
+        [TestCase(5, false, 20, false)]
+        [TestCase(6, true, 20, true)]
+        [TestCase(6, true, 80, false)]
+        [TestCase(6, false, 20, false)]
+        // Orientations 7 and 8: the rows as shown are the stored columns, last one first.
+        [TestCase(7, true, 80, true)]
+        [TestCase(7, true, 20, false)]
+        [TestCase(8, true, 80, true)]
+        [TestCase(8, false, 80, false)]
+        public void LooksLikeLineArt_PhotoStoredTurned_SamplesTheRowsOfThePictureAsShown(
+            int exifOrientation,
+            bool bandCoversStoredColumns,
+            int bandCenterPercentage,
+            bool expected
+        )
+        {
+            // The stored picture is wider than it is tall, so that a row number worked out from
+            // the wrong dimension misses the band.
+            const int storedWidth = 400;
+            const int storedHeight = 200;
+            var unturnedPath = WriteJpeg(
+                "white-band.jpg",
+                SKColors.Black,
+                canvas =>
+                {
+                    // The band is 8% of the dimension it is measured along, so that the line at
+                    // its center is far from the fuzz that JPEG makes along the band's edges.
+                    var band = bandCoversStoredColumns
+                        ? SKRect.Create(
+                            storedWidth * (bandCenterPercentage - 4) / 100,
+                            0,
+                            storedWidth * 8 / 100,
+                            storedHeight
+                        )
+                        : SKRect.Create(
+                            0,
+                            storedHeight * (bandCenterPercentage - 4) / 100,
+                            storedWidth,
+                            storedHeight * 8 / 100
+                        );
+                    using (var white = new SKPaint { Color = SKColors.White })
+                        canvas.DrawRect(band, white);
+                },
+                width: storedWidth,
+                height: storedHeight
+            );
+            var path = _folder.Combine($"white-band-orientation-{exifOrientation}.jpg");
+            RobustFile.WriteAllBytes(
+                path,
+                AddExifOrientation(RobustFile.ReadAllBytes(unturnedPath), exifOrientation)
+            );
+            // PalasoImage.FromFileRobustly gives the picture as Bloom shows it.
+            using (var shown = PalasoImage.FromFileRobustly(path))
+            {
+                var shownBitmap = (Bitmap)shown.Image;
+                Assert.That(
+                    shownBitmap.Height,
+                    Is.EqualTo(exifOrientation >= 5 ? storedWidth : storedHeight),
+                    "sanity check: the picture is shown on its side only for orientations 5 to 8"
+                );
+                Assert.That(
+                    new[] { 20, 50, 70 }.Any(percentage =>
+                        IsRowMostlyWhite(shownBitmap, shownBitmap.Height * percentage / 100)
+                    ),
+                    Is.EqualTo(expected),
+                    "sanity check: the picture as shown has a mostly white row among the sampled ones only when the check should find one"
+                );
+
+                Assert.That(JpegLineArtDetector.LooksLikeLineArt(path), Is.EqualTo(expected));
+                Assert.That(JpegLineArtDetector.LooksLikeLineArt(shown), Is.EqualTo(expected));
+            }
+        }
+
+        /// <summary>
+        /// True if more than half of the pixels in the bitmap's row are white or nearly white.
+        /// </summary>
+        private static bool IsRowMostlyWhite(Bitmap bitmap, int row)
+        {
+            var whiteCount = Enumerable
+                .Range(0, bitmap.Width)
+                .Count(x => bitmap.GetPixel(x, row).G > 253);
+            return whiteCount * 2 > bitmap.Width;
+        }
+
+        /// <summary>
+        /// Returns the JPEG file's bytes with an EXIF segment added that holds only the given
+        /// orientation (the EXIF tag 274, with a value from 1 to 8).
+        /// </summary>
+        private static byte[] AddExifOrientation(byte[] jpeg, int orientation)
+        {
+            var exifSegment = new byte[]
+            {
+                // The APP1 marker, then the length of what follows it (including the length).
+                0xFF,
+                0xE1,
+                0x00,
+                0x22,
+                // "Exif", then two zero bytes.
+                0x45,
+                0x78,
+                0x69,
+                0x66,
+                0x00,
+                0x00,
+                // A big-endian TIFF header, whose first directory starts at offset 8.
+                0x4D,
+                0x4D,
+                0x00,
+                0x2A,
+                0x00,
+                0x00,
+                0x00,
+                0x08,
+                // The directory has one entry: tag 0x0112 (orientation), type 3 (a 16-bit
+                // number), one value, and the value itself.
+                0x00,
+                0x01,
+                0x01,
+                0x12,
+                0x00,
+                0x03,
+                0x00,
+                0x00,
+                0x00,
+                0x01,
+                0x00,
+                (byte)orientation,
+                0x00,
+                0x00,
+                // No further directory.
+                0x00,
+                0x00,
+                0x00,
+                0x00,
+            };
+            Assert.That(
+                jpeg.Take(2),
+                Is.EqualTo(new byte[] { 0xFF, 0xD8 }),
+                "sanity check: the file starts with the JPEG start-of-image marker"
+            );
+            // The EXIF segment goes straight after the start-of-image marker.
+            return jpeg.Take(2).Concat(exifSegment).Concat(jpeg.Skip(2)).ToArray();
+        }
+
+        /// <summary>
+        /// Paste image and the Image Chooser hand the check a PalasoImage. One that was loaded
+        /// from a file knows the file's path. One that was pasted as the text of a file's path
+        /// does not, because libpalaso loads that picture without recording where it came
+        /// from. The check should work for both.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LooksLikeLineArt_PalasoImage_TrueOnlyForLineArt_WhetherOrNotItKnowsItsFile(
+            bool knowsItsFile
+        )
+        {
+            var inkDrawing = WriteJpeg("ink-drawing.jpg", SKColors.White, DrawInkLines);
+            var colorArtwork = WriteJpeg(
+                "color-artwork.jpg",
+                SKColors.White,
+                DrawColorGradientOnTheRight
+            );
+
+            Assert.That(LooksLikeLineArtAsPalasoImage(inkDrawing, knowsItsFile), Is.True);
+            Assert.That(LooksLikeLineArtAsPalasoImage(colorArtwork, knowsItsFile), Is.False);
+        }
+
+        /// <summary>
+        /// Loads the JPEG file as a PalasoImage that knows its file's path, or as one that does
+        /// not, and returns what the check says about it.
+        /// </summary>
+        private static bool LooksLikeLineArtAsPalasoImage(string path, bool knowsItsFile)
+        {
+            if (knowsItsFile)
+            {
+                using (var image = PalasoImage.FromFileRobustly(path))
+                {
+                    Assert.That(
+                        image.GetCurrentFilePath(),
+                        Is.EqualTo(path),
+                        "sanity check: the picture knows its file"
+                    );
+                    return JpegLineArtDetector.LooksLikeLineArt(image);
+                }
+            }
+            // This is how libpalaso's WindowsClipboard loads a picture whose path is on the
+            // clipboard as text. GDI+ needs the stream for as long as the picture is in use.
+            using (var stream = new MemoryStream(RobustFile.ReadAllBytes(path)))
+            using (var image = PalasoImage.FromImage(Image.FromStream(stream)))
+            {
+                Assert.That(
+                    image.GetCurrentFilePath(),
+                    Is.Null.Or.Empty,
+                    "sanity check: the picture does not know its file"
+                );
+                Assert.That(
+                    ImageUtils.AppearsToBeJpeg(image),
+                    Is.True,
+                    "sanity check: Bloom takes the picture for a JPEG, so it gets the check"
+                );
+                return JpegLineArtDetector.LooksLikeLineArt(image);
+            }
         }
 
         [Test]
