@@ -414,18 +414,18 @@
         <source xml:lang="en">This will improve the printed output for most languages. If your language is one of the few that need "Andika", you can switch it back in Settings:Book Making.</source>
         <note>ID: CollectionSettingsDialog.AndikaNewBasicUpdate2</note>
       </trans-unit>
-      <!-- <trans-unit id="CollectionSettingsDialog.BloomLibraryBookshelf"> -->
-      <!-- <source xml:lang="en">Bloom Library Bookshelf</source> -->
-      <!-- <note>ID: CollectionSettingsDialog.BloomLibraryBookshelf</note> -->
-      <!-- </trans-unit> -->
+      <trans-unit id="CollectionSettingsDialog.BloomLibraryBookshelf">
+        <source xml:lang="en">Bloom Library Bookshelf</source>
+        <note>ID: CollectionSettingsDialog.BloomLibraryBookshelf</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.BookMakingTabLabel">
         <source xml:lang="en">Book Making</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.BookMakingTabLabel</note>
       </trans-unit>
-      <!-- <trans-unit id="CollectionSettingsDialog.BookMakingTab.BookshelfDescription" sil:dynamic="true"> -->
-      <!-- <source xml:lang="en">Projects that have Bloom Enterprise subscriptions can arrange for one or more bookshelves on the Bloom Library. All books uploaded from this collection will go into the selected bookshelf.</source> -->
-      <!-- <note>ID: CollectionSettingsDialog.BookMakingTab.BookshelfDescription</note> -->
-      <!-- </trans-unit> -->
+      <trans-unit id="CollectionSettingsDialog.BookMakingTab.BookshelfDescription" sil:dynamic="true">
+        <source xml:lang="en">Projects that have Bloom Enterprise subscriptions can arrange for one or more bookshelves on the Bloom Library. All books uploaded from this collection will go into the selected bookshelf.</source>
+        <note>ID: CollectionSettingsDialog.BookMakingTab.BookshelfDescription</note>
+      </trans-unit>
       <trans-unit id="CollectionSettingsDialog.BookMakingTab.Branding.None" sil:dynamic="true">
         <source xml:lang="en">None</source>
         <note>ID: CollectionSettingsDialog.BookMakingTab.Branding.None</note>
@@ -5732,11 +5732,6 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">This book is available for editing</source>
         <note>ID: TeamCollection.Available</note>
       </trans-unit>
-      <!--
-// Don't want these actually translated until things stabilize. Will need re-ordering.
-// NOTE: before uncommenting this section, verify the strings against the current code:
-// each string must match the English the code actually uses, any strings the feature now
-// uses must be added if missing here, and any entries the code no longer uses must be removed.
       <trans-unit id="TeamCollection.DropboxSettingsAcknowledgement" sil:dynamic="true">
         <source xml:lang="en">I will ensure that all team members have properly configured [Critical Dropbox Settings](https://docs.bloomlibrary.org/critical-dropbox-settings/).</source>
         <note>ID: TeamCollection.DropboxSettingsAcknowledgement</note>
@@ -5794,12 +5789,14 @@ is mostly status, which shows on the Collection Tab -->
         <note>The %0 is the name of the person who checked out the book.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ConflictingCheckout" sil:dynamic="true">
-        <source xml:lang="en">The book '{0}' is checked out to someone else. Your changes are saved to Lost-and-found.</source>
+        <source xml:lang="en">One of your teammates has checked out the book '{0}'. This undoes your checkout.</source>
         <note>ID: TeamCollection.ConflictingCheckout</note>
+        <note>{0} is the name of the book.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ConflictingEdit" sil:dynamic="true">
-        <source xml:lang="en">The book '{0}', which you have checked out and edited, was modified in the team collection by someone else. Your changes have been overwritten, but are saved to Lost-and-found.</source>
+        <source xml:lang="en">The book '{0}', which was checked out and edited on this computer, was modified in the Team Collection by someone else. Local changes have been overwritten, but are saved to Lost-and-found.</source>
         <note>ID: TeamCollection.ConflictingEdit</note>
+        <note>{0} is the name of the book. "Lost-and-found" is the folder where Bloom keeps the user's copy.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.CheckoutRequired" sil:dynamic="true">
         <source xml:lang="en">Checkout Required</source>
@@ -5809,31 +5806,30 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">Create a Team Collection</source>
         <note>ID: TeamCollection.CreateTeamCollection</note>
       </trans-unit>
-      <trans-unit id="TeamCollection.Creating" sil:dynamic="true">
-        <source xml:lang="en">Bloom will create a new collection on your computer based on this Team Collection.</source>
-        <note>ID: TeamCollection.Creating</note>
-      </trans-unit>
       <trans-unit id="TeamCollection.NeedDropboxRunning" sil:dynamic="true">
         <source xml:lang="en">Dropbox does not appear to be running. Please see [Troubleshooting Dropbox](https://docs.bloomlibrary.org/dropbox-trouble).</source>
         <note>ID: TeamCollection.NeedDropboxRunning</note>
         <note>The text inside the [square brackets] will become a link to the URL in parentheses.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Intro" sil:dynamic="true">
-        <source xml:lang="en">Bloom's Team Collection system helps your team collaborate as you create, translate, and edit books. Read about how it works [here]({0}), or view this [video]({1}).</source>
+        <source xml:lang="en">Bloom's Team Collection system helps your team collaborate as you create, translate, and edit books. See how it works [here](%0).</source>
         <note>ID: TeamCollection.Intro</note>
-        <note>The part in [] will be hot links to the URL {0} and {1}. Please don't change the URL, unless you know a link to a more suitable translation of the relevant document or video.</note>
+        <note>The text inside the [square brackets] will become a link to the URL that replaces %0.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Join" sil:dynamic="true">
         <source xml:lang="en">Join</source>
         <note>ID: TeamCollection.Join</note>
+        <note>On the button that joins the user to a Team Collection.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.JoinAndMerge" sil:dynamic="true">
         <source xml:lang="en">Join and Merge</source>
         <note>ID: TeamCollection.JoinAndMerge</note>
+        <note>On the button that joins the user to a Team Collection and merges their existing collection into it.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.JoinHeading" sil:dynamic="true">
-        <source xml:lang="en">Join the Team Collection "%0"</source>
+        <source xml:lang="en">Join the Bloom Team Collection "%0"</source>
         <note>ID: TeamCollection.JoinHeading</note>
+        <note>Title of a dialog. %0 is the name of the collection.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Joining" sil:dynamic="true">
         <source xml:lang="en">How to join an existing Team Collection</source>
@@ -5844,37 +5840,13 @@ is mostly status, which shows on the Collection Tab -->
         <note>ID: TeamCollection.JoiningHelp</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Merging" sil:dynamic="true">
-        <source xml:lang="en">Bloom will merge your existing "%0" collection with this Team Collection.</source>
+        <source xml:lang="en">You already have a collection with this same name. If you continue, Bloom will merge your existing "%0" collection with the Team Collection that you are joining.</source>
         <note>ID: TeamCollection.Merging</note>
-      </trans-unit>
-      <trans-unit id="TeamCollection.MergingExplanation" sil:dynamic="true">
-        <source xml:lang="en">The rest of the team will receive any unique books found in that collection. Any books you have that are already in this Team Collection will be moved to the "Lost and Found" folder, unless Bloom can determine that they are the same.</source>
-        <note>ID: TeamCollection.MergingExplanation</note>
-      </trans-unit>
-      <trans-unit id="TeamCollection.MergeInstead" sil:dynamic="true">
-        <source xml:lang="en">If instead you want to merge a collection you already have into this Team Collection, click Cancel and rename the collection you want to merge to the same as the Team Collection you are joining. Then try to join again.</source>
-        <note>ID: TeamCollection.MergeInstead</note>
-      </trans-unit>
-      <trans-unit id="TeamCollection.RemoteChanges" sil:dynamic="true">
-        <source xml:lang="en">Remote Changes</source>
-        <note>ID: TeamCollection.RemoteChanges</note>
-      </trans-unit>
-      <trans-unit id="TeamCollection.RequestRestart" sil:dynamic="true">
-        <source xml:lang="en">Bloom has detected that other users have made changes in your team collection folder. When convenient, please restart Bloom to see the changes.</source>
-        <note>ID: TeamCollection.RequestRestart</note>
+        <note>%0 is the name of the collection.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.SelectFolder" sil:dynamic="true">
         <source xml:lang="en">Select or create the folder where this collection will be shared</source>
         <note>ID: TeamCollection.SelectFolder</note>
-      </trans-unit>
-      <trans-unit id="TeamCollection.StartFresh" sil:dynamic="true">
-        <source xml:lang="en">If instead you want to start fresh, click Cancel and rename your existing "%0" collection to something different. Then try to join again.</source>
-        <note>ID: TeamCollection.StartFresh</note>
-      </trans-unit>
-      <trans-unit id="TeamCollection.StartingInstructions" sil:dynamic="true">
-        <source xml:lang="en">It is important that **only one person** on the team create the Team Collection.</source>
-        <note>ID: TeamCollection.StartingInstructions</note>
-        <note>Whatever you put between double asterisks will be bold.</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ErrorCheckingBookIn">
         <source xml:lang="en">Error checking in {0}: {1}</source>
@@ -5883,13 +5855,13 @@ is mostly status, which shows on the Collection Tab -->
         <note>{1} is the error message from the system</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ErrorCreating">
-        <source xml:lang="en">Error creating team collection {0}: {1}</source>
+        <source xml:lang="en">Error creating Team Collection {0}: {1}</source>
         <note>ID: TeamCollection.ErrorCreating</note>
         <note>{0} is the path to the collection folder</note>
         <note>{1} is the error message from the system</note>
       </trans-unit>
       <trans-unit id="TeamCollection.ErrorJoining">
-        <source xml:lang="en">Could not join team collection</source>
+        <source xml:lang="en">Could not join Team Collection</source>
         <note>ID: TeamCollection.ErrorJoining</note>
       </trans-unit>
       <trans-unit id="TeamCollection.CheckoutError">
@@ -5925,6 +5897,38 @@ is mostly status, which shows on the Collection Tab -->
         <source xml:lang="en">Sign in to BloomLibrary.org</source>
         <note>ID: SignInInvitationDialog.SignIn</note>
         <note>Label of the main button in the dialog inviting a Team Collection user to sign in; it opens the BloomLibrary.org login page in the user's web browser. "BloomLibrary.org" is a web address and must not be translated. Shown in capital letters by the button itself, so do not capitalize it here.</note>
+      </trans-unit>
+      <!--
+// The code does not use these strings. NOTE: before uncommenting any of them, verify it against the current code:
+// it must match the English the code actually uses.
+      <trans-unit id="TeamCollection.Creating" sil:dynamic="true">
+        <source xml:lang="en">Bloom will create a new collection on your computer based on this Team Collection.</source>
+        <note>ID: TeamCollection.Creating</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.MergingExplanation" sil:dynamic="true">
+        <source xml:lang="en">The rest of the team will receive any unique books found in that collection. Any books you have that are already in this Team Collection will be moved to the "Lost and Found" folder, unless Bloom can determine that they are the same.</source>
+        <note>ID: TeamCollection.MergingExplanation</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.MergeInstead" sil:dynamic="true">
+        <source xml:lang="en">If instead you want to merge a collection you already have into this Team Collection, click Cancel and rename the collection you want to merge to the same as the Team Collection you are joining. Then try to join again.</source>
+        <note>ID: TeamCollection.MergeInstead</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.RemoteChanges" sil:dynamic="true">
+        <source xml:lang="en">Remote Changes</source>
+        <note>ID: TeamCollection.RemoteChanges</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.RequestRestart" sil:dynamic="true">
+        <source xml:lang="en">Bloom has detected that other users have made changes in your team collection folder. When convenient, please restart Bloom to see the changes.</source>
+        <note>ID: TeamCollection.RequestRestart</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.StartFresh" sil:dynamic="true">
+        <source xml:lang="en">If instead you want to start fresh, click Cancel and rename your existing "%0" collection to something different. Then try to join again.</source>
+        <note>ID: TeamCollection.StartFresh</note>
+      </trans-unit>
+      <trans-unit id="TeamCollection.StartingInstructions" sil:dynamic="true">
+        <source xml:lang="en">It is important that **only one person** on the team create the Team Collection.</source>
+        <note>ID: TeamCollection.StartingInstructions</note>
+        <note>Whatever you put between double asterisks will be bold.</note>
       </trans-unit>
 -->
       <trans-unit id="TemplateBooks.BookName.Arithmetic Pages" sil:dynamic="true">
