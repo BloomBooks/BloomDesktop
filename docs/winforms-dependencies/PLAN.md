@@ -175,9 +175,8 @@ System.Drawing types, so it needs replacing too.
 
 A suggested way through it:
 
-1. **Try the libraries on real images**, before converting anything. The plan is SkiaSharp for most
-   image work, and Magick.NET for CMYK, publishing, and whatever SkiaSharp cannot do. Compare file size,
-   bit depth, color and speed with today's output. If SkiaSharp does badly, use Magick.NET for more.
+1. **Use Magick.NET for all image work.** It also replaces `gm.exe`. See "Library choice" below for
+   the test that led to this.
 2. **Stop callers from using `BloomImage.Image`.** Give `BloomImage` its own width, height, format,
    transparency and save members, and move callers to them. System.Drawing stays inside, so this can
    ship on its own. Bloom's copy can also hold the current file path, which `ImageUtils` now keeps in
@@ -186,13 +185,42 @@ A suggested way through it:
 4. **Forbid System.Drawing.Common's types** in `src/BloomExe/BannedSymbols.txt`, one finished area at a
    time if possible, so that they do not come back.
 
-Things the library has to handle. The notes on libraries are from general knowledge and need checking:
+#### Library choice
 
-- **PNGs with a palette.** Bloom keeps 1-bit and 8-bit PNGs as they are, and checks palettes to find
-  line art. SkiaSharp has no way to write a PNG with a palette, so line drawings could get bigger.
-  ImageSharp and Magick.NET can write them.
-- **TIFF and BMP input.** Users can choose and paste these. SkiaSharp does not read TIFF.
-- **CMYK JPEGs, and embedded color profiles.**
+On 2026-12-17 we ran each of Bloom's image operations on 19 images three ways: today's code (GDI+ or
+`gm.exe`), Magick.NET 15.1.2 (Q8, single-threaded package) and SkiaSharp 4.159.0. Times are the median
+of five runs on a Windows desktop.
+
+| Operation | Today (ms) | Magick.NET (ms) | SkiaSharp (ms) |
+|---|---|---|---|
+| Shrink an 8 MP JPEG photo | 132 (`gm.exe`) | 104 | 73 |
+| Shrink a 27 MP JPEG to 4K | 695 | 637 | 626 |
+| Shrink a 6 MP PNG painting | 541 | 565 | 238 |
+| Shrink 1-bit line art | 119 | 177 | 51 |
+| 500 px thumbnail, JPEG photo | 29 (GDI+) | 38 | 55 |
+| 500 px thumbnail, line-art PNG | 20 | 141–208 | 34 |
+| Crop a JPEG | 101 | 54 | 58 |
+| Read width and height of a 27 MP JPEG | 92 | 1.7 | under 0.1 |
+
+What we found:
+
+- **Matching today's output.** Magick.NET's `Scale` gives the same pixels as `gm.exe -scale` for PNGs.
+  SkiaSharp's output is close (33–48 dB PSNR) but not identical. Side by side at 2×, none of the three
+  could be told apart.
+- **PNGs with a palette.** Magick.NET keeps 4-bit and 8-bit palettes when it re-saves a PNG. SkiaSharp
+  cannot write a palette, so a 57 KB 4-bit PNG grew to 197 KB.
+- **TIFF.** Magick.NET reads it. SkiaSharp does not.
+- **JPEG quality.** Magick.NET keeps a JPEG's quality settings when it shrinks one, as `gm.exe` does
+  today. SkiaSharp does not.
+- **CMYK JPEGs.** Magick.NET and SkiaSharp decode the same pixels. Both differ from GDI+. The test file
+  had no color profile, so a real CMYK photo from a print shop still needs checking.
+
+So Bloom uses Magick.NET alone. SkiaSharp is faster at shrinking PNGs and at making PNG thumbnails,
+but Bloom would need Magick.NET anyway for TIFF, palettes and JPEG settings, and two libraries means
+choosing one per operation and testing two sets of differences from today's output. If PNG thumbnails
+turn out too slow inside Bloom, try Magick.NET's multi-threaded (OpenMP) package before adding
+anything. Not tested yet: memory use, 16-bit PNGs, photos with embedded color profiles.
+
 - **License**, read on 2026-12-17. None of the three objects to Bloom being sold.
   - SkiaSharp 4.159.0: MIT, and the libraries inside it can all be used under permissive terms. We ship
     its notices file.
@@ -203,9 +231,9 @@ Things the library has to handle. The notes on libraries are from general knowle
   - ImageSharp 4.1.4: free under Apache 2.0 for open source software and for nonprofits. Release
     builds fail without a license key, which is free to us but expires and has to be renewed. A
     company that builds a closed-source product from Bloom's code may have to buy its own license.
-- **GraphicsMagick.** We already run `gm.exe` for resizing, cropping and stripping metadata. Mac and
-  Linux need their own builds of it, or Magick.NET takes over its jobs. Magick.NET's Mac packages are
-  for Apple silicon only.
+- **GraphicsMagick.** We run `gm.exe` today for resizing, cropping and stripping metadata. Magick.NET
+  takes over those jobs, so `lib/gm` (8 MB) can go. Magick.NET's Mac packages are for Apple silicon
+  only, which is fine because Intel Macs are not a target.
 
 The roadmap card is [Cross-platform image handling](https://app.notion.com/p/Cross-platform-image-handling-2ff4bb19df12803e8a5fc9ae5b2aed0c).
 
