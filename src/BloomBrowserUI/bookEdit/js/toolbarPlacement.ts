@@ -15,15 +15,18 @@ export const kToolbarBoxWidth = 300;
 export const kEstimatedToolbarHeight = 30;
 
 /**
- * Whether a toolbar that normally sits below what it acts on should go above it instead: when
- * below would take it past the bottom of the window and above keeps it in view. All positions
- * are in viewport pixels. When neither place fits, it stays below.
+ * Whether a toolbar goes above what it acts on rather than below it: on the side it prefers if it
+ * fits in the window there, otherwise on the other side if it fits there. When neither side fits,
+ * it stays on the side it prefers. All positions are in viewport pixels.
  */
-export function toolbarFitsOnlyAbove(
+export function toolbarGoesAbove(
+    prefersAbove: boolean,
     topIfBelow: number,
     topIfAbove: number,
     toolbarHeight: number,
     viewportHeight: number,
 ): boolean {
-    return topIfBelow + toolbarHeight > viewportHeight && topIfAbove >= 0;
+    const fitsAbove = topIfAbove >= 0;
+    const fitsBelow = topIfBelow + toolbarHeight <= viewportHeight;
+    return fitsAbove === fitsBelow ? prefersAbove : fitsAbove;
 }
