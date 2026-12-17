@@ -140,3 +140,127 @@ export function framesBetween(
         .filter(({ time }) => time >= from && time < to)
         .map(({ index }) => index);
 }
+
+/** One page turn of a video, as findPageTurns measures it. */
+export interface IPageTurn {
+    /** When the frame that changes most in the turn is shown, in seconds from the start. */
+    at: number;
+    /** The largest change from one frame to the next in the turn (frameChange). */
+    largestStep: number;
+    /** The change from the frame before the turn to the frame after it (frameChange). */
+    whole: number;
+    /** The mean brightness (meanBrightness) of the frame before the turn and the frame after it. */
+    endsBrightness: [number, number];
+    /** The mean brightness of the darkest frame of the turn, its two ends included. */
+    darkest: number;
+    /** The longest time between two frames of the turn, in seconds. */
+    longestGap: number;
+    /**
+     * The longest time, in seconds, that the picture stands still in the middle of the turn: from
+     * its first change to its last, how long one picture shows before it changes again.
+     */
+    longestHold: number;
+}
+
+/**
+ * Find the page turns of a video of a book: each stretch in which one frame differs from the one
+ * before it by more than `minStep`, which a page sliding over another does and a picture that the
+ * Motion tool moves does not. A turn is measured from `margin` seconds before its largest step to
+ * `margin` seconds after it; Bloom Player slides a page in over about 0.3 s. Steps closer together
+ * than `margin` belong to one turn.
+ */
+export function findPageTurns(
+    video: IVideoFrames,
+    minStep = 20,
+    margin = 0.3,
+): IPageTurn[] {
+    const steps = video.frames.map((frame, i) =>
+        i === 0 ? 0 : frameChange(video.frames[i - 1], frame),
+    );
+    // The frame of each turn that changes most.
+    const peaks: number[] = [];
+    steps.forEach((step, i) => {
+        if (step <= minStep) return;
+        const last = peaks.at(-1);
+        if (last !== undefined && video.times[i] - video.times[last] < margin) {
+            if (step > steps[last]) peaks[peaks.length - 1] = i;
+        } else peaks.push(i);
+    });
+    return peaks.map((peak) => {
+        const at = video.times[peak];
+        const first = Math.max(
+            0,
+            video.times.findIndex((time) => time >= at - margin),
+        );
+        let last = video.times.findIndex((time) => time > at + margin);
+        last = last < 0 ? video.times.length - 1 : last - 1;
+        const range = Array.from(
+            { length: last - first + 1 },
+            (_, k) => first + k,
+        );
+        return {
+            at,
+            largestStep: Math.max(...range.slice(1).map((i) => steps[i])),
+            whole: frameChange(video.frames[first], video.frames[last]),
+            endsBrightness: [
+                meanBrightness(video.frames[first]),
+                meanBrightness(video.frames[last]),
+            ],
+            darkest: Math.min(
+                ...range.map((i) => meanBrightness(video.frames[i])),
+            ),
+            longestHold: longestHoldWithin(video, steps, range),
+            longestGap: Math.max(
+                ...range
+                    .slice(1)
+                    .map((i) => video.times[i] - video.times[i - 1]),
+            ),
+        };
+    });
+}
+
+/**
+ * A copy of `video` without the frames shown from `from` up to `to` seconds, the frames after
+ * them moved up to fill the gap at the same rate: a video that cuts from the picture before the
+ * stretch to the picture after it. A test uses it to show that its measures catch a cut.
+ */
+export function withoutFramesBetween(
+    video: IVideoFrames,
+    from: number,
+    to: number,
+): IVideoFrames {
+    const keep = video.times
+        .map((time, index) => ({ time, index }))
+        .filter(({ time }) => time < from || time >= to)
+        .map(({ index }) => index);
+    return {
+        ...video,
+        times: video.times.slice(0, keep.length),
+        frames: keep.map((i) => video.frames[i]),
+    };
+}
+
+/** The change under which two frames show the same picture: the noise of compression alone. */
+const kSamePicture = 0.05;
+
+/**
+ * The longest time that the frames `range` of `video` hold one picture, between the first frame
+ * that changes it by more than 1 (`steps`, from the frame before) and the last.
+ */
+function longestHoldWithin(
+    video: IVideoFrames,
+    steps: number[],
+    range: number[],
+): number {
+    const moving = range.filter((i) => steps[i] > 1);
+    if (moving.length < 2) return 0;
+    const changes = range.filter(
+        (i) =>
+            i >= moving[0] && i <= moving.at(-1)! && steps[i] >= kSamePicture,
+    );
+    return Math.max(
+        ...changes
+            .slice(1)
+            .map((i, k) => video.times[i] - video.times[changes[k]]),
+    );
+}
