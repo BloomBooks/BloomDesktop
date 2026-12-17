@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using Bloom.Properties;
+using Bloom.web.controllers;
 using Bloom.WebLibraryIntegration;
 using NUnit.Framework;
 using RestSharp;
@@ -211,6 +212,85 @@ namespace BloomTests.WebLibraryIntegration
         }
 
         /// <summary>
+        /// When the server answers either query of the check for an existing copy with an error,
+        /// the failure is one to report, and says which status the server answered with (BL-17535).
+        /// </summary>
+        [TestCase("records", HttpStatusCode.Unauthorized, "401")]
+        [TestCase("records", HttpStatusCode.ServiceUnavailable, "503")]
+        [TestCase("permissions", HttpStatusCode.Unauthorized, "401")]
+        public void ExistingCopyCheck_ServerRefuses_IsReportedWithStatus(
+            string query,
+            HttpStatusCode statusCode,
+            string expectedInReport
+        )
+        {
+            var client = new ClientWithCannedResponses(
+                new RestResponse
+                {
+                    ResponseStatus = ResponseStatus.Completed,
+                    StatusCode = statusCode,
+                }
+            );
+
+            var failure = GetFailureOfExistingCopyCheck(client, query);
+
+            Assert.That(client.RequestCount, Is.EqualTo(1));
+            Assert.That(LibraryPublishApi.ShouldReportFailedExistingCopyCheck(failure), Is.True);
+            Assert.That(failure.Message, Does.Contain(expectedInReport));
+        }
+
+        /// <summary>
+        /// When the check for an existing copy gets no answer, the failure is not one to report.
+        /// </summary>
+        [TestCase("records", ResponseStatus.Error)]
+        [TestCase("records", ResponseStatus.TimedOut)]
+        [TestCase("permissions", ResponseStatus.TimedOut)]
+        public void ExistingCopyCheck_NoAnswer_IsNotReported(
+            string query,
+            ResponseStatus responseStatus
+        )
+        {
+            var client = new ClientWithCannedResponses(
+                new RestResponse { ResponseStatus = responseStatus }
+            );
+
+            var failure = GetFailureOfExistingCopyCheck(client, query);
+
+            Assert.That(client.RequestCount, Is.EqualTo(1));
+            Assert.That(LibraryPublishApi.ShouldReportFailedExistingCopyCheck(failure), Is.False);
+        }
+
+        /// <summary>Having no internet at all is not reported either.</summary>
+        [Test]
+        public void ExistingCopyCheck_NoInternet_IsNotReported()
+        {
+            var client = new ClientWithCannedResponses { InternetAvailable = false };
+
+            var failure = GetFailureOfExistingCopyCheck(client, "records");
+
+            Assert.That(client.RequestCount, Is.EqualTo(0));
+            Assert.That(LibraryPublishApi.ShouldReportFailedExistingCopyCheck(failure), Is.False);
+        }
+
+        /// <summary>
+        /// Make one of the two queries of the check for an existing copy, which must fail, and
+        /// return the exception that it throws.
+        /// </summary>
+        private static Exception GetFailureOfExistingCopyCheck(
+            BloomLibraryBookApiClient client,
+            string query
+        )
+        {
+            return Assert.Catch(() =>
+            {
+                if (query == "records")
+                    client.GetBookRecords("someInstanceId", includeLanguageInfo: true);
+                else
+                    client.GetBookPermissions("someBookId");
+            });
+        }
+
+        /// <summary>
         /// When the server refuses the sign-in, on upload-start or on the permissions check (the
         /// call that failed in BL-17085), the client signs the user out, clearing the saved token,
         /// and throws a SessionRejectedException (asking them to sign in again) rather than the
@@ -350,6 +430,11 @@ namespace BloomTests.WebLibraryIntegration
             }
 
             public int RequestCount => _restClient.RequestCount;
+
+            /// <summary>Whether the client finds that the internet can be reached.</summary>
+            public bool InternetAvailable { get; init; } = true;
+
+            protected override bool IsInternetAvailable() => InternetAvailable;
         }
 
         /// <summary>
