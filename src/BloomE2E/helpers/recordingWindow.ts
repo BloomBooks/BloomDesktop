@@ -4,7 +4,8 @@
 // top-level windows and reads its frame through the Win32 window manager, from PowerShell.
 // rightClickWindow presses the real right mouse button over it, as a person does; it moves the
 // pointer, so only a test that runs where it cannot disturb a person (on CI, or with
-// BLOOM_E2E_DONT_DISTURB=0) uses it.
+// BLOOM_E2E_DONT_DISTURB=0) uses it. closeWindowAsItsCloseButtonDoes closes it as its X does,
+// without the mouse.
 
 import { execFile } from "node:child_process";
 import { slowed } from "../fixtures/slowMode";
@@ -39,6 +40,9 @@ public static class BloomFrame {
   const int GWL_STYLE = -16;
   const int WS_CAPTION = 0x00C00000, WS_THICKFRAME = 0x00040000;
   const uint MOUSEEVENTF_RIGHTDOWN = 0x8, MOUSEEVENTF_RIGHTUP = 0x10;
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+  const uint WM_SYSCOMMAND = 0x0112;
+  static readonly IntPtr SC_CLOSE = new IntPtr(0xF060);
   // The window's frame: title bar, sizing border, left, top, width, height.
   public static string Describe(long hwnd) {
     SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2);
@@ -56,6 +60,11 @@ public static class BloomFrame {
     mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, UIntPtr.Zero);
     mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, UIntPtr.Zero);
     return "ok";
+  }
+  // Send the window the command that a click on its title bar's X sends (WM_SYSCOMMAND, SC_CLOSE),
+  // so that it closes through the same code as for a person who clicks the X.
+  public static string Close(long hwnd) {
+    return PostMessage(new IntPtr(hwnd), WM_SYSCOMMAND, SC_CLOSE, IntPtr.Zero) ? "ok" : "error PostMessage";
   }
 }
 '@`;
@@ -129,4 +138,19 @@ export async function rightClickWindow(hwnd: number): Promise<void> {
     );
     if (result !== "ok")
         throw new Error(`Could not right-click window ${hwnd}: ${result}`);
+}
+
+/**
+ * Close window `hwnd` as the X on its title bar does: the window gets the same command (SC_CLOSE)
+ * that a click on the X gives it, so it closes through the same code. The mouse does not move.
+ */
+export async function closeWindowAsItsCloseButtonDoes(
+    hwnd: number,
+): Promise<void> {
+    const result = await runPowerShell(
+        "[BloomFrame]::Close([long]$env:BLOOM_E2E_HWND)",
+        { BLOOM_E2E_HWND: String(hwnd) },
+    );
+    if (result !== "ok")
+        throw new Error(`Could not close window ${hwnd}: ${result}`);
 }
