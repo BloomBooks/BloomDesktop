@@ -47,6 +47,11 @@ import {
     setUiStateViaApi,
 } from "../helpers/uiLanguage";
 import { getMp4VideoSize } from "../helpers/videos";
+import {
+    frameChange,
+    meanBrightness,
+    readVideoFrames,
+} from "../helpers/videoFrames";
 import { slowed } from "../fixtures/slowMode";
 
 test.use({
@@ -200,6 +205,16 @@ for (const orientation of [
                 size.width,
                 `With Motion Book ticked, a ${orientation.name} book should record in landscape, but the video is ${size.width}x${size.height}`,
             ).toBeGreaterThan(size.height);
+            // PROBE (to be replaced): log each frame's change from the one before.
+            const video = await readVideoFrames(finalVideo);
+            const rows = video.times.map((t, i) => {
+                const change =
+                    i === 0 ? 0 : frameChange(video.frames[i - 1], video.frames[i]);
+                return `${t.toFixed(3)} ${change.toFixed(2)} ${meanBrightness(video.frames[i]).toFixed(0)}`;
+            });
+            console.log(
+                `PROBE ${orientation.name} ${size.width}x${size.height} frames=${rows.length}\n${rows.join("\n")}`,
+            );
         });
     });
 }
