@@ -291,7 +291,9 @@ async function expectReaderDrawsTextInBookFont(
     harvested: IHarvestedBook,
     font: string,
 ): Promise<void> {
-    const browser = await chromium.launch();
+    // The machine's Google Chrome: the e2e jobs download no Playwright browser, since every other
+    // test attaches to Bloom's WebView2, and GitHub's Windows runners come with Chrome.
+    const browser = await chromium.launch({ channel: "chrome" });
     try {
         // Headless Chromium names itself HeadlessChrome in its user agent; give the one of an
         // ordinary Chrome, as a reader's browser sends.
@@ -309,8 +311,12 @@ async function expectReaderDrawsTextInBookFont(
         const readUrl = `https://dev.bloomlibrary.org/player/${objectId}`;
         await reader.goto(readUrl, { timeout: slowed(60000) });
         const player = reader.frameLocator('iframe[src*="bloomplayer.htm"]');
+        // The reader keeps the neighboring pages in the document too, so only the active slide is
+        // the page that it shows.
         const text = player
-            .locator(".bloom-page .bloom-editable", { hasText: PAGE_TEXT })
+            .locator(".swiper-slide-active .bloom-page .bloom-editable", {
+                hasText: PAGE_TEXT,
+            })
             .first();
         // The reader opens on the cover; turn pages until the one with the text shows.
         await expect(async () => {
