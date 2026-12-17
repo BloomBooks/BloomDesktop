@@ -143,6 +143,14 @@ A failed e2e test's own Bloom log is `test-results/<test folder>/bloom-log.txt` 
 `e2e-report-shard-<n>` (`bloom-log-1.txt`, `bloom-log-2.txt` and so on when the test restarted
 Bloom), beside the `collection/` copy, the screenshot and the trace; read that one.
 
+The tests of an installed Bloom (`src/BloomE2E/tests/*.installed.ts`) run in the job
+"installed-bloom / Installed Bloom tests", which installs published alphas instead of testing the
+run's build. A failed one's report, trace and screenshot are in `installed-bloom-report`, and the
+logs of every Bloom it ran, with the installer's and Velopack's, in `installed-bloom-logs`. Such a
+Bloom logs in `%TEMP%\SIL\BloomAlpha` as `Log.txt`, not with a log of its own per launch. Since
+these tests test a published alpha, a failure can be in that alpha, or in the update feed, as well
+as in the test: say which alpha the test installed and which it updated to.
+
 ```
 gh run download <id> --repo BloomBooks/BloomDesktop -n <artifact> -D <scratchpad folder>
 ```
@@ -242,7 +250,8 @@ earlier failure is already a comment on the card.
 A nightly passed a test only when all of these hold:
 
 - Its results name the test itself as passed. The results are uploaded on every run and kept 14
-  days: `e2e-junit-shard-<n>` for each BloomE2E shard, and `nightly-test-results` for the C#,
+  days: `e2e-junit-shard-<n>` for each BloomE2E shard, `installed-bloom-junit` for the tests of an
+  installed Bloom, and `nightly-test-results` for the C#,
   vitest, visual-regression and component tests (`TestResults.xml` and the `*-junit.xml` files).
   The HTML report is uploaded only when a shard fails, so it is not where a pass is read. A test
   that was skipped, left out of the run, or missing from its results did not pass, and a run that

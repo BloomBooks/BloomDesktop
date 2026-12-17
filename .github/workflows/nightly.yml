@@ -12,9 +12,11 @@
 # Every night is then reported to Slack -- pass or fail, all in one channel -- with each
 # suite's counts and how long it took. See the `report` job at the end.
 #
-# Three jobs. `build-and-test` runs every suite but BloomE2E. `e2e` runs BloomE2E split into
-# shards, each on a runner of its own, in parallel with it. `report` waits for both, publishes the
-# BloomE2E results and posts the report. BloomE2E got runners of its own on 2026-11-18, when it
+# Four jobs. `build-and-test` runs every suite but BloomE2E. `e2e` runs BloomE2E split into
+# shards, each on a runner of its own, in parallel with it. `installed-bloom` (installed-bloom.yml)
+# runs the tests of an installed Bloom, which install published alphas rather than test this run's
+# build, on a runner of its own and also in parallel. `report` waits for all three, publishes the
+# BloomE2E and installed-Bloom results and posts the report. BloomE2E got runners of its own on 2026-11-18, when it
 # had grown to 82 minutes and taken the single job past its 120-minute timeout, killing the
 # visual regression suite and the report with it. The suite runs one Bloom at a time (two would
 # fight over ports and settings on one machine), so separate runners are the way to run it in
@@ -81,6 +83,10 @@ on:
                 default: true
             run_visual_regression:
                 description: "Visual regression tests -- book page layout (~3 min)"
+                type: boolean
+                default: true
+            run_installed_bloom_tests:
+                description: "Tests of an installed Bloom -- published alphas, not this commit (~10 min)"
                 type: boolean
                 default: true
             post_report:
@@ -734,9 +740,21 @@ jobs:
                   retention-days: 14
                   if-no-files-found: ignore
 
+    # The tests of an installed Bloom (src/BloomE2E/tests/*.installed.ts), which install published
+    # alphas and let them update; installed-bloom.yml says more. They test the published alphas, not
+    # this run's build, so this job needs no build and starts with the others. It runs on a runner of
+    # its own, as every job here does, which matters for this one: it sets Windows' culture to es-MX
+    # and replaces the installed Bloom alpha. A failure of it is a failure of the night: the report
+    # job publishes its results and reports them like any other suite's.
+    installed-bloom:
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.run_installed_bloom_tests }}
+        uses: ./.github/workflows/installed-bloom.yml
+        permissions:
+            contents: read
+
     # Publishes every suite's results, which the other jobs uploaded, and reports the whole night.
     report:
-        needs: [build-and-test, e2e]
+        needs: [build-and-test, e2e, installed-bloom]
         # always(), so a failed or cancelled night reports too -- that is the whole point.
         if: ${{ always() }}
         runs-on: windows-latest
@@ -759,6 +777,10 @@ jobs:
             E2E_JOB_PREFIX: "BloomE2E shard "
             # The name of the shards' step that runs the tests; both steps read it.
             E2E_TEST_STEP: "Run BloomE2E tests"
+            # How the installed-bloom job's name ends in the jobs API, which names a job of a called
+            # workflow "<calling job> / <its name>", and the name of its step that runs the tests.
+            INSTALLED_JOB_SUFFIX: "Installed Bloom tests"
+            INSTALLED_TEST_STEP: "Run the tests of an installed Bloom"
 
         steps:
             # The shards' junit files, one per shard, gathered into one folder. None at all when
@@ -771,6 +793,16 @@ jobs:
                   path: output/Tests/e2e
                   merge-multiple: true
 
+            # The installed-bloom job's junit file, in a folder of its own like the shards'. None
+            # when that job did not run, or died before it wrote one; it then gets a stand-in below.
+            - name: Download the installed Bloom results
+              if: ${{ !cancelled() && needs.installed-bloom.result != 'skipped' }}
+              continue-on-error: true
+              uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+              with:
+                  name: installed-bloom-junit
+                  path: output/Tests/installed
+
             # The other suites' results, for the counts in the report. A failure here still lets the
             # report post, and the report then says it could not read them.
             - name: Download the other results
@@ -781,60 +813,78 @@ jobs:
                   name: nightly-test-results
                   path: output/Tests
 
-            # A shard that died before writing its junit file (in setup, say, or killed at its
-            # timeout, when none of its later steps run) would otherwise just be missing from the
-            # check, which would pass on the other shards' results with part of the suite unrun.
-            # So for each shard job that left no file, write one holding a single failing test that
-            # says so, and fail this step, so the run is red even when every shard's job passed
-            # (its results failed to download, say): the publish action reports failing tests but
-            # does not fail on them. The shards are found from the jobs API, so this needs no
-            # shard count of its own.
+            # A job that died before writing its junit file (in setup, say, or killed at its
+            # timeout, when none of its later steps run) would otherwise just be missing from its
+            # check, which would pass on the other jobs' results with part of the suite unrun. So
+            # for each BloomE2E shard, and for the installed-bloom job, that left no file, write one
+            # holding a single failing test that says so, and fail this step, so the run is red even
+            # when every job passed (its results failed to download, say): the publish action
+            # reports failing tests but does not fail on them. The jobs are found from the jobs API,
+            # so this needs no shard count of its own.
             #
-            # A shard whose test step failed while its file records no failing test failed as a
+            # A job whose test step failed while its file records no failing test failed as a
             # whole, and gets a stand-in beside its file too; otherwise its check would be green.
-            # Above all that is a run stopped by its --global-timeout, which junit records only as
+            # Above all that is a shard stopped by its --global-timeout, which junit records only as
             # skipped tests.
-            - name: Stand in for any shard that left no results or stopped early
-              if: ${{ !cancelled() && needs.e2e.result != 'skipped' }}
+            - name: Stand in for any test job that left no results or stopped early
+              if: ${{ !cancelled() && (needs.e2e.result != 'skipped' || needs.installed-bloom.result != 'skipped') }}
               shell: pwsh
+              env:
+                  E2E_RESULT: ${{ needs.e2e.result }}
+                  INSTALLED_RESULT: ${{ needs.installed-bloom.result }}
               run: |
                   $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" }
                   # Every attempt's jobs, keeping each job's latest: re-running only this job makes a
-                  # new attempt that does not run the shards again, and their results still count.
+                  # new attempt that does not run the test jobs again, and their results still count.
                   $uri = "$($env:API_URL)/repos/$($env:REPO)/actions/runs/$($env:RUN_ID)/jobs?filter=all&per_page=100"
                   $jobs = (Invoke-RestMethod -Uri $uri -Headers $headers).jobs | Group-Object name | ForEach-Object { $_.Group | Sort-Object run_attempt -Descending | Select-Object -First 1 }
-                  $shards = @($jobs | Where-Object { $_.name.StartsWith($env:E2E_JOB_PREFIX) })
-                  # BloomE2E ran, so there are shards; finding none means E2E_JOB_PREFIX no longer
-                  # matches the e2e job's name, and this guard would silently do nothing.
-                  if ($shards.Count -eq 0) { throw "Found no jobs named '$($env:E2E_JOB_PREFIX)*'. Has the e2e job's name changed?" }
-                  New-Item -ItemType Directory -Force -Path output/Tests/e2e | Out-Null
+
+                  # What to check: each job, its results file, its test step, and what its tests are
+                  # called in a stand-in's messages.
+                  $checks = @()
+                  if ($env:E2E_RESULT -ne "skipped") {
+                      $shards = @($jobs | Where-Object { $_.name.StartsWith($env:E2E_JOB_PREFIX) })
+                      # BloomE2E ran, so there are shards; finding none means E2E_JOB_PREFIX no longer
+                      # matches the e2e job's name, and this guard would silently do nothing.
+                      if ($shards.Count -eq 0) { throw "Found no jobs named '$($env:E2E_JOB_PREFIX)*'. Has the e2e job's name changed?" }
+                      foreach ($shard in $shards) {
+                          $n = $shard.name.Substring($env:E2E_JOB_PREFIX.Length)
+                          $checks += @{ Job = $shard; File = "output/Tests/e2e/e2e-junit-shard-$n.xml"; Step = $env:E2E_TEST_STEP; Tests = "shard $n" }
+                      }
+                  }
+                  if ($env:INSTALLED_RESULT -ne "skipped") {
+                      $installed = $jobs | Where-Object { $_.name.EndsWith($env:INSTALLED_JOB_SUFFIX) } | Select-Object -First 1
+                      if (-not $installed) { throw "Found no job named '*$($env:INSTALLED_JOB_SUFFIX)'. Has the installed-bloom job's name changed?" }
+                      $checks += @{ Job = $installed; File = "output/Tests/installed/installed-bloom-junit.xml"; Step = $env:INSTALLED_TEST_STEP; Tests = "the installed-bloom job" }
+                  }
+
                   # Writes a junit file holding one failing test, named $testName, that fails with $message.
-                  function Write-StandIn($shardName, $file, $testName, $message) {
+                  function Write-StandIn($jobName, $file, $testName, $message) {
                       Write-Host $message
+                      New-Item -ItemType Directory -Force -Path (Split-Path $file) | Out-Null
                       $xml = "<?xml version=""1.0"" encoding=""UTF-8""?>`n" +
-                          "<testsuites><testsuite name=""$shardName"" tests=""1"" failures=""1"" skipped=""0"" errors=""0"">" +
-                          "<testcase classname=""$shardName"" name=""$testName"">" +
+                          "<testsuites><testsuite name=""$jobName"" tests=""1"" failures=""1"" skipped=""0"" errors=""0"">" +
+                          "<testcase classname=""$jobName"" name=""$testName"">" +
                           "<failure message=""$message"" /></testcase></testsuite></testsuites>`n"
                       [System.IO.File]::WriteAllText((Join-Path (Get-Location) $file), $xml, [System.Text.UTF8Encoding]::new($false))
                   }
                   $standIns = 0
-                  foreach ($shard in $shards) {
-                      $n = $shard.name.Substring($env:E2E_JOB_PREFIX.Length)
-                      $file = "output/Tests/e2e/e2e-junit-shard-$n.xml"
-                      if (-not (Test-Path -LiteralPath $file)) {
+                  foreach ($check in $checks) {
+                      $job = $check.Job
+                      if (-not (Test-Path -LiteralPath $check.File)) {
                           $standIns++
-                          Write-StandIn $shard.name $file "shard $n reported its results" "$($shard.name) ended ($($shard.conclusion)) without uploading its results, so its tests did not run or were not recorded. See that job's log."
+                          Write-StandIn $job.name $check.File "$($check.Tests) reported its results" "$($job.name) ended ($($job.conclusion)) without uploading its results, so its tests did not run or were not recorded. See that job's log."
                           continue
                       }
-                      $testStep = $shard.steps | Where-Object { $_.name -eq $env:E2E_TEST_STEP } | Select-Object -First 1
-                      if (-not $testStep) { throw "$($shard.name) has no step named '$($env:E2E_TEST_STEP)'. Has that step's name changed?" }
+                      $testStep = $job.steps | Where-Object { $_.name -eq $check.Step } | Select-Object -First 1
+                      if (-not $testStep) { throw "$($job.name) has no step named '$($check.Step)'. Has that step's name changed?" }
                       # Failures and errors alike, as the report's counts take them.
-                      if ($testStep.conclusion -eq "failure" -and ([xml](Get-Content -Raw -LiteralPath $file)).SelectNodes("//failure|//error").Count -eq 0) {
+                      if ($testStep.conclusion -eq "failure" -and ([xml](Get-Content -Raw -LiteralPath $check.File)).SelectNodes("//failure|//error").Count -eq 0) {
                           $standIns++
-                          Write-StandIn $shard.name ($file -replace '\.xml$', '-incomplete.xml') "shard $n finished its test run" "$($shard.name)'s test run failed but recorded no failing test, so it did not finish: most likely it reached its --global-timeout, and its unfinished tests are counted as skipped. See that job's log."
+                          Write-StandIn $job.name ($check.File -replace '\.xml$', '-incomplete.xml') "$($check.Tests) finished its test run" "$($job.name)'s test run failed but recorded no failing test, so it did not finish: for a shard, most likely it reached its --global-timeout, and its unfinished tests are counted as skipped. See that job's log."
                       }
                   }
-                  if ($standIns -gt 0) { throw "$standIns BloomE2E shard(s) left no results or did not finish; a failing stand-in was written for each (see above)." }
+                  if ($standIns -gt 0) { throw "$standIns test job(s) left no results or did not finish; a failing stand-in was written for each (see above)." }
 
             # ----- Test reports, one per suite -----
             # Each suite gets its OWN invocation of the publish action, and therefore its own
@@ -913,6 +963,16 @@ jobs:
                   action_fail_on_inconclusive: true
                   files: output/Tests/visual-regression-junit.xml
 
+            # From the installed-bloom job's file, or its stand-in.
+            - name: Publish installed Bloom test results
+              if: ${{ !cancelled() && needs.installed-bloom.result != 'skipped' }}
+              uses: EnricoMi/publish-unit-test-result-action/windows@d0a4676d0e0b938bc201470d88276b7c74c712b3 # v2.24.0
+              with:
+                  check_name: "Nightly run: Installed Bloom tests"
+                  comment_mode: "off"
+                  action_fail_on_inconclusive: true
+                  files: output/Tests/installed/*.xml
+
             # ----- The nightly report -----
             # Post a report of EVERY night to Slack's #bloom-team-developers, rather than speaking
             # up only when something broke. Silence on a good night is indistinguishable from a
@@ -949,6 +1009,7 @@ jobs:
                   # status function is not allowed here, but the job context is.
                   REPORT_JOB_STATUS: ${{ job.status }}
                   E2E_RESULT: ${{ needs.e2e.result }}
+                  INSTALLED_RESULT: ${{ needs.installed-bloom.result }}
                   DOWNLOAD_OTHER: ${{ steps.download_other.outcome }}
                   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
                   BRANCH: ${{ github.ref_name }}
@@ -982,6 +1043,7 @@ jobs:
                   $e2eStepSeconds = $null
                   $e2eJobSeconds = $null
                   $e2eJobCount = 0
+                  $installedStepSeconds = $null
 
                   # Seconds from a job's or step's start to its end, or $null if it has not both.
                   function Get-Span($item) {
@@ -1009,10 +1071,14 @@ jobs:
                       $job = $response.jobs | Where-Object { $_.name -eq "build-and-test" } | Select-Object -First 1
                       $e2eJobs = @($response.jobs | Where-Object { $_.name.StartsWith($env:E2E_JOB_PREFIX) })
                       $thisJob = $response.jobs | Where-Object { $_.name -eq "report" } | Select-Object -First 1
+                      $installedJob = $response.jobs | Where-Object { $_.name.EndsWith($env:INSTALLED_JOB_SUFFIX) } | Select-Object -First 1
+                      if ($installedJob) {
+                          $installedStepSeconds = Get-Span ($installedJob.steps | Where-Object { $_.name -eq $env:INSTALLED_TEST_STEP } | Select-Object -First 1)
+                      }
 
                       # The night runs from the first of these jobs to start to the last step any of
                       # them has finished.
-                      foreach ($anyJob in @($job) + $e2eJobs + @($thisJob)) {
+                      foreach ($anyJob in @($job) + $e2eJobs + @($installedJob) + @($thisJob)) {
                           if (-not $anyJob) { continue }
                           if ($anyJob.started_at) {
                               $started = [datetimeoffset]::Parse($anyJob.started_at)
@@ -1207,19 +1273,22 @@ jobs:
                   $lines += Format-Suite "BloomE2E tests" $env:E2E_RESULT "output/Tests/e2e/*.xml" $e2eStepSeconds
                   $lines += Format-Suite "React component tests" $env:COMPONENT_TESTS "output/Tests/component-tester-junit.xml" $stepTimes["Run component-tester tests"]
                   $lines += Format-Suite "Visual regression tests" $env:VISUAL_REGRESSION "output/Tests/visual-regression-junit.xml" $stepTimes["Run visual regression tests"]
+                  # Last, since it tests the published alphas rather than this run's build.
+                  $lines += Format-Suite "Installed Bloom tests" $env:INSTALLED_RESULT "output/Tests/installed/*.xml" $installedStepSeconds
                   # build-and-test's four suite steps, for the accounting at the end. BloomE2E ran
                   # in jobs of its own, so it is not part of that job's time.
                   $suiteSteps = @("Run browser UI tests", "Run C# tests", "Run component-tester tests", "Run visual regression tests")
 
-                  # A job's result is success, failure, cancelled or skipped (BloomE2E, when a
-                  # manual run left it out).
-                  $e2eFine = $env:E2E_RESULT -eq "success" -or $env:E2E_RESULT -eq "skipped"
+                  # A job's result is success, failure, cancelled or skipped. The BloomE2E and
+                  # installed-bloom jobs are skipped when a manual run leaves them out, which is fine.
+                  $optionalJobResults = @($env:E2E_RESULT, $env:INSTALLED_RESULT)
+                  $optionalJobsFine = @($optionalJobResults | Where-Object { $_ -ne "success" -and $_ -ne "skipped" }).Count -eq 0
                   # A night is good only if no line above reports a failure, whatever the jobs'
                   # results say: a suite whose results could not be read shows as failed there.
                   $anyLineFailed = @($lines | Where-Object { $_.StartsWith($glyphs["failure"]) }).Count -gt 0
-                  if ($env:BUILD_AND_TEST_RESULT -eq "cancelled" -or $env:E2E_RESULT -eq "cancelled") {
+                  if ((@($env:BUILD_AND_TEST_RESULT) + $optionalJobResults) -contains "cancelled") {
                       $headline = "🚫 **Nightly run cancelled**"
-                  } elseif ($env:BUILD_AND_TEST_RESULT -eq "success" -and $e2eFine -and -not $anyLineFailed) {
+                  } elseif ($env:BUILD_AND_TEST_RESULT -eq "success" -and $optionalJobsFine -and -not $anyLineFailed) {
                       $headline = "✅ **Nightly run passed**"
                   } else {
                       $headline = "❌ **Nightly run failed**"
