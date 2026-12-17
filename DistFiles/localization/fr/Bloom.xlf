@@ -5872,7 +5872,7 @@
       </trans-unit>
       <trans-unit id="RegisterDialog.CheckInToChangeEmail" approved="yes">
         <source xml:lang="en">Check in to change email</source>
-        <target xml:lang="fr" state="final">Enregistrez-vous pour modifier votre e-mail</target>
+        <target xml:lang="fr" state="final">Rendez vos livres pour modifier votre e-mail</target>
         <note>ID: RegisterDialog.CheckInToChangeEmail</note>
       </trans-unit>
       <trans-unit id="RegisterDialog.FirstName" approved="yes">
@@ -6122,12 +6122,12 @@ is mostly status, which shows on the Collection Tab -->
       </trans-unit>
       <trans-unit id="TeamCollection.TeamCollection" approved="yes">
         <source xml:lang="en">Team Collection</source>
-        <target xml:lang="fr" state="final">Recueil d'Équipe</target>
+        <target xml:lang="fr" state="final">Collection d'Équipe</target>
         <note>ID: TeamCollection.TeamCollection</note>
       </trans-unit>
       <trans-unit id="TeamCollection.TeamCollections" approved="yes">
         <source xml:lang="en">Team Collections</source>
-        <target xml:lang="fr" state="final">Recueil d'Équipe</target>
+        <target xml:lang="fr" state="final">Collections d'Équipe</target>
         <note>ID: TeamCollection.TeamCollections</note>
       </trans-unit>
       <trans-unit id="TeamCollection.Available" sil:dynamic="true" approved="yes">
